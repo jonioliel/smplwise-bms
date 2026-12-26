@@ -29,6 +29,7 @@ from ..test_reset import register_reset
 
 PROBE_TTL_S = 20
 HA_GRACE_S = 60  # NVR-less mode: a Home Assistant disconnection longer than this is an error
+STORAGE_WARN_FREE = 2 * 1024**3  # less than this is a warning, while there is still time
 STORAGE_ERROR_FREE = 512 * 1024**2  # less free space than this on /data is an error (the report's storage check and the top-bar summary)
 STARTED = time.time()
 # CR-HEALTH-POLLERS (03:F21, F14): the shared TTL cache; one probe per key at a time, so two report builds probe once
@@ -200,7 +201,7 @@ def _storage_check(settings: Settings) -> dict[str, Any]:
         du = shutil.disk_usage(settings.data_dir)
         sizes = {"plans": _dir_size(settings.plans_dir), "thumbs": _dir_size(settings.data_dir / "thumbs"), "backups": _dir_size(settings.data_dir / "backups"), "exports": _dir_size(settings.data_dir / "exports"), "imported": _dir_size(settings.data_dir / "imported")}
         free_ratio = du.free / du.total if du.total else 1
-        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < 2 * 1024**3 or free_ratio < 0.10) else "ok"
+        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < STORAGE_WARN_FREE or free_ratio < 0.10) else "ok"
         refused = recent_storage_refusal_age()  # T068-EDGE-2450: a write was refused for lack of space although `free` looks fine (quota)
         if refused is not None:
             st = "error"
@@ -705,11 +706,25 @@ def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
 
 
+def critical_reach_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """ALERTS-REACH-2820: critical notifications of the last week that no channel brought to anybody and that nobody has seen (services/notify_reach).
+    Like `critical_mail`: an orange line of the report, a count, never the top banner."""
+    try:
+        from . import notify_reach
+
+        n = notify_reach.count(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not n:
+        return None
+    return _check("critical_reach", t("health.critical_reach.label"), "warn", t("health.critical_reach.one") if n == 1 else t("health.critical_reach.many", n=n), unreached=n)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -939,7 +954,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn)):
+                  critical_mail_check(conn), critical_reach_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -1029,10 +1044,13 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     if thumbnails.STATE.get("last_error") == "ffmpeg_missing":
         items.append({"id": "thumbnails", "status": "warn", "label": t("health.sum.ffmpeg")})
     try:  # T035 (outage run): a full data disk reaches every operator, not only the administrator's health report (same threshold)
-        if shutil.disk_usage(settings.data_dir).free < STORAGE_ERROR_FREE:
+        free = shutil.disk_usage(settings.data_dir).free
+        if free < STORAGE_ERROR_FREE:
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage")})
         elif recent_storage_refusal_age() is not None:  # T068-EDGE-2450: writes are being refused although the volume reports free space
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage_refused")})
+        elif free < STORAGE_WARN_FREE:  # ALERTS-REACH-2820: said before it is full
+            items.append({"id": "storage", "status": "warn", "label": t("health.sum.storage_low")})
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)

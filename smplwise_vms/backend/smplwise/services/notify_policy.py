@@ -64,6 +64,14 @@ SOURCES: tuple[Source, ...] = (
     _s("sensor.gas", "גז", "safety", "critical", "גז", "{name} זיהה גז.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("sensor.co", "פחמן חד־חמצני", "safety", "critical", "פחמן חד־חמצני", "{name} זיהה פחמן חד־חמצני.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("alarm.triggered", "אזעקה הופעלה", "safety", "critical", "אזעקה הופעלה", "{name} עבר למצב \"הופעלה\".", resolve_notice=True, subject="alarm_panel", resolve_text="האזעקה כובתה"),
+    # ALERTS-REACH-2820: a detector or a panel that cannot be reached cannot warn. Pushed, unlike `device.unavailable`; told again every 12 hours while it
+    # lasts, so what quiet hours held back (they are not sent later) is told during the day
+    _s("sensor.offline", "גלאי בטיחות לא מדווח", "safety", "alert", "גלאי בטיחות לא מדווח", "{name} לא מדווח, ולכן לא יזהיר מפני סכנה.", after_s=900, window_s=43200, resolve_notice=True,
+       resolve_text="הגלאי חזר לדווח"),
+    _s("sensor.offline_many", "כמה גלאי בטיחות לא מדווחים", "safety", "alert", "כמה גלאי בטיחות לא מדווחים", "{number} גלאי בטיחות לא מדווחים, ולכן לא יזהירו מפני סכנה.", window_s=43200,
+       resolve_notice=True, subject="area", resolve_text="הגלאים חזרו לדווח"),
+    _s("alarm.offline", "לוח האזעקה לא מדווח", "safety", "alert", "לוח האזעקה לא מדווח", "{name} לא מדווח, ולכן אזעקה לא תגיע לכאן.", after_s=900, window_s=43200, resolve_notice=True,
+       subject="alarm_panel", resolve_text="לוח האזעקה חזר לדווח"),
     _s("alarm.arm_failed", "דריכת האזעקה נכשלה", "safety", "alert", "דריכת האזעקה נכשלה", "{name} לא אישר את הדריכה.", window_s=60, subject="alarm_panel", resolves=False),
     _s("alarm.state", "דריכה וניטרול של האזעקה", "doors", "info", "מצב האזעקה השתנה", "{name}: {state}.", window_s=60, push=False, enabled=False, subject="alarm_panel", resolves=False),
     # ---- faults
@@ -234,6 +242,11 @@ SOURCES: tuple[Source, ...] = (
     # ---- automations
     _s("schedule.not_confirmed", "תזמון לא בוצע", "automations", "alert", "תזמון לא בוצע", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule", resolve_text="הריצה הבאה אושרה"),
     _s("automation.failed", "אוטומציה נכשלה", "automations", "alert", "אוטומציה נכשלה", "{name}: {detail}.", window_s=600, who="managers", subject="automation", resolves=False),
+    # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
+    _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות משעות השקט", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=1,
+       subject="scenario", resolves=False),
+    # SYSTEM-DOWN-2820 (services/was_down.py)
+    _s("system.was_down", "המערכת לא פעלה", "system", "alert", "המערכת לא פעלה", "המערכת לא פעלה מ־{since} עד {until}. בזמן הזה לא נשלחו התראות.", who="managers", subject="system", resolves=False),
     _s("automation.notify", "הודעה מאוטומציה", "automations", "alert", "הודעה מאוטומציה", "{name}.", window_s=600, subject="automation", resolves=False),
     # WA-CONSENT-LINK (services/intercom_consent.py): a message held for a person's consent was not sent (declined / no answer / ...) - to the
     # SENDER only, in the app; no person name, no text, no number

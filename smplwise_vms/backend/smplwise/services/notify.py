@@ -80,6 +80,8 @@ class Signal:
     origin: dict[str, Any] = field(default_factory=dict)   # {'alert_id'|'event_id'|'run_id'|'automation_id'|'bulk_id'|'camera_id': ...}
     initiator_user_id: str | None = None  # for the recipient rule 'initiator' (bulk starter / account owner)
     resolve: bool = False                # the condition ended: resolve the open row with this dedupe key
+    remind: bool = False                 # ALERTS-REACH-2820: send an open row nobody took once more (a repeat is only counted)
+    silent: bool = False                 # ALERTS-REACH-2820: a new row in the inbox that is not sent: a common notification says it (notify_sensors)
     category: str | None = None          # None = the policy's (rule alerts pick doors / device_faults per event type)
     link: str | None = None
     area_id: str | None = None
@@ -250,6 +252,8 @@ def recipients_for(conn: sqlite3.Connection, policy: dict[str, Any], n: dict[str
 def escalation_targets(conn: sqlite3.Connection, esc: dict[str, Any], n: dict[str, Any]) -> list[str]:
     """Who an escalation reaches: the notify.manage holders (or the named users) who may also see the row."""
     ids = managers(conn) if esc.get("to") == "managers" else [u for u in (esc.get("to") or []) if isinstance(u, str)]
+    if esc.get("to") != "managers" and not any((p := principal_of(conn, uid)) is not None and Reach(conn, p).can_see(n) for uid in ids):
+        ids = managers(conn)  # ALERTS-REACH-2820: every one of the chosen people was disabled, or may not see it: a step that tells nobody is no step
     out = []
     for uid in dict.fromkeys(ids):
         p = principal_of(conn, uid)
@@ -391,11 +395,16 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
     )
     _event(conn, nid, "created", stamp)
     n = _row_note(conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone())
+    if s.silent:  # its end is not sent either (_resolve): an e-mail address would hear of an end without a beginning
+        conn.execute("UPDATE notifications SET origin_json = ? WHERE id = ?", (json.dumps({**s.origin, "silent": True}, ensure_ascii=False), nid))
     users = recipients_for(conn, policy, n)
     for uid in users:
         conn.execute("INSERT INTO notification_recipients(notification_id, user_id, decision, added_at) VALUES (?,?,?,?)", (nid, uid, policies.effective_recipients(policy, nsettings.failures_audience(conn))["rule"], stamp))
-    _enqueue(conn, "dispatch", nid, {"mode": "new"})
+    if not s.silent:
+        _enqueue(conn, "dispatch", nid, {"mode": "new"})
     _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": category, "severity": severity, "unread": True}}], users)
+    if s.silent:
+        return EmitResult(nid, "created")
     _shift().begin(conn, nid)  # SHIFT-ALERT-2820: a team that takes this kind is told now; no team = nothing happens
     return EmitResult(nid, "created")
 
@@ -409,12 +418,21 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         params["place"] = s.place
     title, body = policies.render(s.source, params)
     rose = SEVERITY_RANK[severity] > SEVERITY_RANK[row["severity"]]
+    # ALERTS-REACH-2820: who took a warning, or put it aside, did not do so with the danger it became. A shift that holds it is told by its own rule
+    danger = rose and severity == "critical"
+    reopened = danger and row["state"] == "acknowledged" and not _shift().keeps(conn, row["id"])
+    state = "open" if reopened else row["state"]
+    again = rose or (s.remind and state == "open")
     escalate = row["escalate_at"]
     sets = {"count": count, "last_at": stamp, "params_json": json.dumps(params, ensure_ascii=False), "body": body, "title": title}
     if rose:
         sets["severity"] = severity
-        if row["state"] == "open" and not escalate:
+        if state == "open" and not escalate:
             sets["escalate_at"] = _escalate_at(conn, severity, now, row["source"])
+        if danger:
+            sets["escalation_step"] = 0  # the steps it took as a warning do not count
+        if reopened:
+            sets.update(state="open", acked_at=None, acked_by=None)
     conn.execute(f"UPDATE notifications SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), nid))
     last = conn.execute("SELECT id, kind FROM notification_events WHERE notification_id = ? ORDER BY id DESC LIMIT 1", (nid,)).fetchone()
     if last is not None and last["kind"] == "folded":  # a burst is one timeline entry that keeps counting
@@ -423,12 +441,15 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         _event(conn, nid, "folded", stamp, count=count)
     if rose:
         conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
+        if danger:
+            conn.execute("UPDATE notification_recipients SET snoozed_until = NULL WHERE notification_id = ?", (nid,))
+    if again:
         _enqueue(conn, "dispatch", nid, {"mode": "renotify"})
         _shift().begin(conn, nid)
-    _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": row["state"], "count": count}}])
-    if rose:
+    _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": state, "count": count}}])
+    if again:
         _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": row["category"], "severity": severity, "unread": True}}])
-    return EmitResult(nid, "renotified" if rose else "folded")
+    return EmitResult(nid, "renotified" if again else "folded")
 
 
 def reopen_quietly(conn: sqlite3.Connection, signal: Signal, *, resolutions: tuple[str, ...], within_s: int) -> str | None:
@@ -493,7 +514,9 @@ def _resolve(conn: sqlite3.Connection, row: sqlite3.Row, policy: dict[str, Any],
     conn.execute("UPDATE notifications SET state = 'resolved', resolved_at = ?, resolution = ?, escalate_at = NULL WHERE id = ?", (stamp, resolution, nid))
     _event(conn, nid, "resolved", stamp)
     _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "resolved"}}])
-    if notice and policy.get("resolve_notice") and resolution != "superseded":
+    rang = row["source"] == "system.health" and row["severity"] == "critical"  # ALERTS-REACH-2820: whom it woke hears that the detectors are connected again
+    silent = json.loads(row["origin_json"] or "{}").get("silent") is True
+    if notice and not silent and (policy.get("resolve_notice") or rang) and resolution != "superseded":
         _enqueue(conn, "dispatch", nid, {"mode": "resolved", "text": text})
 
 

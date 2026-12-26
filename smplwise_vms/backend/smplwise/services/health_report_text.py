@@ -213,6 +213,12 @@ TEXTS: dict[str, tuple[str, str]] = {
                           "One critical notification of the last week was not sent by e-mail, because it is not open to any of the configured addresses. Add the address of a system administrator."),
     "critical_mail.many": ("{n} התראות קריטיות מהשבוע האחרון לא נשלחו במייל, כי הן לא פתוחות לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
                            "{n} critical notifications of the last week were not sent by e-mail, because they are not open to any of the configured addresses. Add the address of a system administrator."),
+    # ALERTS-REACH-2820: critical notifications that reached nobody (services/notify_reach.py)
+    "critical_reach.label": ("התראות קריטיות שלא הגיעו לאיש", "Critical notifications that reached nobody"),
+    "critical_reach.one": ("התראה קריטית אחת מהשבוע האחרון לא נשלחה לאף אחד, ואיש עוד לא ראה אותה. כדאי לבדוק בהגדרות ההתראות את הנמענים, את הערוצים ואת המכשירים הרשומים.",
+                           "One critical notification of the last week was sent to nobody, and nobody has seen it yet. Check the recipients, the channels and the registered devices in the notification settings."),
+    "critical_reach.many": ("{n} התראות קריטיות מהשבוע האחרון לא נשלחו לאף אחד, ואיש עוד לא ראה אותן. כדאי לבדוק בהגדרות ההתראות את הנמענים, את הערוצים ואת המכשירים הרשומים.",
+                            "{n} critical notifications of the last week were sent to nobody, and nobody has seen them yet. Check the recipients, the channels and the registered devices in the notification settings."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",
@@ -325,6 +331,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "sum.ha_none": ("אין חיבור לתשתית המערכת", "No connection to the platform"),
     "sum.ffmpeg": ("ffmpeg חסר — אין תמונות אירועים", "ffmpeg is missing — no event pictures"),
     "sum.storage": ("אחסון התוסף כמעט מלא — שמירות, תיעוד פעולות ופקודות עלולים להיכשל", "The add-on storage is almost full — saves, the action log and commands may fail"),
+    "sum.storage_low": ("המקום הפנוי באחסון של המערכת הולך ונגמר", "The system storage is running out of free space"),
     "sum.storage_refused": ("האחסון של התוסף מסרב לשמירות (אין מקום לכתיבה) — שמירות, תיעוד פעולות ופקודות נכשלות",
                             "The add-on storage is refusing saves (no room to write) — saves, the action log and commands fail"),
     "sum.no_backup": ("אין עדיין גיבוי של הפרויקט", "There is no backup of the project yet"),

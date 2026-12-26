@@ -485,6 +485,14 @@ export const METER_SOURCES: readonly SourceInfo[] = [
 ];
 /** PAY-DETAILS-CONFIRM-2800: another bank account or payment link in the bills; listed by the server only while the billing settings send it. */
 export const BILL_SOURCES: readonly SourceInfo[] = [S('billing.pay_details_changed', tr('חשבונות: שינוי בפרטי התשלום'), 'security', 'alert', 'shield')];
+/** ALERTS-REACH-2820: detectors and alarm panels that cannot warn, the morning message and the outage message (services/notify_policy.py, the same labels). */
+export const REACH_SOURCES: readonly SourceInfo[] = [
+  S('sensor.offline', tr('גלאי בטיחות לא מדווח'), 'safety', 'alert', 'wifiOff'),
+  S('sensor.offline_many', tr('כמה גלאי בטיחות לא מדווחים'), 'safety', 'alert', 'wifiOff'),
+  S('alarm.offline', tr('לוח האזעקה לא מדווח'), 'safety', 'alert', 'siren'),
+  S('notify.morning', tr('הודעת בוקר על התראות מהלילה'), 'system', 'alert', 'bell'),
+  S('system.was_down', tr('המערכת לא פעלה'), 'system', 'alert', 'warning'),
+];
 const CATALOG_BY_KEY = new Map(SOURCE_CATALOG.map((s) => [s.key, s]));
 export const sourceInfo = (key: string): SourceInfo | undefined => CATALOG_BY_KEY.get(key);
 /** The source filter / settings matrix groups, in order. */

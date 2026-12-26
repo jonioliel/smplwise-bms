@@ -227,22 +227,24 @@ def reset() -> None:
     _HANDLED.clear()
 
 
-def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS) -> dict[str, int]:
+def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS, rises: bool = False) -> dict[str, int]:
     """Make the open notifications of `source` say what is true now.
 
     `due`    dedupe key -> the signal of a condition that has held long enough to be announced;
     `active` the keys whose condition holds right now (a superset of `due`) or must not be resolved (a sensor that went unavailable while
              wet, a battery between its low and recovered thresholds, a family that cannot be judged this pass).
     A due condition with no open row is announced once (emit); one whose open row is older than the policy's fold window is announced again
-    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call."""
+    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call.
+    `rises`: a condition that got worse while its row was open is told again, at the higher severity (ALERTS-REACH-2820)."""
     out = {"emitted": 0, "resolved": 0}
     pol = get_policy(conn, source) or {}
     window = int(pol.get("dedupe_window_s") or 0)
-    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
+    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at, severity FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
     if pol.get("enabled", True):
         for key, sig in due.items():
             row = open_rows.get(key)
-            if row is not None and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
+            worse = rises and row is not None and notify.SEVERITY_RANK[sig.severity or pol.get("severity") or "info"] > notify.SEVERITY_RANK[row["severity"]]
+            if row is not None and not worse and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
                 continue
             if out["emitted"] >= limit:
                 break
@@ -331,6 +333,20 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         with db.connection(label="notify.recording_proof") as conn:
             return rproof.tick(conn, now)
 
+    def morning() -> Any:
+        from . import notify_morning  # ALERTS-MORNING-2820: what the quiet hours held back and is still open, in one message
+
+        with db.connection(label="notify.morning") as conn:
+            return notify_morning.tick(conn, now)
+
+    group("morning", morning)
+    def was_down() -> Any:
+        from . import was_down as down  # SYSTEM-DOWN-2820: from when until when the system did not run
+
+        with db.connection(label="notify.was_down") as conn:
+            return down.tick(conn, settings.data_dir, dt.datetime.fromtimestamp(health_report.STARTED, dt.timezone.utc), now)
+
+    group("was_down", was_down)
     group("recorders", recorders)
     group("camera_images", camera_images)
     group("camera_sources", camera_sources)
@@ -351,7 +367,21 @@ HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), 
                 # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
                 "nvr_push": sysnote("health.nvr_push"),
                 # HEALTH-WARN-2620: the first recorder's API does not answer while its video plays (a warning: a normal notice)
-                "nvr_api": sysnote("health.nvr_api")}
+                "nvr_api": sysnote("health.nvr_api"),
+                # ALERTS-REACH-2820: the disk of this server. It was on the screens only, and a full disk also stops new notifications from being saved
+                "storage": sysnote("health.storage")}
+
+
+BLIND_AFTER_S = 900  # as long as one detector that does not report (`sensor.offline`); an update or a restart of the platform is shorter
+BLIND_BACK_S = 300  # and is back when it stayed so long
+
+
+def _blind(conn: sqlite3.Connection) -> bool:
+    """Detectors of smoke, gas, carbon monoxide or water report through the platform: without it none of them can warn."""
+    from .notify_sensors import PLACED_ROW, SAFETY_CLASSES
+
+    marks = ",".join("?" * len(SAFETY_CLASSES))
+    return conn.execute(f"SELECT 1 FROM ha_entities WHERE domain = 'binary_sensor' AND device_class IN ({marks}) AND {PLACED_ROW} LIMIT 1", tuple(SAFETY_CLASSES)).fetchone() is not None
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
@@ -379,17 +409,17 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     primary_rebooting = reboot_window.expected(conn, now).recorder(_PRIMARY) is not None
     expected_down = {"nvr", "nvr_api", "nvr_push"} if primary_rebooting else set()
 
-    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False) -> None:
+    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False, keep_id: str | None = None) -> None:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
         due: dict[str, notify.Signal] = {}
         active: set[str] = set()
         for sig, on in conds:
             key = notify.dedupe_key_of(sig)
-            if on or keep:
+            if on or keep or sig.subject_id == keep_id:
                 active.add(key)
             if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
-        res[source] = reconcile(conn, source, due, active, now)
+        res[source] = reconcile(conn, source, due, active, now, rises=True)
 
     nvr = items.get("nvr")
     # RECORDER-DOWN-2641: one announcement per root cause, in both directions. The first recorder that does not answer is announced by
@@ -429,11 +459,22 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     from .health_levels import push_help_link
 
     links = {"nvr_push": push_help_link((items.get("nvr_push") or {}).get("recorder_id") or PRIMARY)}
+    # ALERTS-REACH-2820 (owner 25.12): the one exception to the rule below. The platform has been away for 15 minutes, and detectors of danger report
+    # through it: critical, so it rings in quiet hours too. It is back only after some minutes without the item: a connection of a moment neither begins
+    # the count again nor ends the notice. The summary has no item of a platform that is connected, nor of one that was not tried yet (after a restart)
+    ha = items.get("ha")
+    away = bool(ha and ha["status"] in ("warn", "error"))
+    back = held("system.health:ha_back", not away, BLIND_BACK_S, ts)
+    counting = "system.health:blind" in _SINCE and not back  # only a platform that was seen away begins to count
+    blind = held("system.health:blind", away or counting, BLIND_AFTER_S, ts) and away and _blind(conn)
+    if blind:
+        texts["ha"] = sysnote("health.ha_blind")
+    rang = not back and conn.execute("SELECT 1 FROM notifications WHERE source = 'system.health' AND subject_id = 'ha' AND severity = 'critical' AND state != 'resolved' LIMIT 1").fetchone() is not None
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
     run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}, link=links.get(iid),
-                                         severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
+                                         severity="critical" if blind and iid == "ha" else "info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
-        holds={"video_service": video_services.notice_after_min(conn) * 60})
+        holds={"video_service": video_services.notice_after_min(conn) * 60, **({"ha": 0} if blind else {})}, keep_id="ha" if rang else None)
     stale = False
     text = sysnote("health.backup_old")
     if backups.get("known"):

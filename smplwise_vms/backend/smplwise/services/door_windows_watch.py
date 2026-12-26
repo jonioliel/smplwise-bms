@@ -127,7 +127,7 @@ def _signal(conn: sqlite3.Connection, kind: str, occ: dict[str, Any], label: str
     origin = {"door": dw.door_key(occ["station_id"], occ["relay"]), "occurrence_id": occ["id"]}
     subject = dw.door_key(occ["station_id"], occ["relay"])
     if kind in ("unconfirmed", "reraise"):
-        notify.emit(conn, notify.Signal("door.relock_unconfirmed", "door", subject, dedupe_key=key, params=params, origin=origin))
+        notify.emit(conn, notify.Signal("door.relock_unconfirmed", "door", subject, dedupe_key=key, params=params, origin=origin, remind=kind == "reraise"))
     elif kind == "resolved":
         notify.emit(conn, notify.Signal("door.relock_unconfirmed", "door", subject, dedupe_key=key, params=params, origin=origin, resolve=True))
     elif kind == "not_started":
