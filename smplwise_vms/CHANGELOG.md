@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.81.2 (pilot) - DRAFT - The electricity diagram with every meter on one screen, more reports of danger recognised as urgent, and a few small fixes
+## 2.81.2 (pilot) - 2026-12-26 - The electricity diagram with every meter on one screen, more reports of danger recognised as urgent, and a few small fixes
 
 תקציר: תרשים החשמל מציג את כל המונים במסך אחד, וגם אילו מונים עוד לא שויכו, ועוד תיקונים קטנים. יותר פניות על סכנה מזוהות כדחופות.
 
