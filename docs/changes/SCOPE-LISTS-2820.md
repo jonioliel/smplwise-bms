@@ -74,4 +74,8 @@ page choice, the home interface policy and the required-sensors policy, each thr
 
 ## Tests
 
-NOT_RUN on this head yet. `tests/test_scope_lists_2820.py`; `frontend/tests/evidence-alarm-on-map-2820.spec.ts`; `tests/test_bundle_import.py` follows section 1.
+On the workstation (Windows, Python 3.12), 26.12, one process: `tests/test_scope_lists_2820.py` 36 passed, `tests/test_incident_from_sensor_2820.py` and
+`tests/test_incidents_scope_limit_2670.py` passed. The existing suites of the map, the search, the events, the alarm and the devices are listed in
+`PLACE-DENY-2830.md`: they ran on a tree with both changes, and passed.
+
+NOT_RUN: `frontend/tests/evidence-alarm-on-map-2820.spec.ts`, `tests/test_bundle_import.py` (it follows section 1), and the full gate.
