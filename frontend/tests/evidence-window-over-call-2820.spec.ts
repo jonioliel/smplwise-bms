@@ -140,3 +140,37 @@ for (const what of ALL) {
     });
   }
 }
+
+for (const what of ['drawer', 'dialog'] as const) {
+  test(`${what}: no door is opened from a low screen without a picture in sight`, async ({ page }, info) => {
+    test.skip(!phone(page), 'an on-screen keyboard');
+    const m = await quietApp(page);
+    await openWindow(page, what, 1);
+    for (const state of ['ringing', 'in_call'] as const) {
+      await show(page, m, state);
+      for (const height of [844, 700, 560, 500]) {
+        await page.setViewportSize({ width: 390, height });
+        await settle(page);
+        // what opens the door can be pressed, first the button and then the "yes" of its question - and who stands there is seen
+        for (const key of ['[data-call-door="1"]', '[data-call-door-yes]']) {
+          const where = `${key}, ${state} at ${height}`;
+          if (key === '[data-call-door-yes]') await card(page).locator('[data-call-door="1"]').click({ timeout: 10_000 });
+          await card(page).locator(key).click({ trial: true, timeout: 10_000 });
+          const pic = await card(page).locator('.pic img').evaluate((img: HTMLImageElement) => {
+            const r = img.getBoundingClientRect();
+            const root = img.getRootNode() as ShadowRoot;
+            const free = [[0.1, 0.1], [0.9, 0.1], [0.5, 0.5], [0.1, 0.9], [0.9, 0.9]].every(([x, y]) => root.elementFromPoint(r.x + r.width * x, r.y + r.height * y) === img);
+            return { loaded: img.naturalWidth > 0, free, w: r.width, h: r.height, inside: r.top >= 0 && r.bottom <= window.innerHeight };
+          });
+          expect({ loaded: pic.loaded, free: pic.free, inside: pic.inside }, where).toEqual({ loaded: true, free: true, inside: true });
+          expect(pic.w, where).toBeGreaterThanOrEqual(150);
+          expect(pic.h, where).toBeGreaterThanOrEqual(84);
+        }
+        await card(page).locator('[data-call-door-no]').click({ timeout: 10_000 });
+        await page.screenshot({ path: info.outputPath(`low-${what}-${state}-${height}.png`) });
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    await card(page).locator('[data-call-hangup]').click({ timeout: 10_000 });
+  });
+}

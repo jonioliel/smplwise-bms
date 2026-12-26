@@ -369,8 +369,33 @@ export class SwIncomingCall extends LitElement {
       }
     }
     @media (max-width: 600px) and (max-height: 560px) {
-      :host([data-call-in-window]) .sheet[data-state='in_call'] .pic {
-        display: none;
+      /* a door is opened from here, and who stands at it can change after the answer: the picture stays, small, beside the buttons */
+      :host([data-call-in-window]) .sheet {
+        grid-template-columns: min(160px, 45%) minmax(0, 1fr);
+      }
+      :host([data-call-in-window]) .sheet > * {
+        grid-column: 1 / -1;
+      }
+      :host([data-call-in-window]) .sheet > .pic {
+        grid-column: 1;
+        order: 1;
+        align-self: start;
+        max-block-size: none;
+      }
+      :host([data-call-in-window]) .sheet > .doors {
+        grid-column: 2;
+        grid-template-columns: minmax(0, 1fr);
+        order: 3;
+      }
+      :host([data-call-in-window]) .sheet > .foot {
+        order: 4;
+      }
+      :host([data-call-in-window]) .sheet[data-state='in_call'] > .pic {
+        grid-row: span 2;
+      }
+      :host([data-call-in-window]) .sheet[data-state='in_call'] > .acts:not(.doors) {
+        grid-column: 2;
+        order: 2;
       }
     }
     @media (prefers-color-scheme: dark) {
