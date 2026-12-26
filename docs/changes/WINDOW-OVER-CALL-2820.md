@@ -27,3 +27,7 @@ an answered call has no "hide", so the form could not go on until the call was h
 `tests/evidence-window-over-call-2820.spec.ts`: a drawer, a dialog, a dialog in a drawer and a drawer in a dialog, with one field and with thirty. Without the card, and on a tablet and a desktop with it, nothing moves (three sizes;
 the layout is also written to a file and compared with the build before this change). On a phone the first field, the last one and the button are pressed while it rings and in the call; the same with a low screen.
 At 700, 560 and 500px no door can be pressed without a picture in sight, while it rings and in the call.
+
+Limits of the low screen (560px and less, by reading and by sum, not run):
+- Doors stand one under the other there. With three doors, an open question and the talk line at 500px, the head of the card (the station's name) leaves the screen. The test covers one door.
+- A station with no camera or no picture says so and still offers its door, and so does a picture that failed to load - as on every other screen today.
