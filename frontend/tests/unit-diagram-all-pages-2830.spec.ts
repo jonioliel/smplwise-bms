@@ -1,5 +1,5 @@
 /**
- * METERS-DIAGRAM-ALL-2830, in the page itself. `@unit-page-spec`: it runs against the development server (the invented buildings are in it only):
+ * METERS-DIAGRAM-ALL-2830, in the page itself. `@unit-page-spec`: Needs the Vite DEV server (the gate reads these words; a build has no invented building, and the tests are skipped on it):
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-diagram-all-pages-2830.spec.ts
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -10,6 +10,12 @@ const LOW = { width: 1366, height: 768 };
 const TABLET = { width: 1024, height: 768 };
 const PHONE = { width: 390, height: 844 };
 test.setTimeout(300_000); // a development server on a busy PC
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/?mockup=meters&data=tower#/infra/electricity/control?view=diagram');
+  await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+  test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+});
 
 async function open(page: Page, data: string, words = '', size = PC, en = false): Promise<void> {
   await page.setViewportSize(size);

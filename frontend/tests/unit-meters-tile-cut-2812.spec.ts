@@ -2,7 +2,7 @@
  * METERS-TILE-CUT-2812: a number of the meter control page is never cut. A tile that had no room for its number and its unit lost the first digit, and 107,288
  * was read as 7,288. The text of the number itself is measured, against the tile and against everything between them that hides what is outside it. So is the
  * mark of a sum that counts a part of its meters (7/8): without it, it looks like a whole one.
- * `@unit-page-spec`: it runs against the development server (a build has no invented building, and the tests are skipped on it):
+ * `@unit-page-spec`: Needs the Vite DEV server (the gate reads these words; a build has no invented building, and the tests are skipped on it):
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-meters-tile-cut-2812.spec.ts
  * SW_SHOTS=<folder> keeps a picture of every screen, and writes how many pages were measured.
  */
