@@ -54,9 +54,8 @@ One change in `notify._fold`:
 - The steps of the escalation begin again with the danger.
 - When the shift area was switched off, or its last team closed, after somebody took the warning, the critical notification goes to everybody, as without a team. So it does when the rule
   of the shift fails.
-- A snooze stays, as in 2.81.2: who snoozed the warning gets no push when it becomes critical, everybody else does. CR-018, 8.2 says `no re-push on folds` and nothing about a rise to
-  critical; the owner is asked, and there is no decision yet (26.12). The steps of the escalation
-  do not look at a snooze, and an open critical one counts among the open critical notifications of that person also while it is snoozed.
+- A snooze ends when the notification becomes critical: who snoozed the warning is told once, like everybody else, and may snooze it again. The steps of the escalation do not look at
+  a snooze.
 - A rise from `info` to `alert` changes nothing of these.
 - A snooze of a water alert that ends in the quiet hours of the water, or while the meter is muted, is told when they end.
 
