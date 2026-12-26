@@ -157,6 +157,7 @@ for (const what of ['drawer', 'dialog'] as const) {
           const where = `${key}, ${state} at ${height}`;
           if (key === '[data-call-door-yes]') await card(page).locator('[data-call-door="1"]').click({ timeout: 10_000 });
           await card(page).locator(key).click({ trial: true, timeout: 10_000 });
+          await settle(page);
           const pic = await card(page).locator('.pic img').evaluate((img: HTMLImageElement) => {
             const r = img.getBoundingClientRect();
             const root = img.getRootNode() as ShadowRoot;
