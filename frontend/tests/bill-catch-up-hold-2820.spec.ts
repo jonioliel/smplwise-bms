@@ -37,7 +37,7 @@ const SAID = {
 for (const lang of ['he', 'en'] as const) {
   test(`electricity, ${lang}: it is told as the use of these days, nothing is proposed, and it can be taken off with a reason`, async ({ page }, info) => {
     const errs = watchErrors(page);
-    await page.addInitScript((l) => localStorage.setItem('sw.ui.lang', l), lang);
+    await page.addInitScript((l) => { if (location.protocol.startsWith('http')) localStorage.setItem('sw.ui.lang', l); }, lang); // an empty page keeps nothing
     const d = await issueDialog(page, 'caughtUp');
     const row = d.locator('[data-odd-row]').first();
     await expect(row).toContainText(SAID[lang].text);
