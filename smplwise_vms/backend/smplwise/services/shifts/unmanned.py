@@ -22,6 +22,7 @@ from ..maintenance import access
 from ..maintenance.duty import KINDS, Duty, covers, moment
 from ..notify_visibility import principals_of
 from ..values import clip
+from . import clock
 from .board import Board
 
 SOURCE = "shift.task_nobody"
@@ -40,6 +41,12 @@ def _near(board: Board, row: sqlite3.Row) -> bool:
     if when is not None:
         return board.now - GRACE <= when < board.now + AHEAD
     return board.today.isoformat() <= row["due_date"] <= (board.today + AHEAD).isoformat()
+
+
+def _was_there(board: Board, row: sqlite3.Row) -> bool:
+    """The hour is behind us, and somebody was on shift then: the task was not done, but not for want of people."""
+    when = _hour(board, row)
+    return when is not None and when < board.now and any(u in board.active for s in board.running(row["owner_team_id"], when) for u in s.people)
 
 
 def _nobody(board: Board, duty: Duty, row: sqlite3.Row) -> bool:
@@ -82,7 +89,10 @@ def changes(conn: sqlite3.Connection) -> tuple[list[Any], list[str]]:
     told = {r[0] for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND state != 'resolved'", (SOURCE,)).fetchall()}
     marks = ",".join("?" * len(KINDS))
     rows = conn.execute(f"SELECT t.* FROM maint_tasks t WHERE t.owner_team_id IS NOT NULL AND t.due_date IS NOT NULL AND t.deleted_at IS NULL AND t.active = 1 AND t.kind IN ({marks}) "
-                        "AND NOT EXISTS (SELECT 1 FROM maint_records r WHERE r.task_id = t.id AND r.status = 'open') ORDER BY t.due_date, t.due_time, t.id", KINDS).fetchall() if _on(conn) else []
+                        "AND NOT EXISTS (SELECT 1 FROM maint_records r WHERE r.task_id = t.id AND r.status = 'open') AND t.due_date <= ? ORDER BY t.due_date, t.due_time, t.id",
+                        (*KINDS, (clock.now_utc() + 2 * AHEAD).date().isoformat())).fetchall() if _on(conn) else []
+    since, spoken = (clock.now_utc() - 2 * AHEAD).date().isoformat(), {k.split(":")[1] for k in told}
+    rows = [r for r in rows if r["due_date"] >= since or r["id"] in spoken]  # the board is loaded only for a task of these days
     stand: dict[str, Any] = {}
     if rows:
         board = Board(conn)
@@ -92,7 +102,7 @@ def changes(conn: sqlite3.Connection) -> tuple[list[Any], list[str]]:
             if team is None or not covers(team, row):
                 continue
             key = f"{SOURCE}:{row['id']}:{row['due_date']}:{row['due_time'] or ''}:{team['manager_user_id']}"
-            if (key in told or _near(board, row)) and _nobody(board, duty, row) and _may_know(conn, team["manager_user_id"], row):
+            if (key in told or (_near(board, row) and not _was_there(board, row))) and _nobody(board, duty, row) and _may_know(conn, team["manager_user_id"], row):
                 stand[key] = _signal(board, key, team, row)
     return [s for k, s in stand.items() if k not in told], sorted(told - set(stand))
 

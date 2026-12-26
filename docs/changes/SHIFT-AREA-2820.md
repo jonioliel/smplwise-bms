@@ -590,7 +590,8 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 Owner, 2026-12-25: the team manager is told, also without a right to the maintenance, only about the tasks of the own team, and it can be switched off.
 `services/shifts/unmanned.py`, once a minute; source `shift.task_nobody`, severity alert, to the manager of the team only.
 
-- When: from a day before the hour of the task, and up to an hour after it (somebody fell ill just then). A task without an hour: today or tomorrow, when
+- When: from a day before the hour of the task, and up to an hour after it, when nobody was there at that hour
+  (somebody fell ill just then); a shift that was there and did not do the task is not "nobody". A task without an hour: today or tomorrow, when
   nobody of the team works on that day at all. A task that was late before anybody was told says nothing, so an upgrade does not speak of old tasks.
 - Once for a task, its hour and the manager. It ends by itself when somebody is put there, when the task is done, begun, paused, moved, deleted or given
   to somebody else, when the manager is replaced (the new one is told), and when the team, the area, the maintenance or the setting is off. While the task is

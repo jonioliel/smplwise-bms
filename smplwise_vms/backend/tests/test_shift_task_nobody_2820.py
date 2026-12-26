@@ -118,6 +118,16 @@ def test_somebody_who_goes_away_at_the_last_moment(w):
     assert [n[0] for n in notes(w)] == ["lior"]
 
 
+def test_a_shift_that_was_there_and_did_not_do_it_is_not_nobody(w):
+    """The shift ends at 15:00 and nobody comes after it; the task of 14:30 was not done. Somebody was there at its hour."""
+    team = w.team(parts=MORNING, order=("shay",))
+    new(w, owner_team_id=team["id"], due_time="14:30")
+    for at in (utc(2026, 12, 29, 12, 35), utc(2026, 12, 29, 13, 5), utc(2026, 12, 29, 13, 29)):  # 14:35, 15:05, 15:29
+        w.at = at
+        look(w)
+        assert notes(w, "open", "acknowledged", "resolved") == []
+
+
 # ---------------------------------------------------------------- it ends
 
 def test_it_stays_after_the_hour_and_ends_when_somebody_is_there(w):
@@ -265,6 +275,21 @@ def test_nothing_is_written_when_there_is_nothing_to_say(w, monkeypatch):
     monkeypatch.setattr(w.db, "connection", lambda *a, **k: modes.append(k.get("mode")) or real(*a, **k))
     look(w)
     assert modes == ["read"]
+
+
+def test_the_board_is_loaded_only_for_a_task_of_these_days(w, monkeypatch):
+    team = w.team(parts=MORNING)
+    new(w, owner_team_id=team["id"], due_time="20:00", anchor_date="2027-02-01")
+    old = new(w, title="ישנה", owner_team_id=team["id"], due_time="20:00")
+    w.run("UPDATE maint_tasks SET due_date = '2026-11-01' WHERE id = ?", old["id"])
+    loads = []
+    real = unmanned.Board
+    monkeypatch.setattr(unmanned, "Board", lambda conn: loads.append(1) or real(conn))
+    look(w)
+    assert loads == [] and notes(w) == []
+    new(w, title="קרובה", owner_team_id=team["id"], due_time="20:00")
+    look(w)
+    assert loads and [n[0] for n in notes(w)] == ["lior"]
 
 
 # ---------------------------------------------------------------- the setting
