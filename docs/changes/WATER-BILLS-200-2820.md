@@ -50,9 +50,16 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 
 On the workstation, at `2bb5579415`: `test_bills_count_all_2820.py` 20 passed and 1 failed, and the rest was cut at the limit of 10 minutes.
 The failure was in the test (its second round met the warning of a bill that was marked as paid); each setting now has a world of its own.
-At this head only the syntax of the 26 screen files was checked (esbuild, no errors).
+On the code of this head only the syntax of the 26 screen files was checked (esbuild, no errors).
 
 NOT_RUN at this head: the count file, the screens, the units, the types, ESLint, and everything on the test server.
 
-Merge into the trial tree of 2.82: `page-bills.ts` conflicts in the three summary tiles with METERS-WIDTH-2820. Take this side; it has the
-same escape of the space before the shekel sign.
+Merge into the trial tree of 2.82, by hand; no side is taken whole. `page-bills.ts` conflicts in the three summary tiles:
+
+- from this branch: `sums` of the server, `l.count(...)`, and the line `data-bt="corrected"`;
+- from METERS-WIDTH-2820 (`565aa04913`): the import of `longNumber`, `data-money data-long=${longNumber(fmtIls(sums.open).replace('\u00a0₪', ''))}`
+  on the `div class="v"` of the open amount, and the same with `sums.paid`;
+- `.replace('\u00a0₪', '')` in both tiles. There `fmtIls` writes a no-break space; on this branch alone it writes a plain one, and so do the tiles.
+
+After the merge a tile must show one shekel sign, not two. The conflict of `elec-bill-paper.ts` with METERS-WIDTH-2820 comes from the base of
+this branch (BILL-VOID-AFTER-PAID-2820), not from a change made here.

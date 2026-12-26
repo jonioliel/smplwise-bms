@@ -303,8 +303,8 @@ export class WaterBillsPage extends LitElement {
       ${this.error ? alertBox('err', this.error) : nothing}
       <div class="tiles" data-tiles>
         <div class="tile"><div class="k">${wt('tBillDrafts')}</div><div class="v"><span class="num" data-bt="draft">${l.count('draft')}</span></div></div>
-        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v"><span class="num" data-bt="open">${fmtIls(sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
-        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v"><span class="num" data-bt="paid">${fmtIls(sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${correctedParts(sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
+        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v"><span class="num" data-bt="open">${fmtIls(sums.open).replace(' ₪', '')}</span><span class="u">₪</span></div></div>
+        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v"><span class="num" data-bt="paid">${fmtIls(sums.paid).replace(' ₪', '')}</span><span class="u">₪</span></div>${correctedParts(sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
         <div class="tile"><div class="k">${wt('tLate')}</div><div class="v ${late ? 'alarm' : ''}"><span class="num" data-bt="late">${late}</span></div></div>
       </div>
       ${items.length ? html`${billsTable(items, false)}${billPager(l)}` : html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noBillsFound')}></sw-state-panel>`}
