@@ -558,7 +558,7 @@ export class TenantsDocuments extends LitElement {
         ${doc.state === 'hidden' ? html`<span class="tag hid">${tr('מוסתר מהדיירים')}</span>` : nothing}${doc.ask_read && !deleted ? html`<span class="tag ask">${tr('מבקשים אישור קריאה')}</span>` : nothing}</div></div>
         ${doc.may_change && !deleted ? html`<sw-button iconOnly size="sm" variant="ghost" icon="edit" label=${tr('עריכת פרטי המסמך')} data-edit ?disabled=${busy} @click=${() => { this.dialog = 'edit'; }}></sw-button>
           <sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת המסמך')} data-delete ?disabled=${busy} @click=${() => void this.removeDoc(doc)}></sw-button>` : nothing}</div>
-      ${now?.state === 'waiting' ? html`<p class="note" data-waiting>${tr('השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.')}</p>` : now?.state === 'failed' ? html`<p class="err" role="alert" data-failed>${tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.')}</p>` : nothing}
+      ${now?.state === 'waiting' ? html`<p class="note" data-waiting>${tr('השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.')}</p>` : now?.state === 'failed' ? html`<p class="err" role="alert" data-failed>${tr('אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.')}</p>` : nothing}
       ${this.readers(d)}${this.versions(d)}${doc.may_change || now ? html`<div class="acts">${acts}</div>` : nothing}`);
   }
 

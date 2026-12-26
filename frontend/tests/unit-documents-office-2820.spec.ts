@@ -85,6 +85,36 @@ test('a refused change in plain words; a document that is gone', () => {
   expect(changeRefusal(refuse(404, 'not_found'))).toBe('המסמך כבר לא קיים.');
 });
 
+/** The words the owner approved on 26.12.2026. What a moved document, a changed audience and the size say is the screen's own: it has already loaded what is new, and it names the limit. */
+const APPROVED: Record<string, string> = {
+  unsupported_format: 'אפשר להעלות קובץ PDF או תמונה מסוג JPEG או PNG.',
+  pdf_invalid: 'קובץ ה־PDF פגום.',
+  pdf_refused: 'קובץ ה־PDF נעול או מכיל תוכן פעיל או קבצים מצורפים, ולכן נדחה.',
+  too_many_pages: 'יש במסמך יותר מדי עמודים. אפשר עד 40.',
+  pages_too_large: 'עמודי המסמך כבדים מדי. אפשר לשמור את הקובץ באיכות נמוכה יותר ולהעלות שוב.',
+  image_invalid: 'אי אפשר לפתוח את התמונה.',
+  render_failed: 'אי אפשר להציג את עמודי המסמך.',
+  document_storage_full: 'אין מקום לקבצים נוספים. אפשר למחוק מסמכים ישנים.',
+  renderer_unavailable: 'השרת לא יכול להציג קובצי PDF כרגע.',
+  busy: 'קובץ אחר נבדק כעת. אפשר לנסות שוב בעוד רגע.',
+  tenants_audience_gone: 'קומה או דירה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.',
+  tenants_document_not_yours: 'המסמך פורסם על ידי הנהלת הבניין, ורק היא יכולה לשנות אותו.',
+  document_file_gone: 'הקובץ כבר לא זמין. יש להעלות אותו שוב.',
+  document_preparing: 'העמודים של המסמך בהכנה. אפשר לנסות שוב בעוד כמה דקות.',
+  document_unreadable: 'אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.',
+  tenants_document_current_version: 'זו הגרסה שהדיירים רואים עכשיו. אפשר לפרסם גרסה חדשה במקומה, או למחוק את המסמך.',
+  tenants_document_version_kept: 'לפי ההגדרות אפשר למחוק רק את המסמך כולו, ולא גרסה אחת.',
+  tenants_receipts_off: 'אישורי קריאה כבויים בהגדרות, ולכן אין תזכורת למי שלא קרא.',
+  tenants_receipts_small: 'ספירות הקריאה מוסתרות: הקהל קטן משלושה אנשים, או השתנה מאז שביקשנו לקרוא. לכן אין כאן תזכורת.',
+  tenants_remind_limit: 'כבר נשלחו כל התזכורות האפשריות למסמך הזה.',
+  tenants_nobody_missing: 'אין למי לשלוח תזכורת: כולם כבר קראו.',
+};
+
+test('a refusal says the approved words', () => {
+  const file = new Set(['unsupported_format', 'pdf_invalid', 'pdf_refused', 'too_many_pages', 'pages_too_large', 'image_invalid', 'render_failed', 'document_storage_full', 'renderer_unavailable', 'busy']);
+  for (const [code, words] of Object.entries(APPROVED)) expect(file.has(code) ? fileRefusal(refuse(422, code), LIMITS).text : changeRefusal(refuse(409, code)), code).toBe(words);
+});
+
 test('a list read in parts holds a row once', () => {
   const row = (id: string) => ({ id });
   expect(joined([row('a'), row('b')], [row('b'), row('c')], (x) => x.id).map((x) => x.id)).toEqual(['a', 'b', 'c']);

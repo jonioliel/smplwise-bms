@@ -90,7 +90,7 @@ export function sizeText(bytes: number): string {
 
 type Limits = DocumentCompose['limits'];
 const tooLarge = (l: Limits): string => tr('הקובץ גדול מדי. אפשר להעלות קובץ עד {size} מ״ב.', { size: Math.floor(l.max_bytes / MB) });
-const wrongType = (): string => tr('אפשר להעלות רק PDF או תמונה (JPG או PNG).');
+const wrongType = (): string => tr('אפשר להעלות קובץ PDF או תמונה מסוג JPEG או PNG.');
 
 /** What can be told about a chosen file before it is sent ('' = send it). A file without a type is left to the server, which reads it. */
 export function fileProblem(f: { size: number; type: string }, l: Limits): string {
@@ -112,18 +112,18 @@ export function fileRefusal(err: unknown, l: Limits): Refusal {
   switch (err instanceof ApiError ? err.code : '') {
     case 'too_large': case 'http_413': return other(tooLarge(l));
     case 'unsupported_format': return other(wrongType());
-    case 'pdf_invalid': return other(tr('לא הצלחנו לקרוא את ה־PDF. כנראה הקובץ פגום. שמרו אותו מחדש והעלו שוב.'));
-    case 'pdf_refused': return other(tr('הקובץ נעול בסיסמה, או שיש בו קבצים מצורפים או תוכן פעיל. שמרו אותו כ־PDF רגיל והעלו שוב.'));
+    case 'pdf_invalid': return other(tr('קובץ ה־PDF פגום.'));
+    case 'pdf_refused': return other(tr('קובץ ה־PDF נעול או מכיל תוכן פעיל או קבצים מצורפים, ולכן נדחה.'));
     case 'too_many_pages': {
       const max = Number((err as ApiError).body.details['max']);
-      return other(tr('יש במסמך יותר מדי עמודים. אפשר להעלות עד {n} עמודים.', { n: max > 0 ? max : l.max_pages }));
+      return other(tr('יש במסמך יותר מדי עמודים. אפשר עד {n}.', { n: max > 0 ? max : l.max_pages }));
     }
-    case 'pages_too_large': return other(tr('העמודים של המסמך כבדים מדי. שמרו אותו באיכות נמוכה יותר, או חלקו אותו לשני מסמכים.'));
-    case 'image_invalid': return other(tr('לא הצלחנו לקרוא את התמונה. כנראה הקובץ פגום.'));
-    case 'render_failed': return later(tr('לא הצלחנו להפוך את המסמך לעמודים. נסו שוב, ואם זה חוזר שמרו אותו כ־PDF מחדש.'));
-    case 'document_storage_full': return other(tr('נגמר המקום למסמכים. מחקו מסמכים ישנים או פנו למנהל המערכת.'));
-    case 'renderer_unavailable': return later(tr('המרת המסמכים לא זמינה כרגע. נסו שוב בעוד כמה דקות.'));
-    case 'busy': return later(tr('השרת ממיר עכשיו קובץ אחר. נסו שוב בעוד רגע.'));
+    case 'pages_too_large': return other(tr('עמודי המסמך כבדים מדי. אפשר לשמור את הקובץ באיכות נמוכה יותר ולהעלות שוב.'));
+    case 'image_invalid': return other(tr('אי אפשר לפתוח את התמונה.'));
+    case 'render_failed': return later(tr('אי אפשר להציג את עמודי המסמך.'));
+    case 'document_storage_full': return other(tr('אין מקום לקבצים נוספים. אפשר למחוק מסמכים ישנים.'));
+    case 'renderer_unavailable': return later(tr('השרת לא יכול להציג קובצי PDF כרגע.'));
+    case 'busy': return later(tr('קובץ אחר נבדק כעת. אפשר לנסות שוב בעוד רגע.'));
     default: return { text: describeError(err) || tr('ההעלאה לא הצליחה.'), again: !(err instanceof ApiError) || err.status >= 500 };
   }
 }
@@ -137,18 +137,18 @@ export function changeRefusal(err: unknown): string {
   if (isGone(err)) return tr('המסמך כבר לא קיים.');
   switch (codeOf(err)) {
     case 'tenants_document_moved': return tr('המסמך השתנה בינתיים. זה המצב המעודכן, אפשר לנסות שוב.');
-    case 'tenants_audience_gone': return tr('קומה או דירה שנבחרו כבר לא קיימות בבניין. בחרו שוב מי רואה.');
-    case 'tenants_document_not_yours': return tr('רק מי שפרסם את המסמך יכול לשנות אותו.');
+    case 'tenants_audience_gone': return tr('קומה או דירה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.');
+    case 'tenants_document_not_yours': return tr('המסמך פורסם על ידי הנהלת הבניין, ורק היא יכולה לשנות אותו.');
     case 'tenants_preview_changed': return tr('מי שיקבל את המסמך השתנה. זה המצב המעודכן, אפשר לפרסם שוב.');
-    case 'document_file_gone': return tr('הקובץ שהועלה כבר לא זמין. העלו אותו שוב.');
-    case 'document_preparing': return tr('השרת מכין את העמודים מחדש אחרי שחזור. נסו שוב בעוד כמה דקות.');
-    case 'document_unreadable': return tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.');
-    case 'tenants_document_current_version': return tr('זו הגרסה שהדיירים רואים עכשיו, ולכן אי אפשר למחוק רק אותה.');
-    case 'tenants_document_version_kept': return tr('לפי ההגדרות אפשר למחוק רק את המסמך כולו.');
-    case 'tenants_receipts_off': return tr('אישורי הקריאה כבויים בהגדרות, ולכן אי אפשר לשלוח תזכורת.');
-    case 'tenants_receipts_small': return tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, אין תזכורות. כך לא נחשף מי קרא.');
-    case 'tenants_remind_limit': return tr('כבר נשלחו כל התזכורות שמותר לשלוח על המסמך הזה.');
-    case 'tenants_nobody_missing': return tr('בינתיים כולם כבר קראו.');
+    case 'document_file_gone': return tr('הקובץ כבר לא זמין. יש להעלות אותו שוב.');
+    case 'document_preparing': return tr('העמודים של המסמך בהכנה. אפשר לנסות שוב בעוד כמה דקות.');
+    case 'document_unreadable': return tr('אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.');
+    case 'tenants_document_current_version': return tr('זו הגרסה שהדיירים רואים עכשיו. אפשר לפרסם גרסה חדשה במקומה, או למחוק את המסמך.');
+    case 'tenants_document_version_kept': return tr('לפי ההגדרות אפשר למחוק רק את המסמך כולו, ולא גרסה אחת.');
+    case 'tenants_receipts_off': return tr('אישורי קריאה כבויים בהגדרות, ולכן אין תזכורת למי שלא קרא.');
+    case 'tenants_receipts_small': return tr('ספירות הקריאה מוסתרות: הקהל קטן משלושה אנשים, או השתנה מאז שביקשנו לקרוא. לכן אין כאן תזכורת.');
+    case 'tenants_remind_limit': return tr('כבר נשלחו כל התזכורות האפשריות למסמך הזה.');
+    case 'tenants_nobody_missing': return tr('אין למי לשלוח תזכורת: כולם כבר קראו.');
     default: return describeError(err) || tr('הפעולה לא הצליחה.');
   }
 }

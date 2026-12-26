@@ -91,7 +91,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(f.locator('[data-save]')).toHaveAttribute('disabled', '');
     m.refuse.set('POST tenants/documents/files', { status: 422, code: 'pdf_refused' });
     await f.locator('input[type="file"]').setInputFiles(PDF);
-    await expect(f.locator('[data-file-why]')).toContainText('נעול בסיסמה');
+    await expect(f.locator('[data-file-why]')).toContainText('נעול או מכיל תוכן פעיל');
     await shot(page, 'new-refused');
     await f.locator('input[type="file"]').setInputFiles({ name: 'letter.docx', mimeType: 'application/msword', buffer: Buffer.from('x') });
     await expect(f.locator('[data-file-why]')).toContainText('רק PDF או תמונה');
@@ -276,7 +276,8 @@ test.describe('Tenant Relations - documents for residents', () => {
     await f.locator('[data-gone-clear]').click();
     await expect(f.locator('[data-audience-change="wider"]')).toContainText('52');
     await f.locator('[data-save]').click();
-    await page.getByRole('dialog', { name: 'לפתוח את המסמך לכל הבניין?' }).getByRole('button', { name: 'ביטול', exact: true }).click(); // by its name: until it opens, the last dialog is the form, whose own button is locked
+    await expect(page.getByRole('button', { name: 'לפתוח לכל הבניין', exact: true })).toBeVisible(); // until the question opens, the last dialog is the form, whose own Cancel is locked
+    await page.locator('sw-dialog[open]').last().getByRole('button', { name: 'ביטול', exact: true }).click();
     expect(m.rows[0]!.doc.audience.floors).toEqual(['gone1']); // refused by the server, and not agreed to here
     expect(patches(m).some((b) => 'whole_building' in b)).toBe(false);
     await f.locator('[data-save]').click();

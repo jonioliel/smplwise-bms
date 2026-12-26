@@ -34,8 +34,7 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
 * **The message about a document** is a thing of its own: hiding or deleting the document says that a message that was sent stays until it is
   withdrawn in "Messages to residents".
 * **Moving to another building** that does not answer is said, with "Try again"; nothing of the building before is offered meanwhile.
-* Not here (2.83): marking for a manager a user who still holds the committee role after the residents' app no longer knows them as a member. A
-  user account and a resident's card are not linked today, so it needs the server first.
+* Not here (2.83): a link between a user account and a resident's card. It needs the server first.
 
 ## Rules
 
@@ -57,3 +56,22 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
 
 `tenants/shell.ts` (the tab), `i18n/tenants.ts` (its word), `i18n/tenants-screens.ts` and `tenants/logic.ts` (the labels of the `documents.*` settings, in the
 group of messages and inquiries), `page_catalogue.json` (one line; the server row adds the identical one).
+
+## Words of a refusal
+
+A refused change and a refused file say the texts of the server, word for word (`tenants/documents-logic.ts`). Three are the screen's own, because it knows
+more: a document that moved and an audience that changed (the screen has already loaded what is new), and a file that is too large (it names the limit).
+
+## Tests
+
+On the PC (Windows), 26.12.2026. The browser runs are against invented data, not against the server.
+
+* The screens (three sizes; Hebrew and English, dark, long names, no connection, two managers): at `70fcc9b7f5` 65 passed and 1 failed, at `3ad041a5ca` 63
+  passed and 3 failed. All four are one test, "a floor that is gone from the building", which waited for a wrong button; the test is corrected.
+  NOT_RUN after the correction and after the words of the refusals changed.
+* The words: compared with the table in `unit-documents-office-2820.spec.ts` by a small script: 21 of 21 differed before the change, none after.
+  The unit file itself is NOT_RUN at this head; its other tests passed at `0b2d722c69`.
+* Type checks of the code and of the tests: no error at `0b2d722c69`, NOT_RUN at this head.
+* The lint of the files of this row and the design ratchet: no finding at `3ad041a5ca`. The scan of unused exports names two types of the shared form,
+  `EditField` and `TheirChange`: other branches of 2.82 use them, so it is clean only in the merged tree.
+* NOT_RUN: against the real server; on a real phone; the full gate.
