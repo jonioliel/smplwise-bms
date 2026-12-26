@@ -256,7 +256,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
                      "bill": r["bill"], "decided": None} for r in off]
         settled = {step for r in off for step in r["steps"]}
-        stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its jumps
+        stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its steps
         back = later[m["meter_id"]] = [(b, left(kind, b, off, elsewhere(m["meter_id"], b, since))) for b in returns(provider, m["meter_id"], since)]
         apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         mine = steps(m["meter_id"], quarter(since), stop)
