@@ -736,8 +736,10 @@ def _reading_out(r: sqlite3.Row) -> dict[str, Any]:
 
 
 def _epoch_bounds(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sqlite3.Row, int, int | None]:
-    for e in reversed(wm.epochs(conn, meter_id)):
-        lo = int(parse_utc(e["started_at"]).timestamp())
+    """The first counter life also covers what was before it (energy_calibration.epoch_of)."""
+    lives = wm.epochs(conn, meter_id)
+    for i, e in reversed(list(enumerate(lives))):
+        lo = int(parse_utc(e["started_at"]).timestamp()) if i else 0
         hi = int(parse_utc(e["ended_at"]).timestamp()) if e["ended_at"] else None
         if lo <= ts and (hi is None or ts < hi):
             return e, lo, hi
@@ -748,6 +750,24 @@ def _epoch_bounds(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sql
 def list_manual(meter_id: str, principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     wm.require_row(conn, meter_id)
     return {"meter_id": meter_id, "items": [_reading_out(r) for r in wstore.manual_readings(conn, meter_id)]}
+
+
+def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callable[[], st.ManualPlan]) -> None:
+    """METER-OPENING-READING-2830, electricity's rule: before the meter was added only an opening reading that counts, of up to HEAD_BACKDATE_S earlier."""
+    lives = wm.epochs(conn, meter_id)
+    began = int(parse_utc(lives[0]["started_at"]).timestamp()) if lives else 0
+    if ts >= began - ecal.FUTURE_SLACK_S:
+        return
+    if ts < began - ecal.HEAD_BACKDATE_S:
+        raise _err(422, "validation", "אפשר להזין קריאת פתיחה עד 62 יום לפני הוספת המונה.", "An opening reading may be up to 62 days before the meter was added.", fields=["read_at"])
+    why = plan().reason
+    if why == "no_counter_data":
+        raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
+                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"])
+    if why != "head_gap":
+        raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
+                   "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
+                   fields=["read_at"])
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))
@@ -771,8 +791,13 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
     # FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard - inside an issued / sent / paid bill's span the reading is recorded only
     # (`record` / `billed`), never allocated, so an issued bill and the next one always add up to the counter
     billed = wb.billed_until(conn, meter_id)
-    plan = store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=body.dry_run)
-    out ={"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
+
+    def planned(dry_run: bool = True) -> st.ManualPlan:
+        return store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=dry_run)
+
+    _opening_only(conn, meter_id, ts, planned)
+    plan = planned(body.dry_run)
+    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
     if body.dry_run:
         return out
     rid, now = new_id(), now_iso()
