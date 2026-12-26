@@ -719,12 +719,12 @@ class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed", "subtracted_silent", "subtracted_opening"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "old_numbers", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed", "subtracted_silent", "subtracted_opening"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
     above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
     that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
     was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
-    its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    its level; old_numbers: it showed lower numbers that were probably old ones sent again, or false ones after the end of the bill: none of them is in the bill (`amount` null); offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
     subtracted_silent: the formula takes the meter off, and it did not report from `at` to the end of the bill, so the bill may be too high by an amount that
     is not known (`amount` null); `count` 0: it never reported, and `at` is the start of the bill;
     subtracted_opening: the formula takes the meter off, and its first reading, at `at`, is after the beginning of the bill: what it measured before that is not known

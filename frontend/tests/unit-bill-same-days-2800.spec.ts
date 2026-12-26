@@ -92,9 +92,15 @@ test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between whi
   expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם המספרים שלפני כן היו שגויים, נספרו בו עד 3500.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
 });
 
+test('METER-REPLAY-2820: old numbers that were not counted are asked about, and the bill is probably right', () => {
+  const old = { kind: 'old_numbers', amount: null } as const;
+  expect(readingsText([step(old)], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספרים שגויים או ישנים. הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
+  expect(readingsText([step({ ...old, count: 2, last_day: '2026-09-14' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 2 פעמים מספרים שגויים או ישנים (10 עד 14 בספטמבר). הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
+});
+
 test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every line, and its limit is as of any meter', () => {
   const said = 'המונה הזה מוחסר בחשבון.';
-  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted', 'offset', 'taken_twice'] as const)
+  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted', 'old_numbers', 'offset', 'taken_twice'] as const)
     for (const count of [1, 3]) {
       expect(readingsText([step({ kind, count, subtracted: true })], 'energy').rows[0]).toMatch(new RegExp(`\\. ${said}$`));
       expect(readingsText([step({ kind, count })], 'energy').rows[0]).not.toContain('מוחסר');

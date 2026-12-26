@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { TalkStartReply } from '../src/api/station-media';
 import { aLaw, g711Sample, muLaw } from '../src/wiskey/g711';
 import { MIC_CONSTRAINTS, type MicHandle } from '../src/wiskey/talk-mic';
-import { TalkSession, type SocketLike, type TalkDeps } from '../src/wiskey/talk-session';
+import { IDLE_END_MS, TalkSession, type SocketLike, type TalkDeps } from '../src/wiskey/talk-session';
 
 // WKF01F02-295 (F02): the station's sound inside a two-way talk - WisKey's 800-byte PCMU packets arrive on the talk socket as binary
 // messages and play through the talk's own audio context (MicHandle.play). Fakes only: no browser, microphone, speaker or socket.
@@ -84,9 +84,9 @@ function rig(echo: boolean | null = true) {
     mic: async () => mic,
     requestId: () => 'ptt-1',
     now: () => 1_000_000,
-    after: (fn) => {
+    after: (fn, ms) => {
       id += 1;
-      timers.set(id, fn);
+      if (ms === IDLE_END_MS) timers.set(id, fn); // TALK-MIC-TRUTH-2811: the end of the talk's time has a timer of its own
       return id;
     },
     cancel: (t) => timers.delete(t),
