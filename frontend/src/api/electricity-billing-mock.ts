@@ -406,6 +406,7 @@ let settings: BillingSettings = {
   pay_confirm: 'ask',
   pay_on_paper: true,
   paid_correction_to_pay: false,
+  explain_unused_reading: true,
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };

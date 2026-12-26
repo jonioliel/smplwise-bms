@@ -356,6 +356,7 @@ class EnergyManualReadingSaved(WireModel):
     """POST manual-readings: the reading, and the meter's log unless it was a dry run."""
     dry_run: bool
     reading: EnergyManualReading
+    explain: bool = Field(description="Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings).")
     log: EnergyReadingLog = None
 
 

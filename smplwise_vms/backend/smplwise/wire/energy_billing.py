@@ -528,6 +528,7 @@ class EnergyBillingSettings(WireModel):
     to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
     `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
     `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+    `explain_unused_reading`: a typed reading of a meter that does not change the bill says why.
     `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
@@ -540,6 +541,7 @@ class EnergyBillingSettings(WireModel):
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
     pay_on_paper: bool
     paid_correction_to_pay: bool
+    explain_unused_reading: bool
     pdf_engine: EnergyPdfEngine | None = None
 
 

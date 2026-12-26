@@ -286,6 +286,7 @@ class WaterManualReadingResult(WireModel):
     reason: str | None
     litres: float | None
     dry_run: bool
+    explain: bool = Field(description="As in `EnergyManualReadingSaved`.")
     id: str = None
     use: WaterReadingUse | None = Field(default=None, description="Only in a dry run; null when the reading counts nothing.")
 

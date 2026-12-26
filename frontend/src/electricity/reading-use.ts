@@ -27,10 +27,10 @@ const WHY: Record<string, string> = {
   already_measured: tr('הצריכה של הזמן הזה כבר נמדדה.'),
 };
 const withWhy = (said: string, reason: string | null): string => (reason && reason in WHY ? `${said} ${WHY[reason]}` : said);
-/** Asked before the save, and nothing was stored. */
-export const notKept = (reason: string | null): string => withWhy(tr('הקריאה לא נשמרה, והחשבון לא השתנה.'), reason);
+/** Asked before the save, and nothing was stored. `explain` of the server's answer: whether the reason is said too (a setting of the bills). */
+export const notKept = (reason: string | null, explain = true): string => withWhy(tr('הקריאה לא נשמרה, והחשבון לא השתנה.'), explain ? reason : null);
 /** It was stored, and nothing is counted because of it. */
-export const onlyKept = (reason: string | null): string => withWhy(tr('הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.'), reason);
+export const onlyKept = (reason: string | null, explain = true): string => withWhy(tr('הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.'), explain ? reason : null);
 
 /** `bill`: all of it goes into the bill on the screen. */
 export function readingUse(u: EnergyReadingUse | null | undefined, bill = false): TemplateResult | typeof nothing {

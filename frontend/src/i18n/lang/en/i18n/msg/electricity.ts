@@ -634,6 +634,8 @@ export const en = {
   'שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.': 'Nothing on this page was saved. The payment details stay as they were.',
   'הפרטים לחשבונות החשמל והמים המודפסים. שדה ריק לא מוצג.': 'The details for the printed electricity and water bills. An empty field is not shown.',
   'חשבון מתוקן, כשהקודם כבר סומן כשולם': 'A corrected bill, when the previous one was already marked as paid',
+  'להסביר למה קריאה שהוקלדה לא משנה את החשבון': 'Explain why a typed reading does not change the bill',
+  'במוני חשמל ומים. כשההסבר כבוי, בטיוטת החשבון כתוב רק שהקריאה לא נשמרה, בלי הסיבה.': 'For electricity and water meters. When this is off, the draft of the bill only says that the reading was not saved, without the reason.',
   'סה״כ החשבון, בלי מועד תשלום': 'Bill total, without a due date',
   'סה״כ לתשלום, עם מועד': 'Total to pay, with a due date',
   'ההפרש מהחשבון הקודם מופיע תמיד. כשמבקשים את כל הסכום עם מועד, הלקוח עלול לשלם פעמיים.': 'The difference from the previous bill always appears. When the whole sum is asked for by a date, the customer may pay twice.',

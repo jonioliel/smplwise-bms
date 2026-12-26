@@ -33,6 +33,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import energy_billing as eb
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
@@ -754,6 +755,11 @@ def list_manual(meter_id: str, principal: Principal = Depends(_manager), conn: s
     return {"meter_id": meter_id, "items": [_reading_out(r) for r in wstore.manual_readings(conn, meter_id)]}
 
 
+def _explains(conn: sqlite3.Connection) -> bool:
+    """`explain_unused_reading` of the billing settings, which electricity and water share."""
+    return bool(eb.read_settings(conn)["explain_unused_reading"])
+
+
 def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callable[[], st.ManualPlan]) -> None:
     """METER-OPENING-READING-2830, electricity's rule: before the meter was added only an opening reading that counts, of up to HEAD_BACKDATE_S earlier."""
     lives = wm.epochs(conn, meter_id)
@@ -765,11 +771,11 @@ def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callab
     why = plan().reason
     if why == "no_counter_data":
         raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
-                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"], reason=why)
+                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"], reason=why, explain=_explains(conn))
     if why != "head_gap":
         raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
                    "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
-                   fields=["read_at"], reason=why)
+                   fields=["read_at"], reason=why, explain=_explains(conn))
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))
@@ -799,7 +805,7 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
 
     _opening_only(conn, meter_id, ts, planned)
     plan = planned(body.dry_run)
-    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
+    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run, "explain": _explains(conn)}
     if body.dry_run:
         use = store.manual_use(meter_id, plan, ts=ts, raw_wh=ml, tz=tz)
         out["use"] = None if use is None else {

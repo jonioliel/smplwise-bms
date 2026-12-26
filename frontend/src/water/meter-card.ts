@@ -355,7 +355,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         const use = (await water.addManual(d.id, { ...body, dry_run: true })).use;
         if (asksFirst(use) && use.litres !== seen) return void (look = use);
         const r = await water.addManual(d.id, body);
-        if (r.effect === 'record') kept = onlyKept(r.reason);
+        if (r.effect === 'record' && r.explain !== false) kept = onlyKept(r.reason);
       }, () => {
         if (look) {
           this.readingUse = look;

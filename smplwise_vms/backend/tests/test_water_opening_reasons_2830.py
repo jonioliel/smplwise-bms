@@ -3,13 +3,18 @@ changed. Before the meter was added it is refused, and the refusal carries the r
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 import pytest
+from bill_ratio_story_2790 import E
 
-from smplwise.db import Database
+from smplwise.db import Database, set_setting
+from smplwise.services import energy_billing as eb
 from smplwise.services import energy_store as st
 from smplwise.services import water_meters as wm
-from test_energy_store import TZ, local, ts
+from smplwise.services.energy_store import store_for
+from test_energy_store import TZ, add_meter, local, ts
+from test_meters_ratio_2790 import app as energy_app  # noqa: F401 - a fixture
 from test_water_billing_s3 import account, bill, setup_billing
 from test_water_opening_reading_2830 import ADDED, OPENS, WATER, _late, app, late, water  # noqa: F401 - `app` and `late` are fixtures
 
@@ -91,3 +96,49 @@ def test_a_reading_that_is_only_recorded_does_not_change_the_draft(late):  # noq
     assert water(c, mid, OPENS, 83, dry=False).json()["effect"] == "allocation"
     more = c.post(f"{WATER}/bills/{draft['id']}/recalculate", json={"row_version": again["row_version"]}).json()
     assert float(more["m3"]) == pytest.approx(float(draft["m3"]) + 17)
+
+
+# ---------------------------------------------------------------- the setting (the owner, 2026-12-26): whether the page says why; electricity and water share it
+
+SETTINGS = f"{E}/billing-settings"
+
+
+def explained(r) -> bool:
+    return r.json()["explain"] if r.status_code == 200 else r.json()["details"]["explain"]
+
+
+def test_why_is_said_until_somebody_turns_it_off(late):  # noqa: F811
+    c, settings, _ids, mid = late
+    refused, recorded = (OPENS, 101), (ADDED + 2 * HOUR, 100.1)
+    assert c.get(SETTINGS).json()["explain_unused_reading"] is True
+    assert [explained(water(c, mid, *x)) for x in (refused, recorded)] == [True, True]
+    assert c.put(SETTINGS, json={"explain_unused_reading": False}).json()["explain_unused_reading"] is False
+    assert [explained(water(c, mid, *x)) for x in (refused, recorded)] == [False, False]
+    assert why(water(c, mid, *refused)) == "outside_counter", "the reason is still in the answer"
+    assert c.put(SETTINGS, json={"explain_unused_reading": True}).status_code == 200
+    assert explained(water(c, mid, *refused)) is True
+
+
+@pytest.mark.parametrize("stored", [None, "no", 0])
+def test_a_value_that_is_no_answer_leaves_it_on(late, stored):  # noqa: F811
+    _c, settings, _ids, _mid = late
+    with Database(settings.db_path).connection() as conn:
+        set_setting(conn, eb.SETTINGS_KEY, json.dumps({"explain_unused_reading": stored}))
+        assert eb.read_settings(conn)["explain_unused_reading"] is True
+
+
+@pytest.mark.parametrize("wrong", ["yes", 1])
+def test_only_yes_or_no_is_taken(late, wrong):  # noqa: F811
+    assert late[0].put(SETTINGS, json={"explain_unused_reading": wrong}).status_code == 422
+
+
+def test_the_answer_of_electricity_has_it_too(energy_app):  # noqa: F811
+    c, db, settings = energy_app
+    mid = add_meter(db, "shop")
+    store_for(settings).apply([st.Sample(mid, ts(local(2026, 10, 2)), 1_000_000, 100.0)], TZ)
+    for on in (True, False):
+        assert c.put(SETTINGS, json={"explain_unused_reading": on}).status_code == 200
+        for dry in (True, False):
+            at = local(2026, 10, 2) - dt.timedelta(minutes=5 + on + 2 * dry)
+            r = c.post(f"{E}/meters/{mid}/manual-readings", json={"read_at": at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "value": "999", "unit": "kWh", "dry_run": dry})
+            assert r.status_code == 200 and (r.json()["reading"]["effect"], r.json()["explain"]) == ("record", on), r.text

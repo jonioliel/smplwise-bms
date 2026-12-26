@@ -299,7 +299,7 @@ export class ElecBillPage extends ElecBase {
       const body = { read_at: at, value, unit: 'kWh' as const, note: this.reason.trim() || undefined };
       const plan = await addManualReading(m.meter_id, { ...body, dry_run: true });
       if (plan.reading.effect !== 'allocation') {
-        this.openingInfo = notKept(plan.reading.effect_reason); // the bill does not change: say why
+        this.openingInfo = notKept(plan.reading.effect_reason, plan.explain); // the bill does not change: say why
         return;
       }
       const use = plan.reading.use;
@@ -309,7 +309,7 @@ export class ElecBillPage extends ElecBase {
       }
       const r = await addManualReading(m.meter_id, body);
       if (r.reading.effect !== 'allocation') {
-        this.openingInfo = onlyKept(r.reading.effect_reason); // kept for comparison only: the bill does not change, say why
+        this.openingInfo = onlyKept(r.reading.effect_reason, r.explain); // kept for comparison only: the bill does not change, say why
         return;
       }
       this.bill = await elec().recalcBill(b);

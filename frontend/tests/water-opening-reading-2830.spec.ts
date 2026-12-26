@@ -24,7 +24,7 @@ const NOT_SAVED = 'הקריאה לא נשמרה, והחשבון לא השתנה.
 const RECORDED = 'הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.';
 
 interface Typed { value: string; read_at: string; unit: string; dry_run?: boolean }
-interface Answer { reason: string; use?: WaterReadingUse | null; /** the save alone */ then?: string; /** refused, as before the meter was added */ refused?: boolean }
+interface Answer { reason: string; use?: WaterReadingUse | null; /** the save alone */ then?: string; /** refused, as before the meter was added */ refused?: boolean; /** the setting of the bills */ explain?: boolean }
 interface Said { asked: Typed[]; saved: Typed[]; recalculated: number }
 
 const card = (page: Page) => page.locator('[data-card="opening"]');
@@ -49,8 +49,9 @@ async function server(page: Page, answer: (typed: string) => Answer, o: WaterMoc
     const a = answer(body.value);
     (body.dry_run ? said.asked : said.saved).push(body);
     const reason = !body.dry_run && a.then ? a.then : a.reason;
-    if (a.refused) return route.fulfill({ status: 422, json: { code: 'validation', user_message: 'לפני הוספת המונה מתקבלת רק קריאת פתיחה.', retryable: false, correlation_id: 'x', details: { fields: ['read_at'], reason } } });
-    return route.fulfill({ json: { effect: reason.endsWith('_gap') ? 'allocation' : 'record', reason, litres: Number(body.value) * 1000, dry_run: !!body.dry_run, ...(body.dry_run ? { use: a.use ?? null } : { id: 'r1' }) } });
+    const explain = a.explain ?? true;
+    if (a.refused) return route.fulfill({ status: 422, json: { code: 'validation', user_message: 'לפני הוספת המונה מתקבלת רק קריאת פתיחה.', retryable: false, correlation_id: 'x', details: { fields: ['read_at'], reason, explain } } });
+    return route.fulfill({ json: { effect: reason.endsWith('_gap') ? 'allocation' : 'record', reason, litres: Number(body.value) * 1000, dry_run: !!body.dry_run, explain, ...(body.dry_run ? { use: a.use ?? null } : { id: 'r1' }) } });
   });
   await page.route('**/api/v1/infra/water/bills/b4/recalculate', async (route) => {
     said.recalculated++;
@@ -111,6 +112,17 @@ for (const [reason, why] of Object.entries(WHY)) {
       expect(said.saved.map((b) => b.value)).toEqual(['83']);
     });
   }
+}
+
+for (const refused of [false, true]) {
+  test(`the explanation is turned off: it is said that nothing was saved, and not why${refused ? ' (before the meter was added)' : ''}`, async ({ page }) => {
+    const said = await draft(page, () => ({ reason: 'outside_counter', explain: false, refused }));
+    await enter(page, '12');
+    await press(page);
+    await expect(dialog(page)).toContainText(NOT_SAVED);
+    await expect(dialog(page)).not.toContainText(WHY.outside_counter);
+    expect(said.saved).toHaveLength(0);
+  });
 }
 
 test('an amount far above the meter is shown first, as an amount of the bill, and the second press saves', async ({ page }, info) => {
@@ -192,6 +204,13 @@ test.describe('a manual reading in the card of the meter', () => {
       await expect(page.locator(`${FORM} #wrv`)).toBeHidden();
     });
   }
+
+  test('the explanation is turned off: the reading was stored, and the form closes', async ({ page }) => {
+    const said = await form(page, { reason: 'reported', explain: false });
+    await expect(page.locator(`${FORM} #wrv`)).toBeHidden();
+    expect(said.saved).toHaveLength(1);
+    await expect(page.locator('body')).not.toContainText(RECORDED);
+  });
 
   test('a reading that counts is said to be saved', async ({ page }) => {
     const said = await form(page, { reason: 'open_gap', use: USE });

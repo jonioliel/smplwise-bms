@@ -109,7 +109,7 @@ test.describe('an opening reading that counts nothing', () => {
           if (!body.dry_run) saved.push(body.value);
           const r = await keep(id, { ...body, dry_run: true });
           const counts = body.value === '700';
-          return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: (counts ? 'head_gap' : no) as 'reported', use: null }, log: null };
+          return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: (counts ? 'head_gap' : no) as 'reported', use: null }, log: null, explain: true };
         };
       }, ['/src/api/electricity-readings.ts', reason] as const);
       const dialog = page.locator('[data-dialog="opening"]');

@@ -63,13 +63,13 @@ export class OpeningReading implements ReactiveController {
     try {
       plan = await water.addManual(m.meter_id, { ...body, dry_run: true });
     } catch (e) {
-      const why = e instanceof ApiError ? e.body.details?.reason : null; // before the meter was added a reading that counts nothing is refused
-      if (typeof why !== 'string') throw e;
-      this.info = notKept(why);
+      const said = e instanceof ApiError ? e.body.details : null; // before the meter was added a reading that counts nothing is refused
+      if (typeof said?.reason !== 'string') throw e;
+      this.info = notKept(said.reason, said.explain !== false);
       return false;
     }
     if (plan.effect !== 'allocation') {
-      this.info = notKept(plan.reason);
+      this.info = notKept(plan.reason, plan.explain);
       return false;
     }
     if (asksFirst(plan.use) && this.use?.litres !== plan.use.litres) {
@@ -77,7 +77,7 @@ export class OpeningReading implements ReactiveController {
       return false;
     }
     const r = await water.addManual(m.meter_id, body);
-    if (r.effect !== 'allocation') this.info = onlyKept(r.reason); // something was measured between the question and the save
+    if (r.effect !== 'allocation') this.info = onlyKept(r.reason, r.explain); // something was measured between the question and the save
     return r.effect === 'allocation';
   }
 

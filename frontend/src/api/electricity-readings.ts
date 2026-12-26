@@ -64,7 +64,8 @@ interface CalibrationBody {
 
 interface ReadingsAdapter {
   log(meterId: string): Promise<ReadingLog>;
-  addReading(meterId: string, body: ReadingBody): Promise<{ reading: ManualReading; log: ReadingLog | null }>;
+  /** `explain`: whether the page says why, when nothing is counted because of the reading. */
+  addReading(meterId: string, body: ReadingBody): Promise<{ reading: ManualReading; log: ReadingLog | null; explain: boolean }>;
   undoReading(meterId: string, id: string, reason?: string): Promise<ReadingLog>;
   addCalibration(meterId: string, body: CalibrationBody): Promise<{ calibration: Calibration; log: ReadingLog | null }>;
   undoCalibration(meterId: string, id: string, reason?: string): Promise<ReadingLog>;
@@ -75,8 +76,8 @@ const base = (id: string) => `energy/meters/${encodeURIComponent(id)}`;
 const http: ReadingsAdapter = {
   log: (id) => get<ReadingLog>(`${base(id)}/manual-readings`),
   async addReading(id, body) {
-    const r = await post<{ reading: ManualReading; log?: ReadingLog }>(`${base(id)}/manual-readings`, body);
-    return { reading: r.reading, log: r.log ?? null };
+    const r = await post<{ reading: ManualReading; log?: ReadingLog; explain?: boolean }>(`${base(id)}/manual-readings`, body);
+    return { reading: r.reading, log: r.log ?? null, explain: r.explain !== false };
   },
   undoReading: (id, rid, reason) => post<ReadingLog>(`${base(id)}/manual-readings/${encodeURIComponent(rid)}/undo`, reason ? { reason } : {}),
   async addCalibration(id, body) {
@@ -169,9 +170,9 @@ const demo: ReadingsAdapter = {
       message: TEXT[reason], note: body.note ?? null, created_at: new Date().toISOString(), created_by_name: 'דנה', voided_at: null, voided_by_name: null, void_reason: null,
       can_undo: true, undo_until: new Date(Date.now() + 86_400_000).toISOString(),
     };
-    if (body.dry_run) return delay({ reading: r, log: null });
+    if (body.dry_run) return delay({ reading: r, log: null, explain: true });
     log.items = [r, ...log.items].sort((a, b) => (a.read_at < b.read_at ? 1 : -1));
-    return delay({ reading: clone(r), log: clone(log) });
+    return delay({ reading: clone(r), log: clone(log), explain: true });
   },
   undoReading(id, rid, reason) {
     const log = dlog(id);

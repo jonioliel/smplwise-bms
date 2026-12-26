@@ -539,6 +539,7 @@ export interface EnergyBillingGap {
  * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
  * `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
  * `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+ * `explain_unused_reading`: a typed reading of a meter that does not change the bill says why.
  * `pdf_engine` on GET only (null while a test renderer is registered).
  */
 export interface EnergyBillingSettings {
@@ -553,6 +554,7 @@ export interface EnergyBillingSettings {
   pay_confirm: "ask" | "ask_and_tell" | "log";
   pay_on_paper: boolean;
   paid_correction_to_pay: boolean;
+  explain_unused_reading: boolean;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -933,6 +935,8 @@ export interface EnergyManualReading {
 export interface EnergyManualReadingSaved {
   dry_run: boolean;
   reading: EnergyManualReading;
+  /** Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings). */
+  explain: boolean;
   log?: EnergyReadingLog;
 }
 
@@ -1233,8 +1237,10 @@ export interface EnergyReadingLog {
   units: string[];
 }
 
-/** METER-OPENING-READING-2830: what is counted because of a reading, and an ordinary day of the meter (null: too few days are known). `divided`: the
- * sum was counted before, and the reading only divides it; this is the part that is further from the ordinary. */
+/**
+ * METER-OPENING-READING-2830: what is counted because of a reading, and an ordinary day of the meter (null: too few days are known). `divided`: the
+ * sum was counted before, and the reading only divides it; this is the part that is further from the ordinary.
+ */
 export interface EnergyReadingUse {
   from: string;
   to: string;
@@ -2577,6 +2583,8 @@ export interface WaterManualReadingResult {
   reason: string | null;
   litres: number | null;
   dry_run: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  explain: boolean;
   id?: string;
   /** Only in a dry run; null when the reading counts nothing. */
   use?: WaterReadingUse | null;

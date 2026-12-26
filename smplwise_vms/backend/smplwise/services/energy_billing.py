@@ -129,6 +129,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
     "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
+    "explain_unused_reading": True,  # WATER-OPENING-READING-2830: a typed reading that does not change the bill says why; electricity and water
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -170,6 +171,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
+    out["explain_unused_reading"] = out["explain_unused_reading"] is not False
     return out
 
 
@@ -226,6 +228,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "paid_correction_to_pay" in patch:
         cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
         changed.append("paid_correction_to_pay")
+    if "explain_unused_reading" in patch:
+        cur["explain_unused_reading"] = patch["explain_unused_reading"] is not False
+        changed.append("explain_unused_reading")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
