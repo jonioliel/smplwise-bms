@@ -57,7 +57,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 45 | EXPORTS-CUT-SILENT-2820 | `a7f24a7776` | `0003292d82` |
 | 46 | DANGER-SETTINGS-2820 | `fc55f49c3e` | `9b04d93b90` |
 | 47 | LOST-EDITS-2820 | `fc55f49c3e` | `9b04d93b90` |
-| 48 | ALERTS-REACH-2820 | `01744e9c4f` | `d0ed2f1fed` |
+| 48 | ALERTS-REACH-2820 | `01744e9c4f`, `07247140c4` | `d0ed2f1fed`, `6f4683ac51` |
 | 49 | LAYOUT-BOOT-LIMIT-2820 | `8cbc179990` | `b62ae50db3` |
 | 50 | GUIDE-BACKUP-2820 | `778e8d4798` | `b5f2a77777` |
 | 51 | RESIDENT-ROWS-2820 | `c6d3d902e8` | `b37745cf42` |
@@ -84,6 +84,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
 | 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
 | 74 | SHIFT-FIXES-2820 | `0d06f12ad0`, `990f9d3326` | `7933b718b8`, `5c00fa2dec` |
+| 75 | UNBILLED-CHANGE-2820 | `0ede73d671` | `38c372d815` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -162,8 +163,9 @@ What each one is:
 - METERS-ROUND-2820: the meter tests of the merged tree
 - WA-LEDGER-KEYS-2820: every ledger of sent messages answers the same question
 - SHIFT-FIXES-2820: the shift screens: names whole, one shift fits a phone, the open alert keeps the handovers
+- UNBILLED-CHANGE-2820: hours that are on no bill after a turnover: what a correction of the earlier bill will do
 
-Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `UNBILLED-CHANGE-2820`, `WATER-LATE-METER-BILL-2820`.
+Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `WATER-LATE-METER-BILL-2820`.
 
 ## 1. What was born in the merges
 
