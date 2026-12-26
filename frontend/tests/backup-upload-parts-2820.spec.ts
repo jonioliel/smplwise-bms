@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { MB, backup, choose, json, noSideScroll, open, screen, shot, type World } from './helpers/backup-world';
+import { MB, ROWS, backup, choose, json, noSideScroll, open, screen, shot, type World } from './helpers/backup-world';
 
 // BACKUP-SIZE-2820: a backup goes up in parts of the size that the server names (mocked: 8 bytes, a file of 32).
 //   SW_BASE_URL=http://127.0.0.1:5262/ npx playwright test tests/backup-upload-parts-2820.spec.ts --workers=1
+
+const NEW = 'upload-20261225-060000.zip';
+const rows = (page: Page) => screen(page).locator('[data-backup-row]');
 
 interface Parts extends World {
   parts: 'ok' | 'hold' | 'broken' | 'checking' | 'unconfirmed';
@@ -20,7 +23,9 @@ async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts>
     } else if (p.endsWith('/finish') && w.parts === 'checking') {
       await json(route, { code: 'backup_upload_checking', user_message: 'server: checking', retryable: true, correlation_id: 'mock', details: {} }, 409);
     } else if (p.endsWith('/finish')) {
-      await json(route, backup('upload-20261225-060000.zip', 32, 'upload'), 201);
+      const made = backup(NEW, 32, 'upload');
+      w.rows = [made, ...ROWS]; // from now on the list has it, for whoever asks again
+      await json(route, made, 201);
     } else if (method === 'DELETE') {
       await route.fulfill({ status: 204 });
     } else if (method === 'PUT' && received >= 8 && w.parts === 'hold') {
@@ -42,8 +47,10 @@ async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts>
 test('an upload ends with the backup in the list', async ({ page }) => {
   const w = await openParts(page);
   await choose(page);
-  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText(NEW);
   await expect(screen(page).locator('[data-backup-upload]')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).filter({ hasText: NEW })).toHaveCount(1);
   expect(w.calls.filter((c) => c.startsWith('PUT'))).toHaveLength(4);
 });
 
@@ -72,7 +79,7 @@ test('after the connection was lost the upload stops where it was, and "continue
   await shot(page, 'stopped');
   w.parts = 'ok';
   await row.locator('[data-backup-upload-continue]').click();
-  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText(NEW);
   expect(w.calls.filter((c) => c === 'POST backups/uploads')).toHaveLength(1);
 });
 
@@ -86,7 +93,7 @@ test('an upload that stopped for a confirmation says why, and "continue" ends it
   await shot(page, 'unconfirmed');
   w.parts = 'ok';
   await row.locator('[data-backup-upload-continue]').click();
-  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText(NEW);
   await expect(screen(page).locator('[data-backup-error]')).toHaveCount(0);
 });
 
@@ -99,5 +106,6 @@ test('while the server checks a large file the row says so and offers no cancel;
   await noSideScroll(page);
   await shot(page, 'checking');
   w.parts = 'ok';
-  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip', { timeout: 10_000 });
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText(NEW, { timeout: 10_000 });
+  await expect(rows(page).filter({ hasText: NEW })).toHaveCount(1);
 });
