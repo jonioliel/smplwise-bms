@@ -22,6 +22,7 @@ water, and only a note at its foot said so.
 ## 3. Decisions made here
 
 - A meter that stopped before the end of the period is held too: it was measured for a part of it just the same. What it used after that is on the next bill, as before.
+- A meter that the formula takes off is not of this row: it holds the bill with a reason of its own, whatever is chosen here (`BILL-SUBTRACTED-SILENT-2820`, `meter_silent`).
 - Days without readings in the middle hold nothing: the reading after them has all that was used.
 - A bill that a person made is not held. Its page says it.
 - A draft that was held before the choice was changed goes on waiting for a person.

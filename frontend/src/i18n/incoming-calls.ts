@@ -39,6 +39,7 @@ const he = {
     noPicture: 'אין תמונה',
     offline: 'העמדה אינה מחוברת',
     pictureAlt: 'תמונה מהעמדה {name}',
+    detailsLate: 'פרטי העמדה לא הגיעו בזמן. אפשר ללחוץ שוב על מענה.',
     noTalk: 'אין דיבור מכאן: {why}. נפתחת התחנה.',
     talkReasonOff: 'דיבור כבוי בהגדרות',
     talkReasonUnsupported: 'דיבור זמין בלוח הקלאסי',
@@ -49,6 +50,9 @@ const he = {
     ended: 'השיחה הסתיימה',
     unread: 'לא ניתן לקרוא כרגע את מצב השיחה · מוצג המצב האחרון שנקרא',
     mic: { talking: 'מיקרופון פתוח', muted: 'מיקרופון מושתק', starting: 'פותח דיבור…', mute: 'השתקה', unmute: 'ביטול השתקה' },
+    /** RING-DURING-READ-2820: the talk of a call that is not the one in front. */
+    micAt: { talking: 'המיקרופון פתוח ב{name}', muted: 'המיקרופון מושתק ב{name}' },
+    disconnect: 'נתק',
   },
   log: {
     title: 'שיחות אחרונות',

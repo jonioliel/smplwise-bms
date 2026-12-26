@@ -247,7 +247,10 @@
   "הגעתם למספר המונים הווירטואליים המרבי ({most}). מחקו אחד כדי להוסיף.": "You have reached the most virtual meters there can be ({most}). Delete one to add another.",
   "המונה הנוכחי נספר מ-{day}. אפשר לתקן מהתאריך הזה והלאה.": "The current meter is counted from {day}. It can be corrected from that date on.",
   "המונה הוחלף ב-{day}, והנתונים של היום הזה לפי שעה כבר לא נשמרים. אפשר לתקן מ-{first}, והצריכה של יום ההחלפה תישאר ביחס הקודם.": "The meter was replaced on {day}, and the hourly data of that day is not kept any more. It can be corrected from {first}, and the consumption of the day of the replacement stays at the previous ratio.",
-  "יחס השנאי של המונה הוא כבר {ratio} מהתאריך הזה.": "The transformer ratio of the meter is already {ratio} from this date."
+  "יחס השנאי של המונה הוא כבר {ratio} מהתאריך הזה.": "The transformer ratio of the meter is already {ratio} from this date.",
+  "התוצאה של נוסחת החישוב שלילית בתקופה {start} - {end}. המונה {name} מוחסר בחשבון ודיווח באיחור, ולכן יורד כאן גם מה שהוא מדד לפני התקופה, מאז {since}. כדאי לתקן קודם את החשבון הקודם.": "The result of the formula is negative in the period {start} - {end}. Meter {name} is subtracted in the bill and reported late, so what it measured before the period, since {since}, is subtracted here too. It is better to correct the previous bill first.",
+  "התוצאה של נוסחת החישוב שלילית ב{band} ({season}) בתקופה {start} - {end}. המונה {name} לא דיווח מ-{since} עד {until}, ומה שהוא מדד אז חולק לפי זמן. לכן התוצאה לשעות האלה היא הערכה, וייתכן שאין טעות בנוסחה.": "The result of the formula is negative in {band} ({season}) in the period {start} - {end}. Meter {name} did not report from {since} to {until}, and what it measured then was divided by time. So the result for these hours is an estimate, and the formula may be right.",
+  "התוצאה של נוסחת החישוב שלילית בתקופה {start} - {end}. המונה {name} לא דיווח מ-{since} עד {until}, ומה שהוא מדד אז חולק לפי זמן. לכן התוצאה לימים האלה היא הערכה, וייתכן שאין טעות בנוסחה.": "The result of the formula is negative in the period {start} - {end}. Meter {name} did not report from {since} to {until}, and what it measured then was divided by time. So the result for these days is an estimate, and the formula may be right."
  },
  "words": {
   "WisKey אינו זמין": "WisKey is not available",

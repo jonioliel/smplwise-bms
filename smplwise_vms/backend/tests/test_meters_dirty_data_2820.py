@@ -31,12 +31,13 @@ SAME = object()  # the gateway sends nothing: the mirror stays as it is
 class Reports(Field):
     """`say(m)`: what arrives at that minute: a number, a text, a number with its unit, or nothing (SAME)."""
 
-    def play(self, minutes: int, say: Callable[[int], Any], clock: Callable[[int], int] = lambda m: 0) -> None:
+    def play(self, minutes: int, say: Callable[[int], Any], clock: Callable[[int], int] = lambda m: 0, digits: int = 7) -> None:
+        """`digits`: of a number in MWh; 7 are the four of the same number in kWh."""
         for m in range(minutes):
             said = say(m)
             if said is not SAME:
                 number, unit = said if isinstance(said, tuple) else (said, "kWh")
-                self.put(1, energy=number if isinstance(number, str) else f"{number:.4f}")
+                self.put(1, energy=number if isinstance(number, str) else f"{number:.{digits if unit == 'MWh' else 4}f}")
                 state(self.w, self.ref(), self.shown[1]["energy"], unit_of_measurement=unit)
             if said is not SAME or m % 5 < 2:
                 energy_sampler.tick(self.db, self.settings, self.at.timestamp() + clock(m))
@@ -164,6 +165,13 @@ def test_a_wrong_report_does_not_change_the_bill(meter, name):
     account = meter.account()
     meter.play(A_DAY, shows(meter, RIGHT[name]))
     assert meter.kwh(account) == 288.0
+
+
+def test_fewer_digits_are_never_above_what_was_used_and_the_rest_comes_with_the_next_ones(meter):
+    """Four digits of a MWh are 0.1 kWh: the last one is not certain (METER-UNIT-FLIP-2810), so it is not billed yet. In two days it is still one, not two."""
+    account = meter.account()
+    meter.play(24 * 60 + A_DAY, shows(meter, lambda k: (own(k) / 1000, "MWh") if k >= 100 else None), digits=4)
+    assert (meter.kwh(account), meter.kwh(account, 2)) == (287.9, 288.0)
 
 
 @pytest.mark.parametrize("name", TOLD)

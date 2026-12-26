@@ -132,11 +132,11 @@ class CounterState:
     moved: int | None = None  # when the number last changed
     levels: tuple[tuple[int, int, int], ...] = ()  # (when, value, counted since) before each restart and rebase, the oldest first
     run: tuple[tuple[int, int], ...] = ()  # (when, value) of the readings above P that were held one after the other, each above the one before
+    proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
     gaps: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value): the accepted readings around each time without readings that can still be sent again
     old: tuple[int, int] | None = None  # (when, value) of the last reading that waits as an old report
     sent: int | None = None  # the last old number before the held one, when live ones came in between
     waited: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value) of old reports that a still lower number came after: a second fall, or sent twice
-    proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
 
 
 @dataclass
@@ -177,11 +177,16 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
 
 def _ends(gaps: Iterable[tuple[int, int, int, int]], most: int) -> list[tuple[tuple[int, int, int, int], int]]:
     """The times without readings, the oldest first, and until when the readings of each can be sent again: for as long as it was, and `most` seconds. A
-    gateway that is cut off again before that goes on with them afterwards."""
+    gateway that is cut off again before that goes on with them afterwards. After a short time, as each hour of a meter that is read once an hour, until a
+    day after it at the latest: the hours of weeks go on one from the other, and what such a meter showed then is no old report."""
     out: list[tuple[tuple[int, int, int, int], int]] = []
     for g in sorted(gaps, reverse=True):
         end = g[2] + min(g[2] - g[0], most) + MEASURED_SPAN_S
-        out.append((g, max(end, out[-1][1]) if out and end >= out[-1][0][0] else end))
+        if out and end >= out[-1][0][0]:
+            end = max(end, out[-1][1])
+            if g[2] - g[0] <= OLD_WAIT_S:
+                end = min(end, g[2] + OLD_SENT_S + MEASURED_SPAN_S)
+        out.append((g, end))
     return out[::-1]
 
 
@@ -231,6 +236,14 @@ def _old_report(state: CounterState, ts: int, value_wh: int, profile: CounterPro
         if g[1] <= hv < g[3] and ((start and fast) or ((start or fast) and g in short)):
             return True
     return False
+
+
+def last_old(held: tuple[int, int], old: tuple[int, int] | None, p: int, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> tuple[int, int]:
+    """The last old report, with this one: when it came, and what it said. The number that is P again came some time after the one before it. When they had risen
+    faster than the meter can measure by then, that is known and stays so, and no time that passes at P makes it possible again."""
+    if old is not None and value_wh == p and old[1] - held[1] > cap_wh(max_kw, held[0], old[0], profile):
+        return old[0], value_wh
+    return ts, value_wh
 
 
 def _as_expected(state: CounterState, gap: tuple[int, int, int, int], ts: int, value_wh: int, last: int) -> bool:
@@ -449,7 +462,7 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
         cleared = replace(state, held_ts=None, held_value_wh=None, held_kind=None)
         back = 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile)
         if _old_report(state, ts, value_wh, profile):
-            return Outcome(replace(state, old=(ts, value_wh)), flags=F_NOISE | F_OLD)
+            return Outcome(replace(state, old=last_old((hts, hv), state.old, p, ts, value_wh, max_kw, profile)), flags=F_NOISE | F_OLD)
         after = _after_old(state, ts, value_wh, max_kw, profile) if back else "sent"
         # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
         if _goes_on(state, ts, value_wh, max_kw, profile) and (not (back and hv < p) or after == "fell"):

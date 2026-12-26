@@ -471,6 +471,11 @@ def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told, s
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
     if "notes" in mine:
+        hidden = bill_catch_up.silent_hidden(mine["notes"])  # without its note the file would say itself that the meter did not report, and since when
+        for m in mine.get("meters") or ():
+            if m.get("meter_id") in hidden:
+                m.pop("reported_to_end", None)
+                m.pop("last_report_at", None)
         mine["notes"] = bill_catch_up.for_customer(mine["notes"])
     hist = mine.get("history") or {}
 

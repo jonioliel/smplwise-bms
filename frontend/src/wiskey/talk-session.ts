@@ -11,7 +11,8 @@
  * sent once and never retried; frames leave only while the microphone is open and unmuted (`talk/ptt` down = open, up = muted; the
  * server drops anything else anyway); the station's sound (binary socket messages) plays through the talk's own audio context;
  * a MUTED session with no sound from the station for IDLE_END_MS is ended (the station's sound re-arms that timer); the session
- * always has an explicit end (`end`), the server's hard limit, and every server-side end.
+ * always has an explicit end (`end`), the server's hard limit, and every server-side end. TALK-MIC-TRUTH-2811: the limit is kept here
+ * too (`endsAt` and END_GRACE_MS more): a server that went quiet leaves no microphone open.
  */
 import { ApiError } from '../api/client';
 import type { TalkStartReply } from '../api/station-media';
@@ -65,6 +66,9 @@ export interface TalkDeps {
 /** A MUTED session with no sound from the station for this long is ended (the microphone is released). Separate from WisKey's own
  *  12 s activity clock: when the station is quiet WisKey may end the talk first (`talk/closed`), and nothing here keeps it alive. */
 export const IDLE_END_MS = 30_000;
+
+/** TALK-MIC-TRUTH-2811: how long after the session's hard end this side closes it; the server, which looks once a second, says it first. */
+const END_GRACE_MS = 2_000;
 
 /** The one packet size of the station's sound inside a talk (WisKey `arx.station_talk_audio.v1`: 100 ms of 8 kHz PCMU). */
 const TALK_PACKET_BYTES = 800;
@@ -141,6 +145,7 @@ export class TalkSession {
   private ws: SocketLike | null = null;
   private micHandle: MicHandle | null = null;
   private idleTimer = 0;
+  private endTimer = 0;
   private floorHeld = false;
 
   constructor(
@@ -202,6 +207,9 @@ export class TalkSession {
     const ws = openSessionSocket(this.deps, reply, () => this.fail('network')); // CR-SOCKETS-2439: the shared socket start (08:F24)
     if (!ws) return;
     this.ws = ws;
+    this.endTimer = this.deps.after(() => {
+      if (gen === this.gen) this.close('expired');
+    }, reply.max_seconds * 1000 + END_GRACE_MS);
     ws.onmessage = (ev) => {
       if (gen !== this.gen) return;
       if (ev.data instanceof ArrayBuffer) {
@@ -259,12 +267,17 @@ export class TalkSession {
 
   /** The operator ends the session (or the drawer closes). */
   end(): void {
+    this.close('ended');
+  }
+
+  /** This side ends the session: the server is told, the microphone is let go. */
+  private close(outcome: 'ended' | 'expired'): void {
     if (this.phase === 'idle') return;
     const ws = this.ws;
     const reply = this.reply;
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'talk/stop' }));
     else if (reply) void this.deps.stop(reply.session).catch(() => undefined); // the socket never opened: release the slot
-    this.finish('ended');
+    this.finish(outcome);
   }
 
   dispose(): void {
@@ -308,6 +321,7 @@ export class TalkSession {
   private teardown(): void {
     this.gen += 1;
     this.deps.cancel(this.idleTimer);
+    this.deps.cancel(this.endTimer);
     this.micHandle?.stop();
     this.micHandle = null;
     const ws = this.ws;

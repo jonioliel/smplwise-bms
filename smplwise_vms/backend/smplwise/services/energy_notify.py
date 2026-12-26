@@ -57,10 +57,11 @@ def period_label(start: dt.date, end_exclusive: dt.date) -> str:
 
 
 # BILL-SAME-DAYS-WARN-2800: a draft that was to be issued and waits for a person says why (never which bill, whose, or how much). The keys
-# are before_issue.BILLED_DAYS / METER_READING / METER_LIMIT; the English is in notify_policy_en.PARAM_VALUES_EN
+# are before_issue.BILLED_DAYS / METER_READING / METER_LIMIT / METER_SILENT; the English is in notify_policy_en.PARAM_VALUES_EN
 WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.",
             "meter_reading": " היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.",
             "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
+            "meter_silent": " היא מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי.",
             "meter_climb": " היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.",
             "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.",
             "auto_failed": " היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה."}

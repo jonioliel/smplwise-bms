@@ -249,6 +249,8 @@ def escalation_targets(conn: sqlite3.Connection, esc: dict[str, Any], n: dict[st
         p = principal_of(conn, uid)
         if p is not None and Reach(conn, p).can_see(n):
             out.append(uid)
+    if n.get("source") == "ticket.intake_new":  # INTAKE-URGENT-RINGS-2811: a reminder, never a wider audience
+        return [uid for uid in out if uid in _recipient_ids(conn, n["id"])]
     return out
 
 

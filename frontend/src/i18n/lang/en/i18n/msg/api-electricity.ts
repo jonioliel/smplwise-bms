@@ -131,4 +131,7 @@ export const en = {
   ', כמו בחשבון {no}': ', as in bill {no}',
   // METER-REPLACE-REFUSED-READING-2810
   'הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.': 'The final reading of the replaced meter was above what the meter can measure. The difference was not counted.',
+  // BILL-SUBTRACTED-SILENT-2820
+  'התוצאה שלילית, וייתכן שהסיבה היא מונה שלא דיווח חלק מהזמן או דיווח באיחור. הכנת החשבון ביד תגיד איזה מונה ומתי.': 'The result is negative, maybe because a meter did not report for a while or reported late. Making the bill by hand says which meter and when.',
+  'הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}': 'Issued after confirming that a meter it subtracts did not report, {name}',
 };

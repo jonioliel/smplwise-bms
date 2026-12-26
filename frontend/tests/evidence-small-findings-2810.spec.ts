@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mockHome } from './home-simple-mocks';
+import { settle } from './helpers/settle';
 import { settlePage } from './pixel-settle';
 import { installStationsMock, newMock, openStations } from './wiskey-stations-mocks';
 
@@ -52,6 +53,7 @@ async function invite(page: Page, doors: Door[]) {
   await page.goto('/#/home/intercom/guests');
   await home(page).locator('[data-act="guestNew"]').first().click();
   await expect(form(page)).toBeVisible({ timeout: 30_000 });
+  await settle(page);
   return sent;
 }
 /** Nothing of the open sheet is outside of it, and it is inside the window. */
@@ -87,6 +89,7 @@ test.describe('the doors of a guest invitation', () => {
     }
     expect(seen.size).toBe(41);
     // by name, and the sheet does not move while its list gets shorter
+    await settle(page);
     const tall = async () => (await picker(page).boundingBox())!.height;
     const before = await tall();
     await picker(page).locator('[data-home-door-search]').fill('כניסה 17');

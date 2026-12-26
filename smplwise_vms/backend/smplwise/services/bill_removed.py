@@ -484,7 +484,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     try:
         comp = compute(have)
     except ApiError as e:
-        if e.code != "formula_negative":
+        if e.code not in ("formula_negative", "formula_negative_gap"):
             raise
         raise ApiError(422, "jump_amount", t("bill_removed.below_zero"), details={"fields": ["amount"]}) from None
     return Change(action, {**_said(kind, one, name), "reason": why}, comp)

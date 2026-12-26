@@ -10,6 +10,7 @@ import uuid
 import pytest
 from conftest import as_user
 from test_bill_same_days_2800 import _backdate, _notices
+from test_bill_subtracted_silent_2820 import WAITS, auto, energy_app, pair, silent, water_app, world  # noqa: F401 - fixtures
 from test_util_followups_2580 import _water_manager
 from test_water_billing_s3 import API, NOW, TZ, account, app, local, meter  # noqa: F401 - `app` is a fixture
 
@@ -108,6 +109,17 @@ def test_the_other_choice_issues_it_with_the_note_it_had(w):
     created, issued, b = w.month(ADDED)
     assert (created, issued, b["state"], b["m3"], b["waits_for"], w.held(b)) == (1, 1, "issued", "18.450", None, [])
     assert "opening_first_reading" in [n["code"] for n in b["snapshot"]["notes"]]
+
+
+def test_a_meter_that_is_taken_off_waits_for_the_reason_of_its_own(pair, monkeypatch):  # noqa: F811
+    """BILL-SUBTRACTED-SILENT-2820 holds it, whatever is chosen here: the bill does not wait for two reasons that are one."""
+    if pair.q == "kwh":
+        pytest.skip("this row is of the water")
+    silent(pair, last=755)
+    _created, issued, _failed, [bill] = auto(pair, monkeypatch)
+    assert (issued, bill["state"], bill["waits_for"]) == (0, "draft", WAITS)
+    items = pair.ok(pair.c.get(f"{pair.api}/bills/{bill['id']}/events"))["items"]
+    assert {x for e in items if e["action"] in (before_issue.HELD, before_issue.WAITS) for x in e["details"]["why"]} == {WAITS}
 
 
 def test_who_may_choose_and_what_is_kept(w):

@@ -135,17 +135,17 @@ def test_it_is_told_when_it_does_not_wait(world):  # noqa: F811
     assert said["readings"] == [] and said["revision"] is None and [(r["amount"], r["stood"]["fits"]) for r in said["small"]] == [(world.text(72), True)]
 
 
-@pytest.mark.parametrize("waits", [True, False], ids=["it waits", "it does not"])
-def test_a_small_jump_beside_a_completion(world, waits):  # noqa: F811
-    """A jump of less than a percent holds no bill of its own. The completion beside it is not an odd reading once it does not wait, so it does not make the small one hold the bill."""
-    choose(world, hold=waits)
+@pytest.mark.parametrize("hold", [True, False], ids=["it waits", "it does not"])
+def test_a_small_jump_beside_a_completion(world, hold):  # noqa: F811
+    """A jump of less than a percent holds no bill of its own. With the completion it is more than that, and the bill waits, as in 2.81: the choice is of a completion
+    alone, and a jump beside it is a reason to look. Both are said."""
+    choose(world, hold=hold)
     world.limit /= 2  # so two hours of use in a quarter of an hour are a jump
     stuck(world, last=199.75)
     feed(world, 200, 264, extra=1.75, **STUCK)
     said = world.said(world.draft())
     both = [(world.text(72), True), (world.text(2), False)]
-    assert [(r["amount"], "stood" in r) for r in said["readings"]] == (both if waits else [])
-    assert sorted((r["amount"], "stood" in r) for r in said["small"]) == ([] if waits else sorted(both))
+    assert [(r["amount"], "stood" in r) for r in said["readings"]] == both and said["small"] == []
 
 
 def test_a_large_jump_beside_a_completion_that_does_not_wait(world):  # noqa: F811
