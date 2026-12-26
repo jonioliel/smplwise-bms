@@ -211,4 +211,10 @@ The price is that a long message about a smoke detector stays urgent, as in 2.80
 
 ## Verification
 
-The runs of this commit are NOT_RUN yet; their results are in the next commit of this document.
+On the PC, at `c1615e6cf7` (this commit changes the document only):
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_words_2820.py`, with the comparison against the frozen rules of 2.81.1 | 2021 passed |
+| `tests/test_intake_rules_098.py` | 51 passed |
+| `tests/test_intake_service_098.py` | NOT_RUN at this commit; it runs after the merge into the release |
