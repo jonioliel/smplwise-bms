@@ -369,28 +369,28 @@ def test_the_same_phone_is_limited_per_sticker_and_others_are_not(s4):
     _item, code, c = world(s4, clock)
     other = code_of(make(s4, "שער החניון", "כניסה", "gate").json())
     for _ in range(rs.PHONE_PER_HOUR):
-        assert report(c, code).status_code == 200
-    r = report(c, code)
+        assert report(c, code, "noise").status_code == 200
+    r = report(c, code, "noise")
     assert r.status_code == 429 and r.json()["code"] == "rate_limited" and 0 < r.json()["retry_after_s"] <= 3600
     assert r.headers["retry-after"] == str(r.json()["retry_after_s"])
-    assert report(c, code, ua="Phone B").status_code == 200 and report(c, other, "slow").status_code == 200
+    assert report(c, code, "noise", ua="Phone B").status_code == 200 and report(c, other, "slow").status_code == 200
     clock.advance(3601)
-    assert report(c, code).status_code == 200
+    assert report(c, code, "noise").status_code == 200
 
 
 def test_a_network_is_limited_over_all_its_phones(s4):
     clock = Clock(T0)
     _item, code, c = world(s4, clock)
-    got = [report(c, code, ua=f"phone {i}").status_code for i in range(11)]
-    assert got == [200] * 10 + [429]
+    got = [report(c, code, "noise", ua=f"phone {i}").status_code for i in range(31)]
+    assert got == [200] * 30 + [429]
 
 
-def test_a_sticker_takes_five_open_drafts_and_then_asks_to_wait(s4):
+def test_a_sticker_takes_five_open_drafts_and_then_the_reports_join_them(s4):
     clock = Clock(T0)
     _item, code, c = world(s4, clock)
     got = [report(c, code, "other", details=str(i), ua=f"p{i}").status_code for i in range(7)]
-    assert got == [200] * 5 + [429, 429] and len(drafts(s4)) == rs.OPEN_PER_STICKER
-    assert report(c, code, "other", mode="separate", ua="z").status_code == 429
+    assert got == [200] * 7 and len(drafts(s4)) == rs.OPEN_PER_STICKER
+    assert report(c, code, "other", mode="separate", ua="z").status_code == 200 and len(drafts(s4)) == rs.OPEN_PER_STICKER
 
 
 def test_a_flood_of_stickers_never_closes_the_queue_to_known_people(s4, monkeypatch):
@@ -398,8 +398,8 @@ def test_a_flood_of_stickers_never_closes_the_queue_to_known_people(s4, monkeypa
     clock = Clock(T0)
     _item, code, c = world(s4, clock)
     turn(s4, open_max=50, installation_per_hour=10)
-    got = [report(c, code, p, ua=p).status_code for p in ("no_come", "between", "door", "noise")]
-    assert got == [200, 200, 200, 429]
+    got = [report(c, code, p, ua=p).status_code for p in ("no_come", "light", "door", "noise")]
+    assert got == [200] * 4 and len(drafts(s4)) == 3, "the fourth joins an open one"
     with s4.db.connection() as conn:
         conn.executemany("INSERT INTO ticket_intake_drafts(id, channel, state, received_at, last_message_at) VALUES (?, 'sticker', 'open', ?, ?)",
                          [(f"flood{i}", intake._iso(dt.datetime.now(dt.timezone.utc)), "x") for i in range(60)])
@@ -410,7 +410,7 @@ def test_the_refusals_are_counted_for_the_manager(s4):
     item, code, c = world(s4)
     assert card(c, code).status_code == 200
     for _ in range(rs.PHONE_PER_HOUR + 2):
-        report(c, code)
+        report(c, code, "noise")
     mine = next(x for x in s4.c.get(ST).json()["items"] if x["id"] == item["id"])
     assert mine["refused"] == 2 and mine["reports_month"] == rs.PHONE_PER_HOUR and mine["last_scan_at"]
 
@@ -604,7 +604,7 @@ DANGER = ["יש אדם לכוד", "מישהו נלכד בפנים", "ילד תק
 @pytest.mark.parametrize("words", DANGER)
 def test_words_of_danger_are_kept_and_alert_after_the_cap_in_every_language(s4, words):
     _item, code, c = world(s4)
-    fill(s4, code, rs.REPORTS_WITH_TEXT)
+    fill(s4, code, rs.REPORTS_WITH_TEXT, details="רועש")
     before = len(alerts(s4))
     fill(s4, code, 1, details="סתם מילים")
     assert len(alerts(s4)) == before
@@ -661,14 +661,14 @@ def test_words_of_danger_come_first_in_the_note_of_the_request(s4):
 def test_open_drafts_of_anybody_never_block_a_new_danger(s4):
     _item, code, c = world(s4)
     fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
-    assert report(c, code, "door", ua="a").status_code == 429
+    assert report(c, code, "door", ua="a").status_code == 200 and len(drafts(s4)) == rs.OPEN_PER_STICKER, "an ordinary report joins an open one"
     assert report(c, code, "between", ua="b").status_code == 200
     assert report(c, code, "door", details="יש אדם לכוד", ua="c").status_code == 200
     # the reserve is used up: a danger joins the draft of its problem instead of being refused, even as "separate"
     n = len(drafts(s4))
     assert report(c, code, "between", mode="separate", details="אדם לכוד", ua="d").status_code == 200
     assert len(drafts(s4)) == n == rs.OPEN_PER_STICKER + rs.DANGER_OPEN
-    assert report(c, code, "no_come", ua="e").status_code == 429
+    assert report(c, code, "no_come", ua="e").status_code == 200 and len(drafts(s4)) == n
 
 
 def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
@@ -676,7 +676,6 @@ def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
     fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
     fill(s4, code, rs.DANGER_OPEN, "other", details="יש אדם לכוד", mode="separate")
     n, before = len(drafts(s4)), len(alerts(s4))
-    assert report(c, code, "door", ua="a").status_code == 429
     assert report(c, code, "between", ua="b").status_code == 200
     assert report(c, code, "other", details="אדם לכוד בפנים", ua="c").status_code == 200
     assert len(drafts(s4)) == n and len(alerts(s4)) == before + 2, "another problem rings at once"
@@ -715,8 +714,11 @@ def test_the_joins_of_a_day_leave_room_for_danger(s4, monkeypatch):
     monkeypatch.setattr(rs, "JOINS_PER_STICKER_DAY", 3)
     _item, code, c = world(s4)
     fill(s4, code, 4)
-    assert report(c, code, "noise", details="רועש", ua="a").status_code == 429
+    n = len(rows(s4, "SELECT id FROM report_sticker_reports"))
+    assert report(c, code, "noise", details="רועש", ua="a").status_code == 200, "counted only"
+    assert len(rows(s4, "SELECT id FROM report_sticker_reports")) == n and drafts(s4)[0]["report_count"] == n + 1
     assert report(c, code, "noise", details="יש אדם לכוד", ua="b").status_code == 200
+    assert len(rows(s4, "SELECT id FROM report_sticker_reports")) == n + 1
 
 
 def approve_all(s4) -> None:

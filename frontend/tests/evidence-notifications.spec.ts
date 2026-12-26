@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // Screenshots: docs/design/evidence/CR-018/s3/ (1440, 820, 390; light and dark). Mockup: docs/design/mockups/notifications/index.html.
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/CR-018/s3');
-type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; mailPeople?: { address: string; names: string[]; active: boolean }[]; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
+type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; mailWaiting?: string[]; mailPeople?: { address: string; names: string[]; active: boolean }[]; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
 type Info = { project: { name: string } };
 const phone = (info: Info) => info.project.name === 'mobile';
 /** The settings screen switches to its compact form (cards, one section at a time) below 1100 px: the phone and a 1024 px tablet. */
@@ -177,24 +177,30 @@ test.describe('the notification center (mock)', () => {
     await setup(page);
     await open(page);
     await openCenter(page, info);
+    // the presses on "..." are ordinary ones, which wait for the centre to stand: a forced one lands where the key was while it slid in
     // snooze one hour: the row says until when, the menu no longer offers it
     const camera = rowOf(page, N(4));
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
     await shot(page, `rowmenu-${vp(info)}-light`);
-    await camera.locator('[data-row-act="snooze"]').click();
+    // the word at the foot stays 3.5 s: it is looked for from the press on, not after the row was read
+    await Promise.all([
+      expect(page.locator('sw-app notify-center [data-center-toast]')).toContainText('הושתק לשעה'),
+      camera.locator('[data-row-act="snooze"]').click(),
+    ]);
     await expect(camera.locator('[data-row-tag="snz"]')).toContainText('הושתק עד 15:10');
-    await expect(page.locator('sw-app notify-center [data-center-toast]')).toContainText('הושתק לשעה');
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
+    await expect(camera.locator('[data-row-menu]')).toBeVisible();
     await expect(camera.locator('[data-row-act="snooze"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(camera.locator('[data-row-menu]')).toHaveCount(0);
     // until the morning: 07:00 tomorrow (the clock is 14:10)
     const person = rowOf(page, N(5));
-    await person.locator('[data-row-more]').click({ force: true });
+    await person.locator('[data-row-more]').click();
     await person.locator('[data-row-act="snooze_morning"]').click();
     await expect(person.locator('[data-row-tag="snz"]')).toContainText('הושתק עד 07:00');
     // acknowledge the leak (the administrator may): the pinned row goes, the avatar dot goes with the last open critical row
     const leak = rowOf(page, N(1));
-    await leak.locator('[data-row-more]').click({ force: true });
+    await leak.locator('[data-row-more]').click();
     await leak.locator('[data-row-act="ack"]').click();
     await expect(leak).toHaveAttribute('data-state', 'acknowledged');
     await expect(leak.locator('[data-row-tag="ack"]')).toContainText('אושר · יוני');
@@ -203,12 +209,12 @@ test.describe('the notification center (mock)', () => {
     // mark read: the unread dot of the doorbell goes, the count follows
     const ring = rowOf(page, N(2));
     await expect(ring.locator('[data-unread-dot]')).toHaveCount(1);
-    await ring.locator('[data-row-more]').click({ force: true });
+    await ring.locator('[data-row-more]').click();
     await ring.locator('[data-row-act="read"]').click();
     await expect(ring.locator('[data-unread-dot]')).toHaveCount(0);
     await expect(page.locator('sw-app notify-center [data-center-unread]')).toHaveCount(0);
     // open the device: the center closes and the address follows the row's link
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
     await camera.locator('[data-row-act="open"]').click();
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('#/live/cameras/cam-parking');
     await expect(center(page)).not.toHaveAttribute('open', '');
@@ -822,6 +828,30 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await expect(sys(page).locator('arx-notifications-settings [data-push-cat]')).toHaveCount(0); // no personal categories (owner 4ב)
     await expect(sys(page).locator('arx-notifications-settings [data-push-save]')).toHaveCount(0);
     await shot(page, `settings-user-${vp(info)}-light`);
+  });
+
+  test('RESTORE-KEEPS-REMOVED-2810: an address of a backup waits until it is approved or taken off, and the form is saved', async ({ page }) => {
+    await openSettings(page, { mailWaiting: ['desk@example.net', 'a.very.long.name.of.a.mailbox.at.the.office@mail.building-management.example.net'] });
+    await tab(page, 'mail');
+    const m = sec(page, 'mail');
+    const rows = m.locator('[data-mail-waiting]');
+    const saved = () => mockState(page, (s) => [s.settingsRow.email.recipients.length, s.settingsRow.email.waiting.length]);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('desk@example.net');
+    await expect(rows.first()).toContainText('עד אז לא נשלחות אליה התראות');
+    await rows.first().scrollIntoViewIfNeeded();
+    expect(await m.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await shot(page, `settings-mail-waiting-${page.viewportSize()?.width}-light`);
+
+    await rows.first().getByRole('button', { name: /^אישור הכתובת .*desk@example\.net/ }).click();
+    await expect(m.locator('[data-mail-recipients]')).toHaveValue('owner@example.net, it@example.net, desk@example.net');
+    await expect(m.locator('[data-mail-recipients]')).toBeFocused();
+    await rows.first().getByRole('button', { name: /^הסרת הכתובת/ }).click();
+    await expect(rows).toHaveCount(0);
+    expect(await saved()).toEqual([2, 2]); // nothing before the save
+    await m.locator('[data-mail-save]').click();
+    await expect(page.locator('sw-app system-notifications [data-set-toast]')).toContainText('הגדרות הדואר נשמרו');
+    expect(await saved()).toEqual([3, 0]);
   });
 
   test('MAIL-BY-PERSON-2800: what each address gets, and the switch that turns it off', async ({ page }, info) => {

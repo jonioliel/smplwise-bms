@@ -118,6 +118,8 @@ def _choice(default: str, choices: tuple[str, ...], who: str = "mgmt", per_build
 SCHEMA: dict[str, Spec] = {
     # the site kind changes the words (residents / businesses, committee / representatives, "קשרי דיירים" / "פרסום") - CR Q15
     "site.kind": _choice("residential", SITE_KINDS, "sys", True),
+    # COUNT-BY-TYPE-2810: a count of people says residents / businesses by the type of their units, or the site's one word for everybody
+    "count.words": _choice("by_type", ("by_type", "one_word")),
     # pairing (the gate, row GATE): X phone numbers per apartment (enforced on every card write here), Y devices per number
     "pairing.phones_per_unit": _int(4, 1, 20, "mgmt", True),
     "pairing.devices_per_phone": _int(2, 1, 10, "mgmt", True),

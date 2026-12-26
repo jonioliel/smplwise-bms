@@ -268,6 +268,16 @@ def reported(state: CounterState) -> tuple[int | None, int | None]:
 def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_reset: str | None = None, profile: CounterProfile = ENERGY) -> Outcome:
     """Apply one reading. Out-of-order or duplicate readings (ts <= last accepted) count nothing. `profile` carries the
     absolute thresholds of the medium (default: electricity, Wh)."""
+    if (state.last_ts is not None and state.last_value_wh is not None and ts > state.last_ts and not state.levels and state.proven is None
+            and (last_reset is None or last_reset == state.last_reset) and plain(state, ts, value_wh, max_kw, profile)):
+        # METER-LEVEL-SPEED-2810: nearly every reading. With nothing held and nothing remembered `_decided` comes to the same, by three copies of the state
+        moved = ts if value_wh != state.last_value_wh else _since(state)
+        new = CounterState(ts, value_wh, None, state.held_value_wh, state.held_kind, state.last_reset, moved)
+        return Outcome(new, [_span(state.last_ts, ts, value_wh - state.last_value_wh)], accepted=True)
+    return _decided(state, ts, value_wh, max_kw, last_reset, profile)
+
+
+def _decided(state: CounterState, ts: int, value_wh: int, max_kw: float, last_reset: str | None, profile: CounterProfile) -> Outcome:
     if state.proven is not None and ts - state.proven[0] <= REMEMBER_S:
         max_kw = max(max_kw, state.proven[1])
     if state.last_ts is not None and ts > state.last_ts and (back := _returned(state, ts, value_wh, max_kw, profile)) is not None:

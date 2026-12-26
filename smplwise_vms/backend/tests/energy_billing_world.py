@@ -152,5 +152,5 @@ class Clock:
         return self.at
 
 
-def fake_pdf(snapshot, *, logo=None, watermark=None) -> bytes:
-    return b"%PDF-1.7\n% fake " + (snapshot["bill"]["number"] or "draft").encode() + b" " + (watermark or "-").encode() + b"\n%%EOF"
+def fake_pdf(snapshot, *, logo=None, watermark=None, lang="he") -> bytes:
+    return b"%PDF-1.7\n% fake " + (snapshot["bill"]["number"] or "draft").encode() + b" " + (watermark or "-").encode() + (b" en" if lang == "en" else b"") + b"\n%%EOF"

@@ -13,14 +13,15 @@ began (`Before`): a correction from the first day of a new meter does not touch 
 energy_meters.ratio is the ratio of now. Without a correction both are the same and nothing here changes a number."""
 from __future__ import annotations
 
+import datetime as dt
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
 from ..db import has_table
-from .timeutil import parse_utc
+from .timeutil import parse_utc, site_zone
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,19 @@ def changes(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM energy_meter_ratio_changes WHERE meter_id = ? AND voided_at IS NULL ORDER BY effective_from, created_at", (meter_id,)).fetchall()
 
 
+def cuts(conn: sqlite3.Connection, meter_id: str | None = None) -> set[tuple[str, int]]:
+    """METERS-RATIO-REST-2810: (meter, instant) of the corrections that begin inside a day, where the bill of who left ended
+    (services/meter_ratio_fix.py). Every other one begins at a midnight."""
+    if not has_table(conn, "energy_meter_ratio_changes"):
+        return set()
+    tz, out = site_zone(conn), set()
+    for r in conn.execute("SELECT meter_id, effective_from FROM energy_meter_ratio_changes WHERE voided_at IS NULL AND (? IS NULL OR meter_id = ?)", (meter_id, meter_id)).fetchall():
+        at = parse_utc(r["effective_from"])
+        if at.astimezone(tz).time() != dt.time():
+            out.add((r["meter_id"], int(at.timestamp())))
+    return out
+
+
 def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None, before: Mapping[int, Before] | None = None) -> Line:
     """The ratios of one meter over all time. `rows`: corrections to use instead of the saved ones, `before`: added to what is saved (a correction
     that is only shown)."""
@@ -133,6 +147,41 @@ def corrected(conn: sqlite3.Connection, meter_id: str) -> Line | None:
         return None
     found = line(conn, meter_id, rows=rows)
     return found if found.corrected else None
+
+
+def measured_by(conn: sqlite3.Connection, meter_ids: Collection[str] | None = None) -> dict[str, list[tuple[int, int | None, float]]]:
+    """METERS-RATIO-REST-2810: {meter: [(start, end, what a stored power or current is multiplied by)]}, for the meters whose ratio was ever corrected and
+    the times where it is not 1. A power is stored (services/meter_history) times the ratio the meter had at that moment, as it was known then: a
+    correction is saved after the day it begins on, and what was measured in between has the ratio from before it."""
+    if not has_table(conn, "energy_meter_ratio_changes"):
+        return {}
+    saved: dict[str, list[sqlite3.Row]] = {}
+    for r in conn.execute("SELECT meter_id, epoch_id, ratio, created_at FROM energy_meter_ratio_changes ORDER BY rowid").fetchall():
+        if meter_ids is None or r["meter_id"] in meter_ids:
+            saved.setdefault(r["meter_id"], []).append(r)
+    out: dict[str, list[tuple[int, int | None, float]]] = {}
+    for meter_id, fixes in saved.items():
+        right = line(conn, meter_id)
+        began = {s.epoch_id: s.began for s in right.spans}
+        known: list[tuple[int, float]] = []  # (since when, the ratio the meter had in the system): what was typed, in the order it was
+        for i, e in enumerate(conn.execute("SELECT id, created_at FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()):
+            for at, ratio in ((e["created_at"], began.get(e["id"], 1.0)), *((r["created_at"], float(r["ratio"])) for r in fixes if r["epoch_id"] == e["id"])):
+                known.append((max(int(_ts(at) or 0), known[-1][0]) if known else 0, ratio))
+        if not known:
+            continue
+        cuts = sorted({at for at, _ratio in known} | {s.start for s in right.spans})
+        pieces: list[tuple[int, int | None, float]] = []
+        for a, b in zip(cuts, [*cuts[1:], None]):
+            by = right.at(a).ratio / next(ratio for at, ratio in reversed(known) if at <= a)
+            if by == 1:
+                continue
+            if pieces and pieces[-1][1:] == (a, by):
+                pieces[-1] = (pieces[-1][0], b, by)
+            else:
+                pieces.append((a, b, by))
+        if pieces:
+            out[meter_id] = pieces
+    return out
 
 
 def next_life(conn: sqlite3.Connection, meter_id: str, ratio: float) -> tuple[float | None, float | None]:

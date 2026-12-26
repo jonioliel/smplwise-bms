@@ -31,11 +31,10 @@ import {
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
-import { tenantsKindFor, tenantsWordFor } from './shell';
+import { peopleCount, unitPeople } from './people-count';
+import { tenantsWordFor } from './shell';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
-import { canAnywhere } from '../api/session';
-import { CUSTOMERS_MANAGE } from '../electricity/access';
 import { unitNames } from '../customer-card/unit-names';
 import { unitName } from '../i18n/unit-name';
 
@@ -592,12 +591,12 @@ export class TenantsResidents extends LitElement {
             ${units.slice((page - 1) * per, page * per).map((u) => {
               const r = reach.get(u.id);
               const rc = r?.reach ?? 'empty';
-              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind());
+              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? unitPeople(r.cards, u, this.buildingKind()) : tenantsWordFor('noResidents', this.buildingKind());
               const customer = this.customerNames.get(u.id);
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
                 <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : html`<b title=${unitName(u)}>${unitName(u)}</b>`}
-                  <small>${customer ? unitName(u) : r?.cards && u.kind !== 'vacant' && tenantsKindFor(this.buildingKind()) === 'mixed' ? html`<span data-unit-count>${r.cards}</span> ${tenantsWordFor('residents', this.buildingKind())}` : people} · ${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
+                  <small>${customer ? unitName(u) : html`<span data-unit-count>${people}</span>`} · ${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc, u.id)}</span></button>`;
             })}
             ${!units.length ? html`<p class="muted">${tr('בקומה הזו אין יחידות.')}</p>` : nothing}
@@ -625,7 +624,7 @@ export class TenantsResidents extends LitElement {
       return html`<sw-state-panel icon="search" state="empty" compact heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
         actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
     }
-    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.people })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
+    return html`<p class="muted" data-results-count>${peopleCount(l.people, l.businesses, this.buildingKind())}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
       <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
         ${l.rows.map((r) => this.resultRow(r, sees))}
       </div>
@@ -673,7 +672,7 @@ export class TenantsResidents extends LitElement {
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('היחידה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים ביחידה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
         ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק היחידה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק היחידה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר ליחידה')}</span></button>` : nothing}</h2>
-      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage || canAnywhere(CUSTOMERS_MANAGE)} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
+      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('היחידה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : this.customerNames.has(u.id) ? tr('אין דיירים') : tr('היחידה ריקה')}</b>
@@ -789,12 +788,12 @@ export class TenantsResidents extends LitElement {
       <div class="bar">
         <sw-field type="search" .value=${this.searchText} placeholder=${placeholder} label=${tr('חיפוש דיירים')} data-search
           @input=${(e: Event) => this.onSearch((e.target as HTMLElement & { value: string }).value)} @search-clear=${() => this.onSearch('')}></sw-field>
-        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" @click=${() => (this.filtersOpen = true)}>
+        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" aria-label=${nf ? `${tr('סינון')} ${nf}` : tr('סינון')} title=${tr('סינון')} @click=${() => (this.filtersOpen = true)}>
           <sw-icon name="filter" size="16"></sw-icon><span class="filters-lb">${tr('סינון')}</span>${nf ? html`<span class="tag acc num" data-filter-count>${nf}</span>` : nothing}</button>
         ${filtersActive(this.filters) ? html`<button type="button" class="pill" data-clear-filters @click=${() => this.clearFilters()}><sw-icon name="close" size="15"></sw-icon>${tr('ניקוי')}</button>` : nothing}
         <span class="sp"></span>
         ${o?.can_manage ? html`<tenants-invite-key buildingId=${this.buildingId} unitId=${this.unitId} .structure=${this.structure}></tenants-invite-key>` : nothing}
-        ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} title=${unit ? '' : tr('בחרו יחידה קודם')} @click=${() => this.openEditor(null)}>
+        ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} aria-label=${tr('כרטיס דייר חדש')} title=${unit ? tr('כרטיס דייר חדש') : tr('בחרו יחידה קודם')} @click=${() => this.openEditor(null)}>
           <sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('כרטיס דייר חדש')}</span></button>` : nothing}
       </div>
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}

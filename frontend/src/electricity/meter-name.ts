@@ -55,4 +55,4 @@ export function checkMeterName(raw: string, others: readonly string[]): NameChec
 
 /** Meter names are unique (case-insensitive, paused meters included); the server refuses a colliding name with the code `meter_name_taken`. */
 export const DUPLICATE_NAME_ERROR = tr('קיים כבר מונה בשם הזה, לא ניתן להקים שני מונים באותו שם');
-export const RENAME_HINT = tr('השם החדש יופיע במסמכים חדשים. חשבוניות שכבר הונפקו לא ישתנו.');
+export const RENAME_HINT = tr('השם החדש יופיע במסמכים חדשים. חשבונות שכבר הונפקו לא ישתנו.');

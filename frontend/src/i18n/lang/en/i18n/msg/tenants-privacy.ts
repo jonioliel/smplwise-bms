@@ -33,6 +33,7 @@ export const en = {
   'העותק הורד ונרשם ביומן.': 'The copy was downloaded and logged.',
   'מחיקת פרטי {resident}': 'Erase the {resident}\'s details',
   'המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של היחידה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.': 'Erasure removes {name}\'s name, phone, note, inquiries, messages and payment reports, and signs out their phones. What stays: the unit\'s payment rows with the treasurer\'s notes, service calls opened from an inquiry in the staff\'s wording, and the activity log without values. Backups made before the erasure keep the details until they are replaced, and a restore from them erases them again. Erasure cannot be undone.',
+  'אם יש לו כרטיס לקוח בחשבונות החשמל או המים, השם והפרטים נשארים בו ובחשבונות שהופקו.': 'If they have a customer card in the electricity or water bills, the name and the details stay on it and on the bills that were issued.',
   'כדי לאשר, הקלידו ERASE': 'To confirm, type ERASE',
   'למחוק לצמיתות': 'Erase permanently',
   'ביטול': 'Cancel',
@@ -108,4 +109,6 @@ export const en = {
   'ההודעה למספר הקודם בדרך, טרם אושרה': 'The notice to the previous number is on its way, not confirmed yet',
   'המספר הקודם לא קיבל הודעה על השינוי': 'The previous number was not told of the change',
   'העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}': 'The copy will hold only what was recorded since the number change on {date}, unless another manager confirms it is the same {resident}',
+  'נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק': 'Some details stayed. The system does not know whether they are of the person who was erased',
+  'לכרטיס הלקוח': 'Open customer card',
 };

@@ -145,13 +145,14 @@ test.describe('bill page: every state', () => {
     await shot(page, info, 'bill-paid-state');
   });
 
-  test('cancelled bill: watermark and the reason, only the PDF; a corrected revision links to the original', async ({ page }, info) => {
+  test('cancelled bill: watermark and the reason, only the PDF (of the bill, and its English translation); a corrected revision links to the original', async ({ page }, info) => {
     await open(page, bill('b105'));
     await screen(page, 'bill');
     await expect(page.locator('[data-watermark]')).toHaveText('בוטל');
     await expect(state(page).locator('.alert.err')).toContainText('קריאת סוף תקופה שגויה');
-    await expect(page.locator('[data-act]')).toHaveCount(1);
+    await expect(page.locator('[data-act]')).toHaveCount(2);
     await expect(page.locator('[data-act="pdf"]')).toBeVisible();
+    await expect(page.locator('[data-act="pdf-en"]')).toBeVisible();
     await shot(page, info, 'bill-void-state');
     await open(page, bill('b106'));
     await screen(page, 'bill');
@@ -181,6 +182,22 @@ test.describe('bill page: every state', () => {
     await expect(state(page)).toHaveAttribute('data-bill-state', 'issued');
   });
 
+  test('BILL-PDF-ENGLISH-2810: the PDF in English beside the bill, saved by a name of its own; it says nothing about the bill\'s own file; a draft has none', async ({ page }) => {
+    const english = page.locator('[data-act="pdf-en"]');
+    await open(page, bill('b104'), { ctl: { pdf_failed: true } });
+    await screen(page, 'bill');
+    await expect(english).toHaveText('PDF באנגלית');
+    const [saved] = await Promise.all([page.waitForEvent('download'), english.click()]);
+    expect(saved.suggestedFilename()).toBe(`${(await page.locator('[data-bill-number]').innerText()).replace('/', '_')}-en.pdf`);
+    await expect(page.locator('[data-pdf-error]'), 'the file of the bill is still missing').toHaveAttribute('data-pdf-state', 'failed');
+    await page.locator('[data-pdf-retry]').click();
+    await expect(page.locator('[data-pdf-error]')).toHaveCount(0);
+    await open(page, bill('b101'));
+    await screen(page, 'bill');
+    await expect(page.locator('[data-act="pdf"]')).toBeVisible();
+    await expect(english).toHaveCount(0);
+  });
+
   test('PDF errors of the server: a time-out offers a retry, a page limit says why, no engine has no retry', async ({ page }) => {
     await open(page, bill('b104'), { ctl: { pdf_error: 'pdf_timeout' } });
     await screen(page, 'bill');
@@ -198,7 +215,7 @@ test.describe('bill page: every state', () => {
     await screen(page, 'bill');
     await page.locator('[data-act="pdf"]').click();
     await expect(page.locator('[data-pdf-error]')).toHaveAttribute('data-pdf-code', 'pdf_no_lines');
-    await expect(page.locator('[data-pdf-error]')).toContainText('אין שורות חיוב');
+    await expect(page.locator('[data-pdf-error]')).toContainText('אין שורות בחשבון');
     await expect(page.locator('[data-pdf-retry]')).toHaveCount(0); // the blind retry cannot help: the bill itself has nothing to print
     await open(page, bill('b104'), { ctl: { pdf_error: 'pdf_invalid_snapshot' } });
     await screen(page, 'bill');
@@ -346,7 +363,7 @@ test.describe('generate a bill', () => {
     await screen(page, 'account');
     await page.locator('[data-create-bill]').click();
     const d = page.locator('[data-bill-create]');
-    await expect(d.locator('.alert.err')).toContainText('כבר קיים חיוב 2026-09-0001');
+    await expect(d.locator('.alert.err')).toContainText('כבר קיים חשבון 2026-09-0001');
     await expect(d.locator('[data-create]')).toHaveAttribute('disabled', '');
     await shot(page, info, 'dialog-generate-overlap');
     // the current period up to today is free

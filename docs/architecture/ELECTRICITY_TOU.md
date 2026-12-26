@@ -111,7 +111,7 @@ totals left: a TOU bill is refused with `tou_needs_interval_data` (a fixed bill 
 ## 6. Corrections and immutability
 
 Versions are corrected like fixed prices (`plan_version_change`): `in_place` when no sealed bill used the version, else
-`later_only` from the end of the last sealed period; a TOU correction compares definitions by hash, its `base` carries
+`later_only` from the end of the last sealed period (from its last day, when it ends at the hour of a turnover); a TOU correction compares definitions by hash, its `base` carries
 `definition_sha256`. An issued bill never changes: its snapshot holds the full definitions and the special days it used.
 Changing a special day returns `drafts_to_recalculate` (open TOU drafts that contain the date).
 

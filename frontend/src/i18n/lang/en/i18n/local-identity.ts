@@ -86,6 +86,7 @@ export const en = {
   notes: 'Note (optional)',
   role: 'Role',
   scope: 'Scope',
+  chooseScope: 'Choose a scope',
   resetMode: 'Password reset',
   reset_manager_only: 'Administrator link only',
   reset_self_service: 'Self-service by verified WhatsApp',

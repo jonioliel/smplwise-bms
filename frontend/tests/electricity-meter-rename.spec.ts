@@ -80,7 +80,7 @@ test.describe('electricity: renaming a meter', () => {
     const dlg = page.locator(`${PAGE} elec-meter-card [data-meter-rename-dialog]`);
     const input = dlg.locator('[data-rename-input]');
     await expect(input).toHaveValue('מעלית');
-    await expect(dlg.locator('[data-rename-hint]')).toContainText('חשבוניות שכבר הונפקו לא ישתנו');
+    await expect(dlg.locator('[data-rename-hint]')).toContainText('חשבונות שכבר הונפקו לא ישתנו');
     await input.fill('');
     await dlg.locator('[data-rename-save]').click();
     await expect(dlg.locator('[data-rename-error]')).toBeVisible();

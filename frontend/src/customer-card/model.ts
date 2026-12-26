@@ -48,6 +48,8 @@ export interface Contact {
   /** How he is reached, when the server says it. */
   channel?: 'app' | 'wa' | 'none';
   left?: boolean;
+  /** Of a building whose residents the user reads and does not manage. */
+  readOnly?: boolean;
   href?: string;
 }
 

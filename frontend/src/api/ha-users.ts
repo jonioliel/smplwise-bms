@@ -51,7 +51,7 @@ const demo: HaUsersView = {
   actor_ha_admin: true,
   transport: 'supervisor',
   access: { state: 'ok', checked_at: '2026-10-16T08:00:00Z' },
-  roles: [{ id: 'viewer', name: tr('צופה') }, { id: 'operator', name: tr('מפעיל') }, { id: 'editor', name: tr('עורך מפות ותצוגות') }],
+  roles: [{ id: 'viewer', name: tr('צופה'), building_least: false }, { id: 'operator', name: tr('מפעיל'), building_least: false }, { id: 'editor', name: tr('עורך מפות ותצוגות'), building_least: false }],
   scopes: [{ type: 'installation', id: '*', name: tr('כל ההתקנה') }],
   password: { min_length: 10, max_length: 128 },
   limit: 50,

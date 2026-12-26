@@ -23,7 +23,8 @@ export interface CustomerBillsSide {
 
 /**
  * `elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
- * customer alike.
+ * customer alike. `left_over`: the details (of those this caller sees) that may be of a resident who was erased, until the office saves
+ * them again or empties them.
  */
 export interface CustomerCard {
   id: string;
@@ -40,11 +41,12 @@ export interface CustomerCard {
   elsewhere: boolean;
   may?: CustomerMay | null;
   partial?: boolean;
+  left_over?: string[];
 }
 
 /**
  * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
- * turnover wrote it); null: no end.
+ * turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage.
  */
 export interface CustomerContact {
   card_id: string;
@@ -54,6 +56,7 @@ export interface CustomerContact {
   left: boolean;
   sees_bills: boolean | null;
   bills_until: string | null;
+  read_only?: boolean;
 }
 
 /** One detail that the two sides write differently. After the match the one of the bills stays. */
@@ -103,14 +106,16 @@ export interface CustomerList {
 }
 
 /**
- * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
- * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ * What this caller may put right on the card. `details`: the fields of his details; `water_details`: whether the form of
+ * the water changes them; `gives_bills`: say who receives the bills; `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else.
  */
 export interface CustomerMay {
   details: string[];
+  water_details: boolean;
   gives_bills: boolean;
   entry_day: boolean;
   separate: boolean;
+  turns: string[];
 }
 
 /**

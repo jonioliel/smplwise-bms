@@ -17,6 +17,7 @@ from ..error_text import tpl
 VIEW, ACK, MANAGE, CONFIGURE, BACKUP = "water.view", "water.ack", "water.manage", "system.configure", "backup.manage"
 ENABLED = "water.enabled"
 ALERT_LOG_RETENTION = "water.alert_log_retention_days"
+HOLD_CLIMB = "water.auto_bill_hold_climb"
 
 SPECS: dict[str, es.SettingSpec] = {s.key: s for s in (
     es.SettingSpec(ENABLED, False, "bool", CONFIGURE, read_permission=VIEW, label_he="מודול מוני מים"),
@@ -30,6 +31,8 @@ SPECS: dict[str, es.SettingSpec] = {s.key: s for s in (
     # UTIL-FOLLOWUPS-2580 (review CU2-27 b): the alert log is kept this long after a row CLOSED (an open row is never removed); the
     # settings table travels in the project backup, so the choice is restored with it
     es.SettingSpec(ALERT_LOG_RETENTION, 730, "int", CONFIGURE, 30, 3650, read_permission=VIEW, label_he="יומן התראות המים (ימים)"),
+    # WATER-CLIMB-WARN-2810 (owner, 24.12): an automatic bill whose doubtful climbs are more than a tenth of it stays a draft; off: it is issued, and says so
+    es.SettingSpec(HOLD_CLIMB, True, "bool", MANAGE, read_permission=VIEW, label_he="חשבון אוטומטי עם עלייה פתאומית של מונה נשאר טיוטה"),
 )}
 
 

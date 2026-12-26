@@ -184,6 +184,18 @@ def test_it_takes_both_the_residents_and_the_bills(w, noa):
     assert state(w)["state"] == "waiting"
 
 
+def test_the_digits_are_for_who_may_see_the_numbers_of_the_residents(w, noa):
+    """RESTORE-KEEPS-REMOVED-2810: the answer asks for the permission of the numbers, like every other screen of the residents."""
+    from conftest import as_user
+
+    w.bill(DANA, OCT)
+    renew(w, noa)
+    for user, sensitive, digits in (("without", [], (None, None)), ("with", ["tenants.phones"], (PHONE_NEW[-2:], PHONE_A[-2:]))):
+        role(w.g, user, ["tenants.view", "tenants.manage", "energy.view"], ["energy.bills", *sensitive])
+        for got in (state(w, as_user(user)), say(w, "confirm", headers=as_user(user)), say(w, "withdraw", headers=as_user(user))):
+            assert (got["number"], got["number_before"]) == digits and got["changed_at"] and got["bills"]["count"] == 1
+
+
 def test_a_manager_of_another_building_gets_what_a_card_that_is_not_there_gets(w, noa):
     from conftest import as_user
 

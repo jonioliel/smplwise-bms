@@ -42,11 +42,21 @@
  * Ingress session: a Supervisor session lives 15 minutes unless validated. The card validates it every 4 minutes
  * while attached; a failed keep-alive takes a fresh session and cookie without reloading the iframe, and a card
  * re-attached after a view switch validates at once and reconnects when its session expired meanwhile.
+ *
+ * After the device slept (0.10.13, DASH-CARD-WAKE-2810): the timer does not run while a phone sleeps, so the session is over when
+ * the person comes back. The card therefore checks it at once when the page is visible again, when the network is back and when
+ * Home Assistant's connection is back; a session that ended is replaced and the view opens again (at the view of the
+ * configuration), because whatever the page inside asked meanwhile was refused. A lost connection says nothing about the session:
+ * the card waits for the connection. A frame that shows the Supervisor's refusal is answered with one fresh session per
+ * keep-alive period, never in a loop. Once the view was open, a failure is told in plain words without its reason.
  */
 (function () {
-  const VERSION = '0.10.12';
+  const VERSION = '0.10.13';
   const VIEWS = ['camera', 'map', 'events', 'health', 'wall'];
   const MIN_HEIGHT = 100;
+  const KEEP_ALIVE_MS = 4 * 60 * 1000;
+  const SESSION_MS = 15 * 60 * 1000; // the Supervisor ends a session this long after its last use
+  const REFUSED_PAGE = '401: Unauthorized'; // all the Supervisor answers to a page whose session ended
   const VIEW_LABELS = { camera: 'מצלמה', map: 'מפה', events: 'אירועים', health: 'בריאות המערכת', wall: 'קיר מצלמות' };
 
   function routeFor(config) {
@@ -112,9 +122,17 @@
   function connectionKey(hass) {
     return (hass && hass.connection && typeof hass.connection === 'object' && hass.connection) || hass;
   }
+  function innerError(err) {
+    return err && typeof err === 'object' && err.error && typeof err.error === 'object' ? err.error : err;
+  }
   function isUnknownCommand(err) {
-    const e = err && typeof err === 'object' && err.error && typeof err.error === 'object' ? err.error : err;
+    const e = innerError(err);
     return Boolean(e && typeof e === 'object' && e.code === 'unknown_command');
+  }
+  // ERR_CONNECTION_LOST of home-assistant-js-websocket, bare or inside a result message: the question was not answered
+  function isConnectionLost(err) {
+    const e = innerError(err);
+    return err === 3 || Boolean(e && typeof e === 'object' && e.code === 3);
   }
   async function viaIngress(hass, msg, legacy) {
     const key = connectionKey(hass);
@@ -171,6 +189,14 @@
   }
 
   class SmplwiseCard extends HTMLElement {
+    constructor() {
+      super();
+      this._onBack = () => void this._check(true);
+      this._onVisible = () => {
+        if (document.visibilityState !== 'hidden') void this._check(true);
+      };
+    }
+
     static getStubConfig() {
       return { view: 'events', height: 360 };
     }
@@ -194,6 +220,7 @@
     set hass(hass) {
       const first = !this._hass;
       this._hass = hass;
+      if (this.isConnected) this._listen();
       if (first) void this._connect();
     }
 
@@ -202,10 +229,33 @@
     }
 
     connectedCallback() {
+      this._listen();
       // Lovelace detaches a card on a view switch and re-attaches it later; the iframe reloads with the old cookie.
       // A Supervisor ingress session lives 15 minutes unless validated, so check it now and open a fresh one if it
       // expired while the card was away.
       if (this._session && !this._timer) void this._revalidate(this._session);
+    }
+
+    disconnectedCallback() {
+      if (this._timer) window.clearInterval(this._timer);
+      this._timer = null;
+      document.removeEventListener('visibilitychange', this._onVisible);
+      document.removeEventListener('resume', this._onVisible);
+      window.removeEventListener('online', this._onBack);
+      if (this._connection) this._connection.removeEventListener('ready', this._onBack);
+      this._connection = null;
+    }
+
+    _listen() {
+      // adding the same listener again does nothing for the page and the window; the connection keeps a list, so once per connection
+      document.addEventListener('visibilitychange', this._onVisible);
+      document.addEventListener('resume', this._onVisible);
+      window.addEventListener('online', this._onBack);
+      const connection = this._hass && this._hass.connection;
+      if (!connection || connection === this._connection || typeof connection.addEventListener !== 'function') return;
+      if (this._connection) this._connection.removeEventListener('ready', this._onBack);
+      this._connection = connection;
+      connection.addEventListener('ready', this._onBack);
     }
 
     async _revalidate(session) {
@@ -213,34 +263,89 @@
       if (!hass) return;
       try {
         await validateSession(hass, session);
-        if (this.isConnected && this._session === session) this._keepSession(session);
-      } catch (_err) {
+        if (this.isConnected && this._session === session) this._keepSession();
+      } catch (err) {
         if (this._session !== session) return; // a newer attempt already replaced it
+        if (isConnectionLost(err)) {
+          this._show('away'); // the frame is loading without a connection; the view opens when it is back
+          if (this.isConnected) this._keepSession();
+          return;
+        }
         this._session = null;
         if (this.isConnected) void this._connect();
       }
     }
 
-    async _renewSession(old) {
-      // the keep-alive failed while the card is on screen: take a fresh session and cookie without reloading the
-      // iframe (it sends the cookie on its next request); on failure the next tick tries again
-      const hass = this._hass;
-      if (!hass || this._session !== old) return;
+    // The regular check (back = false), or the person, the network or the connection is back (back = true). One at a time.
+    async _check(back) {
+      const phase = this._state && this._state.phase;
+      if (this._checking || !this._hass || !phase || phase === 'connecting') return;
+      this._checking = true;
       try {
-        const session = sessionOf(await ingressSession(hass, this._slug));
-        if (session && this._session === old) {
-          this._ingressCookie(session);
-          this._session = session;
-          if (this.isConnected) this._keepSession(session);
-        }
-      } catch (_err) {
-        /* keep the timer; the next tick retries */
+        if (!this._session || (back && phase === 'error')) await this._connect();
+        else await this._checkSession(this._hass, this._session, back);
+      } finally {
+        this._checking = false;
       }
     }
 
-    disconnectedCallback() {
-      if (this._timer) window.clearInterval(this._timer);
-      this._timer = null;
+    async _checkSession(hass, session, back) {
+      let reopen = false;
+      try {
+        await validateSession(hass, session);
+        if (this._session === session) this._validAt = Date.now();
+      } catch (err) {
+        if (isConnectionLost(err)) return; // not an answer about the session; asked again when the connection is back
+        // while the card is on screen the page inside only needs the new cookie for its next request; after a sleep it was refused already
+        reopen = back || Date.now() - this._validAt > SESSION_MS;
+        if (!(await this._renewSession(session))) return; // the next check tries again
+      }
+      if (!this._base) return; // the configuration changed meanwhile and opens the view itself
+      if (reopen || this._state.phase === 'away' || this._frameRefused()) this._show('ready');
+    }
+
+    // a fresh session and cookie without touching the iframe; false when there is none (or a newer attempt already took one)
+    async _renewSession(old) {
+      const hass = this._hass;
+      if (!hass || this._session !== old) return false;
+      try {
+        const session = sessionOf(await ingressSession(hass, this._slug));
+        if (!session || this._session !== old) return false;
+        this._ingressCookie(session);
+        this._session = session;
+        this._validAt = Date.now();
+        if (this.isConnected) this._keepSession();
+        return true;
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    _frame() {
+      return this._root ? this._root.querySelector('iframe') : null;
+    }
+
+    _frameRefused() {
+      try {
+        const page = this._frame().contentDocument;
+        return page.body.textContent.trim() === REFUSED_PAGE;
+      } catch (_err) {
+        return false; // no frame, or a page of another origin (an ingress_url override)
+      }
+    }
+
+    // the frame loaded; a refusal gets one fresh session per keep-alive period, then the card waits for the next check
+    async _frameLoaded(frame) {
+      if (frame !== this._frame() || !this._frameRefused()) return;
+      const answered = this._answeredAt !== undefined && Date.now() - this._answeredAt < KEEP_ALIVE_MS;
+      if (!answered) this._answeredAt = Date.now();
+      const renewed = !answered && (await this._renewSession(this._session));
+      if (frame === this._frame()) this._show(renewed ? 'ready' : 'away');
+    }
+
+    _show(phase) {
+      this._state = { phase };
+      this._render();
     }
 
     _ingressCookie(session) {
@@ -249,13 +354,10 @@
       document.cookie = `ingress_session=${session}; path=/api/hassio_ingress/; SameSite=Strict${secure}`;
     }
 
-    _keepSession(session) {
+    _keepSession() {
       // validate every few minutes like the Home Assistant panel does
       if (this._timer) window.clearInterval(this._timer);
-      this._timer = window.setInterval(() => {
-        const hass = this._hass;
-        if (hass) validateSession(hass, session).catch(() => this._renewSession(session));
-      }, 4 * 60 * 1000);
+      this._timer = window.setInterval(() => void this._check(false), KEEP_ALIVE_MS);
     }
 
     // {url, slug}: the slug also opens the ingress session on Home Assistant 2026.12 (null only for an ingress_url
@@ -287,10 +389,12 @@
       const hass = this._hass;
       const cfg = this._config || {};
       const target = `${cfg.addon || ''}|${cfg.ingress_url || ''}`;
+      if (this._target !== target) this._base = null;
       this._target = target;
       this._state = { phase: 'connecting' };
       this._render();
       let state;
+      let base = null;
       try {
         if (!hass || typeof hass.callWS !== 'function') throw new Error('Home Assistant connection is not ready');
         const { url: ingressUrl, slug } = await this._resolveIngressUrl(hass, cfg);
@@ -306,13 +410,18 @@
         if (session) {
           this._ingressCookie(session);
           this._session = session;
-          this._keepSession(session);
+          this._validAt = Date.now();
+          this._keepSession();
         }
-        state = { phase: 'ready', base: String(ingressUrl).replace(/\/$/, '') };
+        base = String(ingressUrl).replace(/\/$/, '');
+        state = { phase: 'ready' };
       } catch (err) {
-        state = { phase: 'error', message: reasonOf(err) };
+        // the reason helps whoever installs the card; once the view was open the card only says that it will come back, and tries
+        state = this._base ? { phase: 'away' } : { phase: 'error', message: reasonOf(err) };
       }
       if (this._target !== target) return; // a newer config started its own attempt
+      if (base) this._base = base;
+      else if (this._base && this.isConnected) this._keepSession();
       this._state = state;
       this._render();
     }
@@ -327,10 +436,12 @@
       const title = cfg.title ? `<div class="t">${esc(cfg.title)}</div>` : '';
       let body = '';
       if (st.phase === 'ready') {
-        const src = `${st.base}/#${routeFor(cfg)}?embed=1`;
+        const src = `${this._base}/#${routeFor(cfg)}?embed=1`;
         body = `<iframe src="${esc(src)}" title="SmplWise Arx" allow="fullscreen; autoplay" style="border:0;inline-size:100%;block-size:${h}px;display:block"></iframe>`;
       } else if (st.phase === 'error') {
         body = `<div class="msg">SMPLWISE: לא ניתן לפתוח את התצוגה (${esc(st.message)}). ודא שהתוסף SmplWise Arx מותקן, פועל ומוצג בסרגל הצדדי (Show in sidebar), או הוסף <code>addon</code> או <code>ingress_url</code> להגדרת הכרטיס.</div>`;
+      } else if (st.phase === 'away') {
+        body = `<div class="msg">SmplWise Arx: אין חיבור כרגע. התצוגה תחזור לבד.</div>`;
       } else {
         body = `<div class="msg">SMPLWISE: מתחבר…</div>`;
       }
@@ -341,6 +452,8 @@
         .msg { padding: 16px; color: var(--secondary-text-color, #666); font-size: 14px; direction: rtl; }
         code { direction: ltr; unicode-bidi: embed; }
       </style><ha-card>${title}${body}</ha-card>`;
+      const frame = this._frame();
+      if (frame) frame.addEventListener('load', () => void this._frameLoaded(frame));
     }
   }
 

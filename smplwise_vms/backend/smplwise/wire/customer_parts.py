@@ -109,11 +109,13 @@ class CustomerBefore(ExactModel):
 
 
 class UnitCustomer(ExactModel):
-    """The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many)."""
+    """The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many). `turns`: which of them this
+    caller may turn over to somebody else."""
     customer: CustomerHead | None
     holding: CustomerHolding | None
     others: int
     also: list[CustomerHead]
+    turns: list[str]
     bills: CustomerOwed | None
     use: CustomerUse
     meters: list[CustomerMeter]

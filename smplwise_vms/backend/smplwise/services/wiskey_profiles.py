@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import intercom_adapter as ad
-from . import intercom_client
+from . import intercom_client, intercom_sync
 from .intercom_client import IntercomError, UnclearAnswer
 from ..test_reset import register_reset
 
@@ -611,13 +611,14 @@ def project_suggestions(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get("suggestions"), list):
         raise ValueError("unexpected users/group_suggestions answer")
     suggestions = []
+    named = intercom_sync.SYNC.namer()
     for s in raw["suggestions"][:GROUPS_MAX]:
         if not isinstance(s, dict) or not _pid(s.get("group_id")):
             continue
         doors = []
         for d in (s.get("doors") if isinstance(s.get("doors"), list) else [])[:GROUP_STATIONS_MAX]:
             if isinstance(d, dict) and _sid(d.get("station_id")):
-                doors.append({"station_id": d["station_id"], "station_name": ad._text(d.get("station_name"), 128) or d["station_id"], "blocked": d.get("blocked") is True,
+                doors.append({"station_id": d["station_id"], "station_name": named(d["station_id"], ad._text(d.get("station_name"), 128)) or d["station_id"], "blocked": d.get("blocked") is True,
                               "before": [n for n in (d.get("before") if isinstance(d.get("before"), list) else [])[:8] if isinstance(n, int) and not isinstance(n, bool)],
                               "after": [n for n in (d.get("after") if isinstance(d.get("after"), list) else [])[:8] if isinstance(n, int) and not isinstance(n, bool)]})
         suggestions.append({"group_id": s["group_id"], "label": _label(s.get("label")) or s["group_id"], "matching_members": ad._int(s.get("matching_members")) or 0,

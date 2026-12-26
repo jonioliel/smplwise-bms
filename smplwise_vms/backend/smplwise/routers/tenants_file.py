@@ -132,7 +132,7 @@ def card_file(card_id: str, principal: Principal = Depends(current_principal_ro)
     unit = store.get_unit(conn, c["unit_id"]) or {}
     name = unit_types.unit_names(conn, [c["unit_id"]]).get(c["unit_id"])
     card.update(unit_label=unit.get("label", ""), unit_name=name, floor_id=c["floor_id"])
-    residents = rstore.live_card_count(conn, c["unit_id"])
+    residents = store.unit_people(conn, c["unit_id"])[1]
     order = ("id", "unit_id", "name", "role", "phone_masked", "wa_consent", "app", "lives_from", "lives_until", "lang", "revision",
              "unit_label", "unit_name", "floor_id", "floor_name", "building_id", "building_name")
     return {"card": {k: card[k] for k in order}, "kind": vocabulary.site_kind(conn, b, doc=v.doc), "level": lvl,

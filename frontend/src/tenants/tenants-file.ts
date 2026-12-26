@@ -21,6 +21,7 @@ import { changeLines, fileHref, moneyText, PAGE_MAX, pagesOf, rowsThatFit, spanO
 import { actionText, ADDRESSED_TEXT, fieldText, MEANS_TEXT, PART_TEXT, stateTag, stateText, WHO_TEXT } from './file-words';
 import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
+import { unitPeople } from './people-count';
 import { tenantsWordFor } from './shell';
 import { tr } from '../i18n/msg/tenants-file';
 import { unitName } from '../i18n/unit-name';
@@ -419,7 +420,7 @@ export class TenantsFile extends LitElement {
             ${u.level !== 'full' ? html`<span class="tag warn" data-file-level=${u.level}>${tr('תצוגת ועד')}</span>` : nothing}</h2>
           <div class="meta">
             <span>${tr('{floor} · {building}', { floor: u.unit.floor_name, building: u.unit.building_name })}</span>
-            <span data-file-residents>${tr('{n} דיירים', { n: u.residents.length })}</span>
+            <span data-file-residents>${unitPeople(u.residents.length, u.unit, u.kind)}</span>
             ${u.former ? html`<span>${tr('{n} דיירים לשעבר', { n: u.former })}</span>` : nothing}
           </div>
           <div class="people-narrow">${u.residents.map((r) => html`<a class="pill mini" data-file-resident=${r.id} href=${fileHref('card', r.id)}>${r.name}</a>`)}</div>

@@ -206,7 +206,7 @@ test.describe('account wizard', () => {
     await page.locator('[data-cust-mode="existing"]').click();
     await page.locator('[data-cust-search]').fill('גל');
     await page.locator('[data-cust-row="c2"]').click();
-    await expect(page.locator('[data-elec="wizard"] .alert.warn')).toContainText('2 חשבונות');
+    await expect(page.locator('[data-elec="wizard"] .alert.warn')).toContainText('2 קבוצות מונים');
     await expect(page.locator('[data-elec="wizard"] .alert.warn')).toContainText('/2');
     await shot(page, info, 'wizard-5-existing');
     await page.locator('[data-next]').click();

@@ -79,7 +79,7 @@ from ..config import Settings
 from ..db import now_iso
 from ..errors import ApiError
 from ..test_reset import register_reset
-from . import ha_client, intercom_client
+from . import ha_client, intercom_client, station_names
 from .intercom_client import IntercomError
 from .wiskey_feed_session import FeedSession
 from ..error_text import tpl
@@ -766,13 +766,14 @@ def project_editor_context(raw: dict[str, Any]) -> dict[str, Any]:
     commands = api.get("commands") if isinstance(api.get("commands"), list) else None
     settings = raw.get("profile_settings") if isinstance(raw.get("profile_settings"), dict) else None
     stations = []
+    named = SYNC.namer()
     for s in raw.get("stations") or []:
         if not isinstance(s, dict):
             continue
         caps = s.get("capabilities") if isinstance(s.get("capabilities"), dict) else {}
         base = _station(s)
         stations.append({
-            "id": base["id"], "name": base["name"], "online": base["online"], "lock_enabled": base["lock_enabled"], "locks": base["locks"],
+            "id": base["id"], "name": named(base["id"], base["name"]), "online": base["online"], "lock_enabled": base["lock_enabled"], "locks": base["locks"],
             "pin_writable": caps.get("pin_writable") if isinstance(caps.get("pin_writable"), bool) else None,
         })
     return {
@@ -1118,6 +1119,8 @@ class IntercomSync(FeedSession):
         # None in a process without one): every targeted person write is recorded before it is sent and its outcome after, and an
         # unresolved write of an earlier process (restart / standby takeover) holds the next write to that person until a readback.
         self.journal: Any = None
+        # STATION-SAME-NAME-2810: reads {station id: its building's name}; installed by main.py, None in a process without a database
+        self.places: station_names.Places | None = None
         self._buckets_reset()
         self._session_reset()
 
@@ -1224,7 +1227,31 @@ class IntercomSync(FeedSession):
             state = "connecting"
         with self._cache_lock:
             cached = self._cache
-        return state, cached if state in SERVED_STATES else None
+        return state, self._as_shown(cached) if state in SERVED_STATES else None
+
+    def _as_shown(self, cached: dict[str, Any] | None) -> dict[str, Any] | None:
+        """STATION-SAME-NAME-2810: the copy with the names as they are shown (two stations of one name say their building)."""
+        stations = (cached or {}).get("stations") or []
+        names = station_names.shown(stations, self.places)
+        return cached if cached is None or names is stations else {**cached, "stations": names}
+
+    def namer(self) -> Callable[[Any, Any], Any]:
+        """STATION-SAME-NAME-2810: (station id, the name an answer of WisKey or a stored row says) -> the name to show. Only the station's
+        own present name is replaced: a name of an earlier time, or of a station that is gone, stays. One namer for the rows of one answer."""
+        with self._cache_lock:
+            cached = self._cache
+        own = (cached or {}).get("stations") or []
+        shown = station_names.shown(own, self.places)
+        said = {} if shown is own else {s["id"]: (o["name"], s["name"]) for o, s in zip(own, shown) if o["name"] != s["name"]}
+
+        def name(station_id: Any, text: Any) -> Any:
+            pair = said.get(station_id) if isinstance(station_id, str) else None
+            # the readers of WisKey's answers keep 64 characters at least
+            if pair is None or not isinstance(text, str) or not (text == pair[0] or (len(text) >= station_names.LONGEST and pair[0].startswith(text))):
+                return text
+            return pair[1]
+
+        return name
 
     def stations_superset(self, settings: Settings) -> dict[str, Any]:
         """CR-036 S4: the served copy's stations, each with its closed technical part (`technical`), for the adapter's views -
@@ -1779,7 +1806,7 @@ class IntercomSync(FeedSession):
         """One station from the served copy (None when there is no copy or no such station)."""
         with self._cache_lock:
             cached = self._cache
-        for s in (cached or {}).get("stations", []):
+        for s in (self._as_shown(cached) or {}).get("stations", []):
             if s["id"] == station_id:
                 return s
         return None
@@ -1797,7 +1824,7 @@ class IntercomSync(FeedSession):
         relays from here (CR-033 D1/D2), never from the device."""
         with self._cache_lock:
             cached = self._cache
-        return list((cached or {}).get("stations", []))
+        return list((self._as_shown(cached) or {}).get("stations", []))
 
     # test-only: no product caller; used by tests/test_intercom.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
     def tts_status(self, station_id: str) -> dict[str, Any] | None:

@@ -48,7 +48,8 @@ class MeterTree(WireModel):
 
 class MeterAlert(WireModel):
     """One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
-    began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands."""
+    began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands. `other_unit`
+    (silent, standing) = the readings come in this unit and cannot be counted."""
     id: str
     meter_id: str
     meter_name: str
@@ -60,6 +61,7 @@ class MeterAlert(WireModel):
     started_at: str
     ended_at: str | None
     end_reason: Literal["back_to_normal", "silent", "paused", "removed", "not_measured"] | None
+    other_unit: str | None = None
 
 
 class AlertCounts(WireModel):

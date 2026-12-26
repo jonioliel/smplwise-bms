@@ -201,7 +201,10 @@ class World:
 
     def counts(self, name: str, *meters: str) -> None:
         """The account adds these meters up."""
-        self.sql("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", json.dumps({"op": "+", "args": [{"m": m} for m in meters]}), self.accounts[name]["id"])
+        args = [{"m": m} for m in meters]
+        while len(args) > 2:  # a sum has two sides, as the product writes it
+            args[:2] = [{"op": "+", "args": args[:2]}]
+        self.sql("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", json.dumps({"op": "+", "args": args}), self.accounts[name]["id"])
         for m in meters:
             self.sql("INSERT OR IGNORE INTO energy_account_meters(account_id, meter_id) VALUES (?, ?)", self.accounts[name]["id"], m)
 
@@ -240,9 +243,9 @@ def build(settings, monkeypatch) -> World:
     g = build_gate(settings, monkeypatch)
     w = World(g, readings)
 
-    def draw(snapshot, *, logo=None, watermark=None) -> bytes:
+    def draw(snapshot, *, logo=None, watermark=None, lang="he") -> bytes:
         w.drawn.append(snapshot)
-        return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + b"\n%%EOF"
+        return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + (b" en" if lang == "en" else b"") + b"\n%%EOF"
 
     pdfseam.set_renderer(draw)
     g.card("a5", PARTNER, PHONE_PARTNER)  # before the switch too: a new resident would come with a customer of his own

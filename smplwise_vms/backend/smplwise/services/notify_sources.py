@@ -664,6 +664,9 @@ def on_stations(old: list[dict[str, Any]] | None, new: list[dict[str, Any]]) -> 
     is a deep link into an in-app confirmation (CR section 9)."""
     before = {s["id"]: s for s in (old or []) if isinstance(s, dict) and s.get("id")}
     n = 0
+    from . import intercom_sync  # the feed imports this module too
+
+    named = intercom_sync.SYNC.namer()  # STATION-SAME-NAME-2810
     for s in new:
         sid = s.get("id") if isinstance(s, dict) else None
         if not sid:
@@ -671,7 +674,7 @@ def on_stations(old: list[dict[str, Any]] | None, new: list[dict[str, Any]]) -> 
         ringing = s.get("call_state") == "ringing" and bool(s.get("online"))
         was = bool(before.get(sid) and before[sid].get("call_state") == "ringing" and before[sid].get("online"))
         if ringing and not was:
-            name: Any = str(s["name"]) if s.get("name") else sysnote("bell.station")  # I18N-FOLLOWUP-2632: the fallback word is a note
+            name: Any = named(sid, str(s["name"])) if s.get("name") else sysnote("bell.station")  # I18N-FOLLOWUP-2632: the fallback word is a note
             submit(notify.Signal("door.ring", "door", str(sid), params={"name": name, "place": name}, origin={"station_id": str(sid)}))
             n += 1
         elif was and not ringing:

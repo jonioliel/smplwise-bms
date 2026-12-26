@@ -16,10 +16,15 @@ import './compare';
 import './diagram';
 import './alerts';
 import type { Control } from './data';
-import { sinceText, type GoDetail } from './parts';
+import type { GoDetail } from './parts';
 import { ControlData, controlStore } from './store';
 import { partOf, viewsOf, type Layout } from './tab-items';
 import { TabRows } from './tabs';
+import { sinceText } from './when';
+import { isVirtual } from '../api/electricity-virtual';
+import '../virtual-meters/dialog';
+import '../virtual-meters/page';
+import { VirtualData, virtualStore } from '../virtual-meters/store';
 
 const PATH = '/infra/electricity/control';
 
@@ -39,6 +44,7 @@ export class ElecControlPage extends LitElement {
   @state() private access: EnergyAccess = energyAccess();
   private readonly rows = new TabRows(this);
   protected readonly control = new ControlData(this, true);
+  protected readonly virtual = new VirtualData(this);
   private stop?: () => void;
   private ro?: ResizeObserver;
 
@@ -125,6 +131,10 @@ export class ElecControlPage extends LitElement {
     }
   };
 
+  private go(patch: GoDetail['patch']): void {
+    this.dispatchEvent(new CustomEvent<GoDetail>('mc-go', { detail: { patch, push: false } }));
+  }
+
   /** The meter was removed: the page says so itself. The dialogs of the page tell their own closing the same way, and that is no reason to leave. */
   private readonly onRemoved = (e: Event): void => {
     if (e.composedPath()[0] === e.currentTarget) navigate(PATH);
@@ -170,6 +180,7 @@ export class ElecControlPage extends LitElement {
     // what was read before a read that failed, or before the connection dropped, stays on the screen and says from when it is
     const old = phase === 'error' || data.reason === 'disconnected' ? html`<p class="old" role="status"><sw-icon name="clock" size="15"></sw-icon>${mt(phase === 'error' ? 'stoodStill' : 'cutOff', { t: sinceText(data.at) })}</p>` : nothing;
     const id = params.get('meter');
+    if (id && isVirtual(id)) return html`<div class="in">${old}<vm-page class="view" layout=${layout} .meterId=${id} .data=${data} .params=${params} .back=${this.back()}></vm-page></div>`;
     if (id) {
       const meter = data.meters.find((m) => m.id === id) ?? null;
       const doc = ['readings', 'manage'].includes(partOf(params));
@@ -183,7 +194,7 @@ export class ElecControlPage extends LitElement {
     const phone = layout === 'phone';
     const building = (data.buildings?.buildings.length ?? 0) > 1 ? html`<sw-building-filter .filter=${data.buildings} value=${controlStore.building} @building-change=${(e: CustomEvent<{ value: string }>) => controlStore.choose(e.detail.value)}></sw-building-filter>` : nothing;
     return html`<div class="in">${old}${this.rows.bar({ section: 'infra.electricity.control', label: mt('views'), at, phone, items: items.map((t) => (t.id === 'alerts' && count && (!phone || this.rows.asMenu(items.length)) ? { ...t, count } : t)) })}${building}
-      <div class="view">${this.view(at, data)}</div></div>`;
+      <div class="view">${this.view(at, data)}</div>${params.get('dlg') === 'virtual' && virtualStore.canManage ? html`<vm-dialog .meters=${data.building ? null : data.list} @saved=${(e: CustomEvent<{ id: string }>) => this.go({ dlg: null, meter: e.detail.id })} @close=${() => this.go({ dlg: null })}></vm-dialog>` : nothing}</div>`;
   }
 
   private view(view: string, data: Control): TemplateResult {

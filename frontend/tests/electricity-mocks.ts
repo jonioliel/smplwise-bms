@@ -123,7 +123,7 @@ const ROLES = {
     { id: 'site_admin', name: 'מנהל אתר', permissions: ['map.read', 'energy.view', 'energy.manage'], sensitive_included: ['energy.bills'], sensitive_missing: [], system_role: false },
     { id: 'system_admin', name: 'מנהל מערכת', permissions: ['map.read', 'energy.view', 'energy.manage', 'system.configure'], sensitive_included: ['energy.bills'], sensitive_missing: [], system_role: true },
   ],
-  labels: { 'map.read': 'צפייה במפה', 'energy.view': 'צפייה במונים ובצריכה', 'energy.bills': 'חיובים: סכומים, לקוחות, הפקה וביטול', 'energy.manage': 'ניהול מונים, חשבונות, לקוחות ומחירים' },
+  labels: { 'map.read': 'צפייה במפה', 'energy.view': 'צפייה במונים ובצריכה', 'energy.bills': 'חשבונות: סכומים, לקוחות, הפקה וביטול', 'energy.manage': 'ניהול מונים, קבוצות מונים, לקוחות ומחירים' },
   sensitive: ['energy.bills'],
   can_manage_roles: false,
 };
@@ -414,7 +414,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
         return json(route, out(m));
       }
       if (method === 'DELETE') {
-        if (m.used_in.length) return err(route, 409, 'meter_in_use', 'המונה משמש בחשבון ולכן אי אפשר להסיר אותו', { accounts: m.used_in.map((u) => u.name) });
+        if (m.used_in.length) return err(route, 409, 'meter_in_use', 'המונה נמצא בקבוצת מונים, ולכן אי אפשר להסיר אותו', { accounts: m.used_in.map((u) => u.name) });
         m.status = 'retired';
         m.state = 'retired';
         return json(route, out(m));

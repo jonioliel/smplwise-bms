@@ -34,7 +34,7 @@ test.describe('electricity: navigation', () => {
     await expect(page.locator('sw-app [data-infra-l1]')).toHaveCount(0);
     await expect(page.locator('sw-app infra-electricity sw-page[data-infra-page="electricity"] h1')).toHaveText('מוני חשמל');
     const tabs = page.locator('sw-app [data-infra-pages]');
-    for (const l of ['מונים', 'חשבונות', 'חיובים', 'לקוחות']) await expect(tabs).toContainText(l);
+    for (const l of ['מונים', 'קבוצות מונים', 'חשבונות', 'לקוחות']) await expect(tabs).toContainText(l);
     expect(await page.evaluate(() => document.documentElement.getAttribute('dir') ?? getComputedStyle(document.body).direction)).toBe('rtl');
   });
 
@@ -43,8 +43,8 @@ test.describe('electricity: navigation', () => {
     await ready(page);
     const tabs = page.locator('sw-app [data-infra-pages]');
     await expect(tabs).toContainText('מונים');
-    await expect(tabs).toContainText('חשבונות');
-    await expect(tabs).not.toContainText('חיובים');
+    await expect(tabs).toContainText('קבוצות מונים');
+    await expect(tabs).not.toContainText('חשבונות');
     await expect(tabs).not.toContainText('לקוחות');
     // the money pages' routes answer "forbidden", never an empty money screen
     await page.evaluate(() => (window.location.hash = '#/infra/electricity/bills'));
@@ -79,7 +79,7 @@ test.describe('electricity: meters overview', () => {
     await expect(page.locator(`${PAGE} [data-meter="m10"] [data-status="paused"]`).first()).toHaveText('מושהה');
     await expect(page.locator(`${PAGE} [data-meter="m1"] [data-status="reporting"]`).first()).toHaveText('מדווח');
     const text = await page.locator(PAGE).innerText();
-    expect(text).not.toMatch(/₪|מע״מ|חיוב/);
+    expect(text).not.toMatch(/₪|מע״מ|חיוב|חשבון/);
     // read-only for money: no add button for a viewer
     await expect(page.locator(`${PAGE} [data-add-meter]`)).toHaveCount(0);
   });
@@ -203,7 +203,7 @@ test.describe('electricity: the meter card', () => {
     await card.locator('[data-meter-remove]').click();
     const dlg = page.locator(`${PAGE} elec-meter-card [data-meter-remove-dialog]`);
     await dlg.locator('[data-meter-remove-confirm]').click();
-    await expect(dlg).toContainText('המונה משמש בחשבון');
+    await expect(dlg).toContainText('המונה נמצא בקבוצת מונים');
     await dlg.getByText('ביטול').click();
     await page.evaluate(() => (window.location.hash = '#/infra/electricity/meters?meter=m12'));
     card = page.locator(`${PAGE} elec-meter-card [data-meter-card="m12"]`);

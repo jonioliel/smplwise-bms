@@ -39,7 +39,7 @@ import time
 from typing import Any
 
 from . import intercom_adapter as ad
-from . import intercom_client
+from . import intercom_client, intercom_sync
 from .intercom_client import IntercomError
 from ..test_reset import register_reset
 
@@ -368,11 +368,12 @@ def project_compare(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get("rows"), list):
         raise ValueError("unexpected users/access_compare answer")
     rows = []
+    named = intercom_sync.SYNC.namer()
     for r in raw["rows"][:400]:
         if not isinstance(r, dict) or not (sid := _id(r.get("station_id"))) or _lock(r.get("lock_id")) is None:
             continue
         rows.append({
-            "station_id": sid, "station_name": _name(r.get("station_name")), "lock_id": r["lock_id"],
+            "station_id": sid, "station_name": named(sid, _name(r.get("station_name"))), "lock_id": r["lock_id"],
             "relation": _enum(r.get("relation"), frozenset({"shared", "left_only", "right_only", "neither"})),
             "left": _side(r.get("left")), "right": _side(r.get("right")),
         })

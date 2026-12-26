@@ -278,6 +278,12 @@ class BackupRestoreBackupTenants(ExactModel):
     failed: Num
 
 
+class BackupRestoreMailRecipients(ExactModel):
+    """RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup and stayed out, and those that wait for an approval."""
+    left: int
+    waiting: int
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -300,6 +306,7 @@ class BackupRestoreBackup(ExactModel):
     capture_lease_settings: BackupRestoreBackupCaptureLeaseSettings
     dependents_dropped: dict[str, Num]  # CORE-01 (SEC-FIX-2520): rows outside the archive's tables whose parent did not come back
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
+    mail_recipients: BackupRestoreMailRecipients
     settings_invalid: list[str]  # CORE-04 (SEC-FIX-2520): archive settings a settings write would refuse - skipped, current value kept
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None

@@ -446,7 +446,7 @@ def email_view(conn: Any, data_dir: Path) -> dict[str, Any]:
 
 
 _READ_ONLY_KEYS = {"configured", "password_set", "last_test", "people"}
-_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "link_base", "by_person"}
+_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "waiting", "link_base", "by_person"}
 
 
 def _invalid(message: str, field_: str) -> nsettings.SettingsInvalid:
@@ -528,6 +528,11 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
     by_person = body.get("by_person", mail_people.on(raw))  # absent = unchanged
     if not isinstance(by_person, bool):
         raise _invalid("בקשה לא תקינה.", "by_person")
+    waits = mail_people.addresses(raw, "waiting")  # RESTORE-KEEPS-REMOVED-2810: a recipient is approved, and one that is not named any more is taken off
+    named = body.get("waiting", waits)  # absent = unchanged
+    if not isinstance(named, list):
+        raise _invalid("בקשה לא תקינה.", "waiting")
+    kept = [a for a in waits if mail_people.key(a) in map(mail_people.key, named) and mail_people.key(a) not in map(mail_people.key, clean)]
     new = dict(raw)
     new.update({"host": host, "port": port, "security": security, "user": user, "from": sender, "recipients": clean, "by_person": by_person})
     if "link_base" in body:
@@ -536,8 +541,10 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
     changed = [k for k in keys if raw.get(k) != new.get(k) and not (k == "link_base" and not raw.get(k) and not new.get(k))]
     if by_person != mail_people.on(raw):
         changed.append("by_person")
-    conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(new, ensure_ascii=False),))
-    mail_people.addressed(conn)
+    if kept != waits:
+        changed.append("waiting")
+    mail_people.write(conn, new, {"waiting": kept})
+    mail_people.tell_of_list(conn)
     pw_changed = False
     if not user:
         if nsettings.password_set(data_dir):

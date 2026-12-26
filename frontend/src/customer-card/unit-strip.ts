@@ -9,7 +9,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { seesMeters } from './meters-access';
 import { meterHref } from './routes';
-import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
+import { turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
 import { day, money, monthBrief, own, whole } from './words';
 
 /**
@@ -23,8 +23,6 @@ export class CustomerUnitStrip extends LitElement {
   /** Where a customer's card opens, by his id. */
   @property({ attribute: false }) hrefOf: (id: string) => string = () => '';
   @property({ type: Boolean, reflect: true }) tight = true;
-  /** This person manages the residents of the building. */
-  @property({ type: Boolean }) manages = false;
   /** The customer of the unit who is being replaced. */
   @state() private turning = '';
   @state() private data: UnitCustomer | null = null;
@@ -128,17 +126,26 @@ export class CustomerUnitStrip extends LitElement {
     this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
-    if (!this.tight) this.full = this.offsetHeight;
+    if (!this.tight) this.full = this.getBoundingClientRect().height;
     if (!card) { // nobody lives there: everything; the residents are still being read: a line, so nothing jumps under a pointer
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
       return;
     }
-    const rows = [...card.children] as HTMLElement[];
+    if (Number(inside?.host instanceof HTMLElement ? inside.host.dataset.fit : 0) > 0) { // LOW-SCREEN-CUTS-2810: his card is already short of room
+      this.tight = true;
+      return;
+    }
+    // UNIT-STRIP-RESTLESS-2810: what the card takes, with its margins and its fractions of a pixel, and one pixel to spare for the rounding of its own
+    // measure. The line opens only where the card then stays whole, so one height has one answer; they used to open and close in turn in every frame.
+    const px = (v: string) => Number.parseFloat(v) || 0;
+    const rows = ([...card.children] as HTMLElement[]).filter((r) => r.getClientRects().length); // a row that is not drawn takes no gap
     const look = getComputedStyle(card);
-    const needs = rows.reduce((sum, r) => sum + Math.max(r.offsetHeight, r.scrollHeight), 0) + (Number.parseFloat(look.rowGap) || 0) * Math.max(0, rows.length - 1)
-      + (Number.parseFloat(look.paddingTop) || 0) * 2;
-    const room = card.clientHeight + this.offsetHeight - needs;
-    this.tight = !this.full ? false : room < this.full; // drawn whole once, to know what it takes
+    const needs = rows.reduce((sum, r) => {
+      const { marginTop, marginBottom } = getComputedStyle(r);
+      return sum + (r.scrollHeight > r.clientHeight + 1 ? r.scrollHeight : r.getBoundingClientRect().height) + px(marginTop) + px(marginBottom);
+    }, px(look.paddingTop) + px(look.paddingBottom) + px(look.rowGap) * Math.max(0, rows.length - 1));
+    const room = card.getBoundingClientRect().height + this.getBoundingClientRect().height - needs;
+    this.tight = !this.full ? false : room < this.full + (this.tight ? 1 : 0); // drawn whole once, to know what it takes; a pixel between opening and closing
   }
 
   private figures(d: UnitCustomer) {
@@ -171,7 +178,7 @@ export class CustomerUnitStrip extends LitElement {
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
         <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}
-        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
+        ${d.turns.includes(c.id) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
       ${turnoverDialog({ unitId: this.unitId, customerId: this.turning, close: (end) => {
         this.turning = '';
         if (!end) return;
@@ -186,7 +193,7 @@ export class CustomerUnitStrip extends LitElement {
     return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
       ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
-      ${canTurnover(this.manages) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
+      ${this.data?.turns.includes(c.id) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }
 

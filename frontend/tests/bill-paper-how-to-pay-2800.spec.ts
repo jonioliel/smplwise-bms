@@ -86,7 +86,7 @@ test('paper: by the setting it is not printed, and turning it off is no change o
 
 test('paper: with residents the words say both places', async ({ page }) => {
   await written(page, { resident_bills: true });
-  await expect(page.locator('[data-how]')).toContainText('הדייר רואה את זה באפליקציה');
+  await expect(page.locator('[data-how]')).toContainText('הדייר רואה באפליקציה, בחשבון שעוד לא שולם, את הפרטים שהודפסו בו.');
   await expect(page.locator(printed)).toContainText('בחשבון שכבר הופק לא משתנה דבר');
 });
 

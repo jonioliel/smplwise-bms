@@ -14,6 +14,9 @@ Most jumps are real: a load above the limit of the meter. So a jump waits for a 
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
 have no pace to judge by, and always wait.
 
+A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
+nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
+
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
 from __future__ import annotations
@@ -35,6 +38,7 @@ if TYPE_CHECKING:
 # the stores keep integers: Wh of electricity, millilitres of water; a bill says kWh with 2 places and m3 with 3
 UNITS = {"kwh": (1000, Decimal("0.01")), "m3": (1_000_000, Decimal("0.001"))}
 PART = Decimal("0.01")
+DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
 
@@ -83,6 +87,7 @@ class Readings:
     unchecked_until: str | None = None  # the last day of the bill whose readings are not kept any more
     removed: list[dict[str, Any]] = field(default_factory=list)  # false jumps that were taken off, by hand here or in the bill before
     jumps: dict[tuple[str, str], Jump] = field(default_factory=dict)  # by meter and time: the lines of `odd` that can be taken off
+    doubtful: bool = False  # WATER-CLIMB-WARN-2810: the climbs that a fall makes doubtful are more than a tenth of the bill
 
 
 def at_of(value: str) -> dt.datetime:
@@ -120,13 +125,26 @@ def taken_off(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]]) -> li
     return [here * inside / amount for here, amount, inside in found if inside]
 
 
-def left(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]], elsewhere: Sequence[Decimal] = ()) -> int:
+@dataclass(frozen=True)
+class Elsewhere:
+    """What the other bills took off a meter among the false numbers before it was back."""
+    issued: Sequence[Decimal] = ()
+    drafts: Sequence[Decimal] = ()  # LATE-BILL-WORDS-2810: of drafts, which are computed again before they are issued
+
+
+def left(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]], elsewhere: Elsewhere = Elsewhere()) -> int:
     """What the false numbers before `back` added too much and nobody took off: `off`, the removals of this bill, `elsewhere`, those of the other bills. Below
-    zero: that much was taken off although the counter took it into account itself. A bill rounds each of them, and that is not a difference."""
+    zero: that much was taken off although the counter took it into account itself. A bill rounds each of them, and that is not a difference.
+    A draft takes off no more than was too much once it is computed again (bill_removed.settled), so nothing is ever missing because of one."""
     whole, places = UNITS[kind.quantity]
-    gone = [*taken_off(kind, back, off), *elsewhere]
-    n = back.over - sum(gone, Decimal(0))
-    return int(n) if abs(n) > len(gone) * places * whole / 2 else 0
+
+    def rest(n: Decimal, gone: Sequence[Decimal], rounded: int) -> Decimal:
+        n -= sum(gone, Decimal(0))
+        return n if abs(n) > rounded * places * whole / 2 else Decimal(0)
+
+    gone = [*taken_off(kind, back, off), *elsewhere.issued]
+    n = rest(Decimal(back.over), gone, len(gone))
+    return int(max(Decimal(0), rest(n, elsewhere.drafts, len(gone) + len(elsewhere.drafts))) if n > 0 and elsewhere.drafts else n)
 
 
 def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime) -> dt.datetime | None:
@@ -165,12 +183,13 @@ class _Line:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[[str, Any, dt.datetime], Sequence[Decimal]] = lambda _meter_id, _back, _since: ()) -> Readings:
+         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
+    climbs = getattr(provider, "climbs", None)
     whole, places = UNITS[kind.quantity]
     start, end, tz = at_of(period["start_utc"]), at_of(period["end_utc"]), ZoneInfo(period["timezone"])
     waits: dict[tuple[Any, ...], _Line] = {}
@@ -179,8 +198,9 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
+    apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
-    beyond = counted = Decimal(0)
+    beyond = counted = climbed = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
         if key in into:
@@ -198,15 +218,18 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         meter, share = {"id": m["meter_id"], "name": m["name"]}, _number(m.get("coefficient", "1"), "1")
         off = [*(m.get("removed") or ()), *(also or {}).get(m["meter_id"], ())]
         removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
-                     "bill": r["bill"]} for r in off]
+                     "bill": r["bill"], "decided": None} for r in off]
         settled = {step for r in off for step in r["steps"]}
         stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its steps
         back = later[m["meter_id"]] = [(b, left(kind, b, off, elsewhere(m["meter_id"], b, since))) for b in returns(provider, m["meter_id"], since)]
+        apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         for s in [*steps(m["meter_id"], quarter(since), stop), *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
                 s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh)))
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
+            if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
+                continue  # SILENT-METER-QUARTER-2810: this bill stopped before it and has nothing of it, so the next one, which has it, asks. A held reading is in no bill
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
             if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
@@ -221,7 +244,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
                 put(small, day[:2], meter, s, s.detail_wh)
-    rest = max(Decimal(0), _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole - counted)
+        for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
+            put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
+            climbed += share * s.detail_wh
+    billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
+    rest = max(Decimal(0), billed - counted)
     if beyond > PART * rest:
         waits.update(jumps)
     else:
@@ -251,6 +278,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         seconds = (b - a).total_seconds() - sum(max(0.0, (min(q, b) - max(p, a)).total_seconds()) for p, q, _wh in parts)
         return max(Decimal(0), used / Decimal(seconds)) if seconds > 0 else Decimal(0)
 
+    # METER-REPLACE-REFUSED-READING-2810: approved by whoever replaced the meter, so it is only told, before the others
+    finals = getattr(provider, "finals_not_counted", None)
+    left_out = [_Line({"id": m["meter_id"], "name": m["name"]}, f.kind, f.at, f.at, f.wh) for m in {m["meter_id"]: m for m in snapshot.get("meters") or ()}.values()
+                for f in (finals(m["meter_id"], at_of(m["start"]["at"]), at_of(m["end"]["at"])) if finals is not None else ())]
     until = max((g for g in gone if g is not None), default=None)
     order = lambda r: (r["at"], r["meter"]["id"], r["kind"])  # noqa: E731
     odd: list[dict[str, Any]] = []
@@ -260,7 +291,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         odd.append(row)
         if line.kind == "jump" and line.parts:
             jump = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
-            most = jump.counted - sum(max(0, jump.of(b) - max(0, n)) for b, n in later[line.meter["id"]])
+            # `most` is of the whole jump. Another bill that took off its own part of this jump took off the same, and leaves no less of it here
+            most = jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
             if not (Decimal(most) / whole).quantize(places):
                 row["kind"] = "offset"
                 continue
@@ -270,5 +302,5 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)
-    return Readings(sorted(odd, key=order), sorted(map(said, small.values()), key=order),
-                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can)
+    return Readings(sorted(odd, key=order), sorted(map(said, left_out), key=order) + sorted(map(said, small.values()), key=order),
+                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can, climbed > DOUBTFUL * billed)

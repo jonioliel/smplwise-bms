@@ -31,7 +31,6 @@ from ..rbac import Principal, require
 from ..services import customer_places, step_up
 from ..services import customers as customers_svc
 from ..services.tenants import activity, import_template, importer, store, structure, unit_types
-from ..services.tenants import router_store as rstore
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 from ..services.tenants.access import Viewer, building_of_floor, live_buildings
 from ..services.tenants.model import LABEL_MAX, MANAGE, STRUCTURE, VIEW, FieldInvalid
@@ -100,8 +99,9 @@ def _invalid(e: FieldInvalid) -> ApiError:
 # ---------------------------------------------------------------- views
 
 def _unit_view(u: dict[str, Any], namer: unit_types.UnitNames) -> dict[str, Any]:
-    cards = int(u.get("cards") or 0)
-    state = "occupied" if cards else ("vacant" if u["kind"] == "vacant" else "empty")  # review F-08: cards always read as occupied
+    """`cards` says who lives there today (`living`); the state is of every card that stands in the unit, as a removal is (SMALL-FINDINGS-2810)."""
+    cards = u["living"]
+    state = "occupied" if u["cards"] else ("vacant" if u["kind"] == "vacant" else "empty")  # review F-08: cards always read as occupied
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
             "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi"), **unit_types.face(namer, u)}
 
@@ -123,8 +123,8 @@ def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[
 
 def _unit_row(conn: sqlite3.Connection, unit_id: str) -> dict[str, Any]:
     u = store.get_unit(conn, unit_id) or {}
-    n = rstore.live_card_count(conn, unit_id)
-    return _unit_view({**u, "cards": n}, unit_types.names(conn))
+    standing, living = store.unit_people(conn, unit_id)
+    return _unit_view({**u, "cards": standing, "living": living}, unit_types.names(conn))
 
 
 # ---------------------------------------------------------------- lookups (404 outside the caller's buildings) and the edit right

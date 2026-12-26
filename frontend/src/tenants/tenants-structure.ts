@@ -22,6 +22,7 @@ import {
   wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { typeWord } from './unit-types-logic';
+import { unitPeople } from './people-count';
 import { TENANTS_STRUCTURE_PAGES } from './shell';
 import { customersOn } from '../customer-card/switch';
 import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
@@ -664,7 +665,8 @@ export class TenantsStructure extends LitElement {
     this.planOf = null;
   }
 
-  /** A write: busy while it runs; a moved structure reloads the view and says so; any other refusal is the note. */
+  /** A write: busy while it runs, and the fields of the unit are read-only (its answer writes them again); a moved structure reloads the view and says
+   * so; any other refusal is the note. */
   private async write(fn: () => Promise<void>) {
     if (this.busy) return;
     this.busy = true;
@@ -1026,12 +1028,12 @@ export class TenantsStructure extends LitElement {
         : this.ask ? this.askBox(f, this.ask)
         : u ? html`<div class="box" data-cell-edit=${u.label}>
             <div class="row2"><sw-field class="name-field" label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name
-                title=${this.t('unitNameHint')} maxlength=${this.view!.limits.label_max}
+                title=${this.t('unitNameHint')} maxlength=${this.view!.limits.label_max} ?readonly=${this.busy}
                 .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
             <div class="row2"><sw-field inline label=${this.t('unitArea')} unit=${this.t('sqm')}><input class="in" dir="ltr" inputmode="decimal" data-unit-area maxlength="10"
-                title=${this.t('unitAreaHint')} .value=${this.areaDraft}
+                title=${this.t('unitAreaHint')} .value=${this.areaDraft} ?readonly=${this.busy}
                 @input=${(e: Event) => (this.areaDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.saveArea(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || this.typedArea() === undefined || this.typedArea() === (u.area ?? null)} data-area-save @click=${() => void this.saveArea()}>${this.t('saveArea')}</sw-button></div>
@@ -1077,7 +1079,7 @@ export class TenantsStructure extends LitElement {
     return html`<div class="dhead"><button type="button" class="pgkey backkey" data-unit-back aria-label=${this.t('unitBack', { floor: f.name })}
         @click=${() => this.backToList()}><sw-icon name="chevronBack" size="18"></sw-icon><span>${f.name}</span></button>
       ${u ? html`<h3 data-unit-title><span>${unitName(u)}</span>${
-        u.cards ? html`<small>${this.t('cardsN', { n: u.cards })}</small>` : nothing}</h3>` : nothing}</div>`;
+        u.cards ? html`<small>${unitPeople(u.cards, u, this.kind)}</small>` : nothing}</h3>` : nothing}</div>`;
   }
 
   /**
@@ -1091,7 +1093,7 @@ export class TenantsStructure extends LitElement {
     const per = this.perPage;
     const list = html`<div class="ulist" role="group" aria-label=${this.tf('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
         aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} ?data-empty=${x.kind === 'vacant'} @click=${() => this.pickUnit(x.key)}>
-        <b title=${unitName(x)}>${unitName(x)}</b>${x.cards ? html`<small>${this.t('cardsN', { n: x.cards })}</small>` : x.kind === 'vacant' ? html`<small>${this.t('k.vacant')}</small>` : nothing}</button>`)}${
+        <b title=${unitName(x)}>${unitName(x)}</b>${x.cards ? html`<small>${unitPeople(x.cards, x, this.kind)}</small>` : x.kind === 'vacant' ? html`<small>${this.t('k.vacant')}</small>` : nothing}</button>`)}${
       pages > 1 ? Array.from({ length: per - shown.length }, () => html`<span class="uslot" aria-hidden="true"></span>`) : nothing}</div>`;
     if (pages <= 1) return list;
     // the phone's keys read in the page's direction: "previous" at the start, "next" at the end (the chevrons turn with the direction);

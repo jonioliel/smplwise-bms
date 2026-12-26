@@ -19,7 +19,7 @@ import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { canAnywhere } from '../api/session';
 import { commandId } from '../api/request-id';
 import { callResult, guestState } from './home-v3-words';
-import { guestDoorLabel } from '../access-control/door-question';
+import { guestDoorLabels } from '../access-control/door-question';
 import { fill, ict } from '../i18n/incoming-calls';
 import { tr } from '../i18n/msg/home';
 import { serverNow } from '../api/server-clock';
@@ -39,7 +39,7 @@ const st = {
   calls: [] as CallLogRow[], callsLoaded: false,
   guests: [] as Visitor[], doors: [] as GuestDoor[], guestsOn: false, guestsLoaded: false,
   people: [] as Person[], peopleLoaded: false, peopleError: '',
-  draft: null as Draft | null, verifyCode: '', verifyError: '', verifySent: false,
+  draft: null as Draft | null, find: '', verifyCode: '', verifyError: '', verifySent: false,
 };
 
 // HOME-V3-FOLLOWUP-A-2431 (owner answer 1): the intercom is its own category of the per-person list (was: under "doors")
@@ -95,6 +95,25 @@ async function loadPeople(h: HomeHost) {
   h.requestUpdate();
 }
 
+const numbered = (n: number) => fill(ict().banner.doorNumber, { n });
+const doorId = (d: GuestDoor) => `${d.station_id}#${d.relay}`;
+/** What the screen calls each door of `st.doors`, by its id. */
+const doorNames = () => { const names = guestDoorLabels(st.doors, numbered); return new Map(st.doors.map((d, i) => [doorId(d), names[i]])); };
+/** The doors of an invitation in the words they were chosen by. A door that is not offered any more: the number of its lock and its station. */
+const doorsOf = (g: Visitor, names: Map<string, string>) => g.doors
+  .flatMap((x) => (x.relays.length ? x.relays.map((r) => names.get(`${x.station_id}#${r}`) ?? [numbered(r), x.name].filter(Boolean).join(' · ')) : [x.name])).join(', ');
+
+/** SMALL-FINDINGS-2810: up to this many doors are keys on the invitation itself; more open a list. */
+const DOOR_KEYS = 3;
+const DOOR_ROWS = 4;
+const doorsPerPage = (h: HomeHost) => (h.phone ? DOOR_ROWS : 2 * DOOR_ROWS);
+/** The doors whose words hold every word of the search. */
+const foundDoors = (names: Map<string, string>) => {
+  const words = st.find.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return st.doors.filter((d) => { const text = `${names.get(doorId(d))} ${d.station_name}`.toLocaleLowerCase(); return words.every((w) => text.includes(w)); });
+};
+const doorCount = (n: number) => (n === 0 ? tr('אין דלתות') : n === 1 ? tr('דלת אחת') : tr('{n} דלתות', { n }));
+
 function tabs(): [string, string][] {
   return [['calls', tr('שיחות')], ...(st.guestsOn ? [['guests', tr('אורחים')] as [string, string]] : []), ...(peopleOk() ? [['people', tr('מי נכנס')] as [string, string]] : [])];
 }
@@ -117,6 +136,12 @@ registerMoreTile({
 registerScreen((h: HomeHost) => {
   const ovl = (kind: string, extra: Record<string, unknown> = {}): ExtOvl => ({ type: 'ext', mod: 'intercom', kind, ...extra });
   const setDraft = (patch: Partial<Draft>) => { if (st.draft) { st.draft = { ...st.draft, ...patch }; h.requestUpdate(); } };
+  /** The other step of the sheet: the control that had the focus is gone with the step before, so after a key the focus goes to `focus`. */
+  const toStep = (kind: 'guestNew' | 'guestDoors', focus: string, key: boolean) => {
+    h.ovl = ovl(kind);
+    if (key) void h.updateComplete.then(() => h.renderRoot.querySelector<HTMLElement>(focus)?.focus());
+  };
+  const toForm = (key: boolean) => toStep('guestNew', '[data-act="guestDoors"]', key);
   return {
     id: 'intercom',
     names: ['intercom'],
@@ -136,10 +161,19 @@ registerScreen((h: HomeHost) => {
         h.a_talk();
       },
       guestNew() {
-        st.draft = { name: '', phone: '', door: st.doors[0] ? `${st.doors[0].station_id}#${st.doors[0].relay}` : '', day: 'today', ...guestDefaultHours(serverNow()), busy: false, error: '' };
+        st.draft = { name: '', phone: '', door: st.doors[0] ? doorId(st.doors[0]) : '', day: 'today', ...guestDefaultHours(serverNow()), busy: false, error: '' };
         h.ovl = ovl('guestNew');
       },
-      guestDoor(el) { setDraft({ door: el.dataset.v ?? '' }); },
+      guestDoor(el) {
+        setDraft({ door: el.dataset.v ?? '' });
+        if (h.ovl?.type === 'ext' && h.ovl.kind === 'guestDoors') toForm(el.matches(':focus-visible'));
+      },
+      guestDoors(el) {
+        st.find = '';
+        const at = st.doors.findIndex((d) => doorId(d) === st.draft?.door);
+        h.page = { ...h.page, gdoor: Math.floor(Math.max(0, at) / doorsPerPage(h)) };
+        toStep('guestDoors', at < 0 ? '[data-act="guestDoor"]' : '[data-act="guestDoor"][aria-pressed="true"]', el.matches(':focus-visible'));
+      },
       guestDay(el) { setDraft({ day: el.dataset.v === 'tom' ? 'tom' : 'today' }); },
       guestStep(el) {
         const d = st.draft;
@@ -195,30 +229,50 @@ registerScreen((h: HomeHost) => {
         } };
       },
     },
+    stepBack(o, key) {
+      if (o.kind !== 'guestDoors') return false;
+      toForm(key);
+      return true;
+    },
     ovl(o) {
       const x = html`<button class="rb" data-act="close" aria-label="${tr('סגור')}">${hi('x')}</button>`;
       const scrim = html`<div class="hscrim" data-act="close"></div>`;
+      const names = doorNames();
+      // one sheet for the invitation and for the list of its doors: it stays in place while its step changes
+      const sheet = (label: string, body: unknown) => html`${scrim}<section class="sheet dialog wide v3" role="dialog" aria-modal="true" aria-label=${label} ?data-home-guest-new=${o.kind === 'guestNew'} ?data-home-guest-doors=${o.kind === 'guestDoors'}>${body}</section>`;
+      if (o.kind === 'guestDoors' && st.draft) {
+        const [chosen, per, found] = [st.draft.door, doorsPerPage(h), foundDoors(names)];
+        const pg = paged(found, per, h.pg('gdoor'));
+        const many = st.doors.length > per;
+        const rows = many ? DOOR_ROWS : Math.ceil(st.doors.length / (per / DOOR_ROWS));
+        return sheet(tr('איזו דלת'), html`<header class="menu-h">${hi('door')}<span class="mh-t"><b>${tr('איזו דלת')}</b><span class="muted" role="status">${doorCount(found.length)}</span></span><button class="rb" data-act="close" aria-label="${tr('חזרה להזמנה')}">${hi('back', 'flip')}</button></header>
+          ${many ? html`<input class="inp" data-home-door-search aria-label="${tr('חיפוש דלת')}" placeholder="${tr('חיפוש לפי שם הדלת או הכניסה')}" autocomplete="off" enterkeyhint="search" maxlength="60" .value=${st.find} @input=${(e: Event) => { st.find = (e.target as HTMLInputElement).value; h.page = { ...h.page, gdoor: 0 }; }}>` : nothing}
+          <div class="door-rows" role="group" aria-label="${tr('דלתות')}" style="--door-rows:${rows}">${pg.items.length ? pg.items.map((g) => { const v = doorId(g); return html`<button class="mrow" data-act="guestDoor" data-v=${v} title=${names.get(v)} aria-pressed=${String(chosen === v)}><span class="clamp2">${names.get(v)}</span>${chosen === v ? hi('check') : nothing}</button>`; }) : html`<p class="muted">${tr('אין דלת בשם הזה')}</p>`}</div>
+          ${many ? html`<div class="door-pages">${h.pager('gdoor', pg.pages)}</div>` : nothing}`);
+      }
       if (o.kind === 'guestNew' && st.draft) {
         const d = st.draft;
+        const chosen = names.get(d.door) ?? tr('בחרו דלת.');
         const step = (k: 'from' | 'to', label: string) => html`<span class="stp" role="group" aria-label=${label}><button class="rb" data-act="guestStep" data-k=${k} data-d="-1" aria-label=${label + tr(': פחות')}>${hi('minus')}</button><b class="num">${hh(d[k])}</b><button class="rb" data-act="guestStep" data-k=${k} data-d="1" aria-label=${label + tr(': יותר')}>${hi('plus')}</button></span>`;
-        return html`${scrim}<section class="sheet dialog wide v3" role="dialog" aria-modal="true" aria-label="${tr('הזמנת אורח')}" data-home-guest-new><header class="menu-h">${hi('guest')}<span class="mh-t"><b>${tr('הזמנת אורח')}</b><span class="muted">${tr('האורח יקבל לטלפון קוד זמני לדלת')}</span></span>${x}</header>
+        return sheet(tr('הזמנת אורח'), html`<header class="menu-h">${hi('guest')}<span class="mh-t"><b>${tr('הזמנת אורח')}</b><span class="muted">${tr('האורח יקבל לטלפון קוד זמני לדלת')}</span></span>${x}</header>
           <div class="fld2"><label class="fld"><span>${tr('שם האורח')}</span><input class="inp" .value=${d.name} placeholder="${tr('למשל: דנה')}" enterkeyhint="next" maxlength="40" @input=${(e: Event) => { d.name = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld"><span>${tr('הטלפון של האורח')}</span><input class="inp num" type="tel" dir="ltr" inputmode="tel" autocomplete="off" .value=${d.phone} placeholder="05X-XXXXXXX" enterkeyhint="done" maxlength="20" @input=${(e: Event) => { d.phone = (e.target as HTMLInputElement).value; }}></label></div>
-          <div class="setrow flat"><span class="sname">${tr('איזו דלת')}</span><div class="chipset tight">${st.doors.slice(0, 3).map((g, i) => { const v = `${g.station_id}#${g.relay}`; const name = guestDoorLabel(st.doors, i, (n) => fill(ict().banner.doorNumber, { n })); return html`<button class="chip2" data-act="guestDoor" data-v=${v} title=${name} aria-pressed=${String(d.door === v)}><span class="clamp1">${name}</span></button>`; })}</div></div>
+          <div class="setrow flat"><span class="sname">${tr('איזו דלת')}${st.doors.length > DOOR_KEYS ? html`<span class="muted">${doorCount(st.doors.length)}</span>` : nothing}</span>${st.doors.length > DOOR_KEYS
+            ? html`<button class="hbtn door-of" data-act="guestDoors" title=${chosen} aria-label="${tr('איזו דלת')}: ${chosen}"><span class="clamp2">${chosen}</span>${hi('fwd', 'flip')}</button>`
+            : html`<div class="chipset tight">${st.doors.map((g) => { const v = doorId(g); return html`<button class="chip2" data-act="guestDoor" data-v=${v} title=${names.get(v)} aria-pressed=${String(d.door === v)}><span class="clamp1">${names.get(v)}</span></button>`; })}</div>`}</div>
           <div class="setrow flat"><span class="sname">${tr('מתי')}</span>${h.seg('guestDay', [['today', tr('היום')], ['tom', tr('מחר')]], d.day, tr('מתי'))}</div>
           <div class="setrow flat"><span class="sname">${tr('משעה')}</span>${step('from', tr('משעה'))}<span class="sname mid-l">${tr('עד שעה')}</span>${step('to', tr('עד שעה'))}</div>
           <p class="muted" data-home-guest-length>${guestLength(d)}</p>
           ${d.error ? html`<p class="muted" data-tone="danger" style="color:var(--ct)" role="alert">${d.error}</p>` : nothing}
-          <div class="dlg-acts"><button class="hbtn strong" data-act="guestSave" ?disabled=${d.busy || !st.doors.length}>${tr('צור הזמנה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
+          <div class="dlg-acts"><button class="hbtn strong" data-act="guestSave" ?disabled=${d.busy || !st.doors.length}>${tr('צור הזמנה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div>`);
       }
       if (o.kind === 'guestShow') {
         const g = st.guests.find((k) => k.id === o.id);
         if (!g) return nothing;
         const s = guestState(g);
-        const doors = g.doors.map((x) => x.name).join(', ');
         const needVerify = s.live && g.state !== 'requested' && !g.confirmed;
         return html`${scrim}<section class="sheet dialog v3 center" role="dialog" aria-modal="true" aria-label="${tr('ההזמנה של האורח')}" data-home-guest-show><span class="dlg-ic">${hi('key')}</span><h2 class="clamp2">${tr('ההזמנה של')} ${g.visitor.name ?? tr('האורח')}</h2>
-          <span class="dst" data-tone=${s.tone}><i class="dot"></i><span class="clamp1">${s.text}</span></span><p class="muted clamp2">${doors} · <span class="num">${dm(g.valid_from)}</span> ${tr('עד')} <span class="num">${dm(g.valid_until)}</span></p>
+          <span class="dst" data-tone=${s.tone}><i class="dot"></i><span class="clamp1">${s.text}</span></span><p class="muted clamp2" data-home-guest-door>${doorsOf(g, names)}</p><p class="muted"><span class="num">${dm(g.valid_from)}</span> ${tr('עד')} <span class="num">${dm(g.valid_until)}</span></p>
           ${needVerify ? html`<p class="muted">${tr('לפני שהקוד נשלח, מאמתים את הטלפון של האורח: שולחים לו קוד אימות, והוא מקריא לכם אותו.')}</p>
             ${st.verifySent ? html`<label class="fld"><span>${tr('הקוד שהאורח קיבל')}</span><input class="inp num" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="8" .value=${st.verifyCode} @input=${(e: Event) => { st.verifyCode = (e.target as HTMLInputElement).value.replace(/\D/g, ''); }}></label>` : nothing}
             ${st.verifyError ? html`<p class="muted" data-tone="danger" style="color:var(--ct)" role="alert">${st.verifyError}</p>` : nothing}
@@ -234,10 +288,10 @@ registerScreen((h: HomeHost) => {
       const tab = ts.some(([v]) => v === st.tab) ? st.tab : 'calls';
       const sg = ts.length > 1 ? h.seg('icTab', ts, tab, tr('תצוגה')) : nothing;
       if (tab === 'guests') {
-        const live = st.guests.filter((g) => guestState(g).live);
+        const [live, names] = [st.guests.filter((g) => guestState(g).live), doorNames()];
         const pg = paged(live, h.phone ? 3 : 4, h.pg('gst'));
         return html`${h.headT(tr('אורחים'), live.length ? tr('קוד זמני לדלת, לשעות שתבחרו') : tr('נותנים לאורח קוד זמני לדלת'), sg, html`${h.pager('gst', pg.pages)}<button class="hbtn strong" data-act="guestNew" ?disabled=${!st.doors.length}>${hi('guest')}<span class="bt">${tr('הזמן אורח')}</span></button>`)}
-          <div class="alert-list">${pg.items.length ? pg.items.map((g) => { const s = guestState(g); return html`<div class="tile arow grow" data-guest=${g.id}><span class="ai" data-tone=${s.tone} style="background:var(--cs);color:var(--ct)">${hi('key')}</span><span class="at"><b class="clamp1">${g.visitor.name ?? tr('אורח')}</b><span class="muted clamp2 gw">${g.doors.map((x) => x.name).join(', ')} · <span class="num">${dm(g.valid_from)}</span></span><span class="dst" data-tone=${s.tone}><i class="dot"></i><span class="clamp1">${s.text}</span></span></span><span class="row-acts"><button class="hbtn" data-act="guestShow" data-id=${g.id}>${hi('key')}<span class="bt">${tr('פרטים')}</span></button><button class="rb" data-act="guestDelAsk" data-id=${g.id} aria-label=${tr('בטל את ההזמנה של ') + (g.visitor.name ?? tr('האורח'))}>${hi('del')}</button></span></div>`; })
+          <div class="alert-list">${pg.items.length ? pg.items.map((g) => { const s = guestState(g); return html`<div class="tile arow grow" data-guest=${g.id}><span class="ai" data-tone=${s.tone} style="background:var(--cs);color:var(--ct)">${hi('key')}</span><span class="at"><b class="clamp1">${g.visitor.name ?? tr('אורח')}</b><span class="muted clamp2 gw">${doorsOf(g, names)} · <span class="num">${dm(g.valid_from)}</span></span><span class="dst" data-tone=${s.tone}><i class="dot"></i><span class="clamp1">${s.text}</span></span></span><span class="row-acts"><button class="hbtn" data-act="guestShow" data-id=${g.id}>${hi('key')}<span class="bt">${tr('פרטים')}</span></button><button class="rb" data-act="guestDelAsk" data-id=${g.id} aria-label=${tr('בטל את ההזמנה של ') + (g.visitor.name ?? tr('האורח'))}>${hi('del')}</button></span></div>`; })
             : h.empty('guest', st.doors.length ? tr('אין אורחים מוזמנים') : tr('אין דלת שאפשר להזמין אליה'), st.doors.length ? tr('מזמינים אורח, בוחרים דלת ושעות, והוא מקבל קוד זמני לטלפון.') : tr('מנהל הבית צריך לאפשר לך להזמין אורחים לדלת.'))}</div>`;
       }
       if (tab === 'people') {

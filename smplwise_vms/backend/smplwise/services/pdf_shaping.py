@@ -8,3 +8,4 @@ from __future__ import annotations
 from typing import Any
 
 HEBREW: dict[str, Any] = {"use_shaping_engine": True, "direction": "rtl", "language": "heb"}
+ENGLISH: dict[str, Any] = {"use_shaping_engine": True, "direction": "ltr", "language": "eng"}  # BILL-PDF-ENGLISH-2810: a page that is read from the left

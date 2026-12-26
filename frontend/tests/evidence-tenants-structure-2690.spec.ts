@@ -382,6 +382,35 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await noScroll(page);
   });
 
+  test('while a unit is saved its fields wait: nothing is typed that the answer would write over (SMALL-FINDINGS-2810)', async ({ page }, info) => {
+    const mock = await install(page);
+    let answer = () => {};
+    const held = new Promise<void>((done) => { answer = done; });
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await held;
+      return r.fallback();
+    });
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await stepTo(page, info.project.name, 'building');
+    await s.locator('[data-structure-picture] [data-unit="u4"]').click();
+    await stepTo(page, info.project.name, 'floor');
+    const [area, name] = [s.locator('input[data-unit-area]'), s.locator('input[data-unit-name]')];
+    await area.fill('85.5');
+    await area.press('Enter');
+    for (const field of [area, name]) await expect(field).toHaveJSProperty('readOnly', true);
+    await expect(area).toBeFocused();
+    await page.keyboard.type('77');
+    await expect(area).toHaveValue('85.5');
+    answer();
+    for (const field of [area, name]) await expect(field).toHaveJSProperty('readOnly', false);
+    await expect(area).toHaveValue('85.5');
+    await area.press('End');
+    await page.keyboard.type('7');
+    await expect(area).toHaveValue('85.57');
+    expect(mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ revision: 1, area_centi: 8550 }]);
+  });
+
   test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
     const mock = await install(page);
     const s = await openEditor(page);

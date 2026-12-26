@@ -8,12 +8,12 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, whenText, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
 import { MEANS, moneyOf, PAY_WORDS, type Means } from './section-payments';
-import { fill, text, type Words } from './text';
+import { fill, text, unitOf, type Words } from './text';
 
 const BILL_WORDS = {
   both: { he: 'חשמל ומים', en: 'Electricity and water' },
@@ -44,22 +44,28 @@ const BILL_WORDS = {
   paySum: { he: 'סכום', en: 'Amount' },
   payMeans: { he: 'אמצעי תשלום', en: 'Paid by' },
   payName: { he: 'על שם', en: 'In the name of' },
-  corrected: { he: 'תוקן אחרי ששולם', en: 'Corrected after it was paid' },
-  changed: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום הנכון הוא {now}.', en: 'You paid {was} on {date}. The bill was corrected later, and the right amount is {now}.' },
-  unchanged: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום לא השתנה.', en: 'You paid {was} on {date}. The bill was corrected later, and the amount did not change.' },
-  correctedOnly: { he: 'החשבון הזה תוקן אחרי ששולם.', en: 'This bill was corrected after it was paid.' },
-  nothingNow: { he: 'בינתיים אין מה לשלם. ההנהלה תעדכן אם נשאר הפרש.', en: 'There is nothing to pay for now. The management will tell you if a difference is left.' },
+  corrected: { he: 'תוקן אחרי שסומן כשולם', en: 'Corrected after it was marked as paid' },
+  correctedOnly: { he: 'החשבון הזה תוקן אחרי שסומן כשולם.', en: 'This bill was corrected after it was marked as paid.' },
+  marked: { he: 'החשבון הקודם סומן כשולם: {was}', en: 'The previous bill was marked as paid: {was}' },
+  markedBill: { he: 'מספר {number}, {date}', en: 'No. {number}, {date}' },
+  refund: { he: 'להחזר {sum}', en: 'Refund due: {sum}' },
+  add: { he: 'להשלמה {sum}', en: 'Balance due: {sum}' },
+  noGap: { he: 'אין הפרש', en: 'No difference' },
+  settle: { he: 'את ההפרש מסדרים מול ההנהלה.', en: 'The difference is settled with the management.' },
+  nothingNow: { he: 'אין מה לשלם.', en: 'There is nothing to pay.' },
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
   andMore: { he: '{names} ועוד {n}', en: '{names} and {n} more' },
   howTo: { he: 'איך משלמים', en: 'How to pay' },
-  payee: { he: 'למי משלמים', en: 'Pay to' },
+  payee: PAY_WORDS.payee,
   bank: { he: 'בנק', en: 'Bank' },
   branch: { he: 'סניף', en: 'Branch' },
   account: { he: 'חשבון בנק', en: 'Bank account' },
-  site: { he: 'קישור לתשלום', en: 'Payment link' },
+  site: PAY_WORDS.link,
   phone: { he: 'טלפון לבירורים', en: 'Phone for questions' },
   sent: { he: 'הדיווח נשלח. ההנהלה תאשר את התשלום.', en: 'Sent. The management will confirm the payment.' },
   file: { he: 'קובץ החשבון', en: 'Bill file' },
+  fileEn: { he: 'הקובץ באנגלית', en: 'File in English' },
+  fileHe: { he: 'הקובץ בעברית', en: 'File in Hebrew' },
   fileBusy: { he: 'מכין את הקובץ…', en: 'Preparing the file…' },
   fileFailed: { he: 'הקובץ לא נפתח. נסו שוב בעוד רגע.', en: 'The file did not open. Try again in a moment.' },
   fileInApp: { he: 'את קובץ החשבון אפשר להוריד כשפותחים את הדף הזה בדפדפן.', en: 'The bill file can be downloaded when you open this page in a browser.' },
@@ -97,10 +103,8 @@ const BILL_WORDS = {
 } satisfies Record<string, Words>;
 type Key = keyof typeof BILL_WORDS;
 
-const BOLT = 'M13 3 5.5 13.5h5.5L10.5 21 18.5 10.5H13z';
-const DROP = 'M12 3.5c3.6 4 5.6 7 5.6 9.9a5.6 5.6 0 0 1-11.2 0c0-2.9 2-5.9 5.6-9.9z';
 const NEXT = 'M9 6l6 6-6 6';
-const KIND_ICON: Record<Kind, string> = { electricity: BOLT, water: DROP };
+const KIND_ICON: Record<Kind, string> = { electricity: ICONS.bolt, water: ICONS.drop };
 const PAGE = 12;
 const FRESH_MS = 60_000;
 
@@ -131,7 +135,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
 .seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
 .bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}
-.bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
+.bl-foot{text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-facts .notice-link{margin-block:-.5625rem;padding-block:.8125rem;font-size:inherit;color:var(--sw-accent-text)}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
@@ -178,7 +182,8 @@ const fresh = (owner = '') => ({
   asking: false,
   means: null as Means | null,
   sending: false,
-  filing: false,
+  /** the language of the file that is on its way */
+  filing: null as FileLang | null,
   said: null as { words: string; ok: boolean } | null,
   place: null as string | null,
   shown: PAGE,
@@ -297,18 +302,19 @@ function report(ctx: SectionCtx, b: BillRow): void {
   ctx.rerender();
 }
 
-function file(ctx: SectionCtx, b: BillRow): void {
+/** BILL-PDF-ENGLISH-2810: the bill is the Hebrew file, and an English translation stands beside it (an address of its own: the gate takes no query). */
+function file(ctx: SectionCtx, b: BillRow, lang: FileLang): void {
   if (s.filing) return;
-  s.filing = true;
+  s.filing = lang;
   s.said = null;
   const view = s.view;
-  void ctx.api.image(`bills/${b.kind}/${b.id}/file`).then((r) => {
+  void ctx.api.image(lang === 'en' ? `bills/${b.kind}/${b.id}/file/en` : `bills/${b.kind}/${b.id}/file`).then((r) => {
     if (!live(ctx)) return;
-    s.filing = false;
+    s.filing = null;
     if (s.view === view) { // whoever left the bill meanwhile gets no file on his way
       if (r.ok && r.value.type.startsWith('application/pdf')) {
         letFile?.();
-        letFile = saveFile(r.value, fileName(b.number));
+        letFile = saveFile(r.value, fileName(b.number, lang));
       } else s.said = { words: !r.ok && r.failure.status !== 409 ? why(ctx, r.failure) : say(ctx, 'fileFailed'), ok: false };
     }
     ctx.rerender();
@@ -422,7 +428,7 @@ function list(ctx: SectionCtx, d: Bills): (Node | null)[] {
     button('bills-use', say(ctx, 'mine'), () => open(ctx, { at: 'use' }), 'btn soft'),
     rest.length ? card('before', h('h2', null, say(ctx, 'before')), h('div', { class: 'bl-rows' }, ...shown.map((b) => row(ctx, b, 'list'))),
       all ? null : button('bills-more', say(ctx, 'more'), () => { s.shown += PAGE; ctx.rerender(); }, 'btn soft small')) : null,
-    h('p', { class: 'bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
+    h('p', { class: 'hint bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
       d.more && all ? ` ${say(ctx, 'oldest')}` : null),
   ];
 }
@@ -456,26 +462,31 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
 
 /** What happened to the bill, in a sentence: received, reported, not confirmed, corrected after it was paid. */
 function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
-  if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null];
-  if (b.state === 'corrected_after_payment') {
-    const was = b.corrected;
-    return [
-      note(ICONS.refresh, was ? say(ctx, minorOf(was.paid_total) === minorOf(b.total) ? 'unchanged' : 'changed', { was: money(ctx, was.paid_total), now: money(ctx, b.total), date: day(ctx, was.paid_on) })
-        : say(ctx, 'correctedOnly'), 'corrected'),
-      h('p', null, say(ctx, 'nothingNow')),
-    ];
-  }
-  if (!b.report || s.said?.ok) return [];
-  return [b.report.state === 'waiting' ? note(ICONS.clock, say(ctx, 'waiting', { date: day(ctx, b.report.on) }), 'waiting') : note(ICONS.alert, say(ctx, 'declined'), 'declined')];
+  const was = b.corrected, gap = gapOf(was?.difference); // an answer of before 2.81 has no difference
+  const settles = b.state === 'corrected_after_payment'; // else, by the setting of the office, it is a bill to pay and the difference stays beside it
+  // `settles`: the server's sentence on a bill that is to pay; there it stands first, beside the sum
+  const line = gap && h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, unitOf(ctx.lang, was!.settles, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))));
+  const beside = was && gap ? [
+    was.settles ? line : null,
+    note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
+    h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
+    was.settles ? null : line,
+  ] : settles ? [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected')] : [];
+  if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null, ...beside];
+  if (settles) return [...beside, h('p', null, say(ctx, gap?.way === 'none' ? 'nothingNow' : 'settle'))];
+  if (!b.report || s.said?.ok) return beside;
+  return [...beside, b.report.state === 'waiting' ? note(ICONS.clock, say(ctx, 'waiting', { date: day(ctx, b.report.on) }), 'waiting') : note(ICONS.alert, say(ctx, 'declined'), 'declined')];
 }
 
 function actions(ctx: SectionCtx, b: BillRow): Node | null {
   if (!ctx.online) return h('p', { class: 'hint' }, text(ctx.lang, 'needsConnection'));
   const app = ctx.appVersion !== null; // the residents' app keeps no file of the page
+  const mine = fileLang(ctx.lang);
+  const pdf = (lang: FileLang, action: string, words: Key) => button(action, say(ctx, s.filing === lang ? 'fileBusy' : words), () => file(ctx, b, lang), 'btn soft', !!s.filing);
   return h('div', { class: 'stack', attrs: { 'data-key': 'actions' } },
     h('div', { class: 'actions' },
       b.can_report && !isNil(b) ? button('bill-paid', ctx.t(PAY_WORDS.iPaid), () => { s.asking = true; s.means = s.said = null; ctx.rerender(); }) : null,
-      b.file && !app ? button('bill-file', say(ctx, s.filing ? 'fileBusy' : 'file'), () => file(ctx, b), 'btn soft', s.filing) : null),
+      ...(b.file && !app ? [pdf(mine, 'bill-file', 'file'), mine === 'en' ? pdf('he', 'bill-file-other', 'fileHe') : pdf('en', 'bill-file-other', 'fileEn')] : [])),
     b.can_report && !isNil(b) ? h('p', { class: 'hint' }, say(ctx, 'outside')) : null,
     b.file && app ? h('p', { class: 'hint' }, say(ctx, 'fileInApp')) : null);
 }
@@ -496,7 +507,7 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
 /** A name and its value; a number (`num`) stays whole on one line, and the name gives way. Without a value there is no row. */
 const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
 
-/** How to pay, as the management wrote it: the details that were filled, then its own words. The page itself collects nothing. */
+/** How to pay, as it was printed on this bill (the server chooses): the details that were filled, then its own words. The page itself collects nothing. */
 function howOf(ctx: SectionCtx, one: Bill | null): HTMLElement | null {
   const how = one?.how_to_pay;
   const words = how?.text.trim();

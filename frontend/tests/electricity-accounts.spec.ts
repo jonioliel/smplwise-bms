@@ -41,7 +41,7 @@ test.describe('accounts list', () => {
     await screen(page, 'wizard');
     await open(page, `${EL}/accounts`, { ctl: { fail: 'accounts' } });
     await screen(page, 'accounts', 'error');
-    await expect(page.locator('[data-elec-state="error"]')).toContainText('לא ניתן לטעון את החשבונות');
+    await expect(page.locator('[data-elec-state="error"]')).toContainText('לא ניתן לטעון את קבוצות המונים');
   });
 
   test('view-only user: no money, no amounts, no new-account button', async ({ page }) => {
@@ -159,7 +159,7 @@ test.describe('account page', () => {
   test('edit mode: the wizard opens with the saved formula and saves the change', async ({ page }, info) => {
     await open(page, `${EL}/accounts/a1/edit`);
     await screen(page, 'wizard');
-    await expect(page.locator('[data-elec="wizard"] h2, [data-elec="wizard"] .h2').first()).toContainText('עריכת חשבון');
+    await expect(page.locator('[data-elec="wizard"] h2, [data-elec="wizard"] .h2').first()).toContainText('עריכת קבוצת מונים');
     if (phone(info)) await page.locator('[data-next]').click();
     else await page.locator('[data-step-btn="2"]').click();
     await expect(page.locator('[data-sentence]')).toHaveText('לוח סטודיו + 30% × תאורת לובי');
@@ -227,7 +227,7 @@ test.describe('customers', () => {
     await screen(page, 'customers');
     await page.locator('[data-delete]').click();
     await page.locator('[data-dialog="delete-customer"] [data-confirm]').click();
-    await expect(page.locator('[data-customer-card] .alert.err')).toContainText('חשבונות פעילים');
+    await expect(page.locator('[data-customer-card] .alert.err')).toContainText('קבוצות מונים פעילות');
     await open(page, `${EL}/customers/new`);
     await screen(page, 'customers');
     await page.locator('#f-name').fill('למחיקה');

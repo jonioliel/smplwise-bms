@@ -14,7 +14,7 @@ export type ReadingUnit = 'kWh' | 'Wh' | 'MWh';
 /** allocation: the reading closed or re-split a reporting gap; record: kept for comparison only. */
 type ReadingEffect = 'allocation' | 'record';
 type EffectReason = 'open_gap' | 'closed_gap' | 'head_gap' | 'reported' | 'outside_counter' | 'no_counter_data' | 'counter_events' | 'implausible' | 'billed'
-  | 'replacement_final' | 'replacement_kept' // FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement
+  | 'replacement_final' | 'replacement_kept' | 'replacement_above_limit' // FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement
   | 'already_measured'; // FIX-CU5-2573 (CU5-01): older than the raw readings still kept, the measured consumption of that time stands
 
 /* The shapes below are the backend's response models (smplwise_vms/backend/smplwise/wire/energy_meters.py, generated into
@@ -101,6 +101,7 @@ const TEXT: Record<EffectReason, string> = {
   billed: tr('התקופה הזו כבר חויבה. הקריאה נשמרה להשוואה בלבד.'),
   replacement_final: tr('הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.'),
   replacement_kept: tr('הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.'),
+  replacement_above_limit: tr('הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.'),
   already_measured: tr('הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.'),
 };
 
@@ -266,5 +267,6 @@ export const EFFECT_LABEL: Record<EffectReason, string> = {
   billed: tr('להשוואה'),
   replacement_final: tr('קריאה סופית'),
   replacement_kept: tr('קריאה סופית'),
+  replacement_above_limit: tr('קריאה סופית'),
   already_measured: tr('להשוואה'),
 };
