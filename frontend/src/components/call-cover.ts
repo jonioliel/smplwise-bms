@@ -24,7 +24,7 @@ export function coversCalls(owner: object, spot: (() => Spot) | null): void {
 }
 
 /** Whether `node` is inside `root`, through shadow hosts and slots. */
-function within(node: Node, root: Node): boolean {
+export function within(node: Node, root: Node): boolean {
   let n: Node | null = node;
   while (n && n !== root) n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null;
   return n === root;

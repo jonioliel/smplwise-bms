@@ -12,12 +12,14 @@ an answered call has no "hide", so the form could not go on until the call was h
 - `sw-incoming-call` tells the window its card is in how high the card is (`--sw-call-room`), on a phone alone (600px, where the card is a bottom sheet), and takes it back when the card leaves.
 - `sw-dialog` and `sw-drawer` stand on that height and are lower by it; their own body scrolls and their buttons stay in sight. With no card the value is 0: the same layout as before.
 - The field that is written in is scrolled into sight when the room changes.
-- A low screen (an open keyboard that shrinks the page) with a form above the card: the card's picture is smaller, and at 560px and less it is not shown. Only while the card is in a window.
+- A low screen (an open keyboard that shrinks the page) with a form above the card: the card's picture is smaller, and in an answered call at 560px and less it is not shown until
+  the keyboard closes. While it rings the picture stays. Only while the card is in a window.
 
 ## Known limits
 
 - The player's panel and the automation editor do not move. A dialog that the card's corner covers on a tablet does not move either.
 - Where the keyboard covers the page and does not shrink it, the lower part of the card is under the keyboard until it is closed; the form above it is not.
+- A low screen leaves little room for the form while it rings (the card can be hidden), and while the card asks about a door: the field may be out of sight until the question is answered.
 - A real phone keyboard was not tried: the test makes the screen lower.
 
 ## Tests

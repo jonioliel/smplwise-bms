@@ -19,7 +19,7 @@ import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, STUCK_READ_MS, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
-import { callSpot, onCallSpot } from './call-cover';
+import { callSpot, onCallSpot, within } from './call-cover';
 import { IN_WINDOW, deepActive, focusLost } from './modal-stack';
 import { setTopLayer } from './top-layer';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -369,7 +369,7 @@ export class SwIncomingCall extends LitElement {
       }
     }
     @media (max-width: 600px) and (max-height: 560px) {
-      :host([data-call-in-window]) .pic {
+      :host([data-call-in-window]) .sheet[data-state='in_call'] .pic {
         display: none;
       }
     }
@@ -441,7 +441,8 @@ export class SwIncomingCall extends LitElement {
     if (!to || to.style.getPropertyValue('--sw-call-room') === room) return;
     to.style.setProperty('--sw-call-room', room);
     // the field that is being written in stays in sight
-    if (!this.box.shadowRoot!.activeElement && !focusLost()) deepActive()?.scrollIntoView({ block: 'nearest' });
+    const field = deepActive();
+    if (field && !focusLost() && within(field, to) && !this.box.shadowRoot!.activeElement) field.scrollIntoView({ block: 'nearest' });
   }
 
   connectedCallback(): void {
