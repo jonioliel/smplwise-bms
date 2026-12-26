@@ -1210,6 +1210,72 @@ def test_pages_that_came_with_an_archive_are_never_kept(g):
     assert f and df.prepare_waiting(g.db, g.settings.data_dir) == 1 and (folder / "p-001.jpg").read_bytes() != b"planted"
 
 
+def test_a_picture_that_could_not_be_removed_is_not_taken_for_one_made_here(g, monkeypatch):
+    from pathlib import Path
+
+    from smplwise.services.tenants import document_files as df
+
+    publish(g, data=pdf(2))
+    folder = next((g.settings.data_dir / "tenants" / "documents").iterdir())
+    (folder / "p-001.jpg").write_bytes(b"planted")
+    _wait_all(g)
+    real = Path.unlink
+
+    def held(self, *a, **k):
+        if self.name.startswith("p-"):
+            raise PermissionError("held")
+        return real(self, *a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "unlink", held)
+        assert df.prepare_waiting(g.db, g.settings.data_dir) == 0
+    assert [(r["state"], r["tries"]) for r in g.rows("SELECT state, tries FROM tenant_document_files")] == [("waiting", 0)]
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 1 and (folder / "p-001.jpg").read_bytes() != b"planted"
+
+
+def test_the_pages_are_drawn_a_few_at_a_time_within_one_time_limit(g, monkeypatch):
+    """What the tool draws may be ten times what is kept: only a few such pages lie on the disk together."""
+    from smplwise.services.docread import pdftext
+    from smplwise.services.tenants import document_files as df
+
+    publish(g, data=pdf(5))
+    _wait_all(g)
+    monkeypatch.setattr(df, "PAGES_AT_ONCE", 2, raising=False)
+    asked, most, real = [], [], pdftext.run_limited
+
+    def draw(argv, *, cwd=None, limits=None, **k):
+        if "pdfinfo" in os.path.basename(argv[0]):
+            return real(argv, cwd=cwd, limits=limits, **k)
+        a, b = (int(argv[argv.index(x) + 1]) for x in ("-f", "-l"))
+        asked.append((a, b, limits.timeout_s))
+        for n in range(a, b + 1):
+            (cwd / f"raw-{n}.jpg").write_bytes(picture("JPEG"))
+        most.append(len(list(cwd.glob("raw-*.jpg"))))
+        return pdftext.ChildResult("ok", 0)
+
+    monkeypatch.setattr(pdftext, "run_limited", draw)
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 1
+    assert [x[:2] for x in asked] == [(1, 2), (3, 4), (5, 5)] and max(most) == 2
+    assert df.RENDER_S >= asked[0][2] >= asked[1][2] >= asked[2][2] > 0
+    _wait_all(g)
+    monkeypatch.setattr(df, "PAGES_BYTES_MAX", 10)
+    asked.clear()
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 0 and len(asked) == 1, "a file that is too large is stopped at once"
+
+
+def test_nobody_is_told_of_a_document_whose_file_still_waits_after_a_restore(g):
+    from smplwise.services.tenants import document_files as df
+
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 20), g.cards[ELI]["id"]))
+    publish(g, notify=True)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 0), g.cards[ELI]["id"]))
+    _wait_all(g)
+    assert _run(g) == 0
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 1 and _run(g) == 1 and _run(g) == 0
+
+
 def test_an_upload_waits_a_moment_for_its_turn(g, monkeypatch):
     import threading
 
