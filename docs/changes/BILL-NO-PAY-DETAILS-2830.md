@@ -13,7 +13,7 @@ The issue dialog of a draft now has one more line:
 - English: "The tenant will not see how to pay, because the payment details are not filled in yet." and the key "To the payment details"
 
 The key opens Settings, Infrastructure, Business details, where the details are written. Only whoever may change them has the key; everybody else reads the sentence alone. Nothing is
-stopped and nothing is asked: the button "Issue" stays as it was. The wording waits for the approval of the owner.
+stopped and nothing is asked: the button "Issue" stays as it was. The owner approved the wording on 2026-12-26.
 
 ## 2. When it is said
 
