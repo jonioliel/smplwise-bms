@@ -67,6 +67,7 @@ export class ShiftEscalation extends LitElement {
     .row:first-child { border-block-start: 0; }
     .row .tx strong { font-size: var(--sw-fs-base); }
     .row sw-field { inline-size: 11rem; flex: none; }
+    .row select { padding-inline: var(--sw-s-2); } /* "Notification managers" and, on a phone, "The backup" are whole */
     .now { padding: var(--sw-s-3) var(--sw-s-4); border-radius: var(--sw-r-lg); border: thin solid var(--sw-border); background: var(--sw-surface-2); display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
     .now > .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sw-s-2); }
     .now sw-field { inline-size: 12rem; }

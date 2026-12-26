@@ -99,7 +99,7 @@ export class ShiftTeamScreen extends ControlScreen {
     .side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); }
     .side li { display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-2); font-variant-numeric: tabular-nums; }
     .side li span { color: var(--sw-text-2); }
-    .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2); }
+    .acts { display: grid; grid-template-columns: auto auto; gap: var(--sw-s-2); }
     .foot { display: flex; align-items: center; gap: var(--sw-s-3); }
   `];
 
