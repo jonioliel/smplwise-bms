@@ -203,13 +203,28 @@ Of the other answers of a person, a jump that was taken off, one meter is in it,
 26.12, on the PC, no test skipped. `tests/test_auto_as_2810_2820.py`: 5 passed. `tests/test_stops_as_2810_2820.py`: 61 passed. `tests/test_meter_replay_2820.py`: all passed but one, the
 hundred meters that are cut off for an hour every day. It expected all 100 bills to wait, and the 15 of the smallest meters were issued. The same meters 0 to 21 on v2.81.0: the same 15 were
 issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait: passed at 10:06, by itself (the whole file was not run again). It took eleven minutes, so it
-has only the 22 meters now, which were tried on both versions; in that form NOT_RUN. Each of the three holes was red before it was closed: the test through
+has only the 22 meters now, which were tried on both versions; in that form it passed on the test server (69a9de1f71). Each of the three holes was red before it was closed: the test through
 the application on 9199ce53d4, the approved limit on 0b92738ae9, the jump that was taken off on 3ba0891155.
 
 17 bills are fewer than the 40 that were wanted: of the 70, only these can show a bill that waited then and goes now.
 
 What it costs, in CPU time, only what one bill asks of one meter for a month, medians on a busy PC: an ordinary meter 31 ms in 2.81.0 and 55 to 70 ms; one that sends old readings every night 0.13 to
-0.16 s and 0.74 to 0.89 s; one that is read each minute, with old numbers once and a jump, 1.0 to 1.1 s and 5.1 to 5.8 s. Measured from end to end: NOT_RUN. Making it shorter is left for 2.83.
+0.16 s and 0.74 to 0.89 s; one that is read each minute, with old numbers once and a jump, 1.0 to 1.1 s and 5.1 to 5.8 s. Making it shorter is left for 2.83.
+
+From end to end, on the test server (16 cores, load about 2), v2.81.0 and then 69a9de1f71, which has the other rows of the bills as well. 100 meters and their bills for October: 88 ordinary, 8 that sent the
+old readings of a three-hour break once, 3 that do it every night, and 1 that is read each minute, with old numbers once and a jump. One run of each version.
+
+| | v2.81.0 | 69a9de1f71 |
+|---|---|---|
+| A draft of an ordinary meter, five meters | 20 to 31 ms | 22 to 30 ms |
+| A draft, old readings once / every night / each minute | 40 / 47 / 423 ms | 164 / 212 / 811 ms |
+| What is asked before issuing, median: ordinary / once / every night / each minute | 9 to 12 / 27 / 31 / 199 ms | 10 to 15 / 156 / 185 / 977 ms |
+| The 100 automatic bills, median of three | 3.5 s | 6.1 s (1.74 times) |
+| Bills issued by that, of 100 | 99 | 88 |
+| Another request while the worst bill is read, median / longest: read; write | 8 / 244 ms; 4 / 71 ms | 4 / 387 ms; 3 / 219 ms |
+
+All the other requests were answered. The 11 bills more that wait are as many as the meters that sent old readings and are not read each minute; which bills they were was not written down. More than one bill of the worst kind at once, and a
+slower computer as at a customer site, were not measured.
 
 The drafts that wait for a reading are read again every five minutes (`before_issue.settle`), and that would have paid for the answer of 2.81.0 each time, for days. A draft whose history says
 that it waits for a reading, and that has a reading which this version asks about by itself, waits whatever 2.81.0 says: there it is not asked. It is asked as before when that question is gone,
@@ -221,9 +236,14 @@ and send old readings every night, six did it once, four are read each minute. T
 9199ce53d4, which did not ask 2.81.0 yet, those were 94 of 3,616. What such a draft adds to a pass was not measured.
 
 `test_a_draft_that_waits_for_this_version_is_not_computed_as_2810_again`: red before (three computations in three passes), passed after.
-`test_a_draft_goes_on_waiting_for_2810_when_the_question_of_this_version_is_gone`: it failed before, but the run was cut off before it said why; after the change NOT_RUN to the end on the PC.
+`test_a_draft_goes_on_waiting_for_2810_when_the_question_of_this_version_is_gone`: it failed before, but the run was cut off before it said why; after the change it was not run to the end on the PC; the server is below.
 
-NOT_RUN: the other tests of bills and meters. The table was measured on 0b92738ae9.
+On the test server, 69a9de1f71: `test_meter_replay_2820.py`, `test_meters_dirty_data_2820.py` and `test_meter_replay_alerts_2820.py`: 298 passed. The files of the stops as in 2.81.0, of the catch-up and of
+the bills beside them: 398 passed, 3 failed. The three are two tests: the one above expected another refusal (the new reading changed the amount, so the draft is shown again first), and
+`test_who_entered_took_it_off_first` did not know the line of the part. The product was not changed for them; corrected in 82faa1162d, that test and
+the whole file of the other one: 22 passed there.
+
+NOT_RUN: the other tests of bills and meters, and the two screen tests since they were corrected (`meter-waits-2820.spec.ts`, `unit-bill-same-days-2800.spec.ts`). The table was measured on 0b92738ae9.
 
 ## Proposed rows for 2.83
 
