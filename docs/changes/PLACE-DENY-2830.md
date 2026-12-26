@@ -55,8 +55,8 @@ The same rule for every permission, no longer for the operating ones alone.
 
 ## What stays as it was
 
-- A device that stands on no map and belongs to no place through the home mapping stays open. The access screen has to say so; its wording is
-  a separate commit.
+- A device that stands on no map and belongs to no place through the home mapping stays open. The access screen says so where a block on a site,
+  a building or a floor is given (`data-deny-place-hint`); the product owner approved the sentence.
 - An announcement on speakers is asked on the installation only (2.83).
 - A script whose content is not held, while the automations module is off, keeps the rule of its tile.
 - A scene of a device integration that does not say what it drives (a lighting bridge) follows the place of the scene itself.
@@ -67,6 +67,7 @@ NOT_RUN yet. Tests: `tests/test_place_deny_2830.py`.
 
 ### Release note
 
-- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים. החסימה חלה על התקנים שמוצבים במפה או משויכים למבנה.
-- The rules of a deny by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A deny holds for
-  devices that are placed on the map or belong to a building.
+- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים. החסימה חלה על כל מה שנמצא במקום הזה.
+  התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.
+- The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block
+  applies to everything in this place. A device whose location is not recorded in the system is not blocked.
