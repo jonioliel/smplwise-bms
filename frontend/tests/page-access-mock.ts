@@ -148,6 +148,11 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: permissionLabels(lang), sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
     if (p === 'access/groups') return json(route, { groups: [], can_manage: true, delegated: false });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
+    if (p === 'access/page-access/settings') {
+      const body = req.postDataJSON() as { alarm_pages: 'everywhere' | 'pages' };
+      for (const d of Object.values(docs)) d.alarm_pages = body.alarm_pages;
+      return json(route, body);
+    }
     if (p === 'access/page-access' || p.startsWith('access/page-access/')) return pageAccess(route, req.method(), p.slice('access/page-access/'.length));
     return json(route, { code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
   });

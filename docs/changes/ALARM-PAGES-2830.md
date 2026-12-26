@@ -1,0 +1,27 @@
+# ALARM-PAGES-2830 - closing the alarm pages takes the alarm off every screen
+
+Owner decision, 26.12.2026. Release 2.83.
+
+## The rule
+"Page access" of a person or a role can close pages. When both alarm pages are closed (`#/security/alarm`, `#/system/security/alarm`):
+
+- **Everywhere** (`everywhere`, the default): the alarm leaves every screen of the person - the home, the map, the shift, the history and a wall screen -
+  and he does not arm, disarm or bypass. The server withdraws the four alarm permissions, so a request that does not come from a screen is refused too.
+- **Pages** (`pages`): the alarm stays on the other pages that are open to him, and the screen of the choice names them.
+
+The setting (`security.alarm_pages`) is of the whole installation. One open alarm page keeps the alarm. A choice of a role narrows that role alone: another
+role of the same person that gives the alarm still gives it. System administrators are never limited.
+
+## Where
+- `services/page_access.py`: `ALARM_PAGES`, `ALARM_PERMISSIONS`, `alarm_rule`, `Choice.withdrawn`.
+- `services/page_access_alarm.py`: saving the setting (audited as `security.alarm_pages`; open screens follow at once), and the notice after the upgrade.
+- `PUT /access/page-access/settings`: needs `rbac.assign` and `rbac.roles.manage` on the installation. `alarm_pages` and `alarm_elsewhere` in the document.
+- The page access screen: a note once both pages are closed, with the change behind a confirmation.
+- The setting is not part of a backup (`SETTINGS_KEEP`).
+
+## What changes by itself after the upgrade
+The rule also holds for choices that were saved before. The first start tells the administrators once, in the notification centre, how many people it is
+about - a number, never who. When it is about nobody, nothing is said.
+
+## Tests
+`tests/test_alarm_pages_2830.py`; screen: `frontend/tests/page-access-screen-2770.spec.ts`.

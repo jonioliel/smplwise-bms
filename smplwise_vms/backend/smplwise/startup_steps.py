@@ -195,6 +195,24 @@ def tell_mail_people(app: FastAPI, settings: Settings, applied: list[int] | None
         log.exception("could not tell the administrators about the mail addresses")
 
 
+def tell_alarm_pages(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """ALARM-PAGES-2830: the first start of this version tells the administrators, once, how many people the alarm left the screens of because both
+    alarm pages are closed to them (services/page_access_alarm.tell_after_upgrade); without any, nothing. Read only at every later start."""
+    try:
+        from .db import get_setting
+        from .services import page_access_alarm
+
+        with app.state.db.connection(mode="read", label="page_access.alarm.check") as conn:
+            if get_setting(conn, page_access_alarm.TOLD):
+                return
+        with app.state.db.connection(label="page_access.alarm.tell") as conn:
+            told = page_access_alarm.tell_after_upgrade(conn)
+        if told:
+            log.info("page access: the administrators were told about %s person(s) without the alarm", told)
+    except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
+        log.exception("could not tell the administrators about the alarm pages")
+
+
 def settle_bulk_device_actions(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     try:  # CR-007 slice 3 review: a bulk device action cut off by the previous process gets its outcome now
         from .services import device_bulk
@@ -273,6 +291,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     note_release_restart,
     ensure_notify_policies,
     tell_mail_people,
+    tell_alarm_pages,
     settle_bulk_device_actions,
     reconcile_switch_protection,
     backfill_ha_event_cameras,

@@ -153,6 +153,8 @@ export const grantsAccess = (href: string): boolean => needOf(href).some((p) => 
 
 /** The pages of the recordings: what "everything but recordings" closes. */
 export const RECORDING_PAGES: readonly string[] = ['#/investigate/playback', '#/investigate/playback/sync', '#/investigate/floors/f0/history', '#/investigate/exports'];
+/** ALARM-PAGES-2830: with both of these closed the alarm leaves every screen of the person (services/page_access.ALARM_PAGES). */
+export const ALARM_PAGES: readonly string[] = ['#/security/alarm', '#/system/security/alarm'];
 export const WALL_PAGE = '#/live/wall';
 export const VIEWS_PAGE = '#/live/views';
 

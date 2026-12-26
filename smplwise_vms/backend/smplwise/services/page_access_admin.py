@@ -108,6 +108,8 @@ def document(conn: sqlite3.Connection, actor: Principal, kind: str, sid: str) ->
         "views": _views(conn, choice.views if choice else ()),
         "revision": int(row["revision"]) if row is not None else 0,
         "updated_at": row["updated_at"] if row is not None else None, "updated_by": rbac_admin._subject_name(conn, "user", row["updated_by"]) if row is not None else None,
+        "alarm_pages": pa.alarm_rule(conn),
+        "alarm_elsewhere": sorted(page_routes.catalogue().owners["alarm.view"] - pa.ALARM_PAGES),
         "can_edit": writable,
         "can_add_permission": writable and (not sid.startswith(LOCAL_ID_PREFIX) if kind == "user" else sid not in ROLES),
     }
