@@ -12,6 +12,13 @@ Owner decision, 26.12.2026. Release 2.83.
 The setting (`security.alarm_pages`) is of the whole installation. One open alarm page keeps the alarm. A choice of a role narrows that role alone: another
 role of the same person that gives the alarm still gives it. System administrators are never limited.
 
+## Alerts
+Alerts are part of a person's work and not of his screens. Whoever got alarm alerts before the pages were closed goes on getting them, may confirm them
+and may take them in a shift. An alert has no link when no screen shows him the alarm. As before, a person with no page left that uses the alarm is not told.
+The summary of the shift is a screen: the alarm is not in it for him.
+`rbac.Principal.alerts` marks a question about what a person is told; `services/notify_visibility.Reach` is the one that asks it, and only about
+`alarm.view`. No action is ever judged by it.
+
 ## Where
 - `services/page_access.py`: `ALARM_PAGES`, `ALARM_PERMISSIONS`, `alarm_rule`, `Choice.withdrawn`.
 - `services/page_access_alarm.py`: saving the setting (audited as `security.alarm_pages`; open screens follow at once), and the notice after the upgrade.
@@ -24,4 +31,4 @@ The rule also holds for choices that were saved before. The first start tells th
 about - a number, never who. When it is about nobody, nothing is said.
 
 ## Tests
-`tests/test_alarm_pages_2830.py`; screen: `frontend/tests/page-access-screen-2770.spec.ts`.
+`tests/test_alarm_pages_2830.py`, `tests/test_alarm_pages_alerts_2830.py`; screen: `frontend/tests/page-access-screen-2770.spec.ts`.

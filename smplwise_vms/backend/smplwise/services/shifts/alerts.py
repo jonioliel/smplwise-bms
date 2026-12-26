@@ -15,7 +15,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ...rbac import camera_floors
@@ -1009,7 +1009,7 @@ class Viewer:
         holds = state == "taken" and (mine or self.manages(a))
         to = self.pass_to(a, n) if holds else []
         return {"notification_id": n["id"], "title": words["title"], "place_name": words["place_name"], "severity": n["severity"], "kind": a["kind"], "first_at": n["first_at"],
-                "link": n["link"], "state": state, "teams": [{"id": t, "name": self.board.teams[t]["name"]} for t in a["teams"] if t in self.board.teams], "people": self._people(a),
+                "link": shown["link"], "state": state, "teams": [{"id": t, "name": self.board.teams[t]["name"]} for t in a["teams"] if t in self.board.teams], "people": self._people(a),
                 "taken_by": self.board.person(a["taken_by"], self.me), "taken_at": a["taken_at"], "next_step": step, "backup_told_at": a["backup_told_at"],
                 "done_by": self.board.person(a["done_by"], self.me), "done_at": a["done_at"], "can_take": (state == "waiting" or (state == "taken" and (not mine or a["next_step"] == "holder"))) and self.may_take(a, n),
                 "open_by": a["next_at"] if state == "taken" and a["next_step"] == "holder" else None,
@@ -1123,4 +1123,5 @@ def _could_see(conn: sqlite3.Connection, user_id: str, src: Any) -> bool:
 
     p = principal_of(conn, user_id)
     need = _NEEDS.get(src.subject)
-    return p is not None and (need is None or need in permissions_anywhere(conn, p))
+    # ALARM-PAGES-2830: `alerts`, as notify_visibility.Reach asks about the alarm
+    return p is not None and (need is None or need in permissions_anywhere(conn, replace(p, alerts=True) if need == "alarm.view" else p))
