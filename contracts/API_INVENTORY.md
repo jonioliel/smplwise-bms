@@ -2126,6 +2126,8 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tickets | POST | `/api/v1/tickets/intake/lexicon` |  |
 | tickets | DELETE | `/api/v1/tickets/intake/lexicon/{lexicon_id}` |  |
 | tickets | GET | `/api/v1/tickets/intake/summary` |  |
+| tickets | GET | `/api/v1/tickets/intake/urgent-types` |  |
+| tickets | PATCH | `/api/v1/tickets/intake/urgent-types` |  |
 | tickets | POST | `/api/v1/tickets/key/rotate` | Spec 7.4: a new module key - every live link revoked (`module_key`), every contact's phone key re-derived, in ONE |
 | tickets | GET | `/api/v1/tickets/locations` | The ACTIVE locations (name + address, no coordinates) for the creation forms' picker, with the organisation and department |
 | tickets | POST | `/api/v1/tickets/me/phone-verify/check` | `{code}`: a match confirms the caller's number BY CODE; anything else the uniform 422 `code_invalid`. |
