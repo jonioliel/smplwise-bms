@@ -1152,6 +1152,23 @@ test.describe('an alert that goes on waking everybody', () => {
     await page.goto(url('/investigate/rules', 'classic', 'light'));
     await expect(page.locator('sw-app investigate-rules [data-rule-row]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('sw-app investigate-rules shift-ring-mark sw-checkbox')).toHaveCount(0);
+    await expect(page.locator('sw-app investigate-rules shift-ring-mark')).toBeHidden();
+  });
+  /** The marks that take a place on the page of the notifications: one that draws nothing leaves none, also not a gap. */
+  const placed = (page: Page) => page.locator('sw-app system-notifications shift-ring-mark').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.getAttribute('key')));
+  test('without a team the rows of the alerts are as they were, with no room for a mark', async ({ page }) => {
+    await open(page, '/system/notifications', { teams: 0 });
+    await expect(page.locator('sw-app system-notifications [data-pol-row]').first()).toBeVisible();
+    await expect(page.locator('sw-app system-notifications shift-ring-mark').first()).toBeAttached();
+    await expect.poll(() => placed(page)).toEqual([]);
+  });
+  test('a link to the mark of an alert brings its row into view, and only an alert of a shift has one', async ({ page }) => {
+    await open(page, '/system/notifications?mark=door.emergency.started');
+    const box = page.locator('sw-app system-notifications shift-ring-mark[key="door.emergency.started"] sw-checkbox');
+    await expect(box).toBeVisible();
+    await expect(box).toBeInViewport();
+    await expect.poll(() => placed(page)).toEqual(['door.emergency.started']);
+    await shot(page, 'ring-alert');
   });
 });
 
