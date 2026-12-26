@@ -351,9 +351,10 @@ def _joined_suggestion(conn: sqlite3.Connection, draft: Mapping[str, Any], merge
     """DANGER-NEGATION-2812: the suggestion of a draft with one more message. A message that is a danger by itself makes it urgent whatever was written
     before it, and an urgent draft stays urgent."""
     sug = suggestion_for(conn, merged)
-    if "safety" in sug["flags"]:
-        return sug
     flags = json.loads(draft["flags"] or "[]")
+    if "safety" in sug["flags"]:
+        kept = [f for f in flags if f == "emergency_services" and f not in sug["flags"]]
+        return {**sug, "flags": [*sug["flags"], *kept]} if kept else sug
     if "safety" in flags:
         urgency = json.loads(draft["suggestion_json"] or "{}").get("urgency") or {"value": "urgent", "confidence": "high", "evidence": []}
     else:
@@ -446,12 +447,13 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
 
 
 def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
-            severity: str | None = None, kind: str = "system") -> None:
+            severity: str | None = None, kind: str = "system", resolution: str | None = None) -> None:
     from .. import notify
 
     try:
         if resolve:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=None, dedupe_key=dedupe, resolve=True))
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=None, dedupe_key=dedupe, resolve=True,
+                                                 params={"resolution": resolution} if resolution else {}))
         else:
             notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=subject_id, dedupe_key=dedupe, severity=severity,
                                                  params={"title": title, "body": body}, link="#/tickets?intake=1"))
@@ -863,7 +865,7 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime) -> int:
     n += daily_summary(conn, now)
     for r in conn.execute("SELECT dedupe_key FROM notifications WHERE dedupe_key LIKE 'ticket-intake-beyond:%' AND state != 'resolved' AND last_at < ?",
                           (_iso(now - dt.timedelta(days=1)),)).fetchall():  # INTAKE-CAP-URGENT-2812: a day later it is no news
-        _signal(conn, NOTIFY_NEW, None, r["dedupe_key"], "", "", resolve=True)
+        _signal(conn, NOTIFY_NEW, None, r["dedupe_key"], "", "", resolve=True, resolution="superseded")  # nobody is told that it ended
     return n
 
 
