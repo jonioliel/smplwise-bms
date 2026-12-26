@@ -675,6 +675,25 @@ def test_a_device_that_stands_in_a_denied_place_too_is_on_no_other_map(plans):
         assert (body["anchor_ref"] is not None) is shown and body["position"] == lamp["position"], user
 
 
+def test_a_device_whose_area_belongs_to_a_denied_building_is_on_no_other_map(bulk_app):
+    """Its mark is on a floor he may see, and the home mapping says that it belongs to the denied building."""
+    app, s, c, _fake = bulk_app
+    ids = _site(c, app)
+    _place(c, ids["fB"], "light.lobby", "light.office")
+    for user in ("whole", "outa"):
+        bind(c, s, user, "site_admin", "installation", "*")
+    _deny(app, "outa", "site_admin", ("building", ids["A"]))
+
+    def seen(user: str) -> tuple[bool, bool]:
+        text = _get(c, user, f"floors/{ids['fB']}/map").text
+        return '"light.lobby"' in text, '"light.office"' in text
+
+    assert seen("outa") == (True, True), "the switch is off: the mapping does not count"
+    _multi_on(c)
+    assert seen("outa") == (False, True)
+    assert seen("whole") == (True, True)
+
+
 def test_the_map_offers_no_control_that_is_refused(plans):
     """The operating alone is denied on floor 2: he sees the device on the map of floor 3 as well, without its controls."""
     w, c, floor = plans, plans["c"], plans["ids"]["floor3"]
