@@ -35,5 +35,14 @@ copy before an upgrade.
 
 ## 4. What ran
 
-NOT_RUN yet: `unit-backup-size-2820.spec.ts`, `backup-size-2820.spec.ts` and `backup-restore-stopped-2820.spec.ts` (desktop, phone), the types and the lint, the existing specs of the
-page (`offbox-backup-ui`, `unit-lows-frontend-2550-settings`, `evidence-diagnostics-defects`).
+On the shared tree of 2.82 (`7689dbf6c6`), the full round on the runner, 26.12, no failure in any of these files:
+
+| What | Result |
+|---|---|
+| `unit-backup-size-2820.spec.ts` | 6 passed |
+| `backup-size-2820.spec.ts`, desktop, tablet, phone | 33 passed |
+| `backup-restore-stopped-2820.spec.ts`, desktop, tablet, phone | 18 passed |
+| `offbox-backup-ui` | 27 passed |
+| `unit-lows-frontend-2550-settings` | 21 passed |
+| `evidence-diagnostics-defects` | 9 passed, 18 skipped by their own rule |
+| Types and ESLint of the whole tree | passed |
