@@ -7,12 +7,14 @@ Approved by the product owner on 2026-12-25 ("yes, as a setting of each screen, 
 - A screen is the account that is signed in on it, as in the wall displays. Every one of them is off until an administrator switches it on.
 - "Ringing at {entrance}" and how long. Nothing else: no visitor, no worker, no door, no link, no key. The picture of the visitor only where it was switched on for that screen.
 - It goes when the call was answered, declined or ended. A screen that got no answer from the server for 12 seconds shows no call, and shows it again when the server is back.
+- On the kiosk page it starts under the header, whatever the height of the header, so the state of the system, the clock and the exit stay in sight. It takes no room: the tiles do not move. On a phone it is at the bottom.
 - A critical alert and an emergency announcement take its place, and the fire bar stays above it. A display that sleeps by its schedule is not woken.
 - Nothing on it can be pressed, whoever is signed in: no answer, no door, no talk, so no microphone is ever opened by it. What was approved is to show a call.
 
 ## The setting
 
 System diagnostics, access control, the calls card: "calls on wall displays and kiosks". For each screen: show calls, from which stations (none chosen = all), the picture, the ring (off; the quiet hours hold it).
+The line of the card in the list of the settings says on how many screens calls are shown, beside the choice for the staff, and says "off" alone only when no screen shows them.
 A person's account can be added by hand, for a desk that has the kiosk page open. It shows the same card. To answer or open from there is not part of this change and has no setting; it waits for a decision of the product owner.
 
 Stored in the setting `intercom.call_screens`, no migration. Reads and writes need `system.configure`; a write is audited with the old and the new value.
@@ -37,4 +39,41 @@ Stored in the setting `intercom.call_screens`, no migration. Reads and writes ne
 
 ## Verification
 
-NOT_RUN on this form of the change: everything. An earlier form ran on the computer (server 14 passed; units 20 passed; screens 20 passed and one failed on the tablet, a wall display that took over 5 seconds to come up); those results do not hold for this one.
+On the computer, 2026-12-26, one worker, a built site, a mocked API for the screens. No real station, display or sound.
+
+On `ecc1ea6b49` (server) and `0b30b35710` (the rest; between them only a test and the API inventory changed):
+
+- Server, `test_call_on_wall_kiosk_2830.py`: 21 passed. On the code before the last change of behavior (`c68c6d4656`): 7 failed, 14 passed. The tests beside it (calls, intercom, restore, backup, settings): 265 passed.
+- Types, eslint, missing translations, count forms: clean. The API inventory is as the generator writes it.
+- Units: 43 passed. Screens of this row: 25 passed, 8 skipped (a phone never gets the wall display).
+- Screens beside it (`ecc1ea6b49`): the home call sheet 24 passed; the staff card 38 passed, 4 skipped; a ring during a read 25 passed on the desktop, skipped on the other two.
+- `evidence-talk-out-then-ring-2820.spec.ts`: 3 of 6 fail on the desktop, the tablet and the phone, and the same 3 on the base (`463d6edac9`). They belong to `TALK-OUT-THEN-RING-2820`.
+- Design ratchet: `home/home-styles-extra.ts` is over the baseline by 9 pixel values. This row does not touch it; it came with the base.
+
+NOT_RUN: everything on the last change (the line of the calls card, and the place of the call on the kiosk page) with its new tests; the pixel baselines.
+
+## Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "CALL-ON-WALL-KIOSK-2830", "title": "A call from a door station on a wall display and on the kiosk page, a setting of each screen", "epic": "ACCESS",
+ "phase": "V2", "dependencies": ["TALK-OUT-THEN-RING-2820"], "chapters": [], "screens": ["#/live/wall", "#/kiosk/all", "#/system/diagnostics"], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["No screen shows a call until it is switched on", "A screen shows the entrance and the time, and nothing on it can be pressed", "The picture is shown only where it was switched on and the account may see that camera",
+  "The state of the system on the kiosk stays in sight during a call"],
+ "requirement_ids": ["R-CALL-ON-WALL-KIOSK-2830-1"], "test_ids": ["AT-CALL-ON-WALL-KIOSK-2830-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P2", "deliverables": ["smplwise_vms/backend/smplwise/services/intercom_call_screens.py", "frontend/src/screens/system-call-screens.ts", "frontend/src/components/sw-incoming-call.ts", "docs/changes/CALL-ON-WALL-KIOSK-2830.md"],
+ "evidence": ["docs/changes/CALL-ON-WALL-KIOSK-2830.md"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CALL-ON-WALL-KIOSK-2830-1", "requirement_ids": ["R-CALL-ON-WALL-KIOSK-2830-1"], "task_ids": ["CALL-ON-WALL-KIOSK-2830"],
+ "title": "A call on a wall display and on the kiosk: the setting, what is shown, and that nothing can be done from there", "kind": "ui",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["py -3.12 -m pytest smplwise_vms/backend/tests/test_call_on_wall_kiosk_2830.py -q", "cd frontend && npx playwright test tests/evidence-call-on-wall-kiosk-2830.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-26; the runs of the branch are in the Verification section of the change document.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
