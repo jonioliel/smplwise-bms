@@ -87,6 +87,9 @@ for (const what of ['drawer', 'dialog', 'dialog in a drawer'] as const) {
     m.active.calls = [{ ...GATE_CALL, state: 'in_call', answered_by_me: true, answered_at: GATE_CALL.rang_at }];
     m.stations.push();
     await expect(card(page)).toHaveAttribute('data-state', 'in_call');
+    await expect(page.locator('#draft')).toHaveValue(`${DRAFT}!`);
+    await settle(page);
+    await page.screenshot({ path: info.outputPath(`in-call-over-${what.replaceAll(' ', '-')}-${info.project.name}.png`) });
     await card(page).locator('[data-call-hangup]').click({ timeout: 10_000 });
     await expect.poll(() => sent).toEqual(['answer', 'hangUp']);
     m.active.calls = [];
@@ -97,6 +100,7 @@ for (const what of ['drawer', 'dialog', 'dialog in a drawer'] as const) {
     await expect(page.locator('#draft')).toHaveValue(`${DRAFT}!`);
     // the window is whole: the field that was written in has the focus again, and Escape closes the window as always
     await expect(page.locator('#draft')).toBeFocused();
+    await page.locator('#draft').click({ timeout: 10_000 }); // nothing lies over it any more
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await windowsOpen(page)).at(-1)).toBe(false);
   });
@@ -135,6 +139,19 @@ for (const what of ['drawer', 'dialog', 'dialog in a drawer'] as const) {
     await expect.poll(() => sent).toEqual(['reject']);
   });
 }
+
+test('a call that is hidden while it rings leaves the field under it free, with what was written', async ({ page }) => {
+  const sent = said(page);
+  await rings(page, 'dialog');
+  await card(page).locator('[data-call-hide]').click({ timeout: 10_000 });
+  await expect(card(page)).toHaveCount(0);
+  await page.locator('#draft').click({ timeout: 10_000 });
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect(page.locator('#draft')).toHaveValue(`${DRAFT}!`);
+  expect(await windowsOpen(page)).toEqual([true]);
+  expect(sent).toEqual([]);
+});
 
 test('a window that opens while it rings takes the call in, and one that leaves the page gives it back', async ({ page }) => {
   const sent = said(page);
