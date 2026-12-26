@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import './sw-button';
 import { t } from '../i18n/he';
 import { lockScrollChain } from './scroll-lock';
+import { coversCalls } from './call-cover';
 import { deepActive, isTopLayer, pushLayer, removeLayer, restoreFocus, takesEscape } from './modal-stack';
 
 // FIX-FE4-2572 (FE4-07): a disclosure's summary, an editable region and media with controls are Tab stops too (the modal trap skipped them)
@@ -343,11 +344,13 @@ export class SwDrawer extends LitElement {
         dlg.setAttribute('open', '');
       }
       this.lockScroll();
+      coversCalls(this, () => [dlg, dlg.querySelector(':scope > .trap:last-of-type')]); // CALL-OVER-DRAWER-2820: before the end of the Tab ring
       pushLayer(this); // CR-MODAL-STACK-2441: the modal drawer is a layer of the shared stack while it is open
       // Escape is caught at the document (capture), wherever focus is - even outside the <dialog> after a re-render
       document.addEventListener('keydown', this.onKeyCapture, true);
       requestAnimationFrame(() => this.focusEdge('start'));
     } else if (!this.open && dlg.open) {
+      coversCalls(this, null);
       dlg.close();
       this.unlockScroll();
       removeLayer(this);
@@ -360,6 +363,7 @@ export class SwDrawer extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    coversCalls(this, null);
     if (this.dialog?.open) this.dialog.close();
     this.unlockScroll();
     removeLayer(this);

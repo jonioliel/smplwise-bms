@@ -68,7 +68,7 @@ const SCREENS: { who: string; first: string; name: string; ringing: string; star
       const v = await calls(page, 'gate');
       await page.routeWebSocket(/\/access-control\/talk\/[^/]+\/ws/, (ws) => ws.send(JSON.stringify({ type: 'talk/state', value: 'open' })));
       await openStations(page, { hash: `${STATIONS_ROUTE}?station=lobby` });
-      return { v, talk: page.locator('sw-app sw-drawer[data-wk-drawer] [data-wk-dsec="call"] wk-talk-button'), call: page.locator('sw-app sw-incoming-call section[data-incoming-call]') };
+      return { v, talk: page.locator('sw-app sw-drawer[data-wk-drawer] [data-wk-dsec="call"] wk-talk-button'), call: page.locator('sw-app section[data-incoming-call]') }; // CALL-OVER-DRAWER-2820: inside the drawer while it is open
     },
   },
 ];

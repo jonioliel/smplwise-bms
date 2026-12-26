@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
+import { LitElement, adoptStyles, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
@@ -19,6 +19,9 @@ import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, STUCK_READ_MS, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
+import { IN_WINDOW, callSpot, onCallSpot } from './call-cover';
+import { deepActive } from './modal-stack';
+import { setTopLayer } from './top-layer';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
@@ -112,9 +115,27 @@ export class SwIncomingCall extends LitElement {
   /** The reads a notice is still worth while they fail (a long outage goes back to the usual pace). */
   protected tries = 0;
 
+  /** CALL-OVER-DRAWER-2820: the card is drawn in a box of its own, which moves into the window that would cover it (call-cover.ts). The home
+   * interface opens no such window: its sheet is drawn as before. */
+  protected moves = true;
+  protected box: HTMLElement | null = null;
+
   static styles: CSSResultGroup = css`
     :host {
       display: contents;
+    }
+    /* the box while it is inside a window: in the top layer, without the browser's own [popover] look; the card places itself */
+    :host([data-call-in-window]) {
+      display: block;
+      position: fixed;
+      inset: 0 auto auto 0;
+      inline-size: 0;
+      block-size: 0;
+      margin: 0;
+      border: 0;
+      padding: 0;
+      overflow: visible;
+      background: none;
     }
     .sheet {
       position: fixed;
@@ -338,9 +359,44 @@ export class SwIncomingCall extends LitElement {
     }
   `;
 
+  protected createRenderRoot(): HTMLElement | DocumentFragment {
+    const own = super.createRenderRoot() as ShadowRoot;
+    if (!this.moves) return own;
+    const box = (this.box = document.createElement('div'));
+    const root = box.attachShadow({ mode: 'open' });
+    // every sheet of an element's own root (the skin, the focus ring, the closed links), not only the styles above
+    if (own.adoptedStyleSheets?.length) root.adoptedStyleSheets = [...own.adoptedStyleSheets];
+    else adoptStyles(root, (this.constructor as typeof LitElement).elementStyles);
+    // a key pressed on the card is the call's: Escape never closes the window it is in, with its form (Tab stays with that window's ring)
+    box.addEventListener('keydown', (e) => {
+      if (!box.hasAttribute(IN_WINDOW) || e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Escape') e.preventDefault();
+    });
+    own.appendChild(box);
+    return root;
+  }
+
+  /** The card goes into the window that covers it, and comes back when that window closes. What had the focus in the card keeps it. */
+  protected place(): void {
+    const { box, shadowRoot: own } = this;
+    if (!box || !own) return;
+    const spot = this.started && this.shown().length ? callSpot() : null;
+    const [parent, before] = spot ?? [own, null];
+    if (box.parentNode === parent) return;
+    const held = box.shadowRoot!.activeElement ? deepActive() : null;
+    parent.insertBefore(box, before);
+    box.toggleAttribute(IN_WINDOW, !!spot);
+    if (spot) box.setAttribute('popover', 'manual');
+    else box.removeAttribute('popover');
+    setTopLayer(box, !!spot);
+    held?.focus({ preventScroll: true });
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
     armRingTone();
+    this.stops.push(onCallSpot(() => this.place()));
     try {
       for (const id of JSON.parse(sessionStorage.getItem(HIDDEN_KEY) || '[]') as string[]) this.hiddenCalls.add(String(id));
     } catch {
@@ -367,6 +423,7 @@ export class SwIncomingCall extends LitElement {
     for (const s of this.sessions.values()) s.dispose();
     this.sessions.clear();
     this.started = false;
+    this.place(); // the card never stays behind in a window
     this.left += 1;
   }
 
@@ -512,6 +569,7 @@ export class SwIncomingCall extends LitElement {
   /** PHYSICAL-CONFIRM-2540 (SCR-11): keeps the front call by id; when another call comes to the front by itself (the front one ended
    * or was hidden), it ignores taps for a moment and an open door question of the call that left is dropped. */
   protected willUpdate(): void {
+    this.place();
     const c = frontCall(this.shown(), this.frontId);
     const id = c?.call_id ?? null;
     if (id === this.frontId) return;

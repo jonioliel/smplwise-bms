@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import './sw-button';
 import { t } from '../i18n/he';
 import { deepFocusables } from './sw-drawer';
+import { coversCalls } from './call-cover';
 import { raiseLifted, setTopLayer } from './top-layer';
 import { deepActive, focusLost, focusWithin, holdsTab, pushLayer, removeLayer, restoreFocus, takesEscape, trapTab } from './modal-stack';
 import { openerNow } from './focus-return';
@@ -273,7 +274,7 @@ export class SwDialog extends LitElement {
     }
     const active: Element | null = deepActive();
     // the box itself (focused from code) is no stop of the ring: Tab goes to the first control, Shift+Tab to the last
-    const inside = !!active && active !== box && (box.contains(active) || this.contains(active) || this.shadowRoot?.contains(active) === true || (active.getRootNode() as ShadowRoot).host?.closest?.('sw-dialog') === this);
+    const inside = !!active && active !== box && (focusWithin(box) || box.contains(active) || this.contains(active) || this.shadowRoot?.contains(active) === true || (active.getRootNode() as ShadowRoot).host?.closest?.('sw-dialog') === this);
     // a second dialog opened above this one holds the focus: its own trap decides
     for (let n: Node | null = active; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) {
       if (n instanceof SwDialog && n !== this && n.open) return;
@@ -330,6 +331,8 @@ export class SwDialog extends LitElement {
   /** DIALOG-TOPLAYER-2381: the backdrop in / out of the top layer. Opening raises the toasts that must stay above a dialog. */
   private layer(show: boolean) {
     setTopLayer(this.renderRoot.querySelector('.backdrop'), show);
+    const box = this.renderRoot.querySelector('.box');
+    coversCalls(this, show && box ? () => [box, null] : null); // CALL-OVER-DRAWER-2820
     if (show) raiseLifted();
   }
 
@@ -358,6 +361,7 @@ export class SwDialog extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.track(false);
+    coversCalls(this, null);
     if (this.open) this.restoreFocus();
     window.removeEventListener('keydown', this.onKey);
   }

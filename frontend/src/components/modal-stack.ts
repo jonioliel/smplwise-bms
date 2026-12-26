@@ -12,6 +12,8 @@
  * No DOM at import time (the unit spec runs it in Node).
  */
 
+import { callKey } from './call-cover';
+
 interface LayerOptions {
   /** Whether the layer keeps Tab inside itself right now (an inline sw-sheet does not). Default: it does. */
   traps?: () => boolean;
@@ -101,7 +103,7 @@ export function isTopLayer(layer: object): boolean {
  * (and does nothing), so the press never falls through to the layer below.
  */
 export function takesEscape(layer: object, event: object): boolean {
-  if (ANSWERED.has(event) || topLayer() !== layer) return false;
+  if (ANSWERED.has(event) || topLayer() !== layer || callKey(event)) return false; // CALL-OVER-DRAWER-2820: a key of the call's card
   ANSWERED.add(event);
   return true;
 }

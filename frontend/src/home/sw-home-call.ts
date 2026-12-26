@@ -28,6 +28,7 @@ export interface HomeCallsState { ringing: number; waiting: number }
 @customElement('sw-home-call')
 export class SwHomeCall extends SwIncomingCall {
   static styles: CSSResultGroup = [homeMockupStyles, homeExtraStyles, srOnlyStyles];
+  protected moves = false;
 
   /** Show again every ringing call this person ignored (the strip's "מחכים בדלת"). */
   unhideRinging(): void {
