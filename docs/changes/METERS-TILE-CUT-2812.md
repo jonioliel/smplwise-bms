@@ -10,7 +10,8 @@ beside the tiles, the page of the meter and the bills were right.
 
 ## 2. What it does now
 
-- **The number is whole.** Its unit gives way when there is no room for both; the line under the tiles says the unit too.
+- **The number is whole.** Its unit gives way when there is no room for both; the line under the tiles says the unit too. The unit goes
+  to a second line that the tile hides, and that line stands half a letter lower than the number, so nothing of it is left in sight.
 - A number of seven characters and more is written smaller, and of nine and more smaller again.
 - **How many meters of a sum were counted** (7/8) moved from beside the number to beside the name, which ends with dots before it. Beside the number it would have given way as well, and a partial sum
   would look like a whole one.
@@ -36,6 +37,11 @@ No baseline image of the gate shows this page.
 | ESLint on the changed files (merged tree of 2.81.2) | `7f7b479c58` | clean |
 | Types of the product and of the tests | `5ebb3b7db7` | clean. Before it the merged tree had one error in the test, which that commit mends |
 | Merge with the electricity diagram (`fe91e24722`), tried without writing it | `b017857eec` | clean |
+| `unit-meters-tile-cut-2812.spec.ts` on the test server, on the merged tree of 2.81.2 | `d729455d77` | 24 of 24 passed |
+| `unit-meters-a11y-extreme-2800.spec.ts` on the test server, on the same tree | `d729455d77` | **4 failed.** On a tablet the top edge of a unit that had given way was still in sight in the tile, a pixel or more, and the test counts that as a cut text |
+| Both files again on the test server, with the mend (`5adb297012`, one line: `row-gap` in the number of a tile) | `4fcf8449d0` | 34 passed, 0 failed |
+
+The test was not changed for the mend. The runs on the test server are of whoever builds the merged tree of 2.81.2. ESLint and the types were not run again after that one line of style.
 
 ## 5. Release notes
 
