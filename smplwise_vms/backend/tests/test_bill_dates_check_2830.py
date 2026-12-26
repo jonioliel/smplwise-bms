@@ -110,7 +110,7 @@ def test_a_bill_that_already_has_such_a_day_stays_as_it_is(w, base):
     w.sql(f"UPDATE {'water' if base == WATER else 'energy'}_bills SET state = 'paid', sent_at = '2026-01-01', paid_at = '2030-01-01' WHERE id = ?", b["id"])
     seen = now(w, base, b)
     assert (seen["state"], seen["sent"]["at"][:10], seen["paid"]["at"][:10]) == ("paid", "2026-01-01", "2030-01-01")
-    assert w.g.c.get(f"/api/v1{base}/bills").status_code == 200
+    assert b["id"] in [x["id"] for x in w.api("GET", f"{base}/bills")["items"]]
     w.api("POST", f"{base}/bills/{b['id']}/paid/cancel", {"reason": "תאריך שגוי"})
     assert now(w, base, b)["paid"] is None
     assert day_of(put(w, base, b, "paid", "2026-12-09"), "paid") == "2026-12-09"
