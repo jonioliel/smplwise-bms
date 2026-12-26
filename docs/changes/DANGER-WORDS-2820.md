@@ -4,7 +4,7 @@ Branch `pilot/DANGER-WORDS-2820`, base `origin/release/2800-all` (2.80.0). Targe
 No migration, no new permission, route, setting or screen.
 
 **Two commits, each may be taken alone.** The first adds dangers and takes nothing down: every sentence 2.81.1 marks urgent stays urgent. The second, this one, fills the list `calm_routine`: only the ordinary requests
-that are not urgent any more: the Hebrew expressions of the closed list below. To leave it out, take the commit before it.
+that are not urgent any more: the Hebrew expressions of the closed list below. The owner approved it on 2026-12-26: ordinary requests are ordinary.
 
 ## What was wrong
 
@@ -61,7 +61,7 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 7. **An explanation that is turned down explains nothing.** "גלאי עשן מצפצף, זה לא הסוללה", "גילוי אש, זה לא בדיקה", "זה לא עשן סיגריות" are urgent.
 8. **A gas detector or a flood sensor that beeps, sounds or is triggered is urgent.** For a smoke detector alone a beep is a flat battery.
 
-## Added on 2026-12-25: equipment and ordinary upkeep (the owner is still to see this list)
+## Added on 2026-12-25: equipment and ordinary upkeep (approved by the owner on 2026-12-26)
 
 More words of ordinary upkeep, so that more plain requests about equipment are not urgent. Those marked "equipment" are plain beside fire equipment and flood sensors only; beside
 a person who smokes or a drill they stay unknown, so the message stays urgent.
@@ -175,7 +175,7 @@ danger phrase of 2.80.0 in sixteen sentences. 699 are still urgent. The other 42
 
 Two earlier versions of this row were stopped by the review: `3e1a63df41` (a calm expression was read over a comma) and `9e01fa8510` (calm beside a word nobody had thought
 of: "גלאי עשן התריע"). A list of such words was tried and dropped: it still quieted 18 of 70 new sentences that 2.80.0 marked urgent. The closed list of plain words quiets none.
-A third change came after the approval of `c9196049a4`: a faulty system stays urgent. The owner is still to see the closed list; until then the row may be in the tree of 2.82, not in the release.
+A third change came after the approval of `c9196049a4`: a faulty system stays urgent. The owner approved that ordinary requests are not urgent on 2026-12-26.
 The price is that a long message about a smoke detector stays urgent, as in 2.80.0.
 
 ## One source
