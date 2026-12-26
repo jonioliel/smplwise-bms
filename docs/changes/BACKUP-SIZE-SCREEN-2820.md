@@ -2,7 +2,7 @@
 
 Base: `pilot/BACKUP-SIZE-SMALL-2820` (merged here), which stands alone: the sizes, the limit told before sending and "no free space". This
 branch adds the upload in parts, and needs `pilot/BACKUP-UPLOAD-PARTS-2820` of the server. No migration, no new permission, no new setting.
-It boards 2.82 only when it is green and its review is closed; if not, the small branch boards without it.
+It boards 2.83, together with the server branch (decided on 26 December). 2.82 has the small branch alone.
 
 ## 1. The finding
 
