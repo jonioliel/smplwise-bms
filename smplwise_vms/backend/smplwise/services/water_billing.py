@@ -53,7 +53,7 @@ from . import water_settings as ws
 from .customer_span import among
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
-from .energy_provider import Back, backs, climbed, coverage_of, odd_events
+from .energy_provider import Back, as_2810, backs, climbed, coverage_of, odd_events
 from .natural_name import by_name
 from ..test_reset import register_reset
 
@@ -163,6 +163,9 @@ class WaterReadings:
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, int(since.timestamp()))
+
+    def as_2810(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> WaterReadings | None:
+        return as_2810(self, meter_id, start, end, self._limit(meter_id))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))

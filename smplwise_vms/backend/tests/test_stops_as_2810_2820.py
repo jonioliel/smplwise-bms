@@ -3,7 +3,8 @@ rules of the counter say now. What 2.81.0 said is frozen in fixtures/stops_2810.
 
 Each case is a meter of four days with one or two things that go wrong, and bills that begin or end just before, in and just after them: of 30 and 50 kWh (3 and
 5 m3) and of the whole time, of this meter alone and beside others, looked at two hours after the end and when everything has come. From 1000 on: a meter that was
-silent, and then sent lower numbers that fell more than once (`Falls`). Invented meters only."""
+silent, and then sent lower numbers that fell more than once (`Falls`). From 2000 on: one that uses nothing for hours (`Rests`). From 3000 on: one that is
+never silent, so no number is taken for an old one (`Never`). Invented meters only."""
 from __future__ import annotations
 
 import datetime as dt
@@ -17,7 +18,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from smplwise.services import bill_readings, energy_counter as ec, energy_provider as ep, water_meters as wm
-from smplwise.services.energy_store import EnergyStore, Sample
+from smplwise.services.energy_store import EnergyStore, Sample, _As2810
 
 FROZEN = Path(__file__).parent / "fixtures" / "stops_2810.json"
 TZ, T0, LONG = ZoneInfo("Asia/Jerusalem"), 1_790_000_100 // 900 * 900, 4 * 1440
@@ -123,8 +124,60 @@ class Falls(Case):
         return max(0, self.true(t["at"]) - round(self.low[i])) if m > t["at"] and 0 <= i < len(self.low) else self.true(m)
 
 
+class Rests(Falls):
+    """It uses nothing at night, or on two days of a week, or in most hours. After the silence come its newest number and then a part of the old ones, which can
+    end where it rested, and stay there."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed - 1_000)
+        r = random.Random(seed)
+        night, most, days = r.randrange(24), r.random() < 0.5, r.random() < 0.3
+        self.hours = [(r.random() < 0.3 if most else (h + night) % 24 < 14) and not (days and h // 24 in (0, 1)) for h in range(60)]
+        cut, at, self.fast = r.choice((180, 420, 720)), r.randrange(900, 1_500) // 15 * 15, r.choice((1, 2, 6, 20))
+        self.old = (at - round(cut * r.uniform(0.5, 1)), at - round(cut * r.uniform(0, 0.4)))
+        self.stays = r.choice((0, 0, 3, 16)) * self.every
+        self.things = [{"kind": "rests", "at": at, "cut": cut}]
+
+    def true(self, m: float) -> int:
+        whole, rest = divmod(max(0.0, m + 300), 60)
+        used = sum(self.hours[h % 60] for h in range(int(whole))) + self.hours[int(whole) % 60] * rest / 60
+        return round((self.before + 5 + used * 2.5) * self.load)
+
+    def ends(self, t: dict) -> int:
+        return t["at"] + (int((self.old[1] - self.old[0]) / self.every / self.fast) + 2) * self.every + self.stays
+
+    def shows(self, m: int) -> int | None:
+        (t,) = self.things
+        if t["at"] - t["cut"] < m < t["at"] or (m % 10 and not t["at"] <= m <= self.ends(t) + 3 * self.every):
+            return None
+        return self.true(min(self.old[1], self.old[0] + (m - t["at"] - self.every) * self.fast)) if t["at"] < m < self.ends(t) else self.true(m)
+
+
+class Never(Case):
+    """Always read, with hours of no use: three to five times it falls, jumps, shows 0, begins again, or stands still."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        r = random.Random(seed)
+        self.every, self.hours = r.choice((1, 5, 10)), [r.random() < r.choice((0.3, 0.7, 1)) for _ in range(24)]
+        self.things = [{**self._thing(r, at), "kind": r.choice(("fell", "low", "low", "high", "high", "stays", "zero", "restart", "still"))}
+                       for at in sorted(r.sample(range(900, 3_600, 60), r.choice((3, 4, 5))))]
+
+    def true(self, m: float) -> int:
+        days, rest = divmod(max(0.0, m), 1440)
+        used = days * sum(self.hours) + sum(self.hours[:int(rest // 60)]) + self.hours[int(rest // 60)] * (rest % 60) / 60
+        return round(self.load * (300 + used * 24 / max(1, sum(self.hours))))
+
+    def ends(self, t: dict) -> int:
+        return t["at"] + min(t["for"], 1_000) if t["kind"] == "still" else super().ends(t)
+
+    def shows(self, m: int) -> int | None:
+        still = next((t["at"] for t in self.things if t["kind"] == "still" and t["at"] <= m < self.ends(t)), m)
+        return super().shows(still)
+
+
 def case(seed: int) -> Case:
-    return Falls(seed) if seed >= 1_000 else Case(seed)
+    return Never(seed) if seed >= 3_000 else Rests(seed) if seed >= 2_000 else Falls(seed) if seed >= 1_000 else Case(seed)
 
 
 class _Provider:
@@ -141,6 +194,9 @@ class _Provider:
 
     def climbs(self, mid: str, a: dt.datetime, b: dt.datetime) -> list:
         return ep.climbed(self.store, mid, int(a.timestamp()), int(b.timestamp()), limit=self.limit) if mid == "m" else []
+
+    def as_2810(self, mid: str, a: dt.datetime, b: dt.datetime) -> _Provider | None:
+        return ep.as_2810(self, mid, a, b, self.limit) if mid == "m" else None
 
 
 def _when(minute: int) -> str:
@@ -183,3 +239,18 @@ def test_what_waited_in_2810_waits(seed, tmp_path):
     before, (now, kinds) = json.loads(FROZEN.read_text(encoding="utf-8"))[str(seed)], said(seed, tmp_path)
     c = case(seed)
     assert [(c.bills()[i // 2], "beside others" if i % 2 else "alone", kinds[i]) for i in less(before, now)] == [], c.things
+
+
+@pytest.mark.parametrize("seed", range(3_000, 3_012))
+def test_without_old_numbers_the_counter_is_the_one_of_2810(seed, tmp_path):
+    """No number is taken for an old one, and then a bill does not ask the rules of 2.81.0 once more: they come to the same marks on every reading."""
+    c = case(seed)
+    profile = ec.ENERGY if c.medium == "energy" else wm.WATER_PROFILE
+    store = EnergyStore(tmp_path / "e.db", profile)
+    store.apply([Sample("m", T0 + 60 * m, c.shows(m), c.limit) for m in range(0, c.long + 400, c.every)], TZ)
+    with store.db.connection(mode="read") as conn:
+        rows = [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings ORDER BY ts")]
+    assert not [r for r in rows if r[2] & ec.F_OLD] and store.as_2810("m", T0, T0 + 60 * c.long, c.limit) is None
+    with _As2810(profile, "m", rows, c.limit, None).db.connection() as conn:
+        assert [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings ORDER BY ts")] == rows, c.things
+    assert len({f for _ts, _v, f in rows}) > 2, "something happened to it"

@@ -82,7 +82,7 @@ off again for an hour and a half, and then one old reading each two minutes: a b
 after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two says that the counter fell, because the fall was believed at once.
 
 - **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly, less what this bill took
-  off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is judged by the hundredth of the bill, as every other doubt, and by the whole amount when the counter was back at the first reading after the end, as in 2.81. A bill that ended before the first false number has no part.
+  off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is judged by the hundredth of the bill, as every other doubt, and by the whole amount once the counter was back after the end; 2.81 did so only when the first reading after the end was the one that was back. A bill that ended before the first false number has no part.
   The bill in which the counter was back is asked with the whole amount, as before, so the two amounts are not to be added up (its own part of it: left for 2.83). The printed bill does not have
   the part of the first one: it is said in the dialog before the bill is issued.
 - **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, and the fall was not more than what it
@@ -101,9 +101,17 @@ asked until now too. The numbers that are taken for old ones are a judgement, an
   another question: "On {day} the meter {meter} showed wrong or old numbers. They were not counted in this bill, and it is probably right. Compare it with the number on
   the meter before you approve it." So does a bill that ends among them. All the falls of one such time count together, and so does a lower number within a week after it
   that brings the counter back once more. They are one line for each meter and day; a second one when there is a doubt about the same day too.
-- **Numbers that fall once more while they wait.** The counter is then believed to have fallen, as in 2.81. When a later number brings it back at its level, that fall is told no more; and a bill that
-  begins between the two falls was not told of the first. 2.81.0 had believed the first fall at once, and small later ones were noise for it, so it could still say that the counter fell where this
-  version said nothing. Now the readings of that time are gone through once more as 2.81.0 would have, without the memory of times without readings, and what it said is said (`energy_store._then_said`).
+- **What 2.81.0 would have said is asked for, not guessed.** Three times a kind of old numbers was found for which the rules above said less than 2.81.0: numbers that fell twice among old ones, old ones
+  that ended where the meter rested, and a bill that began minutes after a fall. So the rules above only find the words. When they have nothing to ask, and numbers of a meter were taken for old ones since
+  two weeks before the bill or until a week after it, the same readings go through the counter once more without the memory of times without readings, which is the counter of 2.81.0, and through the
+  rules of the bill as 2.81.0 had them (`EnergyStore.as_2810`, `bill_readings.read`). If that waits, the bill waits, with the question about old numbers. So these rules can add a question and can never take one
+  away. The readings are gone through in memory; nothing is written.
+- **A meter of which no number was taken for an old one** does not go that way: every rule of the counter that is new begins with such a number, so its marks are those of 2.81.0, and the rules of the
+  bill that are new only add. The first is a test (`Never` in the file below), and the second is measured with the same meters.
+  40 of them, 7,944 bills: none that waited in 2.81.0 goes, and 158 more wait (79 bills, each looked at alone and beside others). All 158 are the question about false numbers that are on two bills, above:
+  of 42 the sum is wrong by more than a hundredth; of the other 116 it is right, and the false numbers began or ended within minutes of the first or the last moment of the bill. The bills of the test are
+  cut at such moments on purpose. Asking less there is left for 2.83.
+- **Not known to it:** the limit of the meter at that time, when it was changed since. The present one is used.
 - **A bill that begins among them** was not asked about in 2.81. It is told, and stops nothing.
 - **Rises beside a fall** (`climbed`, which holds an automatic bill by its setting) are looked for as if the old numbers were a fall, as in 2.81. When the rise is of the
   old numbers themselves nothing of it was counted: the automatic bill still waits, and what is said is the sentence above, without an amount.
@@ -112,7 +120,8 @@ asked until now too. The numbers that are taken for old ones are a judgement, an
 - **Everything else that is known only after the end of the bill**, a jump or a reading that waits, is judged as any other.
 
 `tests/test_stops_as_2810_2820.py` holds what 2.81.0 said of the bills of invented meters, frozen, and asks that each bill that waited then waits now: 30 meters with one or two things that go wrong,
-of 99 that were measured, and 8 that were silent and then sent lower numbers that fell more than once, of 241. The 8 are among those of which this version had lost a bill before `_then_said`.
+of 99 that were measured, 8 that were silent and then sent lower numbers that fell more than once, of 241, 4 that use nothing for hours, of 60, and 4 that were
+never silent, of 40.
 
 ## Each meter for itself
 
@@ -170,7 +179,18 @@ of an hour, and are counted twice and told, as in 2.81.
 
 ## What ran
 
-See the report of the row. The review of the money rules is required before the merge.
+The review of the money rules is required before the merge. What 2.81.0 (`v2.81.0`) said of the bills of invented meters, against this version, 26.12, on the PC:
+
+| Invented meters | Bills | Waited in 2.81.0 and do not now | Wait now and did not |
+|---|---|---|---|
+| 241 that were silent and then fell more than once | 16,026 | 0 (122 before) | 1,014 |
+| 99 with one or two things that go wrong | 9,262 | 0 | 194 |
+| 60 that use nothing for hours | 4,150 | 0 (22 before) | 436 |
+| 40 that were never silent | 7,944 | 0 | 158 |
+
+- `test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810`, through the application, electricity and water: failed on the version before, as it should. On this one: NOT_RUN, waits for its turn on the PC.
+- `tests/test_stops_as_2810_2820.py` (46 frozen meters, 12 that compare the marks): NOT_RUN, waits for its turn on the PC.
+- The whole of `tests/test_meter_replay_2820.py` and of the tests of bills and meters on this version: NOT_RUN. The time it takes: NOT_RUN on this version.
 
 ## Register rows
 

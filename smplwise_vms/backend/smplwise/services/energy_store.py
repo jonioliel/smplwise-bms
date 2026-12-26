@@ -24,7 +24,8 @@ import threading
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator, Sequence
+from types import SimpleNamespace
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -214,21 +215,6 @@ class _OldRun:
     back: bool  # it was above them by more than the meter can have measured: the counter was back, and the numbers did not climb to it
     fell: bool  # the counter fell after all
     twice: int  # by how much the numbers fell, all the falls together
-
-
-def _then_said(rows: Iterable[Any], limit: float, profile: ec.CounterProfile) -> tuple[list[int], int]:
-    """METER-REPLAY-2820: what 2.81 said of these readings, the first of them the last accepted one: (when the counter fell and was not back yet, how much was
-    counted twice until it was). It is the same counter without the memory of times without readings, so that no number is taken for an old one."""
-    state, falls, twice = ec.CounterState(), [], 0
-    for ts, value, _flags in rows:
-        levels = state.levels
-        o = ec.process(replace(state, gaps=(), old=None), ts, value, limit, profile=profile)
-        state = o.state
-        falls += [at for at, kind, _wh in o.events if kind in ("reset", "level_down")]
-        if o.flags & ec.F_RETURNED and (known := [x for x in levels if x[1] <= value]):
-            then, level, counted = max(known, key=lambda x: (x[1], x[0]))  # as `_undone`
-            falls, twice = [at for at in falls if at <= then], twice + max(0, counted - (value - level))
-    return falls, twice
 
 
 def _believed(rows: list[tuple[int, int, int]], decided: Mapping[int | None, bool]) -> list[tuple[int, int, int]]:
@@ -1283,12 +1269,11 @@ class EnergyStore:
         them, amount)]. 2.81 believed each fall at once, and a bill that waited for a person then waits now. The amount is None where it said that the counter fell:
         the numbers climbed to the level by themselves, or the counter was not back yet. Otherwise it is what 2.81 counted twice, all the falls together, and said
         when the counter was back; also when a lower number within a week was what brought it back. 0: the bill begins after the last fall, and nothing was said.
-        Of a counter that fell after all only when a later number brought it back: until then it is told as such."""
+        Not of a counter that fell after all: that is told as such."""
         out: list[tuple[int, int | None]] = []
         with self.db.connection(mode="read", label="energy.old_numbers") as conn:
             for run in self._old_runs(conn, mid, start - ec.REMEMBER_S, last, limit):
                 if run.fell:
-                    out += self._fell_and_back(conn, mid, run, start, last, limit)
                     continue
                 if (run.then is None or run.then > start) and run.first <= last:
                     if run.back and run.then is not None and run.then <= last:
@@ -1307,22 +1292,6 @@ class EnergyStore:
                     top = max(top, value)
         return out
 
-    def _fell_and_back(self, conn: sqlite3.Connection, mid: int, run: _OldRun, start: int, last: int, limit: float | None) -> list[tuple[int, int | None]]:
-        """Numbers waited as old ones, fell once more, and the counter is told as one that fell at the first of them; not in a bill that begins after it, and
-        no more once a later number was back at the level. What 2.81 said of each fall, and when the counter was back, is said here then."""
-        if limit is None or run.then is None:
-            return []
-        seen = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, last, NOT_ACCEPTED)).fetchone()[0] or last  # as `steps`
-        row = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 ORDER BY ts LIMIT 1",
-                           (mid, run.then, min(seen, run.before + ec.REMEMBER_S), ec.F_RETURNED)).fetchone()
-        back = row["ts"] if row is not None and any(then <= run.before for then, *_rest in self._undone(conn, mid, [tuple(row)])) else None
-        if back is None and run.first > start:
-            return []
-        until = min(last, run.then + ec.MEASURED_SPAN_S if back is None else back)
-        falls, twice = _then_said(conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts", (mid, run.before, until)), limit, self.profile)
-        fell = [ts for ts in falls if start < ts <= last]
-        return [(fell[0] - 1, None)] if fell else [(max(start, run.first - 1), twice)] if twice and until > start else []
-
     def _old_runs(self, conn: sqlite3.Connection, mid: int, since: int, last: int, limit: float | None) -> list[_OldRun]:
         """The times in (since, last) in which numbers waited as old reports, the oldest first. `limit`: of the meter, kW; None: the counter was never `back`."""
         out: list[_OldRun] = []
@@ -1332,8 +1301,6 @@ class EnergyStore:
             rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts", (mid, before or 0, 2**62 if then is None else then)).fetchall()
             falls = [(b["ts"], a["value_wh"] - b["value_wh"]) for a, b in zip(rows, rows[1:], strict=False) if b["value_wh"] < a["value_wh"]]
             back = then is not None and limit is not None and rows[-1]["value_wh"] - rows[-2]["value_wh"] > ec.cap_wh(limit, rows[-2]["ts"], then, self.profile)
-            if back and limit is not None and len(falls) > 1:  # a second, small fall was noise for 2.81: its counter was higher by then, and could go on from there
-                back = not _then_said(rows, limit, self.profile)[0]
             out.append(_OldRun(rows[0]["ts"], rows[0]["value_wh"], falls[0][0] if falls else ts, tuple(t for t, _n in falls), then, back, then is not None and bool(rows[-1]["flags"] & ec.F_REBASE), sum(n for _ts, n in falls)))
             if then is None:
                 break
@@ -1395,6 +1362,26 @@ class EnergyStore:
         """What was counted in [start, end); of a quarter of an hour that is cut, its part."""
         rows = conn.execute("SELECT bucket, wh FROM intervals WHERE meter_id = ? AND bucket > ? AND bucket < ?", (mid, start - BUCKET_S, end)).fetchall()
         return sum(wh * (min(end, b + BUCKET_S) - max(start, b)) / BUCKET_S for b, wh in rows)
+
+    def as_2810(self, ext_id: str, start: int, end: int, limit: float) -> EnergyStore | None:
+        """METER-REPLAY-2820: what 2.81.0 made of the readings around (start, end), to ask it whether a bill waits: the same readings, in memory, with the marks of
+        a counter that takes no number for an old one. None when none was taken for one: without them the rules of the counter are those of 2.81.0
+        (tests/test_stops_as_2810_2820.py). What a counter remembers is a week old at most, so it begins two weeks before `start`. `limit`: of the meter, kW."""
+        first, last = start - 2 * ec.REMEMBER_S, end + ec.REMEMBER_S
+        good = f"meter_id = ? AND (flags & {NOT_ACCEPTED}) = 0"
+        with self.db.connection(mode="read", label="energy.as_2810") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None or conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? AND (flags & ?) = ? LIMIT 1", (mid, first, last, OLD, OLD)).fetchone() is None:
+                return None
+            begin = conn.execute(f"SELECT ts, value_wh FROM readings WHERE {good} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, first)).fetchone()
+            moved = None
+            if begin is not None:  # a number that stands still for weeks moves on with all that was used meanwhile
+                other = conn.execute(f"SELECT MAX(ts) FROM readings WHERE {good} AND ts < ? AND value_wh != ?", (mid, begin["ts"], begin["value_wh"])).fetchone()[0]
+                moved = conn.execute(f"SELECT MIN(ts) FROM readings WHERE {good} AND ts > ?", (mid, -1 if other is None else other)).fetchone()[0]
+            after = conn.execute(f"SELECT ts FROM readings WHERE {good} AND ts > ? ORDER BY ts LIMIT 1 OFFSET 2", (mid, end)).fetchone()  # what is decided after the end, however late
+            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
+                                (mid, first if begin is None else begin["ts"], 2**62 if after is None else max(last, after["ts"]))).fetchall()
+        return _As2810(self.profile, ext_id, rows, limit, moved)
 
     def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
         """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
@@ -1766,3 +1753,30 @@ def _reset_for_tests() -> None:
 
 
 register_reset(__name__, ("_STORES",), _reset_for_tests)  # SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)
+
+
+class _As2810(EnergyStore):
+    """METER-REPLAY-2820: the readings of one meter as 2.81.0 marked them (`EnergyStore.as_2810`), to be asked for `odd_steps`, `returns`, `climbs` and `rises`."""
+
+    def __init__(self, profile: ec.CounterProfile, ext_id: str, rows: Iterable[Any], limit: float, moved: int | None) -> None:
+        self.profile, self._ids, self._ids_lock, self._pending = profile, {ext_id: 1}, threading.Lock(), {}
+        state, out, about = ec.CounterState(), [], ec.F_AFTER_UNAVAILABLE | ec.F_CLOCK_BACK
+        for ts, value, flags in rows:
+            if state.last_ts is None or flags & (ec.F_MANUAL | ec.F_LAST_RESET):  # the first; and what a person or the source decided, and no rule of the counter
+                state = ec.CounterState(ts, value, moved=moved if state.last_ts is None else None)
+            elif not flags & ec.F_MANUAL_READING:  # typed in a time without readings: the counter goes on from its own
+                if flags & ec.F_CLOCK_BACK:
+                    state = replace(state, moved=state.last_ts - ec.REMEMBER_S)
+                o = ec.process(replace(state, gaps=(), old=None), ts, value, limit, profile=profile)
+                state, flags = o.state, o.flags | flags & about
+            out.append((ts, value, flags))
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE readings (meter_id INTEGER, ts INTEGER, value_wh INTEGER, flags INTEGER, PRIMARY KEY (meter_id, ts)) WITHOUT ROWID")
+        conn.executemany("INSERT INTO readings VALUES (1, ?, ?, ?)", out)
+        conn.execute("CREATE TABLE cursor (meter_id INTEGER, last_ts INTEGER, last_value_wh INTEGER, held_ts INTEGER, held_value_wh INTEGER)")
+        conn.execute("INSERT INTO cursor VALUES (1, ?, ?, ?, ?)", (state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh))
+        self.db = SimpleNamespace(connection=lambda **_how: contextlib.nullcontext(conn))  # type: ignore[assignment]
+
+    def _false_part(self, mid: int, start: int, end: int, last: int) -> list[tuple[int, str, int]]:
+        return []  # 2.81.0 did not say this

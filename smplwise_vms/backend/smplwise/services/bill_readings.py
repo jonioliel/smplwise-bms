@@ -191,10 +191,49 @@ class _Line:
         self.amount = None if self.amount is None or amount is None else self.amount + amount
 
 
+class _As2810:
+    """A provider in which the steps of these meters are those that 2.81.0 made of their readings (METER-REPLAY-2820)."""
+
+    def __init__(self, provider: Any, meters: Mapping[str, Any]) -> None:
+        self.provider, self.meters = provider, meters
+        self.climbs = None if getattr(provider, "climbs", None) is None else lambda meter_id, a, b: self._of(meter_id).climbs(meter_id, a, b)
+        self.steps = lambda meter_id, a, b: self._of(meter_id).steps(meter_id, a, b)
+        self.returns = lambda meter_id, since: self._of(meter_id).returns(meter_id, since)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.provider, name)
+
+    def _of(self, meter_id: str) -> Any:
+        return self.meters.get(meter_id) or self.provider
+
+
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
          elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
+    """What is odd about the readings of a bill (`_read`). METER-REPLAY-2820: whatever 2.81.0 says of the same readings stops the bill too. When this version
+    has nothing to ask although numbers of a meter were taken for old ones, 2.81.0 is asked, with all its rules; if it waits, so does this bill, and says that
+    the numbers were old or wrong."""
+    now, then_of, period = _read(kind, provider, snapshot, also, elsewhere), getattr(provider, "as_2810", None), snapshot.get("period")
+    if now.odd or then_of is None or not period:
+        return now
+    start, end = at_of(period["start_utc"]), at_of(period["end_utc"])
+    meters = {m["meter_id"]: m for m in snapshot.get("meters") or ()}
+    olds = {mid: then for mid, m in meters.items() if (then := then_of(mid, min(start, at_of(m["start"]["at"])), end + QUARTER)) is not None}
+    if not olds:
+        return now
+    then = _read(kind, _As2810(provider, olds), snapshot, also, elsewhere, then=True)
+    asked = {r["meter"]["id"]: r for r in reversed(then.odd)}
+    odd = [{**r, "kind": OLD_NUMBERS, "last_day": r["day"], "amount": None, "count": 1, "pace": None, "take_off": None, "partly": False}
+           for mid, r in asked.items() if mid in olds or not olds.keys() & asked.keys()]
+    said = {(r["meter"]["id"], OLD_NUMBERS) for r in odd}
+    return replace(now, odd=sorted(odd, key=lambda r: (r["at"], r["meter"]["id"])), small=[r for r in now.small if (r["meter"]["id"], r["kind"]) not in said],
+                   doubtful=now.doubtful or then.doubtful)
+
+
+def _read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None,
+          elsewhere: Callable[..., Elsewhere], then: bool = False) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
-    computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere)."""
+    computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere). `then`: only by the
+    rules of 2.81.0, without those that this version added."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
@@ -243,7 +282,6 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         mine = [replace(s, kind="overcounted") if s.kind == "false_part" else s for s in mine if s.kind != "false_part" or s.at not in whole_too]
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             amount: int | None = None  # what is said, when that is not what the bill is judged by
-            twice = 0  # what 2.81 counted twice there, all the falls together, and judged the bill by
             if s.kind == "overcounted":
                 if s.at >= stop:  # back after the end: said is what is in this bill, less what it took off itself
                     amount = max(0, parts.get(s.at, 0) - int(sum(sum(taken_off(kind, b, off)) for b, _n in back if b.at == s.at)))
@@ -257,7 +295,6 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 if olds.get(s.at, 0) is None:
                     put(waits, (m["meter_id"], s.kind, s.at.astimezone(tz).date(), "fell"), meter, s, s.detail_wh)
                     continue
-                twice = olds.get(s.at) or 0
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
@@ -266,7 +303,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
-            if amount is not None and abs(share) * amount > LEAST[kind.quantity]:
+            if amount is not None and not then and abs(share) * amount > LEAST[kind.quantity]:
                 put(waits, (*day, "part"), meter, s, amount)  # false numbers that went on after this bill: asked, as a fall is
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
@@ -274,7 +311,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 known = 0 if s.kind == OLD_NUMBERS else fast if amount is None else amount
                 line = replace(s, kind=OLD_NUMBERS) if not known else s
                 put(jumps, day if known else (m["meter_id"], OLD_NUMBERS, day[2]), meter, line, known or None)
-                beyond += share * max(fast, twice)  # also what is after the end of the bill: whatever waited in 2.81 waits
+                beyond += share * fast  # also what is after the end of the bill: whatever waited in 2.81 waits
                 if s.kind in ("jump", "overcounted"):
                     counted += share * fast
                     false += abs(share) * known
@@ -286,7 +323,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             else:
                 put(small, day[:2], meter, s, None if s.kind == OLD_NUMBERS else s.detail_wh)
         own = abs(share * _number(m.get(f"consumption_{kind.quantity}"), "0")) * whole
-        if shown and doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
+        if shown and not then and doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
             alone.add(m["meter_id"])
         for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             old = s.kind == "old_climb"  # nothing of it was counted, and an automatic bill waits all the same, as in 2.81

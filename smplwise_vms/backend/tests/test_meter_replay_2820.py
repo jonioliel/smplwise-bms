@@ -482,11 +482,17 @@ def test_a_counter_that_fell_twice_among_old_readings_waits_as_in_2810(tmp_path,
     class Provider:
         segments = None
 
+        def __init__(self) -> None:
+            self.store = store
+
         def steps(self, mid: str, a: dt.datetime, b: dt.datetime) -> list:
-            return energy_provider.odd_events(store, "m", int(a.timestamp()), int(b.timestamp()), limit / 3.6) if mid == "m" else []
+            return energy_provider.odd_events(self.store, "m", int(a.timestamp()), int(b.timestamp()), limit / 3.6) if mid == "m" else []
 
         def returns(self, mid: str, since: dt.datetime) -> list:
-            return energy_provider.backs(store, "m", int(since.timestamp())) if mid == "m" else []
+            return energy_provider.backs(self.store, "m", int(since.timestamp())) if mid == "m" else []
+
+        def as_2810(self, mid: str, a: dt.datetime, b: dt.datetime) -> "Provider | None":
+            return energy_provider.as_2810(self, mid, a, b, limit / 3.6) if mid == "m" else None
 
     ends = {"start": {"kind": "measured", "at": begin.isoformat()}, "end": {"kind": "measured", "at": end.isoformat()}}
     used = {"m": Decimal(14 * unit) / whole, "x": Decimal((bill - 14) * unit) / whole}
@@ -646,6 +652,25 @@ def test_small_doubts_together_are_told_on_the_bill(world, doubts, part, told_of
     assert sum(Decimal(r["amount"]) for r in asked) == (Decimal(world.text(240)) * Decimal(part) * doubts if told_of else 0)
     assert ("reset_in_doubt" in codes(bill), said["reason_required"]) == (told_of, True)
     assert ("old_numbers" in [r["kind"] for r in said["readings"]]) != told_of
+
+
+def test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810(world):  # noqa: F811
+    """Electricity and water, through the application. Two hours without readings, and then the old numbers from the first of them; they stop at three quarters of an
+    hour's use and stay there for 80 minutes. For 2.81.0 the counter fell, and the live number was an ordinary rise after it. The two hours are less than a
+    hundredth of the bill of 240, and nothing else is asked about."""
+    world.until(100)
+    at = world.start + 102 * 3600
+    use = lambda hours: world.raw(world.shown(100) + round(hours * world.hour))  # noqa: E731
+    minutes = [(0, use(2)), (5, use(0)), (10, use(0.25)), *((m, use(0.5)) for m in range(15, 100, 5)), (100, use(2 + 100 / 60)), (110, use(2 + 110 / 60))]
+    for m, value in minutes:
+        world.store.apply([Sample(world.mid, at + 60 * m, value, world.limit)], TZ)
+    world.at = 103
+    world.until(245)
+    bill = world.draft()
+    said = world.said(bill)
+    assert bill[world.q] == world.text(240), "nothing is missing, and nothing was counted twice"
+    assert said["reason_required"] and [(r["kind"], r["amount"]) for r in said["readings"]] == [("old_numbers", None)]
+    assert "old_numbers" not in [r["kind"] for r in said["small"]], "it is said once"
 
 
 def test_the_bills_of_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_are_right(auto):  # noqa: F811

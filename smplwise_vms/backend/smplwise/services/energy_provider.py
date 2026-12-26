@@ -11,6 +11,7 @@ totals kept as long as bills (round 3).
 from __future__ import annotations
 
 import calendar
+import copy
 import datetime as dt
 import sqlite3
 import time
@@ -221,6 +222,17 @@ def climbed(store: st.EnergyStore, meter_id: str, start: int, end: int, segs: Se
     olds = store.old_times(meter_id, start, end) if found else []
     return [MeterEvent(_dt(ts), "old_climb" if any(a <= ts and (b is None or ts < b) for a, b in olds) else "climbed", wh if segs is None else cal.round_int(cal.segment_at(segs, ts).energy(wh)))  # type: ignore[arg-type]
             for ts, wh in found]
+
+
+def as_2810(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime, limit: float) -> Any | None:
+    """`as_2810` of a provider, electricity and water: the same provider over what 2.81.0 made of the readings of this meter; None when that is the same
+    (METER-REPLAY-2820). Only for `steps`, `returns` and `climbs`. `limit`: of the meter, a second."""
+    store = provider.store.as_2810(meter_id, _ts(start), _ts(end), limit * 3.6)
+    if store is None:
+        return None
+    then = copy.copy(provider)
+    then.store = store
+    return then
 
 
 NO_PACE = ("reset", "level_down", "false_part", "old_numbers", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
@@ -603,6 +615,9 @@ class EnergyProvider:
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, _ts(since), self.segments(meter_id))
+
+    def as_2810(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> EnergyProvider | None:
+        return as_2810(self, meter_id, start, end, self._limit(meter_id))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
