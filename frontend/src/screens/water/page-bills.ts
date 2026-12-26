@@ -97,7 +97,7 @@ export class WaterBillsPage extends LitElement {
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
   /** what is said of the bill once it is issued */
   @state() private about: About = { also: [] };
-  private list = new BillPages<BillSummary, BillState, BillList>(this, (o) => waterBilling.listBills(o), 380);
+  private list = new BillPages<BillSummary, BillState, BillList>(this, (o) => waterBilling.listBills(o));
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'water', {
     preview: (c) => waterBilling.previewJump(this.bill as Bill, c),
