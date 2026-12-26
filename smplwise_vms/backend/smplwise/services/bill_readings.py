@@ -300,8 +300,9 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         if since_when is not None:
             at = since_when[0] or start
             waits[(m["meter_id"], SILENT)] = _Line(meter, SILENT, at, at, None, count=int(since_when[0] is not None))
-        if (first := opened.get(m["meter_id"])) is not None:
-            waits[(m["meter_id"], OPENING)] = _Line(meter, OPENING, first, first, None)
+        if m["meter_id"] in opened:
+            at = opened[m["meter_id"]]
+            waits[(m["meter_id"], OPENING)] = _Line(meter, OPENING, at, at, None)
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
     if beyond > PART * rest:

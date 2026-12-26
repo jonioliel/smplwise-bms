@@ -394,6 +394,19 @@ def test_two_meters_that_were_added_during_the_bill(energy_app, off, waits):  # 
     assert (bill["kwh"], bill["waits_for"]) == (w.text(140 - (240 - off) * SHARE), waits)
 
 
+def test_two_meters_whose_numbers_stood_still_since_before_the_bill(energy_app):  # noqa: F811
+    """METER-CATCH-UP-HOLD-2820 asks for each of them whether this is the first bill of the account, after the first one was looked at here as well."""
+    from test_bill_removed_and_back_2800 import Energy
+
+    w = Energy(energy_app)
+    w.off_id, w.off_hour, w.off_base = add_meter(w.db, "tenant"), 4_000, 500_000_000
+    w.aid = less(w, w.mid, w.off_id, "less the tenant")
+    for mid, base, hour in ((w.mid, w.base, w.hour), (w.off_id, w.off_base, w.off_hour)):
+        w.store.apply([st.Sample(mid, w.start + h * 3600, base + (-10 if -10 <= h < 61 else h) * hour, w.limit) for h in range(-24, 265)], TZ)
+    said = w.said(w.draft())
+    assert {r["meter"]["id"] for part in ("readings", "small") for r in said[part] if r.get("stood")} == {w.mid, w.off_id}
+
+
 def test_a_late_first_reading_and_silence_before_the_end(fresh):
     """Both ends are missing: two lines and two notes, and each says what is not known on its side."""
     feed(fresh, fresh.at + 1, 264, (100, 150))
