@@ -136,4 +136,5 @@ export async function openApp(page: Page, hash = STATIONS_ROUTE, o: { skin?: str
   await appBoots(page);
 }
 
-export const BANNER = 'sw-app sw-incoming-call section[data-incoming-call]';
+// CALL-OVER-DRAWER-2820: the card is found wherever it is - in its usual place, or in the window it moved into (.sheet: not the home call sheet)
+export const BANNER = 'section.sheet[data-incoming-call]';
