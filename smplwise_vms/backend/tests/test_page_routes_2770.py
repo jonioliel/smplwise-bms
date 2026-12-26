@@ -267,7 +267,10 @@ INCIDENTAL = {
     ("services.meter_places.Reader.__init__", "tenants.view"): "the unit a meter stands in; without it the floor alone",
     ("services.app_session._mfa_refused", "identity.directory.read"): "the second factor of the caller's own session",
     ("services.factor_reset.signs_in_remotely", "identity.directory.read"): "the second factor of the caller's own session",
+    ("services.ha_user_auth.policy_refusal", "identity.directory.read"): "the second factor of the caller's own session, on every socket",
+    ("services.ha_user_auth.factor_owed", "identity.directory.read"): "the second factor of the caller's own session, on every socket",
     ("services.automation_scope.entity_ok", "alarm.view"): "the alarm panel among the devices of an automation",
+    ("services.automation_view._condition_readable", "alarm.view"): "the alarm panel in a condition of a dry run: without the permission the condition is not evaluated",
     ("services.automation_view._panel_view", "alarm.view"): "the alarm panel among the devices of an automation: without the permission its line is left out",
     ("services.schedule_view.is_visible", "alarm.view"): "the alarm panel among the devices of a schedule",
     ("services.schedule_view.catalog_payload", "alarm.view"): "the alarm panel among the devices of a schedule",
@@ -298,9 +301,11 @@ INCIDENTAL = {
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customer_doors.Door.__init__", "energy.view"): "the billing part of a customer, for whoever has the bills",
+    ("services.customer_doors.offers", "energy.view"): "the billing part of a customer, for whoever has the bills",
     **{("services.shifts.alerts._could_see", p): "what the chosen people of a team could see, not a check of the reader"
        for p in ("access.read", "alarm.view", "devices.read", "events.read", "generator.view", "water.view")},
     ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
+    ("services.customer_doors.offers", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
