@@ -47,6 +47,8 @@ export class ShiftTeamForm extends LitElement {
   @state() private impact: AlertImpact | null = null;
   @state() private unknown = false;
   @state() private error = '';
+  /** A phone has room for one list of names: the one that was chosen. */
+  @state() private list = 'start';
   /** The page of each list of names. */
   @state() private at: Record<string, number> = {};
   @state() private page = 1;
@@ -112,6 +114,8 @@ export class ShiftTeamForm extends LitElement {
     .who header { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
     .who h3 { flex: 1; min-inline-size: 0; margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .who ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sw-s-2); }
+    :host([phone]) .who { gap: var(--sw-s-2); }
+    :host([phone]) .who section { padding-block: var(--sw-s-2); }
     .who li { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; font-size: var(--sw-fs-sm); }
   `];
 
@@ -189,8 +193,8 @@ export class ShiftTeamForm extends LitElement {
         <sw-chip-choice multi ?disabled=${lock} label=${tr('אילו התראות הצוות מקבל')} .values=${d.kinds} .options=${KINDS.map((k) => ({ value: k.id, label: k.name, icon: html`<sw-icon name=${k.icon} size="16"></sw-icon>`, attrs: { 'data-kind': k.id } }))}
           @change=${(e: CustomEvent<ChipChoiceChange<AlertKind>>) => this.set({ kinds: e.detail.pressed ? [...d.kinds, e.detail.value] : d.kinds.filter((x) => x !== e.detail.value) })}></sw-chip-choice>
         <p class="note">${tr('מה שאף צוות לא מקבל הולך למנהלי ההתראות, כמו היום.')}</p></div>
-      ${places.length > 1 ? html`<sw-field label=${tr('איפה')}><select ?disabled=${lock} data-place @change=${(e: Event) => { const p = places[Number((e.target as HTMLSelectElement).value)]; if (p) this.set({ place: { type: p.type, id: p.id } }); }}>${places.map((p, i) => html`<option value=${i} ?selected=${p.type === d.place.type && p.id === d.place.id}>${p.name ?? tr('כל האתר')}</option>`)}</select></sw-field>` : nothing}
-      ${this.rolePick('manager', tr('מי מנהל'), tr('לבחור'), lock, tr('משבץ, מחליף, ורושם וסוגר אירועים.'))}
+      <div class=${this.phone && places.length > 1 ? 'two' : 'part'}>${places.length > 1 ? html`<sw-field label=${tr('איפה')}><select ?disabled=${lock} data-place @change=${(e: Event) => { const p = places[Number((e.target as HTMLSelectElement).value)]; if (p) this.set({ place: { type: p.type, id: p.id } }); }}>${places.map((p, i) => html`<option value=${i} ?selected=${p.type === d.place.type && p.id === d.place.id}>${p.name ?? tr('כל האתר')}</option>`)}</select></sw-field>` : nothing}
+      ${this.rolePick('manager', tr('מי מנהל'), tr('לבחור'), lock, tr('משבץ, מחליף, ורושם וסוגר אירועים.'))}</div>
     </div>`;
   }
 
@@ -221,14 +225,14 @@ export class ShiftTeamForm extends LitElement {
     const part = (i: number, next: Partial<PartHours>) => this.set({ parts: d.parts.map((p, k) => (k === i ? { ...p, ...next } : p)) });
     const time = (p: PartHours, i: number, k: 'start' | 'end', label: string) => html`<sw-field><input type="time" lang=${dateInputLang()} aria-label=${label} .value=${p[k]} data-time=${`${p.key}-${k}`} @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v) part(i, { [k]: v }); else this.requestUpdate(); }}></sw-field>`;
     return html`<div class="part" data-part="hours">
-      <div class="group"><span class="lbl">${tr('משמרות ביום')}</span><sw-segmented block label=${tr('משמרות ביום')} value=${String(d.parts.length)} .options=${[{ value: '1', label: tr('אחת') }, { value: '2', label: tr('שתיים') }, { value: '3', label: tr('שלוש') }]}
+      <div class="group"><span class="lbl">${tr('משמרות ביום')}</span><sw-segmented block size=${this.phone && this.teamId ? 'sm' : 'md'} label=${tr('משמרות ביום')} value=${String(d.parts.length)} .options=${[{ value: '1', label: tr('אחת') }, { value: '2', label: tr('שתיים') }, { value: '3', label: tr('שלוש') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { const n = Number(e.detail.value) as 1 | 2 | 3; if (n !== d.parts.length) this.set({ parts: DAY_PARTS[n].map((p) => ({ ...p, need: d.parts.find((x) => x.key === p.key)?.need ?? p.need })) }); }}></sw-segmented>
         <div class="hour"><span class="lbl">${tr('כמה עובדים')}</span></div>
         ${d.parts.map((p, i) => html`<div class="hour"><b class="cut">${partName(p)}</b>${time(p, i, 'start', tr('{s}, התחלה', { s: partName(p) }))}${time(p, i, 'end', tr('{s}, סוף', { s: partName(p) }))}
           <need-stepper .value=${p.need} label=${tr('עובדים במשמרת {s}', { s: partName(p) })} data-need=${p.key} @value=${(e: CustomEvent<number>) => part(i, { need: e.detail })}></need-stepper></div>`)}</div>
       <div class="group"><span class="lbl">${tr('ימים')}</span><sw-chip-choice multi label=${tr('ימים')} .values=${d.days.map(String)} .options=${SHORT_DAYS.map((label, i) => ({ value: String(i), label: this.phone ? label.slice(0, 1) : label }))}
         @change=${(e: CustomEvent<ChipChoiceChange>) => { const n = Number(e.detail.value); const days = e.detail.pressed ? [...d.days, n] : d.days.filter((x) => x !== n); if (days.length) this.set({ days }); }}></sw-chip-choice></div>
-      <div class="group"><span class="lbl">${tr('מתחלפים כל')}</span><sw-segmented block label=${tr('מתחלפים כל')} value=${String(d.every)} .options=${[{ value: '1', label: tr('יום') }, { value: '2', label: tr('יומיים') }, { value: '7', label: tr('שבוע') }]}
+      <div class="group"><span class="lbl">${tr('מתחלפים כל')}</span><sw-segmented block size=${this.phone && this.teamId ? 'sm' : 'md'} label=${tr('מתחלפים כל')} value=${String(d.every)} .options=${[{ value: '1', label: tr('יום') }, { value: '2', label: tr('יומיים') }, { value: '7', label: tr('שבוע') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => this.set({ every: Number(e.detail.value) as TeamDraft['every'] })}></sw-segmented></div>
       <div class="two">${this.rolePick('backup', tr('גיבוי קבוע'), tr('בלי גיבוי'))}
         <sw-field label=${tr('מתחיל ב')}><input type="date" lang=${dateInputLang()} min=${this.today} .value=${d.start} data-start @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v >= this.today) this.set({ start: v }); else this.requestUpdate(); }}></sw-field></div>
@@ -295,7 +299,7 @@ export class ShiftTeamForm extends LitElement {
       el.value = take === null ? '' : String(take);
       if (take !== this.draft.take) this.set({ take });
     };
-    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${this.administer ? tr('ריק: לפי ההגדרה של כל האתר') : tr('ריק: לפי ההגדרה של כל האתר. אפשר לקצר. להאריך את מה שקבע מנהל המערכת יכול רק הוא.')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
+    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${this.administer ? (this.phone ? '' : tr('ריק: לפי ההגדרה של כל האתר')) : tr('ריק: לפי ההגדרה של כל האתר. אפשר לקצר. להאריך את מה שקבע מנהל המערכת יכול רק הוא.')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
   }
 
   /** The alerts of these kinds that go on waking everybody, and the way to each of them for whoever may change that. */
@@ -312,22 +316,28 @@ export class ShiftTeamForm extends LitElement {
    * see such alerts at all, not by one camera or device, and the last note says so. */
   private alerts() {
     const i = this.impact;
-    const show = this.phone ? 2 : window.matchMedia('(max-height: 54em)').matches ? 4 : 7;
+    const phone = this.phone;
+    const show = phone ? (window.matchMedia('(max-height: 44em)').matches ? 1 : 2) : window.matchMedia('(max-height: 54em)').matches ? 4 : 7;
     const list = (id: string, title: string, people: readonly ImpactPerson[], none: string) => {
       const pages = Math.max(1, Math.ceil(people.length / show));
       const at = Math.min(this.at[id] ?? 1, pages);
       return html`<section data-impact=${id}><header><h3>${title}${people.length ? ` (${people.length})` : ''}</h3>${pages > 1 ? html`<sw-pager .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = { ...this.at, [id]: e.detail.page }; }}></sw-pager>` : nothing}</header>
       ${people.length ? html`<ul>${people.slice((at - 1) * show, at * show).map((p) => html`<li><sw-avatar name=${p.name} size="28" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span><small class="cut" title=${kindNames(p.kinds)}>${kindNames(p.kinds)}</small></span></li>`)}</ul>` : html`<p class="note">${none}</p>`}</section>`;
     };
+    const chosen = (x: AlertImpact) => (this.list === 'unseen' && !x.unseen.length ? 'start' : this.list);
+    const on = (x: AlertImpact, id: string) => !phone || chosen(x) === id;
+    const which = (x: AlertImpact) => (x.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.'));
     if (!this.draft.kinds.length) return html`<div class="part" data-part="alerts"><p class="note">${tr('הצוות לא מקבל התראות, ולכן שום דבר לא משתנה למי שמקבל אותן היום.')}</p></div>`;
     if (this.unknown) return html`<div class="part" data-part="alerts"><p class="note">${tr('השרת הזה עוד לא מעביר התראות למי שבמשמרת. ההתראות מגיעות כמו היום.')}</p></div>`;
     const d = this.draft;
     const alone = !d.covers && !peopleOf(d).some((id) => d.names[id]?.reach); // whoever is picked now has an account here
     return html`<div class="part" data-part="alerts" ?data-old=${!!i && !!this.asking.impact} aria-busy=${String(!i || !!this.asking.impact)}>${alone ? html`<p class="err" data-uncovered>${tr('אין בצוות אף אחד עם חשבון פעיל. לכן ההתראות מגיעות למי שמקבל אותן בלי הצוות.')}</p>` : nothing}${this.takeField()}${i ? html`
-      <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
-      ${this.asking.impact ? html`<p class="note" role="status">${tr('בודקים')}</p>` : nothing}<div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
-        ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>
-      <p class="note" data-partial>${i.stop.length ? `${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')} ` : ''}${tr('מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.')}</p>${this.marked(i)}`
+      ${phone ? nothing : html`<p class="note">${which(i)}</p>`}
+      ${this.asking.impact ? html`<p class="note" role="status">${tr('בודקים')}</p>` : nothing}<div class="who">${phone ? html`<sw-segmented block size="sm" label=${tr('מי מקבל התראות')} value=${chosen(i)} data-lists .options=${[{ value: 'stop', label: tr('יפסיקו ({n})', { n: i.stop.length }) }, { value: 'start', label: tr('יתחילו ({n})', { n: i.start.length }) }, ...(i.unseen.length ? [{ value: 'unseen', label: tr('לא יקבלו ({n})', { n: i.unseen.length }) }] : [])]}
+          @change=${(e: CustomEvent<SegmentedChange>) => { this.list = e.detail.value; }}></sw-segmented>` : nothing}
+        ${on(i, 'stop') ? list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.')) : nothing}${on(i, 'start') ? list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.')) : nothing}
+        ${i.unseen.length && on(i, 'unseen') ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>
+      <p class="note" data-partial>${phone ? `${which(i)} ` : ''}${i.stop.length && on(i, 'stop') ? `${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')} ` : ''}${tr('מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.')}</p>${this.marked(i)}`
       : this.error ? nothing : html`<div class="sk" role="status" aria-label=${tr('מי מקבל התראות')}></div>`}
       ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}</div>`;
   }

@@ -149,6 +149,16 @@ The first full run in the three sizes (0155778715) found boxes that scrolled. Th
 reads the notes, the parts of a team stand closer, and the names of who stops and who starts being called turn in pages, so every name can be
 read. The new area is one more row in Settings > access to pages: a window of 740 px or lower gives it the gaps between the rows.
 
+The second full run (9d39610f08) and its pictures found rows that were cut without a scroll bar, which the specs did not see:
+
+- A tablet holds two cards in a column of the page "now", not three: who is on shift had no whole row. What was planned, or the team's
+  handover beside the one of the site, stands under the events. An open alert takes that room; the planned tasks then stand beside, and the
+  handovers wait until it is taken care of. A handover that the reader has to acknowledge comes before the one of the team.
+- A phone shows one list of names at a time (will stop, will start, no permission), chosen above it with its number. Before this the end of the
+  part lay under the save button. The place and the manager of a team share a row there.
+- The end of a shift with a team holds two rows less on a low tablet or laptop.
+- `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
+
 ## Who sees the area
 
 The server decides and the menu only reads it: `GET /shift/access` (`show`, `tabs`, `teams`). There is no second rule on the screen.

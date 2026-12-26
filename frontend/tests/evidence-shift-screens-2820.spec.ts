@@ -31,11 +31,20 @@ async function shot(page: Page, name: string) {
 async function noScroll(page: Page) {
   const found = await page.evaluate(() => {
     const out: string[] = [];
+    const cut = (box: HTMLElement, el: Element, end: number) => {
+      const s = getComputedStyle(el);
+      if (s.position === 'fixed' || s.position === 'absolute' || s.visibility === 'hidden') return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 1 && r.bottom > end + 1) out.push(`${box.tagName.toLowerCase()}.${box.className} cuts ${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.bottom)}>${Math.round(end)}`);
+      else if (s.overflowY === 'visible') for (const c of el.shadowRoot?.children ?? el.children) cut(box, c, end);
+    };
     const walk = (root: Document | ShadowRoot) => {
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
         if (el.shadowRoot) walk(el.shadowRoot);
         const s = getComputedStyle(el);
         if (!el.offsetParent && s.position !== 'fixed') continue;
+        // a list or a card that hides the end of a row does not scroll, and is wrong all the same
+        if (el.matches('.fit, .card')) { const end = el.getBoundingClientRect().bottom; for (const c of el.children) cut(el, c, end); }
         if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) out.push(`${el.tagName.toLowerCase()}.${el.className} ${el.scrollHeight}>${el.clientHeight}`);
         if (/(auto|scroll)/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && el.tagName !== 'SW-STEPS' && (el.getRootNode() as ShadowRoot).host?.tagName !== 'SW-TABS') out.push(`${el.tagName.toLowerCase()}.${el.className} x ${el.scrollWidth}>${el.clientWidth}`);
       }
@@ -52,9 +61,14 @@ const board = (p: Page) => p.locator('sw-app shift-board');
 const team = (p: Page) => p.locator('sw-app shift-team');
 /** Turns the pages of a list until the row is there. */
 async function turnTo(list: Locator, row: Locator) {
-  await expect(list.first()).toBeVisible();
-  for (let i = 0; i < 6 && !(await row.count()); i++) await list.locator('sw-pager').getByRole('button').last().click();
+  await expect(list.getByRole('button').first()).toBeVisible(); // the host of a sheet has no box of its own
+  for (let i = 0; i < 6 && !(await row.count()); i++) await list.locator('[data-pager-next]:enabled').first().click();
   await expect(row).toBeVisible();
+}
+/** A phone shows one list of names at a time: the part of its row is pressed first. */
+async function names(scope: Locator, id: 'stop' | 'start' | 'unseen') {
+  if (phone()) await scope.locator('[data-lists]').getByRole('button').nth(['stop', 'start', 'unseen'].indexOf(id)).click();
+  return scope.locator(`[data-impact="${id}"]`);
 }
 const LOOKS: (AreaOpts & { name: string })[] = [{ name: 'he-light' }, { name: 'he-dark', dark: true }, { name: 'en-light', en: true }, { name: 'en-dark', en: true, dark: true }];
 
@@ -235,13 +249,13 @@ test.describe('now', () => {
     const st = await open(page, '/shift/now', { as: 'manager' });
     await now(page).locator('[data-end]').click();
     const sheet = now(page).locator('shift-end-sheet');
-    await expect(sheet.locator('li')).toHaveCount(4);
+    await expect(sheet.locator('li').first()).toBeVisible();
     await expect(sheet).toContainText('המשמרת הבאה');
-    await sheet.locator('li').first().locator('sw-checkbox').click();
-    // the same words from two places: each row says where it comes from
-    await expect(sheet.locator('li', { hasText: 'תאורת הכניסה כבויה' })).toContainText(['אירוע מהמשמרת הקודמת', 'פריט מהמסירה הקודמת']);
     await noScroll(page);
     await shot(page, 'end');
+    await sheet.locator('li').first().locator('sw-checkbox').click();
+    // the same words from two places: each row says where it comes from
+    for (const from of ['אירוע מהמשמרת הקודמת', 'פריט מהמסירה הקודמת']) await turnTo(sheet, sheet.locator('li', { hasText: 'תאורת הכניסה כבויה' }).filter({ hasText: from }));
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => st.calls.at(-1)?.path).toBe('end');
     expect(st.calls.at(-1)?.body).toMatchObject({ items: ['תאורת הכניסה כבויה'], closed: [], closed_events: [{ id: 'e1', revision: 1 }], previous_id: 'h2' });
@@ -475,9 +489,10 @@ test.describe('now', () => {
   test('what the maintenance planned stands in the shift, opens there, and what is not done goes on to the next shift', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'manager', planned: true, tickets: true });
     const task = now(page).locator('[data-task="m2"]');
+    if (!phone()) await expect(now(page).locator('[data-task="m1"]')).toContainText('שי כרמל, 08:35');
+    await turnTo(now(page).locator(phone() ? '[data-todo]' : 'section[data-planned]'), task);
     await expect(task).toContainText('סיור חניון');
     await expect(task.locator('time')).toHaveText('');
-    if (!phone()) await expect(now(page).locator('[data-task="m1"]')).toContainText('שי כרמל, 08:35');
     await noScroll(page);
     await shot(page, 'now-planned');
     await now(page).locator('[data-end]').click();
@@ -490,6 +505,16 @@ test.describe('now', () => {
     await page.evaluate(() => { window.addEventListener('hashchange', (e) => { document.body.dataset.went ??= e.newURL; }); });
     await task.locator('[data-start]').click(); // this reader has no maintenance area here, so the shell goes on from there
     await expect(page.locator('body')).toHaveAttribute('data-went', /#\/tickets\/maintenance.*task=m2/);
+  });
+  test('a handover that waits for this reader is acknowledged beside what was planned, and everybody on shift is still listed', async ({ page }) => {
+    await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'manager', planned: true, due: true });
+    await expect(now(page).locator('[data-shift-ack]')).toBeVisible();
+    if (!phone()) {
+      await expect(now(page).locator('section[data-planned] [data-task]').first()).toBeVisible();
+      await expect(now(page).locator('[data-fit="mates"] .mate').first()).toBeVisible();
+    }
+    await noScroll(page);
+    await shot(page, 'now-due');
   });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
@@ -682,8 +707,8 @@ test.describe('team', () => {
     await noScroll(page);
     await shot(page, 'setup-preview');
     await next();
-    await expect(dlg.locator('[data-impact="stop"]')).toContainText('דנה פרץ');
-    await expect(dlg.locator('[data-impact="start"]')).toContainText('שי כרמל');
+    await expect(await names(dlg, 'stop')).toContainText('דנה פרץ');
+    await expect(await names(dlg, 'start')).toContainText('שי כרמל');
     await expect(dlg.locator('[data-partial]')).toContainText('מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
     await noScroll(page);
     await shot(page, 'setup-alerts');
@@ -822,7 +847,7 @@ test.describe('team', () => {
     await shot(page, 'team-about');
     await page.goto(url('/shift/team?team=t-security&part=alerts', 'classic', 'light'));
     await expect(team(page).locator('[data-marked] a')).toHaveAttribute('href', '#/system/notifications?mark=door.emergency.started');
-    await expect(team(page).locator('[data-impact="unseen"]')).toContainText('עידו רז');
+    await expect(await names(team(page), 'unseen')).toContainText('עידו רז');
     const take = team(page).locator('[data-take]');
     await expect(take).toHaveValue('');
     await take.fill('90');
@@ -841,11 +866,19 @@ test.describe('team', () => {
   test('the names are of whoever may see such alerts at all: whoever sees some of the cameras receives theirs only, and it is written', async ({ page }) => {
     if (phone()) await page.setViewportSize({ width: 390, height: 667 }); // the fullest case: three lists and the marked alerts on a low phone
     for (const en of [false, true]) {
+      if (en) await page.goto('about:blank'); // another hash alone does not load the page again in its language
       await open(page, '/shift/team?team=t-security&part=alerts', { marked: true, en });
-      for (const id of ['stop', 'start', 'unseen']) await expect(team(page).locator(`[data-impact="${id}"]`)).toBeVisible();
+      for (const id of ['start', 'unseen', 'stop'] as const) { // the last one is the longest: it has a sentence of its own
+        await expect(await names(team(page), id)).toBeVisible();
+        await noScroll(page);
+      }
       await expect(team(page).locator('[data-marked]')).toBeVisible();
       await expect(team(page).locator('[data-partial]')).toContainText(en ? 'Whoever sees only some of the cameras or devices will receive only the alerts about them.' : 'מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
-      await noScroll(page);
+      if (phone()) {
+        const save = await team(page).locator('[data-save]').boundingBox();
+        const last = await team(page).locator('[data-marked]').boundingBox();
+        expect((last?.y ?? 0) + (last?.height ?? 0), 'nothing lies under the save button').toBeLessThanOrEqual(save?.y ?? 0);
+      }
       await shot(page, `team-alerts-partial-${en ? 'en' : 'he'}`);
     }
   });
@@ -1036,8 +1069,7 @@ test('the second save of the settings does not take back what somebody else save
   await expect(cards.locator('[data-area-save]')).not.toHaveAttribute('disabled');
   await noScroll(page);
   await cards.locator('[data-area-save]').click();
-  await expect(said).toContainText('נשמר');
-  expect(st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
+  await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
   expect(st.settings.tell_changes).toBe(false);
 });
 test('the manager of a team is told that nobody is on shift for a task: a switch of its own', async ({ page }) => {
@@ -1049,8 +1081,7 @@ test('the manager of a team is told that nobody is on shift for a task: a switch
   await shot(page, 'settings-tell-nobody');
   await key.click();
   await cards.locator('[data-area-save]').click();
-  await expect(cards.locator('.bar [role="status"]')).toContainText('נשמר');
-  expect(st.calls.at(-1)?.body).toEqual({ revision: 1, tasks: { tell_nobody: false } });
+  await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 1, tasks: { tell_nobody: false } }); // 'נשמר' stands in "was not saved" as well
 });
 test('two people changed the hours of rest: both are shown, and one is chosen', async ({ page }) => {
   const st = await open(page, '/system/shift');
@@ -1068,8 +1099,7 @@ test('two people changed the hours of rest: both are shown, and one is chosen', 
   await expect(cards.locator('.bar [data-bad]')).toHaveCount(0); // nothing failed: a choice is waiting
   await both.locator('[data-take="mine"]').click();
   await cards.locator('[data-area-save]').click();
-  await expect(cards.locator('.bar [role="status"]')).toContainText('נשמר');
-  expect(st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
+  await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
 });
 
 test('what was changed and not saved waits while the summary is open', async ({ page }) => {

@@ -69,6 +69,7 @@ export class ShiftTeamScreen extends ControlScreen {
     .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 21rem; }
     :host([data-layout='mid']) .body { grid-template-columns: minmax(0, 1fr) 17.5rem; gap: var(--sw-s-3); }
     :host([data-layout='phone']) .body, :host([data-layout]) .body[data-one] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+    :host([data-layout='phone']) .rows[data-form] { margin-block-end: 0; }
     .side { align-self: start; }
     :host([data-layout='phone']) .side { align-self: stretch; }
     h3 { margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
@@ -334,7 +335,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const news = hasNews(edit);
     return html`<sw-page heading=${own.name} backHref=${back} data-shift-team>
       ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!edit.ready || !draft.name.trim() || (!!own.manager && !draft.manager) || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
-      <div class="rows">${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
+      <div class="rows" data-form>${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
       <div class="body" data-one><section class="card" ?inert=${!own.manage}>${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
         ${news ? newsView(edit, { labels: LABELS, say: (k, d) => this.say(k, d), busy: this.busy, alone: phone, changed: () => { if (!hasNews(edit)) this.problem = ''; this.requestUpdate(); } }) : nothing}
         ${news && phone ? nothing : html`<shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { edit.set(e.detail); this.requestUpdate(); }}></shift-team-form>

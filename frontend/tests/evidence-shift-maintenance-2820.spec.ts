@@ -40,11 +40,20 @@ async function openMaint(page: Page, hash: string, o: MaintMockOptions = {}, dar
 async function noScroll(page: Page) {
   const found = await page.evaluate(() => {
     const out: string[] = [];
+    const cut = (box: HTMLElement, el: Element, end: number) => {
+      const s = getComputedStyle(el);
+      if (s.position === 'fixed' || s.position === 'absolute' || s.visibility === 'hidden') return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 1 && r.bottom > end + 1) out.push(`${box.tagName.toLowerCase()}.${box.className} cuts ${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.bottom)}>${Math.round(end)}`);
+      else if (s.overflowY === 'visible') for (const c of el.shadowRoot?.children ?? el.children) cut(box, c, end);
+    };
     const walk = (root: Document | ShadowRoot) => {
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
         if (el.shadowRoot) walk(el.shadowRoot);
         const s = getComputedStyle(el);
         if (!el.offsetParent && s.position !== 'fixed') continue;
+        // a list or a card that hides the end of a row does not scroll, and is wrong all the same
+        if (el.matches('.fit, .card')) { const end = el.getBoundingClientRect().bottom; for (const c of el.children) cut(el, c, end); }
         if (/(auto|scroll)/.test(s.overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) out.push(`${el.tagName}.${el.className} ${el.scrollHeight}>${el.clientHeight}`);
       }
     };
@@ -78,7 +87,7 @@ test.describe('planned for the shift', () => {
     test(`with the hour, what is late and what nobody is on shift for: ${v.name}`, async ({ page }) => {
       await openShift(page, { ...v, as: 'manager', planned: MANAGER });
       if (!phone()) {
-        const card = now(page).locator('[data-planned]');
+        const card = now(page).locator('section[data-planned]');
         await expect(card.locator('[data-task="late"] time')).toHaveText('11:00');
         await expect(card.locator('[data-task="late"] [data-late]')).toHaveText('en' in v ? 'Late' : 'באיחור');
       }
@@ -90,7 +99,7 @@ test.describe('planned for the shift', () => {
   test('the rows of the shift, over the pages of the card', async ({ page }) => {
     await openShift(page, { as: 'manager', planned: MANAGER });
     const seen: Record<string, string> = {};
-    const next = now(page).locator(`${phone() ? '[data-todo]' : '[data-planned]'} [data-pager-next]`);
+    const next = now(page).locator(`${phone() ? '[data-todo]' : 'section[data-planned]'} [data-pager-next]`);
     for (let i = 0; i < 6; i++) {
       for (const r of await now(page).locator('[data-task]').all()) seen[(await r.getAttribute('data-task')) ?? ''] = (await r.innerText()).replace(/\s+/g, ' ');
       if (!(await next.count()) || (await next.isDisabled())) break;
@@ -144,7 +153,10 @@ test.describe('planned for the shift', () => {
     const st = await openShift(page, { as: 'manager', planned: [row('garage', 'סיור חניון', { time: '14:30', team: TEAM }), row('day', 'ניקוי מסננים', { time: null })] });
     await now(page).locator('[data-end]').click();
     const sheet = now(page).locator('shift-end-sheet');
-    await expect(sheet).toContainText('סיור חניון, 14:30');
+    const task = sheet.locator('li', { hasText: 'סיור חניון, 14:30' });
+    await expect(sheet.locator('li').first()).toBeVisible();
+    for (let i = 0; i < 6 && !(await task.count()); i++) await sheet.locator('[data-shift-rows-pager] [data-pager-next]').click();
+    await expect(task).toBeVisible();
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => (st.calls.at(-1)?.body as { items?: string[] } | undefined)?.items ?? []).toEqual(expect.arrayContaining(['סיור חניון, 14:30', 'ניקוי מסננים']));
   });
@@ -191,7 +203,7 @@ test.describe('planned for the shift', () => {
 
   test('the manager is told, once, that somebody of the team gets no reminder about the task', async ({ page }) => {
     await openShift(page, { as: 'manager', planned: MANAGER.map((t) => ({ ...t, no_reminder: t.id === 'late' || t.id === 'garage' })) });
-    const list = now(page).locator(phone() ? '[data-todo]' : '[data-planned]');
+    const list = now(page).locator(phone() ? '[data-todo]' : 'section[data-planned]');
     await expect(list.locator('[data-no-reminder]')).toHaveText('עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.');
     await expect(list.locator('[data-task]').first()).toBeVisible();
     await noScroll(page);

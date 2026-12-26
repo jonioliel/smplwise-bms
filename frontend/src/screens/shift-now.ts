@@ -358,6 +358,19 @@ export class ShiftNowScreen extends ControlScreen {
         @changed=${(e: CustomEvent<ShiftAlert | null>) => { const next = e.detail; if (next) this.alerts = this.alerts.map((a) => (a.notification_id === next.notification_id ? next : a)); void this.loadAlerts(); void refreshShiftAccess(); }}></shift-alert>
       ${open.length > 1 ? html`<div class="more" data-more-alerts><span class="note" role="status">${fresh ? html`<sw-button size="sm" icon="bell" data-new-alert @click=${() => see(fresh.notification_id)}>${tr('הגיעה התראה חדשה')}</sw-button>` : tr('התראות פתוחות: {n}', { n: open.length })}</span><sw-pager .page=${at + 1} .pages=${open.length} @page-change=${(e: CustomEvent<{ page: number }>) => see(open[e.detail.page - 1]?.notification_id)}></sw-pager></div>` : nothing}`;
   }
+  /** Two columns, two cards in a column beside what is open: with a third one the list of who is on shift had no whole row. What was planned, or
+   * the team's handover beside the one of the site, stands under the events; an open alert takes that room. A handover that this reader has to
+   * acknowledge comes before the one of the team. */
+  private mid(d: ShiftNow) {
+    const box = this.alertBox(d.zone);
+    const plan = this.plannedCard(d);
+    const due = this.cur?.access === 'site' && !!this.cur.latest?.can_read;
+    const calm = box === nothing;
+    const hand = plan === nothing || (calm && due) ? this.handCard() : nothing;
+    const under = !calm ? nothing : plan !== nothing ? plan : hand !== nothing ? this.teamHand(d) : nothing;
+    const third = plan !== nothing && !calm ? plan : hand;
+    return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
+  }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
   private mine(d: ShiftNow) {
     const m = d.mine;
@@ -391,7 +404,7 @@ export class ShiftNowScreen extends ControlScreen {
     const asked = SHIFT_NOW_VIEWS.find((v) => v.id === (this.view || this.params.get('view')))?.id ?? 'mine';
     const parts = this.layout === 'wide' ? html`<div class="col">${this.onShift(d)}${this.handCard()}${this.teamHand(d)}</div><div class="col">${this.alertBox(d.zone)}${this.eventsCard(d)}</div>${this.planned(d) ? html`<div class="col">${this.plannedCard(d)}</div>` : nothing}${this.strip()}`
       : phone ? (asked === 'events' ? html`<div class="col">${this.eventsCard(d)}</div>` : asked === 'summary' ? html`<div class="col">${this.handCard()}${this.teamHand(d)}${this.strip()}${this.noSummary(d)}</div>` : this.mine(d))
-        : html`<div class="col">${this.alertBox(d.zone)}${this.eventsCard(d)}</div><div class="col">${this.onShift(d)}${this.planned(d) ? this.plannedCard(d) : this.handCard()}${this.teamHand(d)}</div>${this.strip()}`;
+        : html`${this.mid(d)}${this.strip()}`;
     const m = d.mine;
     const site = this.cur?.access === 'site';
     const ends = site || !!d.can_end;

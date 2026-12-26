@@ -106,9 +106,10 @@ export class ShiftEndSheet extends LitElement {
     }
   `;
 
-  /** A short window that also says which team reads the notes holds one row less. */
+  /** A short window that also says which team reads the notes holds one row less, and a low tablet or laptop two. */
   private get perPage() {
-    return this.area?.team && !this.short && window.matchMedia('(max-width: 47.9375em), (max-height: 60em)').matches ? FORM_ROWS - 1 : FORM_ROWS;
+    if (!this.area?.team || this.short) return FORM_ROWS;
+    return window.matchMedia('(min-width: 48em) and (max-height: 50em)').matches ? FORM_ROWS - 2 : window.matchMedia('(max-width: 47.9375em), (max-height: 60em)').matches ? FORM_ROWS - 1 : FORM_ROWS;
   }
 
   protected willUpdate(changed: PropertyValues<this>) {
