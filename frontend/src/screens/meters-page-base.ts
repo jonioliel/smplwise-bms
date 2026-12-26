@@ -236,8 +236,9 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
 
   // ---------------------------------------------------------------- what a module supplies
   protected abstract texts(): MetersPageTexts;
-  /** The meters of the list (a module may read its companions - open alerts - in the same step). */
-  protected abstract fetchMeters(): Promise<M[]>;
+  /** The meters of the list (METERS-LIST-SLOW-2820: a companion read - the open alerts - starts here and is not waited for: components/late-read.ts).
+   * `anew`: "try again" was pressed, so the read must not join one that may be stuck. */
+  protected abstract fetchMeters(anew: boolean): Promise<M[]>;
   /** After the list is on screen (optional): slower companions of the first load. A failure of the first load is the page's error state. */
   protected afterLoad?(initial: boolean, meters: M[]): Promise<void>;
   /** MULTI-BUILDING-NEXT-2500: the building filter the last list read answered (a module without buildings: none). */
@@ -289,10 +290,10 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   }
 
   /** `initial`: show the loading state; a later refresh keeps the rows and only an error on the first load is a screen state. */
-  protected async load(initial: boolean) {
+  protected async load(initial: boolean, anew = false) {
     if (initial) this.phase = 'loading';
     try {
-      const meters = await this.fetchMeters();
+      const meters = await this.fetchMeters(anew);
       this.meters = meters;
       const meta = this.readBuildingFilter();
       this.buildingMeta = meta;
@@ -385,6 +386,11 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     return nothing;
   }
 
+  /** METERS-LIST-SLOW-2820: a line under the list (what did not load, and trying again); above it, it would move the rows. */
+  protected renderBelow(): Slot {
+    return nothing;
+  }
+
   private renderTree() {
     const t = this.texts();
     return html`<sw-place-tree data-area-tree heading=${t.areas} foldLabel=${t.fold} unfoldLabel=${t.unfold} .rows=${this.placeRows()} .selected=${this.areaFilter || 'all'}
@@ -419,7 +425,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     }
     if (this.phase === 'error') {
       const t = this.texts();
-      return this.frame('error', html`<sw-state-panel state="error" heading=${t.loadError} hint=${this.error} actionLabel=${t.retry} @action=${() => void this.load(true)}></sw-state-panel>`);
+      return this.frame('error', html`<sw-state-panel state="error" heading=${t.loadError} hint=${this.error} actionLabel=${t.retry} @action=${() => void this.load(true, true)}></sw-state-panel>`);
     }
     if (!this.meters.length && !this.morePlaces().length) {
       return this.frame('empty', html`${this.renderEmpty(this.addButton())}${this.renderAdd()}`);
@@ -432,6 +438,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${this.renderTiles()}
       <div class="cols"><div class="card tree-card">${this.renderTree()}</div><div class="mlist">${body}</div></div>
+      ${this.renderBelow()}
       ${this.renderAdd()}${card}
     `);
   }

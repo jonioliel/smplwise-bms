@@ -8,13 +8,14 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import { seen } from '../../components/seen';
+import { LateRead } from '../../components/late-read';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
 import { areaKey, buildWaterAreaTree, nightFlows, readableAlerts, viewerNight, water, type Candidate, type Meter, type MeterKind, type NightWindow, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { alertOf, kindLabel, m3OfL, meterChip, METER_KINDS, nightText } from '../../water/ui';
+import { alertOf, kindLabel, lateMark, m3OfL, meterChip, METER_KINDS, nightText, type Late } from '../../water/ui';
 import { wt } from '../../water/i18n';
 import { fmtM3 } from '../../water/billing-format';
 import { spotOf, spotText } from '../../electricity/unit-name';
@@ -29,11 +30,16 @@ import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameSta
  */
 @customElement('water-meters-page')
 export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
-  @state() private open: WaterEvent[] = [];
+  /** The open alerts complete the list: it does not wait for them (METERS-LIST-SLOW-2820). */
+  private readonly alerts = new LateRead<WaterEvent[]>(this, async (opts) => (await water.events('open', undefined, {}, opts)).items);
+  /** The night flows are being read: a meter without one is on its way, not without a number. */
+  @state() private nightBusy = true;
   @state() private night: Record<string, number | null | 'off'> = {};
   /** FIX-FE4-2572 (FE4-08): the stored night window (the rules for water.manage, else the status's window); null = not known to this viewer */
   @state() private rules: NightWindow | null = null;
   @state() private snooze: SnoozeSettings | null = null;
+  /** The leak rules were read (or are not for this viewer). As long as they were not, every round asks for them again. */
+  private rulesRead = false;
   // the add dialog
   @state() private cq = '';
   @state() private cands: Candidate[] = [];
@@ -43,8 +49,6 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   @state() private newKind: MeterKind = 'sub';
   @state() private adding = false;
   @state() private addError = '';
-  /** the open alerts read with the list (applied with it) */
-  private loadedEvents: { items: WaterEvent[] } | null = null;
   private candTimer = 0;
 
   static styles = [
@@ -104,24 +108,31 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     };
   }
 
-  protected async fetchMeters(): Promise<Meter[]> {
-    const [meters, ev] = await Promise.all([water.listMeters(), water.events('open').catch(() => null)]);
-    this.loadedEvents = ev;
-    return meters;
+  protected fetchMeters(anew: boolean): Promise<Meter[]> {
+    void this.alerts.again(anew);
+    return water.listMeters(anew);
   }
 
-  /** The open alerts land with the list; the first load also reads the leak rules and the night flows. */
+  private get open(): WaterEvent[] {
+    return this.alerts.value ?? [];
+  }
+
+  /** The first load also reads the leak rules, for the night flows; a round reads them only when that read failed. */
   protected async afterLoad(initial: boolean, meters: Meter[]) {
-    const ev = this.loadedEvents;
-    if (ev) this.open = ev.items;
-    if (initial) {
-      const cfg = await readableAlerts();
+    this.nightBusy = true;
+    if (initial || !this.rulesRead) {
+      const cfg = await readableAlerts(!initial);
       if (cfg) this.snooze = cfg.snooze;
+      this.rulesRead = !!cfg || !waterAccess().manage;
       this.rules = viewerNight(cfg, waterAccess().night);
     }
     // FE5-06 (FE5-2580): on EVERY refresh, not only the first - a page left open keeps the night flow of the night before it was opened, and a meter
     // added from this page shows "-" until a reload. `nightFlows` keeps a ten-minute cache per meter, so the poll asks the server at most that often.
-    this.night = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
+    // METERS-LIST-SLOW-2820: the answer takes the place of the one before it. A meter whose read failed is "not loaded", never with the number of another
+    // night; without the window (its read failed) nothing was asked, and only "the rule is off" is known.
+    const got = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
+    this.night = this.rules || this.rulesRead ? got : Object.fromEntries(Object.entries(got).filter(([, v]) => v === 'off'));
+    this.nightBusy = false;
   }
 
   protected areaTree() {
@@ -141,8 +152,25 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     this.setParams({ meter: m.id, add: null });
   }
 
+  /** The chip says what is known of the meter; as long as its alerts are not, a mark beside it says so. */
   private chip(m: Meter) {
-    return meterChip(m, alertOf(m.id, this.open));
+    const late = this.alerts.phase;
+    return html`${meterChip(m, alertOf(m.id, this.open))}${late === 'ready' || late === 'stale' ? nothing : html`<span data-alerts=${late} style="margin-inline-start:0.25rem">${lateMark(late)}</span>`}`;
+  }
+
+  private nightLate(id: string): Late {
+    return this.night[id] !== undefined ? null : this.nightBusy ? 'loading' : 'failed';
+  }
+  private nightCell(m: Meter) {
+    const late = this.nightLate(m.id);
+    return late ? lateMark(late) : nightText(this.night[m.id]);
+  }
+
+  protected renderBelow() {
+    const late = this.alerts.phase;
+    return late === 'failed' || late === 'stale'
+      ? html`<div class="row" role="status" ?data-alerts-failed=${late === 'failed'} ?data-alerts-stale=${late === 'stale'}><sw-icon name="warning" size="16" style="flex:none"></sw-icon><span>${wt(late === 'stale' ? 'alertsStale' : 'alertsNotLoaded')}</span><span class="sp"></span><sw-button size="sm" @click=${() => void this.alerts.again(true)}>${wt('retry')}</sw-button></div>`
+      : nothing;
   }
 
   protected renderTiles() {
@@ -150,11 +178,12 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     const sum = (k: 'today_l' | 'month_l') => (live.some((m) => m[k] != null) ? live.reduce((s, m) => s + (m[k] ?? 0), 0) / 1000 : null);
     const reporting = live.filter((m) => m.state === 'reporting').length;
     const leaks = live.filter((m) => alertOf(m.id, this.open) === 'leak').length;
+    const late = this.alerts.phase === 'stale' ? 'ready' : this.alerts.phase; // the last known number; the line under the list says that it is not of now
     return html`<div class="tiles" data-tiles>
       <div class="tile"><div class="k">${wt('tToday')}</div><div class="v"><span class="num" data-t="today">${fmtM3(sum('today_l'))}</span><span class="u">${wt('m3')}</span></div></div>
       <div class="tile"><div class="k">${wt('tMonth')}</div><div class="v"><span class="num" data-t="month">${fmtM3(sum('month_l'))}</span><span class="u">${wt('m3')}</span></div></div>
       <div class="tile"><div class="k">${wt('tReporting')}</div><div class="v"><span class="num" data-t="reporting">${reporting}</span><span class="u">${wt('tOf', { n: live.length })}</span></div></div>
-      <div class="tile"><div class="k">${wt('tLeak')}</div><div class="v ${leaks ? 'alarm' : ''}" data-t-leak><span class="num" data-t="leaks">${leaks}</span><span class="u">${wt('tMeters')}</span></div></div>
+      <div class="tile"><div class="k">${wt('tLeak')}</div><div class="v ${leaks ? 'alarm' : ''}" data-t-leak><span class="num" data-t="leaks">${late === 'ready' ? leaks : late === 'loading' ? '…' : '–'}</span><span class="u">${wt(late === 'ready' ? 'tMeters' : late === 'loading' ? 'loading' : 'notLoaded')}</span></div></div>
     </div>`;
   }
 
@@ -170,7 +199,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       { key: 'value', label: wt('colReading'), kind: 'num', render: (m) => m3OfL(m.value_l) },
       { key: 'today', label: wt('colToday'), kind: 'num', render: (m) => m3OfL(m.today_l) },
       ...(this.narrow ? [] : [{ key: 'month', label: wt('colMonth'), kind: 'num', render: (m) => m3OfL(m.month_l) } satisfies TableColumn<Meter>]),
-      { key: 'night', label: wt('colNight'), kind: 'num', render: (m) => html`<span part=${alertOf(m.id, this.open) === 'leak' ? 'bad' : nothing}>${nightText(this.night[m.id])}</span>` },
+      { key: 'night', label: wt('colNight'), kind: 'num', render: (m) => html`<span part=${alertOf(m.id, this.open) === 'leak' ? 'bad' : nothing} data-night=${this.nightLate(m.id) ?? nothing}>${this.nightCell(m)}</span>` },
       { key: 'state', label: wt('colState'), kind: 'status', render: (m) => this.chip(m) },
     ];
   }
@@ -185,7 +214,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       <div class="row"><b>${m.display_name}</b><span class="sp"></span>${this.chip(m)}</div>
       <div class="mut">${spotOf(m).name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}</div>
       <div class="row base"><span class="big num">${m3OfL(m.today_l)}</span><span class="mut">${wt('todayM3')}</span><span class="sp"></span><span class="mut num">${m3OfL(m.value_l)}</span></div>
-      <div class="mut">${wt('colNight')} <span class="num">${nightText(this.night[m.id])}</span>${typeof this.night[m.id] === 'number' ? ` ${wt('lph')}` : ''}</div></div>`)}</div>`;
+      <div class="mut">${wt('colNight')} <span class="num">${this.nightCell(m)}</span>${typeof this.night[m.id] === 'number' ? ` ${wt('lph')}` : ''}</div></div>`)}</div>`;
   }
 
   protected renderRows(list: Meter[]) {
@@ -297,7 +326,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected renderCard(meterId: string) {
-    return html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${this.rules} .snooze=${this.snooze} .night=${this.night[meterId]}
+    return html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${this.rules} .snooze=${this.snooze} .night=${this.night[meterId]} .nightLate=${this.nightLate(meterId)}
           @close=${() => this.setParams({ meter: null })} @changed=${() => void this.load(false)}></water-meter-card>`;
   }
 }

@@ -22,6 +22,14 @@ export const m3OfL = (l: number | null | undefined): string => (l === null || l 
 /** A night-flow figure: "כבוי", "-" or the litres per hour. */
 export const nightText = (v: number | null | 'off' | undefined): string => (v === 'off' ? wt('nightOff') : v === null || v === undefined ? '-' : String(v));
 
+/** METERS-LIST-SLOW-2820: where something of a meter is not known yet, or did not load - never the dash of "no number". Inline, so it is the same
+ * in a cell of the shared table. */
+export type Late = 'loading' | 'failed' | null;
+export const lateMark = (late: 'loading' | 'failed'): TemplateResult => {
+  const word = wt(late === 'loading' ? 'loading' : 'notLoaded');
+  return html`<span role="img" aria-label=${word} title=${word} style="color:var(--sw-text-3)">${late === 'loading' ? '…' : html`<sw-icon name="warning" size="14" style="vertical-align:-2px"></sw-icon>`}</span>`;
+};
+
 const KIND: Record<MeterKind, WtKey> = { main: 'kMain', sub: 'kSub', irrigation: 'kIrrigation', cooling: 'kCooling', pool: 'kPool', other: 'kOther' };
 export const kindLabel = (k: MeterKind | string): string => (k in KIND ? wt(KIND[k as MeterKind]) : k);
 export const METER_KINDS = Object.keys(KIND) as MeterKind[];

@@ -325,7 +325,7 @@ test('electricity: the building filter and the states of the list', async ({ pag
     const items = fixtureMeters().map((m, i) => ({
       id: m.id, display_name: m.name, device_id: null, device_name: null, entity_name: m.name, source_ref: `sensor.${m.id}_energy`, unit: 'kWh', area_id: m.area_id, area_name: m.area_name,
       status: m.status === 'paused' ? 'paused' : 'active', status_reason: null, revision: 1, state: m.status === 'stale' ? 'not_reporting' : m.status, last_report_at: m.last_report_at, value_kwh: m.reading_kwh,
-      today_kwh: m.today_kwh, accounts_count: m.accounts.length, buildings: serves[i % 3],
+      today_kwh: m.today_kwh, month_kwh: m.month_kwh, floor_id: m.floor_id, floor_name: m.floor_name, accounts_count: m.accounts.length, buildings: serves[i % 3],
     }));
     const filter = { buildings: [{ id: 'bA', name: 'מגדל א', is_shared: false }, { id: 'bB', name: 'מגדל ב', is_shared: false }, { id: 'bP', name: 'חניון', is_shared: true }], building: null };
     await page.route('**/api/v1/energy/meters', (r) => json(r, { items, stale_after_minutes: 30, building_filter: filter }));
