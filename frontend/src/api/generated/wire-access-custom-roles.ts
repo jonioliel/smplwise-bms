@@ -101,4 +101,5 @@ export interface AccessCustomRolesRoutes {
   "DELETE /api/v1/access/roles/{role_id}": CustomRoleDeleted;
   "GET /api/v1/access/delegation": DelegationState;
   "PUT /api/v1/access/delegation": DelegationSaved;
+  "PATCH /api/v1/access/delegation": DelegationSaved;
 }

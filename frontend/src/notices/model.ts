@@ -3,6 +3,7 @@
  * dialog's validation and its local date-time fields, the window and audience wording, and the board list's "last seen" state.
  */
 import type { Audience, Board, Notice, NoticeInput, Severity } from '../api/notices';
+import type { EditFields } from '../components/shared-edit';
 import { nt, type NtKey } from '../i18n/notices';
 import { inPlace, type AreaOpt, type FloorOpt } from './places-model';
 
@@ -91,6 +92,7 @@ export interface Draft {
   when: string;
   status: 'new' | 'draft' | 'published' | 'archived';
   push: boolean | null; // NOTICEPUSH-295: the push checkbox as the author set it; null = untouched (the suggested value shows)
+  revision?: string; // LOST-EDITS-2820: of the notice as it was read
 }
 
 /** A Date as the value of a datetime-local input (the browser's local time). */
@@ -122,6 +124,7 @@ export function draftOf(n: Notice): Draft {
     id: n.id, title: n.title, body: n.body, severity: n.severity, pinned: n.pinned, from: toLocalInput(new Date(n.starts_at)), to: n.ends_at ? toLocalInput(new Date(n.ends_at)) : '',
     untilArchived: !n.ends_at, aud, floors: a.floors ?? [], groups: a.groups ?? [], roles: a.roles ?? [], boards: n.boards.slice(), dwell: n.dwell_s ? String(n.dwell_s) : '',
     when: n.when_text ?? '', status: n.status === 'published' ? 'published' : n.status === 'archived' ? 'archived' : 'draft', push: n.push_requested ? true : null,
+    ...(n.revision ? { revision: n.revision } : {}),
   };
 }
 
@@ -168,6 +171,26 @@ export function inputOf(d: Draft): NoticeInput {
     title: d.title.trim(), body: d.body, severity: d.severity, pinned: d.pinned, starts_at: fromLocalInput(d.from), ends_at: end, until_archived: d.untilArchived || !end,
     audience: audienceOf(d), boards: d.boards, dwell_s: d.dwell ? Number(d.dwell) : null, when_text: d.when.trim(),
   };
+}
+
+/** LOST-EDITS-2820: the compose dialog as a form that somebody else may be saving too (components/shared-edit.ts). The audience is one field. */
+export type NoticePart = 'title' | 'body' | 'severity' | 'pinned' | 'start' | 'end' | 'audience' | 'boards' | 'dwell' | 'when' | 'push';
+const audienceKey = (d: Draft): string => JSON.stringify(Object.entries(audienceOf(d)).map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v]));
+export const NOTICE_PARTS: EditFields<Draft, NoticePart> = {
+  title: { of: ['title'] }, body: { of: ['body'] }, severity: { of: ['severity'] }, pinned: { of: ['pinned'] }, start: { of: ['from'] },
+  end: { of: ['to', 'untilArchived'], same: (a, b) => (a.untilArchived ? '' : a.to) === (b.untilArchived ? '' : b.to) },
+  audience: { of: ['aud', 'floors', 'groups', 'roles'], same: (a, b) => audienceKey(a) === audienceKey(b) },
+  boards: { of: ['boards'], list: true }, dwell: { of: ['dwell'] }, when: { of: ['when'] }, push: { of: ['push'] },
+};
+const SENT: Record<Exclude<NoticePart, 'push'>, readonly (keyof NoticeInput)[]> = {
+  title: ['title'], body: ['body'], severity: ['severity'], pinned: ['pinned'], start: ['starts_at'], end: ['ends_at', 'until_archived'], audience: ['audience'], boards: ['boards'], dwell: ['dwell_s'], when: ['when_text'],
+};
+
+/** Only these fields of the draft, as they are sent. `push` is added by the dialog. */
+export function changesOf(d: Draft, parts: readonly NoticePart[]): Partial<NoticeInput> {
+  const whole = inputOf(d);
+  const keys = parts.flatMap((p) => (p === 'push' ? [] : SENT[p]));
+  return { ...Object.fromEntries(keys.map((k) => [k, whole[k]])), ...(parts.includes('dwell') && !d.dwell ? { clear_dwell: true } : {}) };
 }
 
 // ---------------------------------------------------------------- boards

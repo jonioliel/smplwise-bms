@@ -57,8 +57,8 @@ export async function installCardsMock(page: Page, opts: MockOptions & { layout?
   const m: CardsMock = { access, callSaves: [] };
   let calls = { mode: 'everyone', roles: [] as string[], stations: [] as string[], sound: true };
   await page.route('**/api/v1/intercom/calls/settings', async (route) => {
-    if (route.request().method() === 'PUT') {
-      calls = route.request().postDataJSON() as typeof calls;
+    if (route.request().method() === 'PATCH') {
+      calls = { ...calls, ...(route.request().postDataJSON() as { changes: Partial<typeof calls> }).changes };
       m.callSaves.push(calls);
     }
     return json(route, {

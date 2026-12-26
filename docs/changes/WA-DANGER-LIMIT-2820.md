@@ -35,10 +35,13 @@ the limit of the notifications (`per_user_hour`). They have a limit of their own
 
 ## Verification
 
+On the PC, at `d93f6c7d1a`, before the merge into the tree of 2.82.
+
 | Check | Result |
 |---|---|
-| The fifth critical alert within ten minutes, on the code before the change | NOT_RUN |
-| `tests/test_wa_danger_limit_2820.py` | NOT_RUN |
-| `tests/test_notify_email.py` | NOT_RUN |
-| `tests/test_notify_whatsapp.py`, `tests/test_messaging_accounts.py`, `tests/test_messaging_accounts_api.py`, `tests/test_messaging_accounts_runtime.py`, `tests/test_tenants_wa_budget_2690.py`, `tests/test_wa_pacing.py` | NOT_RUN |
-| `tsc`, `unit-messaging-accounts.spec.ts` and the screen of the number's settings | NOT_RUN |
+| The fifth critical alert within ten minutes, on the code before the change | fails, as expected |
+| `tests/test_wa_danger_limit_2820.py` | 23 passed |
+| `tests/test_notify_email.py` | 56 passed |
+| `tests/test_notify_whatsapp.py`, `tests/test_messaging_accounts.py`, `tests/test_messaging_accounts_api.py`, `tests/test_messaging_accounts_runtime.py`, `tests/test_tenants_wa_budget_2690.py`, `tests/test_wa_pacing.py` | 111, 30, 21, 10, 13 and 53 passed |
+| `tsc` of the sources | exit 0 |
+| `tsc` of the tests, `unit-messaging-accounts.spec.ts` and the screen of the number's settings | NOT_RUN |
