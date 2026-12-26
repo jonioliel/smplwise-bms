@@ -837,7 +837,7 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     today = per.local_date(now, tz)
     p = per.period_containing(c, max(today, c.first_start))
     out: dict[str, Any] = {"period": p.as_api() if p else None, "day_of_period": None, "days": None, "m3_so_far": None, "meters": [], "stale": [],
-                           **bill_gaps.status(KIND, conn, acc, money)}
+                           **bill_gaps.status(KIND, conn, acc, money, provider, now)}
     if account_span.of(conn, KIND.name, acc["id"]).over(now, tz):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         out["period"] = p = None
     if p is None:
@@ -1111,7 +1111,14 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         enabled=lambda c: ws.enabled(c),
         hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
+        bills_failed=lambda d: _bills_failed(d),
     ))
+
+
+def _bills_failed(db: Database) -> None:
+    from . import energy_notify
+
+    energy_notify.bills_failed(db, KIND, energy_notify.WATER_FAILED_SOURCE)
 
 
 def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> Any:

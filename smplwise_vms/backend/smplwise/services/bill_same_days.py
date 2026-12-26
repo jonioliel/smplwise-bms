@@ -14,7 +14,7 @@ import datetime as dt
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
 LIMIT = Decimal("1.02")  # one meter, and the rounding of shares written in whole percents (six of 17%)
+WHOLE = 2 - LIMIT  # the same rounding, from below: the shares of others are all of the meter
 CONFIRMED = "issue_confirmed"  # the event of a bill issued although something was said (services/before_issue.py)
 
 
@@ -86,6 +87,34 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], m
         if _share(r["coefficient"]) is not None:
             out[r["meter_id"]].append(r)
     return out
+
+
+Charge = tuple[str, Decimal, dt.date, dt.date]  # an issued bill on a meter: its account, its share, its first whole day and the day after its last one
+
+
+def charges(kind: BillKind, conn: sqlite3.Connection, meters: Iterable[str], days: per.Period) -> dict[str, list[Charge]]:
+    """BILL-DAYS-NOT-BILLED-2820: what the issued bills of `days` charge of each of these meters."""
+    asked = sorted(meters)
+    found = _others(kind, conn, {"id": "", "replaces_bill_id": None, "period_start": days.start.isoformat(), "period_end": days.end.isoformat()}, asked) if asked else {}
+    return {m: [(r["account_id"], Decimal(r["coefficient"]), *_whole_days(r)) for r in rows] for m, rows in found.items()}
+
+
+def charged(others: Mapping[str, list[Charge]], account_id: str, coefficients: Mapping[str, Decimal], days: list[per.Period]) -> list[per.Period]:
+    """The whole days on which other accounts were billed for all of every meter this one adds. A half of a meter that was billed elsewhere leaves the other
+    half on no bill, and so does a second meter, so such a day is not among them."""
+    mine = [m for m, c in coefficients.items() if c > 0]
+    theirs = {m: [(c, a, b) for account, c, a, b in others.get(m, ()) if account != account_id] for m in mine}
+    if not mine or not all(theirs.values()):
+        return []
+    first, end = min(p.start for p in days), max(p.end for p in days)
+    edges = {first, end, *(d for rows in theirs.values() for _c, a, b in rows for d in (a, b) if first < d < end)}
+    return [per.Period(a, b) for a, b in pairwise(sorted(edges)) if all(sum(c for c, start, stop in theirs[m] if start <= a and b <= stop) >= WHOLE for m in mine)]
+
+
+def _whole_days(r: sqlite3.Row) -> tuple[dt.date, dt.date]:
+    """A day that a turnover split is on two bills, so it is not billed with one of them."""
+    (first, since), (end, _until) = _covers(r["period_start"], r["period_end"], json.loads(r["period_json"] or "{}"))
+    return dt.date.fromisoformat(first) + dt.timedelta(days=bool(since)), dt.date.fromisoformat(end)
 
 
 def in_force(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> bool:

@@ -39,6 +39,7 @@ from ..services import energy_billing_store as estore
 from ..services import water_billing as wb
 from ..services import water_billing_store as store
 from ..services import water_settings as ws
+from ..services import bills_not_made as not_made
 from ..services.customer_span import Span
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
@@ -415,8 +416,9 @@ def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bil
     """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
     body = _parse(request, raw, DaysIn)
     acc = wb.get_account(conn, aid)
-    bill_gaps.give_up(wb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
-    return bill_gaps.status(wb.KIND, conn, acc, True)
+    provider, now = _provider(conn, request), wb.now_utc()
+    bill_gaps.give_up(wb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request), provider, now)
+    return bill_gaps.status(wb.KIND, conn, acc, True, provider, now)
 
 
 @router.delete(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
@@ -424,7 +426,7 @@ def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     acc = wb.get_account(conn, aid)
     bill_gaps.take_back(wb.KIND, conn, acc, from_, to, principal, _rid(request))
-    return bill_gaps.status(wb.KIND, conn, acc, True)
+    return bill_gaps.status(wb.KIND, conn, acc, True, _provider(conn, request), wb.now_utc())
 
 
 @router.get(f"{API}/accounts/{{aid}}/history", **wire(W.WaterAccountHistory))
@@ -461,6 +463,13 @@ def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connectio
     rows, total, counts, sums = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
                                                  only=Span(conn, principal).accounts("water", BILLS))
     return {"items": [wb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "sums": sums}
+
+
+@router.get(f"{API}/bills/not-made", **wire(EW.BillsNotMade))
+def bills_not_made(request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """As the one of the electricity (routers/energy_billing.bills_not_made)."""
+    only = Span(conn, principal).accounts("water", BILLS)
+    return {"items": not_made.of(wb.KIND, conn, only), "unbilled": not_made.unbilled(wb.KIND, conn, _provider(conn, request), wb.now_utc(), only)}
 
 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:
