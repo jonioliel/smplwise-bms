@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { build } from 'esbuild';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -52,7 +51,7 @@ async function open(page: Page, width: number, { states, past = false, letters =
 
 /** What the list does at each height: how often its length changes after it had time to settle, and the entries that are cut. */
 const sweep = (page: Page) => page.evaluate(async () => {
-  const host = document.querySelector('cal-resident') as HTMLElement & { page: number };
+  const host = document.querySelector('cal-resident') as unknown as HTMLElement & { page: number };
   const root = host.shadowRoot as ShadowRoot;
   const rows = () => [...root.querySelectorAll<HTMLElement>('.bk')];
   const frames = async (n: number, each?: () => void) => { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); each?.(); } };
@@ -96,6 +95,7 @@ for (const width of [390, 360]) {
       console.log(`[bk] ${width} ${name}: heights ${got.high} rows ${got.seen}`);
       expect.soft(got.moves).toEqual([]);
       expect(got.cut).toEqual([]);
+      expect(got.seen.at(-1), 'a higher screen holds more').toBeGreaterThan(got.seen[0] as number);
     });
   }
 }
