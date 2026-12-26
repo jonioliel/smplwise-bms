@@ -22,25 +22,25 @@ the page and writes the two titles into it, long ones on purpose. This proves th
 
 ## Tests
 
-State of 25.12.2026, 02:30.
+State of 26.12.2026. The code head is `fec5df0c63`; what ran on an earlier head is written so.
 
 | What | On | Result |
 |---|---|---|
-| `guest-until-hour-2820.spec.ts`, over the screens before the change | tests of `56cd49d78b`, test server | 15 failed, as they should (every width and language); 3 passed (the keys of an hour, a computer, a tablet), 33 skipped by the spec itself |
-| `guest-until-hour-2820.spec.ts`, over the change | - | **NOT_RUN**, in the queue of the test server |
-| types of the app and of the tests, eslint of the three files | `56cd49d78b`, test server | passed. `1e340f0d6f` changed the test only; its types and eslint are NOT_RUN |
+| `guest-until-hour-2820.spec.ts`, over the screens before the change | test server, 25.12 | 15 failed, as they should (every width and language); 3 passed (the keys of an hour, a computer, a tablet), 33 skipped by the spec itself |
+| the same spec over the change, three sizes | `1e340f0d6f`, test server | 16 passed, 33 skipped, **2 failed**: at 320 in English and in Russian the sheet scrolled. `fec5df0c63` fixes this |
+| the same spec, the phone size | `fec5df0c63`, workstation | 16 passed, 1 skipped; the pictures were looked at |
+| the same spec, a computer and a tablet | `fec5df0c63` | **NOT_RUN**; passed on `1e340f0d6f`, and the later rule holds only up to 340 pixels |
+| unit specs of the home interface | `1e340f0d6f`, test server | 25 passed |
+| pixel specs of the home interface | `1e340f0d6f`, test server | 42 passed, 27 skipped |
+| neighbours, three sizes: `evidence-small-findings-2810`, `home-v3-p1`, `evidence-fix-mh4-2572`, `evidence-door-names-2800` | `56cd49d78b`, test server | 55 passed, 51 skipped, 2 failed, see below |
+| the two neighbour files that failed, once more | `1e340f0d6f`, test server | 28 passed, 32 skipped |
+| neighbours, unit and pixel specs | `fec5df0c63` | **NOT_RUN** |
+| types of the app and of the tests, eslint of the three files | `56cd49d78b`, test server | passed; on the later heads **NOT_RUN** |
 | `scripts/design_ratchet.py` | `56cd49d78b`, workstation | no count above the baseline |
-| neighbours, three sizes: `evidence-small-findings-2810`, `home-v3-p1`, `evidence-fix-mh4-2572`, `evidence-door-names-2800` | `56cd49d78b`, test server | 55 passed, 51 skipped, **2 failed**, see below |
-| unit specs of the home interface; the pixel specs of the home interface | - | **NOT_RUN**, in the queue |
 | the full gate | - | **NOT_RUN** |
 
-The two failures are **not sorted yet**. Both ran out of time while a page was opening, before the invitation was on the screen, on a loaded server. That points to the load but does not prove it;
-both files are in the queue once more.
-
-1. `home-v3-p1.spec.ts:98`, "phase-1 screens and sheets fit without scrolling ... tablet", in the desktop project: 10 minutes ran out in `open`, waiting for the page.
-2. `evidence-small-findings-2810.spec.ts:126`, "three doors stay on the invitation; from four a list opens", in the tablet project: one minute ran out before the key "invite a guest" could be pressed.
-
-Until these lines are filled in, the row is for a trial merge only.
+The two neighbour failures ran out of time while a page was opening, before the invitation was on the screen. Both passed when they ran once more, so they are read as load of the server; the cause
+itself was not proven. What is NOT_RUN above is left to the trial round of 2.82.
 
 ## Seen beside it, not changed
 
