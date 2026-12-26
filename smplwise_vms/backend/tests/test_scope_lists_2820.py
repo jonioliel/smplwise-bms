@@ -608,7 +608,10 @@ def test_a_rule_alert_follows_a_closed_alarm_page_and_an_alarm_permission_of_one
     s = c.app.state.settings
     bind(c, s, "shut", "operator", "installation", "*")
     bind(c, s, "open", "operator", "installation", "*")
-    _choose(s, "user", "dev-shut", closed=sorted(page_routes.catalogue().owners["alarm.view"]))
+    _choose(s, "user", "dev-shut", mode="except", closed=["#/security/alarm", "#/system/security/alarm"])
+    with w["app"].state.db.connection(mode="read") as conn:
+        assert authorize(conn, principal_of("dev-shut"), "alarm.view", INSTALLATION).allowed, "the home and shift pages use the alarm as well"
+    _choose(s, "user", "dev-shut", mode="except", closed=sorted(page_routes.catalogue().owners["alarm.view"]))
     reader = c.post(f"{API}/access/roles", json={"name": "אירועים בלבד", "permissions": ["events.read"], "sensitive": []}).json()["id"]
     here = c.post(f"{API}/access/roles", json={"name": "אזעקה בקומה", "permissions": ["map.read", "alarm.view"], "sensitive": []}).json()["id"]
     bind(c, s, "near", reader, "installation", "*")
