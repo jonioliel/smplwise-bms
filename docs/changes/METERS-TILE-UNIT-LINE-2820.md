@@ -28,12 +28,16 @@ The first run on the build (0c81bfb2b1, a PC) failed the test of the line at eve
 as the font (21 px in a line of 16.8), and it had never run before. Enlarged pictures of tiles of 84 and 110 px, taken at the three sizes, show every digit
 whole. Now the drawn letters are measured, and a failure says by how many pixels, on which side.
 
-The second run (092b980064) found no cut number and no second line. It failed on its last line, "there is a width where the unit does not fit": with the letters of the
-product, "12,345 kW" still fits a tile of 84 px in letters of 17 px. So the fault this row repairs shows only in letters larger than that. Without the CSS
-of this row the test did not find two lines either, for the same reason. The test now has letters of 20 px too.
+The second run (092b980064) found no cut number and no second line. It failed on its last line, "there is a width where the unit does not fit": "12,345 kW"
+still fits a tile of 84 px in letters of 17 px. Without the CSS of this row the test did not find two lines either, for the same reason.
+
+**Where the fault can appear.** By the code, a load in a tile is 13 px in the classic, bubble, domus and tesla skins and 12.5 px in crystal and in the default tokens. The sizes are fixed
+pixels: neither a setting of the product nor the size of a phone, a tablet or a wall changes them. So letters of 20 px, and the two lines this row repairs, are not a state
+of the product by itself. They need a device or a browser that enlarges the letters of a page, such as a minimum font size in the browser. The Android app sets no text zoom of its own; what it does with the large letters of the device was not tried on
+a real device. The row is a safeguard for that case, not a repair of something an ordinary screen shows. The test measures 13 px (the product), 17 and 20 px.
 
 | Test | State |
 | --- | --- |
 | Every load is on the diagram, on the build, three sizes | PASS 3/3 (092b980064) |
-| One line at every width, on the build, three sizes, letters of 14, 17 and 20 px | NOT_RUN |
+| One line at every width, on the build, three sizes, letters of 13, 17 and 20 px | NOT_RUN |
 | The same without the limit of one line in the CSS (it must fail with "two lines") | NOT_RUN |

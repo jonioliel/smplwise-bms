@@ -80,7 +80,9 @@ test('a load of a tile is whole on one line at every width, in ordinary and in l
       return { left: box.left, right: box.right, top: line - m.actualBoundingBoxAscent, bottom: line + m.actualBoundingBoxDescent };
     };
     const px1 = (n: number) => Math.round(n * 10) / 10;
-    for (const size of [14, 17, 20]) { // at 17 px the longest load still has room beside its unit in the narrowest tile; at 20 px it has not
+    // 13 px is the size in the product, or 12.5 px, by the skin. No setting of the product makes it larger: 17 and 20 px stand for a device
+    // that enlarges the letters of a page by itself. At 17 px the longest load still has room beside its unit in the narrowest tile, at 20 px it has not
+    for (const size of [13, 17, 20]) {
       tile.style.setProperty('--sw-fs-sm', `${size}px`);
       for (const load of ['4.2', '123.4', '12,345']) {
         b.innerHTML = `${load} <span class="u">kW</span>`;
