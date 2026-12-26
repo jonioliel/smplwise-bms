@@ -8,17 +8,18 @@ import '../../components/sw-state-panel';
 import { seen } from '../../components/seen';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
+import { billPager, BillPages, billsOfOne } from '../../electricity/bill-pages';
 import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import '../../electricity/bills-not-made';
 import { residentBillsOn } from '../../customer-card/switch';
 import { pdfName, type BillPdfLang } from '../../api/bill-pdf';
-import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
+import { waterBilling, type Bill, type BillEvent, type BillLine, type BillList, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { BILL_STATE, billHead, correctedParts, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
+import { BILL_STATE, billHead, correctedParts, fmtIls, fmtM3, linesByComponent } from '../../water/billing-format';
 import { longNumber } from '../../electricity/tile-number';
 import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { climbToldText } from '../../electricity/before-issue-text';
@@ -78,11 +79,6 @@ export class WaterBillsPage extends LitElement {
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @state() private access: WaterAccess = waterAccess();
-  @state() private st: 'loading' | 'ready' | 'error' = 'loading';
-  @state() private all: BillSummary[] = [];
-  @state() private sums: Awaited<ReturnType<typeof waterBilling.listBills>>['sums'] = { open: '0.00', paid: '0.00' };
-  @state() private filter: BillState | '' = '';
-  @state() private q = '';
   @state() private bill: Bill | null = null;
   @state() private billSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private events: BillEvent[] = [];
@@ -99,6 +95,7 @@ export class WaterBillsPage extends LitElement {
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
   /** what is said of the bill once it is issued */
   @state() private about: About = { also: [] };
+  private list = new BillPages<BillSummary, BillState, BillList>(this, (o) => waterBilling.listBills(o), 380);
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'water', {
     preview: (c) => waterBilling.previewJump(this.bill as Bill, c),
@@ -124,28 +121,22 @@ export class WaterBillsPage extends LitElement {
   }
 
   willUpdate(ch: Map<string, unknown>) {
-    if (!ch.has('segments')) return;
+    if (!ch.has('segments') && !ch.has('params')) return;
     const id = this.segments[0] ?? '';
-    if (id === this.shown) return;
+    const customer = id ? this.list.filter.customer_id : (this.params.get('customer') ?? '');
+    if (id === this.shown && customer === this.list.filter.customer_id) return;
     this.shown = id;
     this.dlg = '';
     this.error = '';
     this.pdfFail = null;
     if (id) void this.loadBill(id);
-    else void this.loadList();
+    else void this.list.of(customer);
   }
 
-  /** `again`: the list is read once more in its place, so what the user is doing over it stays. */
-  private async loadList(again = false) {
-    if (!again) this.st = 'loading';
-    try {
-      const r = await waterBilling.listBills();
-      this.all = r.items;
-      this.sums = r.sums;
-      this.st = 'ready';
-    } catch {
-      this.st = 'error';
-    }
+  /** The list a bill was opened from: of everybody, or of one customer. */
+  private get listPath(): string {
+    const customer = this.list.filter.customer_id;
+    return customer ? `${BASE}?customer=${encodeURIComponent(customer)}` : BASE;
   }
 
   private async loadBill(id: string) {
@@ -274,7 +265,19 @@ export class WaterBillsPage extends LitElement {
     return html`<div class="alert ${fail.again ? 'err' : 'warn'}" role="alert" data-pdf-error><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${fail.again ? html`<sw-button size="sm" data-pdf-retry ?disabled=${this.busy} @click=${() => void this.pdf(b, fail.lang)}>${wt('pdfAgain')}</sw-button>` : nothing}</div>`;
   }
 
-  private exportCsv(list: BillSummary[]) {
+  /** Every bill of the filter, not only those on the page. */
+  private async exportCsv() {
+    this.busy = true;
+    this.error = '';
+    let list: BillSummary[];
+    try {
+      list = await this.list.all();
+    } catch (e) {
+      this.error = describeError(e);
+      return;
+    } finally {
+      this.busy = false;
+    }
     const head = [wt('colNumber'), wt('colCustomer'), wt('colAccount'), wt('colPeriod'), wt('colM3'), wt('colTotal'), wt('colDue'), wt('colState')];
     const rows = list.map((b) => [b.number ?? '', b.customer.name ?? '', b.account_name, range(b.period), b.m3 ?? '', b.total ?? '', (b.after_payment ? null : b.due_date) ?? '', BILL_STATE[b.state].label]);
     const blob = new Blob(['﻿' + [head, ...rows].map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -286,33 +289,33 @@ export class WaterBillsPage extends LitElement {
   }
 
   private renderList() {
-    if (this.st === 'loading') return html`<div class="page" data-water="bills" data-state="loading">${skeletonCard(7)}</div>`;
-    if (this.st === 'error') return html`<div class="page" data-water="bills" data-state="error"><sw-state-panel state="error" heading=${wt('loadBillsError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel></div>`;
-    if (!this.all.length) {
+    const l = this.list;
+    if (l.st === 'loading') return html`<div class="page" data-water="bills" data-state="loading">${skeletonCard(7)}</div>`;
+    if (l.st === 'error') return html`<div class="page" data-water="bills" data-state="error"><sw-state-panel state="error" heading=${wt('loadBillsError')} actionLabel=${wt('retry')} @action=${() => void l.load()}></sw-state-panel></div>`;
+    if (!l.count() || !l.whole) {
       return html`<div class="page" data-water="bills" data-state="empty">${notMade()}<sw-state-panel icon="list" state="empty" heading=${wt('emptyBills')}>${canOpen('#/infra/water/accounts') ? html`<sw-button variant="primary" @click=${() => navigate('/infra/water/accounts')}>${wt('toAccounts')}</sw-button>` : nothing}</sw-state-panel></div>`;
     }
-    const cnt = (s: BillState) => this.all.filter((b) => b.state === s).length;
-    const q = this.q.trim();
-    const list = this.all.filter((b) => (!this.filter || b.state === this.filter) && (!q || (b.number ?? '').includes(q) || (b.customer.name ?? '').includes(q) || b.account_name.includes(q)));
-    const t = today();
-    const late = this.all.filter((b) => isLate(b, t)).length;
-    return html`<div class="page" data-water="bills" data-state=${list.length ? 'ready' : 'filtered-empty'}>
+    const { items = [] } = l.shown ?? {};
+    const { sums, late } = l.whole;
+    return html`<div class="page" data-water="bills" aria-busy=${l.busy} data-state=${items.length ? 'ready' : 'filtered-empty'}>
       ${notMade()}
-      ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void this.loadList(true)}></resident-bills-desk>` : nothing}
+      ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void l.load(true)}></resident-bills-desk>` : nothing}
+      ${billsOfOne(l, { of: (name) => wt('billsOf', { name }), all: wt('allBills'), href: `#${BASE}` })}
       <div class="row head">
-        <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as typeof this.filter)}
-          .options=${[{ value: '', label: wt('fAll'), count: String(this.all.length), attrs: { 'data-filter': '' } }, ...STATES.map((s) => ({ value: s, label: BILL_STATE[s].label, count: String(cnt(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>
-        <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-bill-search placeholder=${wt('billSearch')} aria-label=${wt('billSearch')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
+        <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${l.filter.state} @change=${(e: CustomEvent<SegmentedChange>) => l.set({ state: e.detail.value as BillState | '' })}
+          .options=${[{ value: '', label: wt('fAll'), count: String(l.count()), attrs: { 'data-filter': '' } }, ...STATES.map((s) => ({ value: s, label: BILL_STATE[s].label, count: String(l.count(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>
+        <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-bill-search placeholder=${wt('billSearch')} aria-label=${wt('billSearch')} .value=${l.typed} @input=${(e: Event) => l.type((e.target as HTMLInputElement).value)} /></label>
         <span class="sp"></span>
-        <sw-button icon="download" data-csv ?disabled=${!list.length} @click=${() => this.exportCsv(list)}>${wt('csv')}</sw-button>
+        <sw-button icon="download" data-csv ?disabled=${!items.length || this.busy} @click=${() => void this.exportCsv()}>${wt('csv')}</sw-button>
       </div>
+      ${this.error ? alertBox('err', this.error) : nothing}
       <div class="tiles" data-tiles>
-        <div class="tile"><div class="k">${wt('tBillDrafts')}</div><div class="v"><span class="num" data-bt="draft">${cnt('draft')}</span></div></div>
-        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v" data-money data-long=${longNumber(fmtIls(this.sums.open).replace('\u00a0₪', ''))}><span class="num" data-bt="open">${fmtIls(this.sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
-        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v" data-money data-long=${longNumber(fmtIls(this.sums.paid).replace('\u00a0₪', ''))}><span class="num" data-bt="paid">${fmtIls(this.sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${correctedParts(this.sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(this.sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
+        <div class="tile"><div class="k">${wt('tBillDrafts')}</div><div class="v"><span class="num" data-bt="draft">${l.count('draft')}</span></div></div>
+        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v" data-money data-long=${longNumber(fmtIls(sums.open).replace('\u00a0₪', ''))}><span class="num" data-bt="open">${fmtIls(sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
+        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v" data-money data-long=${longNumber(fmtIls(sums.paid).replace('\u00a0₪', ''))}><span class="num" data-bt="paid">${fmtIls(sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${correctedParts(sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
         <div class="tile"><div class="k">${wt('tLate')}</div><div class="v ${late ? 'alarm' : ''}"><span class="num" data-bt="late">${late}</span></div></div>
       </div>
-      ${list.length ? billsTable(list, false) : html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noBillsFound')}></sw-state-panel>`}
+      ${items.length ? html`${billsTable(items, false)}${billPager(l)}` : html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noBillsFound')}></sw-state-panel>`}
     </div>`;
   }
 
@@ -361,7 +364,7 @@ export class WaterBillsPage extends LitElement {
 
   private renderBill() {
     const id = this.segments[0];
-    const back = html`<a class="btn ghost sm" href=${`#${BASE}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('bills')}</a>`;
+    const back = html`<a class="btn ghost sm" href=${`#${this.listPath}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('bills')}</a>`;
     if (this.billSt === 'loading' && this.bill?.id !== id) return html`<div class="page" data-water="bill" data-state="loading">${skeletonCard(5)}</div>`;
     if (this.billSt === 'error' || !this.bill) {
       return html`<div class="page" data-water="bill" data-state="error"><div class="backrow">${back}</div><sw-state-panel state="error" heading=${wt('loadBillError')} hint=${this.error} actionLabel=${wt('retry')} @action=${() => void this.loadBill(id)}></sw-state-panel></div>`;
@@ -440,7 +443,7 @@ export class WaterBillsPage extends LitElement {
       </elec-dialog>
       <elec-dialog heading=${wt('dDeleteTitle')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => (this.dlg = '')}>
         <div>${wt('dDeleteBody')}</div>${err}
-        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await waterBilling.deleteDraft(b); navigate(BASE); })}>${wt('aDelete')}</sw-button>${cancel}
+        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await waterBilling.deleteDraft(b); navigate(this.listPath); })}>${wt('aDelete')}</sw-button>${cancel}
       </elec-dialog>`;
   }
 

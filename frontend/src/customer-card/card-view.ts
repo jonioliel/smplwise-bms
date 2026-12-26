@@ -181,6 +181,7 @@ export class CustomerCardView extends CustomerScreen {
     const again = lost && this.can.match ? html`<a class="pill" href=${matchHref()} data-match-again><sw-icon name="link" size="15"></sw-icon>${tr('התאמה מחדש')}</a>` : nothing;
     return html`${this.head('list', tr('חשבונות ותשלומים'), open.length ? tr('{n} לתשלום', { n: open.length }) : '')}
       ${lost && c.bills.length ? html`<div class="note-box" data-bills-lost><span>${lost}</span>${again}</div>` : nothing}
+      ${(c.moreBills ?? []).map((m) => html`<div class="note-box calm" data-more-bills=${m.utility}><span>${m.utility === 'water' ? tr('מוצגים {n} מתוך {all} חשבונות מים', { n: m.listed, all: m.all }) : tr('מוצגים {n} מתוך {all} חשבונות חשמל', { n: m.listed, all: m.all })}</span><a class="pill" href=${m.href}>${tr('לכל החשבונות')}</a></div>`)}
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
         <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${billNote(b)}</small></div>
         <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`), tr('חשבונות ותשלומים'))

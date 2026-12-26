@@ -106,6 +106,7 @@ class WaterCustomer(WireModel):
 class WaterCustomerList(WireModel):
     items: list[WaterCustomer]
     total: int
+    next: str | None
     shared_with: Literal["electricity"]
 
 
@@ -268,11 +269,14 @@ class WaterBillSums(WireModel):
 
 
 class WaterBillsPage(WireModel):
-    """A page of bills, the total of the filter, the counts by state (before the state filter) and the open / paid sums."""
+    """A page of bills, the total of the filter, the counts by state, the open / paid sums and how many are late (these three before the state filter).
+    `next`: what `after` of the next answer is, for a reading of all of them; null when there are no more."""
     items: list[WaterBillSummary]
     total: int
+    next: str | None
     counts: EnergyBillCounts
     sums: WaterBillSums
+    late: int
 
 
 class WaterBillSent(WireModel):

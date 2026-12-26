@@ -124,7 +124,7 @@ export class WaterCustomersPage extends LitElement {
     if (!quiet) this.st = 'loading';
     try {
       const [list, overview] = await Promise.all([waterBilling.listCustomers(), customersOn() ? customersOverview().then((x) => x.items).catch(() => null) : null]);
-      this.list = list.items;
+      this.list = list;
       this.overview = overview;
       this.st = 'ready';
     } catch {

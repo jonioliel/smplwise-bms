@@ -41,6 +41,10 @@ export interface WaterMockOptions {
   places?: Record<string, MeterPlace>;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** WATER-BILLS-200-2820: this many older bills, a month each: every third is a draft, and the others were sent and are late. */
+  olderBills?: number;
+  /** WATER-BILLS-200-2820: this many more customers. */
+  moreCustomers?: number;
   /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
   sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
@@ -174,6 +178,21 @@ const BILLS = [
   { id: 'b4', acc: 'ac1', number: null, state: 'draft', m3: '71.45', total: '1346.40', due: null, period: PERIOD },
   { id: 'b5', acc: 'ac2', number: 'W-2026-0027', state: 'void', m3: '27.40', total: '516.10', due: '2026-10-15', period: { from: '2026-08-01', to: '2026-08-31' } },
 ];
+
+/** One answer of a list, as the server cuts it: from a page (`offset`) or from the row after the last one that was read (`after`). */
+function part<T>(all: T[], o: URLSearchParams, key: (row: T) => string): { items: T[]; next: string | null } {
+  const after = o.get('after');
+  const from = after ? all.findIndex((row) => key(row) === after) + 1 : Number(o.get('offset') ?? 0);
+  const to = from + Number(o.get('limit') ?? 200);
+  return { items: all.slice(from, to), next: to < all.length ? key(all[to - 1]) : null };
+}
+
+function olderBills(n: number): typeof BILLS {
+  return Array.from({ length: n }, (_, i) => {
+    const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10), draft = i % 3 === 0;
+    return { id: `old${i}`, acc: 'ac3', number: draft ? null : `OLD-${String(i).padStart(4, '0')}`, state: draft ? 'draft' : 'sent', m3: '10.00', total: '100.00', due: draft ? null : last, period: { from: `${last.slice(0, 7)}-01`, to: last } };
+  });
+}
 
 function billSummary(b: (typeof BILLS)[number]) {
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
@@ -335,7 +354,11 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (w === 'billing/shared') return json(route, { vat: { current: { effective_from: '2025-01-01', rate_percent: '18' }, items: [] }, payment_terms: { mode: 'net_days', days: 30, day_of_month: 10 }, numbering: { customer_digits: 4, format: 'W-{yyyy}-{n}' }, default_price_mode: 'ex_vat', business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001' }, retention: { draft_days: 30, bill_years: 7 }, edit_link: '#/system/settings?tab=infra', can_edit: true });
     if (w === 'tariffs') return json(route, { items: empty ? [] : [TARIFF_FULL] });
     if (w === 'customers/next-number') return json(route, { customer_number: '1004' });
-    if (w === 'customers') return json(route, { items: empty ? [] : CUSTOMERS, total: empty ? 0 : CUSTOMERS.length });
+    if (w === 'customers') {
+      const o = url.searchParams;
+      const all = empty ? [] : [...CUSTOMERS, ...Array.from({ length: opts.moreCustomers ?? 0 }, (_, i) => ({ ...CUSTOMERS[0], id: `more${i}`, customer_number: String(2000 + i), name: `לקוח לדוגמה ${i}` }))];
+      return json(route, { ...part(all, o, (c) => c.customer_number), total: all.length });
+    }
     const cu = /^customers\/([^/]+)$/.exec(w);
     if (cu) {
       const c = CUSTOMERS.find((x) => x.id === cu[1]);
@@ -362,8 +385,15 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
-      const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
-      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
+      // as the server: the counts, the sums and the late ones are of the search and before the state, and the page comes last
+      const o = url.searchParams, find = o.get('q') ?? '';
+      const base = (empty ? [] : [...BILLS, ...olderBills(opts.olderBills ?? 0)]).map(billSummary).map(waiting).map((x): ReturnType<typeof billSummary> & { after_payment?: boolean } => ({ ...x, ...opts.bill?.[x.id] }))
+        .filter((x) => !o.get('customer_id') || x.customer.id === o.get('customer_id')).filter((x) => !find || [x.number ?? '', x.account_name, x.customer.name].some((text) => text.includes(find)));
+      const counts: Record<string, number> = { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 };
+      for (const x of base) counts[x.state] += 1;
+      const late = base.filter((x) => (x.state === 'issued' || x.state === 'sent') && !x.after_payment && !!x.due_date && x.due_date < new Date().toISOString().slice(0, 10)).length;
+      const all = base.filter((x) => !o.get('state') || x.state === o.get('state'));
+      return json(route, { ...part(all, o, (x) => x.id), total: all.length, counts, late, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {

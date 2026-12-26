@@ -10,6 +10,7 @@
  */
 import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
+import { everyPage } from './every-page';
 import { isApi } from './session';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import type { BillSnapshot } from './electricity-billing';
@@ -34,6 +35,7 @@ export type Account = Omit<Wire.WaterAccount, 'formula'> & { formula: AccountFor
 export type AccountStatus = Wire.WaterAccountStatus;
 export type HistoryPeriod = Wire.WaterHistoryPeriod;
 export type BillSummary = Wire.WaterBillSummary;
+export type BillList = Wire.WaterBillsPage;
 
 export interface BillLine {
   component: 'water' | 'sewage';
@@ -89,7 +91,7 @@ export const waterBilling = {
   sharedSettings: () => get<SharedSettings>(`${W}billing/shared`),
   // customers (the shared card)
   // without a backend the lists answer empty (the pages show their empty states, never invented data)
-  listCustomers: (q?: string) => (isApi() ? get<Wire.WaterCustomerList>(`${W}customers${qs({ q })}`) : Promise.resolve({ items: [] as Customer[], total: 0 })),
+  listCustomers: async (q?: string): Promise<Customer[]> => (isApi() ? everyPage((o) => get<Wire.WaterCustomerList>(`${W}customers${qs({ q, ...o })}`)) : []),
   customer: (id: string) => get<Customer>(`${W}customers/${id}`),
   nextCustomerNumber: () => get<Wire.EnergyNextNumber>(`${W}customers/next-number`),
   createCustomer: (body: Partial<Customer> & { name: string }) => post<Customer>(`${W}customers`, body),
@@ -117,10 +119,10 @@ export const waterBilling = {
   preset: (preset: 'sum' | 'main_minus_subs' | 'share', meterIds: string[], mainMeterId?: string, percent?: string) =>
     post<Omit<Wire.EnergyFormulaPreset, 'ast'> & { ast: FormulaAst }>(`${W}formula/preset`, { preset, meter_ids: meterIds, main_meter_id: mainMeterId, percent }),
   // bills
-  listBills: (o: { state?: BillState; q?: string; account_id?: string; customer_id?: string } = {}) =>
+  listBills: (o: { state?: BillState | ''; q?: string; account_id?: string; customer_id?: string; limit?: number; offset?: number; after?: string } = {}) =>
     isApi()
-      ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
-      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } as Wire.WaterBillSums }),
+      ? get<BillList>(`${W}bills${qs(o)}`)
+      : Promise.resolve({ items: [] as BillSummary[], total: 0, next: null, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' }, late: 0 }),
   /** BILL-FAIL-SHOWN-2820: as elec().billsNotMade() */
   billsNotMade: () => (isApi() ? get<Wire.BillsNotMade>(`${W}bills/not-made`) : Promise.resolve({ items: [], unbilled: [] })),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),

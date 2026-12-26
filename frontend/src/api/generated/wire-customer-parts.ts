@@ -49,6 +49,7 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
+/** `of_all`: how many bills there are of a utility that has more than the ones in `items`. */
 export interface CustomerBills {
   to_pay: string;
   open: number;
@@ -58,6 +59,12 @@ export interface CustomerBills {
   refund_marked?: string;
   paid_voided?: string;
   items: CustomerBill[];
+  of_all?: CustomerBillsOfAll;
+}
+
+export interface CustomerBillsOfAll {
+  power?: number;
+  water?: number;
 }
 
 /** What this caller may change: his details; his units and his people (each change is checked again on its own). */

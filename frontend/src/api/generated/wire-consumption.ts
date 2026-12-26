@@ -591,11 +591,14 @@ export interface EnergyBillingSettings {
   pdf_engine?: EnergyPdfEngine | null;
 }
 
-/** A page of bills, the total of the filter, the counts by state (before the state filter) and the live-state revision. */
+/** A page of bills, the total of the filter, the counts by state and the months that bills end in, newest first (both before the state filter), and the
+    live-state revision. */
 export interface EnergyBillsPage {
   items: EnergyBillSummary[];
   total: number;
+  next: string | null;
   counts: EnergyBillCounts;
+  months: string[];
   revision: string;
 }
 
@@ -787,9 +790,11 @@ export interface EnergyCustomer {
   customer?: CustomerDone;
 }
 
+/** `next`: what `after` of the next answer is, for a reading of all of them; null when there are no more. */
 export interface EnergyCustomerList {
   items: EnergyCustomer[];
   total: number;
+  next: string | null;
 }
 
 export interface EnergyCustomerRef {
@@ -2414,12 +2419,14 @@ export interface WaterBillsCorrected {
   to_add?: string;
 }
 
-/** A page of bills, the total of the filter, the counts by state (before the state filter) and the open / paid sums. */
+/** A page of bills, the total of the filter, the counts by state, the open / paid sums and how many are late (these three before the state filter). */
 export interface WaterBillsPage {
   items: WaterBillSummary[];
   total: number;
+  next: string | null;
   counts: EnergyBillCounts;
   sums: WaterBillSums;
+  late: number;
 }
 
 export interface WaterBusinessRef {
@@ -2514,6 +2521,7 @@ export interface WaterCustomer {
 export interface WaterCustomerList {
   items: WaterCustomer[];
   total: number;
+  next: string | null;
   shared_with: "electricity";
 }
 

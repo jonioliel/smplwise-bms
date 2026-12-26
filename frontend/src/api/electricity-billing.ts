@@ -13,6 +13,7 @@ import type { PaidBefore } from '../electricity/paid-before';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
+import { everyPage } from './every-page';
 import { canAnywhere, isApi } from './session';
 import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
@@ -298,7 +299,7 @@ interface PaidBody {
   row_version?: number;
 }
 type BillEventWire = Wire.EnergyBillEvent;
-export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'counts'> & { items: BillSummary[] };
+export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'next' | 'counts' | 'months'> & { items: BillSummary[] };
 export interface BillsQuery {
   state?: BillState | '';
   from?: string;
@@ -306,6 +307,12 @@ export interface BillsQuery {
   q?: string;
   account_id?: string;
   customer_id?: string;
+  /** YYYY-MM: the bills that end in it */
+  month?: string;
+  limit?: number;
+  offset?: number;
+  /** where a reading of all of them goes on: `next` of the answer before */
+  after?: string;
 }
 export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to: string };
 
@@ -471,6 +478,8 @@ export interface DemoControl {
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  /** WATER-BILLS-200-2820: this many older bills, one for every month before those of the demo */
+  history?: number;
 }
 export function demoControl(): DemoControl {
   try {
@@ -767,7 +776,7 @@ const rest: ElecBackend = {
     };
   },
   nextCustomerNumber: async () => (await get<{ customer_number: string }>(`${E}customers/next-number`)).customer_number,
-  listCustomers: async (q) => (await get<{ items: Customer[] }>(`${E}customers${qs({ q, limit: 500 })}`)).items,
+  listCustomers: (q) => everyPage((o) => get<{ items: Customer[]; next: string | null }>(`${E}customers${qs({ q, ...o })}`)),
   getCustomer: (id) => get<Customer>(`${E}customers/${id}`),
   createCustomer: (body) => post<Customer>(`${E}customers`, body),
   updateCustomer: (id, revision, body) => patch<Customer>(`${E}customers/${id}`, { base_revision: revision, ...body }),
@@ -811,7 +820,7 @@ const rest: ElecBackend = {
     return get<VatRates>(`${E}vat-rates`);
   },
   billsNotMade: () => get<Wire.BillsNotMade>(`${E}bills/not-made`),
-  listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
+  listBills: (q = {}) => get<BillList>(`${E}bills${qs({ limit: 500, ...q })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
   billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
