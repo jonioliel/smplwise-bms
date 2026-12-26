@@ -34,7 +34,7 @@ No baseline image of the gate shows this page.
 | The same on the old screen | `overview.ts` of `5ae1e35908` | 6 failed as they should, all the tiles: in Hebrew the number is cut, in English the mark of the partial sum. The 2 of the phone passed |
 | `unit-virtual-meters-pages-2810.spec.ts`, the test of the tiles | `b017857eec` | passed |
 | ESLint on the changed files (merged tree of 2.81.2) | `7f7b479c58` | clean |
-| Types (merged tree of 2.81.2) | `7f7b479c58` | one error in the test, mended after it: a variable that may be null had no type of its own |
+| Types of the product and of the tests | `5ebb3b7db7` | clean. Before it the merged tree had one error in the test, which that commit mends |
 | Merge with the electricity diagram (`fe91e24722`), tried without writing it | `b017857eec` | clean |
 
 ## 5. Release notes
