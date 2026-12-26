@@ -29,6 +29,7 @@ test('the last backup misses measurements: it is meant, a new backup is made and
   const { sent } = await openGap(page, []);
   await expect(button(page)).toHaveCount(1);
   await noSideScroll(page);
+  await button(page).evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await shot(page, 'start-here-row');
   await button(page).click();
   const dialog = screen(page).locator('[data-start-here-dialog]');
