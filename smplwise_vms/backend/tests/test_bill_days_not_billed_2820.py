@@ -230,7 +230,7 @@ def test_a_turnover_whose_last_draft_was_deleted(w):  # noqa: F811
     before = said()
     assert w.c.delete(f"/api/v1/energy/bills/{final}", params={"row_version": bill["row_version"]}).status_code == 204
     assert before == []
-    assert [(g["from"], g["to"], g["why"]) for g in said()] == [("2026-08-01", "2026-08-31", "deleted"), ("2026-09-01", "2026-09-05", "deleted")]
+    assert [(g["from"], g["to"], g["why"]) for g in said()] == [("2026-09-01", "2026-09-05", "deleted")], "August was issued, and stays so"
 
 
 def test_days_that_are_not_over_are_not_given_up(world, clock):  # noqa: F811

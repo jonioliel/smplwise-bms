@@ -59,13 +59,17 @@ counts them once.
 
 ## 6. Checks
 
+The code of the product has not changed since `0e87de845f`; after it only tests and this page did.
+
 | Check | Result |
 | --- | --- |
-| `test_bill_days_not_billed_2820.py` (electricity and water), red on `535c56967f` | NOT_RUN |
-| `test_bill_draft_cleanup_2800`, `test_data_rules_2_*`, `test_turnover_correction_2800`, `test_bill_fail_shown_2820`, `test_bill_same_days_2800` | NOT_RUN |
-| `bill-days-not-billed-2820.spec.ts`, `bill-gaps-2800.spec.ts`, `bill-fail-shown-2820.spec.ts`, three sizes | NOT_RUN; the syntax of the changed files was checked with esbuild |
-| Types, eslint, units, the size of the bundle | NOT_RUN |
-| Pictures | NOT_RUN |
+| `test_bill_days_not_billed_2820.py` (electricity and water) | 48 passed, 1 skipped on purpose, in parts (workstation). One of the 48 failed first: it expected August, which was issued, among the missing days. The test was corrected and passed alone |
+| The same on the code before (`535c56967f`), and the tests of the review on the code before the review (`9041e1b441`) | failed, as expected |
+| `test_bill_draft_cleanup_2800`, `test_data_rules_2_*`, `test_turnover_correction_2800`, `test_customer_turnover_2780`, `test_bill_fail_shown_2820`, `test_bill_same_days_2800` and the files near them | passed at `0e87de845f` (test server) |
+| `bill-days-not-billed-2820.spec.ts`, `bill-gaps-2800.spec.ts`, `bill-fail-shown-2820.spec.ts`, three sizes | 81 passed at `0e87de845f`; on the screens before, the new ones failed, as expected |
+| Units | 145 passed, 1 failed at `9041e1b441`: the count of kept Hebrew, which fails on the base too |
+| ESLint | 0 at `9041e1b441` |
+| Types | two errors of the base at `9041e1b441`; NOT_RUN on the last head |
 
 ## 7. Merge notes
 
