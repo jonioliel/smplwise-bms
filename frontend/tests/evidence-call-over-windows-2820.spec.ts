@@ -38,7 +38,7 @@ async function openWindow(page: Page, what: What) {
     top.append(field);
   }, what);
   const field = page.locator('#draft');
-  await field.click();
+  await field.focus(); // on a phone the card may lie over it
   await field.pressSequentially(DRAFT);
   await expect(field).toBeFocused();
   return field;
@@ -127,7 +127,7 @@ for (const what of ['drawer', 'dialog', 'dialog in a drawer'] as const) {
   test(`${what}: closed while it rings, the call is back over the page`, async ({ page }) => {
     const sent = said(page);
     await rings(page, what);
-    await page.locator('#draft').click();
+    await page.locator('#draft').focus(); // on a phone the card lies over it
     for (const _ of open) await page.keyboard.press('Escape');
     await expect.poll(() => windowsOpen(page)).toEqual(open.map(() => false));
     await expect(page.locator('sw-app sw-incoming-call section[data-incoming-call]')).toBeVisible();

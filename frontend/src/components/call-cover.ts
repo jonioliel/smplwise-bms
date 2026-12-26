@@ -42,11 +42,3 @@ export function onCallSpot(fn: () => void): () => void {
   watchers.add(fn);
   return () => void watchers.delete(fn);
 }
-
-/** The mark of the card while it is inside a window. */
-export const IN_WINDOW = 'data-call-in-window';
-
-/** Whether a key was pressed in a card that is inside a window: it is the call's, so it never answers or closes that window. */
-export function callKey(e: object): boolean {
-  return !!(e as Partial<Event>).composedPath?.().some((n) => (n as Partial<Element>).hasAttribute?.(IN_WINDOW));
-}

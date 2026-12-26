@@ -61,10 +61,10 @@ const SCREENS: { who: string; first: string; name: string; ringing: string; star
   {
     who: 'staff, the drawer of a station', first: 'lobby', name: 'לובי', ringing: 'gate',
     start: async (page) => {
-      await microphone(page);
       const stations = newMock();
       await installStationsMock(page, stations);
       await installStationMediaMock(page, stations, newMediaMock({ mode: 'video_talk' }));
+      await microphone(page); // after the media mock, which has a microphone of its own
       const v = await calls(page, 'gate');
       await page.routeWebSocket(/\/access-control\/talk\/[^/]+\/ws/, (ws) => ws.send(JSON.stringify({ type: 'talk/state', value: 'open' })));
       await openStations(page, { hash: `${STATIONS_ROUTE}?station=lobby` });

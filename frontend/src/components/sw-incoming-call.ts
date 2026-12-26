@@ -19,8 +19,8 @@ import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, STUCK_READ_MS, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
-import { IN_WINDOW, callSpot, onCallSpot } from './call-cover';
-import { deepActive, focusLost } from './modal-stack';
+import { callSpot, onCallSpot } from './call-cover';
+import { IN_WINDOW, deepActive, focusLost } from './modal-stack';
 import { setTopLayer } from './top-layer';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
@@ -400,7 +400,7 @@ export class SwIncomingCall extends LitElement {
     else box.removeAttribute('popover');
     setTopLayer(box, !!spot);
     if (spot) held?.focus({ preventScroll: true });
-    else if (held || focusLost()) (this.back ?? held)?.focus({ preventScroll: true });
+    else if (held || focusLost()) (this.back?.isConnected ? this.back : held)?.focus({ preventScroll: true });
     if (!spot) this.back = null;
   }
 

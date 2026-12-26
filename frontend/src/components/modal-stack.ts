@@ -12,8 +12,6 @@
  * No DOM at import time (the unit spec runs it in Node).
  */
 
-import { callKey } from './call-cover';
-
 interface LayerOptions {
   /** Whether the layer keeps Tab inside itself right now (an inline sw-sheet does not). Default: it does. */
   traps?: () => boolean;
@@ -92,6 +90,14 @@ export function topLayer(): object | null {
 /** Whether `layer` is the top one. */
 export function isTopLayer(layer: object): boolean {
   return topLayer() === layer;
+}
+
+/** CALL-OVER-DRAWER-2820: the mark of the card of an incoming call while it is inside a window (call-cover.ts). */
+export const IN_WINDOW = 'data-call-in-window';
+
+/** Whether a key was pressed in a card that is inside a window: it is the call's, so it never answers or closes that window. */
+export function callKey(e: object): boolean {
+  return !!(e as Partial<Event>).composedPath?.().some((n) => (n as Partial<Element>).hasAttribute?.(IN_WINDOW));
 }
 
 /**

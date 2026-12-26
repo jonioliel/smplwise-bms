@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import './sw-button';
 import './sw-dialog';
 import { cdt } from '../i18n/confirm-dialog';
-import { callKey } from './call-cover';
+import { callKey } from './modal-stack';
 import { enterAnswer, type EnterTarget } from './confirm-dialog-keys';
 
 /**
