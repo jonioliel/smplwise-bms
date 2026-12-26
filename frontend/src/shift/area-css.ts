@@ -22,7 +22,7 @@ export const areaScreenCss = css`
 export const areaPartsCss = css`
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
   /* a name in the other script loses its end, not its beginning, and still stands at the line's start */
-  .cut[dir='auto'] { text-align: match-parent; }
+  .cut[dir='auto'] { text-align: -webkit-match-parent; text-align: match-parent; }
   .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0.125rem var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); white-space: nowrap; background: var(--sw-surface-3); color: var(--sw-text-2); }
   .tag[data-tone='warn'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
   .tag[data-tone='ok'] { background: var(--sw-success-soft); color: var(--sw-success-text); }

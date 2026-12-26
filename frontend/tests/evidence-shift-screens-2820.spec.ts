@@ -66,6 +66,11 @@ async function turnTo(list: Locator, row: Locator) {
   for (let i = 0; i < 6 && !(await row.count()); i++) await list.locator('[data-pager-next]:enabled').first().click();
   await expect(row).toBeVisible();
 }
+/** The second press after somebody else saved: the button waits until what they saved was read. */
+async function again(save: Locator) {
+  await expect(save).not.toHaveAttribute('disabled');
+  await save.click();
+}
 /** A phone shows one list of names at a time: the part of its row is pressed first. */
 async function names(scope: Locator, id: 'stop' | 'start' | 'unseen') {
   if (phone()) await scope.locator('[data-lists]').getByRole('button').nth(['stop', 'start', 'unseen'].indexOf(id)).click();
@@ -104,6 +109,12 @@ test.describe('now', () => {
     await expect(alert).toContainText('דלת חירום נפתחה');
     await expect(alert).toContainText('ליאור חן');
     await noScroll(page);
+    if (phone()) {
+      // the mark of the area touches its icon also when the bar holds few areas and each one is wide
+      const area = page.locator('sw-app nav.bottom a[href^="#/shift"]').first();
+      const [icon, mark] = [await area.locator('.ic').boundingBox(), await area.locator('.ndot').boundingBox()];
+      expect(mark && icon && mark.x < icon.x + icon.width && mark.x + mark.width > icon.x).toBe(true);
+    }
     await shot(page, 'alert-waiting');
     await alert.locator('[data-take]').click();
     await expect(alert).toContainText('באחריותי');
@@ -205,7 +216,7 @@ test.describe('now', () => {
     await expect(dlg.locator('sw-segmented')).toHaveJSProperty('value', 'done');
     await expect(dlg.locator('[data-changed-by-other]')).toContainText('מצב: טופל'); // said, and nothing to choose
     await expect(dlg.locator('[data-conflict]')).toHaveCount(0);
-    await dlg.locator('[data-save]').click();
+    await again(dlg.locator('[data-save]'));
     await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 2, title: 'נזילה מהתקרה, הוצב דלי' });
     expect(e1?.state).toBe('done');
   });
@@ -546,6 +557,16 @@ test.describe('now', () => {
       await shot(page, `now-laptop${planned ? '-planned' : ''}`);
     }
   });
+  test('a desktop window: most of who is on shift is seen without turning a page', async ({ page }) => {
+    test.skip(!wide(), 'a wide window only');
+    for (const planned of [false, true]) {
+      if (planned) await page.goto('about:blank');
+      await open(page, '/shift/now', { as: 'manager', planned });
+      await expect.poll(() => now(page).locator('[data-fit="mates"] .mate').count()).toBeGreaterThanOrEqual(3);
+      await expect(now(page).locator('[data-team-hand]')).toBeVisible();
+      await noScroll(page);
+    }
+  });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
     await expect(now(page).locator('[data-planned]')).toHaveCount(0);
@@ -640,7 +661,7 @@ test.describe('board', () => {
     await expect(dlg.getByRole('alert')).toContainText('מישהו שינה');
     await expect(dlg.locator('.in')).toContainText('אורן דקל');
     await expect(dlg.locator('.in')).toContainText('יעל ברגר');
-    await dlg.locator('[data-save]').click();
+    await again(dlg.locator('[data-save]'));
     await expect(board(page).locator('.toast')).toBeVisible();
     expect(st.calls.at(-1)?.body).toMatchObject({ version: 'v7', people: ['u-oren', 'u-yael'] });
   });
@@ -759,6 +780,14 @@ test.describe('team', () => {
       await open(page, '/shift/team', v);
       await expect(team(page).locator('[data-person]').first()).toBeVisible();
       await expect(team(page).locator('[data-cut]')).toBeVisible();
+      // a name in the other script stands at the start of its line, above the team, and not at the far end
+      const starts = await team(page).locator('[data-person]').first().evaluate((row) => [...row.querySelectorAll('button.open > .cut')].map((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        const box = words.getBoundingClientRect();
+        return Math.round(getComputedStyle(row).direction === 'rtl' ? box.right : box.left);
+      }));
+      expect(Math.abs((starts[0] ?? 0) - (starts[1] ?? 99))).toBeLessThan(6);
       await noScroll(page);
       await shot(page, `team-${v.name}`);
     });
@@ -876,7 +905,7 @@ test.describe('team', () => {
     await shot(page, 'team-hours');
     await team(page).locator('[data-save]').click();
     await expect(team(page).getByRole('alert')).toContainText('מישהו שינה');
-    await team(page).locator('[data-save]').click();
+    await again(team(page).locator('[data-save]'));
     await expect(team(page).locator('.toast')).toContainText('נשמר');
     expect(st.calls.filter((c) => c.path.endsWith('/pattern')).at(-1)?.body).toMatchObject({ revision: 5, pattern: { parts: [{ need: 3 }, { need: 2 }, { need: 2 }] } });
   });
@@ -891,7 +920,7 @@ test.describe('team', () => {
     if (phone()) await team(page).locator('[data-go-on]').click(); // on a phone it stands in place of the form
     await expect(team(page).locator('[data-kind="temperature"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(team(page).locator('[data-name]')).toHaveValue('אבטחה ושמירה');
-    await team(page).locator('[data-save]').click();
+    await again(team(page).locator('[data-save]'));
     await expect(team(page).locator('.toast')).toContainText('נשמר');
     expect(st.calls.at(-1)?.body).toEqual({ revision: 5, name: 'אבטחה ושמירה' });
     expect(own?.kinds).toContain('temperature');
@@ -1232,6 +1261,14 @@ test.describe('the steps of an alert', () => {
         await expect(card(page).locator('[data-now]')).toContainText('ליאור חן');
         await expect(card(page).locator('[data-locked]')).toHaveCount(2);
       }
+      // what is chosen is read whole, beside the arrow of the box
+      expect(await card(page).locator('[data-step] select').evaluateAll((all) => all.filter((el): el is HTMLSelectElement => el instanceof HTMLSelectElement).filter((el) => {
+        const s = getComputedStyle(el);
+        const pen = document.createElement('canvas').getContext('2d');
+        if (!pen) return true;
+        pen.font = s.font;
+        return pen.measureText(el.selectedOptions[0]?.text ?? '').width > el.clientWidth - Number.parseFloat(s.paddingLeft) - Number.parseFloat(s.paddingRight) - 16;
+      }).map((el) => el.selectedOptions[0]?.text))).toEqual([]);
       await noScroll(page);
       await shot(page, `steps-${v.name}`);
       if (phone() && !v.en) {
@@ -1247,7 +1284,7 @@ test.describe('the steps of an alert', () => {
     await expect.poll(() => st.calls.at(-1)?.body.steps).toEqual([{ after: 0, to: 'shift', users: [] }, { after: 6, to: 'backup', users: [] }, { after: 10, to: 'managers', users: [] }]);
     await expect(card(page).locator('[data-now]')).toContainText('14:11');
     await card(page).locator('[data-step="1"] [data-to]').selectOption('managers');
-    await expect.poll(() => (st.calls.at(-1)?.body.steps as { to: string }[]).map((s) => s.to)).toEqual(['shift', 'managers', 'backup']);
+    await expect.poll(() => (st.calls.at(-1)?.body.steps as { to: string }[] | undefined)?.map((s) => s.to)).toEqual(['shift', 'managers', 'backup']);
     expect(st.calls.at(-1)?.body.revision).toBe(2);
     await card(page).locator('[data-severities]').getByText('גם חשובות').click();
     await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 3, severities: 'alert' });
@@ -1262,7 +1299,7 @@ test.describe('the steps of an alert', () => {
     await noScroll(page);
     await shot(page, 'steps-users');
     await pick.locator('[data-users-save]').click();
-    await expect.poll(() => (st.calls.at(-1)?.body.steps as unknown[])[2]).toEqual({ after: 10, to: 'users', users: ['u-noa', 'u-gil'] });
+    await expect.poll(() => (st.calls.at(-1)?.body.steps as unknown[] | undefined)?.[2]).toEqual({ after: 10, to: 'users', users: ['u-noa', 'u-gil'] });
     await expect(card(page).locator('[data-step="2"]')).toContainText('נועה פרידמן');
   });
   test('a team without a backup goes on to the next step at once, and says so; the team is chosen', async ({ page }) => {

@@ -161,9 +161,25 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - A paged list measures its first row. Rows differ in height and the count decides which row is the first, so the lowest count holds until the
   box is higher again (`components/fit-rows.ts`): a count that followed every measure drew the list for ever and froze the page.
 - On a phone and on a desktop the handovers of the team wait while the last one of the site has to be acknowledged: its button and theirs did not
-  fit together. On a laptop (a wide window of 848 px or lower) the handovers of the team stand under the events, unless an alert is open there.
+  fit together. On a laptop or a desktop (a wide window of 1056 px or lower) the handovers of the team stand under the events, unless an alert is open there.
 - On a phone with a clock of twelve hours the hours of a shift were cut ("03:00 P"): the fields of the hours are wider now.
 - `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
+
+## What the pictures of the last run showed (SHIFT-FIXES-2820, on 7689dbf6c6)
+
+- "Now" on a desktop of 900 px showed two of five people on shift, and one of five beside the planned tasks. The handovers of the team stand under
+  the events up to a window of 1056 px (it was 848). The column of the planned tasks is up to 24rem wide, so "nobody on shift" is read whole.
+- The dialog of one slot was 4 px higher than a phone of 844 and scrolled. A person who is in the shift takes 2.75rem there.
+- The mark of an area in the bottom bar stood 12 px from the edge of its place, far from the icon when few areas share the bar. It is on the corner
+  of the icon now. The security area has the same mark, so it moves as well (`shell/sw-app.ts`).
+- `text-align: match-parent` needs its `-webkit-` name in Chromium: a name in the other script stood at the far end of its line.
+- "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
+
+Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two
+seconds the button was measured off, a press sent nothing, and the next press after it came on saved. The test pressed at once, and now waits for
+the button (`again`). The other one read the request before it was sent.
+
+Still so: on a tablet, while a handover of the site waits to be acknowledged, "now" shows one person on a page of the list.
 
 ## Who sees the area
 

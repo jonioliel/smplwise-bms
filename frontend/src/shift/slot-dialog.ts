@@ -45,6 +45,7 @@ export class ShiftSlotDialog extends LitElement {
   static styles = [areaPartsCss, css`
     .in { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 100%), 1fr)); gap: var(--sw-s-2); }
     .in li { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: 3.25rem; padding-inline: var(--sw-s-3) var(--sw-s-1); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; box-sizing: border-box; }
+    :host([phone]) .in li { min-block-size: 2.75rem; } /* three people, four to choose from and the pager fit a phone */
     .in li[data-miss] { background: none; border: thin dashed var(--sw-danger); color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); }
     .in li[data-fresh] { background: var(--sw-accent-soft); }
     .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr)); gap: var(--sw-s-3); }
