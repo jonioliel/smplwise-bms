@@ -129,13 +129,39 @@ test.describe('a wall display', () => {
 });
 
 test.describe('the kiosk page', () => {
+  /** Nothing of the header is under the card: its state, its clock and its exit are read while somebody rings. */
+  const clearOfHeader = async (page: Page) => {
+    const [head, card] = [(await page.locator('kiosk-wall header').boundingBox())!, (await page.locator(CARD).boundingBox())!];
+    expect(card.y, 'the card starts under the header').toBeGreaterThanOrEqual(head.y + head.height - 1);
+  };
+
   test('a kiosk account sees the same card and nothing to press', async ({ page }, info) => {
     await install(page, newMock({ wall: false }));
     const st = await screenApi(page);
     await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=0');
     await onlyShows(page);
+    await clearOfHeader(page);
     await shot(page, info, 'kiosk-call');
     expect(st.forbidden).toEqual([]);
+  });
+
+  test('a header that names a fault stays in sight over the picture of the visitor, and the tiles do not move', async ({ page }, info) => {
+    await install(page, newMock({ wall: false }));
+    const items = [{ id: 'r1', label: 'המקליט בחניון לא עונה', status: 'error', recorder_name: 'המקליט בחניון התחתון של הבניין הצפוני' }];
+    await page.route('**/api/v1/health/summary', (r) => r.fulfill({ json: { status: 'error', items } }));
+    const st = await screenApi(page, { calls: [] });
+    await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=0');
+    const pill = page.locator('kiosk-wall [data-kiosk-health]');
+    await expect(pill).toHaveAttribute('data-status', 'error', { timeout: 45_000 });
+    await settle(page);
+    const grid = page.locator('kiosk-wall .grid');
+    const before = await grid.boundingBox();
+    st.calls = [{ call_id: 'c1', station_name: 'שער ראשי', elapsed_s: 3, picture: true }];
+    await onlyShows(page);
+    await expect(page.locator(`${CARD} [data-call-picture] img`)).toBeVisible();
+    await clearOfHeader(page);
+    expect(await grid.boundingBox()).toEqual(before);
+    await shot(page, info, 'kiosk-call-fault');
   });
 
   test('a desk with the right to answer sees the same card: no answer, no door, no microphone', async ({ page }, info) => {
@@ -180,6 +206,9 @@ test('the settings: every screen is off, and a person\'s account can be added; t
   await expect(card).toBeVisible({ timeout: 45_000 });
   await expect(card.locator('sw-toggle[checked]')).toHaveCount(0);
   const save = card.locator('[data-save-call-screens]');
+  const line = page.locator('sw-fold-cards [data-fold-toggle="calls"]');
+  await expect(line).toContainText('כבוי');
+  await expect(line).not.toContainText('כבוי לעובדים');
   await expect(save).toHaveAttribute('disabled', '');
   await card.scrollIntoViewIfNeeded();
   await shot(page, info, 'settings-off');
@@ -192,9 +221,12 @@ test('the settings: every screen is off, and a person\'s account can be added; t
   await expect(desk).toBeVisible();
   await expect(desk.locator('select')).toHaveCount(0);
   await desk.scrollIntoViewIfNeeded();
+  await expect(line).toContainText('יש שינויים שלא נשמרו');
   await shot(page, info, 'settings-on');
   await save.click();
   await expect(card.locator('.msg.ok')).toBeVisible();
+  await expect(line, 'two screens show calls now').toContainText('כבוי לעובדים · מסכי קיר וקיוסק: 2');
+  await shot(page, info, 'settings-saved');
   expect(saved!.screens).toEqual([
     { user_id: 'u-lobby', ...off, show: true, stations: ['gate'] },
     { user_id: 'u-kiosk', ...off },

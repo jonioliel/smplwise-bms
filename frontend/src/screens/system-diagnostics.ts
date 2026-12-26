@@ -264,6 +264,7 @@ export class SystemDiagnostics extends LitElement {
   @state() accessWide = true;
   @state() foldSummary: Partial<Record<AccessCardId, string>> = {};
   @state() foldPresent: Partial<Record<AccessCardId, boolean>> = {};
+  @state() callScreens = { on: 0, dirty: false }; // CALL-ON-WALL-KIOSK-2830: the second setting of the calls card
   private accessLink: AccessCardId | null = null;
   @state() health: { discovery?: Record<string, unknown>; video_codecs?: VideoCodecs; remote?: { live_streams?: number } } | null = null;
 

@@ -423,7 +423,8 @@ export class SwIncomingCall extends LitElement {
     }
     @media (min-width: 37.6rem) {
       :host([screen]) .sheet {
-        inset-block-start: max(9vh, env(safe-area-inset-top));
+        position: var(--call-position, fixed); /* the kiosk page holds it under its header, whose height changes */
+        inset-block-start: var(--call-top, max(9vh, env(safe-area-inset-top)));
         inset-inline: 0;
         margin-inline: auto;
         inline-size: clamp(26rem, 36vw, 45rem);

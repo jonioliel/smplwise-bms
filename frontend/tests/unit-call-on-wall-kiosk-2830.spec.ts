@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { ScreenCall, ScreenCalls } from '../src/api/intercom-calls';
 import { offeredDoors, screenCalls, shouldRing, visibleCalls } from '../src/components/incoming-call-logic';
 import { LEGACY_VIEW } from '../src/access-control/station-caps-logic';
+import { callsLine, callsSummary, withUnsaved } from '../src/access-control/settings-cards-logic';
 
 // CALL-ON-WALL-KIOSK-2830: what a wall display and a kiosk make of the server's answer (no browser, no backend).
 //   npx playwright test -c playwright.unit.config.ts tests/unit-call-on-wall-kiosk-2830.spec.ts
@@ -35,4 +36,13 @@ test('it rings only when the server says so', () => {
   const quiet = screenCalls(answer([shown()]));
   const loud = screenCalls(answer([shown()], { sound: 'ring' }));
   expect([shouldRing(quiet, quiet.calls, false), shouldRing(loud, loud.calls, false)]).toEqual([false, true]);
+});
+
+test('the line of the calls card does not say "off" while a screen shows calls', () => {
+  const off = callsSummary('off', 0, 0, true);
+  expect(callsLine(off, { on: 0, dirty: false })).toBe('כבוי');
+  expect(callsLine(off, { on: 2, dirty: false })).toBe('כבוי לעובדים · מסכי קיר וקיוסק: 2');
+  expect(callsLine(callsSummary('everyone', 0, 0, true), { on: 1, dirty: false })).toBe('לכל מי שרשאי לענות · כל העמדות · עם צלצול · מסכי קיר וקיוסק: 1');
+  expect(callsLine(off, { on: 0, dirty: true })).toBe('יש שינויים שלא נשמרו · כבוי');
+  expect(callsLine(withUnsaved(off, true), { on: 1, dirty: true }), 'said once').toBe('יש שינויים שלא נשמרו · כבוי לעובדים · מסכי קיר וקיוסק: 1');
 });

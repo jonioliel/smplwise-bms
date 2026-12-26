@@ -18,6 +18,7 @@ import {
   isCardsLayout,
   areaSummary,
   browserStorage,
+  callsLine,
   loadOpenCard,
   parseAccessLayout,
   parseCard,
@@ -28,6 +29,7 @@ import {
   withUnsaved,
   type AccessCardId,
   type AccessLayout,
+  type CallScreensState,
 } from '../access-control/settings-cards-logic';
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
@@ -171,7 +173,8 @@ function cardSummary(h: SystemDiagnostics, id: AccessCardId): string {
     const s = h.settings;
     return withUnsaved(areaSummary(String(s?.['ui.hide_wiskey'] ?? 'false') === 'true', String(s?.['access.phone_embed'] ?? 'false') === 'true', parseAccessLayout(s?.[ACCESS_LAYOUT_KEY])), accessDirty(h, 'area'));
   }
-  return h.foldSummary[id] ?? sct().sum.loading;
+  const said = h.foldSummary[id] ?? sct().sum.loading;
+  return id === 'calls' ? callsLine(said, h.callScreens) : said;
 }
 
 /** Layout a: a header was pressed - open that card (the open one folds on a narrow list) and remember it for this user. */
@@ -202,7 +205,7 @@ function renderAccessCards(h: SystemDiagnostics, inplace = false) {
     ${body('area', html`<sw-card data-access-ui-card="area">${rowHideWiskey(h, api)}${rowPhoneEmbed(h, api)}${rowLayout(h, api)}${accessNotes()}${accessSave(h, api, 'data-save-access-area', accessDirty(h))}</sw-card>`)}
     ${body('display', html`<system-access-display show="display" bare></system-access-display>`)}
     ${body('announce', html`<system-access-display show="announce" bare></system-access-display>`)}
-    ${body('calls', html`<system-call-banner bare></system-call-banner><system-call-screens></system-call-screens>`)}
+    ${body('calls', html`<system-call-banner bare></system-call-banner><system-call-screens @call-screens-state=${(e: CustomEvent<CallScreensState>) => (h.callScreens = e.detail)}></system-call-screens>`)}
     ${body('parity', parity ? html`<system-access-parity show="report" bare></system-access-parity>` : nothing)}
     ${body('checklist', parity ? html`<system-access-parity show="checklist" bare></system-access-parity>` : nothing)}
     ${body('pairing', html`<system-wiskey-pairing bare></system-wiskey-pairing>`)}
