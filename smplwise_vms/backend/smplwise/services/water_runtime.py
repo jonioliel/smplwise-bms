@@ -181,12 +181,12 @@ def _source(ev: dict[str, Any]) -> str:
     return wa.SOURCE[wa.EVENT_KIND_TO_ROUTE[ev["kind"]]]
 
 
-def _signal(m: Any, ev: dict[str, Any], now_ts: float, *, resolve: bool = False, text: str | None = None) -> notify.Signal:
+def _signal(m: Any, ev: dict[str, Any], now_ts: float, *, resolve: bool = False, text: str | None = None, remind: bool = False) -> notify.Signal:
     src = _source(ev)
     params: dict[str, Any] = {"name": m["display_name"], "place": m["area_name"] or m["display_name"], "detail": detail_text(ev["kind"], ev["value"], now_ts, ev["opened_at"])}
     if resolve:
         params.update({"resolution": "condition_ended", "resolve_text": text or RESOLVE_TEXT.get(ev["kind"])})
-    return notify.Signal(src, "water", m["id"], severity=SEVERITY[ev["severity"]], dedupe_key=f"{src}:{ev['id']}", resolve=resolve, params=params,
+    return notify.Signal(src, "water", m["id"], severity=SEVERITY[ev["severity"]], dedupe_key=f"{src}:{ev['id']}", resolve=resolve, remind=remind, params=params,
                          origin={"meter_id": m["id"], "water_event_id": ev["id"]}, link=f"{LINK}?meter={m['id']}", area_id=m["eff_area_id"])
 
 
@@ -218,7 +218,7 @@ def _notify(conn: sqlite3.Connection, m: Any, ev: dict[str, Any], now_ts: float,
         return
     if ev.get("notification_id") and not renotify:
         return
-    res = _emit(conn, _signal(m, ev, now_ts))
+    res = _emit(conn, _signal(m, ev, now_ts, remind=renotify))
     if res is None:
         return
     if res.action in ("created", "folded", "renotified"):
@@ -541,6 +541,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
                 # CR-WATER78 section 16: a snoozed row is held like a mute (warnings; an alarm only with mute_includes_alarms), still logged
                 s_warn, s_alarm = holds(rules, quiet=quiet, muted=True)
                 _notify(conn, m, ev, now_ts, s_warn, s_alarm, out, renotify=renotify)
+            elif snoozed and (held_alarm if ev["severity"] == "alarm" else held) is not None:
+                _notify(conn, m, ev, now_ts, held, held_alarm, out)  # quiet hours or a mute hold it now: the snooze ends with them, and only then it is told
             elif snoozed:
                 # the snooze ended and the condition persists: the alert returns (re-notified once), not acknowledged
                 conn.execute("UPDATE water_alert_events SET snoozed_until = NULL, snoozed_by = NULL WHERE id = ?", (ev["id"],))

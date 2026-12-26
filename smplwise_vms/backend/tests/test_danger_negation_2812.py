@@ -101,4 +101,5 @@ def test_a_second_message_counts_by_itself_however_the_two_are_joined(night):  #
         assert {"safety", "emergency_services"} <= set(said["flags"])
         urgent = {"flags": '["safety", "emergency_services"]', "suggestion_json": "{}"}
         assert {"safety", "emergency_services"} <= set(intake._joined_suggestion(conn, urgent, "תודה", "תודה")["flags"])
+        assert {"safety", "emergency_services"} <= set(intake._joined_suggestion(conn, urgent, "אין אור פצוע\nיש אש", "יש אש")["flags"]), "another danger keeps the mark"
         assert "safety" not in intake._joined_suggestion(conn, nothing, "יש ריח\nאין אש", "אין אש")["flags"]

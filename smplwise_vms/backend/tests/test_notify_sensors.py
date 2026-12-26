@@ -19,7 +19,7 @@ def w(settings, clock) -> World:  # noqa: F811
 
 def test_conditions_are_pure_and_cover_every_v1_entity_source():
     c = notify_sensors.conditions
-    assert [(x.source, x.active) for x in c("binary_sensor", "moisture", "on") if x.source.startswith("sensor.")] == [("sensor.leak", True)]
+    assert [(x.source, x.active) for x in c("binary_sensor", "moisture", "on") if x.source.startswith("sensor.")] == [("sensor.leak", True), ("sensor.offline", False)]
     assert {x.source for x in c("binary_sensor", "smoke", "off")} >= {"sensor.smoke"}
     assert {x.source for x in c("binary_sensor", "gas", "on")} >= {"sensor.gas"} and {x.source for x in c("binary_sensor", "carbon_monoxide", "on")} >= {"sensor.co"}
     assert [x.source for x in c("binary_sensor", "window", "on")][0] == "opening.left_open" and c("binary_sensor", "motion", "on")[0].source == "device.unavailable"
@@ -27,7 +27,7 @@ def test_conditions_are_pure_and_cover_every_v1_entity_source():
     assert c("alarm_control_panel", None, "triggered")[0] == notify_sensors.Cond("alarm.triggered", True)
     # a wet sensor that drops off the network is neither wet nor dry
     gone = c("binary_sensor", "moisture", "unavailable")
-    assert gone[0].keep and not gone[0].active and gone[1] == notify_sensors.Cond("device.unavailable", True)
+    assert gone[0].keep and not gone[0].active and gone[1] == notify_sensors.Cond("sensor.offline", True)  # ALERTS-REACH-2820
     # the battery band: low below 15, kept up to 25, recovered above
     assert (c("sensor", "battery", "12")[0].active, c("sensor", "battery", "20")[0].keep, c("sensor", "battery", "30")[0].active, c("sensor", "battery", "30")[0].keep) == (True, True, False, False)
     assert c("sensor", "battery", "garbage")[0].keep

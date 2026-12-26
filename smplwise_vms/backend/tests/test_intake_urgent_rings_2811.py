@@ -53,6 +53,10 @@ class Night:
         self.intake()
         self.ok(self.c.post(f"{API}/tickets/intake/known", json={"display_name": "דנה כהן", "phone": "0501112233", "org": ""}), 201)
         self.policy({"rule": "managers"})
+        self.managers_too(False)  # INTAKE-URGENT-MANAGERS-2820 has tests of its own; these count the rings of `ticket.intake_new`
+
+    def managers_too(self, on: bool) -> None:
+        self.ok(self.c.put(f"{API}/notify/policies/ticket.intake_urgent", json={"enabled": on}))
 
     @staticmethod
     def ok(r, code: int = 200):
@@ -197,10 +201,10 @@ def test_the_reminder_of_a_waiting_urgent_request_reaches_only_its_own_recipient
     assert {who for _channel, who in night.log(row["id"], "escalate")} <= {"joni", "-"}
 
 
-# ---------------------------------------------------------------- the switches that exist
+# ---------------------------------------------------------------- the switches that exist hold for a request's own urgency, never for a danger
 
 @pytest.mark.parametrize("where", ["installation", "department", "priority"])
-def test_where_urgent_is_not_critical_the_waiting_request_is_held_as_before(night, where):
+def test_a_danger_rings_in_the_quiet_hours_also_where_urgent_is_not_critical(night, where):
     if where == "installation":
         night.tickets_settings(urgent_is_critical=False)
     else:
@@ -210,15 +214,8 @@ def test_where_urgent_is_not_critical_the_waiting_request_is_held_as_before(nigh
             else:
                 conn.execute("UPDATE ticket_priorities SET notify_severity = 'alert' WHERE department_id = ? AND key = 'urgent'", (MAINT,))
     row = night.waiting(night.message(FIRE))
-    assert row["severity"] == "info" and row["title"].startswith("פנייה דחופה")
-    assert statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("skipped", "quiet_hours"))
-
-
-def test_a_department_that_kept_urgent_critical_rings_while_the_installation_did_not(night):
-    night.tickets_settings(urgent_is_critical=False)
-    with night.db.connection() as conn:
-        conn.execute("UPDATE ticket_departments SET urgent_is_critical = 1 WHERE id = ?", (MAINT,))
-    assert night.waiting(night.message(FIRE))["severity"] == "critical"
+    assert row["severity"] == "critical" and row["title"].startswith("פנייה דחופה")
+    assert statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
 
 
 # ---------------------------------------------------------------- approval

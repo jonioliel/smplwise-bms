@@ -121,6 +121,7 @@ NOTES: dict[str, tuple[str, str]] = {
     # ---------------------------------------------------------------- health texts inside a bell notification (params name / detail)
     # services/notify_sources.HEALTH_ITEMS (system.health), the backup and recorder items
     "health.ha": ("תשתית המערכת מנותקת", "The system infrastructure is disconnected"),
+    "health.ha_blind": ("אין קשר לגלאי הבטיחות, ולכן לא תגיע התראה על עשן, גז או מים", "The safety detectors are not connected, so an alert of smoke, gas or water will not arrive"),
     "health.go2rtc": ("שירות הווידאו לא מסתנכרן", "The video service is not syncing"),
     "health.discovery": ("גילוי המצלמות נכשל", "Camera discovery failed"),
     "health.thumbnails": ("תמונות האירועים אינן נוצרות", "Event images are not being created"),
@@ -133,6 +134,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.video_state.started": ("פועל", "running"),
     "health.video_state.stopped": ("כבוי", "stopped"),
     "health.video_state.unknown": ("מצב לא ידוע", "state unknown"),
+    "health.storage": ("המקום הפנוי באחסון של המערכת נגמר או הולך להיגמר", "The system storage is out of free space, or about to be"),
     "health.backup_old": ("הגיבוי האחרון ישן מיומיים", "The last backup is more than two days old"),
     "health.backup_none": ("אין גיבוי של הפרויקט", "There is no backup of the project"),
     "health.the_recorder": ("המקליט", "The recorder"),

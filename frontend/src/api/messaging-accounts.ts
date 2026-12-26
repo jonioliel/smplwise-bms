@@ -19,6 +19,8 @@ export interface Pacing {
   per_hour: number;
   per_day: number;
   per_recipient_hour: number;
+  /** WA-DANGER-LIMIT-2820: critical alerts, counted apart. */
+  per_recipient_danger_hour: number;
   hold_when_down_min: number;
 }
 export type PacingKey = keyof Pacing;
@@ -89,6 +91,8 @@ export interface WhatsappView {
   pacing_ranges: Record<PacingKey, [number, number]>;
   pacing_default: Pacing;
   test_send: { enabled: boolean };
+  /** WA-DANGER-LIMIT-2820: whose critical alerts wait more than two hours to leave. */
+  waiting_alerts?: { number: string; alerts: number; since: string }[];
 }
 
 export interface PutAccount {
@@ -124,8 +128,8 @@ const rest: MessagingAccountsBackend = {
 
 // ---------------------------------------------------------------- the demo store (no backend; fake data only)
 
-const PACE: Pacing = { min_gap_s: 5, jitter_s: 1, per_hour: 100, per_day: 600, per_recipient_hour: 4, hold_when_down_min: 15 };
-const RANGES: Record<PacingKey, [number, number]> = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 2000], per_day: [1, 10000], per_recipient_hour: [1, 30], hold_when_down_min: [1, 240] };
+const PACE: Pacing = { min_gap_s: 5, jitter_s: 1, per_hour: 100, per_day: 600, per_recipient_hour: 4, per_recipient_danger_hour: 20, hold_when_down_min: 15 };
+const RANGES: Record<PacingKey, [number, number]> = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 2000], per_day: [1, 10000], per_recipient_hour: [1, 30], per_recipient_danger_hour: [4, 60], hold_when_down_min: [1, 240] };
 
 function demoView(): WhatsappView {
   return {

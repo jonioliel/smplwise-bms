@@ -46,6 +46,21 @@ def notifications(pw, source: str) -> list[dict]:
     return pw.rows("SELECT * FROM notifications WHERE source = ? ORDER BY first_at", source)
 
 
+def _sends(monkeypatch) -> list[str]:
+    """The sendings of `door.relock_unconfirmed` that were queued from now on."""
+    from smplwise.services import notify
+
+    sent, enqueue = [], notify._enqueue
+
+    def spy(conn, kind, nid, payload):
+        if kind == "dispatch" and conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source = 'door.relock_unconfirmed'", (nid,)).fetchone():
+            sent.append(payload["mode"])
+        return enqueue(conn, kind, nid, payload)
+
+    monkeypatch.setattr(notify, "_enqueue", spy)
+    return sent
+
+
 def pauses(pw) -> list[dict]:
     return [r for r in pw.world.programs.requests if r["command"].endswith("technical_program_action") and r["action"] == "pause"]
 
@@ -134,12 +149,14 @@ def test_a_refused_close_gets_at_most_three_backed_off_pause_retries(env):
     assert state(env) == "closed_confirmed"
 
 
-def test_the_alarm_is_re_raised_until_resolved(env):
+def test_the_alarm_is_re_raised_until_resolved(env, monkeypatch):
+    sent = _sends(monkeypatch)
     env.world.run_until(OPEN_AT + dt.timedelta(minutes=1))
     env.world.programs.close_refused[(env.ENTRY, 1)] = True
     env.world.run_until(END_AT + dt.timedelta(minutes=50))
     n = notifications(env, "door.relock_unconfirmed")
     assert len(n) == 1 and n[0]["count"] >= 3, "one open condition, folded and re-raised every 15 minutes"
+    assert sent == ["new"] + ["renotify"] * (n[0]["count"] - 1), "ALERTS-REACH-2820: each time it is sent, not only counted"
 
 
 def test_an_arx_restart_at_the_end_does_not_leave_the_door_open(env):

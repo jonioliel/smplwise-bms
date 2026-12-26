@@ -49,7 +49,7 @@ KIND_SOURCES: dict[str, tuple[str, ...]] = {
     "generator": ("generator.",),
     "temperature": ("temperature.",),
     "recorders": ("nvr.", "recorder."),
-    "devices": ("device.", "water.offline", "meters."),
+    "devices": ("device.", "sensor.offline", "sensor.offline_many", "water.offline", "meters."),
 }
 NOT_HERE = ("door.ring", "door.windows.simulated", "door.emergency.drill")
 
@@ -412,6 +412,11 @@ def begin(conn: sqlite3.Connection, nid: str) -> None:
     except Exception:  # noqa: BLE001 - an alert is worth more than the rule about it
         conn.execute("ROLLBACK TO shift_alert")
         log.exception("shift rule failed for notification %s: told as without a team", nid)
+        try:
+            _give_back(conn, nid)
+        except Exception:  # noqa: BLE001
+            conn.execute("ROLLBACK TO shift_alert")
+            log.exception("notification %s stays with whoever holds it", nid)
     conn.execute("RELEASE shift_alert")
 
 
@@ -726,6 +731,8 @@ def _route(conn: sqlite3.Connection, nid: str, mode: str, item: dict[str, Any]) 
     if a is None:  # the message that speaks of several alerts rings once, by its own dispatch (`tell.waiting`)
         waiting = conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source IN (?,?,?)", (nid, WAITING, SAFETY_WAITING, EVENT_WAITING)).fetchone()
         return Route("inbox", frozenset(), True) if waiting else None
+    if mode == "renotify" and item.get("shift") is None and not _runs(conn):  # switched off meanwhile: whoever it told hears it with everybody
+        return None
     n = _note(conn, nid)
     told = frozenset(u for u, r in _told(conn, a).items() if r["told"]) | (_awake(conn, a) if item.get("shift") == "rest" else frozenset())
     return Route(item.get("shift"), told, bool(a["as_today"]) or (n is not None and rings_everyone(conn, n)))
@@ -772,6 +779,46 @@ def claim(conn: sqlite3.Connection, nid: str, user_id: str | None, stamp: str) -
     if conn.execute("UPDATE shift_alerts SET taken_by = ?, taken_at = ?, next_step = NULL, next_at = NULL WHERE notification_id = ? AND taken_by IS NULL", (user_id, stamp, nid)).rowcount == 1:
         audit(conn, actor=principal_of(conn, user_id), action="shift.alert.take", decision="allowed", resource_type="notification", resource_id=nid, details={})
     return True
+
+
+def _runs(conn: sqlite3.Connection) -> bool:
+    """The area is on and has a team: a rise of an alert that it has is its business (`_rose`)."""
+    return shift_settings.load(conn)["enabled"] and conn.execute("SELECT 1 FROM shift_teams WHERE closed_at IS NULL LIMIT 1").fetchone() is not None
+
+
+def _let_go(conn: sqlite3.Connection, nid: str) -> None:
+    """To everybody from now on, and also to whom the shift told before: they heard of a warning, not of a danger."""
+    from .. import notify
+
+    stamp = iso_utc(notify.now_utc())
+    conn.execute("DELETE FROM shift_alert_people WHERE notification_id = ? AND at >= ?", (nid, stamp))
+    conn.execute("UPDATE shift_alerts SET began_at = ?, after_row = (SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries), taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, "
+                 "as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (stamp, nid))
+
+
+def _give_back(conn: sqlite3.Connection, nid: str) -> None:
+    """The rule failed for a critical alert: it does not stay with a person whom nobody told, nor with the steps of the shift. The dispatch that waits goes to everybody."""
+    from .. import notify
+
+    n = _note(conn, nid)
+    if n is not None and n["state"] in ("open", "acknowledged") and n["severity"] == "critical":
+        _let_go(conn, nid)
+        conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = COALESCE(escalate_at, ?) WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+
+
+def keeps(conn: sqlite3.Connection, nid: str) -> bool:
+    """ALERTS-REACH-2820: an acknowledged alert became critical. True = a person has it, and `begin` tells them and the shift. False = the ordinary pipeline
+    opens it again; what a shift had that does not run any more is let go, so that it goes to everybody. An error is False."""
+    try:
+        a = _get(conn, nid)
+        if a is None or a["taken_by"] is None:
+            return False
+        if _runs(conn):
+            return True
+        _let_go(conn, nid)
+    except sqlite3.Error:
+        log.exception("shift rule failed for notification %s: told as without a team", nid)
+    return False
 
 
 def supersedes(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:

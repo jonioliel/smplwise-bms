@@ -528,6 +528,7 @@ export class SystemMessagingAccounts extends LitElement {
         ${this.editable ? html`<sw-button size="sm" icon="refresh" data-refresh ?disabled=${this.busy} @click=${() => void this.refresh()}>${wt('refresh')}</sw-button>` : nothing}</div>
       ${!view.ws_connected ? html`<div class="msg warn" data-ws-down><sw-icon name="offline" size="16"></sw-icon>${wt('wsDown')}</div>` : nothing}
       ${red.length ? html`<div class="msg err" data-required-unmapped><sw-icon name="warning" size="16"></sw-icon>${warningText(red[0], view.modules)}</div>` : nothing}
+      ${(view.waiting_alerts ?? []).map((p) => html`<div class="msg warn" data-waiting-alerts><sw-icon name="warning" size="16"></sw-icon>${wt('waitingAlerts', { n: p.alerts, number: p.number, time: dayTimeText(p.since) })}</div>`)}
       <div data-accounts>${keys.length ? repeat(keys, (k) => k, (k) => this.accountRow(k)) : html`<p class="muted" data-no-accounts>${wt('noAccounts')}</p>`}</div>
       ${view.uses.length ? repeat(view.uses, (u) => u.key, (u) => this.useRow(u)) : html`<div class="usegroup"><span class="muted" data-no-uses>${wt('noUses')}</span></div>`}
       <div class="usegroup"><div class="row"><span class="lbl">${wt('manualRow')}<span class="muted">${wt('manualSub')}</span></span>
