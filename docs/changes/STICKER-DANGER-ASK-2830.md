@@ -1,7 +1,7 @@
 # STICKER-DANGER-ASK-2830 - a serious sticker report without words rings at night only after "is a person in danger now?" was answered yes
 
 Owner decision of 2026-12-26, for 2.83. Server half; the page, the settings and the queue are on `pilot/STICKER-DANGER-SCREENS-2830`.
-Base: `pilot/REPORT-STICKER-2820` (743ce3d6f0). Stickers stay off by default, as in [REPORT-STICKER-2820.md](REPORT-STICKER-2820.md).
+Base: `pilot/REPORT-STICKER-2820` (81f8324fa8). Stickers stay off by default, as in [REPORT-STICKER-2820.md](REPORT-STICKER-2820.md).
 
 ## What changed
 
@@ -21,7 +21,8 @@ Now the page asks "is a person in danger now?", and the answer decides.
   as less than urgent kept its first suggestion although the queue showed it as urgent.
 - Over 2.82: a danger that joins a draft is critical wherever an urgent request is not, and the managers of the department are told of it by
   `ticket.intake_urgent`, as of a new urgent request (INTAKE-URGENT-MANAGERS-2820).
-- A kind that is off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
+- A problem whose kinds are all off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
+  "Sparks or a burnt smell" belongs to two kinds, electricity and fire: it is asked about, and a yes rings, while one of the two is on.
 - A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
 - The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.
 
