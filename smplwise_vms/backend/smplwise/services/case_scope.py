@@ -10,7 +10,6 @@ to no camera of this installation (imported, or of a camera that was removed).""
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
 
 from ..rbac import INSTALLATION, Principal, authorize
 from . import cases_store as store

@@ -20,6 +20,7 @@ import { SkinController } from '../design/skin';
 import { genCss } from './gen-styles';
 import { effectiveRecipients, fill, hasRecipients, routeGroups, routingEmpty } from './gen-logic';
 import { grt, grtServer } from '../i18n/generator-routing';
+import { counted } from '../i18n/core';
 import './gen-escalation';
 import { confirmDialog } from '../components/confirm-dialog';
 import { conflictBox } from '../components/edit-conflict-box';
@@ -195,7 +196,7 @@ export class GenRouting extends LitElement {
   private sevMeanwhile(form: SharedEdit<SevValues, keyof SevValues>) {
     const label = { roles: S.recRoles, users: S.recUsers, channels: S.channels, delay: grt('criticalDelay') };
     const name = (f: keyof SevValues, id: string) => (f === 'roles' ? this.data?.roles.find((r) => r.id === id)?.label : f === 'users' ? this.users.find((u) => u.id === id)?.name : chLabel(id)) || id;
-    return conflictBox(form, { label: (f) => label[f], value: (f, v) => (f === 'delay' ? `${v.delay} ${grt('unitMin')}` : v[f].map((id) => name(f, id)).join(', ')), disabled: this.busy, refused: this.sevStale, chosen: () => { this.fail = ''; this.requestUpdate(); } });
+    return conflictBox(form, { label: (f) => label[f], value: (f, v) => (f === 'delay' ? counted(v.delay, grt('unitMin')) : v[f].map((id) => name(f, id)).join(', ')), disabled: this.busy, refused: this.sevStale, chosen: () => { this.fail = ''; this.requestUpdate(); } });
   }
   private async saveSeverity() {
     const sev = this.sevEdit;

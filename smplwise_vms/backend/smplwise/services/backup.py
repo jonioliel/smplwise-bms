@@ -14,7 +14,6 @@ import io
 import json
 import logging
 import re
-import shutil
 import sqlite3
 import struct
 import time

@@ -83,7 +83,7 @@ export class BillGaps extends ElecBase {
     const pages = Math.ceil(all.length / PER_PAGE);
     const page = Math.min(this.page, pages);
     const together = all.every((g, i) => !i || addDays(all[i - 1].to, 1) === g.from);
-    return html`<div data-gaps-before>${alertBox('warn', html`<div>${tr('{n} תקופות בלי חשבון. הן הסתיימו לפני שקבוצת המונים נוצרה, והמערכת לא תכין להן חשבון.', { n: all.length })}</div>
+    return html`<div data-gaps-before>${alertBox('warn', html`<div>${all.length === 1 ? tr('תקופה אחת בלי חשבון. היא הסתיימה לפני שקבוצת המונים נוצרה, והמערכת לא תכין לה חשבון.') : tr('{n} תקופות בלי חשבון. הן הסתיימו לפני שקבוצת המונים נוצרה, והמערכת לא תכין להן חשבון.', { n: all.length })}</div>
       ${all.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => html`<div class="row" style="margin-block-start:0.7em"><span class="grow" data-billing-gap=${g.from}>${daysText(g)}</span>${this.keys(g)}</div>`)}
       ${pages > 1 || (together && this.actions && this.settles) ? html`<div class="row" style="margin-block-start:0.7em">
         ${together && this.actions && this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-all ?disabled=${this.busy} @click=${() => this.ask({ from: all[0].from, to: all[all.length - 1].to })}>${tr('אין צורך בחשבון לכולן')}</sw-button>` : nothing}

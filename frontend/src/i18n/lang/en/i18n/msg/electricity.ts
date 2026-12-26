@@ -1151,6 +1151,7 @@ export const en = {
   'הימים {from} - {to} לא ייכנסו לחשבון אוטומטי, כי כבר הוכן חשבון לחלק מהתקופה. כשהתקופה תסתיים אפשר יהיה להכין להם טיוטה כאן.': 'The days {from} - {to} will not be in an automatic bill, because a part of the period already has a bill. When the period ends you can prepare a draft for them here.',
   'הימים {from} - {to} בלי חשבון. התקופה הסתיימה לפני שקבוצת המונים נוצרה, והמערכת לא תכין לה חשבון.': 'The days {from} - {to} have no bill. The period ended before the account was created, and the system will not make a bill for it.',
   'הימים {from} - {to} בלי חשבון. הטיוטה שלהם נמחקה, והמערכת לא תכין טיוטה חדשה.': 'The days {from} - {to} have no bill. Their draft was deleted, and the system will not make a new one.',
+  'תקופה אחת בלי חשבון. היא הסתיימה לפני שקבוצת המונים נוצרה, והמערכת לא תכין לה חשבון.': 'One period has no bill. It ended before the account was created, and the system will not make a bill for it.',
   '{n} תקופות בלי חשבון. הן הסתיימו לפני שקבוצת המונים נוצרה, והמערכת לא תכין להן חשבון.': '{n} periods have no bill. They ended before the account was created, and the system will not make bills for them.',
   'אין צורך בחשבון לכולן': 'No bill needed for any of them',
   'תקופות בלי חשבון': 'Periods without a bill',
