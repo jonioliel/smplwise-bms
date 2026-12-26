@@ -1,10 +1,10 @@
 /**
  * METERS-WIDTH-2820: every screen of the meters and of the bills, with long names and amounts of six digits and more, at every size and in both languages:
- * nothing sticks out, no number is cut, and the shekel sign stays beside its amount.
+ * nothing sticks out, no number is cut or broken, and the shekel sign stays beside its amount.
  * `@unit-page-spec`: it runs against the development server (a build has neither the invented building nor the page of the accounts, and the tests are skipped on it):
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-meters-width-pages-2820.spec.ts
- * SW_SHOTS=<folder> keeps a picture of every screen, and writes there everything that is wider than its box. Most of that is harmless (a chip, a chart with a
- * scroll of its own), so the test fails for what `WRONG` names. The numbers on the tiles are measured in unit-meters-tile-cut-2812.spec.ts.
+ * SW_SHOTS=<folder> keeps a picture of every screen, and writes there everything that is wider than its box. The test fails for each of these that is not in
+ * `KNOWN`, with its size and why. The numbers on the tiles are measured in unit-meters-tile-cut-2812.spec.ts.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bills as customerBills } from './customer-card-bills-mock';
 import { installTurnoverMock, TURNOVER } from './customer-turnover-mock';
 import { EL, open as openHarness, screen, type Ctl } from './electricity-ui';
-import { largeNumbers, longElectricityNames, longNames, misfits, type Misfit } from './helpers/screen-fit-2820';
+import { LONG, largeNumbers, longElectricityNames, longNames, misfits, says, type Misfit } from './helpers/screen-fit-2820';
 import { at } from './page-access-mock';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
@@ -21,8 +21,27 @@ type Size = keyof typeof SIZES;
 type Lang = 'he' | 'en';
 const SHOTS = process.env.SW_SHOTS;
 
-/** A page wider than the window, a number that ends with dots, a sign that stands alone, and what the strip and the list of meter control hide or push out. */
-const WRONG = (f: Misfit): boolean => ['page', 'dots', 'alone'].includes(f.what) || /^mc-overview (div\.cell|sw-table)/.test(f.where);
+/** What is wider than its box and stays so: which, up to how many pixels, and why. A page that is too wide, and a number that is cut, broken or without its sign, is never here. */
+const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: string][] = [
+  ['cut', / span\.sr$/, 100, 'for a screen reader alone, one pixel large'],
+  ['out', /^sw-app button/, 8, 'the dot of the state stands on the corner of the button'],
+  ['out', / sw-dropdown$|^sw-dropdown button\.chip$|^sw-segmented button$/, 4, 'the ring around a control'],
+  ['out', /^(mc-overview div\.tools|elec-control-page mc-overview|infra-electricity elec-control-page|sw-page div\.(body|actions))$/, 3, 'the same ring, at the edge of the box around the control'],
+  ['out', /^elec-bill-paper div\.paper$/, 230, 'the turned word of a draft across the page'],
+  ['cut', /^elec-bill-paper div\.wrap$/, 45, 'the page is drawn at its full size and made smaller'],
+  ['out', /^water-bills-page div\.paper$/, 4, 'the turned word of a draft across the page'],
+  ['out', /^mc-diagram span\.wire$/, 30, 'the share of a meter stands beside its line'],
+  ['scroll', /^sw-tabs div\.vp$/, 200, 'a row of tabs moves on a narrow screen, and says so'],
+  ['scroll', /^elec-chart div\.tw$/, 260, 'the table of the months under the chart scrolls by itself'],
+  ['scroll', /^(elec-meters-page|water-meters-page) sw-table\..*scrollx/, 330, 'the table of the meters scrolls by itself'],
+  // not solved yet, by name
+  ['scroll', /^water-settings-page sw-table/, 20, 'WATER-TABLES-FIT-2830'],
+  ['cut', /^(water-accounts-page|elec-accounts-list) sw-table/, 700, 'WATER-TABLES-FIT-2830: a table with more columns than room hides the last ones'],
+  ['out', /^mc-meter-now span$/, 15, 'the English unit of the reactive power is wider than its cell'],
+];
+const WRONG = (f: Misfit): boolean => !KNOWN.some(([what, where, upTo]) => what === f.what && where.test(f.where) && f.by <= upTo);
+/** The screens of the water, the customers and the turnover whose names come from the server: the long ones must be there, or their width was not asked. */
+const NAMED = /^(water-(meters|accounts|account|bills|customers|customer)|customer-(list|card)|turnover-(choose|preview))$/;
 
 /** Nothing is loading, and the last measurement of a box has been drawn. */
 async function settled(page: Page): Promise<void> {
@@ -52,6 +71,7 @@ async function fits(page: Page, name: string, size: Size, lang: Lang): Promise<v
   }
   if (SHOTS) appendFileSync(path.join(SHOTS, 'walk.txt'), found.map((f) => `${name} | ${size} ${lang} | ${f.what} | ${f.where} | ${f.by}px | ${f.text}\n`).join(''));
   expect.soft(found.filter(WRONG), `${name}, ${size}, ${lang}`).toEqual([]);
+  if (NAMED.test(name)) expect.soft(await says(page, LONG), `${name}, ${size}, ${lang}: a long name is on the screen`).toBe(true);
 }
 
 /** The invented building of the meters, with its own long names and large numbers. */

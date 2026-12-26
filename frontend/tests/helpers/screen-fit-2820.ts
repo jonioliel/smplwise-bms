@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
+import { sidewaysAreas } from './no-sideways-scroll';
 
 // METERS-WIDTH-2820: the values that break a screen, put in where its data comes from, and what does not fit on it afterwards.
 
-const LONG = 'מרכז השירות והמחסנים המשותפים של קומת הקרקע';
+export const LONG = 'מרכז השירות והמחסנים המשותפים של קומת הקרקע';
 
 /** Every amount and quantity a thousand times larger (a customer of a whole building), before the screen writes it: its own number format is what is asked. */
 export async function largeNumbers(page: Page): Promise<void> {
@@ -30,11 +31,24 @@ export async function longNames(page: Page): Promise<void> {
         else walk(v);
       }
     };
-    const own = Response.prototype.json;
-    Response.prototype.json = async function json(this: Response) {
-      const body = (await own.call(this)) as unknown;
-      if (/\/api\/v1\/(water|energy|customers|devices)/.test(this.url)) walk(body);
+    // the client of the app reads the text of an answer (api/client.ts), and other code its JSON
+    const mine = /\/api\/v1\/(infra|water|energy|customers|devices|tenants)/;
+    const { json, text } = Response.prototype;
+    Response.prototype.json = async function longJson(this: Response) {
+      const body = (await json.call(this)) as unknown;
+      if (mine.test(this.url)) walk(body);
       return body;
+    };
+    Response.prototype.text = async function longText(this: Response) {
+      const said = await text.call(this);
+      if (!mine.test(this.url)) return said;
+      try {
+        const body = JSON.parse(said) as unknown;
+        walk(body);
+        return JSON.stringify(body);
+      } catch {
+        return said;
+      }
     };
   }, LONG);
 }
@@ -51,10 +65,21 @@ export async function longElectricityNames(page: Page): Promise<void> {
 export interface Misfit { what: string; where: string; by: number; text: string }
 
 /**
- * What does not fit, through every shadow root: a page wider than the window (`page`), content that sticks out of its box (`out`), text that is cut
- * without dots (`cut`), a number that ends with dots (`dots`), and a shekel sign that stands on another line than its amount (`alone`).
+ * What does not fit, through every shadow root: a page or a screen wider than its place (`page`, no-sideways-scroll.ts), content that sticks out of its box
+ * (`out`), a box that scrolls sideways (`scroll`) or hides what is too wide without dots (`cut`), a number that ends with dots (`dots`) or goes on in the next
+ * line (`broken`), and a shekel sign that stands on another line than its amount (`alone`).
  */
-export const misfits = (page: Page): Promise<Misfit[]> =>
+export const misfits = async (page: Page): Promise<Misfit[]> => [
+  ...(await sidewaysAreas(page)).filter((a) => a.over > 0).map((a) => ({ what: 'page', where: a.area, by: a.over, text: '' })),
+  ...(await inside(page)),
+];
+/** Whether these words are on the screen, through every shadow root. */
+export const says = (page: Page, words: string): Promise<boolean> =>
+  page.evaluate((w) => {
+    const has = (r: Document | ShadowRoot): boolean => [...r.querySelectorAll('*')].some((e) => (e.shadowRoot ? has(e.shadowRoot) : false) || [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.textContent?.includes(w) && e.checkVisibility()));
+    return has(document);
+  }, words);
+const inside = (page: Page): Promise<Misfit[]> =>
   page.evaluate(() => {
     const out: Misfit[] = [];
     interface Misfit { what: string; where: string; by: number; text: string }
@@ -63,8 +88,6 @@ export const misfits = (page: Page): Promise<Misfit[]> =>
     const add = (what: string, where: string, by: number, text: string) => {
       if (!out.some((o) => o.what === what && o.where === where && o.text === text)) out.push({ what, where, by: Math.round(by), text });
     };
-    const over = document.documentElement.scrollWidth - window.innerWidth;
-    if (over > 1) add('page', 'page', over, '');
     const shows = (e: Element) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const roots: [ParentNode, string][] = [[document, 'page']];
     for (let at = roots.pop(); at; at = roots.pop()) {
@@ -85,7 +108,7 @@ export const misfits = (page: Page): Promise<Misfit[]> =>
         else if (s.display !== 'inline') add('out', name(e, host), by, words(e));
       }
       const texts = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
-      let last: { rect: DOMRect; node: Node } | null = null;
+      let last: { rect: DOMRect; node: Node; at: number } | null = null;
       for (let n = texts.nextNode(); n; n = texts.nextNode()) {
         const text = n.textContent ?? '';
         if (!n.parentElement || /STYLE|SCRIPT/.test(n.parentElement.tagName) || !text.trim() || !shows(n.parentElement)) continue;
@@ -95,10 +118,16 @@ export const misfits = (page: Page): Promise<Misfit[]> =>
           range.setStart(n, i);
           range.setEnd(n, i + 1);
           const rect = range.getBoundingClientRect();
-          if (text[i] !== '₪') { last = { rect, node: n }; continue; }
+          // a small sign beside a large number stands on the same line, and its box ends no lower than that of the number; in the next line it does
+          const below = (r: DOMRect) => rect.bottom > r.bottom + rect.height / 4;
+          if (text[i] !== '₪') {
+            if (last?.node === n && rect.width && below(last.rect) && /^[.,]?$/.test(text.slice(last.at + 1, i))) add('broken', name(n.parentElement, host), rect.top - last.rect.top, text.replace(/\s+/g, ' ').trim().slice(0, 40));
+            last = { rect, node: n, at: i };
+            continue;
+          }
           if (!last || !rect.width) continue;
           const near = last.node === n || last.node.parentElement?.parentElement === n.parentElement?.parentElement || last.node.parentElement?.parentElement === n.parentElement || last.node.parentElement === n.parentElement?.parentElement;
-          if (near && rect.top > last.rect.bottom - 2) add('alone', name(n.parentElement, host), rect.top - last.rect.top, text.replace(/\s+/g, ' ').trim().slice(Math.max(0, i - 40), i + 1));
+          if (near && below(last.rect)) add('alone', name(n.parentElement, host), rect.top - last.rect.top, text.replace(/\s+/g, ' ').trim().slice(Math.max(0, i - 40), i + 1));
         }
       }
     }
