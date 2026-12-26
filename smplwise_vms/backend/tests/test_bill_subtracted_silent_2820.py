@@ -351,6 +351,23 @@ def test_a_first_reading_in_the_middle_of_the_bill(fresh):
     assert (second[fresh.q], second["waits_for"], told(second, OPENING)) == (fresh.text(144), None, []), "asked once: the next bill has a reading before it"
 
 
+@pytest.mark.parametrize("tell", [True, False], ids=["on the bill", "for the office"])
+def test_whether_the_customer_reads_of_a_late_first_reading_is_the_same_choice(fresh, tell):
+    """The owner, 2026-12-26: this note is approved, and the settings can change it. The office has it in any case, and the bill waits in any case."""
+    tell_customer(fresh, tell)
+    feed(fresh, fresh.at + 1, 264, (100, 264))
+    bill = fresh.draft()
+    opening_told(fresh, bill, "2026-10-05T01:00:00Z", "05.10.2026 04:00")
+    done = fresh.ok(post(fresh, bill, seen=fresh.said(bill)["revision"], reason="installed that day"))
+    for b in (bill, done):
+        [note] = [n for n in b["notes"] if n["code"] == OPENING]
+        assert note.get("staff_only") == (None if tell else True)
+        he, en = printed(b["snapshot"]), printed(b["snapshot"], "en")
+        assert ("ייתכן שהחשבון גבוה מדי" in he, "may be too high" in en) == (tell, tell)
+        assert ("לפני כן לא ידוע" in he, "before that is not known" in en) == (tell, tell)
+    assert done[fresh.q] == fresh.text(184), "no amount changes"
+
+
 def test_a_draft_goes_on_waiting_when_the_first_reading_comes_after_the_bill(fresh):
     """It never reported, and does now. Nothing is known of the days of the bill, so it is as high as it was."""
     feed(fresh, fresh.at + 1, 264)

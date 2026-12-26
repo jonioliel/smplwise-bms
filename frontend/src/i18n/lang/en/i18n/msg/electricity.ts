@@ -1041,7 +1041,7 @@ export const en = {
   'כשהמספר במונה לא השתנה כמה ימים ואז התעדכן בבת אחת': 'When the number of a meter did not change for some days and then was updated at once',
   'כמות שלא מתאימה לצריכה הרגילה, או השלמה של ימים שלפני כניסת הלקוח, מחכות לעובד בכל מקרה.': 'An amount that does not fit the ordinary usage, or one with days from before the customer moved in, waits for a person in any case.',
   'חשבון שמונה שמוחסר בו לא דיווח': 'A bill that subtracts a meter which did not report',
-  'חשבון כזה מחכה לעובד בכל מקרה.': 'Such a bill waits for a person in any case.',
+  'גם כשהקריאה הראשונה של המונה היא אחרי תחילת התקופה. חשבון כזה מחכה לעובד בכל מקרה.': 'Also when the first reading of the meter is after the period began. Such a bill waits for a person in any case.',
   'הערה שייתכן שהחשבון גבוה מדי': 'The note that the bill may be too high',
   'כשההערה רק לצוות, גם תאריך הדיווח האחרון של המונה לא מופיע אצל הלקוח. הבחירה חלה על חשבונות שיונפקו מעכשיו, וכל שינוי נרשם ביומן.': 'When the note is for the staff only, the customer does not see when the meter last reported either. The choice applies to bills issued from now on, and every change is logged.',
   'הערה על ההשלמה': 'The note about it',
