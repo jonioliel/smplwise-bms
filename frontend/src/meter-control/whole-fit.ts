@@ -17,10 +17,10 @@ export const SIGN = 12;
 const UNIT = 21;
 
 const wide = (c: string): number => (/[\u2066-\u2069]/.test(c) ? 0 : /[.,:'\s]/.test(c) ? 0.28 : /\d/.test(c) ? 0.575 : /[וין]/.test(c) ? 0.31 : /[גזנ]/.test(c) ? 0.42 : c === 'ש' ? 0.8 : /[א-ת]/.test(c) ? 0.62 : /[ijlt]/.test(c) ? 0.36 : c === 'm' ? 0.9 : /[a-z]/.test(c) ? 0.57 : c === 'W' ? 0.9 : c === '/' ? 0.42 : 0.75);
-/** How wide a text is, in px of a page with a root of 16. */
+/** How wide a text is, in px: the letters are of a fixed size, whatever the root of the page. */
 export const widthOf = (text: string, size = LINE): number => [...text].reduce((a, c) => a + wide(c), 0) * size;
-/** The room of a line in a board that is `px` wide: without its frame and its sides. `root`: one rem. */
-export const roomIn = (px: number, root: number, sides = 19.2): number => ((px - 2) * 16) / root - sides;
+/** The room of a line in a board that is `px` wide: without its frame and its `sides`, which are in rem. `root`: one rem. */
+export const roomIn = (px: number, root: number, sides = 1.2): number => px - 2 - sides * root;
 
 /** A sum: its number, `17/18` when only some of the meters are in it, and the word for a sum, the longest first. */
 export interface Sum {

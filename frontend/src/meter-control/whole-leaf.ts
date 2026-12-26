@@ -134,7 +134,7 @@ export function leaf(m: ControlMeter, look: Look, say: string, { unit = false, l
 /** A board that stands as one tile, because there is no room for another level of the tree: how much, how many are under it, and a press opens it. */
 export function boardTile(m: ControlMeter, n: number, px: number, look: Look, say: string, open: () => void, tab: boolean): TemplateResult {
   const { value, worked } = through(m);
-  const free = roomIn(px, rem(), 6.4);
+  const free = roomIn(px, rem(), 0.4);
   const gap = px < TILE_SLIM ? 2.4 : 5.6;
   const load = showLoad(value);
   const sum = worked ? sumOf(m) : null;

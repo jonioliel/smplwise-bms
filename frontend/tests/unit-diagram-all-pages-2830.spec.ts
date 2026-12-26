@@ -292,11 +292,11 @@ for (const en of [false, true]) {
             seen.marks += marks.length;
             seen.signs += marks.filter((x) => x.matches('.sign')).length;
             seen.numbers += load.length;
-            const reads = e.closest<HTMLElement>('[data-board]')?.dataset.board === 'fl0' && !o.folded;
+            const reads = !o.folded && !/^fl[123]$/.test(e.closest<HTMLElement>('[data-board]')?.dataset.board ?? ''); // a load that is read, no sum
             if (load.length > 1) out.add(`${where}: two loads`);
             const says = load[0] ? text(load[0]).replace(/ ?kW$/, '').replace(',', '') : '';
             if (load[0] && Number(says) !== at.load && Number(says) !== Math.round(at.load)) out.add(`${where}: "${says}" is another number`);
-            if (reads ? !load.length && !marks.length : !marks.length && e.matches(':is([data-board="fl1"], [data-board="fl2"], [data-board="fl3"]) > .hd, [data-folded]')) out.add(`${where}: "${text(e)}" is a sum and does not say so`);
+            if (!marks.length && (!reads || !load.length)) out.add(`${where}: "${text(e)}" ${reads ? 'has no load and no sign' : 'is a sum and does not say so'}`);
             if (!reads && !at.all && marks.length && !marks.some((x) => x.querySelector('[name="warning"]') || /117\/118/.test(text(x))) && !/117\D+118/.test(text(e.querySelector('.ln.sub:last-child') ?? e))) out.add(`${where}: "${text(e)}" does not say that a part is missing`);
           }
         }

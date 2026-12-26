@@ -281,10 +281,11 @@ export class McWhole extends LitElement {
     const line = (q: Quiet, first: boolean): TemplateResult => html`${!first ? nothing : q.since === null ? html`<sw-icon name="offline" size="13" class="off" title=${quiet.since}></sw-icon>` : html`<span class="off">${q.since}</span>`}${q.words ? html`<span>${q.words}</span>` : nothing}${
       q.sum ? html`<span class="sum">${q.sum.load ? html`<span class="num">${showLoad(t.value)}${q.sum.unit ? ' kW' : ''}</span>` : nothing}${sumMark(m, q.sum)}</span>` : q.sign ? sign(quiet.under, !all) : nothing}`;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
-    const percent = of && px >= (t.worked ? 200 : 120) && (said?.w ?? 8) + took(of) <= room ? of : '';
+    const percent = of && px >= (t.worked ? 200 : 120) && (said?.w ?? 8) + took(of) + (wide && !three ? took(state) + badW : 0) <= room ? of : '';
     const left = free - badW - gapW - (three ? 0 : (said?.w ?? 8) + took(percent) + took(state) + sp);
     const many = textIn(left, [lacks && told ? quiet.short : metersText(b.under.length)]);
-    const count = state && !wide ? html`<span class="off cut">${state}</span>` : (g?.missing && px < 460 && wide) || many === null ? nothing : html`<span title=${lacks ? sayPart(lacks) : nothing}>${many}</span>`;
+    const word = widthOf(state) <= free - (three ? badW : (said?.w ?? 8) + sp) ? html`<span class="off">${state}</span>` : sign(state, true);
+    const count = state && !wide ? word : (g?.missing && px < 460 && wide) || many === null ? nothing : html`<span title=${lacks ? sayPart(lacks) : nothing}>${many}</span>`;
     const second = silent ? line(three ? { since: textIn(free, since), words: '', sum: null, sign: false } : quietIn(free, sp, since, words, sumOf(m)), true)
       : html`${value}${percent ? html`<span class="num">${percent}</span>` : nothing}${wide && state ? html`<span class="off">${state}</span>` : nothing}${three ? nothing : wide ? html`${count}${checks}${px >= 460 ? gap : nothing}` : state ? count : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
     const third = silent ? line(quietIn(free, sp, [], words, sumOf(m)), false) : html`${count}${checks}${wide ? gap : nothing}`;
