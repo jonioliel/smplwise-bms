@@ -37,9 +37,14 @@ A page of an earlier version sends no version and is saved as before. The new pa
 
 ## Verification
 
-At `83887b8e0b`, on the PC:
+On the PC:
 
-- `tests/test_lost_edits_2820.py` (9 server tests): passed at `b846efc8df`; the server files are the same.
-- The unit tests of `shared-edit.ts`: 11 of 11.
-- The other runs are NOT_RUN yet: the full type check and lint after the last fix, the server tests of the forms that were there before, and
-  the screen tests (`lost-edits-2820.spec.ts` and the specs of the six screens). They run on the test server after 2.81 is out.
+| Check | Result |
+|---|---|
+| `tests/test_lost_edits_2820.py` | 9 passed at `b846efc8df`; the server files are the same but for two English texts |
+| `tests/test_shared_edit_2820.py` | 7 passed |
+| `tests/test_i18n_errors_en_2520.py` | 9 passed at `7897dd447d` |
+| The unit tests of `shared-edit.ts` | 11 passed |
+| `tsc` of the sources and of the tests | exit 0 before the last two commits (a test and two texts) |
+| `lost-edits-2820.spec.ts`, desktop, tablet and phone | passed, in the tree of SEND-ONCE-AGAIN-2820 that holds `7f294a1835` |
+| `eslint` after the last fix; the specs and the server tests of the forms that were there before | NOT_RUN |
