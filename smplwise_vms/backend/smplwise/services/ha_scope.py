@@ -94,7 +94,7 @@ class FloorSet(set):
     # them (`denied`, or `mapped_out`: its area belongs to one through the home mapping). An entity that stands nowhere stays in reach.
     everywhere: bool = False
     mapped_out: frozenset[str] = frozenset()
-    # for an operating permission: a group that is out because of a member -> that member (its members are in `mapped_out` as well)
+    # for an operating permission, held in any way: a group that is out because of a member that stands in a denied place -> that member
     through: dict[str, str] = {}
 
     def __bool__(self) -> bool:  # "holds it somewhere": a floor, or an entity through the mapping (a building without floors of ours)
@@ -124,16 +124,17 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
         elif d.reason == "explicit_deny":
             denied.add(f["id"])
     floors.denied = frozenset(denied)
-    if everywhere:
-        floors.everywhere = True
+    floors.everywhere = everywhere
+    if not everywhere:
+        floors.mapped = mapped_entities(conn, principal, permission, floors.denied)
+    if everywhere or _denied_somewhere(who, permission):
         floors.mapped_out = _mapped_out(conn, who, permission, floors.denied)
         if permission in OPERATE:
             floors.through = _groups_out(conn, floors)
-            floors.mapped_out |= floors.through.keys()
+    if everywhere:
+        floors.mapped_out |= floors.through.keys()
         if not floors.denied and not floors.mapped_out and not _denied_somewhere(who, permission, live=True):
             return True, FloorSet()  # every place of the deny was deleted: nothing stands there
-        return False, floors
-    floors.mapped = mapped_entities(conn, principal, permission, floors.denied)
     return False, floors
 
 
@@ -159,9 +160,9 @@ def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denie
 
 
 def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
-    """The groups of devices (an entity whose state lists its members; ha_sync keeps them all) with a member that is out of `floors`,
-    directly or through another group: operating the group operates that member. {group: the member}. A scene, a script and an automation
-    are judged by all they drive (`automation_scope.denied_place_reasons`)."""
+    """The groups of devices (an entity whose state lists its members; ha_sync keeps them all) with a member that a deny on its place keeps
+    from this caller (`barred`), directly or through another group: operating the group operates that member. {group: the member}. A scene, a
+    script and an automation are judged by all they drive (`automation_scope.denied_place_reasons`)."""
     from .ha_sync import MEMBERS_KEY
 
     members: dict[str, list[str]] = {}
@@ -181,9 +182,9 @@ def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
     while more:
         more = False
         for group, listed in members.items():
-            if group in out or not entity_visible(False, floors, placed, group):
+            if group in out or barred(floors, placed, group):
                 continue
-            hit = next((m for m in listed if m in out or not entity_visible(False, floors, placed, m)), None)
+            hit = next((m for m in listed if m in out or barred(floors, placed, m)), None)
             if hit is not None:
                 out[group] = hit
                 more = True
@@ -191,9 +192,10 @@ def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
 
 
 def denied_place(conn: sqlite3.Connection, principal: Principal, permission: str, entity_id: str, placed: Placements | None = None) -> tuple[str, str] | None:
-    """The place whose deny keeps a holder of the whole installation from `entity_id`; None = nothing does (or he is not such a holder)."""
+    """The place whose deny keeps a holder of the whole installation from `entity_id`, and every other holder from a group of devices; None =
+    nothing does (or he is not such a holder)."""
     _wide, floors = visible_floors(conn, principal, permission)
-    if not getattr(floors, "everywhere", False):
+    if not getattr(floors, "everywhere", False) and entity_id not in getattr(floors, "through", ()):
         return None
     placed = placements(conn) if placed is None else placed
     if entity_visible(False, floors, placed, entity_id):
@@ -307,10 +309,24 @@ def entity_visible(wide: bool, floors: set[str], placed: Placements, entity_id: 
     places = placed.get(entity_id, [])
     denied = getattr(floors, "denied", frozenset())
     if not wide and getattr(floors, "everywhere", False):  # PLACE-DENY-2830: everything but what stands in a denied place
-        return entity_id not in floors.mapped_out and not any(p["floor_id"] in denied or denied & set(p.get("share_floors") or ()) for p in places)
+        return not _in_denied_place(floors, places, entity_id)
+    if not wide and entity_id in getattr(floors, "through", ()):  # a group with a member there, wherever the group itself stands
+        return False
     if not wide and denied and any(denied & set(p.get("share_floors") or ()) for p in places):
         return False
     return wide or any(p["floor_id"] in floors for p in places) or entity_id in getattr(floors, "mapped", ())
+
+
+def _in_denied_place(floors: FloorSet, places: list[dict[str, Any]], entity_id: str) -> bool:
+    return entity_id in floors.mapped_out or any(p["floor_id"] in floors.denied or floors.denied & set(p.get("share_floors") or ()) for p in places)
+
+
+def barred(floors: set[str], placed: Placements, entity_id: str) -> bool:
+    """PLACE-DENY-2830: a deny on a place keeps this caller from the entity: it stands there (a group: one of its members does), and nothing
+    else puts it in his reach. A device that is merely outside what he was given, or that stands nowhere, is not barred."""
+    if not isinstance(floors, FloorSet):
+        return False
+    return entity_id in floors.through or (_in_denied_place(floors, placed.get(entity_id, []), entity_id) and not entity_visible(False, floors, placed, entity_id))
 
 
 # SCOPE-LISTS-2820: the alarm's own rows - each panel and each zone's bypass control (alarm.managed_controls) - are of these domains

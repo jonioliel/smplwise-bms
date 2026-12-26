@@ -12,7 +12,9 @@ the whole installation. The rule is one: `services/ha_scope.visible_floors`.
 | the same | stands in a room two floors share, one of them denied | not his |
 | the same | on no map; its area belongs to the denied place through the home mapping, while the mapping counts | not his |
 | the same | anywhere else, or nowhere | as before |
-| holds it on floors or a building only | any | as before |
+| holds it on a site, a building or floors, a deny on a place | a group, a scene, a script or an automation that reaches a device in that place | refused whole |
+| the same | anything else | as before |
+| holds it on a site, a building or floors, no deny | any | as before |
 
 The alarm looks at the place where the panel itself stands: a room that two floors share widens or narrows no alarm permission.
 
@@ -27,7 +29,8 @@ A deny on a place that was deleted takes nothing. A deny takes only what its rol
 - A bulk action on an area or a floor leaves the denied devices out. The building as a whole is offered only to a holder of all of it: with several
   buildings, a deny in one of them closes it for the others too.
 - A group of devices is operated only by whoever may operate every member, also through another group. The rule is part of the reach itself
-  (`ha_scope._groups_out`), so every path has it: a tile, the map, a bulk action, the screens, a schedule, an automation.
+  (`ha_scope._groups_out`), so every path has it: a tile, the map, a bulk action, the screens, a schedule, an automation. For a person whose
+  permission is given on places, a member counts when a deny keeps it from him (`ha_scope.barred`), not when it only stands outside what he was given.
 - A scene, a script or an automation that also drives a device of the denied place is refused whole, never run in part, from a tile, the map,
   the automations screen and a schedule alike. One function decides: `automation_scope.denied_place_reasons`. What it reaches through other
   items counts. When it is not known what it drives it is refused as well; a script that an administrator marked as allowed is not. The
@@ -63,7 +66,7 @@ The same rule for every permission, no longer for the operating ones alone.
 
 ## Verification
 
-NOT_RUN yet. Tests: `tests/test_place_deny_2830.py`.
+NOT_RUN yet. Tests: `tests/test_place_deny_2830.py`, `tests/test_place_grant_2830.py`.
 
 ### Release note
 

@@ -121,6 +121,14 @@ class Access:
             return False
         return ha_scope.entity_visible(False, floors, self.own_placed() if own else self.placed(), entity_id)
 
+    def denies(self, perm: str) -> bool:
+        """PLACE-DENY-2830: a deny on a place narrows this permission, whichever way it was given."""
+        wide, floors = self.reach.get(perm, (False, set()))
+        return not wide and any(getattr(floors, k, None) for k in ("everywhere", "denied", "mapped_out"))
+
+    def barred(self, perm: str, entity_id: str) -> bool:
+        return ha_scope.barred(self.reach.get(perm, (False, set()))[1], self.placed(), entity_id)
+
     def any_allowed(self, perms: tuple[str, ...], entity_id: str) -> bool:
         return any(self.allowed(p, entity_id) for p in perms)
 
@@ -839,11 +847,11 @@ def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
 
 
 def denied_place_reasons(ctx: Ctx, entity_id: str | None, facts: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    """PLACE-DENY-2830: why a holder of the whole installation with a denied place may NOT start this scene, script or automation: it drives a
-    device that stands there, or it is not known what it drives. All of it is refused, never a part. The answer names the item, the audit row
+    """PLACE-DENY-2830: why somebody with a denied place - of the whole installation or of some places - may NOT start this scene, script or
+    automation: it drives a device that stands there and is not his otherwise, or it is not known what it drives. All of it is refused, never a part. The answer names the item, the audit row
     the device (`_member`). Empty for everybody without such a deny."""
     a = ctx.access
-    narrowed = [p for p in _CONTROL_PERMS if getattr(a.reach.get(p, (False, None))[1], "everywhere", False)]
+    narrowed = [p for p in _CONTROL_PERMS if a.denies(p)]
     if not narrowed:
         return []
     known = facts is not None and (facts["targets"] or facts["refs"] or facts["unknown_effects"])
@@ -852,7 +860,7 @@ def denied_place_reasons(ctx: Ctx, entity_id: str | None, facts: dict[str, Any] 
     for e in driven:
         if e.startswith("alarm_control_panel."):
             continue  # armed and disarmed under its own permissions (grant_reasons)
-        if not a.control(e) and any(not a.allowed(p, e) for p in narrowed):
+        if not a.control(e) and any(a.barred(p, e) for p in narrowed):
             return [reason("entity_not_controllable", entity_id, t("ascope.denied_inside"), grant=None, _member=e)]
     if unknown and not any(a.wide(p) for p in _CONTROL_PERMS) and not (entity_id and script_marked_safe(ctx, entity_id)):
         return [reason("entity_not_controllable", entity_id, t("ascope.denied_unknown"), grant=None)]
