@@ -33,12 +33,18 @@ GAP_MAX = 1  # unrelated tokens allowed inside a multi-token phrase
 # DANGER-SETTINGS-2820: the kinds of danger a manager may turn off, in the order of the page, and those of them where a life may depend on it.
 URGENT_TYPES = ("U-fire", "U-gas", "U-trapped", "U-medical", "U-electric", "U-help", "U-flood", "U-security")
 LIFE_TYPES = URGENT_TYPES[:6]
+GAP_FALL = 7  # "נפל במדרגות בקומה 3 ליד המעלית ולא זז"; whether it is a person is asked separately (`_a_person_fell`)
+NEG_WINDOW = 2  # of the rules before DANGER-WORDS-2820 only (`known_dangers`)
 GAP_WIDE = 4  # the same for the seed's `safety_wide` ("תקועים כבר חצי שעה במעלית")
 EXACT_WEIGHT = 3.0  # of the seed's `safety_exact`: "במערכת אש" (fire in the system) stands although "מערכת אש" is calm
 SEED_WEIGHT = 2.0
 POLITE = "C-polite"  # the calm group of a polite request for help
 SINGLE = "C-fire-single"  # the calm group of one extinguisher, one hose, one cabinet
+CIGARETTE = "C-cigarette"  # "זה לא עשן סיגריות" says that there is smoke, and not of a cigarette
 SYSTEM = "C-fire-system"  # the calm group of what protects a whole building
+DRILL = "C-drill"  # the calm group of a drill
+DETECTOR = "C-detector"  # the calm group of one smoke detector
+ROUTINE = "routine"  # the rule of the `calm_routine` list: the only expressions that take down what was urgent before DANGER-WORDS-2820
 CUSTOM = "U-custom"  # the rule of an urgent word of the installation's own list
 NAME_WEIGHT = 3.0
 PREFIX_LETTERS = "והבלמשכ"
@@ -95,6 +101,9 @@ class Lexicon:
     index: dict[str, list[Entry]] = field(default_factory=dict)
     calm_equipment: frozenset[str] = frozenset()  # calm groups that hold only beside a word of upkeep
     beep_groups: frozenset[str] = frozenset()  # of these, the ones for which a beep is upkeep: a flat battery. A panel that beeps may be an alarm
+    known: "Lexicon | None" = None  # the phrases and negations of danger before DANGER-WORDS-2820, with the installation's own: what they find stays a danger
+    denial: frozenset[str] = frozenset()  # "not": right before an ordinary explanation it says that this is NOT the explanation
+    words: dict[str, frozenset[str]] = field(default_factory=dict)  # single words by list (`words` of the seed): things that fall, people, "beside", ...
     stems: frozenset[str] = frozenset()  # "пожар*" of the seed, without the star: any ending
     off: frozenset[str] = frozenset()  # DANGER-SETTINGS-2820: of URGENT_TYPES, those the installation does not call urgent
 
@@ -107,7 +116,7 @@ class Lexicon:
         self.place_words = (self.floor_words | self.ground_words | self.building_words | self.room_words
                             | frozenset({MINUS, BASEMENT, ROOF, STAIRS}))
         # a proclitic is stripped off a place word and off a number word too ("בקומה", "בחדר", "השלישית")
-        self.vocab = frozenset(vocab) | self.place_words | frozenset(self.numbers) | frozenset(self.ordinals)
+        self.vocab = frozenset(vocab).union(*self.words.values()) | self.place_words | frozenset(self.numbers) | frozenset(self.ordinals)
         self.index = index
         self.stems = frozenset(w[:-1] for w in vocab if w.endswith("*"))
         return self
@@ -276,13 +285,13 @@ def _every_match(toks: list[Tok], lex: Lexicon) -> list[Match]:
     return found
 
 
-def _longest(found: Iterable[Match]) -> list[Match]:
+def _longest(found: Iterable[Match], layers: dict[str, str] = LAYER) -> list[Match]:
     # the longest phrase wins WITHIN a layer (category / location / urgency / courtesy / danger); a word may serve two layers at once
     # ("ריח גז" is both a safety trigger and a safety-category word), but never two phrases of one layer
     claimed: dict[str, set[int]] = {}
     chosen: list[Match] = []
     for m in found:
-        taken = claimed.setdefault(LAYER.get(m.entry.kind, m.entry.kind), set())
+        taken = claimed.setdefault(layers.get(m.entry.kind, m.entry.kind), set())
         span = range(m.first, m.last + 1)
         if any(p in taken for p in span):
             continue
@@ -405,12 +414,30 @@ def _title(text: str) -> str:
     return ""
 
 
+_BEFORE_NOT = re.compile("^(?:וש|ו|ש)?(?:ב(?=(?:לא|אינ)$))?")
+
+
+def _says(tok: Tok, words: frozenset[str]) -> bool:
+    """"לא", "ולא", "שאין", "בלא". No other letter comes off a negation: "מלא" is full, not "no" (DANGER-NEGATION-2812)."""
+    return bool(set(tok.alts) & words) and (tok.key in words or not "א" <= tok.key[:1] <= "ת" or _BEFORE_NOT.sub("", tok.key) in words)
+
+
 def _negated(m: Match, toks: list[Tok], lex: Lexicon) -> bool:
     """A negation takes a danger back only right before it: no other word, no punctuation, no new line (the next message) and no "ו" (and) between them. In doubt it is a danger."""
     if not m.first:
         return False
     before, word = toks[m.first - 1], toks[m.first]
-    return bool(set(before.alts) & lex.negation) and word.joined and not (word.key[0] == "ו" and word.key != m.entry.tokens[0])
+    if not all(toks[i].joined and not toks[i].key in lex.words["turn"] for i in range(m.first + 1, m.last + 1)):
+        return False  # "אין ריח, דליפת גז", "לא ריח אבל גז": the phrase itself runs over a comma or a "but"
+    return _says(before, lex.negation) and word.joined and not (word.key[0] == "ו" and word.key != m.entry.tokens[0])
+
+
+def _denied(m: Match, toks: list[Tok], lex: Lexicon) -> bool:
+    """"זה לא בדיקה", "זה לא הסוללה", "not the battery": the ordinary explanation is turned down, so it explains nothing."""
+    at = m.first - 1
+    if at > 0 and toks[at].joined and toks[at].key == "the":
+        at -= 1
+    return at >= 0 and toks[at + 1].joined and _says(toks[at], lex.denial)
 
 
 def _calms(calm: Match, m: Match) -> bool:
@@ -418,6 +445,53 @@ def _calms(calm: Match, m: Match) -> bool:
     another danger beside it."""
     stronger = m.entry.weight > calm.entry.weight and len(m.at) == len(calm.at)
     return len(calm.at) > 1 and calm.first <= m.first and m.last <= calm.last and not stronger
+
+
+def _a_person_fell(m: Match, toks: list[Tok], lex: Lexicon) -> bool:
+    """"נפל ולא זז" is a person, unless the words right beside it say that a thing fell ("נפל החשמל", "המסך נפל") or that a thing does not answer ("והשער לא זז"). A thing
+    anywhere else in the message changes nothing: "הדלת נעולה, היא נפלה ולא מגיבה". In doubt it is a person."""
+    def named(name: str, i: int) -> str | None:
+        return next((a for a in toks[i].alts if a in lex.words[name]), None)
+
+    def of_whom(i: int) -> bool:  # "הטלפון של אמא": the word belongs to the one before it
+        return i > 0 and toks[i].joined and named("of", i - 1) is not None
+
+    def subject(i: int) -> bool:  # a thing, and not "from", "in", "beside" or "on" it
+        stem = named("things", i)
+        before = i - 2 if i > 1 and toks[i - 1].key in ("the", "a", "an") else i - 1
+        attached = set(toks[i].key[:len(toks[i].key) - len(stem or "")]) & set("מבל") if "א" <= toks[i].key[:1] <= "ת" else ()
+        return stem is not None and not attached and not (before >= 0 and named("beside", before))
+
+    def beside(i: int, step: int) -> str:
+        """What stands next to word i in the same run of words, over words that only describe it: "thing", "person" or nothing we know."""
+        for _ in range(4):
+            if not (0 <= i + step < len(toks)) or not toks[max(i, i + step)].joined:
+                return ""
+            i += step
+            if (named("people", i) or named("pronouns", i)) and not of_whom(i):
+                return "person"
+            if subject(i):
+                return "thing"
+            if not (of_whom(i) or named("describes", i) or named("of", i) or toks[i].num is not None):
+                return ""
+        return ""
+
+    last = m.last
+    if m.entry.kind == "no_answer":  # "הילד לא מגיב", and not "לא מגיב להודעות"
+        return not (last + 1 < len(toks) and toks[last + 1].joined and toks[last + 1].key[0] in "לב" and named("messages", last + 1))
+    fell, no = m.at[0], m.at[1]
+    if beside(fell, -1) == "person":
+        return True
+    for i in range(fell + 1, no):
+        if named("upon", i):  # "נפל על המנקה", "נפל עם הטכנאי": on whom, unless it is a thing or a place
+            on = i + 2 if toks[i + 1].key in ("the", "a", "an", "my") else i + 1
+            if on < no and not named("things", on) and not named("grounds", on) and not lex.place_words.intersection(toks[on].alts):
+                return True
+        if named("on_someone", i):  # "נפל עליו"
+            return True
+        if named("people", i) and not of_whom(i) and not (i == no - 1 and named("answers", last)):
+            return True
+    return "thing" not in (beside(fell, -1), beside(fell, 1), beside(no, -1))
 
 
 def _positions(found: list[Match]) -> dict[str, set[int]]:
@@ -434,12 +508,12 @@ def _unknown(toks: list[Tok], lex: Lexicon, known: set[int]) -> set[int]:
     return {i for i, t in enumerate(toks) if not (i in known or t.num is not None or len(t.key) == 1 or words.intersection(t.alts))}
 
 
-def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list[Match]:
+def _calm_expressions(text: str, found: list[Match], toks: list[Tok], lex: Lexicon) -> list[Match]:
     """The calm expressions that hold. A list of what may go wrong is never complete, so it is the other way round: one holds only when EVERY other word
     of the message is on the closed list of plain words (a place, a number, a day, a courtesy, upkeep). One word we do not know, and it is a danger.
     Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt. One detector, extinguisher or door may be
     faulty; a whole system ("מערכת", "רכזת", "גילוי אש") that is faulty or beeps leaves the building without protection: only its scheduled upkeep is calm."""
-    at = _positions(found)
+    at = _positions([m for m in found if m.entry.kind != "upkeep" or not _denied(m, toks, lex)])
 
     def of(*names: str) -> set[int]:
         return set().union(*(at.get(n, ()) for n in names))
@@ -448,8 +522,23 @@ def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list
     single = [set(m.at) for m in found if m.entry.target == SINGLE]  # "כיבוי אש" inside "מטף כיבוי אש" is no system
     system = bool(at.get("system")) or any(m.entry.target == SYSTEM and not any(set(m.at) <= s for s in single) for m in found)
 
+    def said(name: str) -> int:
+        return sum(bool(lex.words[name].intersection(t.alts)) for t in toks)
+
+    asked = "?" in text or "؟" in text or said("or_not")
+    day = any(lex.words["days"].intersection(t.alts) and lex.words["day"].intersection(b.alts) and b.key not in lex.words["today"] for b, t in zip(toks, toks[1:]))
+    dated = said("when") or day or any(rx.search(text) for rx in _MASKS[:2])
+    # two detectors, or a detector in two places, or one that still beeps with a new battery: that is no flat battery
+    places = any(t.key == "и" or t.key[0] == "ו" and lex.words["places"].intersection(t.alts) for t in toks)
+    beeps = bool(of("beep")) and (len({m.at for m in found if m.entry.target == DETECTOR and m.entry.kind == "calm"}) > 1
+                                  or sum(bool(lex.floor_words.intersection(t.alts)) for t in toks) > 1 or places or (said("battery") and said("replaced")))
+
     def holds(m: Match) -> bool:
         group = m.entry.target
+        if group == DRILL and asked and not dated:  # "זה תרגיל אש?" is asked by who hears the alarm now
+            return False
+        if group in lex.beep_groups and beeps:
+            return False
         if not group.startswith("C-"):  # the installation's own, and "לא בוער"
             return True
         if group == POLITE:  # "help" is a cry for help, until the message names what it is about and it is an ordinary thing
@@ -461,23 +550,56 @@ def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list
         upkeep = of("scheduled", "fault", "beep") if group in lex.beep_groups else of("scheduled", "fault")
         return other <= of("equipment", "system") and toks[m.first].sentence in {toks[i].sentence for i in upkeep}
 
-    return [m for m in found if m.entry.kind == "calm" and holds(m)]
+    return [m for m in found if m.entry.kind == "calm" and holds(m) and not (m.entry.target == CIGARETTE and _denied(m, toks, lex))]
 
 
-def dangers(toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
-    """(the phrases of danger that stand, those a negation took back), without the types that are off. A word the installation marked urgent itself is quieted by no calm expression."""
+def known_dangers(text: str, lex: Lexicon) -> list[Match]:
+    """What the rules before DANGER-WORDS-2820 find, by their own phrases and their own negation. The new rules only add to it."""
+    if lex.known is None:
+        return []
+    toks, _norm = tokenise(text, lex.known)
+
+    def negated(m: Match) -> bool:
+        for i in range(m.first - 1, max(0, m.first - NEG_WINDOW) - 1, -1):
+            if not toks[i + 1].joined:
+                return False
+            if _says(toks[i], lex.known.negation):
+                return True
+        return False
+
+    found = [m for m in _every_match(toks, lex.known) if m.entry.target not in lex.off]
+    return [m for m in _longest(found, {**LAYER, "safety": "urg"}) if m.entry.kind == "safety" and not negated(m)]
+
+
+def _core(m: Match) -> Match:
+    """"יש עשן" is an old phrase of its own; the danger in it is the smoke."""
+    return replace(m, first=m.at[1], at=m.at[1:]) if len(m.at) > 1 and m.entry.tokens[0] == "יש" else m
+
+
+def dangers(text: str, toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
+    """(the phrases of danger that stand, those a negation took back), without the types that are off. A word the installation marked urgent itself is quieted by no calm expression.
+    What was a danger before DANGER-WORDS-2820 stays one, whatever the new rules say, but for the words of the `calm_routine` list."""
     found = _every_match(toks, lex)
-    calm = _calm_expressions(found, toks, lex)
+    # "מלא" is full, not "no": it is no part of an expression of the danger lists ("החדר מלא" is not a plain "לא")
+    found = [m for m in found if m.entry.kind in LAYER or all(t not in lex.negation or _says(toks[i], lex.negation) for t, i in zip(m.entry.tokens, m.at))]
+    found = [replace(m, entry=replace(m.entry, kind="safety")) if m.entry.kind in ("fallen", "no_answer") else m
+             for m in found if m.entry.kind not in ("fallen", "no_answer") or _a_person_fell(m, toks, lex)]
+    calm = _calm_expressions(text, found, toks, lex)
     # "nobody answers", "I do not know if anyone is there", "help": a danger only beside an elevator that is stuck
     kinds = {"safety", "lift_doubt"} if any(m.entry.kind == "lift_stuck" for m in found) else {"safety"}
     at = _positions(found)
     if "help_alone" in at and not _unknown(toks, lex, set().union(*(at.get(n, ()) for n in ("help_alone", "high", "plain", "calm")))):
         kinds.add("help_alone")  # "תעזרו לי" and nothing that says with what
     hits = [m for m in found if m.entry.kind in kinds and m.entry.target not in lex.off and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
-    back = [m for m in hits if _negated(m, toks, lex)]
+    other_smoke = [c for c in found if c.entry.target == CIGARETTE and _denied(c, toks, lex)]
+    back = [m for m in hits if _negated(m, toks, lex) and not any(_calms(c, m) for c in other_smoke)]
     # "לא תקועה, יש אש במעלית": what was taken back takes its own words with it, never a danger that stands between them
     stand = [m for m in hits if not any(set(m.at) <= set(b.at) for b in back)]
-    return _longest(stand), back
+    routine = [c for c in calm if c.entry.rule == ROUTINE]
+    known = [m for m in known_dangers(text, lex) if m.entry.target == CUSTOM or not any(_calms(c, _core(m)) for c in routine)]
+    chosen = _longest(stand)
+    seen = {i for m in chosen for i in range(m.first, m.last + 1)}
+    return sorted([*chosen, *(m for m in known if not seen.intersection(range(m.first, m.last + 1)))], key=lambda m: m.first), back
 
 
 def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
@@ -560,7 +682,7 @@ def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
     urgency = "normal"
     u_conf = "none"
     u_ev: list[Any] = []
-    hits, taken_back = dangers(toks, lex)
+    hits, taken_back = dangers(text, toks, lex)
     if taken_back:
         flags.append("safety_negated")
     for m in hits:
@@ -621,14 +743,15 @@ def _spread(phrase: str) -> list[str]:
 
 @lru_cache(maxsize=16)
 def seed_entries(name: str) -> tuple[Entry, ...]:
-    """The phrases of one danger list of the seed file: safety | safety_exact | safety_wide | elevator | calm | upkeep | plain | lift_stuck | lift_doubt | help_alone (by rule)."""
-    kind, gap, weight = {"calm": ("calm", 0, SEED_WEIGHT), "upkeep": ("upkeep", 0, SEED_WEIGHT),
+    """The phrases of one danger list of the seed file: safety | safety_exact | safety_wide | fallen | no_answer | elevator | calm | calm_routine | upkeep | plain | lift_stuck | lift_doubt | help_alone (by rule)."""
+    kind, gap, weight = {"calm": ("calm", 0, SEED_WEIGHT), "calm_routine": ("calm", 0, SEED_WEIGHT),
+                         "fallen": ("fallen", GAP_FALL, SEED_WEIGHT), "no_answer": ("no_answer", GAP_MAX, SEED_WEIGHT), "upkeep": ("upkeep", 0, SEED_WEIGHT),
                          "lift_stuck": ("lift_stuck", GAP_WIDE, SEED_WEIGHT), "lift_doubt": ("lift_doubt", GAP_WIDE, SEED_WEIGHT),
                          "help_alone": ("help_alone", 0, SEED_WEIGHT),
                          "plain": ("plain", 0, SEED_WEIGHT),
                          "safety_exact": ("safety", 0, EXACT_WEIGHT),
                          "safety_wide": ("safety", GAP_WIDE, SEED_WEIGHT)}.get(name, ("safety", GAP_MAX, SEED_WEIGHT))
-    made = (_entry(p, kind, rule, rule, weight=weight, gap=gap) for rule, phrases in _seed()[name].items() for row in phrases for p in _spread(row))
+    made = (_entry(p, kind, rule, ROUTINE if name == "calm_routine" else rule, weight=weight, gap=gap) for rule, phrases in _seed()[name].items() for row in phrases for p in _spread(row))
     return tuple(e for e in made if e is not None)
 
 
@@ -641,9 +764,9 @@ def seed_domains() -> list[str]:
     return sorted(_seed()["domains"])
 
 
-@lru_cache(maxsize=1)
-def _shipped_entries() -> tuple[Entry, ...]:
-    """Every phrase of the seed file, read once: the lexicon is built again for each message."""
+@lru_cache(maxsize=2)
+def _shipped_entries(known: bool = False) -> tuple[Entry, ...]:
+    """Every phrase of the seed file, read once: the lexicon is built again for each message. `known`: with the danger phrases before DANGER-WORDS-2820 only."""
     seed = _seed()
     entries: list[Entry] = []
 
@@ -654,7 +777,11 @@ def _shipped_entries() -> tuple[Entry, ...]:
     for domain, phrases in seed["domains"].items():
         for p in phrases:
             add(_entry(p, "cat", f"domain:{domain}", f"D-{domain}"))
-    for name in ("safety", "safety_exact", "safety_wide", "calm", "upkeep", "plain", "lift_stuck", "lift_doubt", "help_alone"):
+    if known:
+        for rule, phrases in seed["known"]["safety"].items():
+            for p in phrases:
+                add(_entry(p, "safety", rule, rule))
+    for name in () if known else ("safety", "safety_exact", "safety_wide", "fallen", "no_answer", "calm", "calm_routine", "upkeep", "plain", "lift_stuck", "lift_doubt", "help_alone"):
         entries.extend(seed_entries(name))
     for p in seed["high"]:
         add(_entry(p, "high", "U-high", "U-high"))
@@ -682,8 +809,13 @@ def seed_lexicon(extra: Iterable[Entry] = (), *, domain_category: dict[str, str]
     def keys(words: Iterable[str]) -> frozenset[str]:
         return frozenset(key_of(normalise(w)[0]) for w in words)
 
+    def of(words: Iterable[str]) -> frozenset[str]:
+        return keys(w for row in words for w in row.split("|"))
+
+    words = {name: of(rows) for name, rows in seed["words"].items()}
     lex = Lexicon(
         entries=entries,
+        words=words,
         stop=keys([*seed["stop"], *extra_stop]),
         negation=keys(w for w in seed["negation"] if " " not in w),
         numbers={key_of(normalise(k)[0]): v for k, v in seed["numbers"].items()},
@@ -693,6 +825,8 @@ def seed_lexicon(extra: Iterable[Entry] = (), *, domain_category: dict[str, str]
         emergency_rules=frozenset(seed["emergency_rules"]),
         calm_equipment=frozenset(seed["calm_equipment"]),
         beep_groups=frozenset(seed["beep_groups"]),
+        denial=keys(seed["denial"]),
         domain_category=dict(domain_category or {}), category_names=dict(category_names or {}),
     )
+    lex.known = replace(lex, entries=[*_shipped_entries(known=True), *own], negation=keys(w for w in seed["known"]["negation"] if " " not in w), words={}).finish()
     return lex.finish()

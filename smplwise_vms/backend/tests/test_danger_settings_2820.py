@@ -3,6 +3,8 @@ no WhatsApp and no network."""
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
+from functools import lru_cache
 
 import pytest
 from tickets_world import API, MAINT, build
@@ -18,10 +20,13 @@ ONE_EACH = {
 }
 
 
+@lru_cache(maxsize=1)
+def shipped() -> rules.Lexicon:
+    return rules.seed_lexicon()
+
+
 def urgent(text: str, *off: str) -> bool:
-    lex = rules.seed_lexicon()
-    lex.off = frozenset(off)
-    return "safety" in rules.suggest(text, lex)["flags"]
+    return "safety" in rules.suggest(text, replace(shipped(), off=frozenset(off)))["flags"]
 
 
 # ---------------------------------------------------------------- the words
@@ -29,6 +34,7 @@ def urgent(text: str, *off: str) -> bool:
 def test_the_types_are_the_groups_of_the_words():
     seed = rules._seed()
     assert set(rules.URGENT_TYPES) == {g for name in ("safety", "safety_exact", "safety_wide", "lift_doubt", "help_alone") for g in seed[name]} == set(ONE_EACH)
+    assert set(seed["known"]["safety"]) | set(seed["fallen"]) | set(seed["no_answer"]) <= set(rules.URGENT_TYPES)
     assert set(rules.LIFE_TYPES) == set(rules.URGENT_TYPES) - {"U-flood", "U-security"}
 
 
@@ -38,6 +44,16 @@ def test_a_type_that_is_off_is_not_urgent_and_the_others_are(kind):
         assert urgent(text), text
         assert urgent(text, kind) is (other != kind), (kind, text)
         assert danger_words.is_danger("", text, frozenset({kind})) is (other != kind), (kind, text)
+
+
+@pytest.mark.parametrize("kind", ONE_EACH)
+def test_no_word_of_a_type_is_urgent_when_it_is_off(kind):
+    """Every phrase of the type, the ones of 2.81.1 and "fell and does not move" among them."""
+    seed = rules._seed()
+    texts = [" ".join(e.tokens).replace("*", "") for name in ("safety", "safety_exact", "safety_wide", "fallen", "no_answer") for e in rules.seed_entries(name) if e.target == kind]
+    texts += seed["known"]["safety"].get(kind, [])
+    others = [k for k in rules.URGENT_TYPES if k != kind]
+    assert [t for t in texts if urgent(t, kind, *others)] == [] and [t for t in texts if not urgent(t, *others)] == []
 
 
 def test_a_text_with_two_dangers_stays_urgent_by_the_one_that_is_on():
