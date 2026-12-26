@@ -934,6 +934,9 @@ export class ExploreFloorMap extends LitElement {
     }
     /* MAP-LIVE-STATE-2820: news, not a fault - the plain surface */
     .banner.news {
+      /* MAP-NOTE-TOP-2820: it has a button and goes when it is pressed: over the level bar and the floor chip, which lay on the button, and beside the docked list */
+      z-index: calc(var(--sw-z-map-ui) + 1);
+      inset-inline-end: var(--hud-end, 12px);
       background: var(--sw-menu-surface);
       border: 1px solid var(--sw-border);
     }
