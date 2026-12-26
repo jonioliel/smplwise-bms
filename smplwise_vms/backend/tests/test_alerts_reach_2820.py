@@ -367,6 +367,27 @@ def test_becoming_critical_ends_an_acknowledge_and_leaves_the_snooze(w, clock, f
     assert _escalate(w) == 1
 
 
+def test_the_escalation_reaches_who_snoozed_it(w, clock, fake_push):  # noqa: F811
+    """CR-018, 8.3: five minutes without an acknowledge, and the administrator is told although the snooze goes on."""
+    w.subscribe("joni")
+    kw = {"dedupe_key": "camera:1", "params": {"name": "לובי"}}
+    nid = w.emit("camera.offline", "camera", w.cam, **kw).id
+    w.flush()
+    _snooze(w, nid, "joni")
+    before = _sent(fake_push, w, "joni")
+    w.emit("camera.offline", "camera", w.cam, severity="critical", **kw)
+    w.flush()
+    assert _sent(fake_push, w, "joni") == before, "the snooze"
+    clock.advance(minutes=4)
+    assert _escalate(w) == 0
+    clock.advance(minutes=2)
+    assert _escalate(w) == 1
+    w.flush()
+    assert _sent(fake_push, w, "joni") == before + 1
+    me = w.c.get(f"{API}/notifications/{nid}", headers=as_user("joni")).json()["me"]
+    assert me["snoozed_until"] > notify.iso_utc(w.clock.now), "it was still snoozed"
+
+
 def test_a_rise_below_critical_leaves_the_snooze_and_the_acknowledge(w, fake_push):  # noqa: F811
     w.subscribe("ops2")
     kw = {"dedupe_key": "camera:1", "params": {"name": "לובי"}}
