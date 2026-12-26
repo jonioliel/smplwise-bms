@@ -7,7 +7,7 @@ import { intakeApi, type IntakeDraft, type IntakeReport } from '../api/tickets-i
 import { tr } from '../i18n/msg/stickers';
 import { fmtInstant } from '../maintenance/model';
 import { kindIcon } from '../maintenance/stickers-model';
-import { byDanger, otherProblem, stickerProblem } from './sticker-words';
+import { byDanger, dangerAnswer, dangerCounts, inDanger, otherProblem, stickerProblem } from './sticker-words';
 
 /**
  * REPORT-STICKER-2820 (approved mockup, picture 6): the head of a draft that came from a sticker, in the approval queue - what and where as
@@ -34,6 +34,11 @@ export class TicketsStickerReport extends LitElement {
     .rep { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-3); align-items: start; padding: var(--sw-s-2) var(--sw-s-3); border: thin solid var(--sw-border); border-radius: var(--sw-r-sm); }
     .rep .meta { display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .rep[data-danger] { border-color: var(--sw-danger-text); background: var(--sw-danger-soft); }
+    .answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1) var(--sw-s-3); margin: 0; }
+    .answer strong { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
+    .answer[data-answer='yes'] strong { color: var(--sw-danger-text); }
+    .answer[data-answer='unanswered'] strong { color: var(--sw-warning-text); }
+    .answer span { font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .danger { display: inline-flex; align-items: center; gap: var(--sw-s-1); color: var(--sw-danger-text); }
     .what { margin: var(--sw-s-1) 0 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .words { margin: var(--sw-s-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -92,12 +97,21 @@ export class TicketsStickerReport extends LitElement {
     this.large = false;
   }
 
+  /** What people answered to "is a person in danger now?", over all the reports: one without words is not in the list below. */
+  private answer() {
+    const v = this.draft.sticker?.in_danger;
+    const text = dangerAnswer(v);
+    const counts = dangerCounts(this.draft.danger_answers);
+    return text ? html`<p class="answer" data-answer=${v ?? ''} data-sticker-answer><strong>${v === 'no' ? nothing : html`<sw-icon name="warning" size="16"></sw-icon>`}${text}</strong>${counts ? html`<span data-sticker-answers>${counts}</span>` : nothing}</p>` : nothing;
+  }
+
   private one(r: IntakeReport) {
+    const said = dangerCounts(this.draft.danger_answers) ? dangerAnswer(r.in_danger) : ''; // a single report's answer is already said above
     const other = otherProblem(r, this.draft.sticker?.problem ?? '');
     const pic = !r.has_photo ? nothing : this.photo?.id === r.id
       ? html`<button type="button" class="pic" aria-label=${tr('הגדלת התמונה')} data-sticker-photo @click=${() => { this.large = true; }}><img src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></button>`
       : html`<div class="pic" role="status">${this.failed === r.id ? tr('התמונה לא נטענה') : html`<sw-icon name="image" size="24"></sw-icon>`}</div>`;
-    return html`<div class="rep" ?data-danger=${!!r.danger} data-sticker-one=${r.id}><div><div class="meta">${r.danger ? html`<strong class="danger"><sw-icon name="warning" size="14"></sw-icon>${tr('ייתכן שיש סכנה')}</strong>` : nothing}<span>${fmtInstant(r.at)}</span>${r.phone_masked ? html`<span>${tr('טלפון')} <bdi dir="ltr">${r.phone_masked}</bdi></span>` : nothing}</div>
+    return html`<div class="rep" ?data-danger=${inDanger(r)} data-sticker-one=${r.id}><div><div class="meta">${r.danger && r.in_danger !== 'yes' ? html`<strong class="danger"><sw-icon name="warning" size="14"></sw-icon>${tr('ייתכן שיש סכנה')}</strong>` : nothing}${said ? html`<span class=${r.in_danger === 'yes' ? 'danger' : ''} data-sticker-said=${r.in_danger ?? ''}>${said}</span>` : nothing}<span>${fmtInstant(r.at)}</span>${r.phone_masked ? html`<span>${tr('טלפון')} <bdi dir="ltr">${r.phone_masked}</bdi></span>` : nothing}</div>
       ${other ? html`<p class="what" data-sticker-other>${other}</p>` : nothing}
       ${r.details ? html`<p class="words" dir="auto">${r.details}</p>` : nothing}</div>${pic}</div>`;
   }
@@ -113,6 +127,7 @@ export class TicketsStickerReport extends LitElement {
         <b dir="auto">${[s.name, stickerProblem(s.problem)].filter(Boolean).join(' · ')}</b><span class="pl" dir="auto">${s.place}</span>
         <span class="side"><span class="tag"><sw-icon name="qr" size="12"></sw-icon>${tr('ממדבקה')}</span>
           <span>${n > 1 ? tr('{n} דיווחים, האחרון {t}', { n, t: fmtInstant(this.draft.last_message_at) }) : fmtInstant(this.draft.received_at)}</span></span></div>
+      ${this.answer()}
       ${r ? this.one(r) : nothing}
       ${all > 1 ? html`<sw-pager label=${tr('פרטים מהמדווחים')} .page=${Math.min(this.at, all)} .pages=${all} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = e.detail.page; }}></sw-pager>` : nothing}
       ${more > 0 ? html`<p class="more" data-sticker-danger-more>${more === 1 ? tr('ועוד דיווח סכנה אחד בלי טקסט') : tr('ועוד {n} דיווחי סכנה בלי טקסט', { n: more })}</p>` : nothing}

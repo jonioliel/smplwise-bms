@@ -46,6 +46,7 @@ export class TicketsIntakeSettings extends LitElement {
     :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
     input.in.short { inline-size: 6em; }
     .set-choice small { display: block; margin-block-start: 0.125rem; font-size: var(--sw-fs-sm); font-weight: normal; color: var(--sw-text-2); }
+    .foot { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sw-s-4); }
     @media (max-width: 720px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
     .addrow { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); align-items: end; padding-block: var(--sw-s-2); }
@@ -125,18 +126,31 @@ export class TicketsIntakeSettings extends LitElement {
         <span class="end"><input class="in" type="tel" inputmode="tel" dir="ltr" maxlength="24" size="20" placeholder=${st('למשל 03-5550100')} .value=${draft} ?disabled=${this.busy || off || !raw.stickers} data-intake="sticker_emergency_phone"
           aria-invalid=${String(!ok)} aria-label=${st('טלפון לחיוג במקרה דחוף')} @input=${(e: Event) => (this.drafts = { ...this.drafts, sticker_emergency_phone: (e.target as HTMLInputElement).value })} />
           <sw-button size="sm" ?disabled=${this.busy || off || !raw.stickers || !ok || draft.trim() === now} data-intake-save="sticker_emergency_phone" @click=${() => void this.save({ sticker_emergency_phone: draft.trim() })}>${itx('saveSetting')}</sw-button></span></div>
+      ${this.nightRing(raw.sticker_night_ring, off || !raw.stickers)}
       ${this.replyTo(raw.sticker_reply_to, off || !raw.stickers)}`;
   }
 
-  /** Who hears "the request was approved" after a sticker's report; the second choice says its risk beside it. A server without the choice shows nothing. `live`: a refused save puts the mark back on what is really saved. */
+  /** A choice of the stickers, with what each option means beside it. `live`: a refused save puts the mark back on what is really saved. */
+  private choice<K extends 'sticker_reply_to' | 'sticker_night_ring'>(key: K, label: string, now: IntakeSettings[K], options: ReadonlyArray<{ id: NonNullable<IntakeSettings[K]>; label: string; note?: string }>, off: boolean, foot = '') {
+    if (!now) return nothing; // a server without this choice
+    return html`<div class="row stack" role="radiogroup" aria-labelledby=${`${key}-l`} aria-describedby=${foot ? `${key}-f` : nothing} data-intake=${key}><span class="lbl" id=${`${key}-l`}>${label}</span>
+      <div class="set-choices">${options.map((c) => html`<label class="set-choice"><input type="radio" name=${key} value=${c.id} ?disabled=${this.busy || off} .checked=${live(now === c.id)}
+        aria-describedby=${c.note ? `${key}-${c.id}` : nothing} @change=${() => void this.save({ [key]: c.id })} />
+        <span>${c.label}${c.note ? html`<small id=${`${key}-${c.id}`}>${c.note}</small>` : nothing}</span></label>`)}</div>${foot ? html`<small class="foot" id=${`${key}-f`}>${foot}</small>` : nothing}</div>`;
+  }
+
+  /** Who hears "the request was approved" after a sticker's report; the second choice says its risk beside it. */
   private replyTo(now: IntakeSettings['sticker_reply_to'], off: boolean) {
-    if (!now) return nothing;
-    const choices = [{ id: 'first3', label: st('עד 3 מספרים, בשעות השליחה'), risk: '' }, { id: 'all', label: st('לכל מי שהשאיר מספר, בכל שעה'),
-      risk: st('המספר נכתב על ידי מי שדיווח ולא נבדק, ולכן ההודעה עלולה להגיע לאדם זר, וגם בלילה.') }] as const;
-    return html`<div class="row stack" role="radiogroup" aria-labelledby="reply-to" data-intake="sticker_reply_to"><span class="lbl" id="reply-to">${st('למי נשלחת הודעת אישור על דיווח מהמדבקה')}</span>
-      <div class="set-choices">${choices.map((c) => html`<label class="set-choice"><input type="radio" name="sticker_reply_to" value=${c.id} ?disabled=${this.busy || off} .checked=${live(now === c.id)}
-        aria-describedby=${c.risk ? 'reply-risk' : nothing} @change=${() => void this.save({ sticker_reply_to: c.id })} />
-        <span>${c.label}${c.risk ? html`<small id="reply-risk">${c.risk}</small>` : nothing}</span></label>`)}</div></div>`;
+    return this.choice('sticker_reply_to', st('למי נשלחת הודעת אישור על דיווח מהמדבקה'), now, [{ id: 'first3', label: st('עד 3 מספרים, בשעות השליחה') }, { id: 'all', label: st('לכל מי שהשאיר מספר, בכל שעה'),
+      note: st('המספר נכתב על ידי מי שדיווח ולא נבדק, ולכן ההודעה עלולה להגיע לאדם זר, וגם בלילה.') }], off);
+  }
+
+  /** STICKER-DANGER-ASK-2830 (owner, 26.12): what wakes people at night when a serious report came without words. */
+  private nightRing(now: IntakeSettings['sticker_night_ring'], off: boolean) {
+    return this.choice('sticker_night_ring', st('דיווח חמור ממדבקה בלי פירוט: האם לצלצל בלילה'), now, [
+      { id: 'ask', label: st('לשאול "יש עכשיו אדם בסכנה?", ולצלצל רק אחרי "כן"') }, { id: 'always', label: st('לצלצל תמיד, בלי לשאול') },
+      { id: 'never', label: st('לא לצלצל, בלי לשאול'), note: st('מי שבסכנה ולא כתב פרטים לא יעיר אף אחד בלילה.') }], off,
+      st('מילות סכנה שנכתבו בפרטים מצלצלות בכל אחת מהאפשרויות. סוג שכבוי ברשימת הפניות הדחופות לא שואל ולא מצלצל.'));
   }
 
   private numberRow(key: IntakeLimitKey, label: Parameters<typeof itx>[0], s: IntakeSettings, off: boolean) {

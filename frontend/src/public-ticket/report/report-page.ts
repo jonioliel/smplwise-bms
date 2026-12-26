@@ -15,7 +15,7 @@ import { preferredLang, RTL, type Lang } from '../langs';
 import { centerScreen, langPicker, themeToggle } from '../page-frame';
 import { newRequestId } from '../request-id';
 import { applyMode, resolveMode, saveServerMode, storedChoice, storedServerMode, type ThemeMode } from '../theme';
-import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, helpOf, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, retryInMs, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
+import { asksDanger, cardOf, dangerSent, DETAILS_MAX, edited, EMPTY, fitLongSide, helpOf, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, picked, received, retryInMs, stickerCode, whenOf, type Card, type Danger, type Draft, type Kind, type Note, type Problem } from './report-model';
 import { rt, type ReportKey } from './report-text';
 
 type View = 'loading' | 'unreached' | 'form' | 'known' | 'sent' | 'many' | 'off';
@@ -89,6 +89,8 @@ class ReportPage {
   private minutes = 1;
   private photoSaved = true;
   private promised = false;
+  /** the report that was just received said that a person is in danger: its screen keeps the bell and the number */
+  private inDanger = false;
   private shown: View | null = null;
   /** answers of a sticker that was left for another one are dropped */
   private turn = 0;
@@ -109,7 +111,7 @@ class ReportPage {
   open(hash: string): void {
     this.turn += 1;
     this.code = stickerCode(hash) ?? '';
-    Object.assign(this, { card: null, help: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false, tries: 0 });
+    Object.assign(this, { card: null, help: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false, tries: 0, inDanger: false });
     try {
       history.replaceState(null, '', homePath());
     } catch {
@@ -169,7 +171,7 @@ class ReportPage {
     this.waiting = false;
     this.note = null;
     this.draw();
-    if (this.draft.mode === 'join' && !this.draft.crid && needsCheck(problem, this.insisted)) {
+    if (this.draft.mode === 'join' && !this.draft.crid && needsCheck(problem, this.insisted, dangerSent(this.card, this.draft) ?? '')) {
       const c = await this.call('sticker/check', JSON.stringify({ problem }));
       if (turn !== this.turn) return;
       const at = c.status === 200 ? (c.data as { first_at?: unknown } | null)?.first_at : null;
@@ -200,6 +202,8 @@ class ReportPage {
     const form = new FormData();
     for (const [k, v] of Object.entries({ problem: d.problem, mode: d.mode, details: d.details.trim(), phone: d.phone.trim(), lang: this.lang, client_request_id: d.crid ?? '', website: this.trap }))
       form.append(k, v);
+    const danger = dangerSent(this.card, d);
+    if (danger) form.append('in_danger', danger);
     if (d.photo) form.append('file', d.photo, 'photo');
     const a = await this.call('sticker/report', form);
     if (turn !== this.turn) return;
@@ -209,6 +213,7 @@ class ReportPage {
     }
     this.busy = false;
     this.photoSaved = (a.data as { photo_saved?: unknown } | null)?.photo_saved !== false;
+    this.inDanger = danger === 'yes';
     Object.assign(this, received(d));
     this.go('sent');
   }
@@ -246,7 +251,10 @@ class ReportPage {
   }
 
   private change(patch: Partial<Omit<Draft, 'crid'>>): void {
-    const next = edited(this.draft, patch);
+    this.take(edited(this.draft, patch));
+  }
+
+  private take(next: Draft): void {
     if (next !== this.draft && this.waiting) {
       // what waits is the report as it was pressed; a changed one waits for a press, so the page stops promising
       this.waiting = false;
@@ -288,6 +296,27 @@ class ReportPage {
     return h('div', { class: 'urgent', attrs: { role: 'note', 'data-urgent': true } }, h('span', null, this.t(!at ? 'danger' : elevator ? 'stuck' : 'trapped')), this.callButton());
   }
 
+  private pick(p: Problem): void {
+    this.take(picked(this.draft, p, this.insisted));
+    this.draw();
+    if (this.card?.askDanger.includes(p)) this.root.querySelector('[data-ask-danger]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private answer(danger: Danger): void {
+    const went = this.waiting; // the report was already pressed and waits for the network: the answer goes with it, without another press
+    this.change({ danger });
+    if (went && this.view === 'form') void this.send();
+    else this.draw();
+  }
+
+  /** STICKER-DANGER-ASK-2830: "is a person in danger now?" - only after a problem the server named, and it never holds the report back. */
+  private ask(): HTMLElement | null {
+    if (!asksDanger(this.card, this.draft)) return null;
+    const one = (v: 'yes' | 'no') => h('button', { class: 'btn', attrs: { type: 'button', disabled: this.busy, 'aria-pressed': String(this.draft.danger === v), 'data-k': `danger-${v}`, 'data-danger': v },
+      on: { click: () => this.answer(v) } }, this.t(v));
+    return h('div', { class: 'ask', attrs: { role: 'group', 'aria-labelledby': 'r-danger', 'data-ask-danger': true } }, h('h2', { attrs: { id: 'r-danger' } }, this.t('ask')), h('div', { class: 'two' }, one('yes'), one('no')));
+  }
+
   private button(key: ReportKey, primary: boolean, run: () => void): HTMLElement {
     return h('button', { class: `btn block${primary ? ' primary' : ''}`, attrs: { type: 'button', disabled: this.busy, 'data-k': key }, on: { click: run } }, this.t(key));
   }
@@ -314,8 +343,8 @@ class ReportPage {
         c.kind === 'elevator' ? null : this.urgent(),
         h('section', { class: 'card' }, h('h2', { attrs: { id: 'r-what' } }, this.t('what')),
           h('div', { class: 'faults', attrs: { role: 'group', 'aria-labelledby': 'r-what' } }, ...c.problems.map((p) => h('button', { class: 'btn',
-            attrs: { type: 'button', disabled: this.busy, 'aria-pressed': String(d.problem === p), 'data-k': `p-${p}`, 'data-problem': p }, on: { click: () => { this.change({ problem: p, mode: this.insisted.has(p) ? 'separate' : 'join' }); this.draw(); } } },
-          this.t(`p_${p}`))))),
+            attrs: { type: 'button', disabled: this.busy, 'aria-pressed': String(d.problem === p), 'data-k': `p-${p}`, 'data-problem': p }, on: { click: () => this.pick(p) } },
+          this.t(`p_${p}`)))), this.ask()),
         h('section', { class: 'card more' },
           h('div', { class: 'field' }, h('label', { attrs: { for: 'r-details' } }, this.t('details')),
             h('div', { class: 'row' }, details, h('label', { class: 'btn cam' }, icon('camera'), h('span', null, this.t('photo')), file))),
@@ -334,7 +363,7 @@ class ReportPage {
 
   private message(ic: string, ok: boolean, title: ReportKey, lines: (string | null)[], ...buttons: (HTMLElement | null)[]): HTMLElement {
     const c = this.view === 'off' ? null : this.card; // a dead sticker says nothing about what it once stood on
-    return centerScreen('page', this.top(), [this.view === 'many' || this.view === 'unreached' ? this.urgent() : null,
+    return centerScreen('page', this.top(), [this.view === 'many' || this.view === 'unreached' || (this.view === 'sent' && this.inDanger) ? this.urgent() : null,
       h('div', { class: `msg-icon${ok ? ' ok' : ''}` }, icon(ic)), h('h1', { class: 'msg-title', attrs: { tabindex: -1, 'data-view': this.view } }, this.t(title)),
       ...lines.map((l) => (l ? h('p', { class: 'msg-body' }, l) : null)),
       c ? h('p', { class: 'where' }, icon('pin'), h('span', { attrs: { dir: 'auto' } }, [c.name, c.place].filter(Boolean).join(', '))) : null,
@@ -343,11 +372,11 @@ class ReportPage {
 
   private known(): HTMLElement {
     const w = whenOf(this.firstAt, Date.now(), this.lang);
-    return this.message('clock', false, 'knownTitle', [this.t('knownBody', { when: this.t(w.day, { t: w.time, d: w.date }) })],
+    return this.message('clock', false, 'knownTitle', [this.t('knownBody', { when: this.t(w.day, { t: w.time, d: w.date }) })], this.ask(),
       this.button('me', true, () => void this.report()),
       this.button('different', false, () => {
         if (this.draft.problem) this.insisted.add(this.draft.problem);
-        this.change({ problem: '' });
+        this.change({ problem: '', danger: '' });
         this.go('form');
       }));
   }

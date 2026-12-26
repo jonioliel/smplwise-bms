@@ -9,6 +9,7 @@ import type { Lang } from '../langs';
 const he = {
   danger: 'מישהו לכוד או נפגע? אל תחכו לדיווח. במעלית לחצו על כפתור הפעמון.',
   stuck: 'מישהו תקוע במעלית? לחצו על כפתור הפעמון בתוכה.', trapped: 'מישהו נפגע או נתקע? אל תחכו לדיווח.', call: 'חיוג למוקד',
+  ask: 'יש עכשיו אדם בסכנה?', yes: 'כן', no: 'לא',
   what: 'מה קרה?', details: 'פרטים (לא חובה)', detailsPh: 'מתי זה קרה?', photo: 'צילום', photoWait: 'מכינים את התמונה…', photoOn: 'תמונה אחת צורפה', photoDrop: 'הסרה',
   phone: 'טלפון לעדכון (לא חובה)', phoneFor: 'להודעה אחת בלבד', send: 'שליחת הדיווח', sending: 'שולחים…', pick: 'בחרו מה קרה',
   knownTitle: 'כבר דיווחו על זה', knownBody: 'הדיווח הראשון הגיע {when} והצוות יודע.', today: 'היום ב־{t}', yesterday: 'אתמול ב־{t}', date: 'ב־{d} בשעה {t}',
@@ -30,6 +31,7 @@ export type ReportKey = keyof typeof he;
 const en: Record<ReportKey, string> = {
   danger: 'Someone trapped or hurt? Do not wait for a report. In an elevator, press the bell button.',
   stuck: 'Someone stuck in the elevator? Press the bell button inside it.', trapped: 'Someone hurt or trapped? Do not wait for a report.', call: 'Call the desk',
+  ask: 'Is someone in danger right now?', yes: 'Yes', no: 'No',
   what: 'What happened?', details: 'Details (optional)', detailsPh: 'When did it happen?', photo: 'Photo', photoWait: 'Preparing the photo…', photoOn: 'One photo attached', photoDrop: 'Remove',
   phone: 'Phone for an update (optional)', phoneFor: 'For one message only', send: 'Send report', sending: 'Sending…', pick: 'Choose what happened',
   knownTitle: 'This was already reported', knownBody: 'The first report came {when} and the team knows.', today: 'today at {t}', yesterday: 'yesterday at {t}', date: 'on {d} at {t}',
@@ -50,6 +52,7 @@ const en: Record<ReportKey, string> = {
 const ar: Record<ReportKey, string> = {
   danger: 'هل يوجد شخص عالق أو مصاب؟ لا تنتظروا البلاغ. في المصعد اضغطوا على زر الجرس.',
   stuck: 'هل يوجد شخص عالق في المصعد؟ اضغطوا على زر الجرس بداخله.', trapped: 'هل أصيب أحد أو علق؟ لا تنتظروا البلاغ.', call: 'اتصال بالمركز',
+  ask: 'هل يوجد شخص في خطر الآن؟', yes: 'نعم', no: 'لا',
   what: 'ماذا حدث؟', details: 'تفاصيل (اختياري)', detailsPh: 'متى حدث ذلك؟', photo: 'صورة', photoWait: 'جارٍ تجهيز الصورة…', photoOn: 'أُرفقت صورة واحدة', photoDrop: 'إزالة',
   phone: 'هاتف للتحديث (اختياري)', phoneFor: 'لرسالة واحدة فقط', send: 'إرسال البلاغ', sending: 'جارٍ الإرسال…', pick: 'اختاروا ماذا حدث',
   knownTitle: 'تم الإبلاغ عن هذا من قبل', knownBody: 'وصل البلاغ الأول {when} والفريق على علم.', today: 'اليوم الساعة {t}', yesterday: 'أمس الساعة {t}', date: 'في {d} الساعة {t}',
@@ -70,6 +73,7 @@ const ar: Record<ReportKey, string> = {
 const ru: Record<ReportKey, string> = {
   danger: 'Кто-то застрял или пострадал? Не ждите ответа на заявку. В лифте нажмите кнопку со звонком.',
   stuck: 'Кто-то застрял в лифте? Нажмите кнопку со звонком внутри.', trapped: 'Кто-то пострадал или застрял? Не ждите ответа на заявку.', call: 'Позвонить дежурному',
+  ask: 'Кто-то сейчас в опасности?', yes: 'Да', no: 'Нет',
   what: 'Что случилось?', details: 'Подробности (необязательно)', detailsPh: 'Когда это случилось?', photo: 'Фото', photoWait: 'Готовим фото…', photoOn: 'Фото добавлено', photoDrop: 'Убрать',
   phone: 'Телефон для ответа (необязательно)', phoneFor: 'Только для одного сообщения', send: 'Отправить', sending: 'Отправляем…', pick: 'Выберите, что случилось',
   knownTitle: 'Об этом уже сообщили', knownBody: 'Первое сообщение пришло {when}, сотрудники знают.', today: 'сегодня в {t}', yesterday: 'вчера в {t}', date: '{d} в {t}',

@@ -12,7 +12,8 @@ export type Problem = (typeof PROBLEM_KEYS)[number];
 const KINDS = ['elevator', 'gate', 'light', 'power', 'water', 'waste', 'climate', 'other'] as const;
 export type Kind = (typeof KINDS)[number];
 
-export interface Card { organization: string; logo: string | null; theme: ThemeMode; name: string; place: string; kind: Kind; problems: Problem[]; emergency: string }
+export interface Card { organization: string; logo: string | null; theme: ThemeMode; name: string; place: string; kind: Kind; problems: Problem[]; emergency: string;
+  /** STICKER-DANGER-ASK-2830: the problems after which the page asks whether a person is in danger now; the server chooses them, the page never does */ askDanger: Problem[] }
 
 const CODE = /^[A-Za-z0-9_-]{32}$/;
 export const DETAILS_MAX = 300;
@@ -40,6 +41,7 @@ export function cardOf(data: unknown): Card | null {
     organization: typeof d.organization === 'string' ? d.organization : '', logo: typeof d.logo === 'string' ? d.logo : null,
     theme: d.theme === 'dark' || d.theme === 'auto' ? d.theme : 'light', name: d.name, place: typeof d.place === 'string' ? d.place : '',
     kind: has(KINDS, d.kind) ? d.kind : 'other', problems, emergency: typeof d.emergency_phone === 'string' ? dialable(d.emergency_phone) : '',
+    askDanger: Array.isArray(d.ask_danger) ? problems.filter((p) => (d.ask_danger as unknown[]).includes(p)) : [],
   };
 }
 
@@ -76,8 +78,10 @@ export function outcomeOf(status: number, data: unknown): Outcome {
 /** How long a report that got no answer waits before it is tried again, by the number of tries so far. */
 export const retryInMs = (tries: number): number => Math.min(60_000, 10_000 * 2 ** tries);
 
-export interface Draft { problem: Problem | ''; details: string; phone: string; photo: Blob | null; mode: 'join' | 'separate'; /** the report's id, kept until it is answered or changed */ crid: string | null }
-export const EMPTY: Draft = { problem: '', details: '', phone: '', photo: null, mode: 'join', crid: null };
+/** '' = not answered. */
+export type Danger = 'yes' | 'no' | '';
+export interface Draft { problem: Problem | ''; danger: Danger; details: string; phone: string; photo: Blob | null; mode: 'join' | 'separate'; /** the report's id, kept until it is answered or changed */ crid: string | null }
+export const EMPTY: Draft = { problem: '', danger: '', details: '', phone: '', photo: null, mode: 'join', crid: null };
 
 /** A change to the report: a changed one is a new report, an unchanged one keeps its id - so pressing again never reports twice. */
 export function edited(d: Draft, patch: Partial<Omit<Draft, 'crid'>>): Draft {
@@ -91,9 +95,20 @@ export function received(d: Draft): { draft: Draft; promised: boolean } {
   return { draft: EMPTY, promised: d.phone.trim() !== '' };
 }
 
-/** `insisted`: the problems this person already said are "a different fault" than the reported one. */
-export function needsCheck(problem: Problem, insisted: ReadonlySet<string>): boolean {
-  return problem !== 'other' && !insisted.has(problem);
+/** `insisted`: the problems this person already said are "a different fault" than the reported one. Somebody in danger is never stopped by the
+ * question: a person who closes the page there would have reported nothing. */
+export function needsCheck(problem: Problem, insisted: ReadonlySet<string>, danger: Danger = ''): boolean {
+  return problem !== 'other' && danger !== 'yes' && !insisted.has(problem);
+}
+
+export const asksDanger = (c: Pick<Card, 'askDanger'> | null, d: Pick<Draft, 'problem'>): boolean => !!d.problem && !!c?.askDanger.includes(d.problem);
+
+/** The answer as it travels: null when it was not asked or not answered, and then the field is not sent at all (an empty one is refused). */
+export const dangerSent = (c: Pick<Card, 'askDanger'> | null, d: Pick<Draft, 'problem' | 'danger'>): 'yes' | 'no' | null => (asksDanger(c, d) && d.danger ? d.danger : null);
+
+/** Another problem is another question: the answer to the last one does not go with it. */
+export function picked(d: Draft, problem: Problem, insisted: ReadonlySet<string>): Draft {
+  return edited(d, { problem, mode: insisted.has(problem) ? 'separate' : 'join', danger: problem === d.problem ? d.danger : '' });
 }
 
 export function fitLongSide(w: number, h: number, side: number): { w: number; h: number } {

@@ -15,6 +15,7 @@ import { errLineStyles } from '../styles/fragments';
 import './sticker-report';
 import '../components/sw-icon';
 import { tr as st } from '../i18n/msg/stickers';
+import { dangerAnswer } from './sticker-words';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -175,11 +176,17 @@ export class TicketsIntakeChip extends LitElement {
     return html`<span class="tag" data-tone=${urgencyTone(r.urgency)}>${this.urgencyLabel(r.urgency)}</span>`;
   }
 
+  /** A row says only what may need somebody now: a "no" is told inside the draft. */
+  private dangerTag(r: IntakeDraftRow) {
+    const v = r.sticker?.in_danger;
+    return v === 'yes' || v === 'unanswered' ? html`<span class="tag" data-tone=${v === 'yes' ? 'danger' : 'warning'} title=${dangerAnswer(v)} data-intake-danger=${v}>${v === 'yes' ? st('אדם בסכנה') : st('לא ענו אם יש סכנה')}</span>` : nothing;
+  }
+
   private listView() {
     const p = pager(this.total, this.offset, this.rows.length);
     return html`<div class="list" data-intake-list>
       ${this.rows.length ? this.rows.map((r) => html`<button type="button" class="item" data-intake-row=${r.id} @click=${() => void this.openDraft(r.id)}>
-        ${this.rowTag(r)}<span class="line" dir="auto">${r.first_line}</span>
+        ${this.rowTag(r)}${this.dangerTag(r)}<span class="line" dir="auto">${r.first_line}</span>
         ${r.sticker ? html`<span class="tag st" title=${st('ממדבקה')} data-intake-from="sticker"><sw-icon name="qr" size="12"></sw-icon><bdi>${r.sticker.name}</bdi></span>
           ${(r.report_count ?? 1) > 1 ? html`<span class="tag" data-intake-reports>${st('{n} דיווחים', { n: r.report_count ?? 1 })}</span>` : nothing}`
           : html`<span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>`}

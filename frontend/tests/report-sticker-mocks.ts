@@ -92,24 +92,25 @@ export async function installStickers(page: Page, mode: 'demo' | 'worst' | 'empt
 }
 
 /** The approval queue with drafts from stickers. */
-export async function installIntake(page: Page): Promise<void> {
+/** `danger`: what the draft of the elevator says of "is a person in danger now?" (absent = an older server). */
+export async function installIntake(page: Page, danger?: { all: 'yes' | 'no' | 'unanswered' | null; r1?: string; r2?: string; answers?: Record<string, number> }): Promise<void> {
   await page.clock.setFixedTime(new Date(NOW));
   await installTicketsMock(page, { persona: 'manager' });
   const none = { value: null, confidence: 'none', evidence: [] };
   const draft = { id: 'i1', state: 'open', revision: 1, received_at: '2026-12-22T11:40:00Z', last_message_at: '2026-12-22T11:52:00Z', message_count: 1, urgency: 'high', flags: [], first_line: 'נעצרת בין קומות. נעצרה פעמיים היום, בפעם השנייה דקה שלמה.', ticket_id: null,
-    reject_reason: null, requester: null, department_id: 'dept-maintenance', category_id: null, channel: 'sticker', sticker: { name: 'מעלית 2', place: 'בניין א׳, קומה 3', kind: 'elevator', problem: 'between' }, report_count: 3 };
+    reject_reason: null, requester: null, department_id: 'dept-maintenance', category_id: null, channel: 'sticker', sticker: { name: 'מעלית 2', place: 'בניין א׳, קומה 3', kind: 'elevator', problem: 'between', ...(danger ? { in_danger: danger.all } : {}) }, report_count: 3 };
   const rows = [draft, { ...draft, id: 'i2', urgency: 'normal', first_line: 'לא נסגר', sticker: { name: 'שער החניון', place: 'כניסה מרחוב האלון', kind: 'gate', problem: 'no_close' }, report_count: 1 },
     { ...draft, id: 'i3', urgency: 'low', first_line: 'אפשר לקבל עוד שלט לחניון?', requester: { name: 'גיא נבו', org: '', phone_masked: '052•••8810' }, channel: 'whatsapp', sticker: undefined, report_count: undefined }];
   const full = { text: draft.first_line, edited: {}, duplicates: { drafts: [], ticket_numbers: [] }, suggestion: { department_id: 'dept-maintenance', category: { value: 'cat-elec', confidence: 'high', evidence: [], candidates: [] }, location: none,
     urgency: { value: 'high', confidence: 'medium', evidence: [] }, place: { text: 'מעלית 2, בניין א׳, קומה 3', confidence: 'high', evidence: [] }, title: 'מעלית 2: נעצרת בין קומות', flags: [] } };
-  const reports = [{ id: 'r1', at: '2026-12-22T11:40:00Z', details: 'נעצרה פעמיים היום, בפעם השנייה דקה שלמה.', lang: 'he', phone_masked: '•••• 0041', has_photo: true, danger: false, problem: 'between' }, { id: 'r2', at: '2026-12-22T11:52:00Z', details: 'Stopped with me inside <b>twice</b>', lang: 'en', phone_masked: null, has_photo: false, danger: true, problem: 'noise' }];
+  const reports = [{ id: 'r1', at: '2026-12-22T11:40:00Z', details: 'נעצרה פעמיים היום, בפעם השנייה דקה שלמה.', lang: 'he', phone_masked: '•••• 0041', has_photo: true, danger: false, problem: 'between', in_danger: danger?.r1 }, { id: 'r2', at: '2026-12-22T11:52:00Z', details: 'Stopped with me inside <b>twice</b>', lang: 'en', phone_masked: null, has_photo: false, danger: true, problem: 'noise', in_danger: danger?.r2 }];
   await page.route('**/api/v1/tickets/intake/**', async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/intake\//, '');
     if (p === 'summary') return json(r, { open: 3, can: true, enabled: true });
     if (p === 'drafts') return json(r, { drafts: rows, total: 3, enabled: true });
     if (/\/photos\//.test(p)) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><rect width="160" height="120" fill="#8b98a5"/><rect x="38" y="12" width="84" height="108" fill="#c9d2da"/><rect x="42" y="16" width="36" height="104" fill="#5c6873"/><rect x="92" y="16" width="26" height="104" fill="#5c6873"/><rect x="78" y="16" width="14" height="104" fill="#1e262d"/></svg>' });
     const row = rows.find((x) => p.endsWith(x.id)) ?? draft;
-    return json(r, { ...row, ...full, text: row.first_line, ...(row.sticker ? { reports: row.id === 'i1' ? reports : [], danger_more: row.id === 'i1' ? 2 : 0 } : {}) });
+    return json(r, { ...row, ...full, text: row.first_line, ...(row.sticker ? { reports: row.id === 'i1' ? reports : [], danger_more: row.id === 'i1' ? 2 : 0, ...(danger && row.id === 'i1' ? { danger_answers: danger.answers ?? null } : {}) } : {}) });
   });
 }
 
@@ -119,7 +120,7 @@ export async function installIntakeSettings(page: Page, o: { stickers: boolean; 
   await installTicketsMock(page, { persona: 'admin' });
   const site = { saved: [] as unknown[], refuse: false };
   let revision = 1;
-  let intake: Record<string, unknown> = { enabled: true, whatsapp: false, ...(o.older ? {} : { stickers: o.stickers, sticker_emergency_phone: '', sticker_reply_to: 'first3' }) };
+  let intake: Record<string, unknown> = { enabled: true, whatsapp: false, ...(o.older ? {} : { stickers: o.stickers, sticker_emergency_phone: '', sticker_reply_to: 'first3', sticker_night_ring: 'ask' }) };
   await page.route('**/api/v1/tickets/channel', (r) => json(r, { revision: 1, whatsapp: { enabled: false, use_buttons: false, reply_window_h: 72 }, email_fallback: true, uses: [], accounts: [], warnings: [], ws_connected: true,
     email: { configured: true }, inbound: { wanted: false }, test_send: { enabled: false }, health: { worker: { running: true, inbound_wanted: false }, outbox: { depth: {}, oldest_open_s: null, last_24h: {} }, inbound: { last_24h: {}, queue: 0, queue_overflow: 0 } }, accounts_href: '#/system/messaging-accounts' }));
   await page.route('**/api/v1/tickets/intake/**', (r) => json(r, { known: [], open: 0, can: true, enabled: true }));

@@ -133,6 +133,97 @@ test('already reported: "same for me" joins, "a different fault" goes back and t
   expect(site.calls.at(-1)?.fields).toMatchObject({ mode: 'join', problem: 'door' });
 });
 
+// ---------------------------------------------------------------- STICKER-DANGER-ASK-2830: "is a person in danger now?"
+
+const ASK = { ask_danger: ['between'] };
+const danger = (page: Page, v: string) => page.locator(`[data-danger="${v}"]`);
+const reports = (site: { calls: { route: string; fields: Record<string, string> }[] }) => site.calls.filter((c) => c.route === 'sticker/report').map((c) => c.fields);
+
+for (const lang of ['he', 'en', 'ar', 'ru']) {
+  test(`the danger question in ${lang}: only after a problem the server named, seen without scrolling, nothing wider than the phone`, async ({ page }, info) => {
+    phoneOnly(info);
+    await installSticker(page, { card: ASK });
+    await open(page, lang);
+    await problem(page, 'door').click();
+    await expect(page.locator('[data-ask-danger]')).toHaveCount(0);
+    await problem(page, 'between').click();
+    const box = await danger(page, 'yes').boundingBox();
+    const bar = await page.locator('.bar').boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y); // not under the bar with the send button
+    expect(await wide(page)).toBeLessThanOrEqual(0);
+    await save(page, info, `danger-${lang}`);
+    await danger(page, 'yes').click();
+    await expect(danger(page, 'yes')).toHaveAttribute('aria-pressed', 'true');
+    await expect(danger(page, 'yes')).toBeFocused();
+    await save(page, info, `danger-yes-${lang}`);
+  });
+}
+
+test('danger: no answer holds nothing back and sends no field; another problem forgets the answer', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { card: ASK });
+  await open(page);
+  await problem(page, 'between').click();
+  await send(page).click();
+  await view(page, 'sent').waitFor();
+  expect(reports(site)[0]).not.toHaveProperty('in_danger');
+  await expect(page.locator('main [data-urgent]')).toHaveCount(0);
+  await page.locator('[data-k="sentAgain"]').click();
+  await problem(page, 'between').click();
+  await danger(page, 'yes').click();
+  await problem(page, 'door').click();
+  await problem(page, 'between').click();
+  await expect(danger(page, 'yes')).toHaveAttribute('aria-pressed', 'false');
+  await danger(page, 'no').click();
+  await send(page).click();
+  await view(page, 'sent').waitFor();
+  expect(reports(site)[1]).toMatchObject({ problem: 'between', in_danger: 'no' });
+});
+
+test('danger: a "yes" goes at once, also when the fault was already reported, and the bell stays on the last screen', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { card: ASK, first_at: '2026-12-22T11:40:00Z' });
+  await open(page);
+  await problem(page, 'between').click();
+  await danger(page, 'yes').click();
+  await send(page).click();
+  await view(page, 'sent').waitFor();
+  expect(site.calls.map((c) => c.route)).toEqual(['sticker', 'sticker/report']);
+  expect(reports(site)[0]).toMatchObject({ mode: 'join', in_danger: 'yes' });
+  await expect(page.locator('main [data-urgent]')).toContainText('כפתור הפעמון');
+  await save(page, info, 'danger-sent');
+});
+
+test('danger: "same for me" is asked too', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { card: ASK, first_at: '2026-12-22T11:40:00Z' });
+  await open(page);
+  await problem(page, 'between').click();
+  await send(page).click();
+  await view(page, 'known').waitFor();
+  await danger(page, 'yes').click();
+  await save(page, info, 'danger-known');
+  await page.locator('[data-k="me"]').click();
+  await view(page, 'sent').waitFor();
+  expect(reports(site)[0]).toMatchObject({ mode: 'join', in_danger: 'yes' });
+});
+
+test('danger: an answer given while the report waits for the network goes with it, without another press', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { card: ASK, report: 'offline' });
+  await open(page);
+  await problem(page, 'between').click();
+  await send(page).click();
+  await page.locator('[data-note="offline"]').waitFor();
+  site.report = [{ status: 200, body: { state: 'received' } }];
+  await danger(page, 'yes').click();
+  await view(page, 'sent').waitFor();
+  const [first, second] = reports(site);
+  expect(second.in_danger).toBe('yes');
+  expect(second.client_request_id).not.toBe(first.client_request_id); // another answer is another report
+});
+
 test('two quick presses send one report', async ({ page }, info) => {
   phoneOnly(info);
   const site = await installSticker(page, { delay: 300 });
@@ -458,6 +549,32 @@ for (const lang of ['he', 'en']) {
   });
 }
 
+for (const lang of ['he', 'en']) {
+  test(`the answer about danger in the queue, ${lang}`, async ({ page }, info) => {
+    await installIntake(page, { all: 'yes', r1: 'yes', r2: 'unanswered', answers: { yes: 1, no: 0, unanswered: 2 } });
+    await app(page, lang, '/tickets');
+    await page.locator('[data-intake-chip]').click();
+    await expect(page.locator('[data-intake-danger]')).toHaveCount(1); // the gate was not asked about
+    await expect(page.locator('[data-intake-row="i1"] [data-intake-danger="yes"]')).toBeVisible();
+    expect(await cut(page, 'tickets-intake-chip')).toEqual([]);
+    await save(page, info, `danger-list-${lang}`);
+    await page.locator('[data-intake-row="i1"]').click();
+    await expect(page.locator('[data-sticker-answer]')).toHaveAttribute('data-answer', 'yes');
+    await expect(page.locator('[data-sticker-answers]')).toHaveText(lang === 'en' ? 'Yes: 1 · No: 0 · No answer: 2' : 'כן: 1 · לא: 0 · לא ענו: 2');
+    await expect(page.locator('[data-sticker-one="r1"][data-danger] [data-sticker-said="yes"]')).toBeVisible();
+    await save(page, info, `danger-draft-${lang}`);
+  });
+}
+
+test('the queue: "not asked" and an older server say nothing about danger; one answer is said once', async ({ page }) => {
+  await installIntake(page, { all: null });
+  await app(page, 'he', '/tickets');
+  await page.locator('[data-intake-chip]').click();
+  await page.locator('[data-intake-row="i1"]').click();
+  await page.locator('tickets-sticker-report .from').waitFor();
+  await expect(page.locator('[data-sticker-answer], [data-sticker-said], [data-intake-danger]')).toHaveCount(0);
+});
+
 // ---------------------------------------------------------------- the settings
 
 for (const lang of ['he', 'en']) {
@@ -486,9 +603,30 @@ test('the settings: closed while the stickers are off, absent on an older server
   await installIntakeSettings(page, { stickers: false });
   await app(page, 'he', '/system/tickets?tab=channel');
   await expect(page.locator('[data-intake="sticker_reply_to"] input[value="all"]')).toBeDisabled();
+  await expect(page.locator('[data-intake="sticker_night_ring"] input[value="never"]')).toBeDisabled();
   await installIntakeSettings(page, { stickers: false, older: true });
   await page.reload();
   await page.locator('[data-card="intake-settings"]').waitFor();
   await expect(page.locator('[data-intake="sticker_reply_to"]')).toHaveCount(0);
-  await expect(page.locator('[data-intake="stickers"]')).toHaveCount(0);
+  await expect(page.locator('[data-intake="stickers"], [data-intake="sticker_night_ring"]')).toHaveCount(0);
 });
+
+for (const lang of ['he', 'en']) {
+  test(`what rings at night, ${lang}: the question by default, each choice saved alone, a refused save goes back`, async ({ page }, info) => {
+    const site = await installIntakeSettings(page, { stickers: true });
+    await app(page, lang, '/system/tickets?tab=channel');
+    const box = page.locator('[data-intake="sticker_night_ring"]');
+    await box.scrollIntoViewIfNeeded();
+    await expect(box.locator('input[value="ask"]')).toBeChecked();
+    await expect(box.locator('input[value="never"]')).toHaveAccessibleDescription(lang === 'en' ? /wake nobody at night/ : /לא יעיר אף אחד בלילה/);
+    await save(page, info, `danger-settings-${lang}`);
+    site.refuse = true;
+    await box.locator('input[value="never"]').click();
+    await expect(box.locator('input[value="ask"]')).toBeChecked();
+    site.refuse = false;
+    await box.locator('input[value="always"]').click();
+    await expect.poll(() => site.saved).toEqual([{ sticker_night_ring: 'always' }]);
+    await expect(box.locator('input[value="always"]')).toBeChecked();
+    expect(await wide(page)).toBeLessThanOrEqual(0);
+  });
+}
