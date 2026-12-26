@@ -202,13 +202,18 @@ Of the other answers of a person, a jump that was taken off, one meter is in it,
 
 26.12, on the PC, no test skipped. `tests/test_auto_as_2810_2820.py`: 5 passed. `tests/test_stops_as_2810_2820.py`: 61 passed. `tests/test_meter_replay_2820.py`: all passed but one, the
 hundred meters that are cut off for an hour every day. It expected all 100 bills to wait, and the 15 of the smallest meters were issued. The same meters 0 to 21 on v2.81.0: the same 15 were
-issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait; NOT_RUN since. Each of the three holes was red before it was closed: the test through
+issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait: passed at 10:06, by itself (the whole file was not run again). Each of the three holes was red before it was closed: the test through
 the application on 9199ce53d4, the approved limit on 0b92738ae9, the jump that was taken off on 3ba0891155.
 
 17 bills are fewer than the 40 that were wanted: of the 70, only these can show a bill that waited then and goes now.
 
 What it costs, in CPU time, only what one bill asks of one meter for a month, medians on a busy PC: an ordinary meter 31 ms in 2.81.0 and 55 to 70 ms; one that sends old readings every night 0.13 to
 0.16 s and 0.74 to 0.89 s; one that is read each minute, with old numbers once and a jump, 1.0 to 1.1 s and 5.1 to 5.8 s. Measured from end to end: NOT_RUN. Making it shorter is left for 2.83.
+
+The drafts that wait for a reading are read again every five minutes (`before_issue.settle`), and that would have paid for the answer of 2.81.0 each time, for days. A draft whose history says
+that it waits for a reading, and that has a reading which this version asks about by itself, waits whatever 2.81.0 says: there it is not asked. It is asked as before when that question is gone,
+when there is only a jump or a limit, and by whoever computes, opens or issues the bill. Until then the history of the draft may still name a limit that was corrected meanwhile; the list shows the
+reading first, as before. One pass over 50 drafts: NOT_RUN.
 
 NOT_RUN: the other tests of bills and meters. The table was measured on 0b92738ae9.
 

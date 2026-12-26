@@ -208,12 +208,14 @@ class _As2810:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
+         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere(), enough: Callable[[Readings], bool] | None = None) -> Readings | None:
     """What is odd about the readings of a bill (`_read`). METER-REPLAY-2820: whatever 2.81.0 says of the same readings stops the bill too. When numbers of a
     meter were taken for old ones, 2.81.0 is asked, with all its rules; what it waits for is asked here as well, in the words of old or wrong numbers, unless
     this version asks about that meter already. A limit that is too low stays that question, with the higher pace: a person may have answered it in a bill
-    before (before_issue), and that is no answer to anything else."""
+    before (before_issue), and that is no answer to anything else. `enough`: None, without asking 2.81.0, when it says so of what this version reads by itself."""
     now, then_of, period = _read(kind, provider, snapshot, also, elsewhere), getattr(provider, "as_2810", None), snapshot.get("period")
+    if enough is not None and enough(now):
+        return None
     if then_of is None or not period:
         return now
     start, end = at_of(period["start_utc"]), at_of(period["end_utc"])

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import random
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from test_energy_store import TZ, add_meter
 from test_stops_as_2810_2820 import FROZEN as STOPPED
 from test_stops_as_2810_2820 import case
 
+from smplwise.services import before_issue
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_store as st
 
@@ -147,3 +149,75 @@ def test_a_jump_that_was_taken_off_the_bill_before_is_no_answer_to_a_fall(energy
     assert eb.auto_generate(db, now=now).failed == 0
     [bill] = [b for b in c.get(f"{E}/bills", params={"account_id": aid}).json()["items"] if b["period"]["from"] == "2026-10-01"]
     assert (bill["state"], bill["waits_for"]) == ("draft", "meter_reading")
+
+
+# ---------------------------------------------------------------- the drafts that wait are read again every five minutes (before_issue.settle)
+
+def counted(monkeypatch) -> list[str]:
+    """The meters that the engine of 2.81.0 is run for, from now on."""
+    asked, real = [], st.EnergyStore.as_2810
+    monkeypatch.setattr(st.EnergyStore, "as_2810", lambda self, mid, *a, **k: (asked.append(mid), real(self, mid, *a, **k))[1])
+    return asked
+
+
+def passes(app, times: int = 1) -> None:  # noqa: F811
+    _c, db, settings = app
+    for _ in range(times):
+        before_issue.settle(eb.KIND, db, lambda conn: eb.get_provider(conn, settings), logging.getLogger("smplwise"))
+
+
+def history(app, bill: dict) -> list[tuple]:  # noqa: F811
+    with app[1].connection(mode="read") as conn:
+        return [tuple(r) for r in conn.execute("SELECT action, details_json FROM energy_bill_events WHERE bill_id = ? ORDER BY rowid", (bill["id"],))]
+
+
+def test_a_draft_that_waits_for_this_version_is_not_computed_as_2810_again(energy_app, monkeypatch, caplog):  # noqa: F811
+    """10 kWh an hour, read each quarter of an hour. Every night the readings of three hours come late, after the newest one, and this version asks about them by itself.
+    Three passes over the draft: the engine of 2.81.0 does not run, and nothing about the draft changes."""
+    c, db, settings = energy_app
+    monkeypatch.setattr(eb, "now_utc", lambda: dt.datetime.fromtimestamp(END, dt.timezone.utc) + dt.timedelta(hours=10))
+    mid, rows = meter(db, "m", 100.0), []
+    for q in range(-8, (END - OCTOBER) // 900 + 9):
+        night = q % 96
+        if not 4 <= night < 16:
+            rows.append((q * 900, q))
+        if night == 16:
+            rows += [(q * 900 + 60 * (k + 1), q - 12 + k) for k in range(12)]
+    st.store_for(settings).apply([st.Sample(mid, OCTOBER + at, 10_000_000 + 2_500 * q, 100.0) for at, q in rows], TZ)
+    asked = counted(monkeypatch)
+    bill = draft(c, account(c, "m", "[m]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
+    said, before = c.get(f"{E}/bills/{bill['id']}/before-issue").json(), history(energy_app, bill)
+    assert bill["waits_for"] == "meter_reading" and {r["kind"] for r in said["readings"]} == {"old_numbers"} and asked, said
+    asked.clear()
+    passes(energy_app, 3)
+    assert asked == []
+    assert history(energy_app, bill) == before and c.get(f"{E}/bills/{bill['id']}").json() == bill
+    assert c.get(f"{E}/bills/{bill['id']}/before-issue").json() == said and asked, "whoever opens it is told by both, as before"
+    assert "could not be read again" not in caplog.text
+
+
+def test_a_draft_goes_on_waiting_for_2810_when_the_question_of_this_version_is_gone(energy_app, monkeypatch, caplog):  # noqa: F811
+    """RESTED, about which only 2.81.0 asks, in one bill with a meter whose newest reading is far too low and waits for the next one. That one is as it should be."""
+    c, db, settings = energy_app
+    monkeypatch.setattr(eb, "now_utc", lambda: dt.datetime.fromtimestamp(END, dt.timezone.utc) + dt.timedelta(hours=10))
+    k, b, _late = made(RESTED)
+    zero, store = END - 60 * b, st.store_for(settings)
+    mid, other = meter(db, "m", k.limit), meter(db, "other", 100.0)
+    minutes = [*range((OCTOBER - 7200 - zero) // 60, 0, 60), *range(0, k.long + 400, k.every)]
+    store.apply([st.Sample(mid, zero + 60 * m, v, k.limit) for m in minutes if (v := k.shows(m) if m >= 0 else k.true(m)) is not None], TZ)
+    use = lambda t: 5_000_000 + (t - OCTOBER) // 7  # noqa: E731 - half a kWh an hour
+    store.apply([st.Sample(other, t, use(t), 100.0) for t in range(OCTOBER - 7200, END, 3600)] + [st.Sample(other, END + 3600, 1_000, 100.0)], TZ)
+    asked = counted(monkeypatch)
+    bill = draft(c, account(c, "both", "[m] + [other]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
+    said = lambda: {(r["meter"]["id"], r["kind"]) for r in c.get(f"{E}/bills/{bill['id']}/before-issue").json()["readings"]}  # noqa: E731
+    assert bill["waits_for"] == "meter_reading" and (other, "held") in said(), said()
+    asked.clear()
+    passes(energy_app)
+    assert asked == [], "the question of this version keeps it"
+    store.apply([st.Sample(other, END + 7200, use(END + 7200), 100.0)], TZ)
+    passes(energy_app)
+    assert mid in asked, "nothing of this version keeps it any more, so 2.81.0 is asked"
+    assert c.get(f"{E}/bills/{bill['id']}").json()["waits_for"] == "meter_reading" and said() == {(mid, "old_numbers")}, said()
+    r = c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": "without-a-person"})
+    assert (r.status_code, r.json()["code"]) == (409, "issue_needs_confirmation"), r.text
+    assert "could not be read again" not in caplog.text
