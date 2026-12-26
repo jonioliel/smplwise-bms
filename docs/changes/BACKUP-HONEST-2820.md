@@ -29,7 +29,7 @@ On top of BACKUP-SIZE-2820. No migration.
 5. The files that `prune` is told to hold (PRE-UPGRADE-COPY-KEEP-2810) count first, each among its own: the tables alone, or with files.
 6. The number of backups on the health page leaves the copies of the tables alone out.
 
-## New texts (waiting for the owner)
+## New texts (approved by the owner, 2026-12-26)
 
 - "בגיבוי האחרון חסרות מדידות חשמל" / "... מים" / "... חשמל ומים", as the place of the notification "הגיבוי נכשל" and on the health page.
 
