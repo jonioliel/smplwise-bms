@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import sqlite3
+import traceback
 
 import pytest
 
@@ -234,7 +235,87 @@ def test_when_the_mail_cannot_be_decided_the_manager_gets_it():
     assert not e.email.sent and ("fallback", bad.id, ("nobody", None)) in e.hooks.events
 
 
+@pytest.mark.parametrize("became", ["deleted", "unknown"])
+def test_a_message_that_was_deleted_or_ended_during_the_call_is_told_to_nobody(became):
+    """The lock is free during the call: a person may delete the request then."""
+    e = make_env()
+    e.directory.add("bad", email="vendor@example.test")
+    bad, good = two(e)
+    e.fake.queue("refused")
+    real = e.whatsapp.send
+
+    def send(msg):
+        if msg.outbox_id == bad.id:
+            if became == "deleted":
+                del e.store.rows[bad.id]
+            else:
+                e.store.rows[bad.id] = ob.replace(e.store.rows[bad.id], state="unknown")
+        return real(msg)
+
+    e.whatsapp.send = send
+    e.drain()
+    assert e.row(good.id).state == "sent" and len(e.fake.calls) == 2
+    assert not e.email.sent and e.hooks.kinds(bad.id) == ["queued"] and not e.outbox.unrecorded
+    assert (e.store.get(bad.id) is None) if became == "deleted" else (e.row(bad.id).state == "unknown")
+
+
+def test_a_full_disk_before_the_call_uses_up_no_try():
+    e = make_env()
+    row = assign(e)
+    e.outbox._everybody = lambda exc: isinstance(exc, sqlite3.OperationalError)
+    real = e.outbox._outside_lock
+
+    @contextlib.contextmanager
+    def full():
+        e.store.rows[row.id] = row  # what the database does: the claim is taken back
+        raise sqlite3.OperationalError("database or disk is full")
+        yield
+
+    e.outbox._outside_lock = full
+    with pytest.raises(sqlite3.OperationalError):
+        e.tick()
+    assert e.row(row.id).attempts == 0
+    e.outbox._outside_lock = real
+    e.drain()
+    assert (e.row(row.id).state, e.row(row.id).attempts, len(e.fake.calls)) == ("sent", 1, 1)
+
+
+def test_a_message_the_store_refuses_altogether_is_counted_and_not_tried_all_the_time():
+    e = make_env()
+    bad, good = two(e)
+    e.directory.recipient = breaks_for(e.directory.recipient, "bad")
+    e.store.save = breaks_for(e.store.save, bad.id)
+    e.store.end = broken
+    for _ in range(20):
+        e.tick(seconds=30)
+    assert e.row(good.id).state == "sent" and bad.id in e.outbox.unrecorded
+    assert len(e.directory.recipient.seen) == 1 and "outcome" not in e.hooks.kinds(bad.id)
+
+
 # ---------------------------------------------------------------- the other loops over the queue
+
+def test_a_fault_while_asking_if_it_is_still_relevant_does_not_let_the_message_go():
+    e = make_env()
+    row = assign(e)
+    e.ctx.on = False
+    e.tick()
+    e.ctx.on = True
+    asked: list = []
+
+    def relevant(_row):
+        asked.append(1)
+        if len(asked) == 1:
+            raise RuntimeError(SECRET)
+        return False
+
+    e.hooks.relevant = relevant
+    e.tick()
+    assert (e.row(row.id).state, e.row(row.id).held_reason, e.row(row.id).attempts) == ("held", "module_off", 1)
+    e.tick(seconds=30)
+    assert len(asked) == 1, "it waits its two minutes"
+    e.tick(minutes=2)
+    assert e.row(row.id).state == "cancelled" and not e.fake.calls
+
 
 def test_a_cancelled_message_whose_telling_fails_stays_cancelled():
     e = make_env()
@@ -325,7 +406,11 @@ def test_the_health_page_says_it_without_the_text_and_without_the_recipient(env,
     said = json.dumps(c, ensure_ascii=False)
     for word in (PHONE_VENDOR, "רות", "מזגן", str(t["number"]), "RuntimeError"):
         assert word not in said
-    assert env.fake.calls == []
+    assert env.fake.calls == [] and "מתוך הפנייה" in c["detail"]
+    with env.s4.db.connection() as conn:
+        conn.execute("UPDATE ticket_outbox SET purpose = 'code' WHERE ticket_id = ?", (t["id"],))
+    c = check(env)
+    assert c["meta"]["lost"] == 1 and "מתוך הפנייה" not in c["detail"], "a code is asked for again: no promise that cannot be kept"
 
 
 def test_the_health_page_is_quiet_after_the_message_was_sent_again(env):  # noqa: F811
@@ -345,7 +430,7 @@ def test_a_week_later_it_is_no_longer_told(env):  # noqa: F811
         conn.execute("UPDATE ticket_outbox SET state = 'not_sent', outcome_code = ?, updated_at = ? WHERE ticket_id = ?", (CODE, obs.iso(env.clock()), t["id"]))
     env.clock.advance(days=8)
     with env.s4.db.connection(mode="read") as conn:
-        assert obs.fault_counts(conn, env.clock()) == {"lost": 0, "delayed": 0}
+        assert obs.fault_counts(conn, env.clock()) == {"lost": 0, "again": 0, "delayed": 0}
 
 
 def test_a_queue_that_does_not_run_at_all_is_told_too(env, monkeypatch):  # noqa: F811
@@ -369,6 +454,56 @@ def test_a_damaged_row_is_read_and_does_not_stop_the_queue(env):  # noqa: F811
     env.tick(minutes=2)
     env.tick(minutes=2)
     assert env.rows(t2["id"])[0].state == "sent"
+
+
+def test_a_message_that_left_is_written_although_the_next_one_took_the_whole_pass_down(env, monkeypatch):  # noqa: F811
+    t1, _ = _sent_ticket(env)
+    t2, _ = _sent_ticket(env)
+    real, armed = messaging.DbDirectory.recipient, [True]
+
+    def recipient(self, contact_id):
+        if env.fake.calls and armed[0]:
+            armed[0] = False
+            raise sqlite3.OperationalError("disk I/O error")
+        return real(self, contact_id)
+
+    monkeypatch.setattr(messaging.DbDirectory, "recipient", recipient)
+    with pytest.raises(sqlite3.OperationalError):
+        env.tick()
+    states = sorted(env.rows(t["id"])[0].state for t in (t1, t2))
+    assert states == ["queued", "sending"] and len(env.fake.calls) == 1
+    env.tick(seconds=2)
+    first = next(r for r in env.rows() if r.first_attempt_at)
+    assert first.state == "sent" and first.provider_message_id
+    for _ in range(5):
+        env.tick(minutes=2)
+    assert [r.state for r in env.rows()] == ["sent", "sent"] and len(env.fake.calls) == 2
+
+
+def test_a_request_deleted_during_the_call_leaves_nothing_behind(env):  # noqa: F811
+    t, _ = _sent_ticket(env)
+    row = env.rows(t["id"])[0]
+    env.fake.queue("refused")
+    real = env.fake.call
+
+    def call(*a, **kw):
+        with env.s4.db.connection() as conn:
+            conn.execute("DELETE FROM ticket_outbox WHERE id = ?", (row.id,))
+        return real(*a, **kw)
+
+    env.fake.call = call
+    env.tick()
+    assert env.rows() == [] and env.mails == []
+    with env.s4.db.connection(mode="read") as conn:
+        assert not conn.execute("SELECT 1 FROM audit_log WHERE action = 'ticket.message.send'").fetchone()
+
+
+def test_when_the_database_ends_the_transaction_the_first_error_is_not_quoted(env):  # noqa: F811
+    with env.s4.db.connection() as conn, obs.bound(conn):
+        with pytest.raises(messaging.QueueStopped) as stopped, env.rt.outbox._part():
+            conn.execute("ROLLBACK")
+            raise RuntimeError(SECRET)
+    assert PHONE_VENDOR not in "".join(traceback.format_exception(stopped.value))
 
 
 def test_the_ledger_has_no_slot_for_a_message_that_did_not_leave(env, monkeypatch):  # noqa: F811

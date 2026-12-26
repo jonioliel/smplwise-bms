@@ -155,8 +155,8 @@ class OutboxStore(Protocol):
 
     def in_state(self, state: str) -> list[OutboxRow]: ...
 
-    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> None: ...
-    # TICKET-QUEUE-ALONE-2830: the final state alone, for a row whose `save` fails; a row that is final already stays as it is
+    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> bool: ...
+    # TICKET-QUEUE-ALONE-2830: the final state alone, for a row whose `save` fails. False: the row is gone or final already, and stays as it is
 
     def by_idempotency_key(self, key: str) -> OutboxRow | None: ...
 
@@ -320,12 +320,14 @@ class MemoryOutboxStore:
     def in_state(self, state: str) -> list[OutboxRow]:
         return [r for r in self.rows.values() if r.state == state]
 
-    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> None:
+    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> bool:
         with self._lock:
             cur = self.rows.get(row_id)
-            if cur is not None and cur.state not in TERMINAL_STATES:
-                self.rows[row_id] = replace(cur, state=state, outcome_code=outcome_code, held_reason=None, held_since=None, updated_at=now,
-                                            sent_at=now if state == SENT else cur.sent_at)
+            if cur is None or cur.state in TERMINAL_STATES:
+                return False
+            self.rows[row_id] = replace(cur, state=state, outcome_code=outcome_code, held_reason=None, held_since=None, updated_at=now,
+                                        sent_at=now if state == SENT else cur.sent_at)
+            return True
 
     def by_idempotency_key(self, key: str) -> OutboxRow | None:
         return next((r for r in self.rows.values() if r.idempotency_key == key), None)
@@ -583,6 +585,8 @@ class Outbox:
                         account_key=row.account_key, use_key=row.use_key, recipient_key=key, kind=ledger_kind(row.purpose), now=now))
                 done = self._end(row, UNKNOWN, "interrupted", now)
                 self.p.secrets.drop(row.id)
+                if done is None:
+                    continue
                 self._tell(done, result, None, now)
                 out.append(done)
         return out
@@ -680,12 +684,13 @@ class Outbox:
                 return None  # it changed meanwhile: the next pass reads it again
             self._note(row, "write", exc)
             ended = self._end(tried, NOT_SENT, FAULT, now)
-            if ended.id not in self._refused:
+            if ended is not None:
                 self._final(ended, SendResult(NOT_SENT, FAULT), None, now, fallback=True)
         return None
 
-    def _end(self, row: OutboxRow, state: str, code: str | None, now: dt.datetime) -> OutboxRow:
-        """The final state of a row, by the plain write of the store when the usual one fails."""
+    def _end(self, row: OutboxRow, state: str, code: str | None, now: dt.datetime) -> OutboxRow | None:
+        """The final state of a row, by the plain write of the store when the usual one fails. None: nothing was written, so nothing is told. The row
+        is gone or final already, or the store refuses it (then the health page counts it)."""
         done = replace(row, state=state, outcome_code=code, held_reason=None, held_since=None, updated_at=now, sent_at=now if state == SENT else row.sent_at)
         try:
             with self._part():
@@ -699,14 +704,16 @@ class Outbox:
             self._note(row, "write", exc)
         try:
             with self._part():
-                self.p.store.end(row.id, state=state, outcome_code=code, now=now)
+                written = self.p.store.end(row.id, state=state, outcome_code=code, now=now)
             self._refused.pop(row.id, None)
+            return done if written else None
         except Exception as exc:  # noqa: BLE001
             if self._everybody(exc):
                 raise
             self._note(row, "end", exc)
             self._refused[row.id] = now + RETRY_DELAYS[-1]
-        return done
+            self._unrecorded(row, now)
+        return None
 
     def _send(self, flight: _Flight) -> None:
         """The call to the provider, outside the lock. What did not begin has not left; what began and gave no answer may have."""
@@ -720,6 +727,8 @@ class Outbox:
             self._note(flight.row, "send", exc)
             if flight.result is None:
                 flight.result = SendResult(UNKNOWN, "adapter_error") if called else SendResult(NOT_SENT, FAULT)
+            if not called and self._everybody(exc):
+                raise  # the claim was not kept: the row is open again, and its try is not used up
         flight.message = None
 
     def _land(self, flight: _Flight, now: dt.datetime) -> None:
@@ -735,9 +744,12 @@ class Outbox:
         except Exception as exc:  # noqa: BLE001 - the answer is known: it is written in the plainest way, and the row is never open again
             if self._everybody(exc):
                 raise
+            if isinstance(exc, OutboxError) and exc.code == "stale_row":
+                log.warning("outbox outcome refused id=%s", row.id)  # deleted or ended during the call: there is nobody to tell, and no other channel
+                return
             self._note(row, "outcome", exc)
             ended = self._end(replace(row, provider_message_id=result.provider_message_id), result.outcome, None if result.outcome == SENT else result.outcome_code, now)
-            if row.id not in self._refused:
+            if ended is not None:
                 self._told_after(ended, result, flight.account, now)
 
     def _landed_deferred(self, flight: _Flight, result: SendResult, now: dt.datetime) -> bool:
@@ -769,6 +781,8 @@ class Outbox:
 
     def _step(self, row: OutboxRow, now: dt.datetime, busy: set[str]) -> _Flight | None:
         if row.state == "held" and row.held_reason == "module_off":
+            if row.outcome_code == FAULT and row.not_before > now:
+                return None  # a try that failed here: it waits its time, and is asked again whether it is still relevant
             if not self.p.hooks.still_relevant(row):
                 self._cancel(row, "stale", now)
                 return None
@@ -1012,7 +1026,10 @@ class Outbox:
         retry = (result.outcome_code not in NON_RETRYABLE and row.attempts < MAX_ATTEMPTS and row.first_attempt_at is not None
                  and now - row.first_attempt_at < RETRY_SPAN)
         if retry:
-            self._set(row, state="queued", now=now, outcome_code=result.outcome_code, held_reason=None, held_since=None,
+            # a row the module held stays held: only `_step` lets it go, after it asked whether the message is still relevant
+            still = row.state == "held" and row.held_reason == "module_off"
+            self._set(row, state="held" if still else "queued", now=now, outcome_code=result.outcome_code,
+                      held_reason=row.held_reason if still else None, held_since=row.held_since if still else None,
                       not_before=now + RETRY_DELAYS[min(row.attempts, len(RETRY_DELAYS)) - 1])
             return
         done = self._set(row, state=NOT_SENT, now=now, outcome_code=result.outcome_code, held_reason=None, held_since=None)

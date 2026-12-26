@@ -444,7 +444,8 @@ class DbOutbox(Outbox):
             try:
                 savepoints.rollback_savepoint(conn, "ticket_message")
             except sqlite3.Error:  # the database ended the transaction itself (a full disk): that is not this row's error
-                raise QueueStopped from exc
+                log.warning("the database ended the transaction of the queue error=%s", type(exc).__name__)
+                raise QueueStopped from None  # not the first error's words: they may carry a name or a number
             raise
         savepoints.release_savepoint(conn, "ticket_message")
 

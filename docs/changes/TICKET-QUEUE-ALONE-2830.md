@@ -14,10 +14,13 @@ stayed queued, and only the server's log said so.
   taken again. The timeline, the state of the link, the managers and the e-mail fallback each fail on their own. The log of actions has the message even when its line in the
   request could not be written.
 - **An error around the call:** when the call did not begin, the message is tried again. When it began and gave no answer, the message is `unknown`, as before, and is not sent again.
+- **A message that was deleted or ended during the call** is told to nobody and takes no other channel.
+- **A message the module held** stays held when a try fails, so it is asked again whether it is still relevant before it leaves.
 - **An error of the whole queue** (the database is held or full, or took the transaction back) still ends the pass, and uses up no try.
 - **The same in the two other loops:** when the module is off, and after a restart.
 - **The health page** has a warning "Messages of requests" (never the top banner): how many messages of the last week were not sent, how many are being tried again, and how many
-  outcomes were not written in full. A message that went out later is not counted. When the queue does not run at all for three failures, at least a minute apart, the
+  outcomes were not written in full. A message that went out later is not counted. "Send again" is
+  offered only when one of them can be sent again. A row the database refuses to write at all is counted too, and is tried every 20 minutes. When the queue does not run at all for three failures, at least a minute apart, the
   existing check "Work in the background" says it.
 - **The log** has the id of the row, the step, the kind of the error and the line in the code. Not the error's own words, because they may carry a name, a number or the text.
 

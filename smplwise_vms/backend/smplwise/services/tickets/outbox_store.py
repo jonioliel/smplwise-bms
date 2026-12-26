@@ -26,6 +26,7 @@ import threading
 from typing import Any, Iterable, Iterator, Mapping
 
 from .. import messaging_accounts as ma
+from .channel import CODE_PURPOSES
 from .outbox import FAULT, OutboxError, OutboxRow, can_transition
 
 UTC = dt.timezone.utc
@@ -190,12 +191,13 @@ class SqliteOutboxStore:
             _stamp_generation(conn, row)  # the claim: the worker just derived the URL from the link's current generation
         return True
 
-    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> None:
+    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> bool:
         """TICKET-QUEUE-ALONE-2830: the final state and nothing else of the row (see the port)."""
         at = iso(now)
-        self._io.write().execute(f"UPDATE ticket_outbox SET state = ?, outcome_code = ?, held_reason = NULL, held_since = NULL, updated_at = ?, "  # noqa: S608 - fixed names
-                                 f"sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END WHERE id = ? AND {QUEUE_INDEX_WHERE}",
-                                 (state, outcome_code, at, state, at, row_id))
+        cur = self._io.write().execute(f"UPDATE ticket_outbox SET state = ?, outcome_code = ?, held_reason = NULL, held_since = NULL, updated_at = ?, "  # noqa: S608 - fixed names
+                                       f"sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END WHERE id = ? AND {QUEUE_INDEX_WHERE}",
+                                       (state, outcome_code, at, state, at, row_id))
+        return cur.rowcount == 1
 
     def get(self, row_id: str) -> OutboxRow | None:
         with self._io.read() as conn:
@@ -336,13 +338,15 @@ FAULT_DAYS = 7
 
 def fault_counts(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]:
     """TICKET-QUEUE-ALONE-2830, for the health page: messages of the last week that an unexpected error here stopped (`lost`), and those that are being
-    tried again (`delayed`). Not one that went out later, by e-mail or because a person sent it again: that row speaks for it. Numbers only."""
-    lost = conn.execute("""SELECT COUNT(*) FROM ticket_outbox o WHERE o.state = 'not_sent' AND o.outcome_code = ? AND o.updated_at > ? AND NOT EXISTS (
+    tried again (`delayed`). Not one that went out later, by e-mail or because a person sent it again: that row speaks for it. `again`: those of `lost`
+    that can be sent again from their request (not a code, a test, a reply to an unknown number or a report). Numbers only."""
+    lost, again = conn.execute(f"""SELECT COUNT(*), COALESCE(SUM(o.ticket_id IS NOT NULL AND o.source_module IS NULL AND o.recipient_kind = 'contact'
+                             AND o.purpose NOT IN ({', '.join('?' * len(CODE_PURPOSES))})), 0) FROM ticket_outbox o WHERE o.state = 'not_sent' AND o.outcome_code = ? AND o.updated_at > ? AND NOT EXISTS (
                              SELECT 1 FROM ticket_outbox n WHERE (n.fallback_of = o.id OR n.resend_of = o.id)
                              AND (n.outcome_code = o.outcome_code OR n.state IN ('queued', 'held', 'sending', 'sent', 'unknown')))""",
-                        (FAULT, iso(now - dt.timedelta(days=FAULT_DAYS)))).fetchone()[0]
+                        (*sorted(CODE_PURPOSES), FAULT, iso(now - dt.timedelta(days=FAULT_DAYS)))).fetchone()
     delayed = conn.execute(f"SELECT COUNT(*) FROM ticket_outbox WHERE {QUEUE_INDEX_WHERE} AND outcome_code = ?", (FAULT,)).fetchone()[0]  # noqa: S608 - fixed names
-    return {"lost": int(lost), "delayed": int(delayed)}
+    return {"lost": int(lost), "again": int(again), "delayed": int(delayed)}
 
 
 def prune(conn: sqlite3.Connection, *, outbox_before: dt.datetime, inbound_before: dt.datetime) -> int:

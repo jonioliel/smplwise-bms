@@ -522,6 +522,8 @@ def tickets_outbox_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001 - the report never fails because of this reading
         return None
     said = [t(f"health.tickets_outbox.{kind}_one") if n[kind] == 1 else t(f"health.tickets_outbox.{kind}", n=n[kind]) for kind in ("lost", "delayed", "unrecorded") if n.get(kind)]
+    if n.get("again"):
+        said.insert(1, t("health.tickets_outbox.again"))
     if not said:
         return None
     return _check("tickets_outbox", t("health.tickets_outbox.label"), "warn", join(" ", [*said, t("health.tickets_outbox.what_now")]), **n)
