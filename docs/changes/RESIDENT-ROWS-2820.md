@@ -22,11 +22,11 @@ On the PC, 26.12, `unit-resident-rows-2820.spec.ts`:
 | Before the change: 41 heights from 460 to 860 px, two pages each. The two orders in which a higher entry comes after a lower one, 390 and 360 px wide | 4 of 4 fell, at 540 to 560 px, and one of the orders also at 690 to 730 px: the number of entries changed 10 times in 20 frames |
 | Before the change: five other orders, 390, 360 and 768 px wide | 15 of 15 passed |
 | After the change: the two orders at 390 and 360 px, three others at 390 and one at 360 | 8 of 8 passed |
-| Types on c6d3d902e8 | Two faults in the new test, corrected after it; three in files of the base (`page-bills.ts`, `team-form.ts`), none in the changed source |
+| Types on c6d3d902e8 | Two faults in the new test, corrected in c1ef047322; three in files of the base (`page-bills.ts`, `team-form.ts`), none in the changed source |
 | eslint on the changed files of c6d3d902e8 | PASS |
 | The calendar tests nearby and the pictures | NOT_RUN |
 
-The committed test is a part of what ran: every second height, seven of the cases, and a longer limit of its own (120 s; the runs above had 240 s from the command line). It also asks that a higher screen holds more entries. In this shape it did not run.
+The committed test is a part of what ran: every second height, seven of the cases, and a longer limit of its own (120 s; the runs above had 240 s from the command line). It also asks that a higher screen holds more entries. In this shape, on c1ef047322: 7 of 7 passed, with the usual limits of the command line.
 
 ## 4. Open
 
