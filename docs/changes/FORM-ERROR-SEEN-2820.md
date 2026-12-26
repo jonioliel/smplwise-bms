@@ -1,6 +1,7 @@
 # FORM-ERROR-SEEN-2820 - what the server answers to Save is on the screen
 
-Branch `pilot/FORM-ERROR-SEEN-2820`, base `pilot/TRIAL-2820` (5b2fb5d518). Version 2.82. Interface only, no migration.
+Branch `pilot/FORM-ERROR-SEEN-2812`, base `pilot/TRAIN-2811` (5ae1e35908). Version 2.81.2. Interface only, no migration.
+The same change is on `pilot/FORM-ERROR-SEEN-2820`, over the tree of 2.82; that branch is not part of 2.81.2.
 
 ## 1. What was met
 
@@ -23,18 +24,36 @@ Not changed: messages at the top of a page, and the short dialogs of one field (
 
 ## 3. Runs
 
-Nothing ran when this was written: the one run on the workstation waits in its queue, and the queue of the test server is closed until 2.81 is published.
+On the workstation, 25-26.12, on cf05f52917 (the commits after it change this document only). One worker, 240 s for a test, no retries.
 
 | What | Result |
 |---|---|
-| `tests/unit-form-error-seen-2820.spec.ts` on the code before the change, three sizes | NOT_RUN |
-| The same after the change, and the test of the gate (TURNOVER-SEAL-2790) | NOT_RUN |
-| The tests of the same forms and dialogs, three sizes | NOT_RUN |
-| Types and eslint | NOT_RUN |
+| `tests/unit-form-error-seen-2820.spec.ts` on the code before the change (5ae1e35908): tablet 1024x768, phone 390x844, small phone 360x640 | 8 failed, 10 passed. Each of the eight failed on the place of the sentence, none on time |
+| The same on the code after the change | 18 passed |
+| `tests/unit-fix-fe3-2571-ui.spec.ts`, with the test of the gate (TURNOVER-SEAL-2790), at the size of the unit runs | 9 passed, 4 skipped (its pictures) |
+| Eleven unit specs of the same forms and of the rules over the source | 102 passed |
+| `vite build` | passed |
+| Types and eslint on this branch | NOT_RUN |
+| TURNOVER-SEAL-2790 on the tablet and the phone | NOT_RUN |
+| The tests of the same forms and dialogs against the built interface, three sizes | NOT_RUN |
+
+The eight, and how much of the sentence was in view before and after:
+
+| Form | Tablet | Phone | Small phone |
+|---|---|---|---|
+| Water account | 0 -> whole | 0 -> whole | 0 -> whole |
+| Customer of the water | 0 -> whole | 0 -> whole | 0 -> whole |
+| Calibration | whole before too | whole before too | 0 -> whole |
+| Replacement of a meter | whole before too | whole before too | 0 -> whole |
+
+The manual reading and the transformer ratio were whole before the change at the three sizes. The eleven: customer-form-2440, electricity-customer-form, fe5-2580-ui, fix-fe3-2571,
+a11y-polished-lint, a11y-rows-2443, bill-one-word-2810, pay-words-2800, turnover-hour-2800, response-models-followup-2450, sw-table.
 
 ## 4. Open
 
 * A field that is missing is said next to that field. When the form is scrolled away from it, Save shows nothing there: the same forms, another message, not changed here.
+* The new test opens six forms. The issue of a bill, the bill wizard, tariffs, a new water meter, the actions of a water meter, the customer of the electricity, the place of a meter and a new
+  customer have the change and no test of their own for it.
 
 ## 5. Release notes
 
