@@ -133,7 +133,7 @@ async function openNotice(page: Page, start: Record<string, unknown> = {}) {
   });
   await page.goto(url('/devices/notices'));
   const root = page.locator('sw-app devices-notices');
-  await root.locator('[data-edit-notice]').first().click();
+  await root.getByRole('button', { name: /עריכה/ }).first().click();
   return { dlg: root.locator('[data-compose-dialog]'), calls, saved: () => n, failing: (on: boolean) => { fail = on; }, elsewhere: (change: Record<string, unknown>) => { n = { ...n, ...change }; rev += 1; } };
 }
 
