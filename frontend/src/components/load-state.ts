@@ -8,7 +8,7 @@ import './sw-state-panel';
 
 export { LOADING, readLoad, shownOf, valueOf, type Load } from './load-state-logic';
 
-export interface FailedOptions {
+interface FailedOptions {
   retry: () => unknown;
   /** What did not load ("the bills did not load"). Unset: "not loaded". */
   heading?: string;
@@ -24,7 +24,7 @@ export function loadFailed(o: FailedOptions): TemplateResult {
     hint=${o.error === undefined ? '' : describeError(o.error)} actionLabel=${tr('לנסות שוב')} @action=${(e: Event) => { e.stopPropagation(); void o.retry(); }}></sw-state-panel>`;
 }
 
-export interface LoadViewOptions<T> extends Omit<FailedOptions, 'error'> {
+interface LoadViewOptions<T> extends Omit<FailedOptions, 'error'> {
   ready: (value: T) => unknown;
   /** Shown only after a read that came and holds nothing. */
   empty: () => unknown;
