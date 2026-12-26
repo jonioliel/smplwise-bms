@@ -1,0 +1,88 @@
+# METERS-TABLE-FIT-2820 - the tables of the electricity and water meters are not wider than their cards
+
+Branch `pilot/METERS-TABLE-FIT-2820`, base `pilot/TRIAL-2820` (a82638b889). Version 2.82. Interface only, no migration.
+
+The meters page (`#/infra/electricity/meters`) on a tablet that lies on its side, 1024 px: the table was wider than its card and scrolled sideways. A control screen does not scroll.
+
+## 1. The cause
+
+Every column of the shared table is as wide as its words. The mark of an alert ("a difference in the board") joins a row a moment after the rows are drawn, stands in one line, and widens its
+column. Nothing gives way for it. Measured at 1024 px on the test server, before the change:
+
+| Page | Too wide by |
+|---|---|
+| Hebrew | 18 px |
+| English, before the mark and after it | 70 px, 152 px |
+| The longest names, before the mark and after it | 192 px, 225 px |
+
+The table of the water meters (`#/infra/water/meters`) has no mark of an alert, and has the same fault in another way. This is read from the code and was not measured: a cell of the shared table
+stands in one line, and there the name and the place were not cut at any length, so one long name widens the table without a limit.
+
+## 2. The change
+
+* `sw-table` has a new property, `fit`. The column whose text is cut (`truncate`) takes what the other columns leave, and not less than 8 rem. Without the property nothing changes, so the other
+  tables of the product are as they were.
+* The electricity meters page sets it below 1100 px, where the page already drops its secondary cells.
+* There, the words of the mark break into a second line.
+* The water meters page: the name and the place are cut with an ellipsis and say the whole of it in their title, as the name in the electricity table does. Below 1100 px it sets `fit` too.
+
+### The list of meter control (`#/infra/electricity/control`)
+
+The number of rows on a page followed the height of the highest row that was drawn, and which rows are drawn follows that number. One row that is higher than the others could be drawn, taken off
+and drawn again without an end, and as that happens before the browser paints, the browser stopped answering. With the invented building, names of every kind and larger letters no row was higher
+than another by more than half a pixel, so it was seen only when a test made one row higher.
+
+The list now takes the count of `components/fit-rows.ts`, the file of SHIFT-SCREENS-2820 as it is there (dab8acc841): a page that was cut lowers the count, and the lower count holds for every page
+of the list until its box is higher, or the width, the language or the filter is another. The width of the table is settled first, and the rows are measured after it.
+
+## 3. Runs
+
+The list of meter control ran on the PC, 26.12, on the development server with the invented building. The two tables of section 1 did not run: their first run is on the test server, or in the round
+of the merged tree.
+
+| What | Result |
+|---|---|
+| `unit-meters-table-fit-2820.spec.ts` before the change: nine widths from 900 to 1440 px, Hebrew and English, usual and longest names | NOT_RUN |
+| The same after the change | NOT_RUN |
+| `water-meters-table-fit-2820.spec.ts`, the same widths on the water page, before the change and after it | NOT_RUN |
+| `unit-meters-rows-tall-2820.spec.ts` before the change, one row made 88 px high: first, middle and last on the second page, three sizes | 8 of 9 fell, the browser did not answer |
+| The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
+| The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
+| The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
+| Types and eslint | NOT_RUN |
+| The other tables of the product and the pictures | NOT_RUN |
+
+## 4. What is left
+
+* Widths of 1100 px and more: the test reads them. If one of them is too wide, the condition of section 2 grows.
+* The place in the electricity table is still not cut. The run with the longest names shows whether it has to be.
+
+## 5. Release notes
+
+* HE: בטאבלט לרוחב, טבלאות מוני החשמל והמים נכנסות במלואן למסך ולא נגללות לצדדים.
+* EN: On a tablet that lies on its side, the tables of the electricity and water meters fit the screen and do not scroll sideways.
+
+## 6. Registry lines
+
+`management/tasks.json`:
+
+```json
+{"id": "METERS-TABLE-FIT-2820", "title": "The tables of the electricity and water meters are not wider than their cards", "epic": "ENERGY",
+ "phase": "V2", "dependencies": [], "chapters": [], "screens": [], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["At every width from 900 to 1440 px the table is not wider than its card, in Hebrew and English, also with the longest names and the mark of an alert", "A row that is higher than the others does not stop the browser in the list of meter control"],
+ "requirement_ids": ["R-METERS-TABLE-FIT-2820-1"], "test_ids": ["AT-METERS-TABLE-FIT-2820-1"], "status": "IN_PROGRESS", "blocker": null,
+ "priority": "P2", "deliverables": ["frontend/src/components/sw-table.ts", "frontend/src/components/fit-rows.ts", "frontend/src/meter-control/overview.ts", "frontend/tests/unit-meters-rows-tall-2820.spec.ts", "frontend/src/screens/electricity/page-meters.ts", "frontend/src/screens/water/page-meters.ts", "frontend/src/meter-control/touches.ts", "frontend/src/meter-control/live.ts", "frontend/tests/unit-meters-table-fit-2820.spec.ts", "frontend/tests/water-meters-table-fit-2820.spec.ts", "docs/changes/METERS-TABLE-FIT-2820.md"],
+ "evidence": ["docs/changes/METERS-TABLE-FIT-2820.md"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-METERS-TABLE-FIT-2820-1", "requirement_ids": ["R-METERS-TABLE-FIT-2820-1"], "task_ids": ["METERS-TABLE-FIT-2820"],
+ "title": "The tables of the electricity and water meters fit their cards at every width", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd frontend && SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meters-table-fit-2820.spec.ts tests/unit-meters-rows-tall-2820.spec.ts", "npx playwright test --project=desktop tests/water-meters-table-fit-2820.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-25; the runs of the branch are in section 3 of the change document.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

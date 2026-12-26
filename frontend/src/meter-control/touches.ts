@@ -30,9 +30,9 @@ export function touches(control: Control): MeterLive {
     feeder: feederOf(control.meters),
     hasPower: (ids) => control.meters.some((m) => isLive(m) && ids.includes(m.id)),
     power,
-    mark(id) {
+    mark(id, wrap = false) {
       const text = alertOf(id);
-      return text ? html` <span data-meter-alert title=${mt('hasAlert', { name: text })} style=${WARN}><sw-icon name="warning" size="14"></sw-icon>${text}</span>` : null;
+      return text ? html` <span data-meter-alert title=${mt('hasAlert', { name: text })} style=${wrap ? `${WARN};white-space:normal` : WARN}><sw-icon name="warning" size="14" style="flex:none"></sw-icon>${text}</span>` : null;
     },
     silentTile: () => html`<a href=${controlHref({ view: 'alerts', kind: 'silent' })} data-silent-alerts aria-label=${mt('alerts')} title=${mt('alerts')}
       style="position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-inline:var(--sw-s-4);border-radius:inherit;color:var(--sw-warning-text)"><sw-icon name="chevron" size="18"></sw-icon></a>`,

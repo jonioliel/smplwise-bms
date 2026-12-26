@@ -113,6 +113,9 @@ export class SwTable extends LitElement {
    * fires no `row-select` (part `row still`) - a closed water alert, a generator alert type without its sensor. Its `rowAttrs` hooks
    * and its cells (a control inside one stays a control) are unchanged. Unset: every row as the table says (table-logic `rowReach`). */
   @property({ attribute: false }) rowFocusable?: (row: Record<string, unknown>) => boolean;
+  /** METERS-TABLE-FIT-2820: the `truncate` column takes what the others leave and is cut there, down to --sw-table-fit-min: names do not make the table
+   * wider than its card. The other columns keep the width of their words. Unset: a truncated column is as wide as its text, up to --sw-table-trunc. */
+  @property({ type: Boolean, reflect: true }) fit = false;
   /** how many `row-select` listeners are registered on this element itself */
   private rowSelectListeners = 0;
 
@@ -454,6 +457,16 @@ export class SwTable extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    @media (min-width: 768px) {
+      :host([fit]) td.k-truncate {
+        inline-size: 100%;
+        max-inline-size: 0;
+        min-inline-size: var(--sw-table-fit-min, 8rem);
+      }
+      :host([fit]) td.k-truncate .trunc {
+        max-inline-size: none;
+      }
     }
     .a-end {
       text-align: end;
