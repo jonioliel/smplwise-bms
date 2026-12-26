@@ -83,7 +83,7 @@ class ShiftTeamHead(ExactModel):
 
 class ShiftWarning(ExactModel):
     """Never a refusal. The fields that do not apply are null."""
-    code: Literal["missing", "rest", "overlap", "not_reached", "no_backup"]
+    code: Literal["missing", "rest", "overlap", "not_reached", "no_backup", "far_ahead"]
     user_id: str | None
     name: str | None
     team_id: str | None
@@ -566,11 +566,17 @@ class ShiftSettingsRanges(ExactModel):
     rest_hours: list[int]
     take_minutes: list[int]
     step_minutes: list[int]
+    swaps_open: list[int]
 
 
 class ShiftTaskRules(ExactModel):
     """SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team."""
     tell_nobody: bool
+
+
+class ShiftSwapRules(ExactModel):
+    """SHIFT-FOLLOWUPS-2830. `max_open`: so many requests to swap that a worker asked for can wait for an answer at the same time, in all their teams."""
+    max_open: int
 
 
 class ShiftSettings(ExactModel):
@@ -581,6 +587,7 @@ class ShiftSettings(ExactModel):
     alerts: ShiftAlertRules
     tell_changes: bool
     tasks: ShiftTaskRules
+    swaps: ShiftSwapRules
     revision: int
     ranges: ShiftSettingsRanges
     short_rest_next_14_days: int

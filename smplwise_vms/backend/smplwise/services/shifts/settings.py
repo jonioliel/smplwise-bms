@@ -20,8 +20,10 @@ DEFAULTS: dict[str, Any] = {
                "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]},
     "tell_changes": True,
     "tasks": {"tell_nobody": True},
+    "swaps": {"max_open": 10},
 }
-RANGES = {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120]}
+RANGES = {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120], "swaps_open": [1, 100]}
+NUMBERS = {"rest.hours": "rest_hours", "swaps.max_open": "swaps_open"}  # a setting that is a number, and its range
 CHOICES = {"alerts.severities": ("critical", "alert"), "end_by": ("on_shift", "manager")}
 RING_MAX = 500
 STEP_TO = ("shift", "backup", "managers", "users")
@@ -55,7 +57,7 @@ def _fits(path: str, default: Any, v: Any) -> bool:
     if isinstance(default, bool):
         return isinstance(v, bool)
     if isinstance(default, int):
-        lo, hi = RANGES["rest_hours" if path == "rest.hours" else "take_minutes"]
+        lo, hi = RANGES[NUMBERS[path]]
         return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
     if path == "alerts.steps":
         return wrong_steps(v) is None
