@@ -12,7 +12,9 @@ beyond that, before the counter was back, is missing here: `taken_twice` (METER-
 Most jumps are real: a load above the limit of the meter. So a jump waits for a person only when it rose faster than the meter ordinarily does
 (services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. The last two
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
-have no pace to judge by, and always wait.
+have no pace to judge by, and always wait. So do false numbers that went on after the bill.
+Each meter is judged for itself too: when what it may have counted wrong is more than PART of its own use, and more than LEAST, it waits however small it is in
+the bill (METER-REPLAY-2820). A jump that was not counted, or that still waits, is judged by the whole bill alone.
 
 A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
 nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
 # the stores keep integers: Wh of electricity, millilitres of water; a bill says kWh with 2 places and m3 with 3
 UNITS = {"kwh": (1000, Decimal("0.01")), "m3": (1_000_000, Decimal("0.001"))}
 PART = Decimal("0.01")
+LEAST = {"kwh": Decimal(1000), "m3": Decimal(100_000)}  # of one meter: up to 1 kWh or 100 litres stops nothing, also when it used next to nothing
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
@@ -201,6 +204,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     beyond = counted = climbed = Decimal(0)
+    alone: set[str] = set()  # the meters that may have counted more than a hundredth of their own use wrong, however small they are in the bill
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
         if key in into:
@@ -225,6 +229,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         mine = steps(m["meter_id"], quarter(since), stop)
         told = doubts_that_matter(mine, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole)
+        doubt = false = Decimal(0)
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
                 most = next((n for b, n in back if b.at == s.at), s.detail_wh)
@@ -245,21 +250,28 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if fast:
                 put(jumps, day, meter, s, fast)
                 beyond += share * fast
-                counted += share * fast if s.kind in ("jump", "overcounted") else 0
+                if s.kind in ("jump", "overcounted"):
+                    counted += share * fast
+                    false += abs(share) * fast
+                doubt += abs(share) * fast if s.kind in ("jump", "overcounted", "maybe_reset") else 0
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
                 put(small, day[:2], meter, s, s.detail_wh)
+        own = abs(share * _number(m.get(f"consumption_{kind.quantity}"), "0")) * whole
+        if doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
+            alone.add(m["meter_id"])
         for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
             climbed += share * s.detail_wh
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
-    if beyond > PART * rest:
-        waits.update(jumps)
-    else:
-        for (meter_id, name, _day), line in jumps.items():
+    all_wait = beyond > PART * rest
+    for (meter_id, name, day_), line in jumps.items():
+        if all_wait or meter_id in alone:
+            waits[(meter_id, name, day_)] = line
+        else:
             have = small.get((meter_id, name))
             if have is None:
                 small[(meter_id, name)] = line
