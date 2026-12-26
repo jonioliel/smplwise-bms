@@ -243,6 +243,7 @@ class IntakePatch(BaseModel):
     stickers: StrictBool | None = None  # REPORT-STICKER-2820 (default OFF)
     sticker_emergency_phone: str | None = Field(default=None, max_length=24)
     sticker_reply_to: Literal["first3", "all"] | None = None
+    sticker_night_ring: Literal["ask", "always", "never"] | None = None  # STICKER-DANGER-ASK-2830
 
 
 class NotifyPatch(BaseModel):
@@ -444,7 +445,7 @@ def put_settings(body: SettingsBody, request: Request, principal: Principal = De
         RUNTIME.set_portal(doc)
     audit(conn, actor=principal, action="tickets.settings.update", decision="allowed", resource_type="installation", resource_id="tickets",
           request_id=_rid(request), details={"revision": doc["revision"], "changed": changed, **({"links_capped": pulled} if pulled else {}),
-                                           **({"sticker_reply_to": doc["intake"]["sticker_reply_to"]} if "intake.sticker_reply_to" in changed else {})})
+                                           **{k: doc["intake"][k] for k in ("sticker_reply_to", "sticker_night_ring") if f"intake.{k}" in changed}})
     return doc
 
 

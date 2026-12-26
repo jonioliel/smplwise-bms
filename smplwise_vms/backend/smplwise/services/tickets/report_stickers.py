@@ -81,7 +81,10 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
 # "high" in the queue when it is off
 URGENT_BY = {"between": "U-trapped", "sparks": "U-electric", "danger": "U-marked"}
 SERIOUS = frozenset(URGENT_BY)
-_OPENED_SERIOUS = "(danger = 1 OR problem_key IN (" + ", ".join(f"'{k}'" for k in sorted(SERIOUS)) + "))"  # of a row that opened a draft; constants only
+# STICKER-DANGER-ASK-2830 (the owner, 26.12): a serious problem without words of danger rings at night only after "is a person in danger now?" was
+# answered yes. `intake.sticker_night_ring`: ask (default) | always (no question, every one rings) | never (no question, only words ring)
+ANSWERS = ("yes", "unanswered", "no")  # the strongest first; NULL in a row: nobody asked
+_SERIOUS_ROW = "(danger = 1 OR problem_key IN (" + ", ".join(f"'{k}'" for k in sorted(SERIOUS)) + "))"  # of a row; constants only
 WORDS_HE = {
     "no_come": "לא מגיעה", "between": "נעצרת בין קומות", "door": "הדלת לא נסגרת", "noise": "רעש או רעידות", "light": "אין אור", "other": "משהו אחר",
     "no_open": "לא נפתח", "no_close": "לא נסגר", "slow": "נפתח לאט", "hit": "נפגע מרכב", "flicker": "האור מהבהב", "broken": "שבור",
@@ -91,8 +94,8 @@ WORDS_HE = {
 
 
 def is_serious(conn: sqlite3.Connection, s: Mapping[str, Any], rep: "Report") -> bool:
-    """A danger, by the problem or by the words: the windows of the public page do not refuse it, whatever the switches say."""
-    return rep.problem in SERIOUS or _danger(conn, s["kind"], rep.details)
+    """A danger, by the problem, by the answer or by the words: the windows of the public page do not refuse it, whatever the switches say."""
+    return rep.problem in SERIOUS or rep.in_danger == "yes" or _danger(conn, s["kind"], rep.details)
 
 
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
@@ -101,9 +104,23 @@ def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
     return bool(words) and (danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
 
 
+def _switch_on(conn: sqlite3.Connection, problem: str) -> bool:
+    """Not a serious problem, or one whose switch among the urgent kinds is on."""
+    return problem not in SERIOUS or URGENT_BY[problem] not in intake.danger_off(conn)
+
+
 def _urgent(conn: sqlite3.Connection, kind: str, rep: "Report") -> bool:
-    """A serious problem whose switch is on, with or without words, or words of danger."""
-    return (rep.problem in URGENT_BY and URGENT_BY[rep.problem] not in intake.danger_off(conn)) or _danger(conn, kind, rep.details)
+    """Rings at any hour: a person in danger by the answer, a serious problem where the setting rings for every one - both unless the switch of the
+    problem is off - or words of danger. A yes counts also when the page asked under a setting that has changed since."""
+    said = rep.in_danger == "yes" or (rep.problem in SERIOUS and intake.cfg(conn)["sticker_night_ring"] == "always")
+    return (said and _switch_on(conn, rep.problem)) or _danger(conn, kind, rep.details)
+
+
+def asked_about(conn: sqlite3.Connection, kind: str) -> list[str]:
+    """The problems of this equipment for which the page asks "is a person in danger now?"."""
+    if intake.cfg(conn)["sticker_night_ring"] != "ask":
+        return []
+    return [p for p in PROBLEMS.get(kind, PROBLEMS["other"]) if p in SERIOUS and _switch_on(conn, p)]
 
 
 class Gone(Exception):
@@ -345,7 +362,7 @@ def card(conn: sqlite3.Connection, s: Mapping[str, Any]) -> dict[str, Any]:
     doc = settings_doc.read(conn)
     return {"organization": pub.get("organization") or "", "logo": pub.get("logo"), "theme": doc["public"].get("theme", "light"),
             "name": s["name"], "place": s["place"], "kind": s["kind"], "problems": list(PROBLEMS.get(s["kind"], PROBLEMS["other"])),
-            "emergency_phone": doc["intake"]["sticker_emergency_phone"]}
+            "emergency_phone": doc["intake"]["sticker_emergency_phone"], "ask_danger": asked_about(conn, s["kind"])}
 
 
 def problem_ok(s: Mapping[str, Any], problem: str) -> bool:
@@ -382,6 +399,7 @@ class Report:
     phone: str | None  # E.164 digits
     lang: str
     client_request_id: str
+    in_danger: str | None = None  # yes | no | None: no answer came
 
 
 @dataclass(frozen=True)
@@ -421,39 +439,40 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     did = draft["id"] if draft is not None else _open_draft(conn, s, rep, now, danger)
     photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
     keep = image is not None and photos < PHOTOS_PER_DRAFT
-    if danger:
-        room = _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND details IS NOT NULL", did) < REPORTS_WITH_TEXT + DANGER_TEXTS
-        room_for_phone = _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND last4 IS NOT NULL", did) < REPORTS_WITH_TEXT
+    if serious:
+        room = _count(conn, f"report_sticker_reports WHERE draft_id = ? AND {_SERIOUS_ROW} AND details IS NOT NULL", did) < REPORTS_WITH_TEXT + DANGER_TEXTS
+        room_for_phone = _count(conn, f"report_sticker_reports WHERE draft_id = ? AND {_SERIOUS_ROW} AND last4 IS NOT NULL", did) < REPORTS_WITH_TEXT
     else:
         room = room_for_phone = may_write(did) and _count(
-            conn, "report_sticker_reports WHERE draft_id = ? AND danger = 0 AND (details IS NOT NULL OR last4 IS NOT NULL)", did) < REPORTS_WITH_TEXT
+            conn, f"report_sticker_reports WHERE draft_id = ? AND NOT {_SERIOUS_ROW} AND (details IS NOT NULL OR last4 IS NOT NULL)", did) < REPORTS_WITH_TEXT
     words = rep.details if room else ""
     rang = draft is not None and danger and not _count(
         conn, "report_sticker_reports WHERE draft_id = ? AND rang = 1 AND problem_key = ? AND at > ?", did, rep.problem, iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)))
     if draft is not None and not rang and (not may_keep or _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day) >= (
-            JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if danger else 0))):
+            JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if serious else 0))):
         _joined(conn, draft, danger, False, at)  # past the cap a report is counted and takes no row
         return Stored(False, False)
     phone = rep.phone if room_for_phone else None
     if phone is None and rep.phone and intake.cfg(conn)["sticker_reply_to"] == "all":  # no more numbers than a day may write to
         phone = rep.phone if _count(conn, "report_sticker_reports WHERE draft_id = ? AND phone IS NOT NULL", did) < REPLIES_PER_DAY else None
-    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, details, phone, last4, lang, photo_path, "
-                 "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, int(danger), int(rang), words or None, phone, phone[-4:] if phone else None,
+    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, in_danger, details, phone, last4, lang, "
+                 "photo_path, photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, int(danger), int(rang),
+                  rep.in_danger or ("unanswered" if rep.problem in asked_about(conn, s["kind"]) else None), words or None, phone, phone[-4:] if phone else None,
                   rep.lang, *((image.rel_path, image.sha256, image.bytes, image.width, image.height) if keep else (None,) * 5), at))
     if draft is not None:
         _joined(conn, draft, danger, rang, at)
     REFUSALS.flush(conn)
-    return Stored(keep, draft is None, draft is not None, did if room and not danger and (words or phone) else None)
+    return Stored(keep, draft is None, draft is not None, did if room and not serious and (words or phone) else None)
 
 
 def _no_room(conn: sqlite3.Connection, sticker_id: str, day: str, hour: str, serious: bool) -> bool:
     a, b = (DANGER_DRAFTS_DAY, DANGER_OPEN) if serious else (0, 0)
     in_hour, in_day, waiting = (DANGER_PER_HOUR, DANGER_PER_DAY, DANGER_INSTALLATION_OPEN) if serious else (INSTALLATION_PER_HOUR, INSTALLATION_PER_DAY, INSTALLATION_OPEN)
-    opened = f"report_sticker_reports WHERE opened = 1 AND {'' if serious else 'NOT '}{_OPENED_SERIOUS} AND at >= ?"
+    opened = f"report_sticker_reports WHERE opened = 1 AND {'' if serious else 'NOT '}{_SERIOUS_ROW} AND at >= ?"
     return (_count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 1 AND at >= ?", sticker_id, day) >= DRAFTS_PER_STICKER_DAY + a
             or store_stickers.open_drafts(conn, sticker_id) >= OPEN_PER_STICKER + b
-            or store_stickers.open_drafts_like(conn, _OPENED_SERIOUS, serious) >= waiting
+            or store_stickers.open_drafts_like(conn, _SERIOUS_ROW, serious) >= waiting
             or _count(conn, opened, hour) >= in_hour
             or _count(conn, opened, day) >= in_day)
 
@@ -465,7 +484,12 @@ def _open_draft(conn: sqlite3.Connection, s: Mapping[str, Any], rep: Report, now
     if danger and "safety" not in sug["flags"]:
         sug["flags"] = [*sug["flags"], "safety"]
         sug["urgency"] = {"value": "urgent", "confidence": "high", "evidence": []}
-    if rep.problem in SERIOUS and sug["urgency"]["value"] != "urgent":
+    if rep.problem in SERIOUS and not danger and _switch_on(conn, rep.problem):
+        # nobody said that a person is in danger: an ordinary alert (the label's own words are no report of it). It keeps its place in the queue
+        # until somebody says that nobody is
+        sug["flags"] = [f for f in sug["flags"] if f != "safety"]
+        sug["urgency"] = {"value": "high" if rep.in_danger == "no" else "urgent", "confidence": "medium", "evidence": []}
+    elif rep.problem in SERIOUS and sug["urgency"]["value"] != "urgent":
         sug["urgency"] = {"value": "high", "confidence": "medium", "evidence": []}
     known = _open_request(conn, s, rep.problem, now)
     did, at = new_id(), iso_s(now)
@@ -514,15 +538,19 @@ def reports_of(conn: sqlite3.Connection, draft_id: str) -> list[sqlite3.Row]:
 
 def view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool) -> dict[str, Any]:
     s = conn.execute("SELECT id, name, place, kind FROM report_stickers WHERE id = ?", (r["sticker_id"],)).fetchone()
+    said = dict.fromkeys(ANSWERS, 0) | {k: n for k, n in conn.execute(
+        "SELECT in_danger, COUNT(*) FROM report_sticker_reports WHERE draft_id = ? AND in_danger IS NOT NULL GROUP BY in_danger", (r["id"],))}
     out: dict[str, Any] = {"sticker": {"name": s["name"] if s else "", "place": s["place"] if s else "", "kind": s["kind"] if s else "other",
-                                       "problem": r["problem_key"]}, "report_count": r["report_count"]}
+                                       "problem": r["problem_key"], "in_danger": next((k for k in ANSWERS if said[k]), None)}, "report_count": r["report_count"]}
     if detail:
         every = reports_of(conn, r["id"])
         rows = [x for x in every if x["details"] or x["last4"] or x["photo_path"] or x["problem_key"] != r["problem_key"]]
         out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "problem": x["problem_key"],
-                           "danger": bool(x["danger"]),
+                           "danger": bool(x["danger"]), "in_danger": x["in_danger"],
                            "phone_masked": "•••• " + x["last4"] if x["last4"] else None, "has_photo": bool(x["photo_path"])} for x in rows]
-        out["danger_more"] = sum(x["danger"] for x in every if x not in rows and not x["opened"])  # further reports of danger that brought no words, or came past DANGER_TEXTS
+        out["danger_answers"] = said  # of every report, also of one that brought nothing else and is not listed
+        # further reports of danger that brought no words, or came past DANGER_TEXTS; a yes is counted above
+        out["danger_more"] = sum(x["danger"] for x in every if x not in rows and not x["opened"] and x["in_danger"] != "yes")
     return out
 
 

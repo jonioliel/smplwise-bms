@@ -21,9 +21,9 @@ class Wall:
         night.ok(night.c.post(f"{API}/maintenance/stickers", json={"name": "מעלית 2", "place": "קומה 3", "kind": "elevator", "department_id": MAINT}), 201)
         self.code = night.rows("SELECT code FROM report_stickers")[0]["code"]
 
-    def report(self, problem: str, details: str = "", minutes: int = 0) -> str:
+    def report(self, problem: str, details: str = "", minutes: int = 0, in_danger: str | None = None) -> str:
         """The draft the report is in."""
-        rep = rs.Report(problem, "join", details, None, "he", str(uuid.uuid4()))
+        rep = rs.Report(problem, "join", details, None, "he", str(uuid.uuid4()), **({"in_danger": in_danger} if in_danger else {}))
         with self.n.db.connection() as conn:
             rs.submit(conn, links.token_hash(self.code), rep, None, dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes))
         self.n.send()
@@ -39,8 +39,8 @@ def wall(night) -> Wall:  # noqa: F811
     return Wall(night)
 
 
-def test_a_first_serious_report_without_words_rings_in_the_quiet_hours(wall):
-    row = wall.n.waiting(wall.report("between"))
+def test_a_first_serious_report_without_words_rings_in_the_quiet_hours_after_a_yes(wall):
+    row = wall.n.waiting(wall.report("between", in_danger="yes"))
     assert row["severity"] == "critical" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
 
 
@@ -49,22 +49,22 @@ def test_an_ordinary_report_is_held(wall):
     assert row["severity"] == "info" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("skipped", "quiet_hours"))
 
 
-@pytest.mark.parametrize("problem, details", [("between", ""), ("noise", "יש אדם לכוד")])
-def test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours(wall, problem, details):
+@pytest.mark.parametrize("problem, details, answer", [("between", "", "yes"), ("noise", "יש אדם לכוד", None)])
+def test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours(wall, problem, details, answer):
     did = wall.report(problem)
     before = wall.n.ringing()
-    assert wall.report(problem, details) == did
+    assert wall.report(problem, details, in_danger=answer) == did
     row = wall.joined(did)[0]
     assert row["severity"] == "critical" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
     assert wall.n.ringing() == before + 1
-    wall.report(problem, details, minutes=rs.RING_AGAIN_MIN + 1)
+    wall.report(problem, details, minutes=rs.RING_AGAIN_MIN + 1, in_danger=answer)
     assert wall.n.ringing() == before + 2 and len(wall.joined(did)) == 2
 
 
 def test_where_urgent_is_not_critical_a_joined_report_is_held_too(wall):
     wall.n.tickets_settings(urgent_is_critical=False)
-    did = wall.report("between")
-    wall.report("between")
+    did = wall.report("between", in_danger="yes")
+    wall.report("between", in_danger="yes")
     row = wall.joined(did)[0]
     assert row["severity"] == "info" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("skipped", "quiet_hours"))
 

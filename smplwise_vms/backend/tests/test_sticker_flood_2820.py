@@ -7,7 +7,7 @@ import json
 
 import pytest
 from starlette.testclient import TestClient
-from test_report_sticker_2820 import API, ST, T0, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, one, report, rows, s4  # noqa: F401 - `s4` is the fixture
+from test_report_sticker_2820 import API, ST, T0, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, one, report, rows, s4, turn  # noqa: F401 - `s4` is the fixture
 
 from smplwise.services.tickets import image_intake, report_stickers as rs
 from smplwise.services.tickets.public_http import UNIFORM_404
@@ -227,9 +227,9 @@ def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monke
     assert w.stored() == 4 and drafts(w.s4)[0]["report_count"] == 5
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
     assert drafts(w.s4)[0]["urgency"] == "urgent"
-    assert report(w.b, w.code, "between").status_code == 200
+    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
     n = w.stored()
-    assert report(w.b, w.code, "between").status_code == 200, "rang a moment ago"
+    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "rang a moment ago"
     assert w.stored() == n and drafts(w.s4)[0]["report_count"] == 8
 
 
@@ -383,6 +383,7 @@ def test_a_photo_that_was_not_kept_is_told(w):
 
 
 def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
+    turn(w.s4, sticker_night_ring="always")
     fill(w.s4, w.code, 1, "between")
     n = len(alerts(w.s4))
 
@@ -402,7 +403,7 @@ def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
     assert not any(x["danger"] for x in rows(w.s4, "SELECT danger FROM report_sticker_reports WHERE problem_key = 'noise'"))
 
 
-# ---------------------------------------------------------------- a serious problem is urgent by the settings, with or without words
+# ---------------------------------------------------------------- a serious problem is urgent by the settings, with or without words (where every one rings; the question: test_sticker_danger_ask_2830.py)
 
 SERIOUS = [("elevator", "between", "U-trapped"), ("power", "sparks", "U-electric"), ("other", "danger", "U-marked")]
 
@@ -415,6 +416,7 @@ def switch(s4, kind: str, on_: bool) -> None:  # noqa: F811
 @pytest.mark.parametrize("kind, problem, name", SERIOUS)
 def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, problem, name):  # noqa: F811
     w = Street(s4, kind=kind)
+    turn(s4, sticker_night_ring="always")
     n = len(alerts(s4))
     assert report(w.a, w.code, problem).status_code == 200
     d = one(s4, drafts(s4)[0]["id"]).json()
@@ -426,7 +428,7 @@ def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, p
 @pytest.mark.parametrize("kind, problem, name", SERIOUS)
 def test_a_serious_problem_whose_kind_is_off_is_high_and_does_not_ring_again(s4, kind, problem, name, classifier):  # noqa: F811
     w = Street(s4, kind=kind)
-    on(s4, classifier=classifier)
+    on(s4, classifier=classifier, sticker_night_ring="always")
     switch(s4, name, False)
     n = len(alerts(s4))
     assert report(w.a, w.code, problem).status_code == 200 and report(w.b, w.code, problem).status_code == 200
