@@ -1,5 +1,36 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.81.1 (pilot) - 2026-12-25 - Calls of the intercom: a ring is not lost, one talk at a time, and the screen tells the truth about the microphone
+
+תקציר: גרסת תיקון לשיחות האינטרקום, ועוד שני תיקונים קטנים. צלצול לא הולך לאיבוד בזמן שהמסך קורא את רשימת השיחות, מיקרופון לא נשאר פתוח אחרי שעוזבים את המסך, ובמסך הבית כתוב "שומעים אותך" רק כשזה נכון.
+
+Summary: A fix version for the calls of the intercom, and two more small fixes. A ring is not lost while the screen reads the list of calls, a microphone does not stay open after the screen was left, and the home screen says "they can hear you" only when it is true.
+
+### תוקן ושופר - Fixed and improved
+- צלצול שהגיע בדיוק כשהמסך קרא את רשימת השיחות יכול היה להופיע באיחור של עד 20 שניות, או לא להופיע כלל. עכשיו המסך קורא את הרשימה שוב מיד. - A ring that came exactly while the screen was reading the list of calls could appear up to 20 seconds late, or not at all. Now the screen reads the list again at once.
+- כשקריאה של רשימת השיחות נתקעת או נכשלת, הצלצול כבר לא מחכה דקה: המסך מנסה שוב אחרי כמה שניות. - When a read of the list of calls hangs or fails, the ring no longer waits a minute: the screen tries again after a few seconds.
+- פרטיות: מי שלחץ על מענה ועזב את המסך לפני שהדיבור נפתח לא נשאר עם מיקרופון פתוח. גם לשיחה שכבר הסתיימה לא נפתח מיקרופון. - Privacy: whoever pressed "answer" and left the screen before the talk opened is not left with an open microphone. No microphone opens for a call that has already ended either.
+- שתי שיחות, בכל המסכים חוץ ממסך הבית: כשעונים לשיחה שנייה, הדיבור הראשון נסגר קודם. כל עוד המיקרופון פתוח בעמדה אחרת, כתוב "המיקרופון פתוח ב" עם שם העמדה, ולידו "נתק". - Two calls, on every screen but the home screen: when a second call is answered, the first talk is closed first. As long as the microphone is open at another station, the screen says so with the name of the station, and "disconnect" is beside it.
+- לחיצה כפולה על לחצן המענה שולחת תשובה אחת. - A double press on "answer" sends one answer.
+- במסך הבית כתוב "שומעים אותך בכניסה" רק כשהמיקרופון באמת פתוח. בזמן הפתיחה כתוב "פותחים את המיקרופון…", וכשהדיבור נסגר או שהמיקרופון חסום כתוב מה קרה. - The home screen says "They can hear you at the entrance" only while the microphone is really open. While it opens the screen says "Opening the microphone…", and when the talk has closed or the microphone is blocked it says what happened.
+- מיקרופון שהפתיחה שלו נכשלה משתחרר מיד, בלי לטעון את הדף מחדש. - A microphone that failed to open is let go at once, without loading the page again.
+- דיבור שהזמן שלו נגמר נסגר והמיקרופון משתחרר, גם כשהקשר עם השרת נותק. - A talk whose time is over closes and lets the microphone go, also when the connection to the server was lost.
+- התראות המים: תקלה במונה אחד כבר לא עוצרת את התראות הדליפה של שאר המונים. - Water alerts: a fault in one meter no longer stops the leak alerts of the other meters.
+- פנייה דחופה שמחכה לאישור מצלצלת גם בשעות השקט. עד עכשיו דיווח כזה בלילה לא צלצל. מי שמקבל את ההתראה הוא מנהל המערכת, כמו קודם. כל עוד לא טיפלו בה מגיעות גם תזכורות, בברירת המחדל אחרי 5 ואחרי 10 דקות, והיא יוצאת בשעות השקט בכל ערוץ שהופעל לה. פנייה כמו "להחליף סוללה בגלאי עשן" עלולה לצלצל גם היא בלילה, כי המילה "עשן" מסמנת סכנה. מכבים בהגדרות הפניות: "דחופות עוברות שעות שקט", לכל המערכת או למחלקה אחת. - An urgent report that waits for approval rings in the quiet hours too. Until now such a report did not ring at night. It goes to the system administrator, as before. Until somebody handles it there are reminders too, by default after 5 and after 10 minutes, and in the quiet hours it goes out on every channel that is on for it. A report such as "change the battery of the smoke detector" may ring at night as well, because the word "smoke" marks danger. It is turned off in the settings of the tickets: "Urgent tickets pass quiet hours", for the whole system or for one department.
+
+### מגבלות ידועות - Known limits
+- כשהרשת מתנתקת באמצע דיבור בלי שהדפדפן מרגיש, המסך עדיין יכול לומר ששומעים אותך עד סוף זמן הדיבור, חמש דקות אם לא נקבע אחרת. כדי לסגור מיד: "סיים שיחה" במסך הבית, "סיום" או "נתק" בשאר המסכים. - When the network drops in the middle of a talk and the browser does not notice, the screen may still say that they can hear you until the end of the talk time, five minutes unless it was set otherwise. To close it at once: the button that ends the call, or "disconnect".
+- במסך הבית השיחה השנייה מופיעה רק אחרי שהראשונה הסתיימה. - On the home screen the second call appears only after the first one has ended.
+- אם מצלצלים מכניסה אחת בזמן דיבור עם כניסה אחרת דרך "דבר עם הכניסה", דרך חלון העמדה או בכרטיסייה אחרת, צריך לסיים קודם את הדיבור הפתוח ורק אז לענות. - If one entrance rings while you talk to another through "Talk to the entrance", the station's window or another tab, end the open talk first and then answer.
+- נבדק על נתונים מומצאים, ועוד לא מול עמדה אמיתית. - Tested on invented data, and not yet with a real station.
+
+### התקנה - Install
+- למי שכבר ב־2.81.0: אין שינוי במסד הנתונים, אין עדכון של הגשר, ולא צריך להפעיל מחדש את מערכת הבית. - From 2.81.0: no change of the database, no bridge update, and no restart of the home system is needed.
+- מי שעובר ישר מ־2.80.0 מקבל גם את השינויים של 2.81.0: יש בהם עדכון גשר ושינוי במסד הנתונים, ומומלצת הפעלה מחדש אחת של מערכת הבית. - Coming straight from 2.80.0 you also get the changes of 2.81.0: a bridge update, a change of the database, and one recommended restart of the home system.
+- המערכת עושה גיבוי לפני העדכון, כרגיל. מתקינים בשעה שלא מחכים בה לשיחה מהכניסה. - The system makes a backup before the update, as usual. Install at an hour when no call from the entrance is expected.
+- לרענן כל דף של המערכת שנשאר פתוח, גם במסכים קבועים ובטלפונים. בלי זה הדף ממשיך עם הגרסה הקודמת. - Refresh every page of the system that was left open, also on fixed screens and phones. Without it the page goes on with the previous version.
+- לצלצל מהכניסה, לענות, לדבר ולסיים. - Ring from the entrance, answer, talk and end the call.
+
 ## 2.81.0 (pilot) - 2026-12-25 - Virtual meters; a bill in English; customer management for one building; a corrected bill of a paid bill says the difference; an automatic bill with a doubtful rise of a meter stays a draft; one Hebrew word for a bill; and fixes
 
 תקציר: מונה וירטואלי הוא סכום של כמה מונים, עם שם משלו. חשבון חשמל או מים אפשר להוריד גם באנגלית. את התפקיד "ניהול לקוחות" אפשר לתת לבניין אחד. חשבון מתוקן של חשבון שכבר שולם אומר מה ההפרש. חשבון אוטומטי עם עלייה חשודה של מונה נשאר טיוטה עד שאדם בודק אותו, ואפשר לשנות את זה בהגדרות. במסכי החשמל והמים המסמך נקרא "חשבון" בכל מקום. הכול נבדק על נתונים מומצאים, ועוד לא באתר.
