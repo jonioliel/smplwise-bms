@@ -9,6 +9,6 @@
 
 | Check | Result |
 |---|---|
-| `tests/test_committee_words_2820.py` | NOT_RUN |
+| `tests/test_committee_words_2820.py` | 13 passed (workstation, 26 December, on `7689dbf6c6` with this fix of the test) |
 | `tests/test_residents_page_2811.py`, `tests/test_tenants_*.py` | NOT_RUN |
 | `tests/test_page_routes_2770.py`, `tests/test_page_access_*.py` | NOT_RUN |
