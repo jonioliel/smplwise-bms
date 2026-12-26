@@ -216,3 +216,11 @@ On the PC, at `c1615e6cf7` (this commit changes the document only):
 | `tests/test_danger_words_2820.py`, with the comparison against the frozen rules of 2.81.1 | 2021 passed |
 | `tests/test_intake_rules_098.py` | 51 passed |
 | `tests/test_intake_service_098.py` | NOT_RUN at this commit; it runs after the merge into the release |
+
+With the second part (the list `calm_routine`), on the PC; the code is that of the commit before this one:
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_words_2820.py` | 2151 passed |
+| `tests/test_intake_rules_098.py` | 51 passed |
+| `tests/test_intake_service_098.py`, 15 of its 28 tests | 15 passed; the 13 on the time window, the limits, blocked and unlisted numbers and drafts are NOT_RUN |
