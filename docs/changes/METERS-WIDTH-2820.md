@@ -27,7 +27,7 @@ an element of their own.
 
 `tests/unit-meters-width-pages-2820.spec.ts` opens every screen of the meters, meter control, the accounts and bills of electricity and water, the customers and the turnover, with names of a real length
 that break a screen and with amounts a thousand times larger, at 1440x900, 1024x768, 768x1024 and 390x844, in Hebrew and in English. `tests/helpers/screen-fit-2820.ts` finds: a page or a box that is
-wider than its place (the area that scrolls is measured by the shared `tests/helpers/no-sideways-scroll.ts`), a number that is cut, has dots or goes on in the next line, a list that scrolls sideways,
+wider than its place (the area that scrolls is measured by `tests/helpers/no-sideways-scroll-2820.ts`, the helper of 2.83 under a name of its own, because other tests did not run with it), a number that is cut, has dots or goes on in the next line, a list that scrolls sideways,
 and a currency sign that stands alone on a line.
 
 It ran on the old screens and on the new ones. Everything the row set out to mend was seen on the old ones and is gone on the new: the cell of the strip (8 px), the list of the energy and of the phases

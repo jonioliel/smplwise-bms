@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { sidewaysAreas } from './no-sideways-scroll';
+import { sidewaysAreas } from './no-sideways-scroll-2820';
 
 // METERS-WIDTH-2820: the values that break a screen, put in where its data comes from, and what does not fit on it afterwards.
 
@@ -65,7 +65,7 @@ export async function longElectricityNames(page: Page): Promise<void> {
 export interface Misfit { what: string; where: string; by: number; text: string }
 
 /**
- * What does not fit, through every shadow root: a page or a screen wider than its place (`page`, no-sideways-scroll.ts), content that sticks out of its box
+ * What does not fit, through every shadow root: a page or a screen wider than its place (`page`, no-sideways-scroll-2820.ts), content that sticks out of its box
  * (`out`), a box that scrolls sideways (`scroll`) or hides what is too wide without dots (`cut`), a number that ends with dots (`dots`) or goes on in the next
  * line (`broken`), and a shekel sign that stands on another line than its amount (`alone`).
  */
