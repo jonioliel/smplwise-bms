@@ -70,7 +70,7 @@ def test_the_order_of_the_file_is_the_order_of_the_screen(g, monkeypatch):
     got = [r for r in lines(g.c.get(f"{API}/tenants/cards/{tenants.cid(g)}/file/export", headers=as_user("olga")))[1:] if r[0] == "יומן פעילות"]
     screen = []
     while len(screen) < len(got):
-        page = tenants.part(g, "activity", user="olga", offset=len(screen), limit=50)["items"]
+        page = tenants.part(g, "activity", user="olga", offset=len(screen), limit=50)["rows"]
         if not page:
             break
         screen += page
