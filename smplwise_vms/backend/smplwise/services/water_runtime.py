@@ -26,6 +26,7 @@ an ALARM is held only when `quiet_includes_alarms` / `mute_includes_alarms` say 
 `clock` is the module's clock (tests replace it, or pass `now`)."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -34,7 +35,7 @@ import sqlite3
 import statistics
 import time
 from decimal import Decimal
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from ..db import Database, new_id
 from . import energy_counter as ec
@@ -345,24 +346,39 @@ def _meters(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(f"{wm.AREA_SQL} WHERE m.status <> 'retired' ORDER BY m.id").fetchall()
 
 
+@contextlib.contextmanager
+def _alone(conn: sqlite3.Connection, meter_id: str, out: dict[str, int]) -> Iterator[None]:
+    """WATER-ONE-METER-2811: what is done for one meter. When it fails nothing of it is kept, it is written in the log, and the meters after it are still
+    judged: a leak at one of them is told. Its cursor stays where it was, so the next pass looks at the same quarters of an hour again."""
+    before = dict(out)
+    conn.execute("SAVEPOINT water_meter")
+    try:
+        yield
+    except Exception:  # noqa: BLE001 - one meter never stops the alerts of the others
+        conn.execute("ROLLBACK TO water_meter")
+        out.update(before)
+        out["failed"] += 1
+        log.warning("water alerts: meter %s could not be judged and was skipped", meter_id, exc_info=True)
+    conn.execute("RELEASE water_meter")
+
+
 def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> dict[str, int]:
     """One pass over every live meter (the caller holds the write connection and has checked the module switch)."""
-    out = {"meters": 0, "opened": 0, "alarmed": 0, "closed": 0, "notified": 0}
+    out = {"meters": 0, "opened": 0, "alarmed": 0, "closed": 0, "notified": 0, "failed": 0}
     tz = wm.tz_of(conn)
     due = due_boundary(now_ts)
     base = wa.load(conn)["rules"]
     minute = (lambda d: d.hour * 60 + d.minute)(dt.datetime.fromtimestamp(int(now_ts), tz))
     quiet = bool(base["quiet_enabled"]) and in_window(minute, wa.minutes_of(base["quiet_from"]), wa.minutes_of(base["quiet_to"]))
     now = _iso(now_ts)
-    meters = _meters(conn)
-    cursors = store.cursor_info([m["id"] for m in meters])
-    for m in meters:
+
+    def judge(m: sqlite3.Row) -> None:
         evs = open_events(conn, m["id"])
         if m["status"] != "active":  # paused: its rows end (stated, never silent)
             for ev in evs.values():
                 _close(conn, m, ev, now_ts, "meter_paused", "המונה הושהה")
                 out["closed"] += 1
-            continue
+            return
         out["meters"] += 1
         rules = wa.effective(base, m)
         muted = bool(m["muted_until"] and m["muted_until"] > now)
@@ -461,7 +477,7 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
         #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
         ev = evs.get("offline")
-        cur = cursors.get(m["id"])
+        cur = store.cursor_info([m["id"]]).get(m["id"])
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
         off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
@@ -493,12 +509,16 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         conn.execute("""INSERT INTO water_alert_state(meter_id, last_bucket, evaluated_at) VALUES (?, ?, ?)
                         ON CONFLICT(meter_id) DO UPDATE SET last_bucket = MAX(COALESCE(last_bucket, 0), excluded.last_bucket), evaluated_at = excluded.evaluated_at""",
                      (m["id"], latest, now))
+
+    for meter in _meters(conn):
+        with _alone(conn, meter["id"], out):
+            judge(meter)
     # rows of meters that were retired meanwhile end too
     for r in conn.execute("""SELECT e.*, m.display_name FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id
                              WHERE e.closed_at IS NULL AND m.status = 'retired'""").fetchall():
-        mrow = wm.get(conn, r["meter_id"])
-        _close(conn, mrow, _ev(r), now_ts, "meter_retired", "המונה הוצא משימוש")
-        out["closed"] += 1
+        with _alone(conn, r["meter_id"], out):
+            _close(conn, wm.get(conn, r["meter_id"]), _ev(r), now_ts, "meter_retired", "המונה הוצא משימוש")
+            out["closed"] += 1
     return out
 
 

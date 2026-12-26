@@ -35,6 +35,7 @@ export const en = {
     noPicture: 'No picture',
     offline: 'The station is offline',
     pictureAlt: 'Picture from {name}',
+    detailsLate: 'The details of the station did not come in time. You can press Answer again.',
     noTalk: 'No talk from here: {why}. Opening the station.',
     talkReasonOff: 'talk is off in settings',
     talkReasonUnsupported: 'talk is available in the classic panel',
@@ -45,6 +46,8 @@ export const en = {
     ended: 'The call ended',
     unread: 'The call state cannot be read right now · showing the last state read',
     mic: { talking: 'Microphone open', muted: 'Microphone muted', starting: 'Opening talk…', mute: 'Mute', unmute: 'Unmute' },
+    micAt: { talking: 'The microphone is open at {name}', muted: 'The microphone is muted at {name}' },
+    disconnect: 'Disconnect',
   },
   log: {
     title: 'Recent calls',

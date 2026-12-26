@@ -23383,5 +23383,85 @@
     "test_ids": [
       "AT-UNIT-STRIP-RESTLESS-2810-1"
     ]
+  },
+  {
+    "id": "R-TALK-MIC-TRUTH-2811-1",
+    "title": "The call sheet says that the entrance hears you only while the microphone is open; a failed or finished talk lets the microphone go",
+    "statement": "The sheet says that the entrance hears the person only while the talk is in the state talking, in Hebrew and in English; A setup of the microphone that fails stops every track and closes the audio context; A talk is closed on the user's side two seconds after its end, once",
+    "task_ids": [
+      "TALK-MIC-TRUTH-2811"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TALK-MIC-TRUTH-2811-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2811-TRAIN-1",
+    "title": "Release 2.81.1: the train, its gate and its publish",
+    "statement": "The gate is green in the scope that the train document names, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2811-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2811-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-RING-DURING-READ-2820-1",
+    "title": "A ring is not lost while the list of calls is being read",
+    "statement": "A ring that came exactly while the screen was reading the list of calls could appear up to 20 seconds late, or not at all. Now the screen reads the list again at once.; When a read of the list of calls hangs or fails, the ring no longer waits a minute: the screen tries again after a few seconds.; Privacy: whoever pressed \"answer\" and left the screen before the talk opened is not left with an open microphone. No microphone opens for a call that has already ended either.; Two calls, on every screen but the home screen: when a second call is answered, the first talk is closed first. As long as the microphone is open at another station, the screen says so with the name of the station, and \"disconnect\" is beside it.; A double press on \"answer\" sends one answer.; On the home screen the second call appears only after the first one has ended.; If one entrance rings while you talk to another through \"Talk to the entrance\", the station's window or another tab, end the open talk first and then answer.",
+    "task_ids": [
+      "RING-DURING-READ-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RING-DURING-READ-2820-1"
+    ]
+  },
+  {
+    "id": "R-WATER-ONE-METER-2811-1",
+    "title": "An error at one water meter stops the alerts of no other meter",
+    "statement": "Water alerts: a fault in one meter no longer stops the leak alerts of the other meters.",
+    "task_ids": [
+      "WATER-ONE-METER-2811"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-ONE-METER-2811-1"
+    ]
+  },
+  {
+    "id": "R-INTAKE-URGENT-RINGS-2811-1",
+    "title": "An urgent request that waits for approval rings in the quiet hours",
+    "statement": "An urgent report that waits for approval rings in the quiet hours too. Until now such a report did not ring at night. It goes to the system administrator, as before.",
+    "task_ids": [
+      "INTAKE-URGENT-RINGS-2811"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INTAKE-URGENT-RINGS-2811-1"
+    ]
   }
 ]

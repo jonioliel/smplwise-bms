@@ -16,7 +16,7 @@ import { test } from '@playwright/test';
 export const WATCHED = [
   'window', 'document', 'navigator', 'location', 'history', 'screen', 'localStorage', 'sessionStorage', 'customElements', 'HTMLElement', 'Element', 'Node', 'CSS',
   'matchMedia', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver',
-  'MediaSource', 'ManagedMediaSource', 'RTCPeerConnection', 'Notification', 'Image', 'Audio', 'FileReader', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'BroadcastChannel',
+  'MediaSource', 'ManagedMediaSource', 'RTCPeerConnection', 'AudioContext', 'Notification', 'Image', 'Audio', 'FileReader', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'BroadcastChannel',
   'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'Date', 'crypto', 'performance',
 ] as const;
 

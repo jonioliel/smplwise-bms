@@ -10,7 +10,6 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | # | Row | Branch heads | Commits in the train |
 |---|---|---|---|
 <!-- in the train -->
-| 1 | DOOR-NAMES-AND-STALE-2800 | `19c12e8cd0` | `863247f31f` |
 | 2 | PRE-UPGRADE-COPY-KEEP-2810 | `9c9088a55a` | `8f0a31f914` |
 | 3 | DASH-CARD-WAKE-2810 | `8f73a84f7e` | `8b5c24914c` |
 | 4 | HA-2701-READY-2810 | `8f73a84f7e` | `8b5c24914c` |
@@ -19,7 +18,6 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | 7 | METERS-RATIO-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 8 | TURNOVER-HOUR-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 9 | TURNOVER-RATIO-SAME-DAY-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
-| 10 | RESIDENT-BILLS-TURNOVER-HOUR-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 11 | PRICE-MOVED-BACK-2810 | `36576fa13e` | `8ac1de6b1a` |
 | 12 | BILL-JUMP-MIDNIGHT-2810 | `6525972c0b` | `e24f9a8ba5` |
 | 13 | CUSTOMER-ROLE-BUILDING-2810 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
@@ -56,9 +54,54 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | 44 | UNIT-STRIP-RESTLESS-2810 | `0b30c52411` | `8ad712c32c` |
 <!-- end of the rows in the train -->
 
+Numbers 1 and 10 are not in the table, because both rows were released in 2.80. DOOR-NAMES-AND-STALE-2800 (`19c12e8cd0`, merged as `863247f31f`) brings its document only.
+RESIDENT-BILLS-TURNOVER-HOUR-2810 came again as a part of the joined branch of the bills (rows 5 to 9).
+
 With the rows of the customers came their own tests of what a role does not show (`23f7c9a9d4`, merged as `0a89689245`).
 
 ## 1. What was born in the merges
 
 `8a0b007258` holds what no single branch has: the fixes where two rows met for the first time, and the tests that go with them. Its message names the files.
 The trial tree has them one by one, each with its reason.
+
+## 2. Before the full gate: what ran on which head
+
+A commit that changes tests or documents alone was not a reason to run everything again. So the checks before the gate stand on two heads:
+
+| Head | What ran there | Result |
+|---|---|---|
+| `086ce6ba60` | the server tests of bills, meters and customers in three parts; `presence`, `always-run`, `wire`, `user-create`, `ratio`; the specs that need the sources; the unit specs that open a page | green |
+| `086ce6ba60` | `screens-1` | red: UNIT-STRIP-RESTLESS-2810, which is in 2.80 too. Its first part came aboard as row 44 |
+| `086ce6ba60` | `screens-4`, `pictures-2` | one red each at a high load; both passed alone, and both parts are green on `f2a8a6a7ca` |
+| `cf554b0cae` (trial tree) | row 44: the 12 sweeps, `bills-new-number-2800` 8 times (816 passed, 48 skipped), the neighbours (243 passed, 54 skipped), types and eslint | green |
+| `69b9dca0f5` | the unit specs, part 3 | red: the new spec of row 44 ran without a server. It says `@unit-page-spec` now |
+| `f2a8a6a7ca` | types, eslint, spec lint, the ratchets, tabs, the scans, `screens-1` to `4`, `pictures-1` and `2`, `matrix`, the sweeps of row 44 on the built interface | green |
+| `f2a8a6a7ca` | the unit specs, parts 2 and 4 | green |
+| `f2a8a6a7ca` | the unit specs, parts 1 and 3 | three tests out of time while the memory of the server was full (four parts, three scans and browsers at once); each passed five times alone, and then both parts passed whole |
+
+The three tests are sensitive to load, and are left for 2.82: `unit-read-back-2780` line 197, `unit-resident-2690` line 673, `unit-arx-resilience-2540` line 152.
+
+## 3. The first full run did not have the time for everything
+
+Run `tr2810r1` at `f2a8a6a7ca`, 25 December 05:23 to 09:17 UTC, 234 min: red, without a test that failed. Three groups of the dev server were cut off at the time limit, and one of them had not begun:
+`dev_desktop-mobile_p0`, `dev_desktop-mobile_p1` and `dev_desktop-tablet-mobile_p0`, ten specs together. What did not run there has to run before the release.
+
+`layout-update-screens.spec.ts` line 68 (desktop, classic, light) stood for 30 minutes at its first page: `<sw-app>` stayed empty, and the log of the dev server says nothing about it. It passed when it ran
+again, in 1.1 minutes. The gate calls it flaky; the reason is not known. A limit on the wait for the application to start is ready for 2.82 (LAYOUT-BOOT-LIMIT-2820).
+
+## 8. The release gate and the publish (2026-12-25)
+
+* **Run 1, full (`tr2810r1`):** at `f2a8a6a7ca`, 25 December 05:23 to 09:17 UTC, 234 min: **FAIL**, without a test that failed.
+  backend 57034 pass; preview 36583 pass; dev 1277 pass, 3 fail, 1 flaky; fixture 324 pass; visual 72 pass; pixel 542 pass.
+  The three failures are groups of the dev server that were cut off at the time limit, ten specs together (section 3). The build of the add-on's image did not run, because docker did not answer within 20 seconds.
+* **Run 2, full, continued (`tr2810r2`):** at the same commit, 25 December 09:24 to 12:22 UTC, 178 min: **PASS**.
+  requirements 1 pass; backend 57034 pass, 39 skipped; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 36579 pass, 4 flaky, 12332 skipped; dev 1407 pass, 275 skipped; fixture 324 pass, 173 skipped; visual 72 pass; pixel 542 pass, 89 skipped; addon_build 1 pass.
+  The results of the backend are those of run 1, taken over for the same commit. Most of the browser specs ran again: the gate takes a group over only when it holds the same specs, and it divides them by the times of the last runs.
+  The three groups ran to their end: 129 passed, 16 skipped. The image of the add-on was built and its server answered `/healthz`, 14 steps of 14.
+* **Four tests of run 2 failed once and passed when they ran again alone.** All four passed in run 1, at the same commit. The gate calls them flaky; two of them are open faults:
+  * `bills-new-number-2800.spec.ts` line 319, tablet: **an open fault of the keyboard focus, for 2.82.** After a reading that failed, "try again" was pressed on the keyboard, and the button was on the screen without the focus. The likely reason, from reading the code and not proven: the card is measured anew while the line of the customer above it opens, goes over to pages for a moment, and the hidden button loses the focus. No data and no bill is touched.
+  * `unit-fix-fe3-2571-ui.spec.ts` line 193, tablet: **an open fault of the layout, there since 2.79.** The sentence of the server in the form of a water account was only 74% in view.
+  * `evidence-wiskey-stations-skins.spec.ts` line 42, desktop: the browser answered "Unable to capture screenshot" at a load of 39. What the test reads before the picture was right.
+  * `evidence-media-players.spec.ts` line 355, tablet: the test reads the invented server before the write of the reset has arrived there. The test has to wait for it.
+* In run 1 `layout-update-screens.spec.ts` line 68 stood for 30 minutes at its first page and passed when it ran again (section 3). In run 2 it passed at once.
+* Tested on invented data only. Nothing was installed at a site.

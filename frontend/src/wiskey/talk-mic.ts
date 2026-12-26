@@ -72,13 +72,20 @@ export async function openMic(codec: 'pcmu' | 'pcma', frameBytes: number, onFram
     stream.getTracks().forEach((t) => t.stop());
     throw new MicFailure('no_mic');
   }
-  let ctx: AudioContext;
+  // TALK-MIC-TRUTH-2811: from here on the microphone is held and nobody else can let it go yet, so a setup that fails lets it go itself
+  let ctx: AudioContext | null = null;
   try {
     ctx = new AudioContext();
+    return micGraph(ctx, stream, track, codec, frameBytes, onFrame);
   } catch {
     stream.getTracks().forEach((t) => t.stop());
+    void ctx?.close().catch(() => undefined);
     throw new MicFailure('failed');
   }
+}
+
+/** The audio graph over an open microphone, and its handle. Throws when a part of it cannot be made (`openMic` cleans up). */
+function micGraph(ctx: AudioContext, stream: MediaStream, track: MediaStreamTrack, codec: 'pcmu' | 'pcma', frameBytes: number, onFrame: (frame: Uint8Array) => void): MicHandle {
   const source = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(2048, 1, 1);
   const down = new Downsampler(ctx.sampleRate, 8000);
