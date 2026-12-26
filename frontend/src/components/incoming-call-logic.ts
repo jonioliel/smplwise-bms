@@ -67,7 +67,7 @@ export function elapsedNow(call: IncomingCall, fetchedAtMs: number, nowMs: numbe
 }
 
 /** RING-DURING-READ-2820: the list of calls is read because of a notice at most once in this time. */
-export const NOTICE_GAP_MS = 500;
+const NOTICE_GAP_MS = 500;
 
 /** How long a read asked for by a notice waits, `sinceMs` after the last one began: at once, unless notices come close together. */
 export const noticeWait = (sinceMs: number): number => Math.max(0, NOTICE_GAP_MS - Math.max(0, sinceMs));
