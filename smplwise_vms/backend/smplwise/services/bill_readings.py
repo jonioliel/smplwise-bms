@@ -218,7 +218,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere). `first`: whether this
     is the first bill of the account (bill_removed.first). `hold_catch_up`: a jump that is the use of days in which the number did not move holds the bill as any
-    other; otherwise it is only told (bill_catch_up.choice)."""
+    other; otherwise it is only told, unless a jump stands beside it that is small by itself and not with it (bill_catch_up.choice)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
@@ -228,6 +228,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     waits: dict[tuple[Any, ...], _Line] = {}
     jumps: dict[tuple[str, str, dt.date, bool], _Line] = {}
     small: dict[tuple[Any, ...], _Line] = {}
+    completions: dict[tuple[str, str, dt.date, bool], _Line] = {}  # real use, that holds no bill alone
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
@@ -235,7 +236,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     opened = late_openings(provider, start, ((m["meter_id"], m["meter_id"] in minus, at_of(m["start"]["at"]), m["start"].get(f"reading_{kind.quantity}"), m["start"]["kind"])
                                              for m in snapshot.get("meters") or ())) if minus else {}
-    beyond = counted = climbed = Decimal(0)
+    completed = beyond = counted = climbed = Decimal(0)
     alone: set[str] = set()  # the meters with false numbers that may have counted more than a hundredth of their own use wrong, however small they are in the bill
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
@@ -301,9 +302,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 just_told = not hold_catch_up and s.stood is not None and s.stood.fits and had is None
                 known = 0 if s.kind == OLD_NUMBERS else fast if amount is None else amount
                 key = (*day, s.stood is not None) if known else (m["meter_id"], OLD_NUMBERS, day[2], False)
-                line = put(small if just_told else jumps, key, meter, s if known else replace(s, kind=OLD_NUMBERS), known or None)
+                line = put(completions if just_told else jumps, key, meter, s if known else replace(s, kind=OLD_NUMBERS), known or None)
                 line.before = None if had is None else (since, had)
-                if not just_told:  # one that is only told is real use: it does not make another, small one hold the bill
+                if just_told:
+                    completed += share * fast
+                else:
                     beyond += share * max(fast, twice)  # also what is after the end of the bill: whatever waited in 2.81 waits
                     if s.kind in ("jump", "overcounted"):
                         counted += share * fast
@@ -332,6 +335,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             waits[(m["meter_id"], OPENING)] = _Line(meter, OPENING, at, at, None)
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
+    ordinary_use = max(Decimal(0), rest - completed)
+    if jumps and beyond <= PART * rest and beyond + completed > PART * ordinary_use:  # a small jump beside a completion: judged together, and a person looks, as in 2.81
+        jumps, completions, beyond, rest = {**jumps, **completions}, {}, beyond + completed, ordinary_use
+    small.update(completions)
     all_wait = beyond > PART * rest
     for (meter_id, name, *when), line in jumps.items():
         if all_wait or (meter_id in alone and name in COUNTED_WRONG):

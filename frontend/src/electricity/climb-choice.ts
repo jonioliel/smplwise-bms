@@ -17,7 +17,7 @@ export function catchUpCard(medium: Medium, o: { hold: boolean; tell: boolean; e
       <sw-chip-choice label=${when} value=${o.hold ? 'draft' : 'send'} ?disabled=${off}
         .options=${[{ value: 'send', label: tr('לשלוח כרגיל'), attrs: { 'data-catch-up': 'send' } }, { value: 'draft', label: tr('להשאיר טיוטה לבדיקה'), attrs: { 'data-catch-up': 'draft' } }]}
         @change=${(e: CustomEvent<ChipChoiceChange>) => (e.detail.value === 'draft') !== o.hold && o.save({ hold: !o.hold })}></sw-chip-choice></div>
-    <div class="mut" style="margin-block-start:var(--sw-s-2)" data-catch-up-always>${tr('כמות שלא מתאימה לצריכה הרגילה, או השלמה של ימים שלפני כניסת הלקוח, מחכות לעובד בכל מקרה.')}</div>
+    <div class="mut" style="margin-block-start:var(--sw-s-2)" data-catch-up-always>${tr('כמות שלא מתאימה לצריכה הרגילה, השלמה של ימים שלפני כניסת הלקוח, והשלמה שיש לצידה קפיצה נוספת, מחכות לעובד בכל מקרה.')}</div>
     <div class="fld" style="margin-block-start:var(--sw-s-3)"><span class="lbl">${note}</span>
       <sw-chip-choice label=${note} value=${o.tell ? 'bill' : 'office'} ?disabled=${off}
         .options=${[{ value: 'bill', label: tr('מופיעה בחשבון של הלקוח'), attrs: { 'data-catch-up-note': 'bill' } }, { value: 'office', label: tr('רק לצוות'), attrs: { 'data-catch-up-note': 'office' } }]}
