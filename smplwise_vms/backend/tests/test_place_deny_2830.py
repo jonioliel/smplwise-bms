@@ -15,7 +15,7 @@ import media_seed
 import pytest
 from automations_fixture import autos_app, grant, rid  # noqa: F401 - autos_app is a fixture
 from automations_transport import seed_mirror
-from conftest import as_user, bind, seed_tree
+from conftest import as_user, bind, enable_search, seed_tree
 from test_alarm import BOSS, _bypass, _fresh_limits, _panels, alarm_app  # noqa: F401 - fixtures
 from test_alarm import _act as _alarm
 from test_building_scope_control_2351 import _site
@@ -591,6 +591,7 @@ def _ids(text: str) -> set[str]:
 
 def test_the_lists_the_page_of_a_device_and_the_search(house):
     w, c = house, house["c"]
+    enable_search(c)
     for path, params in (("ha/entities", {"limit": 500}), ("devices/areas/lobby", {}), ("search", {"q": "light."}), ("search", {"q": "lock."})):
         whole, seen = _ids(_get(c, "whole", path, **params).text), _ids(_get(c, "but2", path, **params).text)
         assert whole & THERE, (path, params, "the check is of a list that shows them")
@@ -606,6 +607,7 @@ def test_the_lists_the_page_of_a_device_and_the_search(house):
 
 def test_the_search_does_not_name_a_denied_floor(house):
     w, c = house, house["c"]
+    enable_search(c)
     with w["app"].state.db.connection(mode="read") as conn:
         names = {k: conn.execute("SELECT name FROM floors WHERE id = ?", (w["ids"][k],)).fetchone()[0] for k in ("floor2", "floor3")}
 
@@ -679,7 +681,9 @@ def test_a_device_whose_area_belongs_to_a_denied_building_is_on_no_other_map(bul
     """Its mark is on a floor he may see, and the home mapping says that it belongs to the denied building."""
     app, s, c, _fake = bulk_app
     ids = _site(c, app)
-    _place(c, ids["fB"], "light.lobby", "light.office")
+    _place(c, ids["fB"], "light.office")
+    _multi_on(c)  # before the mark: the check of the switch refuses a device that the map and the mapping put in two buildings
+    _place(c, ids["fB"], "light.lobby")
     for user in ("whole", "outa"):
         bind(c, s, user, "site_admin", "installation", "*")
     _deny(app, "outa", "site_admin", ("building", ids["A"]))
@@ -688,10 +692,10 @@ def test_a_device_whose_area_belongs_to_a_denied_building_is_on_no_other_map(bul
         text = _get(c, user, f"floors/{ids['fB']}/map").text
         return '"light.lobby"' in text, '"light.office"' in text
 
-    assert seen("outa") == (True, True), "the switch is off: the mapping does not count"
-    _multi_on(c)
     assert seen("outa") == (False, True)
     assert seen("whole") == (True, True)
+    assert c.put(f"{API}/home/multi-building", json={"enabled": False}).status_code == 200
+    assert seen("outa") == (True, True), "the switch is off: the mapping does not count"
 
 
 def test_the_map_offers_no_control_that_is_refused(plans):
@@ -746,6 +750,7 @@ def told(house):
 
 def test_the_events_of_the_denied_place_are_not_shown(told):
     w, c = told, told["c"]
+    _place(c, w["ids"]["floor3"], "light.lobby")  # beside the spot as well: near enough to be told with it
     for user, shown in (("whole", {"light.lobby", "light.lobby_spot", "light.garden"}), ("but2", {"light.lobby_spot", "light.garden"})):
         assert {e["id"] for e in _get(c, user, "events").json()["events"]} == {f"e-{e}" for e in shown}, user
         around = _get(c, user, "events/e-light.lobby_spot/correlation").text
