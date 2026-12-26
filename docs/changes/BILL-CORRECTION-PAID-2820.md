@@ -21,4 +21,6 @@ The English file of such a bill was on two pages before the sentence as well (th
 
 ## 4. What ran
 
-NOT_RUN yet: `test_bill_sentence_page_2820.py`. The number of pages can only be measured on the test server, which waits for the gate of 2.81.
+`test_bill_sentence_page_2820.py` on the shared tree of 2.82 (`7689dbf6c6`), the full round on the runner, 26.12: 16 passed, none skipped.
+
+NOT_RUN: the same file on the code before the change, where it must fail. It waits in the queue of the runner.
