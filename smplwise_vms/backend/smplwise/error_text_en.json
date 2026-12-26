@@ -1,4 +1,6 @@
 {
+"חסר הערך שממנו התחילה העריכה.": "The value the edit started from is missing.",
+"מישהו אחר שינה את זה בינתיים. הנתונים נטענו מחדש, בדקו ושמרו שוב.": "Someone else changed this in the meantime. The data was reloaded, check it and save again.",
 "\"כל המפסקים\" חל רק על הדלקת תאורה וכיבוי תאורה.": "\"All switches\" applies only to switching lights on and off.",
 "\"כל המפסקים\" חל רק על רשימת התאורה.": "\"All switches\" applies only to the lights list.",
 "Arx לא התחיל קריאה כזו - אין מה לבדוק.": "Arx did not start such a read - there is nothing to check.",
