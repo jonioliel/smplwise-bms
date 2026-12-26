@@ -63,6 +63,8 @@ export interface Mock {
   patched: Record<string, unknown>[];
   foldable: 'tablet' | 'phone';
   settingsPatched: Record<string, unknown>[];
+  /** laid over the answer of GET me */
+  me?: Record<string, unknown>;
 }
 export const newMock = (over: Partial<Mock> = {}): Mock => ({ wall: true, desktop: false, cams: 4, skin: 'classic', scheme: 'dark', theme: 'dark', channel: 'local', configStatus: 200, configBody: null, version: 1, admin: false, patched: [], foldable: 'tablet', settingsPatched: [], ...over });
 
@@ -102,7 +104,7 @@ export async function install(page: Page, st: Mock) {
         channel: st.channel, remote: null, user: { id: 'u-wall', username: 'reception', display_name: 'קבלה', source: 'ingress' }, active: true,
         bindings: [{ id: 'b1', role_id: st.admin ? 'system_admin' : 'kiosk', role_name: st.admin ? 'מנהל' : 'קיוסק', scope_type: st.admin ? 'installation' : 'floor', scope_id: st.admin ? '*' : 'f1', scope_name: 'x', effect: 'allow' }],
         permissions_installation: st.admin ? perms : [], permissions_any: perms, has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false,
-        bootstrap_state: 'done', mode: 'full', wall: st.wall && !st.admin ? { enabled: true, profile_version: st.version, desktop: st.desktop, foldable_open: st.foldable } : null,
+        bootstrap_state: 'done', mode: 'full', wall: st.wall && !st.admin ? { enabled: true, profile_version: st.version, desktop: st.desktop, foldable_open: st.foldable } : null, ...st.me,
       });
     }
     if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });

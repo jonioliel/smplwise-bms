@@ -7,14 +7,15 @@ Approved by the product owner on 2026-12-25 ("yes, as a setting of each screen, 
 - A screen is the account that is signed in on it, as in the wall displays. Every one of them is off until an administrator switches it on.
 - "Ringing at {entrance}" and how long. Nothing else: no visitor, no worker, no door, no link, no key. The picture of the visitor only where it was switched on for that screen.
 - It goes when the call was answered, declined or ended. A screen that got no answer from the server for 12 seconds shows no call, and shows it again when the server is back.
-- On the kiosk page it starts under the header, whatever the height of the header, so the state of the system, the clock and the exit stay in sight. It takes no room: the tiles do not move. On a phone it is at the bottom.
+- On the kiosk page it starts under the header, whatever the height of the header, so the state of the system, the clock and the exit stay in sight. It takes no room: the tiles do not move, and it stays at the top edge when the page is scrolled. On a phone it is at the bottom.
+- A kiosk address that draws something else (the synoptic map, a site without a recorder, a page that is closed to the account) shows the same card, once.
 - A critical alert and an emergency announcement take its place, and the fire bar stays above it. A display that sleeps by its schedule is not woken.
 - Nothing on it can be pressed, whoever is signed in: no answer, no door, no talk, so no microphone is ever opened by it. What was approved is to show a call.
 
 ## The setting
 
 System diagnostics, access control, the calls card: "calls on wall displays and kiosks". For each screen: show calls, from which stations (none chosen = all), the picture, the ring (off; the quiet hours hold it).
-The line of the card in the list of the settings says on how many screens calls are shown, beside the choice for the staff, and says "off" alone only when no screen shows them.
+The line of the card in the list of the settings says on how many screens calls are shown, beside the choice for the staff, and says "off" alone only when no screen shows them. Until the list of the screens was read it speaks of the staff alone.
 A person's account can be added by hand, for a desk that has the kiosk page open. It shows the same card. To answer or open from there is not part of this change and has no setting; it waits for a decision of the product owner.
 
 Stored in the setting `intercom.call_screens`, no migration. Reads and writes need `system.configure`; a write is audited with the old and the new value.
@@ -37,6 +38,10 @@ Stored in the setting `intercom.call_screens`, no migration. Reads and writes ne
 - A screen that was just switched on starts to show calls within a minute, or at once after a reload.
 - The wall panel of the home interface has a call sheet of its own and is unchanged.
 
+## Merge with the 2.82 line
+
+`CALL-OVER-DRAWER-2820` draws the staff card inside a box with a shadow root of its own. There `:host([screen])` is the box, so every rule of a screen's card stops working, with no conflict and no error. A screen that only shows a call must keep its own root: `if (!this.moves || this.screen) return own;`. Run the screens of this row after that merge, pictures included.
+
 ## Verification
 
 On the computer, 2026-12-26, one worker, a built site, a mocked API for the screens. No real station, display or sound.
@@ -50,7 +55,7 @@ On `ecc1ea6b49` (server) and `0b30b35710` (the rest; between them only a test an
 - `evidence-talk-out-then-ring-2820.spec.ts`: 3 of 6 fail on the desktop, the tablet and the phone, and the same 3 on the base (`463d6edac9`). They belong to `TALK-OUT-THEN-RING-2820`.
 - Design ratchet: `home/home-styles-extra.ts` is over the baseline by 9 pixel values. This row does not touch it; it came with the base.
 
-NOT_RUN: everything on the last change (the line of the calls card, and the place of the call on the kiosk page) with its new tests; the pixel baselines.
+NOT_RUN: everything after `ecc1ea6b49` (the line of the calls card, the place of the call on the kiosk page, and the kiosk addresses that draw something else) with its tests, types included; the pixel baselines.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

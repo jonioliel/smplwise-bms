@@ -140,6 +140,7 @@ test.describe('the kiosk page', () => {
     const st = await screenApi(page);
     await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=0');
     await onlyShows(page);
+    await expect(page.locator('sw-incoming-call')).toHaveCount(1);
     await clearOfHeader(page);
     await shot(page, info, 'kiosk-call');
     expect(st.forbidden).toEqual([]);
@@ -162,6 +163,37 @@ test.describe('the kiosk page', () => {
     await clearOfHeader(page);
     expect(await grid.boundingBox()).toEqual(before);
     await shot(page, info, 'kiosk-call-fault');
+  });
+
+  for (const [what, hash, me, drawn] of [
+    ['a site without a recorder', '#/kiosk/all', { mode: 'ha_only' }, '[data-nvr-less]'],
+    ['an account whose pages do not include the cameras', '#/kiosk/all', { page_access: { open: ['#/devices/building'], home: '', recordings: false, views: null, sources_limited: false } }, '[data-page-closed]'],
+    ['the synoptic map', '#/kiosk/synoptic', {}, 'devices-synoptic'],
+  ] as const) {
+    test(`${what}: the kiosk address shows the call once`, async ({ page }, info) => {
+      await install(page, newMock({ wall: false, me }));
+      await screenApi(page);
+      await page.goto(`/?design=a${hash}`);
+      await expect(page.locator(drawn).first()).toBeAttached({ timeout: 45_000 });
+      await expect(page.locator('kiosk-wall')).toHaveCount(0);
+      await onlyShows(page);
+      await expect(page.locator('sw-incoming-call')).toHaveCount(1);
+      await shot(page, info, `kiosk-call-${hash.split('/')[2]}-${drawn.replace(/[^a-z-]/g, '')}`);
+    });
+  }
+
+  test('a page taller than the screen: the call stays in sight after a scroll', async ({ page }) => {
+    await install(page, newMock({ wall: false }));
+    const st = await screenApi(page, { calls: [] });
+    await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=0');
+    const grid = page.locator('kiosk-wall .grid');
+    await expect(grid).toBeVisible({ timeout: 45_000 });
+    await grid.evaluate((el: HTMLElement) => (el.style.minBlockSize = '1600px')); // stands for many rows of tiles
+    const main = page.locator('sw-app main');
+    await main.evaluate((el) => (el.scrollTop = 400));
+    expect(await main.evaluate((el) => el.scrollTop), 'the page was scrolled').toBeGreaterThan(300);
+    st.calls = [{ call_id: 'c1', station_name: 'שער ראשי', elapsed_s: 3, picture: false }];
+    await onlyShows(page);
   });
 
   test('a desk with the right to answer sees the same card: no answer, no door, no microphone', async ({ page }, info) => {
@@ -201,7 +233,14 @@ test('the settings: every screen is off, and a person\'s account can be added; t
     }
     return r.fulfill({ json: view });
   });
+  let failing = true;
+  await page.route('**/api/v1/intercom/calls/screens', (r) => (failing ? r.fulfill({ status: 500, json: { code: 'internal', user_message: 'x' } }) : r.fallback()));
   await openApp(page, '#/system/diagnostics?tab=access-control&card=calls');
+  const broken = page.locator('system-call-screens [data-call-screens="error"]');
+  await expect(broken).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('sw-fold-cards [data-fold-toggle="calls"]'), 'nothing is claimed about screens that were not read').toContainText('כבוי לעובדים');
+  failing = false;
+  await broken.locator('sw-button').click();
   const card = page.locator('system-call-screens [data-call-screens="ready"]');
   await expect(card).toBeVisible({ timeout: 45_000 });
   await expect(card.locator('sw-toggle[checked]')).toHaveCount(0);

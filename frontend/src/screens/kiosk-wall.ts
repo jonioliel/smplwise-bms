@@ -221,9 +221,12 @@ export class KioskWall extends LitElement {
       --k-line: var(--sw-video-line);
       --sw-tile-backdrop: var(--sw-video-bg); /* KIOSK-WALL-2641: what the painted corners of a live tile repaint */
     }
-    /* CALL-ON-WALL-KIOSK-2830: a call starts where the header ends, so the state of the system stays in sight; it takes no room of its own */
+    /* CALL-ON-WALL-KIOSK-2830: a call starts where the header ends, so the state of the system stays in sight; it takes no room of its own.
+       When the page is taller than the screen and was scrolled, it stays at the top edge (sticky makes a layer, so the layer is the card's own) */
     .call {
-      position: relative;
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2147482000;
       flex: none;
       block-size: 0;
       margin-block-end: calc(-1 * var(--k-gap));

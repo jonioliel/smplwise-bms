@@ -41,6 +41,7 @@ test('it rings only when the server says so', () => {
 test('the line of the calls card does not say "off" while a screen shows calls', () => {
   const off = callsSummary('off', 0, 0, true);
   expect(callsLine(off, { on: 0, dirty: false })).toBe('כבוי');
+  expect(callsLine(off, { on: null, dirty: false }), 'the list of the screens was not read').toBe('כבוי לעובדים');
   expect(callsLine(off, { on: 2, dirty: false })).toBe('כבוי לעובדים · מסכי קיר וקיוסק: 2');
   expect(callsLine(callsSummary('everyone', 0, 0, true), { on: 1, dirty: false })).toBe('לכל מי שרשאי לענות · כל העמדות · עם צלצול · מסכי קיר וקיוסק: 1');
   expect(callsLine(off, { on: 0, dirty: true })).toBe('יש שינויים שלא נשמרו · כבוי');
