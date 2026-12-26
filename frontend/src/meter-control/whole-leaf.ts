@@ -87,7 +87,17 @@ export const leafCss = css`
     color: var(--sw-text-2);
   }
   .lf[data-slim] .two {
-    gap: 0.15rem;
+    --g: 0.15rem;
+  }
+  /* whole or not at all, as in the lines of an open board (whole-styles.ts) */
+  .lf .two {
+    --g: 0.35rem;
+    gap: 3rem var(--g);
+    flex-wrap: wrap;
+    justify-content: center;
+    max-inline-size: 100%;
+    max-block-size: 1.5rem;
+    overflow: hidden;
   }
   .lf[data-slim] .calc {
     padding: 0;
@@ -96,7 +106,7 @@ export const leafCss = css`
   .sum {
     display: inline-flex;
     align-items: baseline;
-    gap: inherit;
+    gap: var(--g, 0.5rem);
   }
   .calc.sign {
     align-self: center;

@@ -16,7 +16,7 @@ export const cut = (page: Page): Promise<string[]> => page.evaluate(() => {
         for (const x of el.querySelectorAll<HTMLElement>('.ln.sub *, .two *')) {
           const [r, l] = [x.getBoundingClientRect(), (x.closest('.ln, .two') as HTMLElement).getBoundingClientRect()];
           const text = x.textContent?.trim() ?? '';
-          const why = !r.width ? '' : r.top >= l.bottom - 2 ? (text ? 'left the line' : '') : r.left < box.left - 0.5 || r.right > box.right + 0.5 || (x.matches('.cut') && /\d/.test(text) && x.scrollWidth > x.clientWidth + 1) ? 'is cut' : '';
+          const why = !r.width ? '' : r.top >= l.bottom - 2 ? (text ? 'left the line' : '') : r.left < Math.max(box.left, l.left) - 0.5 || r.right > Math.min(box.right, l.right) + 0.5 || (x.matches('.cut') && /\d/.test(text) && x.scrollWidth > x.clientWidth + 1) ? 'is cut' : '';
           if (why) out.push(`${el.dataset.leaf ?? el.closest<HTMLElement>('[data-board]')?.dataset.board ?? ''} ${Math.round(box.width)}px: "${text}" ${why}`);
         }
       }
