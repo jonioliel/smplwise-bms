@@ -86,6 +86,16 @@ const inside = (page: Page): Promise<Misfit[]> =>
     const add = (what: string, where: string, by: number, text: string) => {
       if (!out.some((o) => o.what === what && o.where === where && o.text === text)) out.push({ what, where, by: Math.round(by), text });
     };
+    // a tip that is not shown now takes no room: it lies over the screen, so taking it away for the measure moves nothing. A page that it makes wider is still found (`page`)
+    const over = (e: Element): number => {
+      const by = e.scrollWidth - e.clientWidth;
+      if (by <= 1) return by;
+      const away = [...e.querySelectorAll<HTMLElement>('*')].filter((c) => /absolute|fixed/.test(getComputedStyle(c).position) && getComputedStyle(c).visibility === 'hidden').map((c) => [c, c.style.display] as const);
+      for (const [c] of away) c.style.display = 'none';
+      const left = e.scrollWidth - e.clientWidth;
+      for (const [c, was] of away) c.style.display = was;
+      return left;
+    };
     const shows = (e: Element) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const roots: [ParentNode, string][] = [[document, 'page']];
     for (let at = roots.pop(); at; at = roots.pop()) {
@@ -94,11 +104,11 @@ const inside = (page: Page): Promise<Misfit[]> =>
         if (e.shadowRoot) roots.push([e.shadowRoot, e.localName]);
         if (e instanceof SVGElement || !e.clientWidth || !shows(e)) continue;
         const s = getComputedStyle(e);
-        const by = e.scrollWidth - e.clientWidth;
+        const by = over(e);
         // what is read by a screen reader alone is one pixel large
         if (by <= 1 || e.clientWidth < 4 || /INPUT|TEXTAREA|SELECT/.test(e.tagName)) continue;
         // the deepest box that is too narrow is the one to name
-        if ([...e.children].some((c) => c.scrollWidth - c.clientWidth > 1 && c.clientWidth > 4 && getComputedStyle(c).overflowX === 'visible')) continue;
+        if ([...e.children].some((c) => over(c) > 1 && c.clientWidth > 4 && getComputedStyle(c).overflowX === 'visible')) continue;
         if (s.textOverflow === 'ellipsis') {
           if (/^[\d.,\s₪%-]+(קוט״ש|kWh|מ״ק|m³)?$/.test(words(e))) add('dots', name(e, host), by, words(e));
         } else if (/auto|scroll/.test(s.overflowX)) add('scroll', name(e, host), by, words(e));

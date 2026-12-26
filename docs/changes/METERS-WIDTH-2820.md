@@ -20,6 +20,9 @@ change of design.
   them: from a million a number broke in the middle and its sign fell to a third line. Now a long number is written smaller, by the same mark as on the tiles of meter control (`data-long`,
   `electricity/tile-number.ts`), it is never broken, and the sign stays beside it. The hours of the night on the tile of the water alerts, 12 px too wide on a tablet, follow the same mark.
 
+- **The water bill on a phone:** with amounts of six digits the table of the four columns stood 4 to 8 px over the edge of the paper in English. On a phone the margins of the paper and of its cells are
+  narrower (`water/styles.ts`). The first walk had this in its list of what is allowed, under a wrong reason (a turned word across the page, which this paper does not have); the line is gone.
+
 Left as it is: the line of the bill tile on the home screen (`home/home-p3.ts`), which is one line with dots; the printed bill, which has no such break; "kWh" and "m3", which stand beside their number in
 an element of their own.
 
@@ -39,6 +42,8 @@ in English (2 and 8 px), and fifteen amounts whose sign stood alone. It found tw
 The review found that this first walk was too narrow: the long names did not reach the water, the customers and the turnover (the client reads the text of an answer and not its JSON), a small sign under a
 large number was not seen, a number broken in the middle was not measured, and a table that hides its last columns did not fail. All four are mended in the test. It now fails for everything that is wider
 than its box, except what `KNOWN` in the test names with its size and why, and it asks that a long name is on the screen.
+
+A tip that is not shown now (the values of the months on the invented customer card) is not measured as part of its box. A page that such a tip makes wider is still found.
 
 Known, not solved here, and in that list by name:
 
@@ -65,6 +70,8 @@ State of 2026-12-26.
 | The same on the old screens | `21e77b292a` | 2 failed, as they should |
 | The walk, writing down what it found: the new screens, then the old ones (test server) | `21e77b292a` | 36 passed, 4 failed: the water in English, a fault of the test, mended after it. 793 lines against 815; the 22 that are gone are the faults of the row |
 | The walk as a test that fails (workstation): meter control in all four sizes and both languages, the water in English, and the accounts, the bills, the customers and the turnover on a phone and on a tablet held upright | `a933816fa7` | 24 passed of its 40 tests; the other 16 NOT_RUN on this head |
+| The walk on the shared tree of 2.82 (test server; the development server stopped in the middle, so a part did not run) | `7689dbf6c6` | failed on the water bill on a phone in English, and on the tips of the months; both mended after it |
+| The walk after these two | | NOT_RUN |
 | The wider walk of section 3, on the new screens and on the old ones | | NOT_RUN |
 | Types and ESLint after the tiles of the amounts | | NOT_RUN |
 | The existing tests of the screens that were touched (bills, accounts, wizard, water, home) | | NOT_RUN |

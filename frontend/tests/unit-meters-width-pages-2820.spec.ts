@@ -29,7 +29,6 @@ const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: 
   ['out', /^(mc-overview div\.tools|elec-control-page mc-overview|infra-electricity elec-control-page|sw-page div\.(body|actions))$/, 3, 'the same ring, at the edge of the box around the control'],
   ['out', /^elec-bill-paper div\.paper$/, 230, 'the turned word of a draft across the page'],
   ['cut', /^elec-bill-paper div\.wrap$/, 45, 'the page is drawn at its full size and made smaller'],
-  ['out', /^water-bills-page div\.paper$/, 4, 'the turned word of a draft across the page'],
   ['out', /^mc-diagram span\.wire$/, 30, 'the share of a meter stands beside its line'],
   ['scroll', /^sw-tabs div\.vp$/, 200, 'a row of tabs moves on a narrow screen, and says so'],
   ['scroll', /^elec-chart div\.tw$/, 260, 'the table of the months under the chart scrolls by itself'],

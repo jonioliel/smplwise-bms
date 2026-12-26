@@ -375,6 +375,14 @@ const waterExtraCss = css`
     }
   }
   @media (max-width: 767px) {
+    /* METERS-WIDTH-2820: the four columns of a bill with large amounts do not fit between the wide margins on a phone */
+    .paper {
+      padding-inline: var(--sw-s-3);
+    }
+    .paper th,
+    .paper td {
+      padding-inline: var(--sw-s-1);
+    }
     .formgrid {
       grid-template-columns: minmax(0, 1fr);
     }
