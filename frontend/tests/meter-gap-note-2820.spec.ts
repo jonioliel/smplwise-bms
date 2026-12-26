@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url } from './electricity-mocks';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 import { settle } from './helpers/settle';
+import { demoControl } from '../src/electricity/control-mock';
 
 // METER-GAP-CAUGHT-UP-2820: the consumption chart of a meter says which days are split by time, because the meter was silent and then brought everything
 // it had measured; and of a meter that is still silent, that the sum is not final. Against the mock server: an invented building. SW_SHOTS keeps pictures.
@@ -34,6 +35,15 @@ async function install(page: Page, medium: Medium, gaps: [string, string][], add
   const told = gaps.map(([first_day, last_day]) => ({ first_day, last_day, added_day: added ? last_day : null }));
   // as the server: only when they are asked for
   await page.route(/\/meters\/[^/]+\/series/, (r) => r.fulfill({ json: r.request().url().includes('gaps=true') ? { items, gaps: told } : { items: items.map((i) => ({ ...i, gap: undefined })) } }));
+}
+/** The server keeps the language too; else the page goes back to Hebrew, and with the init script below it never stops loading. */
+const speaks = (page: Page, lang: string) => page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } }));
+/** What the page of meter control asks for. Without it the page says that the server does not have it yet. */
+async function control(page: Page): Promise<void> {
+  const demo = demoControl();
+  const answers: [string, () => Promise<unknown>][] = [['control', () => demo.control('')], ['measurements', () => demo.measured()], ['control/lines*', () => demo.lines('')],
+    ['control/alerts*', () => demo.alerts({ state: 'open', kind: null, limit: 50, before: null })]];
+  for (const [at, answer] of answers) await page.route(`**/api/v1/energy/${at}`, async (r) => r.fulfill({ json: await answer() }));
 }
 async function open(page: Page, medium: Medium, id: string): Promise<void> {
   const { card, at } = MEDIA[medium];
@@ -68,6 +78,7 @@ for (const medium of ['electricity', 'water'] as const) {
           await page.screenshot({ path: path.join(process.env.SW_SHOTS, `${medium}-${name}-${size}-${lang}.png`) });
         };
         await install(page, medium, [['2026-10-05', '2026-10-08']]);
+        await speaks(page, lang);
         await open(page, medium, ok);
         await expect(note).toHaveText(said.one);
         await expect(note).toHaveAttribute('data-meter-gap', 'closed');
@@ -84,6 +95,7 @@ for (const medium of ['electricity', 'water'] as const) {
         // the sensor went on showing its last number: all of it is on the day the meter came back
         await page.unrouteAll({ behavior: 'ignoreErrors' });
         await install(page, medium, [['2026-10-05', '2026-10-08']], true);
+        await speaks(page, lang);
         await open(page, medium, ok);
         await expect(note).toHaveText(said.added);
         expect(await marked(said.whole)).toEqual(['8']);
@@ -112,6 +124,7 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['low', 1024, 768],
     test(`the page of a meter, ${size}, ${id}: the line stands under the chart and nothing scrolls`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await install(page, 'electricity', [['2026-10-01', '2026-10-03'], ['2026-10-05', '2026-10-08']]);
+      await control(page);
       await page.goto(url(`/infra/electricity/control?meter=${id}&part=use`));
       const pane = page.locator('elec-meter-page [data-meter-use]');
       await pane.locator('sw-segmented [data-range="days"]').first().click();
