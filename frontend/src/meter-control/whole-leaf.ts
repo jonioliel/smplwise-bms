@@ -44,6 +44,9 @@ export const leafCss = css`
   .hd .u {
     font-size: 0.8em;
   }
+  .lf .u {
+    margin-inline-start: 0; /* a space of the text is there, so that what is seen is a part of the name of the tile */
+  }
   .lf b.word {
     max-inline-size: 100%;
     overflow: hidden;
@@ -144,9 +147,11 @@ export const leafCss = css`
 export function leaf(m: ControlMeter, look: Look, say: string, { unit = false, loose = false, tab = true }: { unit?: boolean; loose?: boolean; tab?: boolean } = {}): TemplateResult {
   const v = shown(m, 'power');
   const word = m.status !== 'reporting' ? (m.status === 'stale' && !unit ? dt('silent') : STATUS_LABEL[m.status]) : !isLive(m) ? '' : v === null ? mt('noRead') : null;
-  return html`<a class="lf ${loose ? 'loose' : ''}" href=${meterHref(m.id)} tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} title=${say} aria-label=${say}><span class="cut" dir="auto">${m.name || '–'}</span>${
+  // what is seen is a part of what is heard, letter by letter: also a shorter word, and a zero that is one digit here
+  const heard = word && !say.includes(word) ? say.replace(m.name, () => `${m.name || '–'}, ${word}`) : v === 0 && word === null ? say.replace(`${showLoad(0)} kW`, '0 kW') : say;
+  return html`<a class="lf ${loose ? 'loose' : ''}" href=${meterHref(m.id)} tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} title=${say} aria-label=${heard}><span class="cut" dir="auto">${m.name || '–'}</span> ${
     word === '' ? html`<b class="mut">–</b>` : word !== null ? html`<b class="word" style=${m.status === 'paused' ? 'color:var(--sw-text-3)' : nothing}>${word}</b>`
-      : html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) || isLate(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing}>${v === 0 ? '0' : showLoad(v)}${unit ? html`<span class="u">kW</span>` : nothing}</b>`}</a>`;
+      : html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) || isLate(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing}>${v === 0 ? '0' : showLoad(v)}${unit ? html` <span class="u">kW</span>` : nothing}</b>`}</a>`;
 }
 
 /** A board that stands as one tile, because there is no room for another level of the tree: how much, how many are under it, and a press opens it. */
