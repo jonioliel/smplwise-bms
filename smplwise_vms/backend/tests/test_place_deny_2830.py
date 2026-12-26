@@ -25,7 +25,7 @@ from test_media_commands import m  # noqa: F401 - fixture
 
 from smplwise.db import now_iso
 from smplwise.rbac import INSTALLATION, ROLES, authorize
-from smplwise.services import ha_scope, media_store, schedule_view
+from smplwise.services import ha_scope, ha_sync, media_store, schedule_view
 from smplwise.services.access_grants import principal_of
 
 API = "/api/v1"
@@ -222,9 +222,25 @@ def test_the_place_of_a_group_is_read_as_the_group_was_judged(monkeypatch):
     assert ha_scope.denied_place(None, None, "alarm.arm", "light.group", {}) == ("floor", "f2")
 
 
-def _group(app, eid: str, *members: str) -> None:
+def _group(app, eid: str, *members: str) -> dict[str, Any]:
+    """The home system says that `eid` is a group of `members`: the same write as a state that it sent."""
     with app.state.db.connection() as conn:
-        conn.execute("UPDATE ha_entities SET attributes_json = json_set(COALESCE(attributes_json, '{}'), '$.entity_id', json(?)) WHERE entity_id = ?", (json.dumps(members), eid))
+        row = conn.execute("SELECT state, attributes_json FROM ha_entities WHERE entity_id = ?", (eid,)).fetchone()
+        attrs = {**json.loads(row["attributes_json"] or "{}"), "entity_id": list(members)}
+        return ha_sync.upsert_state(conn, {"entity_id": eid, "state": row["state"], "attributes": attrs, "last_changed": now_iso(), "last_updated": now_iso()})
+
+
+def test_the_members_of_a_group_are_kept_whole_and_stay_inside(house):
+    """Every member counts, however many there are; no answer and no push carries the list."""
+    w, c = house, house["c"]
+    many = [f"light.far_{i}" for i in range(300)]
+    pushed = _group(w["app"], "light.lobby_spot", *many, "light.lobby")
+    assert "light.far_7" not in json.dumps(pushed) and "_members" not in json.dumps(pushed), "what a push carries"
+    r = c.get(f"{API}/ha/entities/light.lobby_spot", headers=as_user("whole"))
+    assert r.status_code == 200 and "light.far_7" not in r.text and "_members" not in r.text, r.text
+    r = _do(c, "but2", "light.lobby_spot")
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), "the last of them stands on floor 2"
+    assert _do(c, "whole", "light.lobby_spot").status_code == 202
 
 
 def test_a_group_with_a_device_of_the_denied_place_is_refused_whole(house):
@@ -376,7 +392,7 @@ def _refused_whole(w, eid: str) -> None:
     before = len(w["sent"])
     r = _start(w["c"], eid, "but2")
     assert (r.status_code, r.json()["code"]) == (403, "entity_not_controllable"), r.text
-    assert r.json()["details"] == {"entity_id": eid} and "light." not in r.json()["message"], "the answer names no device"
+    assert r.json()["details"] == {"entity_id": eid} and "light." not in r.json()["user_message"], "the answer names no device"
     assert len(w["sent"]) == before, "no part of it was sent"
     assert _start(w["c"], eid, "whole").status_code == 202, "a person without a deny"
     assert len(w["sent"]) == before + 1
@@ -443,7 +459,7 @@ def test_every_way_to_operate_a_device_keeps_the_rule(items):
     w = items
     app, c, fake = w["app"], w["c"], w["fake"]
     bind(c, w["s"], "sees", "site_admin", "installation", "*")
-    _deny(app, "sees", _role(c, "הפעלה", "devices.control", "devices.control_bulk", sensitive=("ha.entity.control",)), ("floor", w["ids"]["floor2"]))
+    _deny(app, "sees", _role(c, "הפעלה", "devices.control", sensitive=("ha.entity.control", "devices.control_bulk")), ("floor", w["ids"]["floor2"]))
     scene = _scene(app, fake, "PD dark", {"light.hall": "off", "light.office": "off"}, "1790000000411")
     script = _script(app, fake, "pd_dark", [_call("light.turn_off", "light.office")])
     auto = _automation(app, fake, "automation.pd_dark", "1790000000412", [_call("light.turn_off", "light.office")], "PD dark")
@@ -507,7 +523,7 @@ def test_turning_an_automation_off_still_asks_the_manage_permission(items):
     """tami operates everywhere but on floor 2 and manages automations on floor 3 alone; sees manages them everywhere."""
     w, c = items, items["c"]
     grant(c, "tami", "צפייה ושליטה", ["devices.read", "entity.state.read", "devices.control", "script.run"], ["ha.entity.control"], "installation", "*")
-    grant(c, "tami", "אוטומציות בקומה", ["automation.manage"], [], "floor", w["ids"]["floor3"])
+    grant(c, "tami", "אוטומציות בקומה", ["devices.read"], ["automation.manage"], "floor", w["ids"]["floor3"])
     bind(c, w["s"], "sees", "site_admin", "installation", "*")
     control = _role(c, "הפעלה", "devices.control", sensitive=("ha.entity.control",))
     for user in ("tami", "sees"):

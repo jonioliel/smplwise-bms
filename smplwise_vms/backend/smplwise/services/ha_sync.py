@@ -132,6 +132,7 @@ DOOR_WINDOW_EVENTS = ("smplwise_arx_door_window",)
 MEDIA_LIST_KEYS = {"source_list": 80, "activity_list": 200, "sound_mode_list": 80}  # attribute -> the longest item kept; 100 items at most (MAX_MEDIA_LIST)
 HELPER_GROUP_MEMBERS_MAX = 120  # a `group` helper player's `entity_id` attribute (its member list): kept for media_player entities only
 MAX_MEDIA_LIST = 100
+MEMBERS_KEY = "_members"  # in the stored attributes of a group of devices: all its members, for services/ha_scope; in no answer and no push (entity_row)
 STATE_DOMAINS_SKIP = {"update", "image", "conversation", "zone", "person", "device_tracker", "notify", "tts", "stt", "wake_word", "assist_satellite"}
 
 
@@ -356,6 +357,8 @@ def trim_attributes(attrs: dict[str, Any], domain: str | None = None) -> str:
     media_lists = {k: _media_list(kept.pop(k), n) for k, n in MEDIA_LIST_KEYS.items() if k in kept}
     if domain in ("media_player", "scene") and isinstance((attrs or {}).get("entity_id"), list):  # CR-017: a scene's members (a native scene lists what it sets)
         media_lists["entity_id"] = _media_list(attrs["entity_id"], HELPER_GROUP_MEMBERS_MAX)  # CR-016: the members of a helper group (a shortcut, never joinable)
+    if domain != "scene" and isinstance((attrs or {}).get("entity_id"), list):
+        media_lists[MEMBERS_KEY] = list(dict.fromkeys(m for m in attrs["entity_id"] if isinstance(m, str) and 0 < len(m) <= 255))
     text = json.dumps(kept, ensure_ascii=False, default=str)
     if len(text) > ATTR_BUDGET:
         kept = _fit_attributes(kept, ATTR_BUDGET)
@@ -637,6 +640,7 @@ def entity_row(r: sqlite3.Row) -> dict[str, Any]:
     except ValueError:
         d["attributes"] = {}
     if isinstance(d["attributes"], dict):
+        d["attributes"].pop(MEMBERS_KEY, None)
         d["attributes"] = scrub_attributes(d["attributes"])  # a row stored before CR-015 review M2 may still hold a tokenised picture URL
     d["disabled"] = bool(d["disabled"])
     d["hidden"] = bool(d["hidden"])

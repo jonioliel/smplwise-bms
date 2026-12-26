@@ -159,14 +159,16 @@ def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denie
 
 
 def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
-    """The groups of devices (an entity whose state lists its members) with a member that is out of `floors`, directly or through another
-    group: operating the group operates that member. {group: the member}. A scene, a script and an automation are judged by all they drive
-    (`automation_scope.denied_place_reasons`)."""
+    """The groups of devices (an entity whose state lists its members; ha_sync keeps them all) with a member that is out of `floors`,
+    directly or through another group: operating the group operates that member. {group: the member}. A scene, a script and an automation
+    are judged by all they drive (`automation_scope.denied_place_reasons`)."""
+    from .ha_sync import MEMBERS_KEY
+
     members: dict[str, list[str]] = {}
     for r in conn.execute("SELECT entity_id, attributes_json FROM ha_entities WHERE removed_at IS NULL AND domain NOT IN ('scene', 'script', 'automation') "
-                          "AND attributes_json LIKE '%\"entity_id\"%'").fetchall():
+                          "AND attributes_json LIKE '%\"_members\"%'").fetchall():
         try:
-            listed = json.loads(r["attributes_json"]).get("entity_id")
+            listed = json.loads(r["attributes_json"]).get(MEMBERS_KEY)
         except (ValueError, AttributeError):
             continue
         if isinstance(listed, list):
