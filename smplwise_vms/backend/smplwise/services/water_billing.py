@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -40,6 +40,7 @@ from . import bill_catch_up
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_removed
+from . import bill_rounds
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
 from . import energy_counter as ec
@@ -1113,10 +1114,15 @@ AutoOutcome = bl.AutoOutcome  # created / issued / failed / skipped of one pass 
 
 
 def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -> AutoOutcome:
-    """One pass (the electricity rule, services/bill_ledger.auto_generate): idempotent per (account, period); the computation before the
+    """`auto_round` without a pause."""
+    return bill_rounds.whole(auto_round(db, settings, now))
+
+
+def auto_round(db: Database, settings: Any, now: dt.datetime | None = None) -> Generator[None, None, AutoOutcome]:
+    """One pass (the electricity rule, services/bill_ledger.auto_round): idempotent per (account, period); the computation before the
     write lock; nothing while the module is off. The names below are looked up when the pass calls them (test seams)."""
     now = now or now_utc()
-    return bl.auto_generate(KIND, db, now, bl.AutoHooks(
+    return bl.auto_round(KIND, db, now, bl.AutoHooks(
         log=log,
         read_settings=lambda c: read_settings(c),
         provider=lambda c: provider_for(c, settings),
@@ -1156,7 +1162,8 @@ RETENTION_EVERY_S = 3600
 
 
 def janitor(db: Database, settings: Any) -> AutoOutcome | None:
-    """main.janitor_tick: the automatic generation at most every 5 minutes, retention hourly; nothing while the module is off."""
+    """main.janitor_tick: the automatic generation at most every 5 minutes, retention hourly; nothing while the module is off.
+    A long round is done in parts, a part in every pass (services/bill_rounds.py)."""
     key = str(getattr(db, "path", ""))
     with db.connection(mode="read", label="water.billing.gate") as conn:
         try:
@@ -1168,10 +1175,12 @@ def janitor(db: Database, settings: Any) -> AutoOutcome | None:
     if mono - _LAST.get("ret:" + key, -1e9) >= RETENTION_EVERY_S:
         _LAST["ret:" + key] = mono
         retention(db)
-    if mono - _LAST.get("auto:" + key, -1e9) < AUTO_EVERY_S:
-        return None
-    _LAST["auto:" + key] = mono
-    return auto_generate(db, settings)
+    if not bill_rounds.running(KIND.name, key):
+        if mono - _LAST.get("auto:" + key, -1e9) < AUTO_EVERY_S:
+            return None
+        _LAST["auto:" + key] = mono
+        bill_rounds.begin(KIND.name, key, auto_round(db, settings))
+    return bill_rounds.turn(KIND.name, key)
 
 
 def reset() -> None:
