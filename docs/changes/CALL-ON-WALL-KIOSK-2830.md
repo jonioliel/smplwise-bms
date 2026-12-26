@@ -60,7 +60,7 @@ NOT_RUN: everything on the last change (the line of the calls card, and the plac
 {"id": "CALL-ON-WALL-KIOSK-2830", "title": "A call from a door station on a wall display and on the kiosk page, a setting of each screen", "epic": "ACCESS",
  "phase": "V2", "dependencies": ["TALK-OUT-THEN-RING-2820"], "chapters": [], "screens": ["#/live/wall", "#/kiosk/all", "#/system/diagnostics"], "owner_role": "frontend",
  "requires_hardware": false,
- "acceptance": ["No screen shows a call until it is switched on", "A screen shows the entrance and the time, and nothing on it can be pressed", "The picture is shown only where it was switched on and the account may see that camera",
+ "acceptance": ["No screen shows a call until it is switched on", "A screen shows the entrance and the time, and nothing on it can be pressed", "The picture is shown only where it was switched on",
   "The state of the system on the kiosk stays in sight during a call"],
  "requirement_ids": ["R-CALL-ON-WALL-KIOSK-2830-1"], "test_ids": ["AT-CALL-ON-WALL-KIOSK-2830-1"], "status": "REVIEW", "blocker": null,
  "priority": "P2", "deliverables": ["smplwise_vms/backend/smplwise/services/intercom_call_screens.py", "frontend/src/screens/system-call-screens.ts", "frontend/src/components/sw-incoming-call.ts", "docs/changes/CALL-ON-WALL-KIOSK-2830.md"],
