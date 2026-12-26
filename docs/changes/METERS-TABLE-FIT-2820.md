@@ -26,9 +26,11 @@ stands in one line, and there the name and the place were not cut at any length,
 * There, the words of the mark break into a second line.
 * The water meters page: the name and the place are cut with an ellipsis and say the whole of it in their title, as the name in the electricity table does. Below 1100 px it sets `fit` too.
 * After the first round of the merged tree (27.12) the table of the water meters was still wider than its card: 246 px at 900, 186 at 960, 122 at 1024, 47 at 1099, 171 at 1100 and 91 at 1180,
-  with usual names too. Two columns were cut and each kept its least width, and from 1100 px `fit` was off. Below 1280 px the place now stands under the name, in the same cell, both cut with an
+  with usual names too. Two columns were cut and each kept its least width, and from 1100 px `fit` was off. Below 1366 px the place now stands under the name, in the same cell, both cut with an
   ellipsis and whole in the title; `fit` is on in all of that range, the cells have less space at their sides, and below 1024 px the tree of the places is 180 px wide. The floor, which was left
   out below 1100 px, is said again.
+* With the longest names it was too wide from 1280 px as well: 192 px (English 233) at 1280, 106 (147) at 1366 and 32 (73) at 1440. From 1366 px, where the name and the place have a column each,
+  both are now cut at half of what is left, and not at 260 px each.
 
 ### The list of meter control (`#/infra/electricity/control`)
 
@@ -54,7 +56,8 @@ of the merged tree.
 | The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
 | The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
 | `water-meters-table-fit-2820.spec.ts` in the round of the merged tree (7689dbf6c6) | 4 of 4 failed: the widths of section 2 |
-| The same after the place moved under the name, and the other tests of that page | NOT_RUN |
+| The same after the place moved under the name below 1280 px (9c087311fb, PC, 27.12) | usual names passed in Hebrew and English at every width; the longest names fit up to 1180 px and were too wide from 1280 px |
+| The same after the last point of section 2, and the other tests of that page | NOT_RUN |
 | Types on efc63000f8 | Three faults, all in files of the base (`page-bills.ts`, `team-form.ts`); none in what this row changed |
 | eslint on the changed files of efc63000f8 | PASS |
 | The other tables of the product and the pictures | NOT_RUN |

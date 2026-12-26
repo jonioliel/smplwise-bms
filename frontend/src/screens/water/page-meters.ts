@@ -87,6 +87,12 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
           --sw-table-fit-min: 6.5rem;
         }
       }
+      /* two columns of names: what the numbers and the longest state leave, halved */
+      @media (min-width: 1366px) {
+        sw-table[data-meters-table] {
+          --sw-table-trunc: clamp(150px, calc(50vw - 508px), 260px);
+        }
+      }
       @media (min-width: 900px) and (max-width: 1023px) {
         .cols {
           grid-template-columns: 180px minmax(0, 1fr);
@@ -102,7 +108,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
 
   connectedCallback() {
     super.connectedCallback();
-    this.compactMq = window.matchMedia('(max-width: 1279px)');
+    this.compactMq = window.matchMedia('(max-width: 1365px)');
     this.compactMq.addEventListener('change', this.onCompact);
     this.onCompact();
   }
@@ -181,7 +187,9 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   /** The chip says what is known of the meter; as long as its alerts are not, a mark beside it says so. */
   private chip(m: Meter) {
     const late = this.alerts.phase;
-    return html`${meterChip(m, alertOf(m.id, this.open))}${late === 'ready' || late === 'stale' ? nothing : html`<span data-alerts=${late} style="margin-inline-start:0.25rem">${lateMark(late)}</span>`}`;
+    const chip = meterChip(m, alertOf(m.id, this.open));
+    // the sign stays on the line of its chip: under it the row was higher, and the rows below moved when the alerts came
+    return late === 'ready' || late === 'stale' ? chip : html`<span style="white-space:nowrap">${chip}<span data-alerts=${late} style="margin-inline-start:0.25rem">${lateMark(late)}</span></span>`;
   }
 
   private nightLate(id: string): Late {

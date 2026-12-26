@@ -50,7 +50,8 @@ row reads. It still demands both: that the card was in pages, and that the keybo
 | Those 13 again, the same build, 30 seconds for a wait (a scratch config; the tests as they are) (PC, 26.12 01:42) | 13 passed |
 | Types of the app and of the tests, ESLint | no findings on `821387d5a4`; NOT_RUN again after the change of the one test |
 | The first test in the round of the merged tree (7689dbf6c6), tablet | failed: the card was not in pages on the way; the keyboard was not lost |
-| The same after the change of the test | NOT_RUN |
+| The eight tests "rest:" of the file with 9c087311fb, tablet, PC, built app | 8 passed |
+| The same after the pager of the card is waited for (UNIT-STRIP-ONE-FRAME-2820, item 6) | NOT_RUN |
 | The whole unit suite | NOT_RUN: stopped for the memory of the PC |
 
 What is left: the screen still opens the first unit of the building before the one of the address, so on a very busy computer line 125 can wait more than its 20 seconds for the card (seen once in 12 runs, before the

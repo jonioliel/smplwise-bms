@@ -21,6 +21,8 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 4. The named unit opens at once. Without a unit in the address nothing changed.
 5. (27.12) The line does not open while the card under it still reads the phones of the resident or the row of the earlier bills. It opened into the room that they were about to take, and closed again.
    The card says that it reads with `data-reading`. A line that is open does not close for a reading alone.
+6. (27.12) A card that goes into pages measures its lines after the keys of its pager are drawn. It measured a moment before, when the pager was lower, put one line too many on the page, and was
+   painted cut by 3 px once (a phone, 580 px, with the row of the earlier bills).
 
 ## 3. Runs
 
@@ -33,13 +35,17 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 | `unit-strip-restless-2810`, `bills-new-number-2800` 8 times, the neighbours | NOT_RUN |
 | Types and eslint | NOT_RUN |
 | `customer-strip-one-frame-2820.spec.ts` in the round of the merged tree (7689dbf6c6), three sizes | failed: opened and closed again (desktop, tablet), cut at 460, 484 and 508 px (phone), and the widths reached one side only |
-| The same with item 5 | NOT_RUN |
+| The same with item 5 (9c087311fb, PC, built app), three sizes | 25 passed, 2 failed: the cut of item 6, Hebrew and English. No line opened and closed again, and the widths reached both sides |
+| The same with item 6 | NOT_RUN |
+| Types of 9c087311fb | PASS |
 
-**Not proven.** Two things in the test changed with item 5:
+Two things in the test changed with item 5:
 
-* On a phone at 460, 484 and 508 px the card was cut, and it was still cut at rest. The explanation, not measured: one line of the card and its pager are higher than the card there, with the line of the
-  customer closed as well. The test looks for exactly this and lets nothing else pass: a phone, the line closed, the card in pages with one line on the page, also at rest. It writes the heights and the
-  pixels in its report. If the explanation is wrong the test fails. If it is right, a resident's card on a low phone is cut there: a known limit of the card, older than this row.
+* On a phone at 460, 484 and 508 px the card was cut, and it was still cut at rest. Measured on the old build (27.12), phone: the card has 83, 107 and 131 px, and needs 137 (141
+  without the row of the earlier bills): the name with its keys 40, one line 41, the pager 40, and its edges. The line of the
+  customer is closed there. The test looks for exactly this and lets nothing else pass: a phone, the line closed, the card in pages with one line on the page, also at rest. It writes the heights and
+  the pixels in its report. **A known limit, older than this row:** on a phone whose window is 620 px high the end of a resident's card is cut by 24 px, and lower windows by more. It needs a row
+  of its own.
 * The test of the widths has two more heights, 980 and 1100 px, so that it reaches both sides. The five of before are still there.
 
 Item 4 ran before, on `f42c046aaf`: the first unit was no longer read, and the test still failed (9 of 9) because the card itself was read twice. The invented server gave the card revision 1 and
