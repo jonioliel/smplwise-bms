@@ -12,6 +12,8 @@ from . import WireModel
 from .energy_connect import MeterPlace
 from .energy_meters import MeterCaughtUp
 
+NO_JSON: frozenset[str] = frozenset({"GET /infra/water/consumption.csv", "GET /infra/water/events.csv"})  # files
+
 Coverage = Literal["full", "partial", "none"]
 MeterKind = Literal["main", "sub", "irrigation", "cooling", "pool", "other"]
 MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
