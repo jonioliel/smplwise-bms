@@ -18,7 +18,7 @@ from test_alarm import _act as _alarm
 from test_building_scope_control_2351 import _site
 from test_building_scope_single_2351 import _multi_on
 from test_cast_sessions import w as cast_world  # noqa: F401 - fixture
-from test_devices import _bulk, _finish, _now_z, bulk_app, dev_app  # noqa: F401 - fixtures
+from test_devices import _bulk, _finish, _now_z, _publish_plan, bulk_app, dev_app  # noqa: F401 - fixtures
 from test_fix_automation2_2570 import _automation, _call, _run_script, _scene, _script, _tile, executed  # noqa: F401 - executed is a fixture
 from test_media_commands import m  # noqa: F401 - fixture
 
@@ -39,6 +39,9 @@ def _deny(app, user: str, role: str, scope: tuple[str, str], *, kind: str = "use
 
 
 def _place(c, floor: str, *entities: str) -> None:
+    """On the map of the floor, which gets a plan first when it has none."""
+    if c.get(f"{API}/floors/{floor}/map").json()["plan"] is None:
+        _publish_plan(c, floor)
     for eid in entities:
         r = c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": eid, "x": 0.2, "y": 0.2})
         assert r.status_code == 201, r.text
