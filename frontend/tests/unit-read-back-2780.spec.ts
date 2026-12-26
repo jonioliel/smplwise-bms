@@ -185,10 +185,22 @@ const row = (page: Page) => page.locator('[data-unverified]');
 const said = (page: Page, c: Case) => expect(page.locator(`[data-unverified], ${c.tag} ${c.done}`).first()).toBeVisible();
 const again = (page: Page) => row(page).locator('sw-button');
 
+/**
+ * TEST-LOAD-SENSITIVE-2820: the action, and the end of the read that follows it. The write, the second read and the drawing shared the 5 s of one
+ * `toBeVisible`; on a loaded machine they took longer, and the row was on the page a moment after the test gave up. The test now waits for the
+ * read itself (its own time limit is the test's), and what is left for the 5 s is the drawing.
+ */
+async function act(page: Page, c: Case, server: Server): Promise<void> {
+  const over = page.waitForEvent(server.reads === 'down' ? 'requestfailed' : 'requestfinished', (r) =>
+    r.method() === 'GET' && server.writes.length > 0 && new URL(r.url()).pathname === `/arx/api/v1/${c.read}`);
+  await Promise.all([over, c.press(page)]);
+  expect(server.writes).toHaveLength(1);
+}
+
 for (const c of CASES) {
   test(`${c.name}: with the second read answered, the result is announced as before`, async ({ page }) => {
     const server = await open(page, c);
-    await c.press(page);
+    await act(page, c, server);
     await expect(page.locator(`${c.tag} ${c.done}`)).toHaveText(c.words);
     await expect(row(page)).toHaveCount(0);
     expect(server.writes).toHaveLength(1);
@@ -197,8 +209,7 @@ for (const c of CASES) {
   test(`${c.name}: the second read is not answered - sent and not confirmed, and the key reads again without sending again`, async ({ page }) => {
     const server = await open(page, c);
     server.reads = 'down';
-    await c.press(page);
-    await expect.poll(() => server.writes.length).toBe(1);
+    await act(page, c, server);
     await said(page, c);
     expect(await page.locator(c.tag).getByText(c.words, { exact: true }).count(), 'not announced beside the old state').toBe(0); // now: a toast leaves by itself
     await expect(row(page).locator('h4')).toHaveText(HEADING);
@@ -222,8 +233,7 @@ for (const c of CASES) {
     test(`${c.name}: the server still answers the old state - not announced`, async ({ page }) => {
       const server = await open(page, c);
       server.reads = 'old';
-      await c.press(page);
-      await expect.poll(() => server.writes.length).toBe(1);
+      await act(page, c, server);
       await said(page, c);
       expect(await page.locator(c.tag).getByText(c.words, { exact: true }).count(), 'not announced beside the old state').toBe(0); // now: a toast leaves by itself
       await expect(row(page).locator('h4')).toHaveText(HEADING);
