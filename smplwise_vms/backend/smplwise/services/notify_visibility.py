@@ -272,6 +272,10 @@ class Reach:
             from .tickets import notify_bridge
 
             return notify_bridge.can_see(self.conn, self.principal, sid)
+        if kind == "ticket_intake":  # INTAKE-URGENT-MANAGERS-2820: exactly who may approve the waiting request
+            from .tickets import intake_managers
+
+            return intake_managers.can_see(self.conn, self.principal, sid)
         if kind == "rfq":  # TKRFQ5: exactly who may see the request (services/tickets/rfq.visible - module on, place, department, creator / owner)
             from .tickets import rfq_notify
 

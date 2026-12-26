@@ -210,6 +210,7 @@ RECIPIENT_RULES: dict[str, RecipientRule] = {
     "calendar_attendee": _lazy(".calendar.attendee_notices"),  # CAL-ATTENDEES-2343: exactly the attendee the row was made for
     "scenario": _scenario_rule,  # XSCENARIO109-295: the people the scenario's notify action addressed for this row (detailed or generic audience)
     "rfq_managers": _lazy(".tickets.rfq_notify"),  # TKRFQ5: the RFQ manager rule (creator, internal owner, department managers - with tickets.external)
+    "intake_managers": _lazy(".tickets.intake_managers"),  # INTAKE-URGENT-MANAGERS-2820: the managers of the waiting request's department
     "bridge_key_owner": _lazy(".bridge_key_notice"),  # WXH-LEFTOVERS-2405 (CR-034 section 7): the owner contacts first, then every other system administrator
 }
 
@@ -238,6 +239,11 @@ def recipients_for(conn: sqlite3.Connection, policy: dict[str, Any], n: dict[str
         p = principal_of(conn, uid)
         if p is not None and Reach(conn, p).can_see(n):
             out.append(uid)
+    if n.get("source") == "ticket.intake_urgent":  # INTAKE-URGENT-MANAGERS-2820: whoever the first notification of the request reached is not told twice
+        from .tickets import intake_managers
+
+        known = intake_managers.told(conn, n.get("subject_id"))
+        return [uid for uid in out if uid not in known]
     return out
 
 
@@ -269,7 +275,7 @@ def _escalate_at(conn: sqlite3.Connection, severity: str, now: dt.datetime, sour
 
         after = generator_alerts.escalation_after_min(conn, source, severity)
         return iso_utc(now + dt.timedelta(minutes=after)) if after else None
-    if severity != "critical":
+    if severity != "critical" or source == "ticket.intake_urgent":  # INTAKE-URGENT-MANAGERS-2820: `ticket.intake_new` of the same request escalates
         return None
     esc = nsettings.load(conn)["escalation"]
     if not esc["enabled"]:
