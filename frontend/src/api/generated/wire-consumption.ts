@@ -424,6 +424,7 @@ export interface EnergyBeforeIssue {
   also: EnergyAlsoCorrect[];
   payments?: EnergyMarkedPayment[];
   also_unchecked?: true;
+  pay_missing: boolean;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */

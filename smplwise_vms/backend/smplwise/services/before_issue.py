@@ -9,6 +9,8 @@ The automatic generation never decides alone: its bill stays a draft, and `waits
 does one in which something unexpected went wrong (`failed`). A reading that the meter itself settled is no reason any more (`settle`).
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
 
+BILL-NO-PAY-DETAILS-2830: while nobody wrote how to pay, a draft that asks for money says so (`pay_missing`). It is told, and it is no part of `revision`.
+
 WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
 otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning.
 
@@ -22,11 +24,12 @@ import logging
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, how_to_pay, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
@@ -65,6 +68,7 @@ class Found:
     payments: list[dict[str, str]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
     also_unchecked: bool = False  # the bills beside an issued one could not be compared: unknown, which is not "none", and says nothing of `payments`
     draft: bool = True  # an issued bill has nothing left to decide on: what is said of it is said before its void
+    pay_missing: bool = False  # BILL-NO-PAY-DETAILS-2830: the tenant will not see how to pay it; told, and not asked about
     named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
     @property
@@ -84,7 +88,7 @@ class Found:
         return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
                 "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also,
                 **({"payments": self.payments} if self.payments else {}),
-                **({"also_unchecked": True} if self.also_unchecked else {})}
+                **({"also_unchecked": True} if self.also_unchecked else {}), "pay_missing": self.pay_missing}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -146,6 +150,16 @@ def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snap
     return Found(billed, _asked_before(kind, conn, readings), parts, hours or [], payments=bl.payments_left(kind, conn, bill), named=named)
 
 
+def _pay_missing(conn: sqlite3.Connection, snapshot: Mapping[str, Any]) -> bool:
+    """The bill asks for money, and there is not one word on how to pay it. As `how_to_pay.for_paper`, but for `pay_on_paper`: details that the
+    settings keep off the paper were written."""
+    from . import energy_billing as eb  # the billing settings, one for both utilities
+
+    before = snapshot.get("paid_before")
+    asks = Decimal(snapshot["totals"]["total"]) > 0 and (before is None or "to_pay" in before)
+    return asks and how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) is None
+
+
 def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool, *,
             named: frozenset[str] | None = None) -> Found:
     """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`, which
@@ -170,7 +184,8 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
     bill_neighbours.decided(kind, conn, readings.removed, corrects)
     hours = bill_unbilled.read(kind, conn, provider, bill, snapshot, named=named, compute=compute)
-    return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
+    return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects),
+                   pay_missing=_pay_missing(conn, snapshot))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:
