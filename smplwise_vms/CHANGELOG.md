@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.82.0 (pilot) - DRAFT - The shift: who works now, who is next and who is woken; documents for the residents; bills and meters say what is missing and what was completed; backups say their size; and fixes
+## 2.82.0 (pilot) - 2026-12-26 - The shift: who works now, who is next and who is woken; documents for the residents; bills and meters say what is missing and what was completed; backups say their size; and fixes
 
 תקציר: אזור "משמרת": מי עובד עכשיו, מי הבא, ואת מי ההתראות מעירות. מסמכים של הבניין לדיירים. בחשבונות ובמונים כתוב מה חסר ומה הושלם, ועוד תיקונים.
 
