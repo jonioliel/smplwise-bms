@@ -28,6 +28,8 @@ export interface Ctl {
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  /** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay */
+  payMissing?: boolean;
 }
 export interface Opts {
   skin?: SkinId;

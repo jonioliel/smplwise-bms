@@ -394,6 +394,7 @@ export interface EnergyBeforeIssue {
   revision: string | null;
   reason_required: boolean;
   also: EnergyAlsoCorrect[];
+  pay_missing: boolean;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */

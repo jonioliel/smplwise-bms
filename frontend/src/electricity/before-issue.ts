@@ -3,6 +3,9 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
+import { canOpen } from '../shell/can-open';
+import { energyAccess } from './access';
+import { go, href, route } from './elec-routes';
 import { alertBox } from './elec-ui';
 import { BOTH, alsoKey, alsoText, billedText, climbedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, type Also, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
@@ -42,6 +45,13 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
   })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
 }
 
+/** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay, in the one section of the billing settings that both utilities use. Told, and it stops nothing; the key is for whoever
+ * may write it there. */
+function payMissingNotice(): TemplateResult {
+  const may = energyAccess().manage && canOpen(href.settings('business'));
+  return html`<div data-pay-missing>${alertBox('warn', html`<div class="row"><span class="grow">${tr('הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.')}</span>${may ? html`<sw-button size="sm" data-pay-missing-go @click=${() => go(route.settings('business'))}>${tr('לפרטי התשלום')}</sw-button>` : nothing}</div>`)}</div>`;
+}
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
@@ -64,7 +74,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${removedKey(found.removed[i], jump, open)}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
     : nothing}${climbed.rows.length ? html`<div data-climbed>${alertBox('warn', html`${climbed.rows.map((x) => html`<div>${x}</div>`)}${climbed.more ? html`<div class="mut">${climbed.more}</div>` : nothing}`)}</div>` : nothing}${found.unbilled_hours.length
     ? html`<div data-unbilled-hours>${alertBox('warn', html`${hours.rows.map((text) => html`<div>${text}</div>`)}${hours.more ? html`<div class="mut">${hours.more}</div>` : nothing}`)}</div>`
-    : nothing}${alsoNotice(found.also, medium)}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
+    : nothing}${alsoNotice(found.also, medium)}${found.pay_missing ? payMissingNotice() : nothing}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
 /** Put back here, or in the bill that took it off. */
@@ -75,7 +85,8 @@ function removedKey(r: BeforeIssue['removed'][number], jump: JumpWindow, open: F
   return html`<sw-button size="sm" data-correct-there @click=${() => open({ id: there.id, draft: there.correction_id })}>${tr('תיקון חשבון {no}', { no: there.number })}</sw-button>`;
 }
 
-/** What the server refused the issue with, when that is why it refused. It says there what is to be decided on; the other bills are as they were told (`was`). */
+/** What the server refused the issue with, when that is why it refused. It says there what is to be decided on; the other bills, and the
+ * payment details that are missing, are as they were told (`was`). */
 export function beforeIssueOf(e: unknown, was: BeforeIssue | null): BeforeIssue | null {
-  return e instanceof ApiError && e.code === 'issue_needs_confirmation' ? { ...(e.body.details as unknown as BeforeIssue), also: was?.also ?? [] } : null;
+  return e instanceof ApiError && e.code === 'issue_needs_confirmation' ? { ...(e.body.details as unknown as BeforeIssue), also: was?.also ?? [], pay_missing: was?.pay_missing ?? false } : null;
 }

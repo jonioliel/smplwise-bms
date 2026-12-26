@@ -461,6 +461,8 @@ export interface DemoControl {
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  /** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay */
+  payMissing?: boolean;
 }
 export function demoControl(): DemoControl {
   try {

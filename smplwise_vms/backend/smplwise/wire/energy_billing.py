@@ -784,6 +784,8 @@ class EnergyBeforeIssue(WireModel):
     """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
     also: list[EnergyAlsoCorrect]
     """Told, and not asked about. An issued bill says only this."""
+    pay_missing: bool
+    """The draft asks for money and nobody wrote how to pay (`how_to_pay` of the billing settings), so the tenant will not see it. Told, and not asked about."""
 
 
 class EnergyAutoRun(WireModel):

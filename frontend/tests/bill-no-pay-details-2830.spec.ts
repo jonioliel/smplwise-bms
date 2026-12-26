@@ -1,0 +1,128 @@
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
+import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
+// Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+
+// BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay, so the tenant does not see it on the bill. The issue dialog says so, with a key to the settings for whoever
+// may write it. It stops nothing.
+const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'BILL-NO-PAY-DETAILS-2830');
+const SAYS = 'הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.';
+const SAYS_EN = 'The tenant will not see how to pay, because the payment details are not filled in yet.';
+const shot = async (page: Page, info: TestInfo, name: string) => {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(DIR, `${name}-${info.project.name}.png`) });
+};
+/** The dialog does not scroll, and nothing sticks out of the page. */
+const fits = async (page: Page) => {
+  await settle(page);
+  const over = await page.locator('[data-dialog="issue"]').evaluate((d) => {
+    const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
+    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
+  });
+  expect(over).toEqual([]);
+  await noOverflow(page);
+};
+const elecDialog = async (page: Page, ctl: Ctl, scheme?: 'dark') => {
+  await open(page, `${EL}/bills/b101`, { ctl, ...(scheme ? { scheme } : {}) });
+  await screen(page, 'bill');
+  await page.locator('[data-act="issue"]').click();
+  return page.locator('[data-dialog="issue"]');
+};
+
+test.describe('electricity', () => {
+  test('the sentence, the key to the payment details, and the bill is issued as always', async ({ page }, info) => {
+    const errs = watchErrors(page);
+    const d = await elecDialog(page, { payMissing: true });
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS);
+    await expect(d.locator('[data-pay-missing]')).toHaveCount(1);
+    await expect(d.locator('[data-pay-missing-go]')).toHaveText('לפרטי התשלום');
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה');
+    await expect(d.locator('[data-confirm]')).not.toHaveAttribute('disabled', '');
+    await shot(page, info, 'elec');
+    await fits(page);
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+    errs.expectNone();
+  });
+
+  test('the key opens the payment details in the billing settings, and issues nothing', async ({ page }) => {
+    const d = await elecDialog(page, { payMissing: true });
+    await d.locator('[data-pay-missing-go]').click();
+    await screen(page, 'settings-business');
+    expect(new URL(page.url()).hash).toBe('#/system/infra/business');
+    await expect(page.locator('#h-account')).toBeEditable();
+    await page.goBack();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+  });
+
+  test('whoever may not change the settings reads the sentence without the key', async ({ page }, info) => {
+    const d = await elecDialog(page, { payMissing: true, persona: 'bills_only' });
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS);
+    await expect(d.locator('[data-pay-missing-go]')).toHaveCount(0);
+    await expect(d.locator('[data-confirm]')).not.toHaveAttribute('disabled', '');
+    await shot(page, info, 'elec-no-key');
+    await fits(page);
+  });
+
+  test('beside the longest list of other bills and readings it still fits', async ({ page }, info) => {
+    const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
+    await expect(d.locator('[data-pay-missing]')).toBeVisible();
+    await expect(d.locator('[data-same-days]')).toBeVisible();
+    await shot(page, info, 'elec-both');
+    await fits(page);
+  });
+
+  test('it stays after the server refused the issue for another reason', async ({ page }) => {
+    const d = await elecDialog(page, { payMissing: true, sameDays: 'race' });
+    await expect(d.locator('[data-same-days]')).toHaveCount(0);
+    await d.locator('[data-confirm]').click();
+    await expect(d.locator('[data-same-days]')).toBeVisible();
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS);
+  });
+
+  test('with payment details nothing is said', async ({ page }) => {
+    const d = await elecDialog(page, {});
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה');
+    await expect(d.locator('[data-pay-missing]')).toHaveCount(0);
+  });
+
+  test('English, and the dark look', async ({ page }, info) => {
+    await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+    const d = await elecDialog(page, { payMissing: true }, 'dark');
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
+    await expect(d.locator('[data-pay-missing-go]')).toHaveText('To the payment details');
+    await shot(page, info, 'elec-en-dark');
+    await fits(page);
+  });
+});
+
+test.describe('water', () => {
+  const TOLD = { revision: null, unchecked_until: null, billed: [], small: [], readings: [], removed: [], unbilled_hours: [], reason_required: false, also: [], pay_missing: true };
+  const water = async (page: Page, o: Parameters<typeof installWaterMock>[1] = {}) => {
+    await installWaterMock(page, o);
+    await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: TOLD }));
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills/b4'));
+    await page.locator('[data-act="issue"]').click();
+    return page.locator('[data-dialog="issue"]');
+  };
+
+  test('whoever manages the electricity tariffs, where the details are written, gets the key', async ({ page }, info) => {
+    const d = await water(page, { holds: ['energy.manage'] });
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS);
+    await expect(d.locator('[data-pay-missing-go]')).toHaveText('לפרטי התשלום');
+    await expect(d.locator('[data-confirm]')).not.toHaveAttribute('disabled', '');
+    await shot(page, info, 'water');
+    await fits(page);
+  });
+
+  test('the bills of water alone: the sentence without the key', async ({ page }) => {
+    const d = await water(page);
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS);
+    await expect(d.locator('[data-pay-missing-go]')).toHaveCount(0);
+  });
+});

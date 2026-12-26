@@ -1,0 +1,66 @@
+# BILL-NO-PAY-DETAILS-2830: a bill that does not say how to pay
+
+Follows `RESIDENT-BILLS-2790.md` and `BILL-PAPER-HOW-TO-PAY-2800.md`. Electricity and water.
+
+## 1. What a person sees
+
+How to pay (bank account, link, telephone, free words) is written once in the billing settings, for the whole installation. While nobody wrote it, a bill is issued without it, and
+neither the printed bill nor the residents' app says where to pay. Until now nobody was told.
+
+The issue dialog of a draft now has one more line:
+
+- Hebrew: "הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו." and the key "לפרטי התשלום"
+- English: "The tenant will not see how to pay, because the payment details are not filled in yet." and the key "To the payment details"
+
+The key opens Settings, Infrastructure, Business details, where the details are written. Only whoever may change them has the key; everybody else reads the sentence alone. Nothing is
+stopped and nothing is asked: the button "Issue" stays as it was. The wording waits for the approval of the owner.
+
+## 2. When it is said
+
+`GET /energy/bills/{id}/before-issue` and `GET /infra/water/bills/{id}/before-issue` have one new field, `pay_missing`. It is true when all of these are so:
+
+- The bill is a draft that can be issued.
+- It asks for money: its total is above zero, and it is not a correction of a paid bill in which only the difference is settled.
+- `how_to_pay.told` finds not one word in the settings. A link that would be refused today counts as nothing, as for the resident.
+
+The server says it, because whoever may not open the settings cannot read them. `revision` does not count it, so an issue is never refused for it. The 409 of an issue has it as false,
+and the dialog keeps what it was told.
+
+## 3. Limits
+
+- Details that were typed only in the fixed note at the foot of the bill (`business.footer_note`) are still said as missing: it is free text, and the residents' app does not show it.
+- When the details were written and the setting `pay_on_paper` is off, nothing is said: it was somebody's decision, and the app shows them.
+- A bill that is issued automatically has no dialog, so nobody is told there.
+- There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
+
+## 4. For whoever merges
+
+`before_issue.Found`, its `api()` and the end of `preview`, `EnergyBeforeIssue`, `beforeIssueNotice` and `beforeIssueOf`, and `NOTHING_TOLD` are also changed by UNBILLED-CHANGE-2820,
+BILL-VOID-AFTER-PAID-2820 and BILL-SUBTRACTED-SILENT-2820. Keep both sides, then run `scripts/gen_wire_types.py`. A test of those rows that compares a whole answer needs `pay_missing`: true
+for a draft in a world without payment details, false for an issued bill.
+
+## Release notes
+
+- **עברית:** לפני הנפקת חשבון חשמל או מים, אם פרטי התשלום עוד לא מולאו, מופיעה הודעה שהדייר לא יראה איך לשלם, עם כפתור שפותח את המקום למלא אותם. ההנפקה לא נעצרת.
+- **English:** Before an electricity or water bill is issued, a line says that the tenant will not see how to pay when the payment details are not filled in yet, with a key that opens the
+  place to fill them in. The issue is not stopped.
+
+## 5. Tests
+
+| What | Where, and on which code | Result |
+|---|---|---|
+| `test_bill_no_pay_details_2830.py` before the code | a workstation, v2.81.1 | 21 failed: 20 because the field is not there, 1 because of the case itself (corrected) |
+| The same, with `test_bill_readings_2800.py`, `test_bill_same_days_2800.py`, `test_bill_jump_midnight_2810.py`, `test_wire_consumption_2450.py` | a workstation | NOT_RUN, in the queue |
+| `bill-no-pay-details-2830.spec.ts` in three sizes, and the three specs of the same dialog | a workstation | NOT_RUN, in the queue |
+| Types, lint, `unit-i18n*`, `unit-bill-same-days-2800.spec.ts` | a workstation | NOT_RUN, in the queue |
+
+NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
+
+## 6. For the register
+
+- `management/tasks.json`: `status` REVIEW; `acceptance`: "Before a bill that asks for money is issued, the dialog says that the tenant will not see how to pay while nobody wrote it;
+  electricity and water", "Only whoever may change the billing settings has the key to them", "The issue is never stopped for it"; `deliverables`:
+  `smplwise_vms/backend/smplwise/services/before_issue.py`, `frontend/src/electricity/before-issue.ts`, `docs/changes/BILL-NO-PAY-DETAILS-2830.md`; `evidence`:
+  `docs/design/evidence/BILL-NO-PAY-DETAILS-2830`.
+- `management/test_catalog.json`: `procedure`: "python -m pytest smplwise_vms/backend/tests/test_bill_no_pay_details_2830.py",
+  "npx playwright test tests/bill-no-pay-details-2830.spec.ts".

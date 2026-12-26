@@ -662,7 +662,7 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 /** BILL-JUMP-REMOVE-2800: the jump of the demo control `readings` that was taken off, and the bill before that */
 let off: { amount: string; kwh: string; total: string } | null = null;
-const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] };
+const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [], pay_missing: false };
 /** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
 function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
   const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
@@ -1175,7 +1175,7 @@ export const mockBackend: ElecBackend = {
   async beforeIssue(id) {
     await tick();
     guardMoney();
-    return toldOf(id);
+    return { ...toldOf(id), pay_missing: !!demoControl().payMissing && getBillRaw(id).state === 'draft' };
   },
   async previewJump(s, c) {
     await tick();

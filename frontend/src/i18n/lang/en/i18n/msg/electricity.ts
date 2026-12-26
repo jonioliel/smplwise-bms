@@ -1028,6 +1028,8 @@ export const en = {
   'מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי': 'Waiting for approval: the limit of one of the meters is probably too low',
   'מחכה לאישור: בהפקה האוטומטית הייתה תקלה': 'Waiting for approval: something went wrong in the automatic issue',
   'למה מנפיקים בכל זאת': 'Why issue it anyway',
+  'הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.': 'The tenant will not see how to pay, because the payment details are not filled in yet.',
+  'לפרטי התשלום': 'To the payment details',
   'מחכה להנפקת החשבון של {period}': 'Waiting for the bill of {period} to be issued',
   'מחכה להנפקת החשבון הקודם': 'Waiting for the previous bill to be issued',
   'הורדת קפיצה מהחשבון': 'Take a jump off the bill',
