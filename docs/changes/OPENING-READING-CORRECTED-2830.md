@@ -1,7 +1,7 @@
 # OPENING-READING-CORRECTED-2830 - the opening reading of a meter, after the bill was issued
 
 Version 2.83. Branch `pilot/OPENING-READING-CORRECTED-2830`, on `WATER-OPENING-READING-2830`. Electricity and water.
-The owner, 2026-12-26: yes, by a corrected bill.
+The owner, 2026-12-26: yes, by a corrected bill. The two refusals about another bill of the same time were approved word for word on 2026-12-26 in the evening.
 
 ## What changes
 

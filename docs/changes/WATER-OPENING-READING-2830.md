@@ -1,7 +1,7 @@
 # WATER-OPENING-READING-2830 - an opening reading in the draft of a water bill, and a reading that changes nothing is not "saved"
 
 Version 2.83. Branch `pilot/WATER-OPENING-READING-2830`, on `METER-OPENING-READING-2830` (24fd08ec31) and `WATER-METER-MID-MONTH-2820` (9498ade562).
-The owner approved the words of part 2 on 2026-12-26, with a setting that turns the explanation on and off (part 3).
+The owner approved the words of part 2 on 2026-12-26, with a setting that turns the explanation on and off (part 3). The name of the setting and the line under it, and that it is on by default, were approved word for word on 2026-12-26 in the evening.
 
 ## 1. The card in the draft
 
