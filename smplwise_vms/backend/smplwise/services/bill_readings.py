@@ -45,6 +45,7 @@ LEAST = {"kwh": Decimal(1000), "m3": Decimal(100_000)}  # of one meter: up to 1 
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
+COUNTED_WRONG = ("jump", "overcounted", "maybe_reset")  # what a meter is judged by for itself
 
 
 @dataclass(frozen=True)
@@ -258,7 +259,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 if s.kind in ("jump", "overcounted"):
                     counted += share * fast
                     false += abs(share) * fast
-                doubt += abs(share) * fast if s.kind in ("jump", "overcounted", "maybe_reset") else 0
+                doubt += abs(share) * fast if s.kind in COUNTED_WRONG else 0
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
@@ -274,7 +275,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     rest = max(Decimal(0), billed - counted)
     all_wait = beyond > PART * rest
     for (meter_id, name, day_), line in jumps.items():
-        if all_wait or meter_id in alone:
+        if all_wait or (meter_id in alone and name in COUNTED_WRONG):
             waits[(meter_id, name, day_)] = line
         else:
             have = small.get((meter_id, name))

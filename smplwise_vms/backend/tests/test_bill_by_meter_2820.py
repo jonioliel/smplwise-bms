@@ -51,6 +51,12 @@ def test_only_the_meter_in_question_is_asked_about(w):  # noqa: F811
     assert ([(r["meter"]["id"], r["amount"]) for r in seen["readings"]], [(r["meter"]["id"], r["amount"]) for r in seen["small"]]) == ([("m2", "4.00")], [("m1", "2.00")])
 
 
+def test_a_jump_that_was_not_counted_is_only_told_beside_what_waits(w):  # noqa: F811
+    a = _one(w, false(4_000), false(3_000, "uncounted"), formula=BOTH)
+    seen = _days(w, _draft(w, a["id"]))
+    assert ([(r["kind"], r["amount"]) for r in seen["readings"]], [(r["kind"], r["amount"]) for r in seen["small"]]) == ([("overcounted", "4.00")], [("uncounted", "3.00")])
+
+
 def test_an_automatic_bill_with_such_a_meter_waits(w):  # noqa: F811
     a = _one(w, false(4_000), formula=BOTH)
     assert _auto(w, a["id"]).issued == 0
