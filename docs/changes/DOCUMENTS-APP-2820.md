@@ -44,13 +44,13 @@
 
 ## Tests
 
-On the PC (Windows), 25.12.2026, at `dd734851f4`:
+On the PC (Windows), 25 and 26.12.2026, at `0ace926efb` (after it only this note changed):
 
 * The screens (four sizes; Hebrew, English, Arabic, Russian; dark; accessibility rules; touch targets; no sideways scroll): 40 of 40 passed.
-* `unit-resident-documents-2820`: passed. On the code before the last fixes (`b62e6fe040`) its two new tests failed, as they should.
-* `unit-resident-2690`, the languages and the committee photos: 46 passed, 2 failed. One reads `smplwise_vms/www-resident`, which this partial
-  checkout does not have. The other (the bundle's reach, built by esbuild) ran out of its 30 seconds on a busy machine; it had passed at `9ae115edca`.
-* Size: the part is 4.8 KiB gzip (its ceiling: 5 KiB), the page's first load 40.7 KiB (its ceiling, 45 KiB, is unchanged).
-* The lint of the files of this row: no finding. The type check of the tests: no error at `0cc707e2b4`, NOT_RUN at the last head.
-* Before the code (`79e5510023`, the page without the documents) the screens' spec failed at the card of home.
+* The unit tests of the residents' app, its languages and this row: 55 passed, 1 failed. The one that failed bundles the app with esbuild and ran out
+  of its 120 seconds on a busy machine; it had passed at `9ae115edca`. NOT_RUN again yet.
+* The type check of the tests and the lint of the files of this row: no finding.
+* Size: the part is under its ceiling of 5 KiB gzip (4.8 KiB at `dd734851f4`); the ceiling of the page's first load, 45 KiB, is unchanged and its test passed.
+* Before the code (`79e5510023`, the page without the documents) the screens' spec failed at the card of home. On the code before the last fixes
+  (`b62e6fe040`) the two new unit tests failed.
 * NOT_RUN: against the real server; on a real phone; the full gate.
