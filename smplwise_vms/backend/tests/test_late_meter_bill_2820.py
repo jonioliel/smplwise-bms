@@ -81,16 +81,13 @@ def test_issued_too_high_cancelled_and_issued_again(w):
 
 
 def test_while_the_bill_is_issued_the_reading_is_not_counted_and_a_correction_changes_nothing(w):
-    """The days are billed. Electricity keeps the reading for comparison, and water refuses one of before the meter was added."""
+    """The days are billed, and of the time before a meter was added only an opening reading that counts is taken. Electricity and water say the same."""
     w.until(264)
     first = w.issue(w.draft())
     w.until(LAST)
     sub_reports(w)
     r = typed(w)
-    if w.q == "kwh":
-        assert w.ok(r)["reading"]["effect"] == "record"
-    else:
-        assert r.status_code == 422 and r.json()["details"]["fields"] == ["read_at"], r.text
+    assert r.status_code == 422 and r.json()["details"]["fields"] == ["read_at"], r.text
     assert w.issue(w.correct(first))[w.q] == w.text(240)
 
 
