@@ -10,6 +10,7 @@ import { farGap, toCheck, underOf, type ControlMeter, type MeterAlert, type Read
 import { DEFAULT_LIMITS, belowOf, gapOf } from '../src/meter-control/rules';
 import { formOf } from '../src/meter-control/whole-choice';
 import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, looseGrid, looseRows, takes, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
+import { between, loadIn, quietIn, roomIn, sumIn, textIn, widthOf } from '../src/meter-control/whole-fit';
 import { nextSpot, type Spot } from '../src/meter-control/whole-keys';
 import { CELL_LEAST, FOOT, ROW, metersIn, openAt, rowsOf } from '../src/meter-control/whole-rows';
 
@@ -244,4 +245,33 @@ test('the arrows go to the meter that stands there', () => {
   expect([go('a', 'ArrowRight'), go('b', 'ArrowRight'), go('c', 'ArrowLeft'), go('a', 'ArrowDown'), go('f', 'ArrowUp'), go('d', 'ArrowUp'), go('e', 'ArrowRight')]).toEqual(['b', 'c', 'b', 'e', 'c', 'head', 'f']);
   expect([go('a', 'ArrowLeft'), go('head', 'ArrowUp'), go('a', 'x')]).toEqual([undefined, undefined, undefined]);
   expect(['b', 'c']).toContain(go('head', 'ArrowDown'));
+});
+
+test('what a board says has room for it, whatever its width: a sum with its mark, and a sign where a number has no room', () => {
+  const words = ['computed', 'calc.'];
+  for (let px = 62; px <= 400; px += 1) {
+    const free = roomIn(px, 16);
+    const gap = between(px);
+    for (const load of ['0', '4.2', '61.1', '123.4', '1,234', '12,345']) {
+      const own = loadIn(free, load);
+      expect(own.w, `${load} at ${px}`).toBeLessThanOrEqual(free);
+      expect(own.load || own.sign).toBe(true);
+      for (const part of ['', '17/18', '117/118']) {
+        const said = sumIn(free, { load, part, words }, gap);
+        expect(said.w, `${load} ${part} at ${px}`).toBeLessThanOrEqual(free);
+        expect(said.sign || (part ? said.part === part : words.includes(said.word)), `${load} ${part} at ${px}: the sum says so`).toBe(true);
+        for (const since of [['Silent since 24.12 21:20', 'Silent since 24.12', 'Silent'], []]) {
+          const q = quietIn(free, gap, since, part ? ['17 of 18 measured'] : [], { load, part, words });
+          const w = (q.since === null ? 13 + gap : q.since ? widthOf(q.since) + gap : 0) + (q.words ? widthOf(q.words) + gap : 0) + (q.sum?.w ?? 0);
+          if (px >= 84) expect(w, `${load} ${part} ${since[0]} at ${px}`).toBeLessThanOrEqual(free);
+          expect(!!q.sum && (q.sum.sign || !!q.sum.word || !!q.sum.part)).toBe(true);
+          if (part) expect(!!q.words || q.sum?.sign || q.sum?.part === part, 'a part that is missing is said').toBe(true);
+        }
+      }
+    }
+  }
+  // the unit goes before the number, the hour before the date
+  expect(sumIn(200, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ unit: true, word: 'calc.', part: '17/18' });
+  expect(sumIn(78, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ load: true, unit: false, part: '17/18' });
+  expect(textIn(widthOf('Silent since 24.12') + 1, ['Silent since 24.12 21:20', 'Silent since 24.12', 'Silent'])).toBe('Silent since 24.12');
 });
