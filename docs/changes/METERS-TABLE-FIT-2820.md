@@ -49,7 +49,8 @@ of the merged tree.
 | The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
 | The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
 | The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
-| Types and eslint | NOT_RUN |
+| Types on efc63000f8 | Three faults, all in files of the base (`page-bills.ts`, `team-form.ts`); none in what this row changed |
+| eslint on the changed files of efc63000f8 | PASS |
 | The other tables of the product and the pictures | NOT_RUN |
 
 ## 4. What is left
