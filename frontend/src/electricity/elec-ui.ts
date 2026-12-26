@@ -5,6 +5,7 @@ import '../components/sw-icon';
 import '../components/sw-button';
 import '../components/sw-sheet';
 import type { IconName } from '../components/sw-icon';
+import { seen } from '../components/seen';
 import { SkinController } from '../design/skin';
 import { BILL_STATE_LABEL, type BillState } from '../api/electricity-billing';
 import { elecCss } from './styles';
@@ -58,6 +59,9 @@ export function skeleton(rows = 6): TemplateResult {
 
 export const alertBox = (kind: 'err' | 'warn' | 'ok' | 'info', body: TemplateResult | string, mark = kind === 'ok' ? '✓' : kind === 'info' ? 'i' : '!'): TemplateResult =>
   html`<div class="alert ${kind}" role=${kind === 'err' ? 'alert' : 'status'}><span class="x" aria-hidden="true">${mark}</span><div>${body}</div></div>`;
+
+/** FORM-ERROR-SEEN-2820: why it was not saved, at the end of a form: brought into view, because the form scrolls under its buttons. */
+export const refused = (text: string): TemplateResult => html`<div class="alert err" role="alert" ${seen(text)}><span class="x" aria-hidden="true">!</span><div>${text}</div></div>`;
 
 let flashText = '';
 /** A one-shot message for the next screen (the account page shows "the draft was not created: ..." after the wizard saved). */

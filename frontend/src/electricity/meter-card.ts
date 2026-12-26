@@ -12,6 +12,7 @@ import { ApiError, describeError } from '../api/client';
 import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
 import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
+import { seen } from '../components/seen';
 import { placeIds, placeKey, ratioOf } from './connect-logic';
 import { placeGroups } from './connect-words';
 import './place-gap';
@@ -579,7 +580,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <elec-place-gap .places=${this.places} back=${tr('חזרה למונה')}></elec-place-gap>
         ${this.places?.units.length ? html`<div class="mut">${tr('מונה בלי יחידה הוא משותף, למשל מעלית או תאורת מדרגות.')}</div>` : nothing}
         <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${this.newMain} @change=${(e: Event) => (this.newMain = checkedOf(e))}></sw-checkbox>
-        ${this.placeError ? html`<div class="alert err" role="alert" data-place-error>${this.placeError}</div>` : nothing}
+        ${this.placeError ? html`<div class="alert err" role="alert" data-place-error ${seen(this.placeError)}>${this.placeError}</div>` : nothing}
         <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
@@ -597,7 +598,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
           ${this.ratio === 1 ? nothing : html`<sw-field class="fld wide" label=${tr('יחס שנאי של המונה החדש')} hint=${tr('כמו שכתוב על השנאי, למשל 200/5')}><input id="nr" data-replace-ratio inputmode="decimal" dir="ltr" autocomplete="off" .value=${this.newRatio} @input=${(e: Event) => this.replaceInput('newRatio', (e.target as HTMLInputElement).value)} /></sw-field>`}
           <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => this.replaceInput('note', (e.target as HTMLInputElement).value)} /></sw-field>
           ${this.replacePreview()}
-          ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error>${this.replaceError}</div>` : nothing}
+          ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error ${seen(this.replaceError)}>${this.replaceError}</div>` : nothing}
         </div>
         <sw-button slot="footer" variant="primary" data-replace-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => void this.replace()}>${this.replacePv ? tr('אישור והחלפה') : tr('בדיקה לפני החלפה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>

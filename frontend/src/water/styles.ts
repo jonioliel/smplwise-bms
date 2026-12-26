@@ -283,8 +283,12 @@ const waterExtraCss = css`
       scrollbar-width: thin;
     }
   }
-  /* a sheet's form keeps its save / cancel row in view: the row sticks to the foot of the scrolling sheet body */
+  /* a sheet's form keeps its save / cancel row in view: the row sticks to the foot of the scrolling sheet body. FORM-ERROR-SEEN-2820: the
+     answer of the server stands in it, over the buttons: at the end of the form it stayed under this bar or below the edge of the sheet */
   .formacts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sw-s-3);
     position: sticky;
     inset-block-end: 0;
     z-index: 2;

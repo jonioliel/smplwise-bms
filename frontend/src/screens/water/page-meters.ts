@@ -7,6 +7,7 @@ import '../../components/sw-dialog';
 import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
+import { seen } from '../../components/seen';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
 import { areaKey, buildWaterAreaTree, nightFlows, readableAlerts, viewerNight, water, type Candidate, type Meter, type MeterKind, type NightWindow, type WaterEvent } from '../../api/water';
@@ -269,7 +270,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
             <div class="fld"><label for="wnk">${wt('meterKind')}</label><div class="inp"><select id="wnk" data-add-kind @change=${(e: Event) => (this.newKind = (e.target as HTMLSelectElement).value as MeterKind)}>${METER_KINDS.map((k) => html`<option value=${k} ?selected=${k === this.newKind}>${kindLabel(k)}</option>`)}</select></div></div>
           </div>`
         : nothing}
-      ${this.addError ? html`<div class="alert err" role="alert" data-add-error>${this.addError}</div>` : nothing}
+      ${this.addError ? html`<div class="alert err" role="alert" data-add-error ${seen(this.addError)}>${this.addError}</div>` : nothing}
       <sw-button slot="footer" variant="primary" data-add-confirm ?disabled=${!this.picked || this.adding} @click=${() => void this.confirmAdd()}>${wt('add')}</sw-button>
       <sw-button slot="footer" @click=${() => this.setParams({ add: null })}>${wt('cancel')}</sw-button>
     </sw-dialog>`;

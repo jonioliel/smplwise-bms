@@ -149,7 +149,7 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
     bill_neighbours.decided(kind, conn, readings.removed, corrects)
-    hours = bill_unbilled.read(kind, conn, provider, bill, snapshot, named=named)
+    hours = bill_unbilled.read(kind, conn, provider, bill, snapshot, named=named, compute=compute)
     return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
 
 

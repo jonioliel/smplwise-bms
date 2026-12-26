@@ -194,9 +194,13 @@ def test_the_load_of_a_meter_against_the_meters_it_feeds(world):
     world.tree({1: None, 2: 1, 3: 1, 4: 2, 5: 3})
     assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 50.0, "gap_kw": 10.0, "gap_pct": 16.7, "missing": 0, "count": 2}
     assert world.of(4)["gap"] is None
+    world.put(5, total_power="unavailable")
     world.put(3, total_power="unavailable")
     assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 30.0, "gap_kw": 30.0, "gap_pct": 50.0, "missing": 1, "count": 2}
-    world.put(2, total_power="unavailable")
+    world.put(5, total_power="20000.0")  # METERS-DIAGRAM-ALL-2830 (the owner, 24.12): a silent board stands for the meters under it
+    assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 50.0, "gap_kw": 10.0, "gap_pct": 16.7, "missing": 0, "count": 2}
+    for n in (2, 4, 5):
+        world.put(n, total_power="unavailable")
     assert world.of(1)["gap"] is None, "no meter under it has a value: there is nothing to compare"
 
 

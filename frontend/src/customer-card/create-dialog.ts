@@ -11,6 +11,7 @@ import '../components/sw-segmented';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
+import { seen } from '../components/seen';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
 import type { CustomerPreview } from '../api/generated/wire-customer-doors';
@@ -379,7 +380,7 @@ export class CustomerCreateDialog extends LitElement {
       ${!phone ? html`<div class="two">${this.who()}<div class="side">${this.located()}${this.meters()}</div></div>`
         : html`<div class="step" role="group" tabindex="-1" data-step=${this.step} aria-label=${tr('שלב {n} מתוך {m}', { n: this.step, m: STEPS })}>${this.step === 1 ? this.who() : this.step === 2 ? this.located()
           : html`<div class="side">${this.meters()}<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${everywhere}</span></div></div>`}</div>`}
-      ${this.error ? html`<p class="err" role="alert" data-form-error>${this.error}</p>` : nothing}
+      ${this.error ? html`<p class="err" role="alert" data-form-error ${seen(this.error)}>${this.error}</p>` : nothing}
       <div class="foot" slot="footer">${next || swaps ? html`<span class="sp"></span>` : madeTags(this.preview?.makes ?? ['customer'])}<div class="keys">
         <button type="button" class="pill" ?disabled=${this.busy} @click=${() => (back ? void this.toStep(this.step - 1) : this.shut())}>${back ? tr('חזרה') : tr('ביטול')}</button>
         ${next ? html`<button type="button" class="pill primary" data-next @click=${() => void this.toStep(this.step + 1)}>${tr('המשך')}</button>`

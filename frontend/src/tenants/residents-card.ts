@@ -75,6 +75,9 @@ export class TenantsResidentCard extends LitElement {
   @state() private split = false;
   @state() private linePage = 1;
   @state() private linePages = 2;
+  /** RETRY-KEEPS-FOCUS-2820: the lines have just gone into pages, and the page that was open before one was opened for the keyboard (0: none was) */
+  private turned = false;
+  private pageBefore = 0;
   private ro: ResizeObserver | null = null;
   private lineRo: ResizeObserver | null = null;
   private frame = 0;
@@ -207,9 +210,12 @@ export class TenantsResidentCard extends LitElement {
     if (!this.split) {
       for (let tight = 0; tight <= TIGHTEST; tight++) {
         this.dataset.fit = String(tight);
-        if (fits()) return;
+        if (!fits()) continue;
+        if (this.pageBefore) this.linePage = this.pageBefore; // whole again: the page that was opened for the keyboard alone is forgotten
+        this.pageBefore = 0;
+        return;
       }
-      if (this.lists.paged) this.split = true; // with the long lists set to scroll the card scrolls instead, inside itself
+      if (this.lists.paged) this.split = this.turned = true; // with the long lists set to scroll the card scrolls instead, inside itself
       return;
     }
     this.dataset.fit = String(TIGHTEST);
@@ -231,10 +237,25 @@ export class TenantsResidentCard extends LitElement {
       pages[pages.length - 1].push(...group);
       used += height;
     }
+    if (this.turned) {
+      // the line that has the keyboard stays drawn: a button that is not drawn loses it, also when the card is whole again a moment later. Only as
+      // the card goes into pages, so whoever turns a page is not taken back.
+      this.turned = false;
+      const held = 1 + pages.findIndex((page) => page.some((l) => l.matches(':focus-within')));
+      if (held && held !== this.linePage) {
+        this.pageBefore ||= this.linePage;
+        this.linePage = held;
+      }
+    }
     const at = Math.min(this.linePage, pages.length);
     pages.forEach((page, i) => page.forEach((l) => l.toggleAttribute('data-off', i !== at - 1)));
     this.linePages = pages.length;
     this.linePage = at;
+  }
+
+  private turnTo(page: number): void {
+    this.pageBefore = 0; // his own choice stays, also after the card was whole
+    this.linePage = page;
   }
 
   /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
@@ -389,6 +410,7 @@ export class TenantsResidentCard extends LitElement {
         this.resumeError = '';
         this.devPage = 1;
         this.linePage = 1;
+        this.pageBefore = 0;
         window.clearTimeout(this.hideTimer);
       }
       if (this.card?.number_watch?.same_person_at) this.sameError = ''; // what was asked for is there: somebody else said it first
@@ -650,7 +672,7 @@ export class TenantsResidentCard extends LitElement {
       ${this.holdRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
-      ${this.split ? html`<div class="dpager lpager" data-card-pager><sw-pager .page=${this.linePage} .pages=${this.linePages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.linePage = e.detail.page)}></sw-pager></div>` : nothing}
+      ${this.split ? html`<div class="dpager lpager" data-card-pager><sw-pager .page=${this.linePage} .pages=${this.linePages} @page-change=${(e: CustomEvent<{ page: number }>) => this.turnTo(e.detail.page)}></sw-pager></div>` : nothing}
     </div>`;
   }
 }

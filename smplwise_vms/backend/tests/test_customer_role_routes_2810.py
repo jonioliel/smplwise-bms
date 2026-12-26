@@ -303,7 +303,8 @@ def test_hours_on_nobodys_bill_are_told_without_the_bill_of_another_building(two
     everything, hers, refused = p.both_answers(bill, marks)
     [all_of_it], [told] = everything["unbilled_hours"], hers["unbilled_hours"]
     assert all_of_it["bill"] == {"id": last["id"], "number": last["number"]} and float(all_of_it["amount"]) == (6 if medium == "energy" else 0.3)
-    assert told == {**all_of_it, "bill": {"id": "other", "number": ""}} and refused["unbilled_hours"] == [told]
+    assert all_of_it["change"] is not None, "a correction of that bill has these hours, and the meter that the account got since"
+    assert told == {**all_of_it, "bill": {"id": "other", "number": ""}, "change": None} and refused["unbilled_hours"] == [told]
 
 
 @pytest.mark.parametrize("medium", ["energy", "water"])

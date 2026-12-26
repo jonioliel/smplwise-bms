@@ -5,6 +5,7 @@ at once. Then the money by hand (one electricity bill, one water bill), several 
 and that neither customer reads anything of the other. Every name, number and reading is invented; the clock is 17 September 2026."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -26,6 +27,12 @@ OLD_TAX, NEW_TAX = "000000067", "000000075"
 AUG1, NOW = utc(2026, 7, 31, 21), utc(2026, 9, 17, 9)  # local midnight of 1 August; the clock of the tests
 SEP15 = utc(2026, 9, 14, 21)  # local midnight of 15 September
 AUGUST = {"from": "2026-08-01", "to": "2026-08-31"}
+
+
+def a_month_later() -> dt.datetime:
+    """When a draft that nobody touched since now is old enough to be cleaned away (30 days). The rows are written by the real clock, not by
+    the clock of the tests: a fixed day of January 2027 was less than a month away from 26.12.2026 on."""
+    return dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=31)
 
 
 class World:
@@ -885,7 +892,7 @@ def test_a_draft_a_person_made_is_still_billed_after_the_turnover(w, turned):
     w.clock.at = utc(2026, 10, 6, 9)
     eb.auto_generate(w.db)
     w.clock.at = utc(2027, 1, 25, 9)
-    eb.retention(w.db, None, now=w.clock.at)
+    eb.retention(w.db, None, now=a_month_later())
     eb.auto_generate(w.db)
     august = [b for b in w.bills(w.old) if b["state"] == "draft" and b["period"]["from"] == "2026-08-01"]
     assert [(b["period"]["to"], b["id"] == hand["id"]) for b in august] == [("2026-08-31", True)]
@@ -898,7 +905,7 @@ def test_a_correction_that_was_left_is_cleaned_away_also_after_a_turnover(w):
     fix = w.ask("POST", f"{API}/energy/bills/{w.august['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=None)
     assert fix.get("state") == "draft", fix
     w.save(accept=True)
-    eb.retention(w.db, None, now=utc(2027, 1, 25, 9))
+    eb.retention(w.db, None, now=a_month_later())
     assert [b["state"] for b in w.bills(w.old) if b["period"]["from"] == "2026-08-01"] == ["issued"]
 
 
@@ -1386,7 +1393,7 @@ def test_the_last_bill_is_not_cleaned_away_while_it_waits(w):
     from smplwise.services import energy_billing as eb
 
     done = w.save()
-    eb.retention(w.db, None, now=utc(2027, 1, 20, 9))
+    eb.retention(w.db, None, now=a_month_later())
     assert w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}")["state"] == "draft"
 
 
