@@ -29,6 +29,8 @@ export interface OffboxRun {
   sealed_bytes: number | null;
   verified: boolean;
   deleted_count: number;
+  /** OFFBOX-OWN-COPIES-2820: the copies the push left where they are - from before the installation's mark, and of another installation. */
+  detail?: { plan?: { unmarked?: number; others?: number } };
 }
 
 export interface OffboxTarget {
@@ -232,6 +234,8 @@ export interface OffboxCopy {
   bytes: number;
   /** The archive time stamp from the object name (ISO, UTC), or null. */
   stamp: string | null;
+  /** The installation that sent it, by the mark in the name; `unknown`: a copy from before the mark. */
+  owner?: 'this' | 'other' | 'unknown';
 }
 
 export interface OffboxPrepared {
@@ -257,6 +261,7 @@ interface OffboxRestored {
   safety_archive: { name: string; bytes: number; created_at: string };
   tables: Record<string, number>;
   files: number;
+  not_included?: string[] | null;
 }
 
 export const listCopies = (targetId: string) => get<{ target_id: string; copies: OffboxCopy[] }>(`backups/offbox/targets/${encodeURIComponent(targetId)}/copies`);
@@ -284,6 +289,15 @@ export function localSafetyOn(v: unknown): boolean {
 /** The safety backup's password travels only when typed, in its own field (never mixed with the copy's backup password). */
 export function safetyBody(pw: string): { safety_backup_password?: string } {
   return pw ? { safety_backup_password: pw } : {};
+}
+
+/** OFFBOX-OWN-COPIES-2820: the copies the restore dialog offers, five at most: this installation's (and those that do not say) come first, and the last
+ * place is kept for another installation's newest - after a computer was replaced, that is the one to restore. `pick` is chosen in advance, `newest` is the newest at the target. */
+export function restoreChoices(copies: readonly OffboxCopy[]): { shown: OffboxCopy[]; pick: string; newest: string } {
+  const own = copies.filter((c) => c.owner !== 'other');
+  const others = copies.filter((c) => c.owner === 'other');
+  const shown = [...own.slice(0, others.length ? 4 : 5), ...others].slice(0, 5);
+  return { shown, pick: shown[0]?.name ?? '', newest: copies[0]?.name ?? '' };
 }
 
 /** The restore button works only with the typed word and no request in flight. */

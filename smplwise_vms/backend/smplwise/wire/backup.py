@@ -25,12 +25,35 @@ class BackupBackupsApiBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
-    sensitive: BackupBackupsApiBackupSensitive
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
+    sensitive: BackupBackupsApiBackupSensitive | None
+
+
+class BackupBackupsApiFailed(ExactModel):
+    at: str
+    kind: str
+    reason: str
+    needed_bytes: Num | None
+    free_bytes: Num | None
+    without_files: bool
+
+
+class BackupBackupsApiRestoreInterrupted(ExactModel):
+    at: str
+    archive: str
+    safety: str | None
+    reason: str
+    undone: bool
+    left: list[str]
+    left_count: Num
+    retry: bool
 
 
 class BackupBackupsApi(ExactModel):
@@ -38,6 +61,11 @@ class BackupBackupsApi(ExactModel):
     policy: dict[str, Num]
     bytes: Num
     schema_version: Num
+    max_upload_bytes: Num
+    free_bytes: Num | None
+    failed: BackupBackupsApiFailed | None
+    restore_interrupted: BackupBackupsApiRestoreInterrupted | None
+    not_included: list[str]  # what is on this installation and a backup made now would leave out
 
 
 class BackupCreateBackupSensitive(ExactModel):
@@ -56,6 +84,9 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
     sensitive: BackupCreateBackupSensitive
 
 
@@ -203,6 +234,7 @@ class BackupBackupManifest(ExactModel):
     tables: dict[str, Num]
     files: Num
     missing_files: list[Any]
+    not_included: list[str] = None  # absent in an archive that was made before it
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -214,13 +246,17 @@ class BackupBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
-    sensitive: BackupCreateBackupSensitive
-    manifest: BackupBackupManifest
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
+    sensitive: BackupCreateBackupSensitive | None
+    manifest: BackupBackupManifest | None
+    error: str = None
 
 
 class BackupRestoreBackupDoorAutomations(ExactModel):
@@ -317,11 +353,12 @@ class BackupRestoreBackup(ExactModel):
     bakes_swept: Num
     skipped_unsafe: dict[str, Any]
     kept_current: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: what the archive says it does not have; null = it does not say
     roles_pruned: list[Any]
     door_automations: BackupRestoreBackupDoorAutomations
     energy: BackupRestoreBackupEnergy
     water: BackupRestoreBackupEnergy
-    app_version: str
+    app_version: str | None
     created_at: str
     update_apply_enabled: BackupRestoreBackupUpdateApplyEnabled
     backgrounds_rejected: list[Any]

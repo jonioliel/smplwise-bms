@@ -53,6 +53,7 @@ from ..default_names import lang_of
 from . import activity, registry
 from . import gate_payments as gp
 from .access import Viewer
+from .document_rules import MESSAGE_SEEN
 from .gate_unit_names import UnitNames, names as unit_words, pick, unit_names
 from .model import MANAGE
 from .residents import NumberSearches
@@ -334,10 +335,10 @@ def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, w
     return " AND ".join(cond), args, allowed
 
 
-def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str], lang: str = "he") -> dict[int, str]:
+def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str], bound: list[str], lang: str = "he") -> dict[int, str]:
     """A short reference of a row, from data the viewer already sees in the parts: the subject of an inquiry, the title of a message or
     of a demand, the names of the units of a move - each only from the buildings in `allowed` (F1: an apartment of another building
-    is "—")."""
+    is "—"). `bound`: the buildings where the viewer is a committee member and no more (TENANT-DOCUMENTS-2820, document_rules.MESSAGE_SEEN)."""
     out: dict[int, str] = {}
     want: dict[str, set[str]] = {"inquiry": set(), "msg": set(), "charge": set(), "unit": set()}
     for r in rows:
@@ -355,7 +356,11 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[s
         return dict(conn.execute(sql.format(q=",".join("?" * len(ids)), b=",".join("?" * len(allowed))), [*sorted(ids), *allowed]).fetchall())
 
     subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
-    titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q}) AND building_id IN ({b})", want["msg"])
+    full = [b for b in allowed if b not in bound]
+    titles = {r["id"]: r["title"] for r in (conn.execute(
+        f"SELECT m.id, m.title, m.building_id, {MESSAGE_SEEN} AS seen FROM tenant_messages m WHERE m.id IN ({','.join('?' * len(want['msg']))}) "
+        f"AND m.building_id IN ({','.join('?' * len(allowed))})", [*sorted(want["msg"]), *allowed]).fetchall() if want["msg"] and allowed else [])
+        if r["seen"] or r["building_id"] in full}
     charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
     here = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
                   want["unit"])
@@ -433,7 +438,7 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
         if r["card_id"] in erased:
             r["detail"] = without_values(r["detail"])
     names = user_names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
-    about = _about(conn, rows, allowed, lang)
+    about = _about(conn, rows, allowed, [b for b in allowed if v.committee_bound(b)], lang)
     if any(r["action"].startswith("unit.") for r in rows):
         namer = unit_words(conn)
         for r in rows:

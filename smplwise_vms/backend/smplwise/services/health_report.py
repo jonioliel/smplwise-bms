@@ -21,6 +21,7 @@ from ..i18n import Lit, cat, join, t
 from . import health_report_text  # noqa: F401 - registers the `health.*` texts (I18N-BACKEND-2490)
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
+from . import restore_files
 from . import health_levels
 from . import public_origin
 from .ttl_cache import TtlCache
@@ -466,21 +467,34 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     pb_n = len(PB.active())
     checks.append(_check("sessions", t("health.sessions.label"), "ok", t("health.sessions.detail", live=live_n, playback=pb_n), live=live_n, playback=pb_n))
     backups = backup_svc.list_backups(settings)
-    last = backups[0] if backups else None
+    last = next(iter(backup_svc.own(backups)), None)
     bage = _age_s(last["created_at"]) if last else None
-    detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
+    detail = t("health.backups.detail", count=len(backup_svc.complete(backups)), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
+    if last and last.get("missing_parts"):
+        detail = join(" · ", [_left_out(last), detail])
+    cut = restore_files.last_outcome(settings)  # RESTORE-SAFE-2820
+    if cut is not None:
+        said = t("health.restore.undone", archive=cut["archive"]) if cut["undone"] else t("health.restore.left", archive=cut["archive"], n=cut["left_count"])
+        detail = join(" · ", [said, detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or cut is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
+
+
+def _left_out(backup: dict[str, Any]) -> Any:
+    """BACKUP-HONEST-2820: the sentence about a backup that was made without the measurements of a meter kind (`missing_parts`)."""
+    return t("health.backups.without_" + "_".join(backup["missing_parts"]))
 
 
 def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
     """PRE-UPGRADE-COPY-2800: the sentence about an upgrade that went on without its safety copy, or None."""
     r = backup_svc.no_pre_upgrade_copy(conn, backups)
+    if r and r["reason"] == "without_files":  # BACKUP-SIZE-2820
+        return t("health.pre_upgrade.without_files", version=r["to"])
     return t("health.pre_upgrade.none", version=r["to"], reason=t(f"health.pre_upgrade.{r['reason']}")) if r else None
 
 
@@ -720,11 +734,28 @@ def critical_reach_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("critical_reach", t("health.critical_reach.label"), "warn", t("health.critical_reach.one") if n == 1 else t("health.critical_reach.many", n=n), unreached=n)
 
 
+def offbox_key_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """OFFBOX-OWN-COPIES-2820: the key of the encrypted copies outside the computer was never exported (offbox_keys.not_exported), also after
+    the key was replaced. An orange warning in the report, never the top banner (owner rule 10.12), until the key in use is exported. The card's
+    key opens Backup and restore (screens/system-diagnostics-health-view.ts)."""
+    from . import offbox_keys
+
+    try:
+        if offbox_keys.not_exported(conn, settings.data_dir) is None:
+            return None
+        detail = t("health.offbox_key.detail")
+    except offbox_keys.OffboxError:
+        detail = t("health.offbox_key.unreadable")
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    return _check("offbox_key", t("health.offbox_key.label"), "warn", detail)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach", "offbox_key"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -954,7 +985,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn), critical_reach_check(conn)):
+                  critical_mail_check(conn), critical_reach_check(conn), offbox_key_check(settings, conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -1054,14 +1085,17 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)
-    last_age = _age_s(backups[0]["created_at"]) if backups else None
+    whole = backup_svc.own(backups)
+    last_age = _age_s(whole[0]["created_at"]) if whole else None
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         items.append({"id": "backups", "status": "warn", "label": uncopied})
-    elif not backups:
+    elif not whole:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})
+    elif whole[0].get("missing_parts"):
+        items.append({"id": "backups", "status": "warn", "label": _left_out(whole[0])})
     from .tickets import public_portal
 
     dropped_1h = public_portal.worker_stats()["dropped_1h"]

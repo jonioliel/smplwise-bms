@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import time
+import zipfile
 
 import pytest
 from conftest import as_user
@@ -193,6 +194,12 @@ def test_backup_stale_for_an_old_backup_or_none_after_two_days(w, clock):
     assert len(w.rows("backup.stale", "open")) == 1
 
 
+def backup_file(path) -> None:
+    """A backup that reads and has no date of its own: the file's date stands for it (a file that does not read is no backup, BACKUP-SIZE-2820)."""
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("manifest.json", '{"format": 1}')
+
+
 def test_backup_failed_resolves_with_the_next_good_backup(w, clock, settings):
     notify_sources.backup_failed(w.db)
     n = w.one("backup.failed")
@@ -200,13 +207,13 @@ def test_backup_failed_resolves_with_the_next_good_backup(w, clock, settings):
     d = backup_svc.backups_dir(settings)
     d.mkdir(parents=True, exist_ok=True)
     old = d / "daily-old.zip"
-    old.write_bytes(b"x")
+    backup_file(old)
     os.utime(old, (clock.now.timestamp() - 3600, clock.now.timestamp() - 3600))
     with w.db.connection() as conn:
         assert notify_sources.backup_resolution(conn, notify_sources._backup_facts(settings)) == {"backup_resolved": 0}, "a backup older than the failure resolves nothing"
     clock.advance(minutes=1)
     new = d / "daily-new.zip"
-    new.write_bytes(b"x")
+    backup_file(new)
     os.utime(new, (clock.now.timestamp() + 5, clock.now.timestamp() + 5))
     with w.db.connection() as conn:
         assert notify_sources.backup_resolution(conn, notify_sources._backup_facts(settings)) == {"backup_resolved": 1}

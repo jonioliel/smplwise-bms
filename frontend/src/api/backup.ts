@@ -22,8 +22,38 @@ export interface BackupEntry {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  /** BACKUP-SIZE-2820: the tables only (an upgrade with no room for more): goes back on this machine, where the files are. */
+  without_files?: boolean;
+  /** BACKUP-HONEST-2820: the measurements that could not be read when it was made (`energy`, `water`); absent from an older server. */
+  missing_parts?: string[];
+  /** BACKUP-NOT-INCLUDED-2820: what it does not have (i18n/backup-left-out.ts); null when it does not say, absent from an older server. */
+  not_included?: string[] | null;
   /** BACKUP-HASH-ENC: `encrypted` (a password brings the local passwords back), `omitted`, `legacy` (older archive, may hold them unencrypted). */
   sensitive?: { state: 'encrypted' | 'omitted' | 'legacy' | 'invalid'; counts?: { password_hashes?: number; settings?: number } } | null;
+}
+
+/** BACKUP-SIZE-2820: the last copy that was not made (`without_files`: made of the tables only), until a good one is made after it. */
+export interface FailedCopy {
+  at: string;
+  kind: BackupKind;
+  reason: 'no_space' | 'denied' | 'unread' | 'failed';
+  without_files?: boolean;
+  needed_bytes: number | null;
+  free_bytes: number | null;
+}
+
+/** RESTORE-SAFE-2820: a restore that did not reach its end. `undone`: everything is as it was before it; else `left` (at most 50 paths) names what is not. */
+export interface StoppedRestore {
+  at: string;
+  archive: string;
+  /** The safety copy made before it, still in the list. */
+  safety: string | null;
+  reason: string;
+  undone: boolean;
+  left: string[];
+  left_count: number;
+  /** Some of them are tried again at the next start. A measurement database is not: it goes on taking readings, and its old copy is kept. */
+  retry: boolean;
 }
 
 interface RestoreResult {
@@ -44,6 +74,8 @@ interface RestoreResult {
    * customer's card; `residents` - the
    * cards of residents who were erased since (RESTORE-ERASED-2790); `marks` - who does not receive bills any more, after a full restore too. */
   customers_left_out?: LeftOut;
+  /** BACKUP-NOT-INCLUDED-2820: what the backup did not have, so it did not come back; null when it does not say. */
+  not_included?: string[] | null;
   /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
   mail_recipients?: { left: number; waiting: number };
 }
@@ -67,6 +99,12 @@ export function leftOutText(l: LeftOut = {}): string {
 export function mailLeftText(m: { left: number; waiting: number } = { left: 0, waiting: 0 }): string {
   return [...(m.left ? [oneOr(m.left, tr('כתובת אחת לא חזרה לדואר היוצא, כי הוסרה מאז הגיבוי'), tr('כתובות לא חזרו לדואר היוצא, כי הוסרו מאז הגיבוי'))] : []),
     ...(m.waiting ? [oneOr(m.waiting, tr('כתובת אחת בדואר היוצא מחכה לאישור'), tr('כתובות בדואר היוצא מחכות לאישור'))] : [])].map((s) => ` · ${s}`).join('');
+}
+
+/** BACKUP-HONEST-2820: which measurements a backup was made without; '' when it has them all. */
+export function missingPartsText(b: Pick<BackupEntry, 'missing_parts'>): string {
+  const no = (part: string) => b.missing_parts?.includes(part) === true;
+  return no('energy') ? (no('water') ? tr('חסרות מדידות חשמל ומים') : tr('חסרות מדידות חשמל')) : no('water') ? tr('חסרות מדידות מים') : '';
 }
 
 export const KIND_LABEL: Record<string, string> = {
@@ -94,7 +132,10 @@ export const TABLE_LABEL: Record<string, string> = {
   groups: tr('קבוצות'),
 };
 
-export const listBackups = () => get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number }>('backups');
+/** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820), `restore_interrupted` (RESTORE-SAFE-2820): absent from an older server - the screen then says nothing about them. */
+export const listBackups = () =>
+  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
+    restore_interrupted?: StoppedRestore | null; not_included?: string[] }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
@@ -141,4 +182,15 @@ export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** BACKUP-SIZE-2820: "200 MB", "1.4 GB" - kept in its own direction, so the unit stays after the number in a Hebrew sentence. */
+export function sizeText(n: number): string {
+  const [v, unit] = n >= 1024 ** 3 ? [n / 1024 ** 3, 'GB'] : n >= 1024 ** 2 ? [n / 1024 ** 2, 'MB'] : [Math.max(1, n / 1024), 'KB'];
+  return `\u2066${unit === 'KB' ? Math.round(v) : Math.round(v * 10) / 10}\u00a0${unit}\u2069`;
+}
+
+/** What is missing for a copy, rounded up; null when the server did not say. */
+export function missingBytes(f: { needed_bytes?: unknown; free_bytes?: unknown } | null | undefined): number | null {
+  return typeof f?.needed_bytes === 'number' && typeof f.free_bytes === 'number' && f.needed_bytes > f.free_bytes ? Math.ceil((f.needed_bytes - f.free_bytes) / 1024 ** 2) * 1024 ** 2 : null;
 }

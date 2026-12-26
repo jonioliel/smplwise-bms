@@ -5,7 +5,8 @@
 
 /**
  * One document. `opened`, `read` and `done` are of today's audience, and null where this reader sees no numbers (`receipts` small, none);
- * `counted`: what `done` counts.
+ * `counted`: what `done` counts, and `counted_from` the version it counts from. `opened` is of the current version alone. `audience_gone`: how
+ * many floors and units of the audience are no longer in the building.
  */
 export interface TenantDocument {
   id: string;
@@ -13,6 +14,7 @@ export interface TenantDocument {
   title: string;
   kind: "guide" | "minutes" | "rules";
   audience: TenantDocumentAudience;
+  audience_gone: number;
   floor_names: string[];
   unit_labels: string[];
   state: "deleted" | "hidden" | "published";
@@ -26,6 +28,7 @@ export interface TenantDocument {
   opened: number | null;
   read: number | null;
   counted: "opened" | "read";
+  counted_from: number;
   done: number | null;
   reminders: number;
   reminded_at: string | null;

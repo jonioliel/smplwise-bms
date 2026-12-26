@@ -34,7 +34,7 @@ def _answer(obj: Any) -> JSONResponse:
 
 
 def _one(conn: Any, who: gate_app.Resident, document_id: str) -> dict[str, Any]:
-    found = store.visible(conn, who.cards, who.hidden, document_id)
+    found = store.visible(conn, who.cards, document_id)
     if not found:
         raise gate_app.GateAnswer(404, "not_found")
     return found[0]
@@ -44,7 +44,7 @@ def _one(conn: Any, who: gate_app.Resident, document_id: str) -> dict[str, Any]:
 def r_documents(request: Request) -> JSONResponse:
     with request.app.state.family.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = gate_app.resident(request, conn)
-        rows = store.visible(conn, who.cards, who.hidden)
+        rows = store.visible(conn, who.cards)
         on = bool(rows) or store.any_enabled(conn, who.cards)
     return _answer({"enabled": on, "waiting": sum(1 for d in rows if store.waiting(d)), "documents": [store.item(d) for d in rows]})
 

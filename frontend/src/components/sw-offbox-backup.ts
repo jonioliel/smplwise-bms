@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import './sw-backup-left-out';
 import './sw-badge';
 import './sw-button';
 import './sw-card';
@@ -9,7 +10,7 @@ import { ApiError, describeError } from '../api/client';
 import {
   CONFIG_FIELDS, SECRET_FIELDS, blankTarget, checkTarget, createTarget, deleteTarget, drillStatus, exportKey, importKey, offboxStatus, pushTarget,
   rotateKey, runDrill, setDrillMonthly, setTargetEnabled, toRequest, updateTarget,
-  discardRestore, listCopies, prepareRestore, restoreFromCopy, restoreReady, safetyBody, scopeFromSetting, type RestoreScope,
+  discardRestore, listCopies, prepareRestore, restoreChoices, restoreFromCopy, restoreReady, safetyBody, scopeFromSetting, type RestoreScope,
   type OffboxCopy, type OffboxPrepared, type DrillStatus, type OffboxRun, type OffboxStatus, type OffboxTarget, type OffboxTargetIn,
   GDRIVE_NUMBERS, gdriveConnect, gdriveDisconnect, gdrivePoll, isGoogleDeviceUrl, pollContinues, pollDelayMs, type FormKind, type GdriveCode,
   checkBadge, gdriveDiagnose, type GdriveDiagnosis,
@@ -36,7 +37,7 @@ export class SwOffboxBackup extends LitElement {
   @state() private form: (OffboxTargetIn & { id?: string }) | null = null;
   @state() private clear: string[] = [];
   @state() private busy = '';
-  @state() private msg: { ok: boolean; text: string } | null = null;
+  @state() private msg: { ok: boolean; text: string; leftOut?: string[] | null } | null = null;
   @state() private dialog: Dialog = null;
   @state() private confirm = '';
   @state() private acked = false;
@@ -197,6 +198,14 @@ export class SwOffboxBackup extends LitElement {
       <span class="muted">${this.when(r.finished_at ?? r.started_at)}${r.ok ? '' : ` · ${obtError(r.error)}`}</span></span>`;
   }
 
+  /** OFFBOX-OWN-COPIES-2820: what the last upload found at the target and leaves for a person - the server removes this installation's copies alone. */
+  private renderLeft(t: OffboxTarget) {
+    const { unmarked = 0, others = 0 } = t.last.push?.detail?.plan ?? {};
+    const line = (n: number, one: ObtKey, many: ObtKey, kind: string) => (n > 0 ? html`<div class="muted" data-offbox-left=${kind}>${n === 1 ? obt(one) : obt(many, { n })}</div>` : nothing);
+    const asOf = unmarked + others > 0 ? html`<div class="muted" data-offbox-left="as-of">${obt('leftAsOf')}</div>` : nothing;
+    return html`${line(unmarked, 'leftUnknownOne', 'leftUnknownMany', 'unknown')}${line(others, 'leftOthersOne', 'leftOthersMany', 'other')}${asOf}`;
+  }
+
   private renderTarget(t: OffboxTarget) {
     const b = this.busy;
     const sftpMissing = t.kind === 'sftp' && this.status && !this.status.transports.sftp;
@@ -223,9 +232,10 @@ export class SwOffboxBackup extends LitElement {
                   @click=${() => void this.act(`gdoff:${t.id}`, () => gdriveDisconnect(t.id), obt('gdriveDisconnected'))}>${obt('gdriveDisconnect')}</sw-button>`
               : nothing}
           </div>
-          ${!this.status?.key.keys.some((k) => k.exported) ? html`<div class="msg warn" role="note" data-offbox-gdrive-keyfirst>${obt('gdriveKeyFirst')}</div>` : nothing}`
+          ${!this.status?.key.keys.some((k) => k.active && k.exported) ? html`<div class="msg warn" role="note" data-offbox-gdrive-keyfirst>${obt('gdriveKeyFirst')}</div>` : nothing}`
         : nothing}
       <div class="runs">${this.runBadge(t.last.push, 'lastPush')}${this.runBadge(t.last.test, 'lastTest')}${this.runBadge(t.last.drill, 'lastDrill')}</div>
+      ${this.renderLeft(t)}
       ${sftpMissing ? html`<div class="msg err" role="note">${obt('sftpMissing')}</div>` : nothing}
       <div class="actions">
         <sw-button size="sm" icon="check" ?disabled=${!!b} data-offbox-test @click=${() => void this.test(t)}>${obt('test')}</sw-button>
@@ -336,7 +346,7 @@ export class SwOffboxBackup extends LitElement {
     this.rSafety = '';
     try {
       this.copies = (await listCopies(t.id)).copies;
-      this.pick = this.copies[0]?.name ?? '';
+      this.pick = restoreChoices(this.copies).pick;
     } catch (err) {
       this.copies = [];
       this.rErr = err instanceof ApiError ? obrError(err.code) : describeError(err);
@@ -369,17 +379,27 @@ export class SwOffboxBackup extends LitElement {
       this.rSafety = '';
       invalidateSettings();
       this.closeDialog();
-      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }) };
+      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }), leftOut: r.not_included };
+      this.tellBackups();
       await this.load();
     } catch (err) {
+      // RESTORE-SAFE-2820: what was put back is in the server's own words; its safety copy stays in the list
+      const kept = err instanceof ApiError && err.code === 'restore_failed' ? err.body.details?.safety : null;
+      if (err instanceof ApiError && err.code === 'restore_failed') this.tellBackups();
       this.rErr = err instanceof ApiError
-        ? (err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : err.body.details?.can_skip ? describeError(err) : obrError(err.code))
+        ? (err.code === 'restore_failed' ? describeError(err) + (typeof kept === 'string' ? ` ${obr('safetyKept', { safety: kept })}` : '')
+          : err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : err.body.details?.can_skip ? describeError(err) : obrError(err.code))
         : describeError(err);
       this.rPassword = '';
       this.rSafety = '';
     } finally {
       this.busy = '';
     }
+  }
+
+  /** The list of the page above has a new safety copy, and may tell of a restore that stopped. */
+  private tellBackups() {
+    this.dispatchEvent(new CustomEvent('backups-changed'));
   }
 
   private renderRestore(t: OffboxTarget) {
@@ -415,8 +435,8 @@ export class SwOffboxBackup extends LitElement {
           : this.copies.length === 0
             ? html`<div class="muted" data-offbox-restore-none>${obr('none')}</div>`
             : html`<div class="muted">${obr('pick')}</div>
-              ${this.copies.slice(0, 5).map((c, i) => html`<label class="ack" data-offbox-copy=${c.name}><input type="radio" name="offbox-copy" .checked=${this.pick === c.name}
-                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${i === 0 ? ` · ${obr('newest')}` : ''}</span></span></label>`)}`}
+              ${restoreChoices(this.copies).shown.map((c) => html`<label class="ack" data-offbox-copy=${c.name}><input type="radio" name="offbox-copy" .checked=${this.pick === c.name}
+                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${c.name === restoreChoices(this.copies ?? []).newest ? ` · ${obr('newest')}` : ''}${c.owner === 'other' ? ` · ${obr('fromOther')}` : ''}</span></span></label>`)}`}
       <div slot="footer">
         ${p
           ? html`<sw-button variant="danger" icon="download" ?disabled=${!restoreReady(this.confirm, !!this.busy)} data-offbox-restore-go
@@ -647,7 +667,7 @@ export class SwOffboxBackup extends LitElement {
         <div class="row" data-offbox-scope-default><span class="lbl">${obr('scopeDefault')}<span class="muted">${obr('scopeDefaultHint')}</span></span>
           <sw-toggle ?checked=${this.scopeDefault === 'project+access'} label=${obr('scopeDefault')} labelHidden ?disabled=${!!this.busy} data-offbox-scope-toggle
             @change=${(e: CustomEvent<{ checked: boolean }>) => void this.saveScopeDefault(e.detail.checked)}></sw-toggle></div>
-        ${this.msg ? html`<div class="msg ${this.msg.ok ? 'ok' : 'err'}" role=${this.msg.ok ? 'status' : 'alert'} data-offbox-msg>${this.msg.text}</div>` : nothing}
+        ${this.msg ? html`<div class="msg ${this.msg.ok ? 'ok' : 'err'}" role=${this.msg.ok ? 'status' : 'alert'} data-offbox-msg>${this.msg.text}</div><sw-backup-left-out when="restored" .codes=${this.msg.leftOut} data-offbox-left-out></sw-backup-left-out>` : nothing}
       </sw-card>
       ${this.renderKey()}
       ${this.renderDrill()}

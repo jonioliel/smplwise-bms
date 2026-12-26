@@ -124,6 +124,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.warning("database connection reuse is OFF (db_conn_pool / SW_DB_CONN_POOL=0): every request opens its own connection")
     from .services import backup as backup_svc
 
+    from .services import restore_files  # RESTORE-SAFE-2820: a restore that was cut is finished or undone before anything reads the files
+
+    cut_restore = restore_files.settle(settings)
     pre, app.state.pre_upgrade_failed = backup_svc.pre_upgrade_copy(settings)  # rollback safety: a copy of the data before a new version touches it
     if pre:
         log.info("pre-upgrade backup written: %s", pre.name)
@@ -135,6 +138,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if applied:
         log.info("applied migrations %s", applied)
     with module_health.BOOT.phase("repairs"):
+        if cut_restore:
+            restore_files.record(app.state.db, cut_restore)
         startup_steps.after_migrate(app, settings, applied)  # CR-MAIN-ROUTERS-TABLE-2440: the guards and one-time repairs, in their old order
     # CR-022: the NVR connection stored in Arx (recorder_connections), overlaid ONCE here - after the migrations, before any
     # background worker - and the one-time import of the add-on options. Every later reader sees the effective settings; a

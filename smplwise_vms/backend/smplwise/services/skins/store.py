@@ -25,6 +25,7 @@ import shutil
 import sqlite3
 import struct
 from dataclasses import dataclass
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -276,7 +277,14 @@ def delete_floor(settings: Settings, conn: sqlite3.Connection, floor_id: str) ->
     return n
 
 
-def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def sweep_orphans(settings: Settings, conn: sqlite3.Connection, remove: Callable[[Path], None] = _remove) -> int:
     """Control images of floors that no longer exist (a backup restored in "replace" mode, a floor removed outside the
     API), and every row whose `path` does not confine to the skins root (its file is never followed): rows go, files
     go only through _confine, and any `skins/<name>` folder without a live floor goes when it resolves inside the root
@@ -290,7 +298,7 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
             target = None
         if target is None or r["floor_id"] not in live:
             if target is not None:
-                target.unlink(missing_ok=True)
+                remove(target)
             conn.execute("DELETE FROM plan_skin_controls WHERE id = ?", (r["id"],))
             n += 1
     root = skins_root(settings)
@@ -304,7 +312,7 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
                 continue
             if d.is_symlink():
                 continue
-            shutil.rmtree(inside, ignore_errors=True)
+            remove(inside)
     return n
 
 # ---------- budgets ----------

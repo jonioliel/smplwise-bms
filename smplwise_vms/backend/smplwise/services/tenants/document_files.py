@@ -4,8 +4,10 @@ An upload is judged by its bytes: a PDF passes the check of the tickets' invoice
 or PNG is encoded again. The pages of a PDF become JPEG pictures at once, by poppler, in a child process with a limit on time, memory and
 output; residents are only ever given these pictures. A file lies in `<data>/tenants/documents/<file id>/`: `source.pdf|.jpg` and `p-001.jpg`...
 
+A page is at most about `PAGE_LIGHT` bytes, so that a phone on a slow line gets it in seconds; pages are made once, and no request makes one.
+
 After a restore every file waits (`waiting`): the originals came from an archive, which proves nothing, so `prepare_waiting` checks each one
-again and makes its pages before anything of it is served."""
+again and makes its pages before anything of it is served. A preparation that ran out of time goes on from its last page."""
 from __future__ import annotations
 
 import datetime as dt
@@ -15,6 +17,7 @@ import re
 import shutil
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,7 +37,9 @@ UTC = dt.timezone.utc
 
 PAGE_PX = 1800
 PAGES_HARD_MAX = 100
-PAGE_BYTES_MAX = 4 * 1024 * 1024
+PAGE_BYTES_MAX = 4 * 1024 * 1024  # as the tool draws it
+PAGE_LIGHT = 400_000  # as it is stored: four seconds at 1 Mbit/s
+LIGHTER = ((1800, 75), (1800, 60), (1500, 60), (1200, 50), (1200, 35))  # (longer side, JPEG quality), until the page is light
 PAGES_BYTES_MAX = 120 * 1024 * 1024  # the page pictures of one file together
 RENDER_S = 60
 STORAGE_MAX = 5 * 1024 ** 3  # the originals and their page pictures together
@@ -43,6 +48,7 @@ TRIES_MAX = 5  # rounds after a restore in which a file's pages may fail for a p
 PENDING_MAX = 10  # files one person uploaded and did not publish; the oldest goes
 PENDING_HOURS = 24
 NAME_MAX = 80
+SLOT_WAIT_S = 4.0  # an upload waits this long for the one before it
 _SLOT = threading.BoundedSemaphore(1)
 _WORKER = threading.Lock()
 
@@ -52,6 +58,10 @@ class Refused(Exception):
         """`passing`: the server was too busy, not the file at fault - the same file may well pass later."""
         super().__init__(code)
         self.status, self.code, self.passing, self.details = status, code, passing, details
+
+
+class Cancelled(Exception):
+    """Whoever uploaded the file is gone."""
 
 
 @dataclass(frozen=True)
@@ -75,11 +85,14 @@ def clean_name(raw: Any, kind: str) -> str:
 
 # ---------------------------------------------------------------- one file
 
-def _run(tool: str, args: list[str], folder: Path, file_size: int = 0) -> pdftext.ChildResult:
+def _run(tool: str, args: list[str], folder: Path, file_size: int = 0, cancel: threading.Event | None = None) -> pdftext.ChildResult:
     path = shutil.which(tool)
     if path is None:
         raise Refused(503, "renderer_unavailable")
-    r = pdftext.run_limited([path, *args], cwd=folder, limits=pdftext.Limits(timeout_s=RENDER_S, cpu_s=RENDER_S, file_size=file_size))
+    r = pdftext.run_limited([path, *args], cwd=folder, limits=pdftext.Limits(timeout_s=RENDER_S, cpu_s=RENDER_S, file_size=file_size),
+                            cancel=cancel)
+    if r.status == "cancelled":
+        raise Cancelled()
     if r.status == "unavailable":
         raise Refused(503, "renderer_unavailable")
     if r.status == "timeout" or r.rc < 0:  # out of time, or killed (memory)
@@ -91,22 +104,61 @@ def free_bytes(folder: Path) -> int:
     return shutil.disk_usage(folder).free
 
 
-def _pdf_pages(source: Path, max_pages: int) -> int:
-    r = _run("pdfinfo", [str(source)], source.parent)
+def _lighten(page: Path) -> None:
+    """Write a heavy page again, smaller, until it is light. The picture is one this server drew."""
+    if page.stat().st_size <= PAGE_LIGHT:
+        return
+    with Image.open(page) as im:
+        im.load()
+        whole = im.convert("RGB")
+    for side, quality in LIGHTER:
+        whole.thumbnail((side, side))
+        out = io.BytesIO()
+        whole.save(out, "JPEG", quality=quality, optimize=True)
+        if out.tell() <= PAGE_LIGHT:
+            break
+    page.write_bytes(out.getvalue())
+
+
+def _keep(folder: Path, cancel: threading.Event | None, *, whole: bool) -> None:
+    """`raw-*` as the tool numbered them -> `p-001.jpg`..., light. Not `whole`: the last one was cut in the middle."""
+    made = sorted((int(p.stem.rsplit("-", 1)[1]), p) for p in folder.glob("raw-*.jpg"))
+    if not whole and made:
+        made.pop()[1].unlink()
+    for n, p in made:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        _lighten(p)
+        p.replace(folder / f"p-{n:03d}.jpg")
+
+
+def _pdf_pages(source: Path, max_pages: int, cancel: threading.Event | None = None) -> int:
+    """Draw the pages that are not there yet; how many the file has."""
+    folder = source.parent
+    r = _run("pdfinfo", [str(source)], folder, cancel=cancel)
     found = re.search(rb"^Pages:\s+(\d+)", r.out, re.M)
     if r.status != "ok" or r.rc != 0 or not found or int(found[1]) < 1:
         raise Refused(422, "pdf_invalid")
     pages = int(found[1])
     if pages > max_pages:
         raise Refused(422, "too_many_pages", max=max_pages)
-    r = _run("pdftoppm", ["-jpeg", "-scale-to", str(PAGE_PX), "-f", "1", "-l", str(pages), str(source), "raw"], source.parent, PAGE_BYTES_MAX)
-    made = sorted(source.parent.glob("raw-*.jpg"), key=lambda p: int(p.stem.rsplit("-", 1)[1]))
-    if r.status != "ok" or r.rc != 0 or len(made) != pages:
+    first = 1
+    while (folder / f"p-{first:03d}.jpg").is_file():
+        first += 1
+    if first <= pages:
+        try:
+            r = _run("pdftoppm", ["-jpeg", "-scale-to", str(PAGE_PX), "-f", str(first), "-l", str(pages), str(source), "raw"], folder, PAGE_BYTES_MAX, cancel)
+        except Refused as exc:
+            if exc.passing:
+                _keep(folder, cancel, whole=False)
+            raise
+        if r.status != "ok" or r.rc != 0:
+            raise Refused(422, "render_failed")
+        _keep(folder, cancel, whole=True)
+    if len(list(folder.glob("p-*.jpg"))) != pages:
         raise Refused(422, "render_failed")
-    if sum(p.stat().st_size for p in made) > PAGES_BYTES_MAX:
+    if _drawn(folder) > PAGES_BYTES_MAX:
         raise Refused(422, "pages_too_large")
-    for n, p in enumerate(made, 1):
-        p.replace(source.parent / f"p-{n:03d}.jpg")
     return pages
 
 
@@ -114,7 +166,7 @@ def _drawn(folder: Path) -> int:
     return sum(p.stat().st_size for p in folder.glob("p-*.jpg"))
 
 
-def _make(folder: Path, data: bytes, max_pages: int) -> tuple[str, bytes, str, int]:
+def _make(folder: Path, data: bytes, max_pages: int, cancel: threading.Event | None = None) -> tuple[str, bytes, str, int]:
     """Judge `data` and write `source.*` and the pages into `folder` (which exists): (kind, the stored original, its sha256, pages)."""
     if free_bytes(folder) < FREE_MIN:
         raise Refused(409, "document_storage_full", passing=True)
@@ -123,7 +175,7 @@ def _make(folder: Path, data: bytes, max_pages: int) -> tuple[str, bytes, str, i
             sha = cost_files.check_pdf(data).sha256
             source = folder / "source.pdf"
             source.write_bytes(data)
-            return "pdf", data, sha, _pdf_pages(source, max_pages)
+            return "pdf", data, sha, _pdf_pages(source, max_pages, cancel)
         img = image_intake.reencode(data)
     except image_intake.IntakeError as exc:
         code = "unsupported_format" if exc.status == 415 else exc.code
@@ -132,21 +184,34 @@ def _make(folder: Path, data: bytes, max_pages: int) -> tuple[str, bytes, str, i
     with Image.open(io.BytesIO(img.data)) as im:  # the picture Pillow itself just wrote
         im.thumbnail((PAGE_PX, PAGE_PX))
         im.save(folder / "p-001.jpg", "JPEG", quality=85)
+    _lighten(folder / "p-001.jpg")
     return "image", img.data, img.sha256, 1
 
 
-def take(data_dir: Path, file_id: str, data: bytes, *, max_bytes: int, max_pages: int) -> Taken:
-    """Check one upload and store it with its pages. Raises Refused and leaves nothing behind. Blocking: never inside a write transaction."""
+def _turn(cancel: threading.Event | None) -> None:
+    """Wait a moment for the place of the one file that is checked at a time."""
+    until = time.monotonic() + SLOT_WAIT_S
+    while not _SLOT.acquire(timeout=0.1):
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        if time.monotonic() >= until:
+            raise Refused(429, "busy")
+
+
+def take(data_dir: Path, file_id: str, data: bytes, *, max_bytes: int, max_pages: int, cancel: threading.Event | None = None) -> Taken:
+    """Check one upload and store it with its pages. Raises Refused, or Cancelled once `cancel` is set, and leaves nothing behind. Blocking:
+    never inside a write transaction."""
     if len(data) > max_bytes:
         raise Refused(413, "too_large", max_bytes=max_bytes)
     folder = folder_of(data_dir, file_id)
     if folder is None:
         raise ValueError("file id")
-    if not _SLOT.acquire(blocking=False):
-        raise Refused(429, "busy")
+    _turn(cancel)
     try:
         folder.mkdir(parents=True)
-        kind, stored, sha, pages = _make(folder, data, max_pages)
+        kind, stored, sha, pages = _make(folder, data, max_pages, cancel)
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
         drawn = _drawn(folder)
     except BaseException:
         drop(data_dir, file_id)
@@ -261,18 +326,20 @@ def after_restore(conn: sqlite3.Connection) -> None:
 
 def prepare_waiting(db: Any, data_dir: Path) -> int:
     """Check every waiting original again and make its pages; how many are ready now. A passing failure leaves the file waiting for the next
-    round, `TRIES_MAX` times; a file that is refused, missing or of another kind is `failed` at once. One file never holds the others."""
+    round, `TRIES_MAX` times without a new page; a file that is refused, missing or of another kind is `failed` at once. One file never holds the others."""
     with db.connection(mode="read", label="tenants.documents.prepare") as conn:
         rows = [dict(r) for r in conn.execute("SELECT * FROM tenant_document_files WHERE state = 'waiting' ORDER BY tries, rowid").fetchall()]
     ready = 0
     for r in rows:
+        had = _count(data_dir, r["id"])
         try:
             pages, drawn = _again(data_dir, r)
             state, tries = "ready", 0
         except Refused as exc:
             if exc.code in ("renderer_unavailable", "document_storage_full"):
                 continue  # the server's, not the file's: not a try
-            pages, drawn, tries = int(r["pages"]), 0, int(r["tries"]) + 1
+            on = exc.passing and _count(data_dir, r["id"]) > (had if r["tries"] else 0)  # it got further: a long document is not a failing one
+            pages, drawn, tries = int(r["pages"]), 0, 1 if on else int(r["tries"]) + 1
             state = "waiting" if exc.passing and tries < TRIES_MAX else "failed"
         except Exception:  # noqa: BLE001 - this file's; the others go on
             log.warning("tenants documents: preparing a restored file failed", exc_info=True)
@@ -287,12 +354,18 @@ def prepare_waiting(db: Any, data_dir: Path) -> int:
     return ready
 
 
+def _count(data_dir: Path, file_id: str) -> int:
+    folder = folder_of(data_dir, file_id)
+    return len(list(folder.glob("p-*.jpg"))) if folder is not None and folder.is_dir() else 0
+
+
 def _again(data_dir: Path, r: dict[str, Any]) -> tuple[int, int]:
-    """(pages, their bytes) of a stored original, judged like an upload."""
+    """(pages, their bytes) of a stored original, judged like an upload. The first try trusts no picture that lies there (the archive may have
+    brought it); a later one keeps those the tries before it made."""
     source = source_file(data_dir, r)
     if source is None or source.parent != folder_of(data_dir, r["id"]) or source.stat().st_size > cost_files.PDF_MAX_BYTES:
         raise Refused(422, "pdf_invalid")
-    for pattern in ("p-*.jpg", "raw-*.jpg"):
+    for pattern in ("raw-*.jpg",) if r["tries"] else ("p-*.jpg", "raw-*.jpg"):
         for old in source.parent.glob(pattern):
             old.unlink(missing_ok=True)
     with _SLOT:

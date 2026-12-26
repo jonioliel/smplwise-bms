@@ -88,12 +88,14 @@ class TenantDocumentAudience(ExactModel):
 
 class TenantDocument(ExactModel):
     """One document. `opened`, `read` and `done` are of today's audience, and null where this reader sees no numbers (`receipts` small, none);
-    `counted`: what `done` counts."""
+    `counted`: what `done` counts, and `counted_from` the version it counts from. `opened` is of the current version alone. `audience_gone`: how
+    many floors and units of the audience are no longer in the building."""
     id: str
     building_id: str
     title: str
     kind: DocumentKind
     audience: TenantDocumentAudience
+    audience_gone: int
     floor_names: list[str]
     unit_labels: list[str]
     state: DocumentState
@@ -107,6 +109,7 @@ class TenantDocument(ExactModel):
     opened: int | None
     read: int | None
     counted: Literal["read", "opened"]
+    counted_from: int
     done: int | None
     reminders: int
     reminded_at: str | None

@@ -120,8 +120,16 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.none_yet": ("אין עדיין", "none yet"),
     "backups.h_ago": (" · לפני {n} שע׳", " · {n} h ago"),
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
+    "backups.without_energy": ("בגיבוי האחרון חסרות מדידות חשמל", "The last backup is missing electricity measurements"),
+    "backups.without_water": ("בגיבוי האחרון חסרות מדידות מים", "The last backup is missing water measurements"),
+    "backups.without_energy_water": ("בגיבוי האחרון חסרות מדידות חשמל ומים", "The last backup is missing electricity and water measurements"),
     # PRE-UPGRADE-COPY-2800: an upgrade that went on without its safety copy
     "pre_upgrade.none": ("לא נוצר עותק לפני השדרוג ל־{version}: {reason}", "No copy was made before the upgrade to {version}: {reason}"),
+    "pre_upgrade.without_files": ("העותק לפני השדרוג ל־{version} נוצר בלי הקבצים: אין מספיק מקום בדיסק",
+                                  "The copy before the upgrade to {version} was made without the files: there is not enough space on the disk"),
+    "restore.undone": ("שחזור הגיבוי {archive} נעצר באמצע, והכול הוחזר למצב שלפניו", "The restore of {archive} stopped halfway, and everything was put back as it was"),
+    "restore.left": ("שחזור הגיבוי {archive} נעצר באמצע, ו־{n} קבצים לא הוחזרו למצב שלפניו",
+                     "The restore of {archive} stopped halfway, and {n} files were not put back as they were"),
     "pre_upgrade.until": ("ההודעה תיעלם אחרי הגיבוי התקין הבא", "This goes away after the next good backup"),
     "pre_upgrade.no_space": ("אין מספיק מקום בדיסק", "there is not enough space on the disk"),
     "pre_upgrade.denied": ("אין אפשרות לכתוב לתיקיית הגיבויים", "the backups folder cannot be written to"),
@@ -208,6 +216,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # review N5: a person with neither a display name nor a username (never the internal id)
     "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
     # MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get (services/notify_mail_unsent.py)
+    "offbox_key.label": ("מפתח ההצפנה של הגיבוי החיצוני", "Encryption key of the off-box backup"),
+    "offbox_key.detail": ("המפתח שמור רק במחשב הזה. אם הדיסק יתקלקל, לא יהיה אפשר לפתוח את עותקי הגיבוי החיצוניים. יש לייצא את המפתח ולשמור אותו במקום אחר.",
+                          "The key is kept only on this computer. If the disk fails, the off-box backup copies cannot be opened. Export the key and keep it somewhere else."),
+    "offbox_key.unreadable": ("קובץ מפתחות ההצפנה לא נקרא, ולכן לא נשלחים עותקי גיבוי חדשים אל מחוץ למחשב.",
+                              "The encryption key file cannot be read, so no new backup copies are sent off this computer."),
     "critical_mail.label": ("התראות קריטיות במייל", "Critical notifications by e-mail"),
     "critical_mail.one": ("התראה קריטית אחת מהשבוע האחרון לא נשלחה במייל, כי היא לא פתוחה לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
                           "One critical notification of the last week was not sent by e-mail, because it is not open to any of the configured addresses. Add the address of a system administrator."),

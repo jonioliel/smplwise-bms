@@ -36,8 +36,8 @@ from typing import Any
 from ..config import Settings
 from . import backup as backup_svc
 from . import backup_sensitive as sens
-from . import offbox_keys, restore_safety
-from .backup_offbox import OBJECT_RE, STAMP_RE, Destination, OffboxError, check_name, header_key_id, open_file, sha256_file
+from . import backup_space, offbox_keys, restore_files, restore_safety
+from .backup_offbox import OBJECT_RE, STAMP_RE, Destination, OffboxError, check_name, header_key_id, open_file, owner_of, sha256_file
 
 log = logging.getLogger("smplwise.backup.offbox.restore")
 
@@ -82,8 +82,9 @@ def stamp_of(name: str) -> str | None:
 # ---------------------------------------------------------------- listing
 
 
-def list_copies(dest: Destination) -> list[dict[str, Any]]:
-    """The copies at `dest`, newest first. Raises OffboxError for a destination problem."""
+def list_copies(dest: Destination, mine: str | None = None) -> list[dict[str, Any]]:
+    """The copies at `dest`, newest first. `mine` (offbox_runtime.own_mark): each then says whose it is - `owner`: this | other | unknown (from
+    before the mark). Raises OffboxError for a destination problem."""
     try:
         objects = dest.list()
     except OffboxError:
@@ -92,6 +93,10 @@ def list_copies(dest: Destination) -> list[dict[str, Any]]:
         raise OffboxError("transport_error", type(exc).__name__) from None
     rows = [{"name": o.name, "bytes": int(o.size), "stamp": stamp_of(o.name)} for o in objects if OBJECT_RE.fullmatch(o.name)]
     rows.sort(key=lambda r: (r["stamp"] or "", r["name"]), reverse=True)
+    if mine:
+        for r in rows:
+            mark = owner_of(r["name"])
+            r["owner"] = "unknown" if mark is None else "this" if mark == mine else "other"
     return rows
 
 
@@ -254,7 +259,13 @@ def restore_staged(settings: Settings, conn: sqlite3.Connection, stage_id: str, 
         raise OffboxError("safety_failed", f"the pre-restore safety archive could not be written ({type(exc).__name__})") from None
     try:
         result = backup_svc.restore(settings, conn, archive, mode, scope, actor_user_id=actor_user_id, backup_password=backup_password,
-                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks)
+                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks, safety=safety["name"])
+    except restore_files.RestoreFailed:
+        backup_svc.prune(settings)  # RESTORE-SAFE-2820: this safety archive stays, and the older ones do not pile up
+        raise
+    except backup_space.NoSpace:
+        restore_safety.remove(settings, safety)
+        raise OffboxError("disk_insufficient", "not enough free disk space to restore the copy") from None
     except BaseException:
         restore_safety.remove(settings, safety)
         raise
@@ -281,7 +292,7 @@ def list_target_copies(db: Any, settings: Settings, target_id: str) -> list[dict
         target, lookup = offbox_runtime._load(db, settings, target_id)
         dest = offbox_runtime._build(target, settings, lookup)
         try:
-            return list_copies(dest)
+            return list_copies(dest, offbox_runtime.own_mark(db))
         finally:
             dest.close()
     finally:
