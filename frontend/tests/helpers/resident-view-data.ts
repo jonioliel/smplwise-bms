@@ -78,7 +78,7 @@ export const SETTLED: OneOfThem = { ...MOVED_IN, id: 'c2-p7', name: 'נועם ב
   one: { bills: seen([
     appBill({ id: 's1', month: '2026-11', total: '301.00', corrected: ONLY_THE_DIFFERENCE }),
     appBill({ id: 's2', month: '2026-10', total: '301.00', state: 'paid', can_report: false, corrected: ONLY_THE_DIFFERENCE, receipt: { paid_on: '2026-12-12', total: '301.00', name: 'ברקת', means: null } }),
-  ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 0])] } };
+  ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 396])] } };
 
 export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, starts_on: null, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });
 export const cardView = (people: readonly OneOfThem[], over: Partial<CustomerResidentView> = {}): CustomerResidentView =>
