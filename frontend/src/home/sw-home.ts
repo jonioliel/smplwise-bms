@@ -11,7 +11,7 @@ import { homeMockupStyles } from './home-styles';
 import { homeExtraStyles } from './home-styles-extra';
 import { hi } from './home-icons';
 import {
-  adaptOverview, getHomePrefs, getOverview, loadAlerts, loadCameras, loadEnergy, loadScenes, putHomePrefs, switchInterface,
+  adaptOverview, alertsLine, getHomePrefs, getOverview, loadCameras, loadEnergy, loadScenes, putHomePrefs, readAlerts, switchInterface,
   type Fav, type HAlert, type HCamera, type HDoor, type HLight, type HLoad, type HomeData, type HomeLayout, type HomePrefs, type HRoom,
   type HScene, type HShade, type HZone, type InterfacePolicy,
 } from './home-api';
@@ -147,6 +147,7 @@ export class SwHome extends LitElement implements P3Host {
   @property({ attribute: false }) policy: InterfacePolicy | null = null;
 
   @state() data: HomeData | null = null;
+  @state() private alertsBusy = false;
   @state() private error = '';
   @state() private prefs: HomePrefs = { favourites: {}, layout: {}, seed: {} };
   @state() private room = 'home';
@@ -304,10 +305,10 @@ export class SwHome extends LitElement implements P3Host {
         const mods = this.data.modules;
         const [scenes, alerts, energy] = await Promise.all([
           mods.has('scenes') || mods.has('lights') ? loadScenes() : Promise.resolve([] as HScene[]),
-          mods.has('alerts') ? loadAlerts() : Promise.resolve([] as HAlert[]),
+          mods.has('alerts') ? readAlerts(this.data.alerts) : Promise.resolve({ alerts: [] as HAlert[], alertsFailed: false }),
           mods.has('energy') ? this.energyOf() : Promise.resolve(null),
         ]);
-        this.data = { ...this.data, scenes, alerts, energy };
+        this.data = { ...this.data, scenes, ...alerts, energy };
         if (!this.isConnected) return; // FE-LEAK-TEXTKEY-2435: left the page while loading - start nothing (a reconnect loads again)
         const rt = this.route();
         this.extFor(rt.name)?.enter?.(rt.name, rt.arg); // HOME-V3-P1-2430: a deep link into a v3 screen loads its data once the home is known
@@ -782,7 +783,7 @@ export class SwHome extends LitElement implements P3Host {
     shadesAll: (el) => this.a_shadesAll(el), doorAsk: (el) => this.a_doorAsk(el),
     doorOpen: (el) => this.a_doorOpen(el), doorLock: (el) => this.a_doorLock(el), cam: (el) => this.a_cam(el),
     camStep: (el) => this.a_camStep(el), period: (el) => this.a_period(el), alertTab: (el) => this.a_alertTab(el),
-    alertAck: (el) => this.a_alertAck(el), menu: () => this.a_menu(), close: (el) => this.a_close(el), closeNav: () => this.a_closeNav(),
+    alertAck: (el) => this.a_alertAck(el), alertsRetry: () => void this.a_alertsRetry(), menu: () => this.a_menu(), close: (el) => this.a_close(el), closeNav: () => this.a_closeNav(),
     face: (el) => this.a_face(el), theme: (el) => this.a_theme(el), hs: (el) => this.a_hs(el), bigText: () => this.a_bigText(),
     motion: (el) => this.a_motion(el), start: (el) => this.a_start(el), setTab: (el) => this.a_setTab(el),
     roomVis: (el) => this.a_roomVis(el), welcomePick: (el) => this.a_welcomePick(el), welcomeGo: () => this.a_welcomeGo(),
@@ -1108,6 +1109,14 @@ export class SwHome extends LitElement implements P3Host {
   }
   a_period(el: HTMLElement) { this.period = el.dataset.v as never; }
   a_alertTab(el: HTMLElement) { this.alertTab = el.dataset.v as never; this.page = { ...this.page, alerts: 0 }; }
+  /** LOAD-FAILED-2820: the alerts alone are read again. */
+  async a_alertsRetry() {
+    if (this.alertsBusy) return;
+    this.alertsBusy = true;
+    const got = await readAlerts(this.data?.alerts);
+    this.alertsBusy = false;
+    if (this.data) this.data = { ...this.data, ...got };
+  }
   a_alertAck(el: HTMLElement) {
     const a = this.d.alerts.find((x) => x.id === el.dataset.id);
     if (!a) return;
@@ -1317,7 +1326,7 @@ export class SwHome extends LitElement implements P3Host {
       <div class="hs-status">
         ${this.calls.waiting ? html`<button class="st-pill call" data-act="ring">${hi('bell')}<span>${tr('מחכים בדלת')}</span></button>` : nothing}
         ${this.d.modules.has('doors') ? html`<a class="st-pill" href=${this.href('doors')} data-tone=${doorsTone(doors)}><i class="dot"></i><span>${doorsText(doors)}</span></a>` : nothing}
-        ${this.d.modules.has('alerts') ? html`<a class="st-btn" href=${this.href('alerts')} aria-label=${tr('התראות') + (a ? ': ' + a + tr(' דורשות טיפול') : '')}>${hi('bell')}${a ? html`<b class="count num">${a}</b>` : nothing}</a>` : nothing}
+        ${this.d.modules.has('alerts') ? html`<a class="st-btn" href=${this.href('alerts')} aria-label=${this.d.alertsFailed ? tr('ההתראות לא נטענו') : tr('התראות') + (a ? ': ' + a + tr(' דורשות טיפול') : '')}>${hi('bell')}${this.d.alertsFailed ? html`<b class="count num" data-alerts-unread>!</b>` : a ? html`<b class="count num">${a}</b>` : nothing}</a>` : nothing}
         <button class="st-me" data-act="menu" aria-haspopup="dialog" aria-label=${tr('התפריט של ') + this.userName}><span class="av">${(this.userName || '?').slice(0, 1)}</span></button>
       </div></header>`;
   }
@@ -1665,9 +1674,10 @@ export class SwHome extends LitElement implements P3Host {
     const open = this.d.alerts.filter((a) => a.open);
     const list = this.alertTab === 'open' ? open : this.d.alerts;
     const pg = paged(list, 4, this.pg('alerts'));
-    const n = open.length;
-    return html`${this.head(tr('התראות'), n === 0 ? tr('אין שום דבר שדורש טיפול') : n === 1 ? tr('דבר אחד מחכה לך') : tr('{n} דברים מחכים לך', { n }), html`${this.seg('alertTab', [['open', tr('מחכות לי')], ['all', tr('הכל')]], this.alertTab, tr('סינון'))}${gapAlertActs(this)}`)}
-      <div class="alert-list">${pg.items.length ? pg.items.map((a) => html`<div class="tile arow${a.open ? '' : ' done'}" data-tone=${a.tone}><span class="ai">${hi(a.icon)}</span><span class="at"><b class="clamp2">${a.text}</b><span class="muted">${a.when}</span></span>${a.open && a.canAck ? html`<button class="hbtn" data-act="alertAck" data-id=${a.id}><span class="clamp1">${tr('הבנתי')}</span></button>` : a.open ? nothing : html`<span class="muted done-t">${hi('check')}${tr('טופל')}</span>`}</div>`) : this.empty('check', tr('הכל בסדר בבית'), tr('כשמשהו ידרוש את תשומת הלב שלך, הוא יופיע כאן.'))}</div>${this.pager('alerts', pg.pages)}`;
+    const failed = !!this.d.alertsFailed;
+    const again = failed ? html`<button class="hbtn" data-act="alertsRetry" ?disabled=${this.alertsBusy}>${tr('נסו שוב')}</button>` : nothing;
+    return html`${this.head(tr('התראות'), html`<span data-alerts-line>${alertsLine(this.d)}</span>`, html`${again}${this.seg('alertTab', [['open', tr('מחכות לי')], ['all', tr('הכל')]], this.alertTab, tr('סינון'))}${gapAlertActs(this)}`)}
+      <div class="alert-list">${pg.items.length ? pg.items.map((a) => html`<div class="tile arow${a.open ? '' : ' done'}" data-tone=${a.tone}><span class="ai">${hi(a.icon)}</span><span class="at"><b class="clamp2">${a.text}</b><span class="muted">${a.when}</span></span>${a.open && a.canAck ? html`<button class="hbtn" data-act="alertAck" data-id=${a.id}><span class="clamp1">${tr('הבנתי')}</span></button>` : a.open ? nothing : html`<span class="muted done-t">${hi('check')}${tr('טופל')}</span>`}</div>`) : failed ? this.empty('bell', tr('ההתראות לא נטענו'), tr('אפשר לנסות שוב בעוד רגע.')) : this.empty('check', tr('הכל בסדר בבית'), tr('כשמשהו ידרוש את תשומת הלב שלך, הוא יופיע כאן.'))}</div>${this.pager('alerts', pg.pages)}`;
   }
 
   private sScenes() {

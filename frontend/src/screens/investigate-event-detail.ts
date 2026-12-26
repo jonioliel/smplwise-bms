@@ -6,6 +6,7 @@ import '../components/sw-button';
 import '../components/sw-badge';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
+import { loadFailed } from '../components/load-state';
 import '../components/sw-live-player';
 import '../components/sw-case-picker';
 import { listCases, type Case, type NewCaseItem } from '../api/cases';
@@ -79,6 +80,8 @@ export class InvestigateEventDetail extends LitElement {
   @state() private playerError = '';
   @state() private bundle: MapBundle | null = null;
   @state() private nearby: VmsEvent[] = [];
+  /** LOAD-FAILED-2820: the events around this one were not read; the card says so instead of "no more events". */
+  @state() private nearbyUnread: { error: unknown } | null = null;
   @state() private corr: Correlation | null = null;
   @state() private corrError = '';
   @state() private route: EventRoute | null = null;
@@ -689,9 +692,13 @@ export class InvestigateEventDetail extends LitElement {
       const at = new Date(ev.occurred_at).getTime();
       const iso = (ms: number) => isoZ(ms);
       const r = await listEvents({ from: iso(at - NEARBY_MS), to: iso(at + NEARBY_MS), limit: 30 });
-      if (this.showing(ev.id)) this.nearby = r.events.filter((e) => e.id !== ev.id).slice(0, 6);
-    } catch {
-      if (this.showing(ev.id)) this.nearby = [];
+      if (!this.showing(ev.id)) return;
+      this.nearby = r.events.filter((e) => e.id !== ev.id).slice(0, 6);
+      this.nearbyUnread = null;
+    } catch (error) {
+      if (!this.showing(ev.id)) return;
+      this.nearby = [];
+      this.nearbyUnread = { error };
     }
   }
 
@@ -1024,7 +1031,9 @@ export class InvestigateEventDetail extends LitElement {
                     const dt = Math.round((new Date(n.occurred_at).getTime() - new Date(ev.occurred_at).getTime()) / 60000);
                     return html`<a href=${`#/investigate/events/${n.id}`}><span>${eventName(n)} · ${n.camera_name ?? (n.channel ? tr('ערוץ {n}', { n: n.channel }) : tr('מערכת'))}</span><span class="ltr" title=${dt === 0 ? tr('באותה דקה') : dt > 0 ? tr('{n} דק׳ אחרי', { n: dt }) : tr('{n} דק׳ לפני', { n: -dt })}>${this.fmt(n.occurred_at)}</span></a>`;
                   })}</div>`
-                : html`<div class="note" style="margin:0">${tr('אין אירועים נוספים בחלון הזה.')}</div>`}
+                : this.nearbyUnread
+                  ? loadFailed({ heading: tr('האירועים לא נטענו'), error: this.nearbyUnread.error, retry: () => this.loadNearby(ev) })
+                  : html`<div class="note" style="margin:0">${tr('אין אירועים נוספים בחלון הזה.')}</div>`}
             </sw-card>
           </div>
         </div>
