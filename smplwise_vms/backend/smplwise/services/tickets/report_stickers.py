@@ -77,9 +77,9 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "climate": ("not_working", "too_hot", "too_cold", "leak", "noise", "other"),
     "other": ("broken", "dirty", "danger", "other"),
 }
-# serious problems, each with its switch among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while it is on,
-# "high" in the queue when it is off
-URGENT_BY = {"between": "U-trapped", "sparks": "U-electric", "danger": "U-marked"}
+# serious problems, each with its switches among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while one of
+# them is on, "high" in the queue when all are off. "Sparks or a burnt smell" is of two kinds: a burnt smell is a sign of fire in a written request too
+URGENT_BY = {"between": ("U-trapped",), "sparks": ("U-electric", "U-fire"), "danger": ("U-marked",)}
 SERIOUS = frozenset(URGENT_BY)
 _OPENED_SERIOUS = "(danger = 1 OR problem_key IN (" + ", ".join(f"'{k}'" for k in sorted(SERIOUS)) + "))"  # of a row that opened a draft; constants only
 WORDS_HE = {
@@ -102,8 +102,8 @@ def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
 
 
 def _urgent(conn: sqlite3.Connection, kind: str, rep: "Report") -> bool:
-    """A serious problem whose switch is on, with or without words, or words of danger."""
-    return (rep.problem in URGENT_BY and URGENT_BY[rep.problem] not in intake.danger_off(conn)) or _danger(conn, kind, rep.details)
+    """A serious problem with a switch that is on, with or without words, or words of danger."""
+    return not intake.danger_off(conn).issuperset(URGENT_BY.get(rep.problem, ())) or _danger(conn, kind, rep.details)
 
 
 class Gone(Exception):
