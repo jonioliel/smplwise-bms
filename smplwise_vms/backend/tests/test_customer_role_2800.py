@@ -96,7 +96,7 @@ OPENS: dict[str, set[str]] = {
         "GET /infra/water/meters/{meter_id}/readings", "GET /infra/water/consumption", "GET /infra/water/consumption.csv",
         "GET /infra/water/meters/{meter_id}/manual-readings", "POST /infra/water/meters/{meter_id}/manual-readings",
         "POST /infra/water/meters/{meter_id}/manual-readings/{reading_id}/undo", "GET /infra/water/settings", "PUT /infra/water/settings",
-        "GET /infra/water/events", "GET /infra/water/events/summary", "POST /infra/water/events/{event_id}/ack", "POST /infra/water/meters/{meter_id}/mute",
+        "GET /infra/water/events", "GET /infra/water/events.csv", "GET /infra/water/events/summary", "POST /infra/water/events/{event_id}/ack", "POST /infra/water/meters/{meter_id}/mute",
         "DELETE /infra/water/meters/{meter_id}/mute", "POST /infra/water/events/{event_id}/snooze", "DELETE /infra/water/events/{event_id}/snooze",
         "GET /infra/water/alerts", "PUT /infra/water/alerts")},
 }

@@ -13,8 +13,8 @@ def user_row(conn: sqlite3.Connection, user_id: str) -> sqlite3.Row | None:
 
 
 def audit_rows(conn: sqlite3.Connection, view: str | None, prefix: str, channel: str | None, actor_kind: str | None, actor: str | None,
-               resource_id: str | None, limit: int) -> list[sqlite3.Row]:
-    """The audit screen's rows, newest first: the statement built from the screen's filters exactly as the route built it (the
+               resource_id: str | None, limit: int | None) -> sqlite3.Cursor:
+    """The audit screen's rows, newest first (`limit` None: all of them, for the file; the cursor reads them one by one): the statement built from the screen's filters exactly as the route built it (the
     filter values arrive as parameters; `view`, `channel` and `actor_kind` only pick fixed fragments)."""
     detail = "COALESCE(CASE WHEN json_valid(details_json) THEN json_extract(details_json, '$.{0}') END, '')"
     remote_row = f"({detail.format('channel')} = 'remote' OR action LIKE 'auth.remote%')"
@@ -50,5 +50,5 @@ def audit_rows(conn: sqlite3.Connection, view: str | None, prefix: str, channel:
         sql += " AND resource_id = ?"
         args.append(resource_id)
     sql += " ORDER BY rowid DESC LIMIT ?"
-    args.append(limit)
-    return conn.execute(sql, args).fetchall()
+    args.append(-1 if limit is None else limit)
+    return conn.execute(sql, args)
