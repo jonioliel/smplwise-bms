@@ -196,8 +196,10 @@ def denied_place(conn: sqlite3.Connection, principal: Principal, permission: str
     placed = placements(conn) if placed is None else placed
     if entity_visible(False, floors, placed, entity_id):
         return None
-    while entity_id in floors.through:
-        entity_id = floors.through[entity_id]  # a group: the place of the member that keeps him from it
+    if entity_id in floors.through:  # a group: the place of the member that keeps him from it, by the placements it was judged by
+        placed = placements(conn)
+        while entity_id in floors.through:
+            entity_id = floors.through[entity_id]
     for p in placed.get(entity_id, []):
         for f in (p["floor_id"], *(p.get("share_floors") or ())):
             if f in floors.denied:

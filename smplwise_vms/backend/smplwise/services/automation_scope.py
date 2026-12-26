@@ -803,7 +803,8 @@ def _facts_content(facts: dict[str, Any]) -> tuple[list[str], bool]:
 
 
 def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
-    """Every device reached from `ids` through the items they name, each met once. A group stays one device: `ha_scope` judges its members."""
+    """Every device reached from `ids` through the items they name, each met once. A group stays one device, `ha_scope` judges its
+    members; an item among them runs, so its content counts."""
     out: list[str] = []
     seen: set[str] = set()
     queue = list(ids)
@@ -818,7 +819,10 @@ def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
             unknown = unknown or unk
             continue
         out.append(e)
-        if e.startswith("group.") and not isinstance(((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id"), list):
+        members = ((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id")
+        if isinstance(members, list):
+            queue.extend(m for m in members if isinstance(m, str) and m.split(".", 1)[0] in _ITEM_KINDS)
+        elif e.startswith("group."):
             unknown = True
     return out, unknown
 

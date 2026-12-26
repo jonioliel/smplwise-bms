@@ -204,6 +204,15 @@ def test_a_bulk_action_leaves_out_the_denied_place(house):
     assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2")).status_code == 403, "the building as a whole is not his"
 
 
+def test_the_place_of_a_group_is_read_as_the_group_was_judged(monkeypatch):
+    """A member of a room that two floors share; the caller of the alarm passes the placements without the shared rooms."""
+    floors = ha_scope.FloorSet({"f3"})
+    floors.everywhere, floors.denied, floors.mapped_out, floors.through = True, frozenset({"f2"}), frozenset({"light.group"}), {"light.group": "light.one"}
+    monkeypatch.setattr(ha_scope, "visible_floors", lambda conn, who, permission: (False, floors))
+    monkeypatch.setattr(ha_scope, "placements", lambda conn: {"light.one": [{"floor_id": "f3", "share_floors": ["f2", "f3"]}]})
+    assert ha_scope.denied_place(None, None, "alarm.arm", "light.group", {}) == ("floor", "f2")
+
+
 def _group(app, eid: str, *members: str) -> None:
     with app.state.db.connection() as conn:
         conn.execute("UPDATE ha_entities SET attributes_json = json_set(COALESCE(attributes_json, '{}'), '$.entity_id', json(?)) WHERE entity_id = ?", (json.dumps(members), eid))
@@ -373,7 +382,7 @@ def test_a_script_with_a_device_of_the_denied_place_is_refused_whole(items):
     assert _run_script(w["c"], "both_off", as_user("but2")).status_code == 403, "the scripts screen keeps the same rule"
 
 
-@pytest.mark.parametrize("through", ["scene", "script", "automation", "group"])
+@pytest.mark.parametrize("through", ["scene", "script", "automation", "group", "a script in a group"])
 def test_what_an_item_reaches_through_another_counts(items, through):
     w = items
     app, fake = w["app"], w["fake"]
@@ -384,11 +393,17 @@ def test_what_an_item_reaches_through_another_counts(items, through):
     elif through == "automation":
         _automation(app, fake, "automation.office_dark", "1790000000404", [_call("light.turn_off", "light.office")], "Office dark")
         call = _call("automation.trigger", "automation.office_dark")
-    else:
+    elif through == "group":
         call = _call("light.turn_off", "light.salon")
+    else:
+        inner = _script(app, fake, "office_off", [_call("light.turn_off", "light.office")])
+        call = _call("light.turn_off", "group.pd_all")
     eid = _script(app, fake, "outer", [_call("light.turn_off", "light.hall"), call])
     if through == "group":
         _group(app, "light.salon", "light.kitchen", "light.office")
+    elif through == "a script in a group":
+        state = {"entity_id": "group.pd_all", "state": "on", "attributes": {"entity_id": ["light.kitchen", inner]}}
+        assert w["c"].post(f"{API}/ha/dev/states", json={"states": [state]}).status_code == 200
     _refused_whole(w, eid)
 
 
