@@ -168,6 +168,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
     await page.route(/energy\/meters\/m1$/, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
     await dlg.locator('[data-place-save]').click();
     await expect(dlg.locator('[data-save-again]')).toHaveCount(0);
+    await expect(dlg.locator('[data-place-error]'), 'and it says that it failed').toBeVisible();
     await expect(dlg.locator('[data-place-save] button')).toBeEnabled();
   });
 

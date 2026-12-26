@@ -350,7 +350,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       if (refused) await this.refresh();
       if (this.detail && this.isOn(this.detail) && this.detail !== d) e.moved(placeForm((this.placeOf = this.detail)));
       this.placeRefused = refused; // after any other failure nobody knows that it was not saved, and pressing again does not help who may not
-      if (!e.theirs.length && !e.both.length) this.placeError = describeError(err); // otherwise what changed is said
+      if (!refused || (!e.theirs.length && !e.both.length)) this.placeError = describeError(err); // after a refusal what changed is said
     } finally {
       this.busy = false;
     }
