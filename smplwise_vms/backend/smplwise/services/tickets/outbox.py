@@ -1047,6 +1047,7 @@ class Outbox:
         told: list[bool] = []
         self._effect(row, "outcome", lambda: (self.p.hooks.outcome(row, result, account), told.append(True)))
         if told:
+            self.unrecorded.pop(row.id, None)  # one the store had refused before, written now
             return
         only_audit = getattr(self.p.hooks, "audit_outcome", None)
         if only_audit is not None:
@@ -1084,6 +1085,8 @@ class Outbox:
 
     def _email_instead(self, row: OutboxRow, now: dt.datetime) -> OutboxRow | None:
         """The same message by e-mail, when the contact, the settings and the D6 rule allow it."""
+        if row.outcome_code == FAULT and not self.p.hooks.still_relevant(row):
+            return None  # the fault may be in that very question: without a yes nothing leaves, and the managers have it
         recipient, _ = self._recipient(row) if row.recipient_kind == "contact" else (None, "")
         ctx = self.p.context
         email_ok = bool(row.channel == "whatsapp" and recipient is not None and recipient.email and ctx.email_fallback()

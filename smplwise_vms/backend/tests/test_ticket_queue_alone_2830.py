@@ -346,6 +346,42 @@ def test_after_a_restart_one_fault_does_not_leave_the_others_in_flight():
     assert [e.row(r.id).state for r in rows] == ["unknown", "unknown"]
 
 
+def test_when_it_is_never_known_to_be_relevant_no_mail_leaves_either():
+    e = make_env()
+    e.directory.add("c1", email="vendor@example.test")
+    row = assign(e)
+    e.ctx.on = False
+    e.tick()
+    e.ctx.on = True
+    e.hooks.relevant = broken
+    e.drain()
+    assert (e.row(row.id).state, e.row(row.id).outcome_code) == ("not_sent", CODE)
+    assert not e.fake.calls and not e.email.sent and len(e.store.rows) == 1
+    assert ("send_failed", row.id, "T1") in e.hooks.events and ("fallback", row.id, ("nobody", None)) in e.hooks.events
+
+
+def test_a_message_that_is_still_relevant_goes_by_mail_after_a_fault():
+    e = make_env()
+    e.directory.add("c1", email="vendor@example.test")
+    row = assign(e)
+    e.outbox.p.gate.check = broken  # asked for WhatsApp only
+    e.drain()
+    assert e.row(row.id).outcome_code == CODE and len(e.email.sent) == 1 and not e.fake.calls
+
+
+def test_a_message_the_store_took_in_the_end_is_no_longer_counted():
+    e = make_env()
+    row = assign(e)
+    e.directory.recipient, real = broken, e.directory.recipient
+    save, end = e.store.save, e.store.end
+    e.store.save, e.store.end = broken, broken
+    e.tick()
+    assert row.id in e.outbox.unrecorded
+    e.store.save, e.store.end, e.directory.recipient = save, end, real
+    e.tick(minutes=21)
+    assert e.row(row.id).state == "sent" and not e.outbox.unrecorded
+
+
 # ---------------------------------------------------------------- the log
 
 def test_the_log_says_which_message_and_what_kind_of_error_never_its_words(caplog):
