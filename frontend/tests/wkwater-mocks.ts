@@ -26,6 +26,8 @@ export interface WaterMockOptions {
   givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
   /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
   draft?: Record<string, unknown>;
+  /** WATER-METER-MID-MONTH-2820: the meters in the document of every bill, with where the consumption of each begins */
+  billMeters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
   /** BILL-PAPER-WATER-2800: the code every request of a bill's PDF is refused with; `pdf_unavailable` also makes the bill say so */
   pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
@@ -368,7 +370,9 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
+      const made = bill(b, opts.pay, opts.hours, opts.paidBefore);
+      if (opts.billMeters) Object.assign(made.snapshot, { meters: opts.billMeters });
+      return json(route, { ...waiting({ ...made, ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

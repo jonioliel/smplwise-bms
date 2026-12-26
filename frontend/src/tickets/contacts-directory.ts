@@ -18,7 +18,7 @@ import { SkinController } from '../design/skin';
 import { bidi } from '../i18n/bidi';
 import { ApiError, describeError, problemsOf } from '../api/client';
 import { ticketsApi } from '../api/tickets';
-import { CONTACT_CHANNELS, CONTACT_LANGS, ticketsS4Api, type Contact, type ContactBody, type ContactChannel, type ContactKind } from '../api/tickets-s4';
+import { CONTACT_CHANNELS, CONTACT_LANGS, ticketsS4Api, type Contact, type ContactBody, type ContactChannel, type ContactKind, type ContactLang } from '../api/tickets-s4';
 import { canAnywhere, isApi } from '../api/session';
 import { deptHandlersApi, type ManagerContactBody, type VendorMatch } from '../api/tickets-dept-handlers';
 import { SHARED_BY_DEFAULT, createdLabel, creatableKinds, lookupReady, mayShare, rowActions } from './dept-handlers-model';
