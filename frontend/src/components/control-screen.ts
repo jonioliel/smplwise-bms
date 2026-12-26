@@ -2,6 +2,7 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
 import './sw-pager';
 import './sw-tabs';
+import { fitRows, type FitCap } from './fit-rows';
 import type { TabItem } from './sw-tabs';
 import { parseRoute } from '../router';
 import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
@@ -35,6 +36,7 @@ export abstract class ControlScreen extends LitElement {
   @state() protected height = 0;
   @state() protected params = parseRoute().params;
   @state() private rooms: Readonly<Record<string, number>> = {};
+  private caps: Record<string, FitCap | undefined> = {};
   @state() private pages: Readonly<Record<string, number>> = {};
   protected abstract readonly tabGroup: TabGroup;
   private rowMode?: RowController;
@@ -48,6 +50,7 @@ export abstract class ControlScreen extends LitElement {
     this.ro = new ResizeObserver(([e]) => {
       const w = e?.contentRect.width ?? 0;
       this.height = e?.contentRect.height ?? 0;
+      this.caps = {};
       this.layout = w < 640 ? 'phone' : w < 1080 ? 'mid' : 'wide';
       this.measure();
     });
@@ -72,7 +75,12 @@ export abstract class ControlScreen extends LitElement {
       const row = box.firstElementChild as HTMLElement | null;
       if (!row?.offsetHeight || !box.clientHeight) continue;
       const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
-      next[box.dataset['fit'] ?? ''] = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      const id = box.dataset['fit'] ?? '';
+      const end = box.getBoundingClientRect().bottom + 1;
+      const whole = [...box.children].filter((x) => x.getBoundingClientRect().bottom <= end).length;
+      const fit = fitRows({ height: box.clientHeight, gap, first: row.offsetHeight, drawn: box.childElementCount, whole }, this.caps[id]);
+      this.caps[id] = fit.cap;
+      next[id] = fit.per;
     }
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }

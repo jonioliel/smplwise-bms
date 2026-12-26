@@ -11,12 +11,12 @@ import { ON, installShift as install } from './shift-auto-2670-mocks';
 // tablet 1024x768, phone 390x844): neither the page nor a card nor a sheet scrolls.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-shift-auto-2670.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/SHIFT-AUTO-2670');
-const card = (page: Page) => page.locator('sw-app system-security shift-delivery-card');
+const card = (page: Page) => page.locator('sw-app system-shift shift-delivery-card');
 async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto(url('/system/security/shift'));
-  const pane = page.locator('sw-app system-security shift-settings-page [data-shift-settings-panes]');
-  await expect(page.locator('sw-app system-security shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
+  await page.goto(url('/system/shift'));
+  const pane = page.locator('sw-app system-shift shift-settings-page [data-shift-settings-panes]');
+  await expect(page.locator('sw-app system-shift shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
   if (await pane.isVisible()) await pane.locator('[data-pane="auto"]').click();
   await page.evaluate(() => document.fonts.ready);
   await settle(page);
@@ -29,7 +29,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT
 async function expectNoScroll(page: Page, what: string) {
   const o = await page.evaluate(() => {
     const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
-    const c = main?.querySelector('system-security')?.shadowRoot?.querySelector('shift-settings-page')?.shadowRoot?.querySelector('shift-delivery-card')?.shadowRoot;
+    const c = main?.querySelector('system-shift')?.shadowRoot?.querySelector('shift-settings-page')?.shadowRoot?.querySelector('shift-delivery-card')?.shadowRoot;
     const down = (el: Element | null | undefined) => (el ? el.scrollHeight - el.clientHeight : 0);
     const side = (el: Element | null | undefined) => (el ? el.scrollWidth - el.clientWidth : 0);
     const sheet = (t: string) => c?.querySelector(t)?.shadowRoot?.querySelector('sw-sheet')?.shadowRoot?.querySelector('.body');
@@ -47,7 +47,7 @@ async function expectNoScroll(page: Page, what: string) {
  * in the English table) is not pushed to the far side of its cell. Returns how far each name's text sits from its cell's start edge. */
 async function expectNamesAligned(page: Page, sheet: 'shift-delivery-people' | 'shift-delivery-result') {
   const off = await page.evaluate((tag) => {
-    const c = document.querySelector('sw-app')?.shadowRoot?.querySelector('main')?.querySelector('system-security')?.shadowRoot
+    const c = document.querySelector('sw-app')?.shadowRoot?.querySelector('main')?.querySelector('system-shift')?.shadowRoot
       ?.querySelector('shift-settings-page')?.shadowRoot?.querySelector('shift-delivery-card')?.shadowRoot;
     const table = c?.querySelector(tag)?.shadowRoot?.querySelector('sw-table');
     const names = [...(table?.shadowRoot?.querySelectorAll('.t1') ?? [])];

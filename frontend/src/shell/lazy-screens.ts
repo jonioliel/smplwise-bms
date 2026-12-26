@@ -148,6 +148,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'system-devices': () => import('../screens/system-devices'),
   'system-diagnostics': () => import('../screens/system-diagnostics'),
   'system-security': () => import('../screens/system-security'),
+  'system-shift': () => import('../shift/system-shift'), // SHIFT-SCREENS-2820: the settings of the shift
   'system-storage': () => import('../screens/system-storage'),
   'system-update': () => import('../screens/system-update'),
   'system-notifications': () => import('../screens/system-notifications'),

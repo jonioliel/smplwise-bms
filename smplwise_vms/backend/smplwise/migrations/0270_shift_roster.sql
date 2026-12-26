@@ -11,6 +11,7 @@
 -- shift_absences: from_day..to_day, local dates. A slot that ended before created_at, or started after cancelled_at, is not covered.
 -- shift_swaps: at most one waiting request for a person in a slot. "expired" is computed: waiting, and the slot has started.
 -- shift_events: day and part = the slot in which it happened, NULL between two slots.
+--   request_id = the key the screen gave a new event, so a second press does not record it twice;
 --   updated_at / updated_by: the last change of what it says (closing and opening it again are not that).
 -- shift_handover_events: the events that were still open when a handover was written (of the site, or of a team).
 -- shift_team_handovers: the end of a team's shift - who, when, the words for the next shift; handover_id = the site's handover written with it, or NULL.
@@ -121,8 +122,10 @@ CREATE TABLE IF NOT EXISTS shift_events (
   closed_at       TEXT,
   closed_by       TEXT,
   updated_at      TEXT,
-  updated_by      TEXT
+  updated_by      TEXT,
+  request_id      TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shift_events_request ON shift_events(created_by, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_shift_events_at ON shift_events(at);
 CREATE INDEX IF NOT EXISTS idx_shift_events_open ON shift_events(team_id) WHERE state = 'open';
 

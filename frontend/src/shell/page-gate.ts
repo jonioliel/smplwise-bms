@@ -124,6 +124,7 @@ const UNDER: Readonly<Record<string, Owners>> = {
   '#/wiskey/door-windows': ['#/wiskey/door-windows'],
   // the settings: `#/system/x` is its own page (an open one stands for what is under it); these stand under another one
   '#/system/audit/viewing': ['#/system/audit/viewing'],
+  '#/system/shift': ['#/system/security/shift'], // SHIFT-SCREENS-2820: the page is kept by its address of before 2.82
   '#/system/devices': ['#/investigate/health'],
   '#/system/readiness?tab=handover': ['#/system/handover'],
   '#/system/wiskey-validation': ['#/system/access-control', '#/wiskey/tools'],

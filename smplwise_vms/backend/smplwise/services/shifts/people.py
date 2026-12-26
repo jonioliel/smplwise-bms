@@ -59,16 +59,17 @@ def absences(board: Board, user_id: str, open_: bool) -> list[dict[str, Any]]:
 
 
 def view(board: Board, rights: Rights, reach: Reachable, user_id: str, teams: list[dict[str, Any]]) -> dict[str, Any]:
-    """One person for this reader, over the teams the reader sees."""
+    """One person for this reader, over the teams the reader sees. How an alert reaches somebody is for who runs their team, and for the person."""
     mine = [x for x in teams if user_id in board.crew(x["id"])]
     seen = {x["id"] for x in mine}
     manage = any(rights.manages(x) for x in mine)
     how = reach.of(user_id)
     ahead = [s for s in board.work(user_id) if s.b > board.now and s.team_id in seen]
-    gone = absences(board, user_id, manage or user_id == rights.me)
+    open_ = manage or user_id == rights.me
+    gone = absences(board, user_id, open_)
     until = board.today + dt.timedelta(days=14)
     return {**board.person(user_id, rights.me), "teams": [x["id"] for x in mine], "roles": sorted({r for x in mine for r in _roles(board, x, user_id)}),  # type: ignore[dict-item]
-            "app": how["app"], "whatsapp": how["whatsapp"], "whatsapp_masked": wa.mask(how["digits"]) if manage and how["digits"] else None, "reach": how["reach"],
+            "app": how["app"] if open_ else None, "whatsapp": how["whatsapp"] if open_ else None, "whatsapp_masked": wa.mask(how["digits"]) if manage and how["digits"] else None, "reach": how["reach"] if open_ else None,
             "shifts_14_days": sum(1 for s in ahead if s.day < until), "next": {**board.slot_head(ahead[0]), "now": ahead[0].a <= board.now} if ahead else None,
             "absence": gone[0] if gone else None, "manage": manage, "can_call": how["digits"] is not None and can_call(board, rights, user_id, teams)}
 

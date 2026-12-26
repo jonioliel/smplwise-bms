@@ -48,13 +48,13 @@ export interface ShiftAlertPerson {
   me: boolean;
   active: boolean;
   unlinked: boolean;
-  step: "backup" | "managers" | "shift";
+  step: "backup" | "managers" | "shift" | "users";
   status: "not_reached" | "read" | "sent" | "taken";
   at: string;
 }
 
 export interface ShiftAlertStep {
-  step: "backup" | "managers";
+  step: "backup" | "managers" | "shift" | "users";
   at: string;
   names: string[];
 }
@@ -91,6 +91,16 @@ export interface ShiftImpactPerson {
   kinds: string[];
 }
 
+/** `after` and `at`: when it really comes, now. `skipped`: nobody new can be reached, so the next one does not wait. `off`: it does not come, the steps are switched off. */
+export interface ShiftNowStep {
+  to: "backup" | "managers" | "shift" | "users";
+  after: number;
+  at: string;
+  people: ShiftStepReader[];
+  skipped: boolean;
+  off: boolean;
+}
+
 /** `unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself. */
 export interface ShiftPerson {
   user_id: string;
@@ -100,10 +110,59 @@ export interface ShiftPerson {
   unlinked: boolean;
 }
 
+/** `second`: the minutes of the second step; `third`: of the third, always more than the second. */
+export interface ShiftStepRanges {
+  second: number[];
+  third: number[];
+}
+
+export interface ShiftStepReader {
+  user_id: string;
+  name: string;
+  me: boolean;
+  active: boolean;
+  unlinked: boolean;
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+}
+
+export interface ShiftStepSet {
+  after: number;
+  to: "backup" | "managers" | "shift" | "users";
+  users: ShiftPerson[];
+}
+
+export interface ShiftSteps {
+  zone: string;
+  at: string;
+  escalate: boolean;
+  severities: "alert" | "critical";
+  steps: ShiftStepSet[];
+  revision: number;
+  ranges: ShiftStepRanges;
+  now: ShiftStepsTeam[];
+}
+
+export interface ShiftStepsNow {
+  zone: string;
+  at: string;
+  now: ShiftStepsTeam[];
+}
+
+/** `everyone`: nobody of the first two steps can be reached, so whoever is woken without a team is woken at once. `covers` false: the team takes no alerts now. */
+export interface ShiftStepsTeam {
+  team: ShiftAlertTeam;
+  covers: boolean;
+  steps: ShiftNowStep[];
+  everyone: boolean;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface ShiftAlertRoutes {
   "GET /api/v1/shift/alerts": ShiftAlerts;
   "POST /api/v1/shift/alerts/impact": ShiftAlertImpact;
+  "GET /api/v1/shift/alerts/steps": ShiftSteps;
+  "PUT /api/v1/shift/alerts/steps": ShiftSteps;
+  "POST /api/v1/shift/alerts/steps/now": ShiftStepsNow;
   "GET /api/v1/shift/alerts/{notification_id}": ShiftAlert;
   "POST /api/v1/shift/alerts/{notification_id}/take": ShiftAlertTake;
   "POST /api/v1/shift/alerts/{notification_id}/pass": ShiftAlert;

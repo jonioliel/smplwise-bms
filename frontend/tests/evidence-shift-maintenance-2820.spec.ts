@@ -26,7 +26,7 @@ async function shot(page: Page, name: string) {
 async function openShift(page: Page, o: AreaOpts) {
   const st = await installShiftArea(page, o);
   await page.goto(url('/shift/now', 'classic', o.dark ? 'dark' : 'light'));
-  await expect(now(page).locator('.body')).toBeVisible({ timeout: 30_000 });
+  await expect(now(page).locator('.col').first()).toBeVisible({ timeout: 30_000 });
   await settle(page);
   return st;
 }
@@ -38,13 +38,22 @@ async function openMaint(page: Page, hash: string, o: MaintMockOptions = {}, dar
   return st;
 }
 async function noScroll(page: Page) {
-  const found = await page.evaluate(() => {
+  const look = () => page.evaluate(() => {
     const out: string[] = [];
+    const cut = (box: HTMLElement, el: Element, end: number) => {
+      const s = getComputedStyle(el);
+      if (s.position === 'fixed' || s.position === 'absolute' || s.visibility === 'hidden') return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 1 && r.bottom > end + 1) out.push(`${box.tagName.toLowerCase()}.${box.className} cuts ${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.bottom)}>${Math.round(end)}`);
+      else if (s.overflowY === 'visible') for (const c of el.shadowRoot?.children ?? el.children) cut(box, c, end);
+    };
     const walk = (root: Document | ShadowRoot) => {
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
         if (el.shadowRoot) walk(el.shadowRoot);
         const s = getComputedStyle(el);
         if (!el.offsetParent && s.position !== 'fixed') continue;
+        // a list or a card that hides the end of a row does not scroll, and is wrong all the same
+        if (el.matches('.fit, .card')) { const end = el.getBoundingClientRect().bottom; for (const c of el.children) cut(el, c, end); }
         if (/(auto|scroll)/.test(s.overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) out.push(`${el.tagName}.${el.className} ${el.scrollHeight}>${el.clientHeight}`);
       }
     };
@@ -53,7 +62,8 @@ async function noScroll(page: Page) {
     if (d.scrollWidth > d.clientWidth + 1) out.push(`page x ${d.scrollWidth}>${d.clientWidth}`);
     return out;
   });
-  expect(found, 'nothing scrolls').toEqual([]);
+  // a list draws itself twice: what fits is known only after the first time
+  await expect.poll(look, { message: 'nothing scrolls', timeout: 5000 }).toEqual([]);
 }
 
 const TEAM = { id: 't-security', name: 'אבטחה', known: true };
@@ -78,7 +88,7 @@ test.describe('planned for the shift', () => {
     test(`with the hour, what is late and what nobody is on shift for: ${v.name}`, async ({ page }) => {
       await openShift(page, { ...v, as: 'manager', planned: MANAGER });
       if (!phone()) {
-        const card = now(page).locator('[data-planned]');
+        const card = now(page).locator('section[data-planned]');
         await expect(card.locator('[data-task="late"] time')).toHaveText('11:00');
         await expect(card.locator('[data-task="late"] [data-late]')).toHaveText('en' in v ? 'Late' : 'באיחור');
       }
@@ -90,13 +100,14 @@ test.describe('planned for the shift', () => {
   test('the rows of the shift, over the pages of the card', async ({ page }) => {
     await openShift(page, { as: 'manager', planned: MANAGER });
     const seen: Record<string, string> = {};
-    const next = now(page).locator(`${phone() ? '[data-todo]' : '[data-planned]'} [data-pager-next]`);
+    const next = now(page).locator(`${phone() ? '[data-todo]' : 'section[data-planned]'} [data-pager-next]`);
     for (let i = 0; i < 6; i++) {
       for (const r of await now(page).locator('[data-task]').all()) seen[(await r.getAttribute('data-task')) ?? ''] = (await r.innerText()).replace(/\s+/g, ' ');
       if (!(await next.count()) || (await next.isDisabled())) break;
       await next.click();
       await settle(page);
     }
+    await expect(now(page).locator('[data-no-reminder]')).toHaveCount(0); // everybody gets the reminder
     expect(seen.garage).toContain('14:30');
     expect(seen.garage).not.toContain('באיחור');
     expect(seen.roof).toContain('אין אף אחד במשמרת');
@@ -139,6 +150,18 @@ test.describe('planned for the shift', () => {
     });
   }
 
+  test('what was not done goes on to the next shift with its hour', async ({ page }) => {
+    const st = await openShift(page, { as: 'manager', planned: [row('garage', 'סיור חניון', { time: '14:30', team: TEAM }), row('day', 'ניקוי מסננים', { time: null })] });
+    await now(page).locator('[data-end]').click();
+    const sheet = now(page).locator('shift-end-sheet');
+    const task = sheet.locator('li', { hasText: 'סיור חניון, 14:30' });
+    await expect(sheet.locator('li').first()).toBeVisible();
+    for (let i = 0; i < 6 && !(await task.count()); i++) await sheet.locator('[data-shift-rows-pager] [data-pager-next]').click();
+    await expect(task).toBeVisible();
+    await sheet.locator('[data-shift-submit]').click();
+    await expect.poll(() => (st.calls.at(-1)?.body as { items?: string[] } | undefined)?.items ?? []).toEqual(expect.arrayContaining(['סיור חניון, 14:30', 'ניקוי מסננים']));
+  });
+
   test('a preventive task is marked as done, with its checklist beside', async ({ page }) => {
     const st = await openShift(page, { as: 'worker', planned: worker({ kind: 'preventive', steps: STEPS }) });
     await now(page).locator('[data-task="garage"] [data-start]').click();
@@ -151,6 +174,17 @@ test.describe('planned for the shift', () => {
     await box.locator('[data-done]').click();
     await expect(box).toHaveCount(0);
     expect(st.calls.map((c) => c.path)).toEqual(['tasks/garage/done']);
+    expect(st.calls[0]?.body).toEqual({ due_day: '2026-12-29' }); // the turn that was on the screen, so that a second click does not mark the next one
+  });
+
+  test('somebody else marked the task first: it says so, and there is nothing more to mark', async ({ page }) => {
+    await openShift(page, { as: 'worker', planned: worker({ kind: 'preventive', steps: STEPS.slice(0, 2) }) });
+    await page.route('**/api/v1/shift/tasks/garage/done', (r) => r.fulfill({ status: 409, json: { code: 'task_moved', user_message: 'x', retryable: false, correlation_id: '', details: {} } }));
+    await now(page).locator('[data-task="garage"] [data-start]').click();
+    const box = now(page).locator('shift-task-steps');
+    await box.locator('[data-done]').click();
+    await expect(box.locator('[data-gone]')).toContainText('מישהו אחר סיים אותה');
+    await expect(box.locator('[data-done]')).toHaveCount(0);
   });
 
   test('the shift ends in the middle of the round: it says so and nothing more can be marked', async ({ page }) => {
@@ -166,6 +200,15 @@ test.describe('planned for the shift', () => {
     await shot(page, 'gone');
     await page.keyboard.press('Escape');
     await expect(box).toHaveCount(0);
+  });
+
+  test('the manager is told, once, that somebody of the team gets no reminder about the task', async ({ page }) => {
+    await openShift(page, { as: 'manager', planned: MANAGER.map((t) => ({ ...t, no_reminder: t.id === 'late' || t.id === 'garage' })) });
+    const list = now(page).locator(phone() ? '[data-todo]' : 'section[data-planned]');
+    await expect(list.locator('[data-no-reminder]')).toHaveText('עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.');
+    await expect(list.locator('[data-task]').first()).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'no-reminder');
   });
 
   test('closing in the middle keeps the point that was just marked', async ({ page }) => {
@@ -199,6 +242,8 @@ test.describe('in the maintenance', () => {
       await page.locator(`${M} [data-maint-new="round"]`).click();
       const form = page.locator(`${M} maint-task-form`);
       await form.locator('[data-maint-field="title"]').fill('סיור חניון');
+      await form.locator('#f-anchor_date').fill('2027-01-15');
+      await form.locator('[data-maint-item="0"] input[type="text"], [data-maint-item="0"] input:not([type])').first().fill('שער החניון סגור');
       const owner = form.locator('[data-maint-field="owner"]');
       await expect(owner.locator('option')).toHaveText(['ללא אחראי', 'אבטחה, מי שבמשמרת', 'דני כהן']); // the team of another building is not offered
       await owner.selectOption('t:t-security');

@@ -96,7 +96,9 @@ export class PageAccessTree extends LitElement {
     }
     @media (max-height: 740px) {
       .areas {
+        gap: 0; /* the shift made one area more: a low window gives it the gaps, never a row under 24 px */
         padding-block: var(--pa-line);
+        margin-block: calc(var(--sw-s-1) / -2); /* the last four pixels come from the room around it */
       }
     }
     .arow {

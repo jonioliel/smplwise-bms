@@ -127,7 +127,7 @@ export class MaintTaskForm extends LitElement {
         ${teams.length ? html`<optgroup label=${mt('fOwnerTeams')}>${teams.map((x) => html`<option value=${`t:${x.id}`} ?selected=${x.id === d.owner_team_id}>${mt('teamWhoever', { t: x.name })}</option>`)}</optgroup>
           <optgroup label=${mt('fOwnerPeople')}>${people}</optgroup>` : people}</select></sw-field>${this.err('owner_team_id')}</div>`;
     if (!plan) return owner;
-    return html`<div class="row">${owner}<div class="fld"><label for="f-time">${mt('fTime')}</label><sw-field><input id="f-time" class="num" type="time" .value=${d.due_time} data-maint-field="due_time"
+    return html`<div class="row">${owner}<div class="fld"><label for="f-time">${mt('fTime')}</label><sw-field><input id="f-time" class="num" type="time" lang=${dateInputLang()} .value=${d.due_time} data-maint-field="due_time"
         aria-describedby="f-time-h" aria-invalid=${String(!!this.errors.due_time)} @input=${(e: Event) => this.set('due_time', (e.target as HTMLInputElement).value)}></sw-field>
         <span class="mut" id="f-time-h">${mt('fTimeHint')}</span>${this.err('due_time')}</div></div>`;
   }

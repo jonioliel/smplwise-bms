@@ -94,7 +94,7 @@ class Duty:
         return self.rights.holds(access.MANAGE, self.rights.place(team)) or self.reads(team)
 
     def on(self, row: Any) -> list[str] | None:
-        """The people of the shift that has to do the task: the one that runs, or the one that will run at its hour; with overlapping hours, of every
+        """The people of the shift that has to do the task: the one that will run at its hour, or without an hour `of_day`; with overlapping hours, of every
         part. None = too early to say."""
         team = self.teams.get(row["owner_team_id"])
         if team is None or not covers(team, row):  # the team, or the task, moved to another building: nobody will do it
@@ -103,12 +103,21 @@ class Duty:
             return None
         b = self.board
         when = moment(b.tz, row["due_date"], row["due_time"])
-        if when is None and row["due_date"] > b.today.isoformat():
-            return None
-        at = max(b.now, when or b.now)
+        if when is None:
+            return self.of_day(team["id"], row["due_date"]) if row["due_date"] <= b.today.isoformat() else None
+        at = max(b.now, when)
         if at > b.now + AHEAD:
             return None
         return list(dict.fromkeys(u for s in b.running(team["id"], at) for u in s.people if u in b.active))
+
+    def of_day(self, team_id: str, due: str) -> list[str]:
+        """A task without an hour: the shift that runs, or the next one with people that begins today. A shift that began before the day of the task is not
+        the one (shifts/planned.py `falls`): after midnight the task of the new day waits for the morning."""
+        b = self.board
+        left = [(s, [u for u in s.people if u in b.active]) for s in b.slots(team_id, b.today - dt.timedelta(days=1), b.today) if s.b > b.now and s.day.isoformat() >= due]
+        manned = [(max(s.a, b.now), people) for s, people in left if people]
+        first = min((a for a, _people in manned), default=None)
+        return list(dict.fromkeys(u for a, people in manned if a == first for u in people))
 
     def out(self, row: Any) -> dict[str, Any]:
         if not row["owner_team_id"]:

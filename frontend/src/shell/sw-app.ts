@@ -62,7 +62,7 @@ import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LA
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
 import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } from '../incidents/store';
 import { startShift } from '../shift/store';
-import { shiftAccess, startShiftArea } from '../shift/area-store';
+import { shiftAccess, shiftNeedsTeam, startShiftArea } from '../shift/area-store';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
 import '../components/sw-demo-banner';
@@ -3094,6 +3094,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'onboarding') return html`<system-onboarding></system-onboarding>`; // DOCS-ONBOARDING-2530: תחילת עבודה (T071)
         if (s[1] === 'wiskey-validation') return html`<system-wiskey-validation></system-wiskey-validation>`; // WISKEY-LIVE-VALIDATION-2390: הגדרות › בדיקת קבלה לעמדות
         if (s[1] === 'security') return html`<system-security .sub=${s[2] ?? ''} .panelId=${r.params.get('panel') ?? ''}></system-security>`;
+        if (s[1] === 'shift') return html`<system-shift></system-shift>`; // SHIFT-SCREENS-2820: הגדרות › משמרת
         if (s[1] === 'storage') return html`<system-storage></system-storage>`;
         if (s[1] === 'update') return html`<system-update></system-update>`; // הגדרות › עדכונים (CR-021, system.update)
         if (s[1] === 'schedules') return html`<system-schedules></system-schedules>`; // הגדרות › תזמונים (CR-014)
@@ -3205,7 +3206,7 @@ export class SwApp extends LitElement {
       case 'shift':
         // SHIFT-SCREENS-2820: what happens now, the plan, the people. Without a team the first page is the summary of SHIFT-HANDOVER-2640
         return s[1] === 'board' ? html`<shift-board></shift-board>` : s[1] === 'team' ? html`<shift-team></shift-team>`
-          : shiftAccess()?.teams && r.params.get('view') !== 'full' ? html`<shift-now></shift-now>` : html`<live-shift></live-shift>`;
+          : (shiftAccess()?.teams || shiftNeedsTeam()) && r.params.get('view') !== 'full' ? html`<shift-now></shift-now>` : html`<live-shift></live-shift>`;
       case 'calendars':
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;

@@ -10,7 +10,7 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navHo, navIr, navIt, navIx, navMc, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIr, navIt, navIx, navMc, navMt, navOt, navPt, navSh, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
@@ -345,7 +345,10 @@ const SECURITY_PRIVACY_MASKS_HREF = '#/system/security/privacy-masks';
 export const ENTITIES_SETTINGS_HREF = '#/system/entities';
 /** SHIFT-HANDOVER-2640: the shift screen and its settings page. SHIFT-NAV-2820: the screen left the live pages for an area of its own. */
 export const SHIFT_HREF = '#/shift/now';
-export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
+export const SHIFT_SETTINGS_HREF = '#/system/shift';
+/** SHIFT-SCREENS-2820: the settings page stood under security until 2.82. The page choices of people and the server's list of pages keep it
+ * by that address, so a closure that was saved before still closes it; the menu and every link use the new one. */
+export const SHIFT_SETTINGS_PAGE = '#/system/security/shift';
 /** EVIDENCE-LINK-2680: the switch and the defaults of handing an investigation file over by a temporary link (system.configure, installation). */
 export const EVIDENCE_LINKS_SETTINGS_HREF = '#/system/security/evidence-links';
 export const SECURITY_SETTINGS_TABS: TabItem[] = [
@@ -363,9 +366,6 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   /** CR-LIVEEVENT100: the live event mode switch and every threshold of its page (system.configure). Always offered to an administrator
    * (it is where the module is switched on); `#/system/security/incidents`. */
   { id: 'incidents', label: tr('מצב אירוע חי'), href: '#/system/security/incidents' },
-  /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
-   * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
-  { id: 'shift', label: tr('משמרת'), href: SHIFT_SETTINGS_HREF },
   /** EVIDENCE-LINK-2680: off by default; always offered to an administrator (it is where it is switched on); `#/system/security/evidence-links`. */
   { id: 'evidence-links', label: tr('מסירת תיק בקישור'), href: EVIDENCE_LINKS_SETTINGS_HREF },
 ];
@@ -443,16 +443,18 @@ export function withShiftArea<T extends string>(order: readonly T[]): T[] {
   const at = order.indexOf('security' as T);
   return at < 0 || order.includes('shift' as T) ? [...order] : [...order.slice(0, at + 1), 'shift' as T, ...order.slice(at + 1)];
 }
-/** SHIFT-NAV-2820: the shift was a tab of the live pages. Who hid it there keeps it hidden: the area is hidden instead, and the old entry goes,
- * so that showing the area again (the editor saves the whole value) is final. Idempotent. */
+/** SHIFT-NAV-2820: the shift was a tab of the live pages, and its settings a tab of the security settings. Who hid one of them there keeps it
+ * hidden: the area, or the tab of the settings, is hidden instead, and the old entry goes, so that showing it again (the editor saves the
+ * whole value) is final. Idempotent. */
 function migrateShiftTab(out: TabsConfig): void {
-  const live = out['security.live'];
-  if (live && [...live.order, ...live.hidden].includes('shift')) {
-    const rest = { ...live, order: live.order.filter((id) => id !== 'shift'), hidden: live.hidden.filter((id) => id !== 'shift') };
-    if (rest.order.length || rest.hidden.length || rest.style) out['security.live'] = rest;
-    else delete out['security.live'];
-    const areas = out.areas ?? { order: [], hidden: [] };
-    if (live.hidden.includes('shift') && !areas.hidden.includes('shift')) out.areas = { ...areas, hidden: [...areas.hidden, 'shift'] };
+  for (const [from, to] of [['security.live', 'areas'], ['system.security', 'system']] as const) {
+    const old = out[from];
+    if (!old || ![...old.order, ...old.hidden].includes('shift')) continue;
+    const rest = { ...old, order: old.order.filter((id) => id !== 'shift'), hidden: old.hidden.filter((id) => id !== 'shift') };
+    if (rest.order.length || rest.hidden.length || rest.style) out[from] = rest;
+    else delete out[from];
+    const next = out[to] ?? { order: [], hidden: [] };
+    if (old.hidden.includes('shift') && !next.hidden.includes('shift')) out[to] = { ...next, hidden: [...next.hidden, 'shift'] };
   }
   if (out.areas?.order.length) out.areas = { ...out.areas, order: withShiftArea(out.areas.order) };
 }
@@ -1233,11 +1235,11 @@ export function incidentsOpen(): number {
 }
 /** SHIFT-HANDOVER-2640: "עכשיו" - the shift summary and the handover to the next shift; offered only while the part is on (`/me`
  * modules.shift, applyShift) and never in the static demo, with a dot while the latest handover waits for this reader (shift/store.ts). */
-export const SHIFT_TAB: TabItem = { id: 'now', label: tr('עכשיו'), href: SHIFT_HREF };
+export const SHIFT_TAB: TabItem = { id: 'now', label: navSh('now'), href: SHIFT_HREF };
 const SHIFT_BOARD_HREF = '#/shift/board';
 const SHIFT_TEAM_HREF = '#/shift/team';
 /** SHIFT-NAV-2820: the pages of the shift area: what happens in this shift, the plan, the people. */
-const SHIFT_TABS: TabItem[] = [SHIFT_TAB, { id: 'board', label: tr('לוח'), href: SHIFT_BOARD_HREF }, { id: 'team', label: tr('צוות'), href: SHIFT_TEAM_HREF }];
+const SHIFT_TABS: TabItem[] = [SHIFT_TAB, { id: 'board', label: navSh('board'), href: SHIFT_BOARD_HREF }, { id: 'team', label: navSh('team'), href: SHIFT_TEAM_HREF }];
 /** SHIFT-SCREENS-2820: the parts of a page on a tablet and a phone, and of one team's own page: rows of the tab settings (`shift.*`). */
 export const SHIFT_NOW_VIEWS: TabItem[] = [{ id: 'mine', label: tr('המשמרת שלי') }, { id: 'events', label: tr('האירועים') }, { id: 'summary', label: tr('סיכום') }];
 export const SHIFT_BOARD_VIEWS: TabItem[] = [{ id: 'week', label: tr('השבוע') }, { id: 'changes', label: tr('חסרים וחילופים') }];
@@ -1272,6 +1274,8 @@ export function applyShift(on: boolean, pending = false): void {
   SHIFT_TAB.dotLabel = dot ? tr('מסירה ממתינה לקריאה') : undefined;
   for (const l of tabsListeners) l();
 }
+/** The summary of a shift is switched on (SHIFT-HANDOVER-2640), with or without teams. */
+export const shiftSummaryOn = (): boolean => !SHIFT_OFF;
 export function shiftModuleOn(): boolean {
   return SHIFT_ACCESS ? SHIFT_ACCESS.tabs.length > 0 : !SHIFT_OFF;
 }
@@ -1306,7 +1310,7 @@ export const NAV_A: AreaEntry[] = [
   { id: 'devices', icon: 'home', label: tr('ראשי'), href: '#/devices/building' },
   { id: 'security', icon: 'shield', label: tr('אבטחה'), href: '#/security' },
   // SHIFT-NAV-2820 (owner 2026-12-24): the shift, beside the area it came from; offered while its module is on to holders of reports.shift
-  { id: 'shift', icon: 'clock', label: tr('משמרת'), href: SHIFT_HREF },
+  { id: 'shift', icon: 'clock', label: navSh('area'), href: SHIFT_HREF },
   { id: 'explore', icon: 'map', label: tr('מפה'), href: '#/explore/sites' },
   // CR-015 (owner decision 2a): "מולטימדיה" between the map and WisKey; shown to holders of media.read (TAB_PERMISSIONS)
   { id: 'multimedia', icon: 'media', label: tr('מולטימדיה'), href: '#/multimedia/screens' },
@@ -1401,6 +1405,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'notifications', label: tr('התראות'), href: '#/system/notifications' },
     { id: 'access', label: tr('משתמשים והרשאות'), href: '#/system/access' },
     { id: 'security', label: tr('אבטחה'), href: SECURITY_SETTINGS_HREF },
+    // SHIFT-HANDOVER-2640, SHIFT-SCREENS-2820: the shift (system.configure, installation). Always offered to an administrator: it is where the part is switched on
+    { id: 'shift', label: navSh('area'), href: SHIFT_SETTINGS_HREF },
     { id: 'audit', label: tr('אודיט'), href: '#/system/audit' },
     { id: 'storage', label: tr('אחסון'), href: '#/system/storage' },
     // CR-021 S2: the self-update page (system.update, installation scope: system administrators only)
@@ -1756,7 +1762,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   '#/investigate/events': ['events.read'],
   [INCIDENTS_HREF]: ['events.read'], // CR-LIVEEVENT100 (and the module switch: applyIncidents)
   [INCIDENTS_SETTINGS_HREF]: ['system.configure'], // CR-LIVEEVENT100: PUT /incidents/settings (installation scope)
-  [SHIFT_SETTINGS_HREF]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
+  [SHIFT_SETTINGS_HREF]: ['system.configure'], [SHIFT_SETTINGS_PAGE]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
   [EVIDENCE_LINKS_SETTINGS_HREF]: ['system.configure'], // EVIDENCE-LINK-2680: PUT /evidence-links/settings (installation scope)
   '#/investigate/playback': ['video.playback'],
   '#/investigate/playback/sync': ['video.playback'],
@@ -1795,7 +1801,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_CONTROL_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, EVIDENCE_LINKS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_CONTROL_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, SHIFT_SETTINGS_PAGE, EVIDENCE_LINKS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
@@ -1856,7 +1862,7 @@ export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[
   // FIX2200: the הכרזות tab follows the announcements switch in the static demo too (OFF there, like the notice board)
   // CALENDARS-UI-2310 / CAL-SWITCH-REACH-2321: "חיבורי יומן" follows the module in the static demo too (off there); "יומנים" (the switch) stays
   // TENANTS-CORE-2690: the Tenant Relations settings read the backend only - never in the static demo
-  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF && t.href !== TENANTS_SETTINGS_HREF);
+  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF && !NO_DEMO_HREFS.has(t.href ?? ''));
   // CALENDARS-UI-2310: the home tab "יומנים" only while the module is on and placed in the home menu (home_tab / both) - the demo too
   if (!api && items === DEVICES_TABS) {
     const calTab = CALENDARS_ON && CALENDARS_PLACEMENT !== 'rail';
@@ -2176,6 +2182,7 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (the intrusion alarm is #/security/alarm again since 0.1.147: a tab of the security area, and a page of הגדרות › אבטחה)
   // SHIFT-NAV-2820: the shift left the live pages for an area of its own
   if (r.mode === 'live' && s[1] === 'shift') return `${SHIFT_HREF.slice(1)}${q}`;
+  if (r.mode === 'system' && s[1] === 'security' && s[2] === 'shift') return `${SHIFT_SETTINGS_HREF.slice(1)}${q}`; // SHIFT-SCREENS-2820: and its settings left security
   // camera health left the live pages for the investigation
   if (r.mode === 'system' && s[1] === 'devices') return `/investigate/health${q}`;
   // SITE-HANDOVER-TABS-2640: הגדרות › מסירה became the second tab of the readiness row; the old address (notes, documents) lands on it
@@ -2239,7 +2246,7 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('security', () => tst('securityLabel'), () => tst('securityWhere'), () => plain(SECURITY_SECTIONS), 1),
   tabSection('security.live', () => tst('securityLiveLabel'), () => tst('securityLiveWhere'), () => plain(SECTION_TABS.live), 2),
   tabSection('security.investigate', () => tst('securityInvestigateLabel'), () => tst('securityInvestigateWhere'), () => plain(SECTION_TABS.investigate), 2),
-  tabSection('shift', () => tr('משמרת'), () => tst('ticketsWhere', { name: tr('משמרת') }), () => plain(SHIFT_TABS), 1, { available: () => shiftModuleOn() }), // SHIFT-NAV-2820
+  tabSection('shift', () => navSh('area'), () => tst('ticketsWhere', { name: navSh('area') }), () => plain(SHIFT_TABS), 1, { available: () => shiftModuleOn() }), // SHIFT-NAV-2820
   tabSection('shift.now', () => tr('חלקי המסך עכשיו'), () => tr('משמרת ‹ עכשיו, בטלפון'), () => plain(SHIFT_NOW_VIEWS), 2, { available: () => shiftModuleOn() }), // SHIFT-SCREENS-2820
   tabSection('shift.board', () => tr('חלקי הלוח'), () => tr('משמרת ‹ לוח, בטאבלט ובטלפון'), () => plain(SHIFT_BOARD_VIEWS), 2, { available: () => shiftModuleOn() }),
   tabSection('shift.team', () => tr('חלקי דף הצוות'), () => tr('משמרת ‹ צוות'), () => plain(SHIFT_TEAM_VIEWS), 2, { available: () => shiftModuleOn() }),

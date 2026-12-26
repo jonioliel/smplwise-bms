@@ -15,7 +15,7 @@ export class NeedStepper extends LitElement {
 
   static styles = css`
     :host { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
-    output { min-inline-size: 1.75rem; text-align: center; font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
+    output { min-inline-size: var(--need-w, 1.75rem); text-align: center; font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
     :host([disabled]) output { color: var(--sw-text-3); }
   `;
 

@@ -120,6 +120,7 @@ class ShiftNowTeam(ExactModel):
     also: list[ShiftSlot]
     next: ShiftSlot | None
     backup: ShiftPerson | None
+    can_record: bool
     can_end: bool
     handovers: list[ShiftTeamHandover]
 
@@ -185,7 +186,7 @@ class ShiftPlanned(ExactModel):
     """A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
     it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
     person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
-    on that shift now."""
+    on that shift now. `no_reminder`: said to whoever runs the team - somebody in it may not see the maintenance, so no reminder of the task reaches that person."""
     id: str
     kind: Literal["round", "preventive"]
     title: str
@@ -203,6 +204,7 @@ class ShiftPlanned(ExactModel):
     can_do: bool
     by_shift: bool
     link: str | None
+    no_reminder: bool
 
 
 class ShiftNowPlanned(ExactModel):
@@ -251,7 +253,7 @@ class ShiftMissing(ExactModel):
 
 
 class ShiftSwap(ExactModel):
-    """`note` is for the two people and the managers; null for others."""
+    """`note` is for the two people and the managers; null for others. `warnings`: for the person who was asked, their own short rest or overlapping shift; never a refusal."""
     id: str
     team_id: str
     team_name: str
@@ -268,6 +270,7 @@ class ShiftSwap(ExactModel):
     can_cancel: bool
     created_at: str
     answered_at: str | None
+    warnings: list[ShiftWarning]
 
 
 class ShiftBoard(ExactModel):
@@ -312,7 +315,8 @@ class ShiftPattern(ExactModel):
 
 class ShiftTeam(ExactModel):
     """`administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
-    `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team."""
+    `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team.
+    `told`: after a change, how many people a message went to."""
     id: str
     name: str
     place: ShiftTeamPlace
@@ -328,6 +332,7 @@ class ShiftTeam(ExactModel):
     next_pattern: ShiftPattern | None
     members: list[ShiftPerson]
     covers: bool
+    told: int = 0
 
 
 class ShiftTeams(ExactModel):
@@ -340,11 +345,12 @@ class ShiftCandidate(ExactModel):
     state: Literal["free", "no_rest", "busy", "absent"]
     rest_hours: Num | None
     backup: bool
-    reach: Reach
+    reach: Reach | None
 
 
 class ShiftSlotDetail(ExactModel):
-    """`can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`)."""
+    """`can_join`: for a manager, who can be placed. For a worker, only on an own slot that did not start and has no request waiting: whom they can ask to swap, with less
+    (an absence reads as `busy`, `rest_hours` of a busy person and `reach` are null, `backup` is false). For everybody else it is empty. `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`)."""
     slot: ShiftSlot
     manage: bool
     can_join: list[ShiftCandidate]
@@ -361,12 +367,13 @@ class ShiftAbsence(ExactModel):
 
 
 class ShiftPersonRow(ShiftPerson):
+    """`app`, `whatsapp` and `reach` are for the managers and the person; null for others."""
     teams: list[str]
     roles: list[Literal["member", "backup", "manager"]]
-    app: bool
-    whatsapp: Literal["connected", "waiting", "none", "off"]
+    app: bool | None
+    whatsapp: Literal["connected", "waiting", "none", "off"] | None
     whatsapp_masked: str | None
-    reach: Reach
+    reach: Reach | None
     shifts_14_days: int
     next: ShiftNextSlot | None
     absence: ShiftAbsence | None
@@ -385,8 +392,9 @@ class ShiftTeamName(ExactModel):
 
 
 class ShiftPeople(ExactModel):
+    """`whatsapp_connected` is null when the reader does not see it of everybody in the list."""
     total: int
-    whatsapp_connected: int
+    whatsapp_connected: int | None
     teams: list[ShiftTeamName]
     people: list[ShiftPersonRow]
 
@@ -443,12 +451,15 @@ class ShiftRunning(ExactModel):
 
 
 class ShiftFreed(ExactModel):
-    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only)."""
+    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today, or a
+    night that began before the first day of an absence). `tells`: the setting `tell_changes`; `told`: how many people a message went to."""
     id: str | None
     saved: bool
     slots: list[ShiftFreedSlot]
     warnings: list[ShiftWarning]
     running: list[ShiftRunning]
+    tells: bool
+    told: int
 
 
 class ShiftDone(ExactModel):
@@ -467,11 +478,22 @@ class ShiftEndEvent(ExactModel):
     revision: int
     ticket_id: str | None
     from_earlier_shift: bool
+    can_close: bool
 
 
 class ShiftEndTeam(ExactModel):
     id: str
     name: str
+
+
+class ShiftEndSlot(ExactModel):
+    """`over`: its hour has passed; it can still be handed over for 60 minutes, by who was in it, until somebody did."""
+    day: str
+    part: str
+    part_name: str
+    start: str
+    end: str
+    over: bool
 
 
 class ShiftEndForm(ExactModel):
@@ -486,6 +508,7 @@ class ShiftEndForm(ExactModel):
     next_people: list[str]
     site: bool
     team: ShiftEndTeam | None
+    slot: ShiftEndSlot | None
     teams: list[ShiftEndTeam]
 
 
@@ -514,8 +537,17 @@ class ShiftRest(ExactModel):
     hours: int
 
 
+class ShiftStep(ExactModel):
+    """`after`: minutes from the beginning of the alert. `users`: only with `to` users."""
+    after: int
+    to: Literal["shift", "backup", "managers", "users"]
+    users: list[str]
+
+
 class ShiftAlertRules(ExactModel):
-    take_minutes: int
+    """`escalate`, `steps`: read here, changed through `/shift/alerts/steps`."""
+    escalate: bool
+    steps: list[ShiftStep]
     severities: Literal["critical", "alert"]
     ring_everyone: list[str]
 
@@ -533,6 +565,12 @@ class ShiftAlertChoice(ExactModel):
 class ShiftSettingsRanges(ExactModel):
     rest_hours: list[int]
     take_minutes: list[int]
+    step_minutes: list[int]
+
+
+class ShiftTaskRules(ExactModel):
+    """SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team."""
+    tell_nobody: bool
 
 
 class ShiftSettings(ExactModel):
@@ -542,6 +580,7 @@ class ShiftSettings(ExactModel):
     rest: ShiftRest
     alerts: ShiftAlertRules
     tell_changes: bool
+    tasks: ShiftTaskRules
     revision: int
     ranges: ShiftSettingsRanges
     short_rest_next_14_days: int

@@ -119,7 +119,7 @@ const he = {
   hShow: 'הצגת הסיכום',
   hBack: 'חזרה לרשימה',
   hClose: 'סגירה',
-  // the settings card (הגדרות › אבטחה › משמרת)
+  // the settings card (הגדרות › משמרת)
   sEnabled: 'סיכום ומסירת משמרת',
   sEnabledHint: 'לשונית משמרת לבעלי הרשאת סיכום משמרת',
   sHours: 'אורך משמרת ברירת מחדל',

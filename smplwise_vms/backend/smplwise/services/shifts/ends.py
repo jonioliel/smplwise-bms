@@ -15,6 +15,7 @@ from .board import Board, Slot
 from .rights import Rights
 
 SLOTS_SHOWN, ROWS_SHOWN = 2, 50
+GRACE = dt.timedelta(minutes=60)  # after the end of a slot: only to hand it over, by who was in it, while nobody did
 
 
 def of_site(conn: sqlite3.Connection, rights: Rights) -> bool:
@@ -22,15 +23,21 @@ def of_site(conn: sqlite3.Connection, rights: Rights) -> bool:
     return site.switch_on(conn) and site.site_wide(conn, rights.principal)
 
 
-def slot_of(board: Board, rights: Rights, team: dict[str, Any], whole_site: bool) -> Slot | None:
-    """The slot of the team this person may end now: their own while they are in it, and for the manager and who is authorised the one that runs."""
+def slots_of(board: Board, rights: Rights, team: dict[str, Any], whole_site: bool) -> list[Slot]:
+    """The slots of the team this person may end now, the likely one first: one of theirs that just ended and was not handed over, the one they are in, and for the
+    manager and who is authorised every one that runs."""
     if not rights.alive:
-        return None
-    running = board.running(team["id"])
-    mine = min((s for s in running if rights.me in s.people), key=lambda s: s.b, default=None)
-    if rights.manages(team):
-        return mine or max(running, key=lambda s: s.a, default=None)
-    return mine if board.settings["end_by"] == "on_shift" or whole_site else None
+        return []
+    running, manages = board.running(team["id"]), rights.manages(team)
+    mine: list[Slot] = []
+    if manages or board.settings["end_by"] == "on_shift" or whole_site:
+        near = [s for s in board.slots(team["id"], board.today - dt.timedelta(days=2), board.today) if rights.me in s.people]
+        mine = [s for s in near if s.b <= board.now < s.b + GRACE and not handed_over(board.conn, s)] + sorted((s for s in near if s in running), key=lambda s: s.b)
+    return mine + sorted((s for s in running if s not in mine), key=lambda s: s.a, reverse=True) if manages else mine
+
+
+def handed_over(conn: sqlite3.Connection, slot: Slot) -> bool:
+    return conn.execute("SELECT 1 FROM shift_team_handovers WHERE team_id = ? AND day = ? AND part = ? LIMIT 1", slot.key).fetchone() is not None
 
 
 def write(conn: sqlite3.Connection, board: Board, team: dict[str, Any], slot: Slot, me: str, notes: str, left: list[str], handover_id: str | None) -> dict[str, Any]:

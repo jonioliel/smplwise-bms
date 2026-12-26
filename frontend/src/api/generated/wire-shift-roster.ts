@@ -38,8 +38,10 @@ export interface ShiftAlertChoice {
   on: boolean;
 }
 
+/** `escalate`, `steps`: read here, changed through `/shift/alerts/steps`. */
 export interface ShiftAlertRules {
-  take_minutes: number;
+  escalate: boolean;
+  steps: ShiftStep[];
   severities: "alert" | "critical";
   ring_everyone: string[];
 }
@@ -68,7 +70,7 @@ export interface ShiftCandidate {
   state: "absent" | "busy" | "free" | "no_rest";
   rest_hours: number | null;
   backup: boolean;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
 }
 
 export interface ShiftDone {
@@ -108,13 +110,18 @@ export interface ShiftEventRules {
   close: ShiftWho;
 }
 
-/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only). */
+/**
+ * The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today, or a
+ * night that began before the first day of an absence). `tells`: the setting `tell_changes`; `told`: how many people a message went to.
+ */
 export interface ShiftFreed {
   id: string | null;
   saved: boolean;
   slots: ShiftFreedSlot[];
   warnings: ShiftWarning[];
   running: ShiftRunning[];
+  tells: boolean;
+  told: number;
 }
 
 export interface ShiftFreedSlot {
@@ -198,6 +205,7 @@ export interface ShiftNowTeam {
   also: ShiftSlot[];
   next: ShiftSlot | null;
   backup: ShiftPerson | null;
+  can_record: boolean;
   can_end: boolean;
   handovers: ShiftTeamHandover[];
 }
@@ -224,9 +232,10 @@ export interface ShiftPattern {
   order: (ShiftPerson | null)[];
 }
 
+/** `whatsapp_connected` is null when the reader does not see it of everybody in the list. */
 export interface ShiftPeople {
   total: number;
-  whatsapp_connected: number;
+  whatsapp_connected: number | null;
   teams: ShiftTeamName[];
   people: ShiftPersonRow[];
 }
@@ -248,10 +257,10 @@ export interface ShiftPersonDetail {
   unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
-  app: boolean;
-  whatsapp: "connected" | "none" | "off" | "waiting";
+  app: boolean | null;
+  whatsapp: "connected" | "none" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;
   next: ShiftNextSlot | null;
   absence: ShiftAbsence | null;
@@ -261,6 +270,7 @@ export interface ShiftPersonDetail {
   absences: ShiftAbsence[];
 }
 
+/** `app`, `whatsapp` and `reach` are for the managers and the person; null for others. */
 export interface ShiftPersonRow {
   user_id: string;
   name: string;
@@ -269,10 +279,10 @@ export interface ShiftPersonRow {
   unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
-  app: boolean;
-  whatsapp: "connected" | "none" | "off" | "waiting";
+  app: boolean | null;
+  whatsapp: "connected" | "none" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;
   next: ShiftNextSlot | null;
   absence: ShiftAbsence | null;
@@ -318,7 +328,7 @@ export interface ShiftPlanCount {
  * A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
  * it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
  * person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
- * on that shift now.
+ * on that shift now. `no_reminder`: said to whoever runs the team - somebody in it may not see the maintenance, so no reminder of the task reaches that person.
  */
 export interface ShiftPlanned {
   id: string;
@@ -338,6 +348,7 @@ export interface ShiftPlanned {
   can_do: boolean;
   by_shift: boolean;
   link: string | null;
+  no_reminder: boolean;
 }
 
 /** `name` null: a team the reader may not know (`known`), or one that does not exist here. */
@@ -366,6 +377,7 @@ export interface ShiftSettings {
   rest: ShiftRest;
   alerts: ShiftAlertRules;
   tell_changes: boolean;
+  tasks: ShiftTaskRules;
   revision: number;
   ranges: ShiftSettingsRanges;
   short_rest_next_14_days: number;
@@ -375,6 +387,7 @@ export interface ShiftSettings {
 export interface ShiftSettingsRanges {
   rest_hours: number[];
   take_minutes: number[];
+  step_minutes: number[];
 }
 
 /** `version` goes back with a change: 409 `shift_slot_changed` when the slot is another one meanwhile. */
@@ -396,7 +409,10 @@ export interface ShiftSlot {
   people: ShiftSlotPerson[];
 }
 
-/** `can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`). */
+/**
+ * `can_join`: for a manager, who can be placed. For a worker, only on an own slot that did not start and has no request waiting: whom they can ask to swap, with less
+ * (an absence reads as `busy`, `rest_hours` of a busy person and `reach` are null, `backup` is false). For everybody else it is empty. `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`).
+ */
 export interface ShiftSlotDetail {
   slot: ShiftSlot;
   manage: boolean;
@@ -423,7 +439,14 @@ export interface ShiftSlotRef {
   part: string;
 }
 
-/** `note` is for the two people and the managers; null for others. */
+/** `after`: minutes from the beginning of the alert. `users`: only with `to` users. */
+export interface ShiftStep {
+  after: number;
+  to: "backup" | "managers" | "shift" | "users";
+  users: string[];
+}
+
+/** `note` is for the two people and the managers; null for others. `warnings`: for the person who was asked, their own short rest or overlapping shift; never a refusal. */
 export interface ShiftSwap {
   id: string;
   team_id: string;
@@ -441,11 +464,18 @@ export interface ShiftSwap {
   can_cancel: boolean;
   created_at: string;
   answered_at: string | null;
+  warnings: ShiftWarning[];
+}
+
+/** SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team. */
+export interface ShiftTaskRules {
+  tell_nobody: boolean;
 }
 
 /**
  * `administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
  * `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team.
+ * `told`: after a change, how many people a message went to.
  */
 export interface ShiftTeam {
   id: string;
@@ -463,6 +493,7 @@ export interface ShiftTeam {
   next_pattern: ShiftPattern | null;
   members: ShiftPerson[];
   covers: boolean;
+  told?: number;
 }
 
 /** What the people of a shift left for the next shift of their team. `open_events`: open when it was written; `state` is of now. */

@@ -59,7 +59,7 @@ export class ShiftTaskSteps extends LitElement {
     try {
       return await call();
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.code === 'run_closed')) this.gone = true;
+      if (e instanceof ApiError && (e.status === 404 || e.code === 'run_closed' || e.code === 'task_moved')) this.gone = true;
       throw e;
     }
   }
@@ -89,10 +89,12 @@ export class ShiftTaskSteps extends LitElement {
   }
 
   private async markDone() {
+    const due = this.task.due_day;
+    if (!due) return; // a task that is offered to be done always has its day
     this.busy = true;
     this.error = '';
     try {
-      await this.ask(() => shiftTasks.done(this.task.id));
+      await this.ask(() => shiftTasks.done(this.task.id, due));
       this.finished();
     } catch (e) {
       this.error = describeError(e);

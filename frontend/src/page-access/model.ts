@@ -14,7 +14,7 @@ import type { IconName } from '../components/sw-icon';
 import type { TabItem } from '../components/sw-tabs';
 import {
   AREA_TABS, AUTOMATIONS_HREF, CALENDARS_HREF, DOOR_WINDOWS_HREF, INFRA_ELECTRICITY_PAGES, INFRA_GENERATOR_PAGES, INFRA_TABS,
-  INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, SHIFT_HREF, TAB_PERMISSIONS, TENANTS_AREA,
+  INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, SHIFT_HREF, SHIFT_SETTINGS_HREF, SHIFT_SETTINGS_PAGE, TAB_PERMISSIONS, TENANTS_AREA,
   TICKETS_MAINTENANCE_PAGES, TICKETS_REPORTS_PAGES, TICKETS_REQUESTS_PAGES, TICKETS_SCOPE_TABS, TICKETS_TABS, TICKETS_VENDORS_PAGES, WISKEY_PAGES, WISKEY_SCHEDULES_LABEL,
   infraPageNeeds, isWiskeyHref, tabPermitted, type Can,
 } from '../shell/nav';
@@ -101,11 +101,13 @@ function groupsOf(area: string): PageGroup[] {
 
 /** The settings, in the groups of their own index (screens/system-index.ts); the pages of הגדרות › אבטחה stand as one more group. */
 function settingsGroups(): PageGroup[] {
+  // the settings of the shift are kept by their address of before 2.82 (shell/nav.ts SHIFT_SETTINGS_PAGE)
+  const byPage = (list: PageNode[]) => list.map((p) => (p.href === SHIFT_SETTINGS_HREF ? { ...p, href: SHIFT_SETTINGS_PAGE, also: [SHIFT_SETTINGS_HREF] } : p));
   const tabs = AREA_TABS.system;
   const groupOf = new Map<string, string>();
   for (const g of SETTINGS_GROUPS) for (const e of g.entries) if (!groupOf.has(e.tab)) groupOf.set(e.tab, g.id);
   const security = tabs.find((t) => t.id === 'security');
-  const listed = SETTINGS_GROUPS.map((g) => group(`set-${g.id}`, g.label, nodes(tabs.filter((t) => t !== security && groupOf.get(t.id) === g.id))));
+  const listed = SETTINGS_GROUPS.map((g) => group(`set-${g.id}`, g.label, byPage(nodes(tabs.filter((t) => t !== security && groupOf.get(t.id) === g.id)))));
   const rest = nodes(tabs.filter((t) => t !== security && !groupOf.has(t.id)));
   const own = group('set-security', pt('g_security'), nodes(SECURITY_SETTINGS_TABS).map((p, i) => (i === 0 && security?.href ? { ...p, also: [security.href] } : p)));
   const more = [...rest, node(VIEWING_REPORT_HREF, pt('p_viewing')), node(ONBOARDING_HREF, pt('p_onboarding'))];

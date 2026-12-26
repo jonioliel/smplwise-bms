@@ -14,7 +14,7 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - **Team** (`#/shift/team`): the people, how alerts reach them, days off, leaving, WhatsApp; the page of a team (hours, team, alerts); the
   setup of a new team in three steps (five on a phone). Its last step names who stops and who starts being woken.
 - **End of the shift**: the open events are listed, the marked ones are closed by the same request as the handover.
-- **Settings** (Settings > Security > Shift; the page was called "סיכום ומסירת משמרת", its address `#/system/security/shift` stays, and the
+- **Settings** (Settings > Shift, `#/system/shift`, a page of its own under "users and security" and in the upper row; until 2.82 it was a page of Settings > Security called "סיכום ומסירת משמרת". Its old address leads there, and a page choice that was saved by the old address, `#/system/security/shift`, still opens or closes it: the page keeps that key in `page_catalogue.json`. A site that hid the tab in the row of Security sees it again in the settings row. The area's own settings come first. The
   search of the settings now has it, also by "סיכום", "מסירה", summary and handover; the switch of the summary keeps its name): the area, who records and who closes events, rest hours and their switch, telling workers about
   changes, which alerts go to a shift, the times until the backup.
 - **Who has the area** (`shift/area-store.ts`): `GET /shift/access`, read once a minute while the page is visible. A 404 means a server without
@@ -39,10 +39,48 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - After a restore, a person without an account here (`unlinked`) reads differently from a disabled user, and a team without any active
   member (`covers: false`) says that its alerts go to whoever receives them without the team.
 
+- The end of a shift can be written up to 60 minutes after its hour, by whoever was on it and only while nobody did. The sheet names the
+  shift it ends and sends it (`slot`), so a sheet that stayed open never ends the next shift. Events with `can_close: false` are listed
+  without a mark. An alert that the person took and that is still open is named in the sheet: close it, or pass it on.
+- "The workers were told" is said only when the server says that messages went out (`told`); before the save the words follow `tells`.
+- Days off that begin today name the shift that runs now (`running`); days off that begin later leave it alone.
+- An event shows its photo, small beside the text and large in the same dialog. On a phone the board opens on the day of the shift that runs,
+  so after midnight it is still last evening's.
+
+## The steps of an alert (`shift/escalation.ts`)
+
+Settings > Notifications > Escalation has two parts when teams exist. "Alerts of a team": three steps, each with its minutes and its people
+(the shift, the backup, the alert managers, chosen users), which alerts go this way, two rules that do not change, and beside them how an
+alert of this moment would go out, by name and for each team (`GET/PUT /shift/alerts/steps`). A change is saved at once; saves go one after
+the other. A role stands in one step only, so choosing it elsewhere exchanges the two steps. "Other alerts": the card that was there before,
+for alerts that no team takes; its "to" is also who the alert managers of a team are. Without teams, or on a server without the steps (404),
+only that card is shown. A save that fails puts every control back to what the server holds, and says so; the switch never moves by itself.
+Who may not read the steps (403) keeps that card, with a line saying that the teams have steps of their own and who sees them. How an alert
+would go out is read again every minute. On a phone the steps and the way out are two parts. The minutes and the kinds of alerts left the shift's own settings page, which links here. A team's own take time stays.
+
+## The first page
+
+- Without a team, and with the summary of a shift switched off, whoever may set up a team finds "no team yet" with a button on the first page.
+- In the page access of a person (PAGE-ACCESS-2770), a new page that an upgrade left closed is drawn closed and marked new, with the words
+  "closed until you decide"; before this the mark was hidden behind "closed".
+- On a phone the settings of the area are three parts (teams, events, rest and alerts), so the save button stays above the bottom bar.
+
 ## Not here
+
+- The names before a team is saved (who stops being called, who starts, who may not see) are by the right to see such alerts at all, not by the
+  camera, the device or the floor of one alert. The page says that whoever sees some of them receives theirs only. Judging it for each person is
+  a row of 2.83 (SHIFT-ALERT-NAMES-SCOPE-2830).
+- `evidence-nvr-cameras.spec.ts` has cases that do not fit a phone and a tablet (rows of a table where the page draws cards, a column that is hidden up
+  to 1100 px). They are not of this change: a row of 2.83 (NVR-CAMERAS-SPEC-SIZES-2830).
 
 - The hour and the team of a planned task came with SHIFT-MAINTENANCE-2820; a task without an hour leaves its place empty.
 - Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
+
+## Hebrew kept in the code
+
+`keptTotal` of `docs/i18n/EN_RATCHET.json` goes up by one (1013 to 1014 on this branch, which starts from 2.80; a merged tree has its own
+number). The one new text is the Hebrew search words (`keywords`) of the shift's row in `screens/system-index.ts`. They are never shown,
+the English search words stand beside them (`keywordsEn`), and the label of the row is translated.
 
 ## Tests
 
@@ -57,3 +95,81 @@ to go on waking everybody. The mark (`shift/ring-mark.ts`) stands beside the ale
 list of rules, off by default, for holders of `system.configure`, and only when a team exists. It is `alerts.ring_everyone` of the shift's
 settings; a 412 is read again and the one mark is added to what stands there. The last step of a new team and the alerts page of a team name
 the marked alerts, each a link to its row (`?mark=<key>`); a new team that was left through such a link is kept until the setup is opened again.
+
+## One order, and where a row comes from (owner's pictures, 2026-12-25)
+
+- The events of a shift stand in one order in the page, in "waiting for me" and in the end of the shift: the open ones first, then the handled
+  ones, each part from the newest to the oldest. An event of the previous shift says so, and one of another day shows its date.
+- Every row of the end of a shift says where it comes from: an event with its hour, an event of the previous shift, an item of the last
+  handover, a planned task, or added now. The row keeps it after it is marked done. The same subject may stand twice, as an event and as an
+  item of the last handover: the two are closed apart, so they are not joined.
+
+## Two people at once, and what a worker sees (review of b441a5e597)
+
+- The alert on the first page is the one that was read: a newer one never takes its place under the finger. A button says that another alert
+  came, and the actions are always of the alert that is drawn. After an alert goes, the buttons of the next one rest for a moment.
+- A save that the server refuses because somebody else saved first is read again, and only what was changed here stands on it. What both sides
+  changed is named. An event sends only the fields that were changed, so a closed event is not opened again and an old event keeps its hour.
+- "Add worker" and "new team" are of the team that is open: an answer that comes late for another team is not used.
+- A worker may ask to exchange a shift of their own that did not begin. Of the others they see a name, free or busy, and the hours of rest; not
+  why somebody is away, and not by which way they are told: the server answers null, and the page draws no mark at all rather than "not connected". Whoever is asked sees little rest, or a shift at the same hours, before the answer.
+- A new event has a key (`client_request_id`): when its answer is lost and the press is repeated, the event is written once.
+- Who may handle an event is whoever is on now in the event's team; the team is chosen when the writer may record in more than one.
+- The first page reads again when the window comes back and when a shift ends, and says after ten seconds that there is no answer.
+
+## Two people save the same thing (LOST-EDITS-2820)
+
+The event, the team and the settings of the teams use the shared form (`components/shared-edit.ts`, `components/sw-edit-conflict.ts`). Only what was changed
+here is sent. After a refusal (409/412) what is saved is read again: what only the other person changed enters the form and is said, and a field that both
+changed keeps the saved value and shows both values until one is chosen; the save waits for the choice. The alerts of a team are a list, so the additions
+and removals of both hold. The hours of a team (parts, days, turn, first day) are one thing, and so is the order of the rotation. What is typed while a
+save is on its way stays in the form.
+
+On a phone, and on a tablet in the settings, there is no room for both: the choice stands in place of the form (`shift/edit-conflict.ts`), and the form is
+back after the last choice, or after "continue" when something only has to be known.
+
+The first read of the handover also reads the figures, so it is the slow one: when a later read has answered, only its figures are drawn, and
+figures that did not come at all are asked for again with the next read. While they are on their way they are not asked for a second time, so figures that
+are slower than the refresh still come.
+
+## The settings page, as in the approved picture
+
+- The last card of Settings > Shift is "סיכום ומסירת משמרת" with "פתיחה". It opens the summary and the handover (`#/system/shift?pane=summary`), and
+  the arrow beside the heading, or the browser's own "back", leads back. The settings of the teams stay in the page meanwhile, so what was
+  changed and not saved is still there. Whoever may not configure the teams, and a server without the area, has the summary as the whole page.
+- Who hid the tab of the shift in Settings > Security (`ui.tabs`, `system.security`) keeps it hidden: `normalizeTabsConfig` moves the mark to
+  `system`, as it does from the live pages to the areas. Showing it again in the tabs editor is final.
+- The names of the area and of its three pages are in `i18n/nav-labels.ts` in four languages. Arabic and Russian are an initial translation that
+  needs a native review. The interface offers Hebrew and English only (`UI_LANGS`), so nobody sees the two until it offers them.
+  `docs/i18n/EN_RATCHET.json` `keptTotal` 1019 -> 1023: the four Hebrew names of that table.
+
+## A short window
+
+The first full run in the three sizes (0155778715) found boxes that scrolled. The end of a shift holds one row less when it also says which team
+reads the notes, the parts of a team stand closer, and the names of who stops and who starts being called turn in pages, so every name can be
+read. The new area is one more row in Settings > access to pages: a window of 740 px or lower gives it the gaps between the rows.
+
+The second full run (9d39610f08) and its pictures found rows that were cut without a scroll bar, which the specs did not see:
+
+- A tablet holds two cards in a column of the page "now", not three: who is on shift had no whole row. What was planned, or the team's
+  handover beside the one of the site, stands under the events. An open alert takes that room; the planned tasks then stand beside, and the
+  handovers wait until it is taken care of. A handover that the reader has to acknowledge comes before the one of the team, and before the card
+  of the planned tasks when that one is empty.
+- A phone shows one list of names at a time (will stop, will start, no permission), chosen above it with its number. Before this the end of the
+  part lay under the save button. The place and the manager of a team share a row there.
+- The end of a shift with a team holds two rows less on a low tablet or laptop.
+- A paged list measures its first row. Rows differ in height and the count decides which row is the first, so the lowest count holds until the
+  box is higher again (`components/fit-rows.ts`): a count that followed every measure drew the list for ever and froze the page.
+- On a phone and on a desktop the handovers of the team wait while the last one of the site has to be acknowledged: its button and theirs did not
+  fit together. On a laptop (a wide window of 848 px or lower) the handovers of the team stand under the events, unless an alert is open there.
+- On a phone with a clock of twelve hours the hours of a shift were cut ("03:00 P"): the fields of the hours are wider now.
+- `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
+
+## Who sees the area
+
+The server decides and the menu only reads it: `GET /shift/access` (`show`, `tabs`, `teams`). There is no second rule on the screen.
+
+- `shift.view` shows the area from the first team that the reader may see. On a site without a team, or when the teams are not theirs to see,
+  it is not in the menu. A member of a team sees it without a role. Whoever may create a team (`shift.manage`) sees it from the start.
+- Whoever has the summary and the handover today (`reports.shift`, while they are switched on) keeps them as in 2.80: one page, "now", with
+  no board and no team.

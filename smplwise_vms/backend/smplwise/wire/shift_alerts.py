@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
-from .shift_roster import ShiftPerson
+from .shift_roster import Reach, ShiftPerson
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -17,13 +17,13 @@ class ShiftAlertTeam(ExactModel):
 
 class ShiftAlertPerson(ShiftPerson):
     """`not_reached`: no channel reaches the person, or every sending failed."""
-    step: Literal["shift", "backup", "managers"]
+    step: Literal["shift", "backup", "managers", "users"]
     status: Literal["sent", "read", "taken", "not_reached"]
     at: str
 
 
 class ShiftAlertStep(ExactModel):
-    step: Literal["backup", "managers"]
+    step: Literal["shift", "backup", "managers", "users"]
     at: str
     names: list[str]
 
@@ -84,3 +84,54 @@ class ShiftAlertImpact(ExactModel):
     stop: list[ShiftImpactPerson]
     start: list[ShiftImpactPerson]
     unseen: list[ShiftImpactPerson]
+
+
+class ShiftStepReader(ShiftPerson):
+    reach: Reach
+
+
+class ShiftNowStep(ExactModel):
+    """`after` and `at`: when it really comes, now. `skipped`: nobody new can be reached, so the next one does not wait. `off`: it does not come, the steps are switched off."""
+    to: Literal["shift", "backup", "managers", "users"]
+    after: int
+    at: str
+    people: list[ShiftStepReader]
+    skipped: bool
+    off: bool
+
+
+class ShiftStepsTeam(ExactModel):
+    """`everyone`: nobody of the first two steps can be reached, so whoever is woken without a team is woken at once. `covers` false: the team takes no alerts now."""
+    team: ShiftAlertTeam
+    covers: bool
+    steps: list[ShiftNowStep]
+    everyone: bool
+
+
+class ShiftStepSet(ExactModel):
+    after: int
+    to: Literal["shift", "backup", "managers", "users"]
+    users: list[ShiftPerson]
+
+
+class ShiftStepRanges(ExactModel):
+    """`second`: the minutes of the second step; `third`: of the third, always more than the second."""
+    second: list[int]
+    third: list[int]
+
+
+class ShiftSteps(ExactModel):
+    zone: str
+    at: str
+    escalate: bool
+    severities: Literal["critical", "alert"]
+    steps: list[ShiftStepSet]
+    revision: int
+    ranges: ShiftStepRanges
+    now: list[ShiftStepsTeam]
+
+
+class ShiftStepsNow(ExactModel):
+    zone: str
+    at: str
+    now: list[ShiftStepsTeam]

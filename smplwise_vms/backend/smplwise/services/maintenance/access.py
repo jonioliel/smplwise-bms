@@ -115,6 +115,10 @@ class Viewer:
     def holds_on(self, permission: str, row: Any) -> bool:
         return self.holds_where(permission, target_of(row))
 
+    def work_day(self, task: Any, day: date) -> date:
+        """The day a completion on `day` counts for; the shift area counts a night by the day it began on (shifts/tasks.py)."""
+        return day
+
     def writes(self, run: Any, task: Any) -> bool:
         """The person who started the run, still holding maintenance.perform there."""
         return run["started_by"] == self.uid and self.holds_on(PERFORM, task)

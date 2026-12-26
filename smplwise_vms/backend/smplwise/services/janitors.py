@@ -206,6 +206,7 @@ STEPS: tuple[Step, ...] = (
     Step("insights delivery", "services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed"),
     Step("shift delivery", "services.shift_delivery:janitor", ("db",), "shift delivery janitor failed"),  # SHIFT-AUTO-2670
     Step("shift area", "services.shifts.jobs:janitor", ("db", "settings"), "shift area janitor failed"),  # SHIFT-ROSTER-2820: old events, swaps and one-slot changes (hourly inside)
+    Step("shift tasks", "services.shifts.unmanned:janitor", ("db",), "shift tasks janitor failed"),  # SHIFT-TASK-NOBODY-2820: once a minute inside
     # RECORDING-CERT-2650: the previous month's signed recording certificate on the 1st (self-throttled to 5 minutes)
     Step("recording certificate", "services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", nvr_only=True),
     # CR-INFRA-ELEVATORS 2.8.0: the elevators' state history past its retention (hourly inside; no Home Assistant call)

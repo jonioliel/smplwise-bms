@@ -15,12 +15,16 @@ export const dm = (day: string): string => `${Number(day.slice(8))}.${Number(day
 /** The day it is now in the installation's zone. */
 export const todayIn = (zone: string, now = Date.now()): string => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 export const clockIn = (zone: string, iso: string | number): string => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+/** The events of a shift stand in one order everywhere: the open ones first, and among them (as among the handled) the newest above. */
+export const inOrder = <T extends { at: string; state?: string }>(events: readonly T[]): T[] =>
+  [...events].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || Date.parse(b.at) - Date.parse(a.at));
 /** The instant at which the clocks of the zone show this day and time. */
 export function instantOf(zone: string, day: string, time: string): Date {
   const want = Date.parse(`${day}T${time}:00Z`);
   let at = want;
   for (let i = 0; i < 2; i += 1) at += want - Date.parse(`${todayIn(zone, at)}T${clockIn(zone, at)}:00Z`);
-  return new Date(at);
+  const before = at - 3_600_000; // the night the clocks go back shows an hour twice: the first one, as the server has it
+  return new Date(todayIn(zone, before) === day && clockIn(zone, before) === time ? before : at);
 }
 export const slotText = (s: { day: string; part_name: string }): string => tr('{day} {date}, {shift}', { day: SHORT_DAYS[weekday(s.day)] ?? '', date: dm(s.day), shift: s.part_name });
 export const sameSlot = (a: SlotRef, b: SlotRef): boolean => a.team_id === b.team_id && a.day === b.day && a.part === b.part;
@@ -53,7 +57,7 @@ export function reachText(r: Reach): { text: string; tone: 'ok' | 'warn' | 'bad'
 /** Whether a person can take a slot, in words. Little rest is a warning, never a block. */
 export function candidateText(c: Candidate): { text: string; short: boolean } {
   if (c.state === 'absent') return { text: tr('נעדר ביום הזה'), short: false };
-  if (c.state === 'busy') return { text: tr('במשמרת אחרת בשעות האלה'), short: false };
+  if (c.state === 'busy') return { text: c.reach === null ? tr('תפוס') : tr('במשמרת אחרת בשעות האלה'), short: false }; // a worker is not told why
   if (c.state === 'no_rest') return { text: c.rest_hours ? tr('רק {h} שעות מנוחה', { h: hoursText(c.rest_hours) }) : tr('אין שעות מנוחה'), short: true };
   if (c.backup) return { text: tr('הגיבוי, פנוי'), short: false };
   return { text: c.rest_hours === null ? tr('פנוי') : tr('פנוי, {h} שעות מנוחה', { h: hoursText(c.rest_hours) }), short: false };
@@ -63,11 +67,13 @@ export const swapText: Readonly<Record<Swap['state'], string>> = { waiting: tr('
 /** The warnings that came back with a save, in one line. */
 export function warningsText(list: readonly PlanWarning[] | undefined): string {
   const n = (code: PlanWarning['code']) => (list ?? []).filter((w) => w.code === code).length;
-  const parts = [n('rest') ? tr('{n} שיבוצים עם מעט מנוחה', { n: n('rest') }) : '', n('overlap') ? tr('{n} אנשים בשתי משמרות יחד', { n: n('overlap') }) : '', n('not_reached') ? tr('{n} אנשים בלי התראות', { n: n('not_reached') }) : ''];
+  const parts = [n('rest') ? (n('rest') === 1 ? tr('שיבוץ אחד עם מעט מנוחה') : tr('{n} שיבוצים עם מעט מנוחה', { n: n('rest') })) : '', n('overlap') ? (n('overlap') === 1 ? tr('אדם אחד בשתי משמרות יחד') : tr('{n} אנשים בשתי משמרות יחד', { n: n('overlap') })) : '', n('not_reached') ? (n('not_reached') === 1 ? tr('אדם אחד בלי התראות') : tr('{n} אנשים בלי התראות', { n: n('not_reached') })) : ''];
   return parts.filter(Boolean).join(', ');
 }
 
 const CONFLICT = ['shift_slot_changed', 'shift_team_changed', 'shift_event_changed', 'shift_alert_changed', 'settings_conflict'];
+/** What was saved, and how many people were told; nothing is said of people when nobody was. */
+export const toldText = (text: string, told = 0): string => (told ? `${text} ${told === 1 ? tr('עובד אחד קיבל הודעה.') : tr('{n} עובדים קיבלו הודעה.', { n: told })}` : text);
 /** Somebody else saved meanwhile: read again, keep what the person typed. */
 export const isConflict = (e: unknown): boolean => e instanceof ApiError && CONFLICT.includes(e.body.code);
 export function failText(e: unknown): string {
