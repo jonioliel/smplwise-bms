@@ -57420,5 +57420,271 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CALL-OVER-DRAWER-2820",
+    "title": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A call that comes while a drawer or a dialog is open is seen and answered"
+    ],
+    "requirement_ids": [
+      "R-CALL-OVER-DRAWER-2820-1"
+    ],
+    "test_ids": [
+      "AT-CALL-OVER-DRAWER-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CALL-OVER-DRAWER-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 373363d998. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WINDOW-OVER-CALL-2820",
+    "title": "On a phone a form that is opened over a call does not hide the call",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a phone a form that is opened over a call does not hide the call"
+    ],
+    "requirement_ids": [
+      "R-WINDOW-OVER-CALL-2820-1"
+    ],
+    "test_ids": [
+      "AT-WINDOW-OVER-CALL-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/WINDOW-OVER-CALL-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at be1993ba2f. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PERMISSION-CHECKS-2820",
+    "title": "The new routes follow the common permission rules",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The new routes follow the common permission rules"
+    ],
+    "requirement_ids": [
+      "R-PERMISSION-CHECKS-2820-1"
+    ],
+    "test_ids": [
+      "AT-PERMISSION-CHECKS-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/PERMISSION-CHECKS-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at a0b6d83256. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MONEY-REDS-2820",
+    "title": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The bill tests of the merged tree, and a note about a meter that did not report"
+    ],
+    "requirement_ids": [
+      "R-MONEY-REDS-2820-1"
+    ],
+    "test_ids": [
+      "AT-MONEY-REDS-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/MONEY-REDS-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at fe8c998c5a. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-ROUND-2820",
+    "title": "The meter tests of the merged tree",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The meter tests of the merged tree"
+    ],
+    "requirement_ids": [
+      "R-METERS-ROUND-2820-1"
+    ],
+    "test_ids": [
+      "AT-METERS-ROUND-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METERS-ROUND-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at c11cfdce95. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WA-LEDGER-KEYS-2820",
+    "title": "Every ledger of sent messages answers the same question",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every ledger of sent messages answers the same question"
+    ],
+    "requirement_ids": [
+      "R-WA-LEDGER-KEYS-2820-1"
+    ],
+    "test_ids": [
+      "AT-WA-LEDGER-KEYS-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/WA-LEDGER-KEYS-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 74b9097764. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-FIXES-2820",
+    "title": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers"
+    ],
+    "requirement_ids": [
+      "R-SHIFT-FIXES-2820-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-FIXES-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SHIFT-SCREENS-2820.md"
+    ],
+    "evidence": [
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 0d06f12ad0. The runs on the merged tree are written in the train document"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

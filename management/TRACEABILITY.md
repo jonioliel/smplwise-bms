@@ -1486,3 +1486,10 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-WA-DANGER-LIMIT-2820-1 | V2 | WA-DANGER-LIMIT-2820 | AT-WA-DANGER-LIMIT-2820-1 | Critical alerts have an hourly WhatsApp allowance of their own |
 | R-WATER-BILLS-200-2820-1 | V2 | WATER-BILLS-200-2820 | AT-WATER-BILLS-200-2820-1 | The numbers and the search on the screens of the bills, and the file of the water bills, are of all the bills, and the list goes on page by page; until now they were of the first 200 water bills and the first 500 electricity bills.; The customer screens of electricity and water show all the customers, also when there are more than 200 for water or 500 for electricity.; When the card of a customer has more than 60 bills of one kind, it says that 60 are shown and how many there are, with a link to all the bills of the customer. |
 | R-WATER-METER-MID-MONTH-2820-1 | V2 | WATER-METER-MID-MONTH-2820 | AT-WATER-METER-MID-MONTH-2820-1 | A water meter that was added in the middle of the month |
+| R-CALL-OVER-DRAWER-2820-1 | V2 | CALL-OVER-DRAWER-2820 | AT-CALL-OVER-DRAWER-2820-1 | A call that comes while a drawer or a dialog is open is seen and answered |
+| R-WINDOW-OVER-CALL-2820-1 | V2 | WINDOW-OVER-CALL-2820 | AT-WINDOW-OVER-CALL-2820-1 | On a phone a form that is opened over a call does not hide the call |
+| R-PERMISSION-CHECKS-2820-1 | V2 | PERMISSION-CHECKS-2820 | AT-PERMISSION-CHECKS-2820-1 | The new routes follow the common permission rules |
+| R-MONEY-REDS-2820-1 | V2 | MONEY-REDS-2820 | AT-MONEY-REDS-2820-1 | The bill tests of the merged tree, and a note about a meter that did not report |
+| R-METERS-ROUND-2820-1 | V2 | METERS-ROUND-2820 | AT-METERS-ROUND-2820-1 | The meter tests of the merged tree |
+| R-WA-LEDGER-KEYS-2820-1 | V2 | WA-LEDGER-KEYS-2820 | AT-WA-LEDGER-KEYS-2820-1 | Every ledger of sent messages answers the same question |
+| R-SHIFT-FIXES-2820-1 | V2 | SHIFT-FIXES-2820 | AT-SHIFT-FIXES-2820-1 | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers |

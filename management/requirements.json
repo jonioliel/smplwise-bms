@@ -24743,5 +24743,117 @@
     "test_ids": [
       "AT-WATER-METER-MID-MONTH-2820-1"
     ]
+  },
+  {
+    "id": "R-CALL-OVER-DRAWER-2820-1",
+    "title": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "statement": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "task_ids": [
+      "CALL-OVER-DRAWER-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALL-OVER-DRAWER-2820-1"
+    ]
+  },
+  {
+    "id": "R-WINDOW-OVER-CALL-2820-1",
+    "title": "On a phone a form that is opened over a call does not hide the call",
+    "statement": "On a phone a form that is opened over a call does not hide the call",
+    "task_ids": [
+      "WINDOW-OVER-CALL-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WINDOW-OVER-CALL-2820-1"
+    ]
+  },
+  {
+    "id": "R-PERMISSION-CHECKS-2820-1",
+    "title": "The new routes follow the common permission rules",
+    "statement": "The new routes follow the common permission rules",
+    "task_ids": [
+      "PERMISSION-CHECKS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PERMISSION-CHECKS-2820-1"
+    ]
+  },
+  {
+    "id": "R-MONEY-REDS-2820-1",
+    "title": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "statement": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "task_ids": [
+      "MONEY-REDS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MONEY-REDS-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-ROUND-2820-1",
+    "title": "The meter tests of the merged tree",
+    "statement": "The meter tests of the merged tree",
+    "task_ids": [
+      "METERS-ROUND-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-ROUND-2820-1"
+    ]
+  },
+  {
+    "id": "R-WA-LEDGER-KEYS-2820-1",
+    "title": "Every ledger of sent messages answers the same question",
+    "statement": "Every ledger of sent messages answers the same question",
+    "task_ids": [
+      "WA-LEDGER-KEYS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WA-LEDGER-KEYS-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-FIXES-2820-1",
+    "title": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "statement": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "task_ids": [
+      "SHIFT-FIXES-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-FIXES-2820-1"
+    ]
   }
 ]

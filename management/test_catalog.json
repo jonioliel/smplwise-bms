@@ -38784,5 +38784,173 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-26 for 2.82."
+  },
+  {
+    "id": "AT-CALL-OVER-DRAWER-2820-1",
+    "requirement_ids": [
+      "R-CALL-OVER-DRAWER-2820-1"
+    ],
+    "task_ids": [
+      "CALL-OVER-DRAWER-2820"
+    ],
+    "title": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-call-over-windows-2820.spec.ts tests/evidence-talk-out-then-ring-2820.spec.ts tests/pixel-incoming-call.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WINDOW-OVER-CALL-2820-1",
+    "requirement_ids": [
+      "R-WINDOW-OVER-CALL-2820-1"
+    ],
+    "task_ids": [
+      "WINDOW-OVER-CALL-2820"
+    ],
+    "title": "On a phone a form that is opened over a call does not hide the call",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-window-over-call-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-PERMISSION-CHECKS-2820-1",
+    "requirement_ids": [
+      "R-PERMISSION-CHECKS-2820-1"
+    ],
+    "task_ids": [
+      "PERMISSION-CHECKS-2820"
+    ],
+    "title": "The new routes follow the common permission rules",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_permission_checks_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-MONEY-REDS-2820-1",
+    "requirement_ids": [
+      "R-MONEY-REDS-2820-1"
+    ],
+    "task_ids": [
+      "MONEY-REDS-2820"
+    ],
+    "title": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_unbilled_change_2820.py smplwise_vms/backend/tests/test_contract_examples_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-METERS-ROUND-2820-1",
+    "requirement_ids": [
+      "R-METERS-ROUND-2820-1"
+    ],
+    "task_ids": [
+      "METERS-ROUND-2820"
+    ],
+    "title": "The meter tests of the merged tree",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_control_server_2780.py smplwise_vms/backend/tests/test_meter_sum_settings_2800.py smplwise_vms/backend/tests/test_meter_totals_2790.py smplwise_vms/backend/tests/test_wire_ratchet_2480.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WA-LEDGER-KEYS-2820-1",
+    "requirement_ids": [
+      "R-WA-LEDGER-KEYS-2820-1"
+    ],
+    "task_ids": [
+      "WA-LEDGER-KEYS-2820"
+    ],
+    "title": "Every ledger of sent messages answers the same question",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_send_ledger_contract_2820.py smplwise_vms/backend/tests/test_vendorq_294_reports.py smplwise_vms/backend/tests/test_tickets_s5b_channel.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-SHIFT-FIXES-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-FIXES-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-FIXES-2820"
+    ],
+    "title": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-shift-maintenance-2820.spec.ts tests/evidence-shift-nav-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
   }
 ]

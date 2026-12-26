@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-26T17:22:24.295070+00:00
+Generated: 2026-12-26T23:19:22.277076+00:00
 
-Tasks: 1366 | Requirements: 1482 | Tests: 1499 | Screens: 32
+Tasks: 1373 | Requirements: 1489 | Tests: 1506 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
-- REVIEW: 738
+- REVIEW: 745
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 397
+- V2: 404
 - V3: 3
 
 ## Blockers
@@ -1421,3 +1421,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WA-DANGER-LIMIT-2820](tasks/WA-DANGER-LIMIT-2820.md) | V2 | REVIEW | Critical alerts have an hourly WhatsApp allowance of their own | — |
 | [WATER-BILLS-200-2820](tasks/WATER-BILLS-200-2820.md) | V2 | REVIEW | The bills are counted by the server, and their lists go page by page | — |
 | [WATER-METER-MID-MONTH-2820](tasks/WATER-METER-MID-MONTH-2820.md) | V2 | REVIEW | A water meter that was added in the middle of the month | — |
+| [CALL-OVER-DRAWER-2820](tasks/CALL-OVER-DRAWER-2820.md) | V2 | REVIEW | A call that comes while a drawer or a dialog is open is seen and answered | — |
+| [WINDOW-OVER-CALL-2820](tasks/WINDOW-OVER-CALL-2820.md) | V2 | REVIEW | On a phone a form that is opened over a call does not hide the call | — |
+| [PERMISSION-CHECKS-2820](tasks/PERMISSION-CHECKS-2820.md) | V2 | REVIEW | The new routes follow the common permission rules | — |
+| [MONEY-REDS-2820](tasks/MONEY-REDS-2820.md) | V2 | REVIEW | The bill tests of the merged tree, and a note about a meter that did not report | — |
+| [METERS-ROUND-2820](tasks/METERS-ROUND-2820.md) | V2 | REVIEW | The meter tests of the merged tree | — |
+| [WA-LEDGER-KEYS-2820](tasks/WA-LEDGER-KEYS-2820.md) | V2 | REVIEW | Every ledger of sent messages answers the same question | — |
+| [SHIFT-FIXES-2820](tasks/SHIFT-FIXES-2820.md) | V2 | REVIEW | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers | — |

@@ -77,6 +77,13 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 65 | WATER-BILLS-200-2820 | `2be2c80335` | `a29033769e` |
 | 66 | BILL-SUBTRACTED-SILENT-2820 | `69a9de1f71` | `046353962a` |
 | 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71` | `046353962a` |
+| 68 | CALL-OVER-DRAWER-2820 | `373363d998` | `a8c29b6ebb` |
+| 69 | WINDOW-OVER-CALL-2820 | `be1993ba2f` | `57f6a9dee4` |
+| 70 | PERMISSION-CHECKS-2820 | `a0b6d83256` | `34d02347de` |
+| 71 | MONEY-REDS-2820 | `fe8c998c5a` | `3137223cae` |
+| 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
+| 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
+| 74 | SHIFT-FIXES-2820 | `0d06f12ad0` | `7933b718b8` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -148,6 +155,13 @@ What each one is:
 - WATER-BILLS-200-2820: the bills are counted by the server, and their lists go page by page
 - BILL-SUBTRACTED-SILENT-2820: a meter that is taken off and did not report
 - METER-CATCH-UP-HOLD-2820: a completion in a bill is told as a completion, and the bill goes out
+- CALL-OVER-DRAWER-2820: a call that comes while a drawer or a dialog is open is seen and answered
+- WINDOW-OVER-CALL-2820: on a phone a form that is opened over a call does not hide the call
+- PERMISSION-CHECKS-2820: the new routes follow the common permission rules
+- MONEY-REDS-2820: the bill tests of the merged tree, and a note about a meter that did not report
+- METERS-ROUND-2820: the meter tests of the merged tree
+- WA-LEDGER-KEYS-2820: every ledger of sent messages answers the same question
+- SHIFT-FIXES-2820: the shift screens: names whole, one shift fits a phone, the open alert keeps the handovers
 
 Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `UNBILLED-CHANGE-2820`, `WATER-LATE-METER-BILL-2820`.
 
