@@ -276,7 +276,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await f.locator('[data-gone-clear]').click();
     await expect(f.locator('[data-audience-change="wider"]')).toContainText('52');
     await f.locator('[data-save]').click();
-    await page.locator('sw-dialog[open]').last().getByRole('button', { name: 'ביטול', exact: true }).click();
+    await page.getByRole('dialog', { name: 'לפתוח את המסמך לכל הבניין?' }).getByRole('button', { name: 'ביטול', exact: true }).click(); // by its name: until it opens, the last dialog is the form, whose own button is locked
     expect(m.rows[0]!.doc.audience.floors).toEqual(['gone1']); // refused by the server, and not agreed to here
     expect(patches(m).some((b) => 'whole_building' in b)).toBe(false);
     await f.locator('[data-save]').click();
