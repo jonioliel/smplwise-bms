@@ -45,5 +45,16 @@ On the PC, 25.12: the two node files 4/4 and 1/1, `unit-tickets-table` 16/16 (th
 `unit-i18n-home` 6/6. `unit-tickets-prefs-2820` over the store of the base: red, the defaults were written after the failed read.
 `tsc` over the changed files and what they import: clean, except the lock of the playback retry button (second review), which came later.
 
-NOT_RUN yet: the page spec, its red run on the base, the whole `tsc`, and the lint (stopped each time by its time limit on a loaded PC).
-`progress-2770/lf2820_server.sh` runs them in one job after the gate.
+On the PC, 26.12:
+
+- Over the screens of `0179266980`: the page spec of this row, `home-simple-2420`, `home-simple-2421`, `evidence-tickets-table`,
+  `evidence-invrest-polish` and `unit-second-factor-admin-ui`: 72 passed, 1 skipped, 1 failed (`home-simple-2420`, "every screen fits", phone: the first page did not come up within 15 s while a build ran beside it). It did not
+  come back: 9 of 9 at three sizes, three times each, 3 of them the phone. That the load caused it is likely and not proven, so look here
+  first if it comes back in a full run.
+- The page spec on the base `925480bf55`: 10 of 11 failed, as they should. The guard "who may not decide sees no panel" passes there too.
+- `0179266980`: the types of the application and of the tests, and the lint of the changed files: clean. All unit tests: 7743 passed, 36 skipped, 4 failed.
+  The four looked for the old wording of lines this row changed; `2fa49f2ef5` asks for the same guards in the new wording. The unused exports
+  named two option types; they are not exported any more.
+- `2fa49f2ef5`: the five unit files it concerns, 33 of 33.
+
+NOT_RUN on `2fa49f2ef5`: types, lint and unused exports again (in the PC queue), and all unit tests again (the reviewer did not ask for it).
