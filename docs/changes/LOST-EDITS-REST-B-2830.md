@@ -35,7 +35,7 @@ Found by the review of the page, and fixed:
   window says that the door already has a pair, and cannot be approved. An edited pair is found by the door it had when the window was opened, not by its place in the list.
 - After a save that is "not valid" the page is read again too (the phone app, the message templates, the news sources; the places did it before): what somebody else saved can be the reason.
 - A new news source cannot be changed while it is being saved: until the answer it has no id, and it would have stayed as a second source.
-- A place, a beacon or a network that an early version stored without an id gets the same one at every reading. Without it every save of the page would be refused.
+- A place, a beacon or a network that an early version stored without an id gets the same one at every reading, and the fields that it does not have are read as empty. Without these the page could fail to open, or every save of such a row would be refused.
 
 ## The rest of the survey
 

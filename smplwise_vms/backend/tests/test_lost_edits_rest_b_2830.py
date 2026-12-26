@@ -157,6 +157,24 @@ def test_beacons_and_networks_that_an_early_version_stored_without_an_id_can_be_
     assert ([(b["id"], b["name"]) for b in now["beacons"]], [n["id"] for n in now["wifi_sites"]]) == ([(first["id"], "Lobby"), *((b["id"], "Hall") for b in rest)], [opened["wifi_sites"][0]["id"]])
 
 
+def test_beacons_and_networks_that_an_early_version_stored_with_few_fields_can_be_saved(w):
+    """As the page sends them, `was` too: every field that it knows, null when there is none."""
+    with w.db.connection() as conn:
+        set_setting(conn, "presence.sites", json.dumps([site("one", "One")]))
+        set_setting(conn, "presence.beacons", json.dumps([{"uuid": "11111111-2222-3333-4444-555555555555", "site_id": "one"}]))
+        set_setting(conn, "presence.wifi_sites", json.dumps([{"site_id": "one", "ssid_hash_salt": "0123456789abcdef", "ssid_hashes": ["a" * 64]}]))
+    path = "/presence/settings"
+    opened = read(w, path)
+    [beacon], [network] = opened["beacons"], opened["wifi_sites"]
+    assert (beacon["name"], network["name"]) == ("", ""), "the page trims the name"
+    was = {"beacons": [{k: beacon.get(k) for k in ("id", "name", "uuid", "major", "minor", "site_id", "floor_id", "zone_id")}],
+           "wifi_sites": [{k: network.get(k) for k in ("id", "name", "site_id", "floor_id", "ssid_hash_salt", "ssid_hashes")}]}
+    status, said = save(w, path, {"beacons": [{**was["beacons"][0], "name": "Lobby"}], "wifi_sites": [{**was["wifi_sites"][0], "name": "Office"}]}, was)
+    assert status == 200, said
+    now = read(w, path)
+    assert ([(b["id"], b["name"]) for b in now["beacons"]], [(n["id"], n["name"]) for n in now["wifi_sites"]]) == ([(beacon["id"], "Lobby")], [(network["id"], "Office")])
+
+
 ROWS = {"places": ("/presence/settings", "sites", site), "templates": ("/announcements/templates", "templates", template), "news": ("/notices/news-sources", "sources", source)}
 
 

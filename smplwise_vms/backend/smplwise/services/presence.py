@@ -275,8 +275,13 @@ def reset_limits() -> None:
 
 # ---------------------------------------------------------------- settings
 
-def _with_ids(rows: Any, prefix: str) -> list[dict[str, Any]]:
-    """A row that an early version stored without an id gets one here, the same at every reading, so that two managers name the same row (LOST-EDITS-REST-B-2830)."""
+_BEACON: dict[str, Any] = {"name": "", "major": None, "minor": None, "floor_id": None, "zone_id": None}
+_NETWORK: dict[str, Any] = {"name": "", "floor_id": None}
+
+
+def _whole_rows(rows: Any, prefix: str, empty: dict[str, Any]) -> list[dict[str, Any]]:
+    """A row that an early version stored without an id gets one here, the same at every reading, so that two managers name the same row (LOST-EDITS-REST-B-2830).
+    And without some of its fields: they are read as the page sends them, `empty`, so that they are no change of somebody else."""
     out: list[dict[str, Any]] = []
     taken = {str(r["id"]) for r in rows if isinstance(r, dict) and r.get("id")}
     for r in rows:
@@ -286,7 +291,7 @@ def _with_ids(rows: Any, prefix: str) -> list[dict[str, Any]]:
         while not rid or (not r.get("id") and rid in taken):
             rid, n = prefix + hashlib.sha256(f"{json.dumps(r, sort_keys=True)}:{n}".encode()).hexdigest()[:10], n + 1
         taken.add(str(rid))
-        out.append({**r, "id": rid})
+        out.append({**empty, **r, "id": rid})
     return out
 
 
@@ -308,9 +313,9 @@ def load_settings(conn: sqlite3.Connection) -> dict[str, Any]:
         "sensors_allowed": allowed,
         "intervals_s": {**DEFAULT_INTERVALS, **{k: int(v) for k, v in _json(raw["presence.intervals_s"], {}).items()
                                                 if k in SENSORS and isinstance(v, int) and not isinstance(v, bool) and 30 <= v <= 86400}},
-        "sites": _with_ids(_json(raw["presence.sites"], []), "site_"),
-        "beacons": _with_ids(_json(raw["presence.beacons"], []), "bcn_"),
-        "wifi_sites": _with_ids(_json(raw["presence.wifi_sites"], []), "wifi_"),
+        "sites": _whole_rows(_json(raw["presence.sites"], []), "site_", {}),
+        "beacons": _whole_rows(_json(raw["presence.beacons"], []), "bcn_", _BEACON),
+        "wifi_sites": _whole_rows(_json(raw["presence.wifi_sites"], []), "wifi_", _NETWORK),
         "wifi_match_mode": raw["presence.wifi_match_mode"] if raw["presence.wifi_match_mode"] in WIFI_MATCH_MODES else "phone",
         "value_check": raw["presence.value_check"] if raw["presence.value_check"] in pv.VALUE_CHECK_MODES else pv.VALUE_CHECK_DEFAULT,
         "retention_days": max(RETENTION_MIN, min(RETENTION_MAX, int(raw["presence.retention_days"] or RETENTION_DEFAULT))),
