@@ -93,19 +93,24 @@ name, load, state, when it was read.
 
 ## Tests
 
-Of this version of the code only. What ran on earlier ones is not in the table.
+Of the code of 9c6c3c97af8babdbe51004d067cd69e60213ed88 (with v2.81.1 in it), on 26.12.2026, on a workstation; the pages in a build of the development mode. What ran on earlier code only
+says so. The commit after it changes this file only.
 
 | What | Result |
 | --- | --- |
-| `test_diagram_all_2830.py` | NOT_RUN |
-| The tests of paused meters in it, on the code before the reviews | NOT_RUN |
-| Near: meter control, alerts, wire, translations, page access | NOT_RUN |
-| Every test of the server about meters and energy | NOT_RUN |
-| Types (application, tests), ESLint of the changed files, wire types, design ratchet, unused exports | NOT_RUN |
-| Unit tests of the client, all | NOT_RUN |
-| Pages: `unit-diagram-all-pages-2830` | NOT_RUN |
-| The new ones among them on the code before the reviews | NOT_RUN |
-| Pages that were there: `unit-meter-control-pages-2780`, `unit-meter-control-tabs-2780`, `unit-virtual-meters-pages-2810` | NOT_RUN |
-| `unit-meters-a11y-extreme-2790`, `-2800`, `unit-meter-now-fit-2790`, `unit-meter-settings-pages-2790` | NOT_RUN |
-| Build, bundle budget, and the build of the residents' application | NOT_RUN |
-| Time with 311 meters | NOT_RUN |
+| `test_diagram_all_2830.py` | PASS, 30 |
+| The tests of paused meters in it, on the code before the reviews | they fail, as they should: 2 (run with the tests of bb58b2eaed; the file is the same) |
+| Near: meter control, alerts, wire, translations, page access | PASS, 888; skipped, 1 |
+| Every test of the server about meters and energy | NOT_RUN on this code. PASS on bb58b2eaed; since then the server has only what v2.81.1 brings. It runs with the assembled 2.81.2, before its gate |
+| Types (application, tests), ESLint of the changed files, wire types, design ratchet, unused exports | PASS |
+| Unit tests of the client: the layout of the tree, the count forms, the English texts | PASS, 31 |
+| Unit tests of the client, all | NOT_RUN on this code. On bb58b2eaed 7,760 passed and 1 failed, the count forms, which are corrected and pass now. All of them run with the assembled 2.81.2, before its gate |
+| Pages: `unit-diagram-all-pages-2830` | PASS, 42: every width of a board in two languages, 2; the sums and the alert of a difference, 16; the others, 24 |
+| The new ones among them on the code before the reviews | NOT_RUN. It asks about the tests, not about this code |
+| Pages that were there: `unit-meter-control-pages-2780`, `unit-virtual-meters-pages-2810` | PASS, 58. One is BLOCKED here: "the last choice wins" loads a source file, which only the development server gives; it passed on bb58b2eaed |
+| `unit-meter-control-tabs-2780` | NOT_RUN on this code. PASS on bb58b2eaed; it runs with the assembled 2.81.2 |
+| `unit-meters-a11y-extreme-2800`: nothing is cut, 8; every control has a name, light and dark, 2 | PASS |
+| `unit-meters-a11y-extreme-2790`, `unit-meter-now-fit-2790`, `unit-meter-settings-pages-2790` | PASS, 27 |
+| Pictures, three sizes, two languages, light and dark | PASS, 12 |
+| Build, bundle budget, and the build of the residents' application | PASS; no invented building in the product, no diagram in the residents' application |
+| Time with 311 meters | median 357 ms, least 304 ms, 90 KiB, on the test server with bb58b2eaed; NOT_RUN on this code, whose answer is made by the same lines |
