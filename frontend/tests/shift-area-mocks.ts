@@ -40,6 +40,8 @@ export interface AreaOpts {
   at?: string;
   /** the steps of an alert: nobody of the shift and the backup can be reached; or twelve people on the shift */
   steps?: 'nobody' | 'many' | 'none';
+  /** every slot is more than a year ahead (a wrong year); the worker has as many open requests to swap as the setting lets */
+  far?: boolean; swapLimit?: boolean;
   /** the setting that tells people of a change is off */
   quiet?: boolean;
   /** the shift ended a while ago and is still to be handed over */
@@ -118,8 +120,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       people: [alertPerson('u-shay'), alertPerson('u-david', { status: 'read', at: '2026-12-29T12:03:00Z' }), alertPerson('u-ido', { status: 'not_reached', at: null }), ...(o.alert === 'backup' ? [alertPerson('u-lior', { step: 'backup' as const, at: '2026-12-29T12:07:00Z' })] : [])],
       taken_by: o.alert === 'passed' || o.alert === 'mine' ? person('u-shay') : held ? person('u-david') : null, taken_at: held ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
       backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && o.alert !== 'mine' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
-    settings: { enabled: true, tasks: { tell_nobody: true }, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
-      end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24] }, short_rest_next_14_days: 2,
+    settings: { enabled: true, tasks: { tell_nobody: true, remind_workers: true }, swaps: { max_open: 10 }, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
+      end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24], swaps_open: [1, 100] }, short_rest_next_14_days: 2,
       alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false },
         { key: 'opening.left_open', name: 'דלת / חלון נשארו פתוחים', kind: 'doors', severity: 'alert', rule: false, on: false }] }, // one that the page of the notifications has a row for
   };
@@ -314,7 +316,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         st.slots.set(key, { people: body.people as string[], need: Number(body.need), rev: (st.slots.get(key)?.rev ?? 0) + 1 });
       }
       const s = slotOf(t, slot[2] ?? '', part);
-      return json(route, { slot: s, manage, tells: true, can_join: manage ? candidates(s.people.map((x) => x.user_id)) : forWorker(s, candidates(s.people.map((x) => x.user_id))), ...(method === 'PUT' ? { warnings: [] } : {}) });
+      const far = o.far && manage ? [{ code: 'far_ahead', user_id: null, name: null, team_id: t.id, day: slot[2], part: part.key, hours: null, count: null }] : [];
+      return json(route, { slot: s, manage, tells: !o.far, can_join: manage ? candidates(s.people.map((x) => x.user_id)) : forWorker(s, candidates(s.people.map((x) => x.user_id))), warnings: far });
     }
     const team = /^teams\/([^/]+)(?:\/(pattern|members)(?:\/([^/]+)\/leave)?)?$/.exec(p);
     if (team) {
@@ -336,6 +339,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     }
     if (p === 'absences') return json(route, { id: body.dry_run ? null : 'a2', saved: !body.dry_run, slots: fill(String(body.user_id)), warnings: [], tells: !o.quiet, told: body.dry_run || o.quiet ? 0 : 3, running: body.from_running && !body.dry_run ? [] : teams.flatMap((t) => runs(t, String(body.user_id))).filter((r) => r.slot.day < String(body.from_day)) }, body.dry_run ? 200 : 201);
     if (p.startsWith('absences/')) return json(route, { ok: true });
+    if (p === 'swaps' && o.swapLimit) return err(route, 409, 'shift_swap_limit');
     if (p === 'swaps') return json(route, { ...(st.swaps[0] as Swap), id: 'sw3' }, 201);
     const swap = /^swaps\/([^/]+)(\/answer)?$/.exec(p);
     if (swap) {

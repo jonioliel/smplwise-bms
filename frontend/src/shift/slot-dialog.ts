@@ -11,7 +11,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { shiftArea, type Candidate, type SlotDetail, type SlotPerson, type SlotRef } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
-import { candidateText, failText, isConflict, offText, slotText, warningsText } from './area-text';
+import { candidateText, failText, farText, isConflict, offText, slotText, warningsText } from './area-text';
 import './need-stepper';
 
 /**
@@ -49,6 +49,7 @@ export class ShiftSlotDialog extends LitElement {
     .in li[data-miss] { background: none; border: thin dashed var(--sw-danger); color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); }
     .in li[data-fresh] { background: var(--sw-accent-soft); }
     .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr)); gap: var(--sw-s-3); }
+    .far { color: var(--sw-warning-text); }
     .line { display: flex; align-items: center; gap: var(--sw-s-3); }
     .line .lbl { flex: 1; }
     .line small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
@@ -94,7 +95,7 @@ export class ShiftSlotDialog extends LitElement {
     return this.act(async () => {
       const r = await shiftArea.saveSlot(d.slot, { version: d.slot.version, people, need, apply: this.apply });
       const warn = warningsText(r.warnings);
-      return warn ? tr('המשמרת עודכנה. שימו לב: {w}.', { w: warn }) : tr('המשמרת עודכנה.');
+      return [warn ? tr('המשמרת עודכנה. שימו לב: {w}.', { w: warn }) : tr('המשמרת עודכנה.'), farText(r.warnings)].filter(Boolean).join(' ');
     });
   }
 
@@ -119,6 +120,7 @@ export class ShiftSlotDialog extends LitElement {
     const free = [...back, ...d.can_join.filter((c) => !inside.some((p) => p.id === c.user_id) && !back.some((b) => b.user_id === c.user_id))];
     const out = (id: string) => () => { if (this.added.some((c) => c.user_id === id)) this.added = this.added.filter((c) => c.user_id !== id); else this.gone = [...this.gone, id]; };
     const join = (c: Candidate) => { if (this.gone.includes(c.user_id)) this.gone = this.gone.filter((x) => x !== c.user_id); else this.added = [...this.added, c]; };
+    const far = farText(d.warnings);
     // a user who is no longer active cannot be sent again: saving takes him out
     const people = inside.filter((p) => !p.off).map((p) => p.id);
     return { changed: this.added.length > 0 || this.gone.length > 0 || need !== d.slot.need, save: () => void this.save(d, people, need), body: html`
@@ -130,7 +132,7 @@ export class ShiftSlotDialog extends LitElement {
       ${free.length ? html`<div class="group"><span class="lbl">${tr('מי יכול להצטרף')}</span>${this.choices(free, tr('מי יכול להצטרף'), null, join)}</div>` : nothing}
       <div class="group"><span class="lbl">${tr('השינוי חל')}</span><sw-segmented label=${tr('השינוי חל')} value=${this.apply} .options=${[{ value: 'once', label: tr('רק הפעם') }, { value: 'onward', label: tr('מכאן והלאה') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.apply = e.detail.value as 'once' | 'onward'; }}></sw-segmented>
         ${this.apply === 'onward' ? html`<p class="note">${tr('משמרות ששונו ביד מהיום הזה והלאה נשארות כמו שהן.')}</p>` : nothing}
-        <p class="note">${d.tells ? tr('מי שנוסף או יצא מקבל הודעה. השינוי נרשם בהיסטוריה.') : tr('השינוי נרשם בהיסטוריה.')}</p></div>` };
+        ${far ? html`<p class="note far" role="status" data-far>${far}</p>` : html`<p class="note">${d.tells ? tr('מי שנוסף או יצא מקבל הודעה. השינוי נרשם בהיסטוריה.') : tr('השינוי נרשם בהיסטוריה.')}</p>`}</div>` };
   }
 
   /** The request itself: whose shift, who comes instead, and a word to them. */
