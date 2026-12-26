@@ -45,6 +45,7 @@
   "test_security_review_246_poc.py": "package walk: only image_guard sets Pillow's process-wide threshold",
   "test_self_update_s3.py": "package walk: the HTTP supervisor appears only in the known modules",
   "test_self_update_s3_fixes.py": "package walk: minimal child-process environment; nothing writes the add-on options",
+  "test_send_ledger_contract_2820.py": "package walk: every caller of the send ledger passes the keys the ledger reads (WA-LEDGER-KEYS-2820)",
   "test_setting_callers_2440.py": "package walk: no module reads every setting for one plain key (CR-SETTING-CALLERS-2440)",
   "test_singletons_registered.py": "package walk: every module-level singleton has a registered per-test reset or is recorded",
   "test_splitswitch_297.py": "package walk: no reader uses the legacy combined flag",
