@@ -490,6 +490,9 @@ def test_every_way_to_operate_a_device_keeps_the_rule(items):
     for eid in ("light.office", "light.salon", scene, script):
         assert "entity_not_controllable" in {r["code"] for r in _reasons(w, "sees", eid)}, ("a schedule", eid)
         assert "entity_not_controllable" not in {r["code"] for r in _reasons(w, "whole", eid)}, ("a schedule", eid)
+    # the scene and the script that "whole" was allowed to run turned the light off in the home system: a bulk action asks for a light that is on
+    w["fake"].states["light.office"]["state"] = "on"
+    seed_mirror(app.state.db, w["fake"])
     ask = {"scope": "area", "id": "sch_living", "kind": "lights_off"}
     offered = {u: {t["entity_id"] for t in _json(c.get(f"{API}/devices/actions/preview", params=ask, headers=as_user(u)))["targets"]} for u in ("whole", "sees")}
     assert "light.office" in offered["whole"] and "light.office" not in offered["sees"], ("a bulk action", offered)
