@@ -212,8 +212,8 @@ export class SwDialog extends LitElement {
         min-inline-size: 0;
         max-inline-size: none;
         /* WINDOW-OVER-CALL-2820: while the card of a call is in this sheet, the sheet stands on the card (0 with no card in it) */
-        margin-block-end: var(--sw-call-room, 0px);
-        max-block-size: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - var(--sw-call-room, 0px));
+        margin-block-end: var(--sw-call-room);
+        max-block-size: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - var(--sw-call-room));
         border-inline: 0;
         border-block-end: 0;
         border-end-start-radius: 0;
