@@ -59,7 +59,7 @@ const TOOLS = () => {
   (window as unknown as { strip: typeof tools }).strip = tools;
 };
 type Look = { line: string; cut: number; short: number; alone: boolean };
-type Tools = { strip: { painted: () => Promise<void>; look: () => Look; height: (h: number) => void; pick: (unit: string) => Promise<void>; rest: () => Promise<Look> } };
+type Tools = { strip: { find: (sel: string) => HTMLElement | null; painted: () => Promise<void>; look: () => Look; height: (h: number) => void; pick: (unit: string) => Promise<void>; rest: () => Promise<Look> } };
 
 async function open(page: Page, lang: 'he' | 'en', row: boolean) {
   await page.addInitScript(TOOLS);
@@ -85,12 +85,18 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         await strip.rest();
         const opened = strip.pick('u412');
         const frames: Look[] = [];
-        for (let i = 0; i < 45; i++) {
+        // until nothing changed for 45 frames and the customer was read: a busy machine may take longer, and one who never comes is a fault
+        for (let still = 0, t0 = performance.now(); (still < 45 || frames.at(-1)!.line === 'none') && performance.now() - t0 < 15_000;) {
           await strip.painted();
           frames.push(strip.look());
+          still = JSON.stringify(frames.at(-1)) === JSON.stringify(frames.at(-2)) ? still + 1 : 0;
         }
         await opened;
         const end = frames.at(-1)!;
+        if (end.line === 'none') {
+          bad.push(`${h}: the customer did not come in 15 s: ${strip.find('customer-unit-strip')?.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? 'no line at all'}`);
+          break;
+        }
         ends.add(end.line);
         const said = frames.map((f) => `${f.line}/${f.cut}`).filter((x, i, all) => x !== all[i - 1]).join(' ');
         if (frames.some((f, i) => f.line === 'closed' && frames[i - 1]?.line === 'open')) bad.push(`${h}: opened and closed again: ${said}`);
@@ -104,8 +110,8 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
       return { bad, low, ends: [...ends].sort() };
     }, info.project.name === 'mobile');
     if (got.low.length) info.annotations.push({ type: 'one line and the pager are higher than the card', description: got.low.join(', ') });
-    expect(got.ends, 'the heights reach both sides').toEqual(['closed', 'open']);
     expect(got.bad).toEqual([]);
+    expect(got.ends, 'the heights reach both sides').toEqual(['closed', 'open']);
   });
 }
 
