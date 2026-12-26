@@ -23735,5 +23735,1013 @@
     "test_ids": [
       "AT-METER-CLOCK-JUMP-2800-1"
     ]
+  },
+  {
+    "id": "R-METER-REPLAY-2820-1",
+    "title": "Old readings that a gateway sends once more after it was cut off are not counted again",
+    "statement": "The time without readings is counted once, for electricity and for water, up to the bill; A counter that fell, began again or was replaced is counted as before; What may be missing in a doubtful case is told with its amount before the bill is issued; While old readings wait, the card of the meter says until when, and an alert says that leaks of a water meter are not checked",
+    "task_ids": [
+      "METER-REPLAY-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-REPLAY-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-DIRTY-DATA-2820-1",
+    "title": "The bill of a meter does not depend on the order, the pace or the repetition of its reports",
+    "statement": "Each case has a test from the report to the bill, with an amount computed by hand; 300 meters that were cut off together are each counted exactly; A request that changes nothing in the automatic bills is refused",
+    "task_ids": [
+      "METERS-DIRTY-DATA-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-DIRTY-DATA-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-LIST-SLOW-2820-1",
+    "title": "The meters lists are drawn when the meters came, and say what is still missing",
+    "statement": "A read of the floors, the month or the alerts that never answers does not hold the list; What is not known is a sign of loading or of failure, never 0, a dash or an empty list; Try again opens a new read; More than 50 meters have the number of their month",
+    "task_ids": [
+      "METERS-LIST-SLOW-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-LIST-SLOW-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-TABLE-FIT-2820-1",
+    "title": "The tables of the electricity and water meters are not wider than their cards",
+    "statement": "At every width from 900 to 1440 px the table is not wider than its card, in Hebrew and English, also with the longest names and the mark of an alert; A row that is higher than the others does not stop the browser in the list of meter control",
+    "task_ids": [
+      "METERS-TABLE-FIT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-TABLE-FIT-2820-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-ROWS-2820-1",
+    "title": "My bookings of a resident does not flicker when the entries differ in height",
+    "statement": "At every height of the screen the number of entries on a page settles; No entry is cut when more than one is drawn",
+    "task_ids": [
+      "RESIDENT-ROWS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-ROWS-2820-1"
+    ]
+  },
+  {
+    "id": "R-STRUCTURE-SAVE-LOST-2820-1",
+    "title": "A change of a unit is not lost while another one is saved",
+    "statement": "What is typed in one field of a unit stays when the other is saved; Enter in a field during a save is sent after it",
+    "task_ids": [
+      "STRUCTURE-SAVE-LOST-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STRUCTURE-SAVE-LOST-2820-1"
+    ]
+  },
+  {
+    "id": "R-TEST-LOAD-SENSITIVE-2820-1",
+    "title": "Six tests that failed only under load wait for the event and not for the time",
+    "statement": "Each changed test passes every time when it is repeated beside other jobs; No check removed, nothing quarantined, no product code changed",
+    "task_ids": [
+      "TEST-LOAD-SENSITIVE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TEST-LOAD-SENSITIVE-2820-1"
+    ]
+  },
+  {
+    "id": "R-UNIT-STRIP-ONE-FRAME-2820-1",
+    "title": "The line of the customer is measured before it is painted, and the unit of a link opens alone",
+    "statement": "No painted frame of a unit that is opened has a cut card, or a line that opened and closed again; After a change of the width the line is as in a unit that is opened at that width; An error under the card is counted in its height; An address that names a unit opens that unit alone, and reads it once",
+    "task_ids": [
+      "UNIT-STRIP-ONE-FRAME-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-STRIP-ONE-FRAME-2820-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2820-TRAIN-1",
+    "title": "Release 2.82.0: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2820-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2820-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-ALERTS-REACH-2820-1",
+    "title": "An alert about a danger reaches somebody, or says that it did not",
+    "statement": "An alert about a danger reaches somebody, or says that it did not",
+    "task_ids": [
+      "ALERTS-REACH-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALERTS-REACH-2820-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-HONEST-2820-1",
+    "title": "Nobody is told that there is a good backup when there is none (server)",
+    "statement": "If \"the last backup has missing measurements\" appears, do not delete old backups before you check. The message also stays after a very old backup was restored on purpose.",
+    "task_ids": [
+      "BACKUP-HONEST-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-HONEST-2820-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-SIZE-SMALL-2820-1",
+    "title": "The backup page tells the size, the limit, and when there is no room",
+    "statement": "The size of every backup: its size is written beside every backup. A file that is too large is stopped before it is sent, with an explanation of how to restore it all the same. If a copy was not made because there is no free space, the screen says how much is missing.",
+    "task_ids": [
+      "BACKUP-SIZE-SMALL-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-SIZE-SMALL-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-ASK-ONCE-2820-1",
+    "title": "A step of a meter is asked in one bill",
+    "statement": "A step of a meter is asked in one bill",
+    "task_ids": [
+      "BILL-ASK-ONCE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-ASK-ONCE-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CORRECTED-LIST-2820-1",
+    "title": "What was paid, the sum after the correction, and what is to refund or to add",
+    "statement": "The card of the customer, the list of customers and the summary of the water bills say how much is to refund or to add. The water summary also says how much was paid and the sum after the correction, and the sum to refund or to add is also said before a bill is marked as paid, for bills issued since 2.81.; Marking a bill as paid keeps no sum, and the system does not know whether a refund really reached the resident. So a refund that was marked stays written.; If a paid bill was corrected: check on the card of the customer that the difference is right.",
+    "task_ids": [
+      "BILL-CORRECTED-LIST-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CORRECTED-LIST-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CORRECTION-PAID-2820-1",
+    "title": "The sentence about the difference does not push the graph to a second page",
+    "statement": "On a Hebrew electricity bill that corrects a paid one, the sentence about the difference no longer pushes the usage graph to a second page.; A bill with the sentence about the difference that was issued by 2.81 looks a little closer, with the same sums and the same text.",
+    "task_ids": [
+      "BILL-CORRECTION-PAID-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CORRECTION-PAID-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-DAYS-NOT-BILLED-2820-1",
+    "title": "Days that no bill will ever have are said at once",
+    "statement": "Days that no bill will ever have are said at once",
+    "task_ids": [
+      "BILL-DAYS-NOT-BILLED-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-DAYS-NOT-BILLED-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-FAIL-SHOWN-2820-1",
+    "title": "An automatic bill that was not made is said",
+    "statement": "An automatic bill that was not made is said",
+    "task_ids": [
+      "BILL-FAIL-SHOWN-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-FAIL-SHOWN-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAID-DIFFERENCE-2820-1",
+    "title": "A corrected bill of a paid bill is a debt of the difference, not of its whole sum",
+    "statement": "A corrected bill of a paid bill is counted in the lists by the difference only, and not by its whole sum. A refund to a resident is not counted as a debt and not as late. Where the settings say that such a bill is issued \"to pay, with a due date\", it is still counted by its whole sum, and as late after that day.; If a draft changed after it was shown, the first press on \"issue\" shows the draft as it is now, and only the next press issues it.; The sums of the debts may go down, because a corrected bill of a paid bill is now counted by the difference. The bills themselves do not change.",
+    "task_ids": [
+      "BILL-PAID-DIFFERENCE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAID-DIFFERENCE-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REMOVED-CHAIN-2820-1",
+    "title": "Each hour of false numbers is counted once, whoever had the meter then",
+    "statement": "When a meter passed between several customers, what was counted by mistake is taken off their bills only once.; A meter that passed between several customers: when a customer turnover was not recorded, the system does not always know what was already taken off the bill of another customer. Before taking off what was counted by mistake, check the other bills of the meter too.",
+    "task_ids": [
+      "BILL-REMOVED-CHAIN-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REMOVED-CHAIN-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REMOVED-NEIGHBOUR-2820-1",
+    "title": "What a neighbour on the same meter took off is not off my bills",
+    "statement": "When two customers share a meter, what was taken off the bill of one no longer counts as taken off the bill of the other.",
+    "task_ids": [
+      "BILL-REMOVED-NEIGHBOUR-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REMOVED-NEIGHBOUR-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REMOVED-TWICE-2820-1",
+    "title": "Two bills do not take off more than false numbers added",
+    "statement": "When two false jumps were taken off two bills and the meter was back at its level later, the two bills together no longer take off more than was counted by mistake.",
+    "task_ids": [
+      "BILL-REMOVED-TWICE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REMOVED-TWICE-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-SUBTRACTED-SILENT-2820-1",
+    "title": "A meter that is taken off and did not report",
+    "statement": "A meter that is taken off and did not report",
+    "task_ids": [
+      "BILL-SUBTRACTED-SILENT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-SUBTRACTED-SILENT-2820-1"
+    ]
+  },
+  {
+    "id": "R-BILL-VOID-AFTER-PAID-2820-1",
+    "title": "A payment that no bill in force remembers",
+    "statement": "A payment whose bill was voided: a bill that was marked as paid cannot be voided, only corrected. Before the correction is voided, and before a new bill is issued for the same days, the screen says which payment was already marked, how much and when, and the sum stays written in the lists and on the card of the customer.; When the correction of a paid bill was voided, a new automatic bill for the same days stays a draft and waits for a person. Until now it was sent.; A payment of a voided bill is not taken off the new bill by itself. The screen only says it, and the bill itself does not.",
+    "task_ids": [
+      "BILL-VOID-AFTER-PAID-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-VOID-AFTER-PAID-2820-1"
+    ]
+  },
+  {
+    "id": "R-COMMITTEE-ROLE-NOTE-2820-1",
+    "title": "One line in the two dialogs that end a committee member",
+    "statement": "One line in the two dialogs that end a committee member",
+    "task_ids": [
+      "COMMITTEE-ROLE-NOTE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COMMITTEE-ROLE-NOTE-2820-1"
+    ]
+  },
+  {
+    "id": "R-COMMITTEE-WORDS-2820-1",
+    "title": "A message sent by a committee member",
+    "statement": "A message sent by a committee member",
+    "task_ids": [
+      "COMMITTEE-WORDS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COMMITTEE-WORDS-2820-1"
+    ]
+  },
+  {
+    "id": "R-CONTRACT-EXAMPLES-2820-1",
+    "title": "Every example of the contract fits its model",
+    "statement": "Every example of the contract fits its model",
+    "task_ids": [
+      "CONTRACT-EXAMPLES-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CONTRACT-EXAMPLES-2820-1"
+    ]
+  },
+  {
+    "id": "R-CONTRACT-SCHEMAS-CATCH-UP-2820-1",
+    "title": "Four schemas say what the server answers",
+    "statement": "Four schemas say what the server answers",
+    "task_ids": [
+      "CONTRACT-SCHEMAS-CATCH-UP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CONTRACT-SCHEMAS-CATCH-UP-2820-1"
+    ]
+  },
+  {
+    "id": "R-DANGER-SETTINGS-2820-1",
+    "title": "The manager chooses which requests are urgent",
+    "statement": "The manager chooses which requests are urgent",
+    "task_ids": [
+      "DANGER-SETTINGS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DANGER-SETTINGS-2820-1"
+    ]
+  },
+  {
+    "id": "R-DANGER-WORDS-2820-1",
+    "title": "Which free texts are a danger",
+    "statement": "Free-text requests: messages about danger, such as a trapped person, fire, smoke, an electric shock, an injury or a smell of gas, are recognised as urgent in many more wordings, also in English, Arabic and Russian. An everyday sentence such as \"the smoke detector is beeping\" is no longer marked urgent.; New requests are marked urgent by the new rules. Requests that already wait do not change, and neither do words that you added yourselves.; Requests: danger is not recognised while the automatic classification of requests is off. A danger in a second message of the same request raises the urgency, but sends no further alert.",
+    "task_ids": [
+      "DANGER-WORDS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DANGER-WORDS-2820-1"
+    ]
+  },
+  {
+    "id": "R-EXPORTS-CUT-SILENT-2820-1",
+    "title": "A file has everything that its filter shows",
+    "statement": "The export file of a resident or of an apartment has all the rows; until now it stopped after 2,000 rows of each part, or 1,000 of one resident, and did not say so.; The export files of the audit log and of the water alerts have everything that fits the filter, and not only the rows that the screen had loaded.; The export file of the temperature log has the whole chosen period, without the limit of 100,000 rows.; In the file of the water alerts each time now has the year too, by the clock of the site.; Every download of the file of the audit log, of the water alerts or of the temperature log is written in the log, with the number of rows.; The files of the audit log, of the water alerts and of the temperature log: each person downloads one at a time, and up to ten a minute.",
+    "task_ids": [
+      "EXPORTS-CUT-SILENT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EXPORTS-CUT-SILENT-2820-1"
+    ]
+  },
+  {
+    "id": "R-GUEST-UNTIL-HOUR-2820-1",
+    "title": "In the invitation of a guest, each title stays beside its own hour",
+    "statement": "Inviting a guest: \"until\" always stands beside its own hour, also on a phone.",
+    "task_ids": [
+      "GUEST-UNTIL-HOUR-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GUEST-UNTIL-HOUR-2820-1"
+    ]
+  },
+  {
+    "id": "R-GUIDE-BACKUP-2820-1",
+    "title": "The backup guides say one thing",
+    "statement": "The backup guides say one thing",
+    "task_ids": [
+      "GUIDE-BACKUP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GUIDE-BACKUP-2820-1"
+    ]
+  },
+  {
+    "id": "R-HOME-SECOND-CALL-2820-1",
+    "title": "A second entrance that rings during a talk is seen on the home call sheet",
+    "statement": "A second entrance that rings during a talk is seen on the home call sheet",
+    "task_ids": [
+      "HOME-SECOND-CALL-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOME-SECOND-CALL-2820-1"
+    ]
+  },
+  {
+    "id": "R-INCIDENT-SENSOR-2820-1",
+    "title": "An incident opens from an event without a camera (version 2.82)",
+    "statement": "An incident opens from an event without a camera (version 2.82)",
+    "task_ids": [
+      "INCIDENT-SENSOR-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INCIDENT-SENSOR-2820-1"
+    ]
+  },
+  {
+    "id": "R-INTAKE-URGENT-MANAGERS-2820-1",
+    "title": "An urgent request that waits is told to the department's managers too",
+    "statement": "An urgent request that waits is told to the department's managers too",
+    "task_ids": [
+      "INTAKE-URGENT-MANAGERS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INTAKE-URGENT-MANAGERS-2820-1"
+    ]
+  },
+  {
+    "id": "R-JOBS-FAIL-SILENT-2820-1",
+    "title": "Work in the background that fails is told, and one item with an error costs the others nothing",
+    "statement": "Work in the background that fails is told, and one item with an error costs the others nothing",
+    "task_ids": [
+      "JOBS-FAIL-SILENT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-JOBS-FAIL-SILENT-2820-1"
+    ]
+  },
+  {
+    "id": "R-LAYOUT-BOOT-LIMIT-2820-1",
+    "title": "A long sweep whose application did not start says so after a minute",
+    "statement": "A long sweep whose application did not start says so after a minute",
+    "task_ids": [
+      "LAYOUT-BOOT-LIMIT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LAYOUT-BOOT-LIMIT-2820-1"
+    ]
+  },
+  {
+    "id": "R-LINK-OPENS-ITS-UNIT-2820-1",
+    "title": "A link to a unit opens that unit, and reads nobody else",
+    "statement": "A link from a customer's card to a unit opens that unit at once. Before, the first unit of the building opened for a moment, with the card of another resident. When the unit or the resident of the link is no longer there, the screen says so and opens nobody else instead.",
+    "task_ids": [
+      "LINK-OPENS-ITS-UNIT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LINK-OPENS-ITS-UNIT-2820-1"
+    ]
+  },
+  {
+    "id": "R-LOAD-FAILED-2820-1",
+    "title": "A read that failed is told as such",
+    "statement": "A read that failed is told as such",
+    "task_ids": [
+      "LOAD-FAILED-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOAD-FAILED-2820-1"
+    ]
+  },
+  {
+    "id": "R-LOST-EDITS-2820-1",
+    "title": "A form that somebody else may be saving too",
+    "statement": "A form that somebody else may be saving too",
+    "task_ids": [
+      "LOST-EDITS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOST-EDITS-2820-1"
+    ]
+  },
+  {
+    "id": "R-LOST-EDITS-METERS-CONTACTS-2820-1",
+    "title": "The forms of a meter, a contact and the business that wiped what somebody else saved",
+    "statement": "The forms of a meter, a contact and the business that wiped what somebody else saved",
+    "task_ids": [
+      "LOST-EDITS-METERS-CONTACTS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOST-EDITS-METERS-CONTACTS-2820-1"
+    ]
+  },
+  {
+    "id": "R-MAP-LIVE-STATE-2820-1",
+    "title": "An open floor map stays true",
+    "statement": "A floor map that stays up to date: on an open map a camera that fell or came back changes by itself, a new plan is offered with the key \"Load the plan\", and when the connection is lost the map says that it is not up to date.; A wall display, and the map of a floor that had no plan, load a new plan by themselves.; A camera that fell is shown as offline, on the map, in the list and on the home screen, after 2 to 3.5 minutes. A camera that came back is shown as available within about a minute and a half.",
+    "task_ids": [
+      "MAP-LIVE-STATE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MAP-LIVE-STATE-2820-1"
+    ]
+  },
+  {
+    "id": "R-METER-CATCH-UP-HOLD-2820-1",
+    "title": "A completion in a bill is told as a completion, and the bill goes out",
+    "statement": "A meter that showed the same number for some days and then added the consumption at once: before the bill is issued it says that this is a completion, and when the amount fits the ordinary consumption the system no longer proposes to take it off.; A bill with a completion of several days at once still waits for a person to approve it.",
+    "task_ids": [
+      "METER-CATCH-UP-HOLD-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-CATCH-UP-HOLD-2820-1"
+    ]
+  },
+  {
+    "id": "R-METER-GAP-CAUGHT-UP-2820-1",
+    "title": "A meter that was silent for days and came back with everything it measured",
+    "statement": "A meter that did not report for some days and came back: under the chart it says which days these were, and whether their consumption was split between them by time or added to the day it came back. Such a completion no longer raises by itself the alert about unusual water use, and no longer counts as unusual electricity use at night. While the meter is silent it says that the sum is not final.",
+    "task_ids": [
+      "METER-GAP-CAUGHT-UP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-GAP-CAUGHT-UP-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-TILE-UNIT-LINE-2820-1",
+    "title": "The load of a tile stays on one line in larger letters",
+    "statement": "The load of a tile stays on one line in larger letters",
+    "task_ids": [
+      "METERS-TILE-UNIT-LINE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-TILE-UNIT-LINE-2820-1"
+    ]
+  },
+  {
+    "id": "R-METERS-WIDTH-2820-1",
+    "title": "Large numbers and long names on the screens of the meters and the bills",
+    "statement": "Large numbers are whole on the screens of the meters and the bills, and the currency sign stays beside its amount. A very long name may still be shortened, and the full name is shown when the mouse is over it.",
+    "task_ids": [
+      "METERS-WIDTH-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-WIDTH-2820-1"
+    ]
+  },
+  {
+    "id": "R-OFFBOX-OWN-COPIES-2820-1",
+    "title": "An installation keeps to its own copies outside the computer",
+    "statement": "Each installation now removes only the off-box copies it sent. After the upgrade, older copies stay at the target until someone deletes them there: their names do not say which installation sent them, and deleting them automatically could remove another site's copies. The target's card shows how many there are.",
+    "task_ids": [
+      "OFFBOX-OWN-COPIES-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OFFBOX-OWN-COPIES-2820-1"
+    ]
+  },
+  {
+    "id": "R-OPERATOR-CUSTOMER-NAMES-2820-1",
+    "title": "An operator sees whose a meter is",
+    "statement": "An operator sees whose a meter is",
+    "task_ids": [
+      "OPERATOR-CUSTOMER-NAMES-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OPERATOR-CUSTOMER-NAMES-2820-1"
+    ]
+  },
+  {
+    "id": "R-PAYMENT-ASK-ONCE-2820-1",
+    "title": "A demand for payment is opened once",
+    "statement": "A demand for payment is opened once",
+    "task_ids": [
+      "PAYMENT-ASK-ONCE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAYMENT-ASK-ONCE-2820-1"
+    ]
+  },
+  {
+    "id": "R-PLACE-DENY-2830-1",
+    "title": "A deny on a place, for a holder of the whole installation",
+    "statement": "The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block applies to everything in this place. A device whose location is not recorded in the system is not blocked.",
+    "task_ids": [
+      "PLACE-DENY-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACE-DENY-2830-1"
+    ]
+  },
+  {
+    "id": "R-RESTORE-SAFE-2820-1",
+    "title": "A restore happens whole or not at all (server)",
+    "statement": "A restore happens whole or not at all (server)",
+    "task_ids": [
+      "RESTORE-SAFE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESTORE-SAFE-2820-1"
+    ]
+  },
+  {
+    "id": "R-ROLE-NAME-2820-1",
+    "title": "One name for the system administrator (version 2.82)",
+    "statement": "One name for the system administrator (version 2.82)",
+    "task_ids": [
+      "ROLE-NAME-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROLE-NAME-2820-1"
+    ]
+  },
+  {
+    "id": "R-SCOPE-LISTS-2820-1",
+    "title": "Lists, counts and open pages follow one scope",
+    "statement": "Lists, counts and open pages follow one scope",
+    "task_ids": [
+      "SCOPE-LISTS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCOPE-LISTS-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-AREA-2820-1",
+    "title": "The \"Shift\" area: the server contract",
+    "statement": "Absences and swaps: record a vacation, a sickness, reserve duty or another reason, and the system proposes replacements. A worker can ask to swap a shift, and the other worker agrees or declines. The team manager sees the swap and does not have to approve it. A placement with fewer than 11 hours of rest gets a warning, and can still be saved. The number of hours is a setting.; Events of a shift: record what happened, where and who handles it, with a picture. An event that was not closed passes to the next shift until somebody closes it.; The end of a shift: whoever is on the shift ends it and leaves words and open events for the next shift of the team, and may still hand it over up to 60 minutes after the shift ended, if nobody did.; An alert to the whole shift: a critical alert, of the kinds and the place that the team takes, rings for everybody on the shift who may see it. The first who takes it handles it, and the others see who did. If nobody took it within 5 minutes the backup is told too, and after 10 minutes the alert managers. If nobody of the shift and the backup can be reached, it rings at once for whoever would get it without a team. These alerts ring in the quiet hours too.; A shift that begins with many open alerts: safety alerts and live events that nobody took always ring, one by one. Only when more than three of one kind wait in one building they are one message, with their number and the place. Of the other critical alerts, the three that wait longest ring one by one. All the rest come in one message, which says how many they are, how many of them are critical and by which rules.; Whoever is not on shift is not woken by the team's alerts: that person sees them in the app without a sound. The backup and the alert managers hear an alert when it passes to them. One alert, or one rule, can be marked to go on ringing for everybody.; Alerts do not change until a team is created. Before a new team is saved, the screen says by name who will stop being woken and who will start.; Shift: there is no pay, time clock, approval of vacations or connection to an outside calendar. Only users of the system can be placed.; The handover of the whole system stays one, as before. What is left at the end of a team's shift is seen only by whoever sees the team.; Whoever has no permission to see an alert does not receive it on shift either. The screen says so before saving.; WhatsApp messages of the shift go only to a worker who confirmed it in the app.; A backup has the teams, the board, the absences and the swaps. Events, pictures and the history of the alerts are not in it, and neither is the kind of an absence.; Before the first team is created: decide who the backup is, and check that every worker has a user and the app with notifications on. A team begins to take alerts at midnight of its first day: until the first shift begins they go to the backup at once, and without a backup to everybody who gets them today.; After a team is created: check on the page of the team how an alert reaches each worker, and what it says about who will stop being woken.",
+    "task_ids": [
+      "SHIFT-AREA-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-AREA-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-MAINTENANCE-2820-1",
+    "title": "An hour and a team for the tasks of the maintenance",
+    "statement": "An hour and a team for maintenance tasks: a round and a preventive task can have an hour, and \"the team, whoever is on shift\" as the person responsible. When nobody is on shift the task is marked as having nobody.; The worker does it from the shift page: whoever is on shift sees the tasks of the own team and does them, also without a permission for maintenance, and only until the own shift ends. A task that was not done goes on to the next shift with its hour.; Existing maintenance tasks go on exactly as before, without an hour and without a team.; A worker without a permission for maintenance sees the team's tasks on the shift page, but gets no reminder of them on the phone.",
+    "task_ids": [
+      "SHIFT-MAINTENANCE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-MAINTENANCE-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-NAV-2820-1",
+    "title": "The shift as an area of the main menu",
+    "statement": "After the upgrade the \"Shift\" area is shown at once to whoever can create a team: the site administrator and the system administrator. An operator sees it only once there is a team that they may see, and a member of a team always sees it. At a site that already used the shift summary, the summary and the handover moved there from the security screens: whoever was permitted to see them sees \"Now\", without the board and the team. Old links lead to the new place. Where the shift was hidden, or its page was closed, it stays closed.; On a phone with more than six areas, the bottom menu shows five and \"More\". The settings can bring them all back to one row.; If the site used the shift summary: open \"Shift\" and check that the summary and the handover are there.",
+    "task_ids": [
+      "SHIFT-NAV-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-NAV-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-SCREENS-2820-1",
+    "title": "The pages of the shift area",
+    "statement": "The \"Shift\" area: who works now and until when, who is next and who is the backup, a weekly board, and the workers of each team. Set a team, its hours and its rotation, and the board fills itself. One shift can be changed, or everything from here on.; The steps of an alert are yours to set: the alert settings have three steps, each with its minutes and the people it goes to, and show by name how an alert would go out now.",
+    "task_ids": [
+      "SHIFT-SCREENS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-SCREENS-2820-1"
+    ]
+  },
+  {
+    "id": "R-STREAM-HEARTBEAT-2820-1",
+    "title": "One heartbeat for the push sockets, and no event lost at a reconnect",
+    "statement": "One heartbeat for the push sockets, and no event lost at a reconnect",
+    "task_ids": [
+      "STREAM-HEARTBEAT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STREAM-HEARTBEAT-2820-1"
+    ]
+  },
+  {
+    "id": "R-TALK-OUT-THEN-RING-2820-1",
+    "title": "An entrance rings during a talk this person opened",
+    "statement": "An entrance rings during a talk this person opened",
+    "task_ids": [
+      "TALK-OUT-THEN-RING-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TALK-OUT-THEN-RING-2820-1"
+    ]
+  },
+  {
+    "id": "R-TURNOVER-WAITING-DRAFT-2820-1",
+    "title": "The last bill waits because its automatic issue went wrong",
+    "statement": "A customer turnover says when the last bill waits for approval because something went wrong in the automatic issue, and opens it from there. The turnover does not wait for it.",
+    "task_ids": [
+      "TURNOVER-WAITING-DRAFT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TURNOVER-WAITING-DRAFT-2820-1"
+    ]
+  },
+  {
+    "id": "R-WA-DANGER-LIMIT-2820-1",
+    "title": "Critical alerts have an hourly WhatsApp allowance of their own",
+    "statement": "Critical alerts have an hourly WhatsApp allowance of their own",
+    "task_ids": [
+      "WA-DANGER-LIMIT-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WA-DANGER-LIMIT-2820-1"
+    ]
+  },
+  {
+    "id": "R-WATER-BILLS-200-2820-1",
+    "title": "The bills are counted by the server, and their lists go page by page",
+    "statement": "The numbers and the search on the screens of the bills, and the file of the water bills, are of all the bills, and the list goes on page by page; until now they were of the first 200 water bills and the first 500 electricity bills.; The customer screens of electricity and water show all the customers, also when there are more than 200 for water or 500 for electricity.; When the card of a customer has more than 60 bills of one kind, it says that 60 are shown and how many there are, with a link to all the bills of the customer.",
+    "task_ids": [
+      "WATER-BILLS-200-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-BILLS-200-2820-1"
+    ]
+  },
+  {
+    "id": "R-WATER-METER-MID-MONTH-2820-1",
+    "title": "A water meter that was added in the middle of the month",
+    "statement": "A water meter that was added in the middle of the month",
+    "task_ids": [
+      "WATER-METER-MID-MONTH-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-METER-MID-MONTH-2820-1"
+    ]
   }
 ]
