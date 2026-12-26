@@ -33,6 +33,7 @@ import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 import { peopleCount, unitPeople } from './people-count';
 import { tenantsWordFor } from './shell';
+import { committeeRoleNote, isCommitteeRole } from './committee-role-note';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
 import { unitNames } from '../customer-card/unit-names';
@@ -504,9 +505,10 @@ export class TenantsResidents extends LitElement {
   }
 
   private async removeResident(c: TenantCardDetail) {
+    const body = tr('הכרטיס של {name} יוסר מהיחידה ויופיע ברשימה כדייר לשעבר. הטלפונים שצומדו לכרטיס יתנתקו, ולא יישלחו אליו עוד הודעות.', { name: c.name });
     const ok = await confirmDialog({
       heading: tr('הסרת כרטיס דייר'),
-      body: tr('הכרטיס של {name} יוסר מהיחידה ויופיע ברשימה כדייר לשעבר. הטלפונים שצומדו לכרטיס יתנתקו, ולא יישלחו אליו עוד הודעות.', { name: c.name }),
+      body: isCommitteeRole(c.role) ? html`<p class="msg" style="margin: 0 0 var(--sw-s-3)">${body}</p>${committeeRoleNote(this.buildingKind())}` : body,
       confirmLabel: tr('הסרה'),
       danger: true,
     });

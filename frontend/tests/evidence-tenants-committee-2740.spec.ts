@@ -79,7 +79,7 @@ const resident = (id: string, name: string, unit: string, role: TenantResidentRo
 const CARDS = [resident('cm1', 'אלון לדוגמה', '7', 'committee_chair'), resident('c20', 'דליה לדוגמה', '12', 'committee'), resident('c21', 'משה לדוגמה', '14')];
 
 type Call = { method: string; path: string; body: unknown };
-type Opts = { members?: TenantCommitteeMember[]; kind?: 'residential' | 'commercial'; sysLocked?: boolean; can?: { manage: boolean; expose: boolean; approve: boolean } };
+type Opts = { members?: TenantCommitteeMember[]; kind?: 'residential' | 'commercial'; sysLocked?: boolean; can?: { manage: boolean; expose: boolean; approve: boolean }; assigns?: boolean };
 
 async function install(page: Page, o: Opts = {}): Promise<Call[]> {
   const calls: Call[] = [];
@@ -87,7 +87,7 @@ async function install(page: Page, o: Opts = {}): Promise<Call[]> {
   let members = o.members ?? MEMBERS.map((m) => ({ ...m, devices: m.devices.map((d) => ({ ...d })) }));
   let revision = 7;
   await page.clock.setFixedTime(new Date(NOW));
-  await installGeneratorMock(page, { perms: PERMS, count: 0,
+  await installGeneratorMock(page, { perms: o.assigns ? [...PERMS, 'rbac.assign'] : PERMS, count: 0,
     modules: { tickets: false, notices: true, tenants: true, tenants_kind: kind } as unknown as { tickets: boolean } });
   const can = o.can ?? { manage: true, expose: false, approve: true };
   const view = (): TenantCommitteeView => ({
@@ -245,6 +245,29 @@ test.describe('Tenant Relations: the committee and permissions tab (operator)', 
     await dialog.locator('[data-suspend]').click();
     await expect.poll(() => calls.find((c) => c.method === 'PATCH')?.body).toEqual({ revision: 1, state: 'suspended' });
   });
+
+  for (const assigns of [true, false]) {
+    test(`COMMITTEE-ROLE-NOTE-2820: ending a membership names the role of the user, ${assigns ? 'with the way to its screen' : 'and whom to ask'}`, async ({ page }, info) => {
+      const calls = await install(page, { assigns, kind: assigns ? 'residential' : 'commercial' });
+      await page.goto(url('/tenants/committee'));
+      const sc = screen(page);
+      await sc.locator('[data-member="m2"]').click();
+      await sc.locator('sw-dialog[data-member-dialog] [data-end]').click();
+      const dialog = sc.locator('sw-dialog[data-end-dialog]');
+      const line = dialog.locator('[data-role-note]');
+      await expect(line).toContainText(`אם יש לו גם שם משתמש במערכת, תפקיד ${assigns ? 'הוועד' : 'הנציגות'} נשאר שם עד שמסירים אותו במסך ההרשאות.`);
+      await noScroll(page, 'end dialog');
+      if (assigns) {
+        await expect(line.locator('[data-role-note-ask]')).toHaveCount(0);
+        await line.locator('[data-role-note-link]').click();
+        await expect(page).toHaveURL(/#\/system\/access/);
+      } else {
+        await expect(line.locator('[data-role-note-ask]')).toHaveText('יש לבקש ממנהל המערכת.');
+        await expect(line.locator('a')).toHaveCount(0);
+      }
+      expect(calls.filter((c) => c.method === 'DELETE'), 'reading the line ends nothing').toEqual([]);
+    });
+  }
 
   test('a member is added from the building\'s cards, with the capacity chosen first', async ({ page }, info) => {
     const calls = await install(page);
