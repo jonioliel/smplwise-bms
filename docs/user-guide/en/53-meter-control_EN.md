@@ -18,9 +18,9 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
 2. **Open a meter:** press its row. The page of a meter has five parts: now, charts, consumption, readings and calibration, management. The same page opens from the
    side window of the meters page ("All values"), from the account and from the customer card, and Back returns to where you came from.
 3. **See what feeds what:** **Line diagram**. Each board shows the difference between what it measures and the sum of the meters under it. A difference is marked
-   "computed". From version 2.81.2 there are two views:
+   "computed". From version 2.81.2 there are two views, and the diagram opens on "Whole tree":
    - **Whole tree:** every meter on one screen, without scrolling. A meter that feeds others spans all it feeds, and its line is as thick as its load. Each board shows its load, the percent of the
-     board above it, how many meters are under it and how many of them to check. A board that does not report is marked. Every number that is the sum of the meters under a board says "computed". When meters are missing from a difference, it says how many. When there are too many meters for
+     board above it, how many meters are under it and how many of them to check. A board that does not report is marked. Every number that is the sum of the meters under a board says "computed". When only some of them are measured the mark says how many, for example 17/18; a very narrow board shows a warning sign in its place. When meters are missing from a difference, it says how many. When there are too many meters for
      one screen the tree goes in pages, whole floors on each. When there are more levels than the screen has room for, a low board is one tile with the number of meters under it, and a press opens
      it. Press a meter to open its page; the arrow keys go from meter to meter.
    - **One board:** a single board with what is under it. "To check" counts all the meters under the board, on every level. The button "This board only" on every board opens it too. The device remembers your choice.

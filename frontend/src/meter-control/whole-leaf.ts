@@ -146,6 +146,23 @@ export function sumMark(m: ControlMeter, bare = false): TemplateResult {
   const p = partOf(m);
   return p ? html`<span class="calc" data-part title=${`${mt('calc')}. ${sayPart(p)}`}>${bare ? nothing : html`<span class="w">${mt('calcShort')} </span>`}<bdi class="num">${p.measured}/${p.count}</bdi></span>` : calc(true);
 }
+/** Under this width the mark of a sum in the head of a board has no frame (whole-styles.ts). */
+export const SLIM = 106;
+const long = (text: string, size: number): number => [...text].reduce((a, c) => a + (/[.,/ ]/.test(c) ? 0.34 : 0.62) * size, 0);
+/** What stands beside the sum of a board that is `px` wide: its unit, and its mark, whole or a sign in its place. Never a part of the mark: "17/18" without its
+ * first digit is another number. The unit steps aside first. `part`: the mark says how many are measured. The letters are counted as in the largest look. */
+export function besideSum(load: string, px: number, size: number, part: Below | null): { unit: boolean; mark: TemplateResult } {
+  const words = part ? [`${part.measured}/${part.count}`] : px < 130 ? [mt('calcShort')] : [mt('calc'), mt('calcShort')];
+  const say = part ? `${mt('calc')}. ${sayPart(part)}` : mt('calc');
+  const free = px - 22 - long(load, size) - (px < SLIM ? 3 : 18);
+  for (const unit of px < 130 ? [false] : [true, false]) {
+    const word = words.find((w) => long(w, 11) <= free - (unit ? 20 : 0));
+    if (word) return { unit, mark: html`<span class="calc" ?data-part=${!!part} title=${say}>${part ? html`<bdi class="num">${word}</bdi>` : word}</span>` };
+  }
+  return { unit: false, mark: sign(say, !!part) };
+}
+/** Where there is no room for how many are measured: that some are not, or that the number is a sum, with the words for a pointer; a reader has them in the name of the board. */
+export const sign = (say: string, part: boolean): TemplateResult => html`<span class="calc sign" title=${say}><sw-icon name=${part ? 'warning' : 'info'} size="12"></sw-icon></span>`;
 export const badUnder = (data: Control, b: Branch): number => toCheck(b.under, data.alerts);
 /** How many meters are missing from a difference, beside it. */
 export const lacking = (n: number): string => (n === 1 ? dt('lacks1') : dt('lacks', { n }));
