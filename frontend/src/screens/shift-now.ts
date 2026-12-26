@@ -301,6 +301,10 @@ export class ShiftNowScreen extends ControlScreen {
       ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today, this.showSteps)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
       ${this.noReminder(p.items)}${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} משימות', { n: p.more })}</p>` : nothing}</section>`;
   }
+  /** The last handover of the site waits for this reader. */
+  private get due(): boolean {
+    return this.cur?.access === 'site' && !!this.cur.latest?.can_read;
+  }
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;
     if (!h || !this.cur) return nothing;
@@ -364,10 +368,9 @@ export class ShiftNowScreen extends ControlScreen {
   private mid(d: ShiftNow) {
     const box = this.alertBox(d.zone);
     const plan = this.plannedCard(d);
-    const due = this.cur?.access === 'site' && !!this.cur.latest?.can_read;
     const calm = box === nothing;
     const bare = !this.planned(d)?.items.length; // "nothing was planned" does not take the place of what waits for this reader
-    const hand = plan === nothing || (due && (calm || bare)) ? this.handCard() : nothing;
+    const hand = plan === nothing || (this.due && (calm || bare)) ? this.handCard() : nothing;
     const under = !calm ? nothing : plan !== nothing ? plan : hand !== nothing ? this.teamHand(d) : nothing;
     const third = !calm && plan !== nothing && hand === nothing ? plan : hand;
     return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
@@ -404,7 +407,7 @@ export class ShiftNowScreen extends ControlScreen {
     }
     const asked = SHIFT_NOW_VIEWS.find((v) => v.id === (this.view || this.params.get('view')))?.id ?? 'mine';
     const parts = this.layout === 'wide' ? html`<div class="col">${this.onShift(d)}${this.handCard()}${this.teamHand(d)}</div><div class="col">${this.alertBox(d.zone)}${this.eventsCard(d)}</div>${this.planned(d) ? html`<div class="col">${this.plannedCard(d)}</div>` : nothing}${this.strip()}`
-      : phone ? (asked === 'events' ? html`<div class="col">${this.eventsCard(d)}</div>` : asked === 'summary' ? html`<div class="col">${this.handCard()}${this.teamHand(d)}${this.strip()}${this.noSummary(d)}</div>` : this.mine(d))
+      : phone ? (asked === 'events' ? html`<div class="col">${this.eventsCard(d)}</div>` : asked === 'summary' ? html`<div class="col">${this.handCard()}${this.due ? nothing : this.teamHand(d)}${this.strip()}${this.noSummary(d)}</div>` : this.mine(d))
         : html`${this.mid(d)}${this.strip()}`;
     const m = d.mine;
     const site = this.cur?.access === 'site';

@@ -38,7 +38,7 @@ async function openMaint(page: Page, hash: string, o: MaintMockOptions = {}, dar
   return st;
 }
 async function noScroll(page: Page) {
-  const found = await page.evaluate(() => {
+  const look = () => page.evaluate(() => {
     const out: string[] = [];
     const cut = (box: HTMLElement, el: Element, end: number) => {
       const s = getComputedStyle(el);
@@ -62,7 +62,8 @@ async function noScroll(page: Page) {
     if (d.scrollWidth > d.clientWidth + 1) out.push(`page x ${d.scrollWidth}>${d.clientWidth}`);
     return out;
   });
-  expect(found, 'nothing scrolls').toEqual([]);
+  // a list draws itself twice: what fits is known only after the first time
+  await expect.poll(look, { message: 'nothing scrolls', timeout: 5000 }).toEqual([]);
 }
 
 const TEAM = { id: 't-security', name: 'אבטחה', known: true };

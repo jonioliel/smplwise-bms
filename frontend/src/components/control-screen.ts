@@ -35,6 +35,8 @@ export abstract class ControlScreen extends LitElement {
   @state() protected height = 0;
   @state() protected params = parseRoute().params;
   @state() private rooms: Readonly<Record<string, number>> = {};
+  /** Rows of one list differ in height: fewer than the first one promised, once a page of them was seen to be cut. Until the size changes. */
+  private caps: Record<string, number> = {};
   @state() private pages: Readonly<Record<string, number>> = {};
   protected abstract readonly tabGroup: TabGroup;
   private rowMode?: RowController;
@@ -48,6 +50,7 @@ export abstract class ControlScreen extends LitElement {
     this.ro = new ResizeObserver(([e]) => {
       const w = e?.contentRect.width ?? 0;
       this.height = e?.contentRect.height ?? 0;
+      this.caps = {};
       this.layout = w < 640 ? 'phone' : w < 1080 ? 'mid' : 'wide';
       this.measure();
     });
@@ -72,7 +75,12 @@ export abstract class ControlScreen extends LitElement {
       const row = box.firstElementChild as HTMLElement | null;
       if (!row?.offsetHeight || !box.clientHeight) continue;
       const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
-      next[box.dataset['fit'] ?? ''] = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      const id = box.dataset['fit'] ?? '';
+      const promised = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      const end = box.getBoundingClientRect().bottom + 1;
+      const whole = [...box.children].filter((x) => x.getBoundingClientRect().bottom <= end).length;
+      if (whole < box.childElementCount && box.childElementCount <= promised) this.caps[id] = Math.max(1, whole);
+      next[id] = Math.min(promised, this.caps[id] ?? promised);
     }
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }

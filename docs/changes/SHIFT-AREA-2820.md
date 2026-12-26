@@ -187,11 +187,11 @@ real hours before and after this slot to the person's nearest other slot in any 
  "planned": {"available": true, "can_add": false, "more": 0, "items": [
    {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "time": null, "overdue": false, "team": null, "unassigned": false,
     "points": 4, "steps": [], "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false, "by_shift": false,
-    "link": "#/tickets/maintenance?task=m1"},
+    "link": "#/tickets/maintenance?task=m1", "no_reminder": false},
    {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "time": "14:30", "overdue": false,
     "team": {"id": "t-security", "name": "אבטחה", "known": true}, "unassigned": false, "points": 6, "steps": [], "state": "planned", "by_name": null, "at": null,
     "can_do": true, "by_shift": false,
-    "link": "#/tickets/maintenance?task=m2"}]}}
+    "link": "#/tickets/maintenance?task=m2", "no_reminder": false}]}}
 ```
 
 `mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. With overlapping hours `slot` is the part

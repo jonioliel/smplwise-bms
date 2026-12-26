@@ -29,7 +29,7 @@ async function shot(page: Page, name: string) {
 }
 /** Every box, in every shadow root, that holds more than it shows and lets a person scroll to it. The product's row of tabs has its own arrows. */
 async function noScroll(page: Page) {
-  const found = await page.evaluate(() => {
+  const look = () => page.evaluate(() => {
     const out: string[] = [];
     const cut = (box: HTMLElement, el: Element, end: number) => {
       const s = getComputedStyle(el);
@@ -54,7 +54,8 @@ async function noScroll(page: Page) {
     if (d.scrollWidth > d.clientWidth + 1) out.push(`page x ${d.scrollWidth}>${d.clientWidth}`);
     return out;
   });
-  expect(found, 'nothing scrolls').toEqual([]);
+  // a list draws itself twice: what fits is known only after the first time
+  await expect.poll(look, { message: 'nothing scrolls', timeout: 5000 }).toEqual([]);
 }
 const now = (p: Page) => p.locator('sw-app shift-now');
 const board = (p: Page) => p.locator('sw-app shift-board');
