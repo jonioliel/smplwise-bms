@@ -237,7 +237,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "background_jobs.water_billing": ("מאז {since} המערכת לא מצליחה להפיק חשבונות מים אוטומטיים.", "Since {since} the system has not managed to make the automatic water bills."),
     "background_jobs.energy_billing": ("מאז {since} המערכת לא מצליחה להפיק חשבונות חשמל אוטומטיים.", "Since {since} the system has not managed to make the automatic electricity bills."),
     "background_jobs.maintenance": ("מאז {since} לא נשלחות תזכורות תחזוקה.", "Since {since} no maintenance reminders have been sent."),
-    "background_jobs.others": ("מאז {since} נכשלות שוב ושוב גם עבודות אחרות ברקע ({n}).", "Since {since} other work in the background ({n}) has failed again and again too."),
+    "background_jobs.others": ("מאז {since} יש כישלון חוזר גם בעבודה אחרת ברקע (סך הכול {n}).", "Since {since} other work in the background ({n}) has failed again and again too."),
     "background_jobs.what_now": ("המערכת ממשיכה לנסות, והאזהרה תיעלם כשזה יצליח. אם היא נשארת, כדאי להוריד את יומן השרת ולפנות לתמיכה.",
                                  "The system keeps trying, and this warning goes away when it works. If it stays, download the server log and contact support."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
