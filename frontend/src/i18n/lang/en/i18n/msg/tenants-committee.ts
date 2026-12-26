@@ -50,7 +50,7 @@ export const en = {
   'סיום חברות': 'End the membership',
   'החברות של {name} תסתיים, ואישורי הטלפונים שלו יבוטלו. הכרטיס נשאר, והפעולה נרשמת ביומן. אפשר להוסיף אותו שוב אחר כך.': '{name}\'s membership will end and their phone approvals will be revoked. The card stays, and the action is logged. They can be added again later.',
   'ביטול': 'Cancel',
-  'אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך ההרשאות.': 'If they also have a user in the system, the committee role stays there until it is removed on the permissions screen.',
+  'אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".': 'If they also have a user in the system, the committee role stays there until it is removed on the "Users and permissions" screen.',
   'למשתמשים והרשאות': 'Users and permissions',
   'יש לבקש ממנהל המערכת.': 'Ask the system administrator.',
   'החברות הסתיימה.': 'The membership ended.',

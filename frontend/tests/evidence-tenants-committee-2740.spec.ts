@@ -255,7 +255,7 @@ test.describe('Tenant Relations: the committee and permissions tab (operator)', 
       await sc.locator('sw-dialog[data-member-dialog] [data-end]').click();
       const dialog = sc.locator('sw-dialog[data-end-dialog]');
       const line = dialog.locator('[data-role-note]');
-      await expect(line).toContainText(`אם יש לו גם שם משתמש במערכת, תפקיד ${assigns ? 'הוועד' : 'הנציגות'} נשאר שם עד שמסירים אותו במסך ההרשאות.`);
+      await expect(line).toContainText(`אם יש לו גם שם משתמש במערכת, תפקיד ${assigns ? 'הוועד' : 'הנציגות'} נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".`);
       await noScroll(page, 'end dialog');
       if (assigns) {
         await expect(line.locator('[data-role-note-ask]')).toHaveCount(0);

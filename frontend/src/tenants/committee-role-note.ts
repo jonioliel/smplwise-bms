@@ -19,7 +19,7 @@ const closeDialog = (e: Event): void => {
  */
 export function committeeRoleNote(kind: unknown): TemplateResult {
   wordsKind(tenantsKindOf(kind));
-  return html`<p class="msg" data-role-note style="margin: 0">${tr('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך ההרשאות.')}
+  return html`<p class="msg" data-role-note style="margin: 0">${tr('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".')}
     ${!isApi() || canAnywhere('rbac.assign')
       ? html`<a href="#/system/access" data-role-note-link style="color: var(--sw-accent); white-space: nowrap" @click=${closeDialog}>${tr('למשתמשים והרשאות')}</a>`
       : html`<span data-role-note-ask>${tr('יש לבקש ממנהל המערכת.')}</span>`}</p>`;

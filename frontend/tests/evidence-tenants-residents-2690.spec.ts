@@ -487,7 +487,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
       const dialog = page.locator('sw-confirm-dialog');
       const line = dialog.locator('[data-role-note]');
       await card.locator('[data-remove]').click();
-      await expect(line).toContainText('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך ההרשאות.');
+      await expect(line).toContainText('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".');
       if (assigns) {
         await line.locator('[data-role-note-link]').click();
         await expect(page).toHaveURL(/#\/system\/access/);
