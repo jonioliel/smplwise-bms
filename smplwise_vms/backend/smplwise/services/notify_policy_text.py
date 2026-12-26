@@ -92,6 +92,8 @@ LABELS: dict[str, tuple[str, str]] = {
     "shift.event_waiting": ("התראה שפתחה אירוע חי, בתחילת משמרת", "An alert that opened a live event, when a shift begins"),
     "shift.people_missing": ("אנשי צוות בלי חשבון אחרי שחזור", "Team people without an account after a restore"),
     "shift.task_nobody": ("אין איש במשמרת בזמן של משימת תחזוקה", "Nobody on shift at the hour of a maintenance task"),
+    "shift.task_soon": ("משימת תחזוקה למשמרת מתקרבת", "A maintenance task for the shift is near"),
+    "shift.task_late": ("משימת תחזוקה של המשמרת באיחור", "A maintenance task of the shift is late"),
     "shift.whatsapp_asked": ("בקשה לחבר וואטסאפ", "Request to connect WhatsApp"),
     "door.relock_unconfirmed": ("חלון פתיחה: חזרה למצב רגיל לא אושרה", "Door window: return to normal not confirmed"),
     "door.window_not_started": ("חלון פתיחה לא התחיל", "Door window did not start"),

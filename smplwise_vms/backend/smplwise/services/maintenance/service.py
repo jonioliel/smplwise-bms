@@ -455,6 +455,10 @@ def update_task(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | N
             from . import reminders
 
             reminders.resolve_for(conn, task_id, row["due_date"], "rescheduled" if {"due_date", "due_time"} & set(changed) else "paused")
+        if {"owner_team_id", "building_id"} & set(changed):
+            from ..shifts import reminded
+
+            reminded.over(conn, task_id, row["due_date"])  # it is of that shift no more
         changed["updated_at"] = access.now_iso()
         conn.execute(f"UPDATE maint_tasks SET {', '.join(f'{k} = ?' for k in changed)}, revision = revision + 1 WHERE id = ?", (*changed.values(), task_id))
         audit(conn, actor=viewer.principal, action="maintenance.task.update", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,

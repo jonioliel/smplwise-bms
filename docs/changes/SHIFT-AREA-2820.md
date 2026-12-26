@@ -565,7 +565,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
  "end_by": "on_shift",
  "rest": {"warn": true, "hours": 11}, "alerts": {"escalate": true, "severities": "critical", "ring_everyone": [],
-   "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]}, "tell_changes": true, "tasks": {"tell_nobody": true}, "swaps": {"max_open": 10}, "revision": 1,
+   "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]}, "tell_changes": true, "tasks": {"tell_nobody": true, "remind_workers": true}, "swaps": {"max_open": 10}, "revision": 1,
  "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120], "swaps_open": [1, 100]}, "short_rest_next_14_days": 0,
  "alert_choices": [{"key": "door.relock_unconfirmed", "name": "חלון פתיחה: חזרה למצב רגיל לא אושרה", "kind": "doors", "severity": "critical", "rule": false, "on": false},
                    {"key": "rule:r1", "name": "תנועה בלילה בחניון", "kind": "cameras", "severity": null, "rule": true, "on": false}]}
@@ -582,6 +582,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | `alerts.ring_everyone` | `[]` | single alerts, by key, that go on waking everybody they wake today, beside the shift: a notification source, or `rule:<id>` for one alert rule |
 | `tell_changes` | true | tells people that they were added to or taken out of a slot |
 | `tasks.tell_nobody` | true | tells the team manager that nobody will be on shift at the hour of a maintenance task of the team (section 9.1) |
+| `tasks.remind_workers` | true | 2.83: a worker on the shift without a right to the maintenance hears the reminders of the tasks of the own team, while the reminders of the maintenance are on (`SHIFT-FOLLOWUPS-2830.md`) |
 | `swaps.max_open` | 10 | 2.83: so many requests to swap that one worker asked for can wait for an answer at the same time, in all their teams (`SHIFT-FOLLOWUPS-2830.md`) |
 
 `short_rest_next_14_days` is read only. `PUT` takes a partial body with `revision`. The end of shift, the length of a shift in the summary and the history keep their page and their routes (`/shift-handovers/settings`, `/shift-handovers/delivery`).
@@ -601,7 +602,7 @@ Owner, 2026-12-25: the team manager is told, also without a right to the mainten
   and gives no right there. A manager the maintenance was denied to on purpose is not told, as on the page of the shift.
 - It does not depend on `maintenance.reminders_enabled`: it speaks of the shift, not of the task being due. A manager who may see the maintenance and has the
   reminders on hears both, each once.
-- Not in 2.82: a reminder of the task to the people of the shift who have no right to the maintenance (2.83, a second key under `tasks`).
+- Since 2.83 the people of the shift who have no right to the maintenance hear the reminders too (`tasks.remind_workers`, `SHIFT-FOLLOWUPS-2830.md`).
 
 ## 10. Errors
 

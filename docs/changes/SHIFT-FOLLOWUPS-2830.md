@@ -26,10 +26,25 @@ Connecting them needs more than a new line there. Since 2.81.1 an urgent request
 when it is approved (`_rung_before` in `services/notify_channels.py`). The steps of the shift read "no ring went out" as "this person was not reached" and call the backup at
 once. Whoever connects them has to count the earlier ring as a ring first. `test_a_service_request_is_no_alert_of_a_shift` fails until that is thought of.
 
+## 4. A reminder to a worker without a right to the maintenance (SHIFT-REMIND-WORKER-2830)
+
+Owner, 2026-12-25: yes, only for the tasks of the own team, and it can be changed in the settings. `services/shifts/reminded.py`, on top of SHIFT-REMINDER-HOUR-2830.
+
+- Setting `tasks.remind_workers`, on by default. It works only while `maintenance.reminders_enabled` is on: that switch stays the one that starts reminders at all.
+- Two sources, to that one person only: `shift.task_soon` (info), to the shift that will do the task, and `shift.task_late` (alert), to the shift that works now. They go out in the
+  pass of the maintenance, at the same moment as its own reminders. In the app only by default, like those.
+- Told: people of the shift who do not see the task in the maintenance only because nobody gave them the right. Whoever sees it hears the reminder of the maintenance, as before,
+  and not both. Whoever was denied it on purpose hears nothing. The manager who stands in for an empty shift has a notice of their own (`shift.task_nobody`).
+- What it says: the name of the task, the day and the hour, the team. It leads to the page of the shift and opens nothing in the maintenance.
+- It ends when the task is done, moved, paused, deleted or given to another team or place; "late" ends "soon".
+- `no_reminder` on the page of the shift is now true only when somebody of the team really hears nothing: denied on purpose, or the setting is off.
+- One reminder for a due date, as in the maintenance: whoever joins the shift after it went out is not told again.
+
 ## Rollback
 
-Code only. 2.82 does not know `swaps` in the row `shift.settings` and ignores it; the first save there drops it, and 2.83 then starts again from the default.
+Code only. 2.82 does not know `swaps` and `tasks.remind_workers` in the row `shift.settings` and ignores them; the first save there drops them, and 2.83 then starts again from the defaults. Open notices of the two new sources stay in the list
+until the person closes them.
 
 ## Tests
 
-`tests/test_shift_followups_2830.py`.
+`tests/test_shift_followups_2830.py`, `tests/test_shift_remind_worker_2830.py`.

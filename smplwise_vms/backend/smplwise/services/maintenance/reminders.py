@@ -66,6 +66,9 @@ def resolve_for(conn: sqlite3.Connection, task_id: str, due_text: str | None, re
                                                  dedupe_key=_key(task_id, due_text, level), resolve=True, params={"resolution": reason}))
         except Exception:  # noqa: BLE001 - a notification problem never blocks the maintenance write
             log.warning("could not resolve a maintenance reminder", exc_info=True)
+    from ..shifts import reminded
+
+    reminded.over(conn, task_id, due_text)
 
 
 def _log(conn: sqlite3.Connection, row: Any, event: str, due: str | None, detail: str = "") -> None:
@@ -125,6 +128,7 @@ def _walked(conn: sqlite3.Connection, task_id: str) -> bool:
 def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]:
     """One pass at instant `at` (default: the module clock). Returns counters for the tests and the log."""
     from .. import notify
+    from ..shifts import reminded
 
     stats = {"tasks": 0, "soon": 0, "overdue": 0, "tickets": 0, "ticket_errors": 0}
     if not access.module_on(conn):
@@ -150,6 +154,7 @@ def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]
                 notify.emit_full(conn, _signal(row, due, "soon"))
                 stats["soon"] += 1
                 _log(conn, row, "due_soon", row["due_date"])
+            reminded.tell(conn, row, "overdue" if level == 2 else "soon")  # SHIFT-REMIND-WORKER-2830: who on the shift has no right to the maintenance
             conn.execute("UPDATE maint_tasks SET reminded_due = ?, reminded_level = ? WHERE id = ?", (row["due_date"], level, row["id"]))
         if level >= 1 and row["auto_ticket"] and row["department_id"] and row["ticket_due"] != row["due_date"]:
             err = _open_ticket(conn, row, due)

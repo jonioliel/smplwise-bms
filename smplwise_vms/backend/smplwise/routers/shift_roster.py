@@ -998,6 +998,7 @@ class SwapRules(_In):
 
 class TaskRules(_In):
     tell_nobody: StrictBool | None = None
+    remind_workers: StrictBool | None = None
 
 
 class SettingsIn(_In):

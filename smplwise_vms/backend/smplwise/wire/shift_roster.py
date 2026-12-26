@@ -570,8 +570,10 @@ class ShiftSettingsRanges(ExactModel):
 
 
 class ShiftTaskRules(ExactModel):
-    """SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team."""
+    """SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team.
+    `remind_workers` (SHIFT-REMIND-WORKER-2830): a worker on the shift without a right to the maintenance hears the reminders of the tasks of the own team."""
     tell_nobody: bool
+    remind_workers: bool
 
 
 class ShiftSwapRules(ExactModel):
