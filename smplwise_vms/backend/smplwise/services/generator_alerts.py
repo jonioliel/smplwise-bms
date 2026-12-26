@@ -892,8 +892,9 @@ def save_severity_routing(conn: sqlite3.Connection, principal: Any, device_id: s
     if severity not in SEVERITIES:
         raise RoutingInvalid("validation", "חומרה לא מוכרת.", {"field": "severity"})
     cur = severity_defaults(conn, device_id)[severity]
-    if "row_version" in body and cur is not None and body["row_version"] != cur["row_version"]:
-        raise RoutingInvalid("revision_conflict", "ההגדרה השתנתה בינתיים.", {"row_version": cur["row_version"]})
+    version = cur["row_version"] if cur else 0  # 0: nothing was set
+    if "row_version" in body and (body["row_version"] or 0) != version:
+        raise RoutingInvalid("revision_conflict", "ההגדרה השתנתה בינתיים.", {"row_version": version})
     rec = _validate_recipients(conn, body["recipients"]) if "recipients" in body else (cur["recipients"] if cur else {"roles": [], "users": []})
     ch = _validate_channels(body["channels"], SEVERITY_CHANNELS) if "channels" in body else (cur["channels"] if cur else [])
     conn.execute(

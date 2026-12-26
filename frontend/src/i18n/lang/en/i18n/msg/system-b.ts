@@ -479,6 +479,7 @@ export const en = {
   'הבדיקה נכשלה': 'The test failed',
   'לא נבדק': 'Not tested',
   'שרת': 'Server',
+  'כתובות שמחכות לאישור': 'Addresses waiting for approval',
   'פורט': 'Port',
   'ללא': 'None',
   'סיסמה': 'Password',
