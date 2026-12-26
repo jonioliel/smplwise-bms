@@ -41,13 +41,13 @@ resident: before, a read of the first unit of the building was enough for it.
 
 | Check | Result |
 | --- | --- |
-| `link-opens-its-unit-2820.spec.ts` on the old code (the released 2.81.0 build), desktop | 26.12, `77adf3740a`: 14 failed as they must, 2 passed (the data, and an address without a unit). Several of the 14 stopped at the usual five seconds before they came to their own question, so it runs again with the longer wait: NOT_RUN |
-| The same with the change, three sizes, the PC under load | 26.12, `77adf3740a`: 45 passed, 3 failed. In all three the reads were the right ones and the card was still being asked for when the five seconds ended; the first card of a page now has twenty. Again after that: NOT_RUN |
+| `link-opens-its-unit-2820.spec.ts` on the old code (the released 2.81.0 build), desktop, with the longer wait for the first card | 26.12, `eddce387bb`: 14 failed as they must, 2 passed (the data, and an address without a unit). 11 fail on their own question (what was read, what is said, whose card stands there); 3 stop while waiting for the card itself (lines 44, 127, 144), so for them the proof is partial |
+| The same with the change, three sizes | 26.12, on the shared tree of 2.82 (`7689dbf6c6`, the runner): 48 passed. On the PC under load, `eddce387bb`: 47 passed, 1 failed ("try again" after the list of the unit failed, desktop: the card did not come in the usual five seconds; the whole test took 38 seconds there) |
 | `bills-new-number-2800.spec.ts` line 125, phone, six times | 26.12, `77adf3740a`: 6 passed |
-| The test of a card that is still on its way, on `d450e40642`: must fail | NOT_RUN |
-| The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `evidence-tenants-residents-2690`) | NOT_RUN |
-| Types of the app and of the tests, ESLint of the four changed files | 26.12, `77adf3740a`: clean |
-| Units: `unit-tenants-residents-2690`, `unit-unit-types-2780`, `unit-gate-join-code-edges`, `unit-gate-join-code-exhausted-hint-2750` | 26.12, `77adf3740a`: 35 passed. `unit-strip-restless-2810` is a screen test and was not picked up here: NOT_RUN |
+| The test of a card that is still on its way, on `d450e40642`: must fail | 26.12: 4 failed of 4, on the count of the cards itself |
+| The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `evidence-tenants-residents-2690`), three sizes | On the PC under load, `eddce387bb`: 245 passed, 10 failed, all while waiting the usual five seconds for something to be drawn. 26.12, on the shared tree of 2.82 (`7689dbf6c6`, the runner): the four files with those failures (`customer-amounts`, `customer-card-on`, `customer-figures`, `evidence-tenants-residents`) and `customers-2790` have no failure |
+| Types of the app and of the tests, ESLint of the four changed files | 26.12, `77adf3740a`: clean; the types of the tests and ESLint again on `eddce387bb`: clean |
+| Units: `unit-tenants-residents-2690`, `unit-unit-types-2780`, `unit-gate-join-code-edges`, `unit-gate-join-code-exhausted-hint-2750` | 26.12, `77adf3740a`: 35 passed. `unit-strip-restless-2810` is a screen test: 12 passed on the shared tree of 2.82 (`7689dbf6c6`, the runner) |
 
 Reviewed by reading (aa2d, 26.12, `f56e6dd02c`): yes, once the checks are green. Two rare cases have no test: a link that arrives while a building picked by hand is still read, and the open floor when another
 building was picked in the meantime (the invented data has one building). The test of a card that is still on its way must also be seen to fail on `d450e40642`.
