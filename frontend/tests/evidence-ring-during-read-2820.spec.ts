@@ -115,22 +115,28 @@ for (const { who, tag, open } of APPS) {
   });
 
   test(`${who}: a storm of notices is few reads, one at a time, and it ends`, async ({ page }) => {
+    await page.clock.install(); // the time of the page: a loaded machine changes nothing in what is counted here
     const { l } = await open(page);
     await quiet(page, l);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+    const answered = () => expect.poll(() => l.open).toBe(0);
+    const pass = async (ms: number) => {
+      await page.clock.runFor(ms);
+      await answered();
+    };
+    await pass(1_000);
     const before = l.reads;
     l.most = 0;
-    const t0 = Date.now();
     for (let i = 0; i < 60; i++) {
       l.notice();
-      await page.waitForTimeout(50);
+      await pass(50);
     }
-    await page.waitForTimeout(1000);
-    const took = Date.now() - t0; // as long as it really took: a loaded machine is slower
+    await pass(1_000);
     const made = l.reads - before;
-    expect(l.most).toBeLessThanOrEqual(1);
-    expect(made).toBeGreaterThan(0);
-    expect(made).toBeLessThanOrEqual(Math.floor(took / 500) + 2); // two a second
-    await page.waitForTimeout(3000);
+    expect(l.most).toBe(1);
+    expect(made).toBeGreaterThan(1);
+    expect(made).toBeLessThanOrEqual(10); // three seconds, two a second, and the edges
+    await pass(3_000);
     expect(l.reads - before).toBe(made);
   });
 
@@ -401,6 +407,29 @@ test.describe('staff: one talk at a time', () => {
     await expect.poll(mics).toEqual(['ended']);
     await page.waitForTimeout(500);
     expect(await mics()).toEqual(['ended']);
+  });
+
+  test('a read that hangs, the next one brings the call, and a later one is without it: the microphone closes', async ({ page }) => {
+    const { l, call, mics } = await talks(page);
+    l.calls = [];
+    l.notice();
+    await expect(call).toHaveCount(0);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // this one hangs; its answer has no call
+    l.hold = false;
+    l.calls = [{ ...GATE_CALL, call_id: 'call-gate-2' }];
+    l.notice(); // the ring
+    await expect(call).toBeVisible({ timeout: 8_000 });
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(mics).toEqual(['live']);
+    l.waiting.forEach((go) => go());
+    await page.waitForTimeout(1_000);
+    expect(await mics()).toEqual(['live']); // the late answer ends nothing
+    l.calls = [];
+    l.notice(); // it ended
+    await expect(call).toHaveCount(0, { timeout: 2_000 });
+    await expect.poll(mics).toEqual(['ended']);
   });
 
   for (const second of ['come', 'never come'] as const) {
