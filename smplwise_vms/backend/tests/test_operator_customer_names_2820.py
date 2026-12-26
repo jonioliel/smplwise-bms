@@ -101,7 +101,8 @@ def test_the_control_page_says_the_same(site):  # noqa: F811
     assert whose["name"] == "מאפיית השחר" == next(m["customer"]["name"] for m in full["meters"] if m["customer"]) and full["customers_visible"] is True
     limited = [m["customer"] for m in mine["meters"] if m["customer"]]
     assert [c["id"] for c in limited] == [whose["id"]] and limited[0]["name"].startswith("לקוח ") and mine["customers_visible"] is False
-    assert "מאפיית השחר" not in json.dumps(mine, ensure_ascii=False)
+    # the customers of this world have an id that is made of the name; the product gives them a random one
+    assert "מאפיית השחר" not in json.dumps(mine, ensure_ascii=False).replace(json.dumps(whose["id"], ensure_ascii=False), '"id"')
     assert CONTROL.endswith("/control")
 
 

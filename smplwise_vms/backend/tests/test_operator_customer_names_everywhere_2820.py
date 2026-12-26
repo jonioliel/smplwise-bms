@@ -12,6 +12,8 @@ from test_customer_role_building_2800 import BINA, BOTH, OREN, two  # noqa: F401
 from test_customer_turnover_2780 import OLD, URL, WATER, w, water  # noqa: F401
 
 from smplwise.services import customer_names, customers
+from smplwise.services.tenants import store
+from smplwise.services.tenants.activity import SYSTEM
 
 NAMES = (OLD, BINA, BOTH, OREN)
 # the reads that say the name of a customer to whoever holds `energy.view` and `water.view`
@@ -89,7 +91,9 @@ def test_the_residents_side_of_a_building_knows_who_lives_there(two):  # noqa: F
     w = two  # noqa: F811
     enter(w, "tenants_of_one_building")
     w.g.bind("tenants_of_one_building", "operator")
-    body = {"door": "residents", "name": BINA, "unit_id": w.ids["a9"], "lives_from": "2026-09-10", "customer": {}}
+    with w.db.connection() as conn:  # nobody is asked about in a unit that somebody holds: whoever comes there joins him
+        empty = store.create_unit(conn, floor_id=w.ids["floor3"], label="10", actor=SYSTEM)["id"]
+    body = {"door": "residents", "name": BINA, "unit_id": empty, "lives_from": "2026-09-10", "customer": {}}
     alike = lambda: [c["id"] for c in w.ask("POST", f"{URL}/preview", body, user="tenants_of_one_building")["same"]]  # noqa: E731
     assert w.bina["id"] in alike()
     limit(w)

@@ -45,12 +45,17 @@ so a new read that says a name fails it until it is decided.
 
 | Check | Result |
 | --- | --- |
-| `test_operator_customer_names_everywhere_2820.py` (every read, by the list of routes), `test_customers_speed_2790.py`, `test_customer_role_building_2800.py`, `test_customer_turnover_2780.py` | NOT_RUN |
-| `test_operator_customer_names_2820.py`, `test_diagram_all_2830.py`, `test_meter_control_server_2780.py`, `test_meter_sum_settings_2800.py`, `test_energy_billing_api.py`, `test_customer_role_2800.py` | NOT_RUN |
-| `test_operator_customer_names_restore_2820.py`, and the same on the code before it | NOT_RUN |
-| The new tests on the code before the row | NOT_RUN |
+| `test_operator_customer_names_everywhere_2820.py` (every read, by the list of routes) | 11 passed, each at least once. One failed first: the test asked about a unit that somebody holds, where nobody is asked; the test takes a free unit now |
+| `test_operator_customer_names_2820.py` | 13 passed, each at least once. One failed first: the test looked for the name in a page that also has the id of the customer; the test leaves the id out now |
+| `test_operator_customer_names_restore_2820.py` | 3 passed; on the code before it the backup that does not say failed, as it should, and 2 passed |
+| `test_customer_doors_2780.py` | 66 passed |
+| `test_water_billing_s3.py` | 20 passed |
+| `test_diagram_all_2830.py` | 24 passed, the last 4 NOT_RUN: the run was cut at ten minutes |
+| The new tests on the code before the row, but those of the restore | NOT_RUN |
+| `test_customers_speed_2790.py`, `test_customer_role_building_2800.py`, `test_customer_role_2800.py`, `test_customer_turnover_2780.py`, `test_meter_control_server_2780.py`, `test_meter_sum_settings_2800.py`, `test_energy_billing_api.py` | NOT_RUN |
 | `meter-sum-settings-2800.spec.ts` with the third choice, three sizes | NOT_RUN; the syntax was checked with esbuild |
-| Types, eslint, units, the generated wire types | NOT_RUN |
+| The generated wire types | up to date (`gen_wire_types.py --check`) |
+| Types, eslint, ruff, units | NOT_RUN |
 | Pictures | NOT_RUN |
 
 ## 6. Release notes
