@@ -19,6 +19,8 @@ Now the page asks "is a person in danger now?", and the answer decides.
   the same problem of the same draft rings after a quarter of an hour, as before.
 - A danger that joins a draft also raises the priority of the request that an approval opens, unless a handler chose one. Before, a draft that was opened
   as less than urgent kept its first suggestion although the queue showed it as urgent.
+- Over 2.82: a danger that joins a draft is critical wherever an urgent request is not, and the managers of the department are told of it by
+  `ticket.intake_urgent`, as of a new urgent request (INTAKE-URGENT-MANAGERS-2820).
 - A kind that is off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
 - A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
 - The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.

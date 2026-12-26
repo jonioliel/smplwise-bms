@@ -478,17 +478,22 @@ def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any])
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
             severity=severity)
-    if safety:  # INTAKE-URGENT-MANAGERS-2820: after the one above, which says who knows already
-        from . import intake_managers
+    if safety:
+        _tell_managers(conn, draft_id)
 
-        try:
-            anyone = intake_managers.anyone_to_tell(conn, draft_id)
-        except Exception:  # noqa: BLE001 - a notification never loses a draft
-            log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
-            return
-        if anyone:
-            _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-                    severity=severity, kind=intake_managers.SUBJECT)
+
+def _tell_managers(conn: sqlite3.Connection, draft_id: str) -> None:
+    """INTAKE-URGENT-MANAGERS-2820: the managers of the department, after `ticket.intake_new`, which says who knows already."""
+    from . import intake_managers
+
+    try:
+        anyone = intake_managers.anyone_to_tell(conn, draft_id)
+    except Exception:  # noqa: BLE001 - a notification never loses a draft
+        log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
+        return
+    if anyone:
+        _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
+                severity=DANGER, kind=intake_managers.SUBJECT)
 
 
 RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
@@ -510,10 +515,14 @@ def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: st
 def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
     """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
     without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined). The
-    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too."""
+    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too, and the managers of the department are told as of a new one."""
+    from . import intake_managers
+
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
             severity=DANGER)
+    _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
+    _tell_managers(conn, draft_id)
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)
