@@ -71,8 +71,8 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       .cand {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        max-block-size: 300px;
+        gap: var(--sw-s-1);
+        max-block-size: calc(var(--sw-s-10) * 7.5);
         overflow: auto;
       }
       .cand .li[aria-pressed='true'] {
@@ -81,21 +81,18 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     `,
     metersResponsiveCss,
     css`
-      @media (min-width: 900px) and (max-width: 1279px) {
-        sw-table[data-meters-table] {
-          --sw-table-cell-pad: 9px 8px;
-          --sw-table-fit-min: 6.5rem;
-        }
+      sw-table[data-meters-table][fit] {
+        --sw-table-cell-pad: var(--sw-s-2);
+        --sw-table-fit-min: 6.5rem;
       }
       /* two columns of names: what the numbers and the longest state leave, halved */
-      @media (min-width: 1366px) {
-        sw-table[data-meters-table] {
-          --sw-table-trunc: clamp(150px, calc(50vw - 508px), 260px);
-        }
+      sw-table[data-meters-table]:not([fit]) {
+        --sw-table-trunc: clamp(calc(var(--sw-s-10) * 3.75), calc(50vw - var(--sw-s-10) * 12.7), calc(var(--sw-s-10) * 6.5));
       }
-      @media (min-width: 900px) and (max-width: 1023px) {
+      /* 900 to 1023 px */
+      @media (min-width: 56.25em) and (max-width: 63.9375em) {
         .cols {
-          grid-template-columns: 180px minmax(0, 1fr);
+          grid-template-columns: calc(var(--sw-s-10) * 4.5) minmax(0, 1fr);
         }
       }
     `,
@@ -108,7 +105,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
 
   connectedCallback() {
     super.connectedCallback();
-    this.compactMq = window.matchMedia('(max-width: 1365px)');
+    this.compactMq = window.matchMedia('(max-width: 85.3125em)'); // 1365 px
     this.compactMq.addEventListener('change', this.onCompact);
     this.onCompact();
   }

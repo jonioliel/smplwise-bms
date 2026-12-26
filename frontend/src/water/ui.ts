@@ -27,7 +27,7 @@ export const nightText = (v: number | null | 'off' | undefined): string => (v ==
 export type Late = 'loading' | 'failed' | null;
 export const lateMark = (late: 'loading' | 'failed'): TemplateResult => {
   const word = wt(late === 'loading' ? 'loading' : 'notLoaded');
-  return html`<span role="img" aria-label=${word} title=${word} style="color:var(--sw-text-3);line-height:1">${late === 'loading' ? '…' : html`<sw-icon name="warning" size="14" style="vertical-align:-2px"></sw-icon>`}</span>`;
+  return html`<span role="img" aria-label=${word} title=${word} style="color:var(--sw-text-3);line-height:1">${late === 'loading' ? '…' : html`<sw-icon name="warning" size="14" style="vertical-align:calc(var(--sw-s-1) / -2)"></sw-icon>`}</span>`;
 };
 
 const KIND: Record<MeterKind, WtKey> = { main: 'kMain', sub: 'kSub', irrigation: 'kIrrigation', cooling: 'kCooling', pool: 'kPool', other: 'kOther' };
