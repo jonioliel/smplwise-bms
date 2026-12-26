@@ -248,10 +248,10 @@ for (const en of [false, true]) {
     test.setTimeout(840_000); // some five thousand drawings of the tree
     // the boards as they are drawn, at every width that is asked for: read, a sum, a sum with a part missing, silent since today and since another day, short
     // and long numbers. What is wrong comes back in words
-    const sweep = (folded: boolean, large = false) => page.locator('mc-whole').evaluate(async (el, o) => {
-      type Meter = { id: string; status: string; powerReadAt: number | null; values: Record<string, { value: number | null }>; below: { load: number | null; worked: boolean; measured: number; count: number } | null };
+    const sweep = (o: { folded?: boolean; large?: boolean; rich?: boolean }) => page.locator('mc-whole').evaluate(async (el, o) => {
+      type Meter = { id: string; name: string; gap: object | null; status: string; powerReadAt: number | null; values: Record<string, { value: number | null }>; below: { load: number | null; worked: boolean; measured: number; count: number } | null };
       type Draw = (...a: unknown[]) => unknown;
-      const host = el as unknown as { head: Draw; tile: Draw; guard: () => void; requestUpdate: () => void; updateComplete: Promise<unknown>; renderRoot: ShadowRoot };
+      const host = el as unknown as { head: Draw; tile: Draw; guard: () => void; requestUpdate: () => void; updateComplete: Promise<unknown>; renderRoot: ShadowRoot; style: CSSStyleDeclaration };
       const real = Object.getPrototypeOf(host) as { head: Draw; tile: Draw };
       const out = new Set<string>();
       const at = { px: 0, h: 0, load: 0, all: true, old: false };
@@ -259,14 +259,15 @@ for (const en of [false, true]) {
         ...m, powerReadAt: at.old ? new Date(2025, 10, 24, 21, 20).getTime() : m.powerReadAt,
         values: m.values['power:']?.value == null ? m.values : { ...m.values, 'power:': { ...m.values['power:'], value: at.load } },
         below: m.below && { ...m.below, load: m.below.load === null ? null : at.load, measured: at.all ? 118 : 117, count: 118 },
+        ...(o.rich && { name: `${m.name} ${m.name} ${m.name} ${m.name}`, gap: { own: 100, sum: 87.7, gap: 12.3, pct: 12.3, missing: at.all ? 0 : 12, count: 118 } }),
       });
-      host.head = (b, depth, _px, _h, up) => real.head.call(host, { ...(b as object), m: odd((b as { m: Meter }).m) }, depth, at.px, at.h, up, false, false);
+      host.head = (b, depth, _px, _h, up) => real.head.call(host, { ...(b as object), m: odd((b as { m: Meter }).m) }, depth, at.px, at.h, up, false, !!o.rich);
       host.tile = (m, under, _px, tab) => real.tile.call(host, odd(m as Meter), under, at.px, tab);
       const seen = { boards: 0, numbers: 0, marks: 0, signs: 0, lost: 0 };
       // letters a quarter larger than the boards count on: the screen itself has to see it
       if (o.large) for (const [name, size] of [['2xs', 14], ['xs', 15], ['sm', 17], ['md', 19], ['lg', 20]] as const) host.style.setProperty(`--sw-fs-${name}`, `${size}px`);
-      for (at.px = 62; at.px <= 400; at.px += at.px < 270 ? 2 : 10) {
-        for (at.h of o.folded ? [0] : [60, 48]) for (at.load of o.large ? [123.4] : [4.2, 61.1, 123.4, 1234, 12345]) for (at.all of [true, false]) for (at.old of o.folded ? [false] : [false, true]) {
+      for (at.px = o.rich ? 560 : 62; at.px <= (o.rich ? 900 : 400); at.px += at.px < 270 ? 2 : 10) {
+        for (at.h of o.folded ? [0] : o.rich ? [58] : [60, 48]) for (at.load of o.large ? [123.4] : [4.2, 61.1, 123.4, 1234, 12345]) for (at.all of [true, false]) for (at.old of o.folded ? [false] : [false, true]) {
           host.requestUpdate();
           await host.updateComplete;
           const boards = [...host.renderRoot.querySelectorAll<HTMLElement>(o.folded ? '[data-folded]' : '.block > .hd')];
@@ -281,15 +282,17 @@ for (const en of [false, true]) {
               return r.width > 0 && r.top < l.bottom - 2;
             };
             seen.boards += 1;
-            for (const x of e.querySelectorAll<HTMLElement>('.ln.sub *, .two, .two *')) {
+            for (const x of e.querySelectorAll<HTMLElement>(o.rich ? '.ln > :not(.nm, .solo), .ln > :not(.nm, .solo) *' : '.ln.sub *, .two, .two *')) {
               if (!on(x)) {
                 if (at.px >= 84 && text(x) && !o.large) out.add(`${where}: "${text(x)}" left the line`);
                 continue;
               }
-              const r = x.getBoundingClientRect();
-              if (r.left < box.left - 0.5 || r.right > box.right + 0.5) out.add(`${where}: "${text(x) || x.localName}" is cut`);
+              const [r, l] = [x.getBoundingClientRect(), (x.closest('.ln, .two') as Element).getBoundingClientRect()];
+              if (r.left < Math.max(box.left, l.left) - 0.5 || r.right > Math.min(box.right, l.right) + 0.5) out.add(`${where}: "${text(x) || x.localName}" is cut`);
               if (x.matches('.cut') && /\d/.test(text(x)) && x.scrollWidth > x.clientWidth + 1) out.add(`${where}: "${text(x)}" is cut`);
             }
+            const solo = e.querySelector('.solo')?.getBoundingClientRect(); // it stands a little past the line, never past the board
+            if (o.rich && solo && (solo.left < box.left || solo.right > box.right)) out.add(`${where}: the button is past the board`);
             const marks = [...e.querySelectorAll('.calc')].filter(on);
             const load = [...e.querySelectorAll('.sum > .num')].filter(on);
             seen.marks += marks.length;
@@ -306,12 +309,13 @@ for (const en of [false, true]) {
         }
       }
       return { wrong: [...out], seen };
-    }, { folded, large });
-    for (const [data, folded, large] of [['states', false, false], ['deepstates', true, false], ['states', false, true], ['deepstates', true, true]] as const) {
+    }, o);
+    for (const [data, o] of [['states', {}], ['deepstates', { folded: true }], ['states', { rich: true }], ['states', { large: true }], ['deepstates', { folded: true, large: true }]] as const) {
+      const { large, rich } = { large: false, rich: false, ...o };
       await open(page, data, '', PC, en);
-      const { wrong, seen } = await sweep(folded, large);
-      const what = `${data}${large ? ', larger letters' : ''}`;
-      expect.soft(seen.boards, what).toBeGreaterThan(large ? 200 : 1000);
+      const { wrong, seen } = await sweep(o);
+      const what = `${data}${large ? ', larger letters' : ''}${rich ? ', in one line' : ''}`;
+      expect.soft(seen.boards, what).toBeGreaterThan(large || rich ? 200 : 1000);
       if (large) expect.soft(seen.lost, `${what}: the net is what is asked about here`).toBeGreaterThan(0);
       else {
         expect.soft(seen.numbers, `${what}: the load is there nearly always`).toBeGreaterThan(seen.boards * 0.8);

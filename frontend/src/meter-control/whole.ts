@@ -81,8 +81,8 @@ export class McWhole extends LitElement {
   private guard(): void {
     const sums = [...this.renderRoot.querySelectorAll<HTMLElement>('.sum')];
     const away = (e: HTMLElement): boolean => {
-      const [r, line, box] = [e, e.parentElement as HTMLElement, e.closest('.hd, .lf') as HTMLElement].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
-      return r.top >= line.bottom - 2 || r.left < box.left - 0.5 || r.right > box.right + 0.5;
+      const [r, line] = [e.getBoundingClientRect(), (e.parentElement as HTMLElement).getBoundingClientRect()];
+      return r.top >= line.bottom - 2 || r.left < line.left - 0.5 || r.right > line.right + 0.5;
     };
     for (const e of sums) {
       e.removeAttribute('data-lost');
@@ -293,29 +293,35 @@ export class McWhole extends LitElement {
     const value = !said ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
       : html`<span class="sum">${said.load ? html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${said.unit ? html`<span class="u">kW</span>` : nothing}</b>` : nothing}${t.worked ? sumMark(m, said) : said.sign ? sign(sayLoad(t), false) : nothing}${sign(sayLoad(t), !!partOf(m), true)}</span>`;
     const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => this.onlyThis(m.id)}><sw-icon name="expand" size="15"></sw-icon></button>`;
+    const all = !!m.below && m.below.measured === m.below.count;
     const since = [px >= 200 ? quiet.since : '', quiet.sinceShort, quiet.sinceDay, dt('silent')].filter(Boolean);
     if (rich) {
-      // one line: what has no room beside the name, the load and the meters to check is not there, the hour of the reading first
-      let spare = free - Math.min(160, widthOf(title, LOAD)) - (said ? said.w + widthOf(showLoad(t.value), 12) + 15 : 20) - badW - took(state) - (silent ? 23 : 0) - 44;
+      // one line, and what has no room beside the name, the load and the meters to check is not there: the hour of a reading goes first, and what is missing
+      // from the sum is said before the difference, or a sign says it
+      let spare = free - Math.min(160, widthOf(title, LOAD)) - (said ? said.w + widthOf(showLoad(t.value), 12) + 15 : 20) - badW - took(silent ? dt('silent') : state) - (silent ? 23 : 0) - 44;
       const has = (w: number): boolean => {
         if (w > spare) return false;
         spare -= w;
         return true;
       };
-      const when = textIn(spare, since) ?? dt('silent');
-      const under = lacks ? sayPart(lacks) : dt('underN', { m: metersText(b.under.length) });
-      const readAt = t.worked ? '' : mt('readAgo', { t: ago(m.powerReadAt) });
-      const [gapHere, underHere, readHere] = [!!g && has(gapW + took(mt('calc')) + 9), has(took(under)), !!readAt && has(took(readAt))];
-      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${when}</span><span class="cut">${quiet.under}</span>`
-        : html`${state ? html`<span class="off">${state}</span>` : nothing}${readHere ? html`<span>${readAt}</span>` : nothing}${underHere ? html`<span>${under}</span>` : nothing}${gapHere ? html`${gap}${calc()}` : g?.missing ? sign(partSilent(g.missing), true) : nothing}`}${checks}${solo}</div></div>`;
+      const some = silent ? !all : !!lacks;
+      const texts = silent ? [quiet.under, quiet.short] : lacks ? [sayPart(lacks), quiet.short] : [dt('underN', { m: metersText(b.under.length) })];
+      const first = (): string | undefined => texts.find((x) => has(took(x)));
+      const missingText = some ? first() : undefined;
+      const readAt = silent || t.worked ? '' : mt('readAgo', { t: ago(m.powerReadAt) });
+      const gapHere = !silent && !!g && has(gapW + took(mt('calc')) + 9);
+      const under = some ? missingText : first();
+      const readHere = !!readAt && has(took(readAt));
+      const underIt = under ? html`<span>${under}</span>` : some ? sign(texts[0] ?? '', true) : nothing;
+      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${textIn(spare + widthOf(dt('silent')), since) ?? dt('silent')}</span>${underIt}`
+        : html`${state ? html`<span class="off">${state}</span>` : nothing}${readHere ? html`<span>${readAt}</span>` : nothing}${underIt}${gapHere ? html`${gap}${calc()}` : g?.missing ? sign(partSilent(g.missing), true) : nothing}`}${checks}${solo}</div></div>`;
     }
-    const all = !!m.below && m.below.measured === m.below.count;
     // a board that does not report: how many under it are measured
     const words = all && px < 230 ? [] : wide ? [quiet.under, quiet.short] : px < 200 ? [quiet.tiny] : [quiet.short];
     const line = (q: Quiet, first: boolean): TemplateResult => html`${!first ? nothing : q.since === null ? html`<sw-icon name="offline" size="13" class="off" title=${quiet.since}></sw-icon>` : html`<span class="off">${q.since}</span>`}${q.words ? html`<span>${q.words}</span>` : nothing}${
       q.sum ? html`<span class="sum">${q.sum.load ? html`<span class="num">${showLoad(t.value)}${q.sum.unit ? ' kW' : ''}</span>` : nothing}${sumMark(m, q.sum)}${sign([sayLoad(t), quiet.under].join('. '), !all, true)}</span>` : q.sign ? sign(quiet.under, !all) : nothing}`;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
-    const percent = of && px >= (t.worked ? 200 : 120) && (said?.w ?? 8) + took(of) + (wide && !three ? took(state) + badW : 0) <= room ? of : '';
+    const percent = of && px >= (t.worked ? 200 : 120) && (said?.w ?? 8) + took(of) + (three ? 0 : took(state) + (wide ? badW : 0)) <= room ? of : '';
     const left = free - badW - gapW - (three ? 0 : (said?.w ?? 8) + took(percent) + took(state) + sp);
     const many = textIn(left, [lacks && told ? quiet.short : metersText(b.under.length)]);
     const word = widthOf(state) <= free - (three ? badW : (said?.w ?? 8) + sp) ? html`<span class="off">${state}</span>` : sign(state, true);

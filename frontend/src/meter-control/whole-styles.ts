@@ -130,9 +130,6 @@ export const wholeCss = css`
   .hd .ln.sub[data-only] > :not(.sum) {
     display: none;
   }
-  .hd .ln.sub > .sum {
-    gap: var(--g);
-  }
   .hd sw-icon {
     align-self: center;
   }
