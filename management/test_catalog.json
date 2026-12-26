@@ -36807,5 +36807,246 @@
     ],
     "executed_at": "2026-12-26",
     "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
+  },
+  {
+    "id": "AT-FLOOR-FIT-PHONE-2810-1",
+    "requirement_ids": [
+      "R-FLOOR-FIT-PHONE-2810-1"
+    ],
+    "task_ids": [
+      "FLOOR-FIT-PHONE-2810"
+    ],
+    "title": "The states of the floor step at every size, and the generation fence, on a busy machine",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-floor-fit-by-height-2750.spec.ts -g loading --repeat-each=20",
+      "cd smplwise_vms/backend && python -m pytest tests/test_wiskey_m12_s3_maintenance.py -q (Linux)"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-SEARCH-FILTER-COUNT-2810-1",
+    "requirement_ids": [
+      "R-SEARCH-FILTER-COUNT-2810-1"
+    ],
+    "task_ids": [
+      "SEARCH-FILTER-COUNT-2810"
+    ],
+    "title": "The number on the filters key with a search text, with a filter, and with both",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-residents-2690.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-FORM-ERROR-SEEN-2820-1",
+    "requirement_ids": [
+      "R-FORM-ERROR-SEEN-2820-1"
+    ],
+    "task_ids": [
+      "FORM-ERROR-SEEN-2820"
+    ],
+    "title": "Six forms of the meters and the bills at three sizes: the refusal of a save is shown whole",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-form-error-seen-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-RELEASE-2812-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2812-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2812-TRAIN"
+    ],
+    "title": "The release gate of 2.81.2 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2812, in the scope that section 3 of the train document names"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-METERS-DIAGRAM-ALL-2830-1",
+    "requirement_ids": [
+      "R-METERS-DIAGRAM-ALL-2830-1"
+    ],
+    "task_ids": [
+      "METERS-DIAGRAM-ALL-2830"
+    ],
+    "title": "The electrical diagram with every meter at once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_diagram_all_2830.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-UNBILLED-CHANGE-2820-1",
+    "requirement_ids": [
+      "R-UNBILLED-CHANGE-2820-1"
+    ],
+    "task_ids": [
+      "UNBILLED-CHANGE-2820"
+    ],
+    "title": "What a correction really does to the bill that has hours missing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_unbilled_change_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-RETRY-KEEPS-FOCUS-2820-1",
+    "requirement_ids": [
+      "R-RETRY-KEEPS-FOCUS-2820-1"
+    ],
+    "task_ids": [
+      "RETRY-KEEPS-FOCUS-2820"
+    ],
+    "title": "The keyboard stays on \"try again\" when a resident's card goes into pages for a moment",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/bills-new-number-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-DANGER-NEGATION-2812-1",
+    "requirement_ids": [
+      "R-DANGER-NEGATION-2812-1"
+    ],
+    "task_ids": [
+      "DANGER-NEGATION-2812"
+    ],
+    "title": "\"full of\" is not \"no\"",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_danger_negation_2812.py smplwise_vms/backend/tests/test_intake_rules_098.py smplwise_vms/backend/tests/test_intake_service_098.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-INTAKE-CAP-URGENT-2812-1",
+    "requirement_ids": [
+      "R-INTAKE-CAP-URGENT-2812-1"
+    ],
+    "task_ids": [
+      "INTAKE-CAP-URGENT-2812"
+    ],
+    "title": "Room for a message of danger",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_intake_cap_urgent_2812.py smplwise_vms/backend/tests/test_intake_urgent_rings_2811.py smplwise_vms/backend/tests/test_intake_service_098.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
+  },
+  {
+    "id": "AT-METERS-TILE-CUT-2812-1",
+    "requirement_ids": [
+      "R-METERS-TILE-CUT-2812-1"
+    ],
+    "task_ids": [
+      "METERS-TILE-CUT-2812"
+    ],
+    "title": "A number on a tile of meter control is never cut",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2800.spec.ts tests/unit-meters-tile-cut-2812.spec.ts tests/unit-virtual-meters-pages-2810.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-26 for 2.81.2."
   }
 ]

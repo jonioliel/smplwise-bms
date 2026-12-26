@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-26T00:42:11.073121+00:00
+Generated: 2026-12-26T06:44:47.375202+00:00
 
-Tasks: 1286 | Requirements: 1402 | Tests: 1419 | Screens: 32
+Tasks: 1296 | Requirements: 1412 | Tests: 1429 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 564
 - IN_PROGRESS: 3
-- REVIEW: 661
+- REVIEW: 671
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 317
+- V2: 327
 - V3: 3
 
 ## Blockers
@@ -1341,3 +1341,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RING-DURING-READ-2820](tasks/RING-DURING-READ-2820.md) | V2 | REVIEW | A ring is not lost while the list of calls is being read | — |
 | [WATER-ONE-METER-2811](tasks/WATER-ONE-METER-2811.md) | V2 | REVIEW | An error at one water meter stops the alerts of no other meter | — |
 | [INTAKE-URGENT-RINGS-2811](tasks/INTAKE-URGENT-RINGS-2811.md) | V2 | REVIEW | An urgent request that waits for approval rings in the quiet hours | — |
+| [FLOOR-FIT-PHONE-2810](tasks/FLOOR-FIT-PHONE-2810.md) | V2 | REVIEW | Two tests that failed on a busy machine without a fault in the product: the states of the floor step on a phone, and the generation fence | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750, FLAKY-TENANTS-2790 |
+| [SEARCH-FILTER-COUNT-2810](tasks/SEARCH-FILTER-COUNT-2810.md) | V2 | REVIEW | The badge of the filters key on the residents screen counts the filters, not the search text | TENANTS-RESIDENTS-2690 |
+| [FORM-ERROR-SEEN-2820](tasks/FORM-ERROR-SEEN-2820.md) | V2 | REVIEW | What the server answers to Save is on the screen | TURNOVER-SEAL-2790 |
+| [RELEASE-2812-TRAIN](tasks/RELEASE-2812-TRAIN.md) | V2 | REVIEW | Release 2.81.2: the train, its gate and its publish | RELEASE-2811-TRAIN |
+| [METERS-DIAGRAM-ALL-2830](tasks/METERS-DIAGRAM-ALL-2830.md) | V2 | REVIEW | The electrical diagram with every meter at once | — |
+| [UNBILLED-CHANGE-2820](tasks/UNBILLED-CHANGE-2820.md) | V2 | REVIEW | What a correction really does to the bill that has hours missing | — |
+| [RETRY-KEEPS-FOCUS-2820](tasks/RETRY-KEEPS-FOCUS-2820.md) | V2 | REVIEW | The keyboard stays on "try again" when a resident's card goes into pages for a moment | — |
+| [DANGER-NEGATION-2812](tasks/DANGER-NEGATION-2812.md) | V2 | REVIEW | "full of" is not "no" | — |
+| [INTAKE-CAP-URGENT-2812](tasks/INTAKE-CAP-URGENT-2812.md) | V2 | REVIEW | Room for a message of danger | — |
+| [METERS-TILE-CUT-2812](tasks/METERS-TILE-CUT-2812.md) | V2 | REVIEW | A number on a tile of meter control is never cut | — |
