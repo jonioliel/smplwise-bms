@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import fake_alarm
 import pytest
-from conftest import as_user, bind, png_bytes, seed_tree
+from conftest import as_user, bind, enable_search, png_bytes, seed_tree
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -130,7 +130,8 @@ def test_a_case_out_of_reach_answers_as_a_case_that_does_not_exist(cases):
     for method, tail, body in calls:
         got, none = (c.request(method, f"{API}/cases/{x}{tail}", json=body, headers=as_user("guard")) for x in (cid, "no-such-case"))
         assert got.status_code == none.status_code == 404, (method, tail, got.text)
-        assert {k: v for k, v in got.json().items() if k != "request_id"} == {k: v for k, v in none.json().items() if k != "request_id"}, (method, tail)
+        one, other = ({k: v for k, v in r.json().items() if k != "correlation_id"} for r in (got, none))  # the id of the request alone differs
+        assert one == other, (method, tail)
     assert c.get(f"{API}/cases/{cid}?check=false").json()["revision"] == rev, "nothing was written"
     assert len(_sql(w, "SELECT id FROM case_items WHERE case_id = ?", cid)) == 1
     assert _sql(w, "SELECT 1 FROM audit_log WHERE resource_type = 'case' AND resource_id = ? AND decision = 'denied' AND reason = 'case_out_of_scope'", cid)
@@ -234,6 +235,7 @@ def test_one_alarm_row_needs_the_alarm_permission(alarm):
 
 def test_the_search_finds_the_alarm_rows_for_holders_of_the_alarm(alarm):
     w, c = alarm, alarm["c"]
+    enable_search(c)
 
     def found(user: str, q: str) -> set[str]:
         r = c.get(f"{API}/search", params={"q": q}, headers=as_user(user))
@@ -409,7 +411,7 @@ def test_a_mark_that_is_not_shown_is_not_placed_moved_or_removed(alarm):
         assert c.patch(path, json={"revision": marks[eid]["revision"], "x": 0.9}, headers=h).status_code == 404
         assert c.delete(path, headers=h).status_code == 404
     assert c.delete(f"{API}/map-anchors/{marks['light.lobby']['id']}", headers=h).status_code == 204
-    assert {a["resource_id"]: a["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]} == {PANEL: 0.2, w["bypass"]: 0.2}
+    assert {a["resource_id"]: a["position"]["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]} == {PANEL: 0.2, w["bypass"]: 0.2}
 
 
 @pytest.fixture()
@@ -595,9 +597,10 @@ def test_no_built_in_role_loses_an_alert_about_the_alarm(events):
 
 
 def test_a_rule_alert_follows_a_closed_alarm_page_and_an_alarm_permission_of_one_place(events):
-    """The alert of a local rule about the panel: not for a person whose alarm pages are closed, and with the alarm permission of one floor
+    """The alert of a local rule about the panel: not for a person to whom every page that uses the alarm is closed, and with the alarm permission of one floor
     alone only while the panel stands on that floor. The alarm's own notification follows the same permission, as before."""
     from smplwise.rbac import INSTALLATION, authorize
+    from smplwise.services import page_routes
     from smplwise.services.notify_visibility import Reach
     from test_page_access_2770 import _choose
 
@@ -605,7 +608,7 @@ def test_a_rule_alert_follows_a_closed_alarm_page_and_an_alarm_permission_of_one
     s = c.app.state.settings
     bind(c, s, "shut", "operator", "installation", "*")
     bind(c, s, "open", "operator", "installation", "*")
-    _choose(s, "user", "dev-shut", closed=["#/security/alarm", "#/system/security/alarm"])
+    _choose(s, "user", "dev-shut", closed=sorted(page_routes.catalogue().owners["alarm.view"]))
     reader = c.post(f"{API}/access/roles", json={"name": "אירועים בלבד", "permissions": ["events.read"], "sensitive": []}).json()["id"]
     here = c.post(f"{API}/access/roles", json={"name": "אזעקה בקומה", "permissions": ["map.read", "alarm.view"], "sensitive": []}).json()["id"]
     bind(c, s, "near", reader, "installation", "*")
@@ -648,8 +651,8 @@ def test_a_mark_that_is_not_shown_stays_where_it_was(alarm):
     w, c = alarm, alarm["c"]
     lamp = next(a for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"] if a["resource_id"] == "light.lobby")
     r = c.patch(f"{API}/map-anchors/{lamp['id']}", json={"revision": lamp["revision"], "x": 0.6}, headers=as_user("placer"))
-    assert r.status_code == 200 and r.json()["x"] == 0.6, r.text
-    after = {a["resource_id"]: a["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]}
+    assert r.status_code == 200 and r.json()["position"]["x"] == 0.6, r.text
+    after = {a["resource_id"]: a["position"]["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]}
     assert after == {PANEL: 0.2, w["bypass"]: 0.2, "light.lobby": 0.6}
 
 
@@ -707,14 +710,16 @@ def _ends(ws, within: float) -> int:
 
 
 def test_an_open_page_follows_the_home_interface_policy(sockets):
+    """The home interface has the socket of the events for its house log, so that category is switched off as well."""
     w, c = sockets, sockets["c"]
     with c.websocket_connect(f"{API}/events/ws", headers=as_user("dana")) as ws:
         assert w["gate"]("/events/ws").open_now() is True
-        assert c.put(f"{API}/home/policies/dev-dana", json={"home_only": True}).status_code == 200
+        assert c.put(f"{API}/home/policies/dev-dana", json={"home_only": True, "modules": ["lights"]}).status_code == 200
         t0 = time.monotonic()
         assert _ends(ws, 12) == 4403 and time.monotonic() - t0 < 10
     before = _refusals(w)
     assert w["gate"]("/events/ws").open_now() is False and w["gate"]("/me/ws").open_now() is True, "the home interface keeps its own"
+    assert w["gate"]("/wall/ws").open_now() is False, "a page that the home interface does not have"
     assert w["gate"]("/events/ws", "joni").open_now() is True
     assert _refusals(w) == before, "asking again writes nothing"
     assert c.put(f"{API}/home/policies/dev-dana", json={"home_only": False}).status_code == 200
