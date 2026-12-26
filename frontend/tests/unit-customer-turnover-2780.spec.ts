@@ -98,9 +98,10 @@ test('what is missing is one line for each meter, with one manual reading', () =
 });
 
 test('a draft that waits for a person is opened from its sentence', () => {
-  const p = preview({ missing: ['draft_waits', 'final_waits', 'final_failed', 'not_reported'].map((code) => ({ code, text: code, bill_id: 'b-1' })) });
+  const p = preview({ missing: ['draft_waits', 'final_waits', 'final_failed', 'final_billed_days', 'final_payment_marked', 'not_reported'].map((code) => ({ code, text: code, bill_id: 'b-1' })) });
   expect(missingOf(p).map((m) => [m.texts[0], m.opens])).toEqual([
-    ['draft_waits', { bill: 'b-1' }], ['final_waits', { bill: 'b-1' }], ['final_failed', { bill: 'b-1' }], ['not_reported', null]]);
+    ['draft_waits', { bill: 'b-1' }], ['final_waits', { bill: 'b-1' }], ['final_failed', { bill: 'b-1' }],
+    ['final_billed_days', { bill: 'b-1' }], ['final_payment_marked', { bill: 'b-1' }], ['not_reported', null]]);
 });
 
 test('a resident who is nobody\'s stands beside the confirmation, and waits for an answer', () => {

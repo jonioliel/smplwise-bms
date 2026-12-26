@@ -101,6 +101,10 @@ register("customer_turnover", {
                      "The final bill of \"{name}\" subtracts a meter that did not report in a part of the period, so its sum may be too high. The turnover does not wait for it. The bill stays a draft until whoever manages the bills approves it with a reason."),
     "final_failed": ("החשבון הסופי של \"{name}\" מחכה לאישור: בהפקה האוטומטית הייתה תקלה. ההחלפה לא מחכה לו.",
                      "The final bill of \"{name}\" is waiting for approval: something went wrong in the automatic issue. The turnover does not wait for it."),
+    "final_billed_days": ("החשבון הסופי של \"{name}\" מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר. ההחלפה לא מחכה לו.",
+                          "The final bill of \"{name}\" is waiting for approval: the meter was already billed for these days in another bill. The turnover does not wait for it."),
+    "final_payment_marked": ("החשבון הסופי של \"{name}\" מחכה לאישור: על הימים האלה כבר סומן תשלום. ההחלפה לא מחכה לו.",
+                             "The final bill of \"{name}\" is waiting for approval: a payment was already marked for these days. The turnover does not wait for it."),
     "contact_moves": ("הכרטיס של {name} רשום היום אצל {leaving}, ויעבור אל {next}.", "The card of {name} is with {leaving} today and moves to {next}."),
     "bills_until": ("הכרטיס של {name} לא עובר עם {leaving}, ולכן החשבונות של {leaving} יישארו פתוחים לו רק עד {day}.",
                     "The card of {name} does not go with {leaving}, so the bills of {leaving} stay open to it only up to {day}."),
@@ -645,8 +649,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], when: Wh
         a.bill_id = waiting["id"]
         view["final"] = {"period": _billed(_period(waiting), json.loads(waiting["snapshot_json"])), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
         why = before_issue.waits_for(m.kind, conn, waiting)
-        if why == before_issue.AUTO_FAILED:
-            missing.append(_issue("final_failed", {**about, "bill_id": waiting["id"]}, name=row["name"]))
+        if why in (before_issue.AUTO_FAILED, before_issue.BILLED_DAYS, before_issue.PAYMENT_MARKED):  # TURNOVER-WAITS-WHY-2830: the words of the list of bills
+            code = {before_issue.BILLED_DAYS: "final_billed_days", before_issue.PAYMENT_MARKED: "final_payment_marked"}.get(why, "final_failed")
+            missing.append(_issue(code, {**about, "bill_id": waiting["id"]}, name=row["name"]))
         elif why == before_issue.METER_SILENT:
             missing.append(_silent({**about, "bill_id": waiting["id"]}, row["name"]))
         elif why in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL, before_issue.CLIMB):
