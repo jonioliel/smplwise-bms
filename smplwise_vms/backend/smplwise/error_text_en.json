@@ -2592,5 +2592,9 @@
 "אין מספר טלפון רשום.": "No phone number is recorded.",
 "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.": "WhatsApp was not switched on in the system yet, so a number cannot be recorded.",
 "ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.": "The settings changed in the meantime. Refresh and try again.",
-"ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again."
+"ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again.",
+"אין הרשאה למדבקות.": "No permission for the stickers.",
+"המדבקה לא נמצאה.": "The sticker was not found.",
+"מדבקות לדיווח כבויות בהגדרות.": "Report stickers are turned off in the settings.",
+"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers."
 }
