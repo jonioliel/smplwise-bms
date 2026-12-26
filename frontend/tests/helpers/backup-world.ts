@@ -43,7 +43,8 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     if (w.more && (await w.more(route, p, method))) return undefined;
     if (p === 'me') {
       return json(route, { user: { id: 'u-admin', username: 'admin', display_name: 'מנהל', source: 'ingress' }, channel: 'local', remote: null, active: true,
-        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'system', scope_id: null, expires_at: null, expired: false }], permissions: PERMS, scopes: { all: true } });
+        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }], permissions_installation: PERMS, permissions_any: PERMS,
+        has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' });
     }
     if (p === 'me/prefs') return json(route, { prefs: w.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: w.lang === 'en' ? ['ui.lang'] : [], updated_at: null });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'backup.password_min': 12, ...w.settings }, can_edit: true });
