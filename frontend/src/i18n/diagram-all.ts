@@ -12,7 +12,7 @@ const he = {
   tree: 'כל המונים, מי מזין את מי',
   // a person who sees the screen hears it from the name of the group; a screen reader reads it before the first board
   keys: 'החצים עוברים בין המונים, ו־Enter פותח את המונה',
-  countAll: '{m}: {t} בעץ, {n} עוד לא שויכו',
+  countAll: '{m}: {t} בעץ, עוד לא שויכו: {n}',
   countOne: '{m}: {t} בעץ, אחד עוד לא שויך',
   loose: 'עוד לא שויכו',
   looseWhy: 'לא ידוע איזה מונה מזין אותם, ולכן הם מחוץ לעץ',
