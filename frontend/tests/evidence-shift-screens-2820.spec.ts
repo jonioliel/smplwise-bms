@@ -71,6 +71,15 @@ async function names(scope: Locator, id: 'stop' | 'start' | 'unseen') {
   if (phone()) await scope.locator('[data-lists]').getByRole('button').nth(['stop', 'start', 'unseen'].indexOf(id)).click();
   return scope.locator(`[data-impact="${id}"]`);
 }
+/** A new team of six, up to the step of its hours. */
+async function toHours(dlg: Locator) {
+  await dlg.locator('[data-name]').fill('קבלה');
+  await dlg.locator('[data-kind="doors"]').click();
+  await dlg.locator('[data-pick="manager"]').selectOption('u-lior');
+  if (phone()) await dlg.locator('[data-next]').click();
+  for (const id of ['u-david', 'u-shay', 'u-rotem', 'u-omer', 'u-noa', 'u-yael']) await dlg.locator(`[data-user="${id}"]`).click();
+  await dlg.locator('[data-next]').click();
+}
 const LOOKS: (AreaOpts & { name: string })[] = [{ name: 'he-light' }, { name: 'he-dark', dark: true }, { name: 'en-light', en: true }, { name: 'en-dark', en: true, dark: true }];
 
 test.describe('now', () => {
@@ -552,7 +561,26 @@ test.describe('now', () => {
     await noScroll(page);
     await shot(page, 'now-first-team');
     await now(page).getByRole('button', { name: 'הצוות הראשון' }).click();
-    await expect(now(page).locator('shift-team-setup').getByRole('dialog')).toBeVisible();
+    const dlg = now(page).locator('shift-team-setup');
+    await expect(dlg.getByRole('dialog')).toBeVisible();
+    await toHours(dlg);
+    await expect(dlg.locator('[data-start]')).toHaveValue('2026-12-30'); // tomorrow, in the installation's zone
+    if (phone()) await dlg.locator('[data-next]').click();
+    await expect(dlg.locator('[data-checks]')).toContainText('42 משמרות מלאות');
+    await expect(dlg.locator('[data-part="preview"]')).toHaveAttribute('aria-busy', 'false');
+  });
+  test('the first team opened before the day of the installation is known starts on its tomorrow all the same', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((ok) => { answer = ok; });
+    await installShiftArea(page, { teams: 0, noSummary: true });
+    await page.route('**/api/v1/shift/now', async (route) => { await held; await route.fallback(); });
+    await page.goto(url('/shift/now', 'classic', 'light'));
+    await now(page).getByRole('button', { name: 'הצוות הראשון' }).click();
+    const dlg = now(page).locator('shift-team-setup');
+    await toHours(dlg);
+    await expect(dlg.locator('[data-start]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    answer();
+    await expect(dlg.locator('[data-start]')).toHaveValue('2026-12-30');
   });
   test('a server without the area keeps the summary alone', async ({ page }) => {
     await open(page, '/shift/now', { old: true });
@@ -687,7 +715,7 @@ test.describe('board', () => {
     ]);
     const { width, height } = page.viewportSize()!;
     let turned = 0;
-    for (let h = height; h >= 400; h -= 12) { // every height: the one where two short rows fit and a high one does not is among them
+    for (let h = height; h >= 400; h -= 12) { // step by step: the height where two short rows fit and a high one does not is among them
       await page.setViewportSize({ width, height: h });
       expect(await answers(), `${h} high`).toBe('answers');
       for (const way of ['next', 'prev']) {
@@ -701,7 +729,7 @@ test.describe('board', () => {
     }
     expect(turned).toBeGreaterThan(0);
   };
-  test('a day with a night of many workers turns its pages both ways at every height', async ({ page }) => {
+  test('a day with a night of many workers turns its pages both ways at many heights', async ({ page }) => {
     test.skip(!phone(), 'one day at a time only on a phone');
     const st = await open(page, '/shift/board', { as: 'manager' });
     for (const [part, people] of Object.entries({ morning: ['u-shay'], evening: ['u-omer'], night: ['u-david', 'u-rotem', 'u-noa', 'u-yael', 'u-oren', 'u-tamar'] })) st.slots.set(`t-security 2026-12-29 ${part}`, { people, need: people.length, rev: 1 });
@@ -709,7 +737,7 @@ test.describe('board', () => {
     await expect(board(page).locator('[data-day-view]')).toContainText('ועוד 3');
     await turnAll(page, board(page).locator('[data-day-view]'));
   });
-  test('swaps with a note and without one turn their pages both ways at every height', async ({ page }) => {
+  test('swaps with a note and without one turn their pages both ways at many heights', async ({ page }) => {
     const st = await open(page, `/shift/board${wide() ? '' : '?view=changes'}`, { as: 'manager', full: true });
     const one = st.swaps[0]!;
     st.swaps = [null, null, 'יש לי אירוע משפחתי', null, 'רופא'].map((note, i) => ({ ...one, id: `sw${i + 1}`, asked_by: one.from_user, note, state: 'waiting' }));

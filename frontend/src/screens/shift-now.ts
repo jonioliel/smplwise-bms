@@ -407,7 +407,7 @@ export class ShiftNowScreen extends ControlScreen {
     if (shiftNeedsTeam()) {
       return html`<sw-page heading=${tr('עכשיו')} data-shift-now><sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת. הלוח מתמלא לבד, וההתראות מגיעות למי שבמשמרת.')}
         actionLabel=${tr('הצוות הראשון')} @action=${() => { this.setup = true; }}></sw-state-panel></sw-page>
-        <shift-team-setup ?phone=${phone} .open=${this.setup} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void refreshShiftAccess().then(() => this.load(true)); }}></shift-team-setup>${toast}`;
+        <shift-team-setup ?phone=${phone} .open=${this.setup} today=${d ? todayIn(d.zone, Date.parse(d.at)) : todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone)} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void refreshShiftAccess().then(() => this.load(true)); }}></shift-team-setup>${toast}`;
     }
     if (!d) {
       return html`<sw-page heading=${tr('עכשיו')} data-shift-now>${this.error && !this.denied ? this.alertBox(Intl.DateTimeFormat().resolvedOptions().timeZone) : nothing}${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>` : this.error ? html`<sw-state-panel state="error" heading=${tr('המשמרת לא נטענה')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(true); }}></sw-state-panel>`

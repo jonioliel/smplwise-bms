@@ -43,6 +43,7 @@ export class ShiftTeamSetup extends LitElement {
       Object.assign(this, { step: 0, draft: kept && kept.draft.start > this.today ? kept.draft : emptyDraft(this.today), error: '', busy: false });
       kept = null;
     } else if (changed.has('phone')) this.step = 0;
+    else if (changed.has('today') && this.draft.start === emptyDraft(String(changed.get('today') ?? '')).start) this.draft = { ...this.draft, start: emptyDraft(this.today).start }; // the installation's day came after the form was opened, and nobody chose another
   }
   disconnectedCallback() {
     if (this.open && this.draft.name.trim()) kept = { draft: this.draft };
