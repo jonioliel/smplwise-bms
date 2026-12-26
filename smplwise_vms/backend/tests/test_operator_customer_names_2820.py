@@ -58,6 +58,7 @@ def test_an_operator_sees_the_names_until_somebody_limits_it(world, op):  # noqa
     for said in screens(world, op):
         assert his["name"] not in said, "not in the last bill of the account either"
         assert f"לקוח {his['customer_number']}" in said
+        assert not his.get("address") or his["address"] not in said, "where he lives goes with his name"
     limit(world, "name")
     assert all(his["name"] in said for said in screens(world, op))
 

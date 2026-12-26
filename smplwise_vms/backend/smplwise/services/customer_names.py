@@ -50,7 +50,7 @@ def of_account(conn: sqlite3.Connection, his: str, place: Mapping[str, Any]) -> 
 def _of(span: Span, his: Mapping[str, Any]) -> dict[str, Any]:
     if told(span, None, his["id"]):
         return dict(his)
-    return {**his, "name": instead(his["customer_number"]), **({"address": None} if his.get("address") else {})}
+    return {**his, "name": instead(his["customer_number"]), **({"address": ""} if "address" in his else {})}
 
 
 def told(span: Span, cid: str | None, eid: str | None) -> bool:

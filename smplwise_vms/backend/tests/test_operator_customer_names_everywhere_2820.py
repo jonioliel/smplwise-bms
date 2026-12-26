@@ -47,6 +47,8 @@ def test_no_read_says_a_name_that_is_limited(everything):
     assert said(w, "operator", *NAMES) == SAY, "a new read that says whose something is: pass it through services/customer_names.py and add it here"
     limit(w)
     assert said(w, "operator", *NAMES) == set()
+    refused = {r: code for r in SAY for code in [ask(w, "operator", *r.split(" ", 1)).status_code] if code != 200}
+    assert refused == {}, "an answer that failed says no name either"
     assert SAY <= said(w, None, *NAMES), "whoever manages is not limited"
     number = f"לקוח {w.old['billing']['customer_number']}"
     assert number in ask(w, "operator", "GET", "/customers/{customer_id}").text and number in ask(w, "operator", "GET", "/energy/accounts/{aid}/periods").text
