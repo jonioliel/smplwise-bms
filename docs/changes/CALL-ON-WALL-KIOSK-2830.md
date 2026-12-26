@@ -7,7 +7,7 @@ Approved by the product owner on 2026-12-25 ("yes, as a setting of each screen, 
 - A screen is the account that is signed in on it, as in the wall displays. Every one of them is off until an administrator switches it on.
 - "Ringing at {entrance}" and how long. Nothing else: no visitor, no worker, no door, no link, no key. The picture of the visitor only where it was switched on for that screen.
 - It goes when the call was answered, declined or ended. A screen that got no answer from the server for 12 seconds shows no call, and shows it again when the server is back.
-- On the kiosk page it starts under the header, whatever the height of the header, so the state of the system, the clock and the exit stay in sight. It takes no room: the tiles do not move, and it stays at the top edge when the page is scrolled. On a phone it is at the bottom.
+- On the kiosk page it starts under the header, whatever the height of the header, so the state of the system, the clock and the exit stay in sight. It takes no room: the tiles do not move, and it stays at the top edge when the page is scrolled by up to one screen. On a phone it is at the bottom.
 - A kiosk address that draws something else (the synoptic map, a site without a recorder, a page that is closed to the account) shows the same card, once.
 - A critical alert and an emergency announcement take its place, and the fire bar stays above it. A display that sleeps by its schedule is not woken.
 - Nothing on it can be pressed, whoever is signed in: no answer, no door, no talk, so no microphone is ever opened by it. What was approved is to show a call.
@@ -37,6 +37,7 @@ Stored in the setting `intercom.call_screens`, no migration. Reads and writes ne
 - A screen without the right to the stations' notices asks every few seconds, so a call can appear or go a few seconds late.
 - A screen that was just switched on starts to show calls within a minute, or at once after a reload.
 - The wall panel of the home interface has a call sheet of its own and is unchanged.
+- On a kiosk page that is taller than two screens, a scroll of more than one screen takes the card out of sight (not on a phone, where it is fixed at the bottom).
 
 ## Merge with the 2.82 line
 
