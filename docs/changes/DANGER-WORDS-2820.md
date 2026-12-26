@@ -61,7 +61,7 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 7. **An explanation that is turned down explains nothing.** "גלאי עשן מצפצף, זה לא הסוללה", "גילוי אש, זה לא בדיקה", "זה לא עשן סיגריות" are urgent.
 8. **A gas detector or a flood sensor that beeps, sounds or is triggered is urgent.** For a smoke detector alone a beep is a flat battery.
 
-## Added on 2026-12-25: equipment and ordinary upkeep (approved by the owner on 2026-12-26)
+## Added on 2026-12-25: equipment and ordinary upkeep (the owner decided on 2026-12-26 that ordinary requests are ordinary)
 
 More words of ordinary upkeep, so that more plain requests about equipment are not urgent. Those marked "equipment" are plain beside fire equipment and flood sensors only; beside
 a person who smokes or a drill they stay unknown, so the message stays urgent.
