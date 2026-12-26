@@ -102,7 +102,8 @@ export class SystemCallScreens extends LitElement {
     try {
       this.take(await getCallScreens());
     } catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 404) this.failed = describeError(err); // an older server: no card
+      if (!(err instanceof ApiError) || err.status !== 404) this.failed = describeError(err);
+      else this.tell(0); // an older server: no card, and no screen shows a call
     }
   }
 
@@ -124,7 +125,11 @@ export class SystemCallScreens extends LitElement {
 
   /** The line of the card this setting is on says how many screens show a call, and that something here was not saved. */
   protected updated(): void {
-    const detail = { on: this.view?.screens.filter((s) => s.show).length ?? 0, dirty: this.dirty };
+    if (this.view) this.tell(this.view.screens.filter((s) => s.show).length); // until the list was read nothing is claimed about the screens
+  }
+
+  private tell(on: number): void {
+    const detail = { on, dirty: this.dirty };
     const now = `${detail.on} ${detail.dirty}`;
     if (now === this.told) return;
     this.told = now;
