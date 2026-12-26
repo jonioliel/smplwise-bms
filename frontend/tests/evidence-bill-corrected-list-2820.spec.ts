@@ -12,7 +12,8 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-CORRECTED-LIST-2820: a paid bill that was corrected - the tile "paid" of the water bills, the customers and the card (all is invented).
 // By hand: 743.40 paid and 460.20 now: 283.20 to refund. 100.00 paid and 150.00 now: 50.00 to add, a part of what is to pay (350.00 with an ordinary bill of 300.00).
-//   SHOTS=<folder> npx playwright test tests/evidence-bill-corrected-list-2820.spec.ts --workers=2
+// Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. In all the sizes: the gate reads them from the next line.
+//   SHOTS=<folder> npx playwright test tests/evidence-bill-corrected-list-2820.spec.ts --workers=2 --project=desktop --project=tablet --project=mobile
 // BEFORE=1: the answers of 2.81, for the pictures of before; run it on that version. Nothing is checked then.
 const BEFORE = !!process.env.BEFORE;
 const DIR = process.env.SHOTS ?? 'test-results/bill-corrected-list';
@@ -96,6 +97,10 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     const card = page.locator('customer-card-view');
     await expect(card).toBeVisible({ timeout: 20_000 });
     if (info.project.name === 'mobile') await card.locator('[data-open="bills"]').click();
+    if (info.project.name === 'tablet') { // the card shows two parts at a time there: the bills are behind the second tab, the tiles are over both
+      await expect(card.locator('[data-part]').first()).toBeVisible({ timeout: 20_000 });
+      await card.getByRole('tab').nth(1).click();
+    }
     // the list has pages where the room is small: each bill is looked for from the first one
     const line = async (sum: string) => {
       const one = card.locator('[data-fit="bills"] [role="listitem"]', { hasText: sum }), pager = card.locator('[data-fit="bills"] + sw-pager');
