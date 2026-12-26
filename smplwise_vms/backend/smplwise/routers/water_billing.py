@@ -541,7 +541,7 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
 
 def _correction(conn: sqlite3.Connection, provider: Any) -> bill_neighbours.Compute:
     """What the correction of an issued bill comes to. Writes nothing."""
-    def compute(row: sqlite3.Row, off: list[bill_removed.Removal] | None) -> wb.Computed:
+    def compute(row: sqlite3.Row, off: list[bill_removed.Removal]) -> wb.Computed:
         return wb.compute(conn, provider, bl.owned(wb.get_account_any(conn, row["account_id"]), row), _period(row), replaces=row, removals=off)
     return compute
 

@@ -43,6 +43,8 @@ UTC = dt.timezone.utc
 
 TEXT_MAX = 2000  # per draft, after cleaning
 MESSAGES_MAX = 10  # per draft (the column CHECK)
+URGENT_OVER_CAP = 6  # INTAKE-CAP-URGENT-2812: once an allowance is used up, an urgent draft is still opened while its number opened fewer than these in the hour
+URGENT_OVER_CAP_ALL = 30  # and all the numbers together fewer than these
 NAME_MAX = 80
 ORG_MAX = 80
 REJECT_REASONS = ("not_a_request", "duplicate", "spam", "abusive", "out_of_scope", "test")
@@ -321,14 +323,21 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                               "ORDER BY last_message_at DESC LIMIT 1", (sender, window)).fetchone()
     if open_draft is not None and open_draft["message_count"] < MESSAGES_MAX and len(open_draft["text"] or "") + len(body) + 1 <= TEXT_MAX:
         merged = (open_draft["text"] or "") + "\n" + body
-        sug = suggestion_for(conn, merged)
+        sug = _joined_suggestion(conn, open_draft, merged, body)
         conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, "
                      "urgency_key = ?, flags = ?, revision = revision + 1 WHERE id = ?",
                      (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), open_draft["id"]))
+        if "safety" in sug["flags"] and "safety" not in json.loads(open_draft["flags"] or "[]"):
+            _notify_new(conn, open_draft["id"], sug)  # the message that joined made it urgent
         return "intake_coalesced", open_draft["id"]
-    if _over_cap(conn, c, sender, now):
-        return "intake_cap", None
     sug = suggestion_for(conn, body)
+    if _over_cap(conn, c, sender, now):
+        if "safety" not in sug["flags"]:
+            return "intake_cap", None
+        if not _urgent_room(conn, sender, now):
+            joined = _join_urgent(conn, sender, body, stamp)
+            _notify_beyond(conn, now)  # joined or not: it may be another fire, and a full draft does not hold its words
+            return ("intake_coalesced", joined) if joined else ("intake_cap", None)
     did = new_id()
     conn.execute("INSERT INTO ticket_intake_drafts(id, channel, state, revision, received_at, last_message_at, message_count, text, sender_key, known_id, "
                  "account_key, suggestion_json, edited_json, urgency_key, flags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -336,6 +345,25 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                   _dumps(sug["flags"])))
     _notify_new(conn, did, sug)
     return "intake_draft", did
+
+
+def _joined_suggestion(conn: sqlite3.Connection, draft: Mapping[str, Any], merged: str, body: str) -> dict[str, Any]:
+    """DANGER-NEGATION-2812: the suggestion of a draft with one more message. A message that is a danger by itself makes it urgent whatever was written
+    before it, and an urgent draft stays urgent."""
+    sug = suggestion_for(conn, merged)
+    if "safety" in sug["flags"]:
+        return sug
+    flags = json.loads(draft["flags"] or "[]")
+    if "safety" in flags:
+        urgency = json.loads(draft["suggestion_json"] or "{}").get("urgency") or {"value": "urgent", "confidence": "high", "evidence": []}
+    else:
+        alone = suggestion_for(conn, body)
+        if "safety" not in alone["flags"]:
+            return sug
+        flags = alone["flags"]
+        at = len(merged) - len(body)  # the evidence points into the whole text
+        urgency = {**alone["urgency"], "evidence": [[a + at, b + at, *rule] for a, b, *rule in alone["urgency"]["evidence"]]}
+    return {**sug, "urgency": urgency, "flags": list(dict.fromkeys([*(f for f in sug["flags"] if f != "safety_negated"), *(f for f in flags if f in ("safety", "emergency_services"))]))}
 
 
 def _dumps(v: Any) -> str:
@@ -353,6 +381,40 @@ def _over_cap(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, now: 
     return (open_now >= c["open_max"] or count(dt.timedelta(days=1), sender) >= c["sender_per_day"]
             or count(dt.timedelta(days=7), sender) >= c["sender_per_week"] or count(dt.timedelta(hours=1)) >= c["installation_per_hour"]
             or count(dt.timedelta(days=1)) >= c["installation_per_day"])
+
+
+def _urgent_room(conn: sqlite3.Connection, sender: str, now: dt.datetime) -> bool:
+    """INTAKE-CAP-URGENT-2812: a message of danger has room above every allowance, within bounds of its own: whoever is told has been rung by then."""
+    opened = dict(tuple(r) for r in conn.execute("SELECT sender_key, COUNT(*) FROM ticket_intake_drafts WHERE received_at >= ? AND flags LIKE '%\"safety\"%' GROUP BY sender_key",
+                                                 (_iso(now - dt.timedelta(hours=1)),)))
+    mine = opened.get(sender, 0)
+    if not mine:  # the first of a number in the hour always has a place: it may be the only one who saw it. The list of numbers is the installation's own
+        return True
+    return mine < URGENT_OVER_CAP and sum(min(n, URGENT_OVER_CAP) for n in opened.values()) < URGENT_OVER_CAP_ALL  # nobody fills the common bound alone
+
+
+def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -> str | None:
+    """Past those bounds a message of danger joins the newest urgent draft of its sender that still waits (its id; None when there is none)."""
+    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE state = 'open' AND sender_key = ? AND flags LIKE '%\"safety\"%' "
+                     "ORDER BY last_message_at DESC, rowid DESC LIMIT 1", (sender,)).fetchone()
+    if r is None:
+        return None
+    merged = (r["text"] or "") + "\n" + body
+    if r["message_count"] < MESSAGES_MAX and len(merged) <= TEXT_MAX:
+        conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, revision = revision + 1 WHERE id = ?",
+                     (merged, stamp, r["id"]))
+    else:  # full: the time alone, so that a handler's decision is not refused for it
+        conn.execute("UPDATE ticket_intake_drafts SET last_message_at = ? WHERE id = ?", (stamp, r["id"]))
+    return r["id"]
+
+
+def _notify_beyond(conn: sqlite3.Connection, now: dt.datetime) -> None:
+    """One notification an hour with the number of messages of danger past those bounds: it rings once, and then only its number grows."""
+    from . import notify_bridge
+
+    key = f"ticket-intake-beyond:{now.strftime('%Y-%m-%dT%H')}"
+    row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
+    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות. ייתכן שחלקם לא נשמרו", severity=notify_bridge.urgent_severity(conn, None))
 
 
 def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
@@ -381,23 +443,43 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
         log.warning("intake unlisted reply not queued (%s)", type(exc).__name__)
 
 
-def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False) -> None:
+def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
+            severity: str | None = None) -> None:
     from .. import notify
 
     try:
         if resolve:
             notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=None, dedupe_key=dedupe, resolve=True))
         else:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe,
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe, severity=severity,
                                                  params={"title": title, "body": body}, link="#/tickets?intake=1"))
     except Exception:  # noqa: BLE001 - a notification never loses a draft
         log.warning("intake notification failed", exc_info=True)
 
 
 def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
+    from . import notify_bridge
+
     safety = "safety" in sug.get("flags", [])
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
-            "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות")  # counts / urgency only: never the text
+            "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
+            severity=notify_bridge.urgent_severity(conn, sug.get("department_id")) if safety else None)
+
+
+RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
+
+
+def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: str) -> set[str]:
+    """INTAKE-URGENT-RINGS-2811: the people whose phone already rang for this ticket while it waited for approval, up to an hour before its
+    approval. Empty for a later notification of the ticket, for what was sent before the request became urgent, and for a ring that did not arrive."""
+    r = conn.execute("SELECT id, decided_at FROM ticket_intake_drafts WHERE ticket_id = ? AND state = 'approved'", (ticket_id,)).fetchone()
+    if r is None or notified_at > r["decided_at"]:
+        return set()
+    since = _iso((_parse(r["decided_at"]) or dt.datetime.now(UTC)) - RUNG_WITHIN)
+    return {x[0] for x in conn.execute("SELECT DISTINCT d.user_id FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id "
+                                       "WHERE n.dedupe_key = ? AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
+                                       "AND (d.mode != 'new' OR NOT EXISTS (SELECT 1 FROM notification_deliveries r WHERE r.notification_id = n.id AND r.mode = 'renotify')) "
+                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", since))}
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)
@@ -761,6 +843,9 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime) -> int:
     n += conn.execute("DELETE FROM ticket_intake_blocks WHERE until < ?", (stamp,)).rowcount
     n += conn.execute("DELETE FROM ticket_intake_unlisted WHERE day < ?", ((now - dt.timedelta(days=14)).date().isoformat(),)).rowcount
     n += daily_summary(conn, now)
+    for r in conn.execute("SELECT dedupe_key FROM notifications WHERE dedupe_key LIKE 'ticket-intake-beyond:%' AND state != 'resolved' AND last_at < ?",
+                          (_iso(now - dt.timedelta(days=1)),)).fetchall():  # INTAKE-CAP-URGENT-2812: a day later it is no news
+        _signal(conn, NOTIFY_NEW, None, r["dedupe_key"], "", "", resolve=True)
     return n
 
 

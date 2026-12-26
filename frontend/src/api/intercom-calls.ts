@@ -92,11 +92,14 @@ interface CallLogPage {
   retention_days: number;
 }
 
+const CALLS_DEADLINE_MS = 8_000;
+
 /** SCR-13: the banner's poll also sets the server's time line (its `server_time_ms` was ignored, so answer / reject from the banner
- * stamped `expires_at` from the device clock). */
+ * stamped `expires_at` from the device clock). RING-DURING-READ-2820: its own deadline - a ring waits for the read that is on its way, and
+ * a read that hangs held it for the minute of a plain read. */
 export async function getActiveCalls(): Promise<ActiveCalls> {
   const sentAt = Date.now();
-  const r = await get<ActiveCalls>('intercom/calls/active');
+  const r = await get<ActiveCalls>('intercom/calls/active', { timeoutMs: CALLS_DEADLINE_MS });
   noteServerTime(r.server_time_ms, sentAt, Date.now());
   return r;
 }

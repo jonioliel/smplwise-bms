@@ -143,6 +143,7 @@ export interface ControlMeter {
   gap: MeterGap | null;
   alerts: ("gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage")[];
   buildings?: string[] | null;
+  below?: MeterBelow | null;
 }
 
 export interface ControlMeterCounts {
@@ -1597,6 +1598,7 @@ export interface EnergyUnbilledHours {
   amount: string | null;
   bill: EnergyBillRef | null;
   change: string | null;
+  correction_id: string | null;
   subtracted: boolean;
 }
 
@@ -1739,6 +1741,18 @@ export interface MeterAlertList {
   building_filter?: BuildingFilter | null;
 }
 
+/**
+ * METERS-DIAGRAM-ALL-2830: a meter that feeds others, as the meter above it counts it. `load_kw` = its own load, or - `worked` - the sum of the meters
+ * under it when it has none now; null when nothing is known. `measured` of the `count` meters under it, on every level, have a value now and are not
+ * paused.
+ */
+export interface MeterBelow {
+  load_kw: number | null;
+  worked: boolean;
+  measured: number;
+  count: number;
+}
+
 /** METER-GAP-CAUGHT-UP-2820: a day or more in which the meter was not read, by the local days, and it brought everything afterwards. `added_day` null: divided evenly over these days. */
 export interface MeterCaughtUp {
   first_day: string;
@@ -1750,6 +1764,7 @@ export interface MeterCaughtUp {
 /**
  * `reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
  * counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer.
+ * `whole_tree` = the diagram of all the meters at once may be shown (the page of meter control is open to this person); without it no meter says its `below`.
  */
 export interface MeterControl {
   now: string;
@@ -1758,6 +1773,7 @@ export interface MeterControl {
   tree: ControlTree;
   limits: AlertLimits;
   customers_visible: boolean;
+  whole_tree?: boolean;
   summary: ControlSummary;
   meters: ControlMeter[];
   alerts: MeterAlert[];
@@ -1781,8 +1797,8 @@ export interface MeterFeed {
 }
 
 /**
- * The load of a meter against the sum of the meters it feeds, now (kW). `missing` of the `count` meters have no value: their load is in
- * the difference.
+ * The load of a meter against the sum of the meters it feeds, now (kW). A meter among them that has no value stands for the meters under it
+ * (METERS-DIAGRAM-ALL-2830). `missing` of the `count` meters are not known, or not all of what is under them is: their load is in the difference.
  */
 export interface MeterGap {
   own_kw: number;

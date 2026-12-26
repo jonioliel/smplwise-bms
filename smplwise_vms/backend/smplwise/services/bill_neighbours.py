@@ -25,7 +25,7 @@ from .bill_removed import Removal
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
-Compute = Callable[[sqlite3.Row, "list[Removal] | None"], Any]  # the correction of an issued bill, with these jumps taken off (None: as it is now); it writes nothing
+Compute = Callable[[sqlite3.Row, list[Removal]], Any]  # the correction of an issued bill, with these jumps taken off; it writes nothing
 
 
 @dataclass(frozen=True)
@@ -106,12 +106,17 @@ def _will_be(kind: BillKind, conn: sqlite3.Connection, side: _Side, instead: Ite
         return None
 
 
+def corrected(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, off: list[Removal], provider: Any, compute: Compute) -> Any | None:
+    """The correction of this issued bill once what another bill takes off (`off`) is taken off it too."""
+    return _will_be(kind, conn, _Side(bill, []), [([], off)], provider, compute)
+
+
 def ref(kind: BillKind, bill: Mapping[str, Any]) -> dict[str, Any]:
     until = dt.date.fromisoformat(bill["period_end"]) - dt.timedelta(days=1)
     return {"id": bill["id"], "number": bill["number"], "period": {"from": bill["period_start"], "to": until.isoformat()}}
 
 
-def _open(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str | None:
+def open_correction(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str | None:
     from . import bill_ledger as bl
 
     row = bl.open_correction(kind, conn, bill_id)
@@ -145,7 +150,7 @@ def also(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: 
             change = None if comp is None else Decimal(getattr(comp, kind.quantity)) - Decimal(wrong.bill[kind.quantity])
             if comp is not None and not change and comp.total == wrong.bill["total"]:
                 continue  # the formula has nothing of it
-            said |= {"bill": ref(kind, row), "correction_id": _open(kind, conn, wrong.bill["id"]), "change": None if change is None else str(change), "total": wrong.bill["total"],
+            said |= {"bill": ref(kind, row), "correction_id": open_correction(kind, conn, wrong.bill["id"]), "change": None if change is None else str(change), "total": wrong.bill["total"],
                      "new_total": None if comp is None else comp.total}
         out.append(said)
     return out
@@ -162,4 +167,4 @@ def decided(kind: BillKind, conn: sqlite3.Connection, removed: list[dict[str, An
     """What the bill before took off is put back only there: each such line gets that bill, for whoever may correct it."""
     for r in removed:
         row = conn.execute(f"SELECT * FROM {kind.table} WHERE number = ? AND state IN ('issued','sent','paid')", (r["bill"],)).fetchone() if r["bill"] and corrects else None
-        r["decided"] = {**ref(kind, row), "correction_id": _open(kind, conn, row["id"])} if row is not None else None
+        r["decided"] = {**ref(kind, row), "correction_id": open_correction(kind, conn, row["id"])} if row is not None else None

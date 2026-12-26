@@ -126,7 +126,7 @@ export class CustomerUnitStrip extends LitElement {
     this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
-    if (!this.tight) this.full = this.offsetHeight;
+    if (!this.tight) this.full = this.getBoundingClientRect().height;
     if (!card) { // nobody lives there: everything; the residents are still being read: a line, so nothing jumps under a pointer
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
       return;
@@ -135,12 +135,17 @@ export class CustomerUnitStrip extends LitElement {
       this.tight = true;
       return;
     }
-    const rows = [...card.children] as HTMLElement[];
+    // UNIT-STRIP-RESTLESS-2810: what the card takes, with its margins and its fractions of a pixel, and one pixel to spare for the rounding of its own
+    // measure. The line opens only where the card then stays whole, so one height has one answer; they used to open and close in turn in every frame.
+    const px = (v: string) => Number.parseFloat(v) || 0;
+    const rows = ([...card.children] as HTMLElement[]).filter((r) => r.getClientRects().length); // a row that is not drawn takes no gap
     const look = getComputedStyle(card);
-    const needs = rows.reduce((sum, r) => sum + Math.max(r.offsetHeight, r.scrollHeight), 0) + (Number.parseFloat(look.rowGap) || 0) * Math.max(0, rows.length - 1)
-      + (Number.parseFloat(look.paddingTop) || 0) * 2;
-    const room = card.clientHeight + this.offsetHeight - needs;
-    this.tight = !this.full ? false : room < this.full; // drawn whole once, to know what it takes
+    const needs = rows.reduce((sum, r) => {
+      const { marginTop, marginBottom } = getComputedStyle(r);
+      return sum + (r.scrollHeight > r.clientHeight + 1 ? r.scrollHeight : r.getBoundingClientRect().height) + px(marginTop) + px(marginBottom);
+    }, px(look.paddingTop) + px(look.paddingBottom) + px(look.rowGap) * Math.max(0, rows.length - 1));
+    const room = card.getBoundingClientRect().height + this.getBoundingClientRect().height - needs;
+    this.tight = !this.full ? false : room < this.full + (this.tight ? 1 : 0); // drawn whole once, to know what it takes; a pixel between opening and closing
   }
 
   private figures(d: UnitCustomer) {

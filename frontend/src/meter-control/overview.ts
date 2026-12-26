@@ -426,9 +426,27 @@ export class McOverview extends LitElement {
         font-size: var(--sw-fs-xs);
         color: var(--sw-text-2);
       }
+      /* a number is never cut, one without its first digit reads as another number: its unit, which the foot says too, falls to a second line that is not
+         seen when the tile has no room for both. How many meters of a sum were counted stands beside the name, which gives way to it */
       .tile b {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        max-inline-size: 100%;
+        block-size: 1.25em;
+        row-gap: 0.5em; /* the second line begins under the edge, with no sliver of the unit left in sight */
+        overflow: hidden;
         font-size: var(--sw-fs-md);
         font-weight: var(--sw-fw-semibold);
+      }
+      .tile:dir(rtl) b {
+        justify-content: flex-end;
+      }
+      .tile b[data-long] {
+        font-size: var(--sw-fs-sm);
+      }
+      .tile b[data-long='2'] {
+        font-size: var(--sw-fs-2xs);
       }
       .tile b .u {
         font-size: var(--sw-fs-2xs);
@@ -446,8 +464,7 @@ export class McOverview extends LitElement {
       }
       /* a state is a word and not a number: it ends with dots where it does not fit, and the hint of the tile says all of it */
       .tile:is([data-s='silent'], [data-s='never'], [data-s='paused']) b {
-        max-inline-size: 100%;
-        overflow: hidden;
+        display: block;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -556,8 +573,16 @@ export class McOverview extends LitElement {
       .tile[data-virtual][data-s='alert'] {
         outline-color: var(--sw-warning);
       }
-      .tile b .part {
-        margin-inline-start: 0.3em;
+      .tile small:has(.part) {
+        display: flex;
+        align-items: baseline;
+        gap: 0.4em;
+      }
+      .tile small .cut {
+        min-inline-size: 0;
+      }
+      .tile small .part {
+        flex: none;
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-xs);
       }
@@ -1029,14 +1054,16 @@ export class McOverview extends LitElement {
         const s = this.st(m);
         const l = this.lead(m);
         const k = heat && l ? 4 + 40 * Math.sqrt(Math.max(0, Math.min(1, l.v / top))) : 4;
+        const size = l?.text.length ?? 0;
+        const long = size > 8 ? '2' : size > 6 ? '' : nothing;
         const sum = this.virtualOf(m);
         if (sum) {
           const now = this.sumOf(sum);
           const part = isPart(now);
-          return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} data-virtual title=${`${m.name}, ${vt('virtual')}: ${lackText(now)}`} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${l?.text ?? '–'}${part ? html`<span class="part">${`${now.counted}/${now.of}`}</span>` : html`<span class="u">${l?.unit ?? ''}</span>`}</b></a>`;
+          return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} data-virtual title=${`${m.name}, ${vt('virtual')}: ${lackText(now)}`} style="--k:${k.toFixed(0)}%">${part ? html`<small><span class="cut">${m.name}</span><span class="part num">${`${now.counted}/${now.of}`}</span></small>` : html`<small class="cut">${m.name}</small>`}<b class="num" data-long=${long}>${l?.text ?? '–'}<span class="u">${l?.unit ?? ''}</span></b></a>`;
         }
         const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${!isLive(m) ? mt('noLive') : isLate(m) || isOld(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
-        return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
+        return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num" data-long=${long}>${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
       })}</div>`;
   }
 

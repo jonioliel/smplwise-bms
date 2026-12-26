@@ -13,7 +13,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, pdfName, type Bill, type BillAction, type BillEvent, type BillPdfLang, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
 import { energyAccess } from './access';
-import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
+import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
@@ -378,7 +378,7 @@ export class ElecBillPage extends ElecBase {
 
   // ---------------------------------------------------------------- dialogs
   private dialogs(b: Bill) {
-    const err = this.error ? alertBox('err', this.error) : nothing;
+    const err = this.error ? refused(this.error) : nothing;
     const cancel = (label = tr('ביטול')) => html`<sw-button slot="actions" data-cancel @click=${() => this.close()}>${label}</sw-button>`;
     const ask = asks(this.told);
     const nextRev = `${baseNumber(b.number ?? '')}-${b.revision + 1}`;

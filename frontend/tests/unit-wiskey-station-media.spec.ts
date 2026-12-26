@@ -138,9 +138,9 @@ function rig(o: { start?: () => Promise<TalkStartReply>; mic?: () => Promise<Mic
     },
     requestId: () => `ptt-${log.starts.length + 1}`,
     now: () => log.clock,
-    after: (fn) => {
+    after: (fn, ms) => {
       id += 1;
-      log.timers.set(id, fn);
+      if (ms === IDLE_END_MS) log.timers.set(id, fn); // TALK-MIC-TRUTH-2811: the end of the talk's time has a timer of its own
       return id;
     },
     cancel: (t) => log.timers.delete(t),

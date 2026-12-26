@@ -11,7 +11,7 @@ import { elec } from '../api/electricity-billing';
 import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree, SumSettings } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';
 import { ALERT_KINDS, TIMED_KINDS, num, readingsOf, type AlertKind, type Role, type TimedKind } from '../meter-control/model';
-import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/rules';
+import { DEFAULT_LIMITS, alertsOf, belowOf, gapOf, type Judged } from '../meter-control/rules';
 import { energyAccess } from './access';
 import { totalsOf } from './totals-mock';
 
@@ -98,6 +98,7 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const got = new Map(b.measured().items.map((m) => [m.meter_id, m]));
   const judged = list.map((m): Judged => ({ id: m.id, status: m.status, parent: parentOf(m.id), values: m.status === 'paused' ? {} : readingsOf(got.get(m.id) ?? { state: 'reporting', values: [] }) }));
   const { bills, manage } = energyAccess();
+  const whole = !/[?&]whole=closed\b/.test(typeof window === 'undefined' ? '' : window.location.hash); // the answer to a person whose page of meter control is closed
   const limit = rules();
   const at = (id: string, kind: AlertKind): string => iso(b.since(id, kind) ?? b.now());
   const own = new Map(list.map((m) => [m.id, m.silent_after]));
@@ -110,12 +111,13 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
     const j = judged[i] as Judged;
     const feeds = judged.filter((x) => x.parent === m.id).length;
     const gap = gapOf(j, judged);
+    const below = belowOf(j, judged);
     const mine = accounts.map((a) => a.account).filter((a) => a.formula.meter_ids.includes(m.id));
     const owner = mine.length === 1 ? mine[0]?.customer : null;
     const role: Role = feeds ? (j.parent ? 'board' : 'main') : m.main ? 'board' : m.place?.unit_id ? 'unit' : 'shared';
     return {
       meter_id: m.id, name: m.name, role, parent_id: j.parent, placed: parents.has(m.id), feeds, ...b.facts(m.id), customer: owner && (bills || manage) ? { id: owner.id, name: owner.name } : null, accounts: mine.map((a) => ({ id: a.id, name: a.name })),
-      gap: gap && { own_kw: gap.own, sum_kw: gap.sum, gap_kw: gap.gap, gap_pct: gap.pct, missing: gap.missing, count: gap.count }, alerts: alerts.filter((a) => a.meter_id === m.id).map((a) => a.kind),
+      gap: gap && { own_kw: gap.own, sum_kw: gap.sum, gap_kw: gap.gap, gap_pct: gap.pct, missing: gap.missing, count: gap.count }, below: whole && below ? { load_kw: below.load, worked: below.worked, measured: below.measured, count: below.count } : null, alerts: alerts.filter((a) => a.meter_id === m.id).map((a) => a.kind),
     };
   });
   const parts = totalParts(list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined));
@@ -137,7 +139,7 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   return {
     b, list, parents,
     said: {
-      now: iso(b.now()), connected: true, reason: !list.length ? 'no_meters' : live ? null : 'no_measurements', tree: { configured: parents.size > 0, revision, not_placed: list.filter((m) => !parents.has(m.id)).length }, limits: limit, customers_visible: bills || manage,
+      now: iso(b.now()), connected: true, reason: !list.length ? 'no_meters' : live ? null : 'no_measurements', tree: { configured: parents.size > 0, revision, not_placed: list.filter((m) => !parents.has(m.id)).length }, limits: limit, customers_visible: bills || manage, whole_tree: whole,
       summary: {
         totals: { ...totalsOf(list, list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined), (id) => b.facts(id).yesterday_kwh), unplaced_dash: sums.unplaced_mains === 'dash' },
         source: list.length && (parts || units.length) ? (tops.length && !units.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: (power !== null ? null : !parts ? 'several_mains' : live ? 'not_reporting' : 'no_power') as Wire.ControlSummary['power_reason'],
