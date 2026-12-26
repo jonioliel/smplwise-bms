@@ -57,7 +57,7 @@ MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("generator", ()),
     ("elevators", ()),
     ("temperature", ()),
-    ("tickets", ("portal_start",)),
+    ("tickets", ("portal_start", "tickets_outbox")),
     ("transit", ("transit",)),
     ("scenarios", ()),
     ("notices", ()),
