@@ -3,8 +3,8 @@
 Branch `pilot/DANGER-WORDS-2820`, base `origin/release/2800-all` (2.80.0). Target release: 2.82 (moved from 2.81 by the owner on 2026-12-24).
 No migration, no new permission, route, setting or screen.
 
-**This commit adds dangers and takes nothing down.** Every sentence 2.81.1 marks urgent stays urgent, the everyday ones among them ("גלאי עשן מצפצף", "תרגיל אש"): 75 of them are
-listed in the test as `STILL_URGENT`. The list `calm_routine` is empty here. The rows marked (2) below describe the next commit, which holds only the ordinary requests that go down, and may be left out.
+**Two commits, each may be taken alone.** The first adds dangers and takes nothing down: every sentence 2.81.1 marks urgent stays urgent. The second, this one, fills the list `calm_routine`: only the ordinary requests
+that are not urgent any more: the Hebrew expressions of the closed list below. To leave it out, take the commit before it.
 
 ## What was wrong
 
@@ -118,15 +118,15 @@ answer ("והשער לא זז"). A thing anywhere else in the message changes no
 | "המעלית תקועה אין אף אחד בפנים חוץ ממני" | urgent | "חוץ", "מלבדי", "רק" after it |
 | "ילד נתקע בשער", "היד שלי תקועה בשער" | urgent | a person or a part of the body, at any equipment. "השער תקוע", "השער ליד הבית תקוע" are not |
 | "אני בפנים", "לא יכולים לצאת", "help" | urgent only when the words are about an elevator | `kind` "elevator"; elsewhere they are ordinary |
-| (2) "גלאי עשן מצפצף", "smoke detector is beeping" | not urgent | a flat battery |
+| "גלאי עשן מצפצף", "smoke detector is beeping" | not urgent | a flat battery |
 | "גלאי העשן הופעל", "אזעקת אש", "the fire alarm is ringing" | urgent | it may be a fire |
-| (2) "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. A thing that is "מעשן" is urgent, also a neighbour's: "המזגן של השכן מעשן" |
+| "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. A thing that is "מעשן" is urgent, also a neighbour's: "המזגן של השכן מעשן" |
 | "מערכת גילוי אש מצפצפת", "the fire alarm is beeping" | urgent | a panel, not a battery |
-| (2) "דלת אש לא נסגרת", "ביקורת כיבוי אש", "מטף כיבוי אש חסר", "fire door is broken" | not urgent | upkeep, of one thing or scheduled |
+| "דלת אש לא נסגרת", "ביקורת כיבוי אש", "מטף כיבוי אש חסר", "fire door is broken" | not urgent | upkeep, of one thing or scheduled |
 | "מערכת גילוי אש תקולה", "רכזת גילוי האש לא עובדת", "מערכת כיבוי אש דולפת", "גילוי אש לא עובד" | urgent | as in 2.80.0: the building is without protection |
 | "ספרינקלרים לא עובדים", "מערכת הכיבוי תקולה", "the sprinkler system is not working" | urgent | the same, and new: 2.80.0 did not mark them, they have no "אש". One "ספרינקלר" that drips stays ordinary |
 | "ציוד כיבוי אש" | urgent | nothing says what about it: in doubt |
-| (2) "האש בכיריים לא נדלקת" | not urgent | with gas or a smell in the same message: urgent |
+| "האש בכיריים לא נדלקת" | not urgent | with gas or a smell in the same message: urgent |
 | "דלת אש נעולה", "דלת האש תקועה", "צריך מטף כיבוי אש", "גלאי העשן פועל", "כיבוי אש לא עונים" | urgent | a way out, or a word that is not about upkeep |
 | "ראש הוועד", "אשפה", "אשמח", "אשר" | not urgent | whole words only |
 | "ריח שרוף" | urgent | may be a fire in an electrical panel |
@@ -150,30 +150,28 @@ answer ("והשער לא זז"). A thing anywhere else in the message changes no
 
 ## The closed list, and the guard
 
-In the rows marked (2) this commit holds the other languages, and the Hebrew words 2.80.0 did not know ("השכנה מעשנת", "הנורה נשרפה").
-
 Everything 2.80.0 marked urgent stays urgent, but for this list. It is written in `tests/test_danger_words_2820.py` with a reason for each group; a new expression in
 the seed fails the test until it is written there too.
 
 | Group | Expressions (Hebrew; the other languages are beside them in the test) | Holds |
 |---|---|---|
-| (2) A smoke or fire detector | גלאי עשן, גלאי אש | plain message, with a word of upkeep |
-| (2) A fire door, a fire exit | דלת אש, דלתות אש | the same |
-| (2) One piece of fire equipment | מטף, גלגלון, עמדת or ארון כיבוי אש | the same |
-| (2) A fire system or panel | כיבוי אש, גילוי אש, מערכת אש, בטיחות אש | plain message, with a word of scheduled upkeep (ביקורת, תחזוקה, שנתית, תקופתית, לתאם) and no word of a fault or a beep anywhere in it |
-| (2) A drill or an inspection | תרגיל אש, תרגיל שריפה, ביקורת אש, בדיקת אש | plain message |
-| (2) No smoking, going out to smoke | אסור לעשן, יוצאים לעשן, מעשן סיגריה | plain message |
-| (2) A person who smokes | השכן מעשן, הדייר מעשן, מישהו מעשן | plain message |
-| (2) Cigarette smoke | עשן סיגריות, עשן של סיגריות, עשן נרגילה | plain message |
-| (2) A burnt bulb | נורה, פנס או מנורה שנשרפו | plain message |
-| (2) A stove that does not light | אש בכיריים לא נדלקת | plain message; gas or a smell is not plain |
+| A smoke or fire detector | גלאי עשן, גלאי אש | plain message, with a word of upkeep |
+| A fire door, a fire exit | דלת אש, דלתות אש | the same |
+| One piece of fire equipment | מטף, גלגלון, עמדת or ארון כיבוי אש | the same |
+| A fire system or panel | כיבוי אש, גילוי אש, מערכת אש, בטיחות אש | plain message, with a word of scheduled upkeep (ביקורת, תחזוקה, שנתית, תקופתית, לתאם) and no word of a fault or a beep anywhere in it |
+| A drill or an inspection | תרגיל אש, תרגיל שריפה, ביקורת אש, בדיקת אש | plain message |
+| No smoking, going out to smoke | אסור לעשן, יוצאים לעשן, מעשן סיגריה | plain message |
+| A person who smokes | השכן מעשן, הדייר מעשן, מישהו מעשן | plain message |
+| Cigarette smoke | עשן סיגריות, עשן של סיגריות, עשן נרגילה | plain message |
+| A burnt bulb | נורה, פנס או מנורה שנשרפו | plain message |
+| A stove that does not light | אש בכיריים לא נדלקת | plain message; gas or a smell is not plain |
 | An elevator said to be empty | מעלית תקועה אין אף אחד בפנים | plain message |
 | Not in a hurry | לא בוער, לא כל כך בוער, לא ממש בוער | "לא בוער" always, as in 2.80.0; the others in a plain message |
 | A polite request (not Hebrew) | help us with, помогите пожалуйста, ساعدوني من فضلك | only with a topic we know, and no word we do not know |
 | Thanks for help | תודה על העזרה, לא צריך עזרה | plain message |
 
 `tests/danger_urgent_2800.json` holds 741 sentences that the rules of 2.80.0 marked urgent: the Hebrew sentences of the tests, those of the reviews among them, and every
-danger phrase of 2.80.0 in sixteen sentences. All of them are still urgent (2: all but 42, written in the test one by one).
+danger phrase of 2.80.0 in sixteen sentences. 699 are still urgent. The other 42 are written in the test one by one.
 
 Two earlier versions of this row were stopped by the review: `3e1a63df41` (a calm expression was read over a comma) and `9e01fa8510` (calm beside a word nobody had thought
 of: "גלאי עשן התריע"). A list of such words was tried and dropped: it still quieted 18 of 70 new sentences that 2.80.0 marked urgent. The closed list of plain words quiets none.
@@ -207,7 +205,7 @@ The price is that a long message about a smoke detector stays urgent, as in 2.80
 ## CHANGELOG lines (for the release)
 
 ### תוקן - Fixed
-- פניות בטקסט חופשי: הודעות על סכנה, כמו אדם לכוד, אש, עשן, התחשמלות, פציעה או ריח גז, מזוהות כדחופות בהרבה יותר ניסוחים, גם באנגלית, בערבית וברוסית. - Free-text requests: messages about danger, such as a trapped person, fire, smoke, an electric shock, an injury or a smell of gas, are recognised as urgent in many more wordings, also in English, Arabic and Russian.
+- פניות בטקסט חופשי: הודעות על סכנה, כמו אדם לכוד, אש, עשן, התחשמלות, פציעה או ריח גז, מזוהות כדחופות בהרבה יותר ניסוחים, גם באנגלית, בערבית וברוסית. משפטים רגילים כמו "גלאי עשן מצפצף" כבר לא מסומנים כדחופים. - Free-text requests: messages about danger, such as a trapped person, fire, smoke, an electric shock, an injury or a smell of gas, are recognised as urgent in many more wordings, also in English, Arabic and Russian. Everyday sentences such as "the smoke detector is beeping" are no longer marked urgent.
 
 ## Verification
 
