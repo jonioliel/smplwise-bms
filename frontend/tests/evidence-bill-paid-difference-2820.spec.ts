@@ -33,7 +33,10 @@ async function card(page: Page, info: TestInfo, lang: 'he' | 'en', theme: 'light
   await page.route('**/api/v1/customers/overview', (r) => r.fulfill({ json: rows }));
   await gotoApp(page, at(`/infra/electricity/customers/e-${c.id}${info.project.name === 'mobile' ? '?part=bills' : ''}`, theme));
   const box = page.locator('customer-card-view');
-  await expect(box.locator('[role="listitem"]', { hasText: '150.00' })).toBeVisible({ timeout: 20_000 });
+  await expect(box.locator('[data-part]').first()).toBeVisible({ timeout: 20_000 });
+  // The bills stand beside the other parts on a desktop, and behind the second tab on a tablet (two parts at a time, CUSTOMER-CARD-2780).
+  if (info.project.name === 'tablet') await box.getByRole('tab').nth(1).click();
+  await expect(box.locator('[data-part="bills"] [role="listitem"]', { hasText: '150.00' })).toBeVisible({ timeout: 20_000 });
   await settle(page);
   return box;
 }
