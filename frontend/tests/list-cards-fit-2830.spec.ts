@@ -1,0 +1,121 @@
+import { expect, test, type Page } from '@playwright/test';
+import { installStationsMock, newMock, openStations, STATIONS, type MockStation } from './wiskey-stations-mocks';
+
+// LIST-FIT-REST-2830: two screens that turn pages in place of scrolling count what fits from what is drawn: the list of the camera wall and the
+// cards of the stations. Names of two lengths and stations with one door or six make rows of different heights, and which of them stand on a page
+// follows from how many a page holds. The number of rows settles, and every row of every page is whole. A mocked server; no camera and no station.
+// It sets its own sizes, so one project runs it:
+//   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/list-cards-fit-2830.spec.ts --project=desktop --workers=1
+test.beforeEach(({ page }, info) => {
+  test.skip(info.project.name !== 'desktop' || !page, 'it sets its own sizes');
+});
+
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const LONG = 'מצלמת הכניסה הראשית של חנות התכשיטים והשעונים של משפחת אבולעפיה ובניו בקומת הקרקע ליד המעלית המהירה והכניסה לחניון הצפוני';
+const FLOOR = { id: 'f1', name: 'קומת כניסה' };
+
+/** The answer of the page, or `FROZE` when the browser does not answer any more. */
+const orFroze = <T>(work: Promise<T>, ms = 12_000): Promise<T | 'FROZE'> => Promise.race([work, new Promise<'FROZE'>((r) => setTimeout(() => r('FROZE'), ms))]);
+
+interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; heights: number[] }
+/** The rows (`what`) of the page that is open, half a second after it was opened; `changes` counts how often their number changed in the second after it. */
+const look = (page: Page, screen: string, room: string, what: string) => orFroze(page.evaluate(async ([host, box, rows]) => {
+  const all = (root: ParentNode, sel: string): Element[] => [...root.querySelectorAll(sel), ...[...root.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? all(e.shadowRoot, sel) : []))];
+  await new Promise((r) => setTimeout(r, 500));
+  const view = all(document, host)[0]?.shadowRoot as ShadowRoot;
+  const drawn = () => all(view, rows);
+  let changes = 0;
+  let last = drawn().length;
+  const until = performance.now() + 1000;
+  while (performance.now() < until) {
+    await new Promise(requestAnimationFrame);
+    if (drawn().length !== last) changes += 1;
+    last = drawn().length;
+  }
+  const at = all(view, '[data-pager]').find((n) => n.getClientRects().length);
+  const rects = drawn().map((r) => r.getBoundingClientRect());
+  return {
+    page: at?.querySelector('[data-pager-at]')?.textContent?.trim() ?? '1 / 1', last: !at || !!at.querySelector('[data-pager-next][disabled]'), rows: rects.length, changes,
+    over: Math.round(Math.max(...rects.map((r) => r.bottom)) - (all(view, box)[0] as Element).getBoundingClientRect().bottom), heights: [...new Set(rects.map((r) => Math.round(r.height)))],
+  } as Seen;
+}, [screen, room, what] as const));
+
+/** Every page from the first to the last: what is wrong with it. */
+async function walk(page: Page, name: string, screen: string, room: string, what: string): Promise<{ wrong: string[]; heights: Set<number>; pages: number }> {
+  const wrong: string[] = [];
+  const heights = new Set<number>();
+  let pages = 0;
+  for (; pages < 14; pages++) {
+    const seen = await look(page, screen, room, what);
+    console.log(`[fit] ${name}: ${seen === 'FROZE' ? seen : `${seen.page} rows=${seen.rows} heights=${seen.heights} changes=${seen.changes} over=${seen.over}`}`);
+    if (seen === 'FROZE') { wrong.push(`after page ${pages}: froze`); break; }
+    seen.heights.forEach((h) => heights.add(h));
+    if (seen.changes) wrong.push(`${seen.page}: the number of rows changed ${seen.changes} times`);
+    if (seen.over > 1) wrong.push(`${seen.page}: ${seen.over}px under the edge`);
+    if (seen.last) break;
+    if ((await orFroze(page.locator(`${screen} [data-pager-next]:visible`).first().click())) === 'FROZE') { wrong.push(`${seen.page}: froze`); break; }
+  }
+  return { wrong, heights, pages: pages + 1 };
+}
+
+const PATTERNS = { 'every second one': (i: number) => i % 2 === 1, 'every second one, from the first': (i: number) => i % 2 === 0, 'every third one': (i: number) => i % 3 === 0, 'all but the first ones': (i: number) => i > 9 } as const;
+
+async function openWallList(page: Page, long: (i: number) => boolean): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('sw.wall.view', 'list'));
+  await page.route('**/api/v1/**', async (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    const perms = ['video.live', 'events.read'];
+    if (p === 'me') return json({ user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done' });
+    if (p === 'cameras') {
+      const cameras = Array.from({ length: 40 }, (_, i) => ({
+        id: `c${i + 1}`, recorder_id: 'r1', channel: i + 1, name: long(i) ? `${i + 1} ${LONG}` : `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1,
+        main_track: 1, sub_track: 2, status: 'offline', last_seen_at: null, can_view_live: true, recorder_enabled: true, floor_ids: [FLOOR.id],
+      }));
+      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'מקליט ראשי' }], floors: [FLOOR], can_sync: false, media: {} });
+    }
+    if (p === 'events') return json({ events: [], types: [], ingest: {}, next_cursor: null });
+    if (p === 'settings') return json({ settings: { 'media.transport_default': 'auto', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60 }, can_edit: false });
+    if (p === 'me/prefs') return json({ prefs: { 'nav.order': ['devices', 'security', 'explore', 'wiskey'] }, stored: [], updated_at: null });
+    if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-12-10T00:00:00Z', version: 'test' });
+    if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF });
+    return json({ code: 'not_found', user_message: 'x', retryable: false, correlation_id: '', details: {} }, 404);
+  });
+  await page.goto('/?design=a#/live/wall');
+}
+
+for (const [size, width, height, uneven] of [['tablet', 1024, 768, false], ['upright tablet', 700, 1000, true], ['a phone on its side', 740, 460, true], ['phone', 390, 844, false]] as const) {
+  for (const [pattern, long] of Object.entries(PATTERNS)) {
+    test(`the list of the camera wall, long names ${pattern}: ${size}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      await openWallList(page, long);
+      if ((await orFroze(expect(page.locator('live-wall [data-wall-list-row]').first()).toBeVisible({ timeout: 45_000 }), 50_000)) === 'FROZE') throw new Error('the browser froze when the list was opened');
+      const { wrong, heights, pages } = await walk(page, `wall ${size}, ${pattern}`, 'live-wall', '[data-wall-list]', '[data-wall-list-row]');
+      expect(wrong).toEqual([]);
+      expect(pages, 'more than one page').toBeGreaterThan(1);
+      if (uneven) expect(heights.size, 'rows of more than one height').toBeGreaterThan(1);
+    });
+  }
+}
+
+const DOORS = ['כניסה ראשית', 'מחסום החניון', 'דלת שירות', 'מעלית משא', 'חדר אשפה', 'יציאת חירום'];
+const stations = (tall: (i: number) => boolean): MockStation[] => Array.from({ length: 34 }, (_, i) => ({
+  ...(STATIONS[1] as MockStation), id: `s${i + 1}`, name: `עמדה ${i + 1}`, locks: DOORS.slice(0, tall(i) ? 6 : 1).map((name, n) => ({ physical_index: n + 1, name })),
+}));
+
+for (const [size, width, height] of [['desktop', 1440, 900], ['laptop', 1280, 720], ['large screen', 1920, 1080]] as const) {
+  for (const [pattern, tall] of Object.entries(PATTERNS)) {
+    test(`the cards of the stations, more doors ${pattern}: ${size}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      await installStationsMock(page, newMock({ stations: stations(tall) }));
+      await openStations(page);
+      await expect(page.locator('wiskey-stations [data-wk-station]').first()).toBeVisible({ timeout: 45_000 });
+      const { wrong, heights, pages } = await walk(page, `stations ${size}, ${pattern}`, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card');
+      expect(wrong).toEqual([]);
+      expect(pages, 'more than one page').toBeGreaterThan(1);
+      expect(heights.size, 'cards of more than one height').toBeGreaterThan(1);
+    });
+  }
+}
