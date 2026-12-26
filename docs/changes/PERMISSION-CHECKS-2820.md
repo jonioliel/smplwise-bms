@@ -17,10 +17,13 @@ No new text, no migration, no new route.
 - `test_permission_checks_2820.py` is new. `test_shift_roster_2820.py`, `test_danger_settings_2820.py`, `test_evidence_link_attacks_2680.py` and
   `test_mfa_stepup_gates_2490.py` each got one case or line.
 - `test_fix_sa4_2572.py`, `test_evidence_link_attacks_2680.py`: the expected answers follow SCOPE-LISTS-2820.
-- `test_page_routes_2770.py`: three helpers that leave rows of another area out of an answer stand in `INCIDENTAL`; no page got a permission.
+- `test_page_routes_2770.py`: four helpers that leave rows of another area out of an answer stand in `INCIDENTAL`; no page got a permission.
 - `test_page_access_sweep_2770.py`: the mark of the reader's own row, and the action log's own export, differ between two readers by design.
 
 ## Results
 
-On this commit: NOT_RUN (compiled only). The new and the changed cases, on the code before: 6 failed as intended, 2 passed as intended (an answer that did
-not change), and one failed on its own data, which this commit corrects.
+- The first commit (45bb516db5), the new and the changed cases with the scans they touch: 21 passed, 2 failed. The new cases on the code before: 6 failed as
+  intended, 2 passed as intended (an answer that did not change), one failed on its own data (corrected in the first commit).
+- The two failures were expectations of the tests: one entry was missing in `INCIDENTAL`, and one case needed an item in reach. The second commit corrects
+  both, in test files alone: NOT_RUN.
+- The full files: NOT_RUN on this branch.
