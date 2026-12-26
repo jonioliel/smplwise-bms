@@ -7,7 +7,7 @@ import { FIT_MQ } from '../components/page-fit';
 import '../components/sw-pager';
 
 /** The bills that a list is about. */
-export interface BillsFilter<S extends string> {
+interface BillsFilter<S extends string> {
   state: S | '';
   q: string;
   month: string;

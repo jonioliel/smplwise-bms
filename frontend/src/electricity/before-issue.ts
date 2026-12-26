@@ -32,7 +32,7 @@ export interface Correction {
 type Fix = (c: Correction) => void;
 
 /** BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump. Of an issued bill (`fix`) each has the key that opens the correction; `id`: this bill. */
-export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id: string; open: Fix; busy: boolean }): TemplateResult | typeof nothing {
+function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id: string; open: Fix; busy: boolean }): TemplateResult | typeof nothing {
   if (!list?.length) return nothing;
   const t = alsoText(list, medium, !!fix);
   return html`<div data-also>${alertBox('warn', html`${t.rows.map((text, i) => {

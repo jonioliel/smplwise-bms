@@ -1013,8 +1013,6 @@ export const en = {
   'לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול.': 'We could not check whether the bill that this bill corrects was marked as paid. Check it before voiding.',
   'לא הצלחנו לבדוק אם בחשבון סמוך הוחלט אחרת על קפיצה של אותו מונה. כדאי לרענן את העמוד.': 'We could not check whether a nearby bill holds another decision about a jump of the same meter. Refresh the page.',
   'מחכה לאישור: על הימים האלה כבר סומן תשלום': 'Waiting for approval: a payment was already marked for these days',
-  'הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}': 'Issued after confirming a payment that was already marked ({numbers}), {name}',
-  '. אושר גם תשלום שכבר סומן ({numbers})': '. A payment that was already marked was confirmed too ({numbers})',
   'מחכה לאישור: בתקופה יש קריאה חריגה של מונה': 'Waiting for approval: the period has an unusual reading of a meter',
   'המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.': 'The meter {meter} restarted on {day}. The first reading after the restart counted {n} {unit}.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is counted in the bill.',

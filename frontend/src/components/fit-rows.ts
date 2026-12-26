@@ -2,7 +2,7 @@
  * height, and the number of rows on a page decides which row is the first: a count that followed every measure could go up and down for ever.
  * So the lowest count holds (`cap`) - of a measure, or of a page that was cut all the same - until the box is higher than it was then. */
 export interface FitCap { rows: number; height: number }
-export interface FitBox { height: number; gap: number; first: number; drawn: number; whole: number }
+interface FitBox { height: number; gap: number; first: number; drawn: number; whole: number }
 
 export function fitRows(box: FitBox, cap?: FitCap): { per: number; cap: FitCap } {
   const promised = Math.max(1, Math.floor((box.height + box.gap) / (box.first + box.gap)));
