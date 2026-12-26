@@ -120,6 +120,17 @@ export class SystemCallScreens extends LitElement {
     return !!this.view && text(this.rows) !== text(this.view.screens);
   }
 
+  private told = '';
+
+  /** The line of the card this setting is on says how many screens show a call, and that something here was not saved. */
+  protected updated(): void {
+    const detail = { on: this.view?.screens.filter((s) => s.show).length ?? 0, dirty: this.dirty };
+    const now = `${detail.on} ${detail.dirty}`;
+    if (now === this.told) return;
+    this.told = now;
+    this.dispatchEvent(new CustomEvent('call-screens-state', { detail }));
+  }
+
   private async save(): Promise<void> {
     if (this.busy || !this.dirty) return;
     this.busy = true;
