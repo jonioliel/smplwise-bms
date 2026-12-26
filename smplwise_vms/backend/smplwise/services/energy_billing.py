@@ -1866,6 +1866,12 @@ def _bills_failed(db: Database) -> None:
     energy_notify.bills_failed(db, KIND, energy_notify.FAILED_SOURCE)
 
 
+def _days_not_billed(db: Database, provider: Any, now: dt.datetime) -> None:
+    from . import energy_notify
+
+    energy_notify.days_not_billed(db, KIND, energy_notify.DAYS_SOURCE, provider, now)
+
+
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
     """One pass of the automatic generation (services/bill_ledger.auto_generate). Idempotent: the (account, period) run row is written in
     the same transaction as the draft, and the write re-checks it, so a second process, a double tick or a restart in the middle never
@@ -1885,6 +1891,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
         hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
         bills_failed=lambda d: _bills_failed(d),
+        days_not_billed=lambda d: _days_not_billed(d, lambda c: fixed or get_provider(c, settings), now),
     ))
 
 

@@ -31,7 +31,7 @@ def test_the_rest_of_a_month_is_told_once_after_it_ended(world, clock):  # noqa:
     w = world
     group(w)
     clock(10, 16)
-    w.bill(HALF)
+    w.draft(HALF)
     run(w, clock(10, 20))
     assert notices(w) == [], "the days are not over"
     run(w, clock(11, 2))
@@ -64,7 +64,7 @@ def test_a_period_that_joined_is_told_too(world, clock):  # noqa: F811
     run(world, clock(11, 6))
     assert len(notices(world)) == 1, "October"
     clock(11, 16)
-    world.bill({"from": "2026-11-01", "to": "2026-11-15"})
+    world.draft({"from": "2026-11-01", "to": "2026-11-15"})
     run(world, clock(12, 2))
     assert [[d[1:] for d in json.loads(n["origin_json"])["days"]] for n in notices(world)] == [[["2026-10-01", "2026-11-01"]], [["2026-11-16", "2026-12-01"]]]
 
@@ -89,11 +89,11 @@ def test_days_that_were_settled_are_not_told(world, clock, how):  # noqa: F811
     w = world
     group(w)
     clock(10, 16)
-    w.bill(HALF)
+    w.draft(HALF)
     clock(11, 1)
     rest = {"from": "2026-10-16", "to": "2026-10-31"}
     if how == "billed":
-        w.bill(rest)
+        w.draft(rest)
     else:
         w.ok(w.c.post(f"{w.api}/accounts/{w.aid}/days-without-bill", json={**rest, "reason": "הדירה ריקה"}))
     run(w, clock(11, 2))
@@ -104,7 +104,7 @@ def test_a_notice_that_nobody_could_get_is_told_when_somebody_can(world, clock, 
     w = world
     group(w)
     clock(10, 16)
-    w.bill(HALF)
+    w.draft(HALF)
     emit = energy_notify.notify.emit
     monkeypatch.setattr(energy_notify.notify, "emit", lambda *a, **k: None)
     run(w, clock(11, 2))
@@ -117,7 +117,7 @@ def test_a_fault_costs_no_bill_and_is_tried_again(world, clock, monkeypatch):  #
     w = world
     group(w)
     clock(10, 16)
-    w.bill(HALF)
+    w.draft(HALF)
     real = energy_notify.bills_not_made.days_left
 
     def broken(*_a):
