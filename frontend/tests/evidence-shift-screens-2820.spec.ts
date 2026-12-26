@@ -1145,6 +1145,47 @@ test.describe('an alert that goes on waking everybody', () => {
     expect(st.calls.at(-1)?.body).toMatchObject({ revision: 2, alerts: { ring_everyone: ['rule:r1'] } });
     await shot(page, 'ring-rule');
   });
+  for (const read of ['answers', 'fails'] as const) {
+    test(`a mark that was not saved shows what the server keeps and says so until it is closed: the read after it ${read}`, async ({ page }) => {
+      const st = await installShiftArea(page);
+      await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: [rule], types: ['motion'], sources: [], days: [] })));
+      await page.route('**/api/v1/rules/alerts**', (r) => r.fulfill(reply({ alerts: [], unacked: 0 })));
+      let down = false;
+      const cut: string[] = [];
+      await page.route('**/api/v1/shift/settings', (r) => {
+        const method = r.request().method();
+        if (!down || (method === 'GET' && read === 'answers')) return r.fallback();
+        cut.push(method);
+        return r.abort();
+      });
+      await page.goto(url('/investigate/rules', 'classic', 'light'));
+      const mark = page.locator('sw-app investigate-rules shift-ring-mark');
+      const box = mark.locator('sw-checkbox');
+      const said = mark.getByRole('alert');
+      await expect(box).toHaveJSProperty('checked', false);
+      for (const kept of [false, true]) {
+        down = true;
+        cut.length = 0;
+        await box.click();
+        await expect(said).toBeVisible();
+        await expect.poll(() => cut.slice(0, 2)).toEqual(read === 'fails' ? ['PUT', 'GET'] : ['PUT']);
+        await expect(box).toHaveJSProperty('disabled', false);
+        await expect(box).toHaveJSProperty('checked', kept);
+        await settle(page);
+        await expect(said).toBeVisible(); // it does not go by itself
+        if (!kept) await shot(page, `ring-lost-${read}`);
+        await said.getByRole('button').click();
+        await expect(said).toHaveCount(0);
+        await expect(box).toHaveJSProperty('checked', kept);
+        await expect(box.getByRole('checkbox')).toBeFocused();
+        down = false;
+        await box.click(); // the same page, not opened again
+        await expect.poll(() => st.settings.alerts.ring_everyone).toEqual(kept ? [] : ['rule:r1']);
+        await expect(box).toHaveJSProperty('checked', !kept);
+        await expect(said).toHaveCount(0);
+      }
+    });
+  }
   test('without a team there is no mark', async ({ page }) => {
     await installShiftArea(page, { teams: 0 });
     await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: [rule], types: ['motion'], sources: [], days: [] })));

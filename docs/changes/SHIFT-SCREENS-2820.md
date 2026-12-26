@@ -175,6 +175,10 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - `text-align: match-parent` needs its `-webkit-` name in Chromium: a name in the other script stood at the far end of its line.
 - The mark "rings for everybody" beside an alert drew nothing without teams and was still an item of its row, so every card of the notifications on a
   phone and a tablet had one gap too many. It hides itself until there is a mark to draw (`shift/ring-mark.ts`).
+- A mark that could not be saved stayed drawn as it was pressed, and when the read after it failed too, the mark and its error went away
+  together until the page was opened again. It now goes back to what the server last said, the error stays until it is closed or the mark
+  is pressed again, and the next press reads again. When the answer to a save that was stored is lost and the read after it fails as
+  well, the mark shows the state from before the save until the next read.
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
 
 Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two
