@@ -173,6 +173,8 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - The mark of an area in the bottom bar stood 12 px from the edge of its place, far from the icon when few areas share the bar. It is on the corner
   of the icon now. The security area has the same mark, so it moves as well (`shell/sw-app.ts`).
 - `text-align: match-parent` needs its `-webkit-` name in Chromium: a name in the other script stood at the far end of its line.
+- The mark "rings for everybody" beside an alert drew nothing without teams and was still an item of its row, so every card of the notifications on a
+  phone and a tablet had one gap too many. It hides itself until there is a mark to draw (`shift/ring-mark.ts`).
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
 
 Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two

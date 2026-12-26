@@ -60,6 +60,9 @@ export class ShiftRingMark extends LitElement {
     this.off = onTabsConfig(() => { if (!this.choice) void this.load(); }); // the shell may learn later than this row who has the area
     void this.load();
   }
+  protected willUpdate() {
+    this.hidden = !this.choice; // an empty mark is still an item of its row, and a gap stood around it
+  }
   disconnectedCallback() {
     rows.delete(this);
     this.off?.();
