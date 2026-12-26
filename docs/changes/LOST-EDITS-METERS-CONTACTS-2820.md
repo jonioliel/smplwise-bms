@@ -34,9 +34,14 @@ The server is not changed: it merged partial bodies already, and refuses an old 
 
 | What | State |
 | --- | --- |
-| `tests/unit-lost-edits-forms-2820.spec.ts` (8) and the shared `tests/unit-shared-edit-2820.spec.ts` (11) | Passed when run directly by node on the PC. NOT_RUN in Playwright. |
-| `tests/lost-edits-meters-contacts-2820.spec.ts` (the five forms: two people, a refusal, a second press, a choice; three sizes) | NOT_RUN, neither red on the old code nor green on the new. |
-| Types, eslint, text checks | NOT_RUN |
-| Existing specs of these forms | NOT_RUN |
+| Existing specs of these forms | 467 passed, 259 skipped at `17c16c1a16` (25.12). |
+| `tests/lost-edits-meters-contacts-2820.spec.ts` on the code before the row | Red, as it should be: 22 failed. |
+| The same spec on the row | 12 passed, 10 failed at `17c16c1a16`. The ten were mended in `29a667e91f`; NOT_RUN again since. |
+| `tests/unit-lost-edits-forms-2820.spec.ts`, `tests/unit-shared-edit-2820.spec.ts` and the other unit specs | 136 passed, 1 failed at `17c16c1a16`; mended in `29a667e91f`, NOT_RUN again since. |
+| eslint | No findings at `17c16c1a16`. |
+| Types | Errors were found at `17c16c1a16` and mended in `8e6a5026fb` and `29a667e91f`; NOT_RUN again since. |
+| A second press on save that fails in the place dialog says so (`33905603fe`) | NOT_RUN |
+
+Known limit: when a contact was changed by somebody else and the single read that follows fails for a momentary network fault, the form closes and what was typed is lost. To be mended in 2.83.
 
 The name of an electricity meter is not part of this row: its dialog has one field, and after a refusal it asks to check the name.

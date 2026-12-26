@@ -744,7 +744,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | energy | GET | `/api/v1/energy/billing-settings/logo` |  |
 | energy | PUT | `/api/v1/energy/billing-settings/logo` |  |
 | energy | GET | `/api/v1/energy/bills` |  |
-| energy | GET | `/api/v1/energy/bills/not-made` | The groups of meters whose automatic bill was not made, and why. Declared before /energy/bills/{bid}. |
+| energy | GET | `/api/v1/energy/bills/not-made` | The groups of meters whose automatic bill was not made, and why, and those with days that no bill will have. Declared before /energy/bills/{bid}. |
 | energy | GET | `/api/v1/energy/bills/state` | ELECBILL77: the bills screen's live state for cheap polling - counts by state, the automatic generation's runs and a `revision` that moves |
 | energy | DELETE | `/api/v1/energy/bills/{bid}` |  |
 | energy | GET | `/api/v1/energy/bills/{bid}` |  |
