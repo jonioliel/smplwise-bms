@@ -182,6 +182,9 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 back as they are, so any edit goes through. When the new audience names no floor and no apartment while one was lost, it would open the document to
 everybody: 409 `tenants_audience_widens`, unless `whole_building: true` comes with it.
 
+Wording (26.12.2026): the owner approved "קומה או יחידה" in the text of `tenants_audience_gone`. The text of `tenants_audience_widens` says "הקומה או היחידה" with
+the same word (it said "הדירה"); that sentence has no approval of its own.
+
 A deleted version stays in `versions` with `deleted_at` and `purge_at`, its pages and file give 404, and after `documents.deleted_days` it is gone with
 its file. Its number is not used again, and confirmations given to it still count.
 

@@ -14,6 +14,7 @@ from smplwise.services import page_routes
 from smplwise.services.rbac_admin import SENSITIVE
 
 RESIDENTS, PAYMENTS, MESSAGES, HOME = "#/tenants/residents", "#/tenants/payments", "#/tenants/messages", "#/home"
+DOCUMENTS = "#/tenants/documents"  # TENANT-DOCUMENTS-2820: what a committee member sees and changes there asks for the permission of the committee
 WIDE = ["tenants.view", "tenants.committee", "tenants.file", "tenants.file.export", "tenants.reveal"]
 PEOPLE = ("kobi", "tami", "dual")
 LEVELS = ("basic", "with_payments", "full")
@@ -85,7 +86,8 @@ def test_the_page_answers_the_same_with_every_page_open_and_alone(g, level, how)
     for u in PEOPLE:
         old, new = without_payments(before[u]), without_payments(after[u])
         assert {k: (old[k], new[k]) for k in old if old[k] != new[k]} == {}, (u, level)
-        assert file_answer(g, after[u])[1]["level"] == level, u
+        wide = u == "dual" and level != "basic"  # `tenants.file` counts from `with_payments` on
+        assert file_answer(g, after[u])[1]["level"] == ("full" if wide else level), u
         assert after[u]["export"][0] == (404 if u == "dual" else 403) and after[u]["hidden"][0] == 404, f"{u}: the exports and the hidden values are the management's"
         assert after[u]["phone"][0] == 200, f"{u}: the committee sees the numbers here"
 
@@ -176,4 +178,4 @@ def test_the_payments_of_a_building_follow_the_role_of_that_building(g):
 
 
 def test_the_pages_of_the_committee_permission():
-    assert page_routes.catalogue().owners["tenants.committee"] == {RESIDENTS, PAYMENTS, MESSAGES}
+    assert page_routes.catalogue().owners["tenants.committee"] == {RESIDENTS, PAYMENTS, MESSAGES, DOCUMENTS}
