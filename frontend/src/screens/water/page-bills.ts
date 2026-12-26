@@ -25,6 +25,7 @@ import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
 import { billSum, difference, markPaidNotice, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { measuredFrom } from '../../water/measured-from';
+import { OpeningReading } from '../../water/opening-reading';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billChipW, billsTable } from './page-accounts';
@@ -100,6 +101,11 @@ export class WaterBillsPage extends LitElement {
     },
     error: describeError,
   });
+  private opening = new OpeningReading(this, (b) => {
+    if (b.id !== this.shown) return;
+    this.bill = b;
+    void this.loadEvents(b.id);
+  });
   /** the bill (or '' for the list) on screen; null until the first route arrives (a '' start skipped the first list load) */
   private shown: string | null = null;
   private stop?: () => void;
@@ -121,6 +127,7 @@ export class WaterBillsPage extends LitElement {
     if (id === this.shown) return;
     this.shown = id;
     this.dlg = '';
+    this.opening.close();
     this.error = '';
     this.pdfFail = null;
     if (id) void this.loadBill(id);
@@ -367,6 +374,7 @@ export class WaterBillsPage extends LitElement {
         ${b.paid ? html`<dt>${wt('paidOn')}</dt><dd><span class="num">${fmtDate(b.paid.at)}</span>${b.paid.reference ? html` · <span class="num">${b.paid.reference}</span>` : nothing}</dd>` : nothing}
         ${paidBeforeRows(b.snapshot.paid_before)}
         <dt>${wt('source')}</dt><dd>${b.origin === 'auto' ? wt('originAuto') : wt('originManual')}</dd></dl></div>
+      ${this.opening.card(b, this.access.manage)}
       <div class="card"><div class="hd"><b>${wt('log')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at)}</span><span>${eventWords(e)}${e.actor.display_name ? ` · ${e.actor.display_name}` : ''}</span></div>`)}</div></div>
     </div>`;
     return html`<div class="page" data-water="bill" data-state="ready" data-bill-state=${b.state} data-bill-id=${b.id}>
@@ -383,7 +391,7 @@ export class WaterBillsPage extends LitElement {
       ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', eventWords(e))}</div>`)}
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${billCustomerNotes(b)}
-      ${measuredFrom(b, this.access.manage)}
+      ${measuredFrom(b)}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
     </div>`;
@@ -404,6 +412,7 @@ export class WaterBillsPage extends LitElement {
         <sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('close')}</sw-button>
       </elec-dialog>
       ${this.jump.dialog({ amount: b.m3, total: b.total })}
+      ${this.opening.dialog(b)}
       <elec-dialog heading=${wt('dVoidTitle')} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => (this.dlg = '')}>
         <div>${wt('dVoidBody')}</div>
         <div class="fld"><label for="wvr">${wt('dVoidReason')}</label><textarea id="wvr" data-reason aria-required="true" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLTextAreaElement).value)}></textarea></div>${err}

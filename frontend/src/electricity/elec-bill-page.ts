@@ -19,8 +19,8 @@ import { JumpWindow } from './bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import type { EnergyReadingUse } from '../api/generated/wire-consumption';
-import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
-import { asksFirst, keepKey, readingUse } from './reading-use';
+import { addManualReading, parseReading } from '../api/electricity-readings';
+import { asksFirst, keepKey, notKept, onlyKept, readingUse } from './reading-use';
 import { billCustomerNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
 import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
@@ -299,7 +299,7 @@ export class ElecBillPage extends ElecBase {
       const body = { read_at: at, value, unit: 'kWh' as const, note: this.reason.trim() || undefined };
       const plan = await addManualReading(m.meter_id, { ...body, dry_run: true });
       if (plan.reading.effect !== 'allocation') {
-        this.openingInfo = effectText(plan.reading.effect_reason, plan.reading.message); // the bill does not change: say why
+        this.openingInfo = notKept(plan.reading.effect_reason); // the bill does not change: say why
         return;
       }
       const use = plan.reading.use;
@@ -309,7 +309,7 @@ export class ElecBillPage extends ElecBase {
       }
       const r = await addManualReading(m.meter_id, body);
       if (r.reading.effect !== 'allocation') {
-        this.openingInfo = effectText(r.reading.effect_reason, r.reading.message); // kept for comparison only: the bill does not change, say why
+        this.openingInfo = onlyKept(r.reading.effect_reason); // kept for comparison only: the bill does not change, say why
         return;
       }
       this.bill = await elec().recalcBill(b);

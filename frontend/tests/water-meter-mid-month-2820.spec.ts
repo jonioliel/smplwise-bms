@@ -9,6 +9,7 @@ import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-moc
 // measured, and the bill can be issued.
 const LATE = { meter_id: 'w2', name: 'מסעדה', start: { at: '2026-10-15T08:00:00Z', kind: 'first_reading' } };
 const box = (page: Page) => page.locator('[data-measured-from]');
+const offered = (page: Page) => page.locator('[data-card="opening"] [data-opening-meter]'); // WATER-OPENING-READING-2830: what can be done is a card on the same page
 const shot = async (page: Page, info: TestInfo, name: string) => {
   if (!process.env.SW_SHOTS) return;
   mkdirSync(process.env.SW_SHOTS, { recursive: true });
@@ -25,15 +26,13 @@ const bill = async (page: Page, o: WaterMockOptions, id = 'b4', lang?: 'en') => 
   await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 30_000 });
 };
 
-test('the draft says from when, and leads to the card of the meter', async ({ page }, info) => {
+test('the draft says from when, and offers the opening reading', async ({ page }, info) => {
   await bill(page, { billMeters: [LATE] });
   await expect(box(page)).toContainText('המונה מסעדה נמדד רק מ־15.10.2026, והתקופה מתחילה ב־01.10.2026. הצריכה שלפני כן לא נכללת בחשבון.');
-  await expect(box(page)).toContainText('אפשר להזין בכרטיס המונה את הקריאה של 01.10.2026, ואז ללחוץ כאן "חישוב מחדש".');
+  await expect(offered(page)).toHaveCount(1);
   await expect(page.locator('[data-act="issue"]'), 'the issue is not held').toBeEnabled();
   await noOverflow(page);
   await shot(page, info, 'water-mid-month-he');
-  await box(page).locator('a').click();
-  await expect(page).toHaveURL(/#\/infra\/water\/meters\?meter=w2$/);
 });
 
 test('in English', async ({ page }, info) => {
@@ -55,21 +54,19 @@ test('each meter by itself, and not one that was measured from the first day', a
 test('who may not type a reading is told of the days alone', async ({ page }) => {
   await bill(page, { billMeters: [LATE], rights: { can_manage: false } });
   await expect(box(page)).toContainText('נמדד רק מ־15.10.2026');
-  await expect(box(page)).not.toContainText('אפשר להזין');
-  await expect(box(page).locator('a')).toHaveCount(0);
+  await expect(offered(page)).toHaveCount(0);
 });
 
 test('a reading that the system would refuse is not offered: more than 62 days back', async ({ page }) => {
   await bill(page, { billMeters: [{ ...LATE, start: { at: '2026-12-10T08:00:00Z', kind: 'first_reading' } }] });
   await expect(box(page)).toContainText('נמדד רק מ־10.12.2026');
-  await expect(box(page)).not.toContainText('אפשר להזין');
+  await expect(offered(page)).toHaveCount(0);
 });
 
 test('the draft that corrects an issued bill does not offer a reading: its days are billed, and it would not be counted', async ({ page }) => {
   await bill(page, { billMeters: [LATE], bill: { b4: { replaces_bill_id: 'b1' } } });
   await expect(box(page)).toContainText('נמדד רק מ־15.10.2026');
-  await expect(box(page)).not.toContainText('אפשר להזין');
-  await expect(box(page).locator('a')).toHaveCount(0);
+  await expect(offered(page)).toHaveCount(0);
 });
 
 test('not on an issued bill, nor on an older draft without meters', async ({ page }) => {

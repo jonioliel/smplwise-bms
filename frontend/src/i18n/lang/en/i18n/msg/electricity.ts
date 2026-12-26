@@ -1100,4 +1100,14 @@ export const en = {
   'עוד אין מספיק ימי מדידה כדי לדעת מה רגיל במונה הזה. בדקו שהמספר הגיוני.': 'There are not enough measured days yet to know what is ordinary for this meter. Check that the number makes sense.',
   'הרגיל בזמן כזה: {e} קוט״ש. ביום: {d} קוט״ש.': 'Ordinary for this length of time: {e} kWh. For one day: {d} kWh.',
   'הקריאה נכונה, לשמור': 'The reading is right, save it',
+  // WATER-OPENING-READING-2830: a reading that counts nothing (electricity/reading-use.ts)
+  'הקריאה לא נשמרה, והחשבון לא השתנה.': 'The reading was not saved, and the bill did not change.',
+  'הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.': 'The reading was recorded for comparison only. The consumption and the bills did not change.',
+  'המונה דיווח בזמן הזה.': 'The meter reported at that time.',
+  'הקריאה לא מתאימה לקריאות שהמונה דיווח.': 'The reading does not fit the readings the meter reported.',
+  'אין במערכת קריאות של המונה סביב הזמן הזה.': 'The system has no readings of the meter around that time.',
+  'בזמן הזה היה איפוס או קפיצה במונה.': 'The meter was reset or jumped at that time.',
+  'הקריאה גבוהה ממה שהמונה יכול למדוד.': 'The reading is higher than the meter can measure.',
+  'הזמן הזה כבר נמצא בחשבון שהונפק.': 'That time is already in a bill that was issued.',
+  'הצריכה של הזמן הזה כבר נמדדה.': 'The consumption of that time is already measured.',
 };

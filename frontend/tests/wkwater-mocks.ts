@@ -27,7 +27,7 @@ export interface WaterMockOptions {
   /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
   draft?: Record<string, unknown>;
   /** WATER-METER-MID-MONTH-2820: the meters in the document of every bill, with where the consumption of each begins */
-  billMeters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
+  billMeters?: { meter_id: string; name: string; coefficient?: string; start: { at: string; kind: string; reading_m3?: string | null } }[];
   /** BILL-PAPER-WATER-2800: the code every request of a bill's PDF is refused with; `pdf_unavailable` also makes the bill say so */
   pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
@@ -202,6 +202,10 @@ function status(a: (typeof ACCOUNTS)[number]) {
   };
 }
 
+/** Midnight in Israel of this day, or of `more` days later. */
+const midnight = (day: string, more = 0) => iso1(Date.parse(`${day}T00:00:00+0${day < '2026-10-25' ? 3 : 2}:00`) + more * 86_400_000);
+const iso1 = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
+
 function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: WaterMockOptions['hours'], before?: WaterMockOptions['paidBefore']) {
   const s = billSummary(b);
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
@@ -220,7 +224,7 @@ function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: W
       customer: { customer_number: c.customer_number, name: c.name, address: c.address, phone: c.phone, email: c.email }, account: { name: a.name, tariff: { name: TARIFF.name }, formula: { sentence_he: a.sentence } },
       lines: [line('water', '9.4200', w), line('sewage', '4.1100', sw)], totals: { m3: b.m3, amount_ex_vat: ex, vat_amount: vat, total: (Number(ex) + Number(vat)).toFixed(2), by_component_ex_vat: { water: w, sewage: sw } },
       notes: [], bill: { replaces: null, expected_due_date: '2026-11-15' }, ...(pay ? { how_to_pay: pay } : {}), ...(before ? { paid_before: before } : {}),
-      period: { ...b.period, days: 30, ...hours },
+      period: { ...b.period, days: 30, start_utc: midnight(b.period.from), end_utc: midnight(b.period.to, 1), ...hours },
     },
     sent: b.state === 'sent' || b.state === 'paid' ? { at: '2026-10-02', how: 'email', note: '' } : null,
     paid: b.state === 'paid' ? { at: '2026-10-12', reference: '88412' } : null,

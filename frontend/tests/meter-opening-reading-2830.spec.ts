@@ -90,6 +90,44 @@ test.describe('the opening reading of a bill', () => {
   });
 });
 
+// WATER-OPENING-READING-2830: a reading that would not change the bill is not saved, and it is not said to be kept
+test.describe('an opening reading that counts nothing', () => {
+  const WHY = {
+    reported: 'המונה דיווח בזמן הזה.', outside_counter: 'הקריאה לא מתאימה לקריאות שהמונה דיווח.', no_counter_data: 'אין במערכת קריאות של המונה סביב הזמן הזה.',
+    counter_events: 'בזמן הזה היה איפוס או קפיצה במונה.', implausible: 'הקריאה גבוהה ממה שהמונה יכול למדוד.', billed: 'הזמן הזה כבר נמצא בחשבון שהונפק.', already_measured: 'הצריכה של הזמן הזה כבר נמדדה.',
+  };
+  for (const [reason, why] of Object.entries(WHY)) {
+    test(`${reason}: said, and nothing is saved; a reading that counts takes the words away`, async ({ page }) => {
+      await open(page, `${EL}/bills/b101`, { ctl: { opening: true } });
+      await screen(page, 'bill');
+      await page.evaluate(async ([path, no]) => {
+        const { readings } = (await import(path as string)) as typeof import('../src/api/electricity-readings');
+        const at = readings();
+        const keep = at.addReading.bind(at);
+        const saved: string[] = ((window as unknown as { saved: string[] }).saved = []);
+        at.addReading = async (id, body) => {
+          if (!body.dry_run) saved.push(body.value);
+          const r = await keep(id, { ...body, dry_run: true });
+          const counts = body.value === '700';
+          return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: (counts ? 'head_gap' : no) as 'reported', use: null }, log: null };
+        };
+      }, ['/src/api/electricity-readings.ts', reason] as const);
+      const dialog = page.locator('[data-dialog="opening"]');
+      const saved = () => page.evaluate(() => (window as unknown as { saved: string[] }).saved);
+      await page.locator('[data-card="opening"] [data-opening-enter]').first().click();
+      await dialog.locator('[data-opening-value]').fill('12');
+      await dialog.locator('[data-confirm] button').click();
+      await expect(dialog).toContainText(`הקריאה לא נשמרה, והחשבון לא השתנה. ${why}`);
+      await expect(dialog).not.toContainText('להשוואה');
+      expect(await saved()).toEqual([]);
+      await dialog.locator('[data-opening-value]').fill('700');
+      await expect(dialog).not.toContainText(why);
+      await dialog.locator('[data-confirm] button').click();
+      await expect.poll(saved).toEqual(['700']);
+    });
+  }
+});
+
 test.describe('a manual reading of an electricity meter', () => {
   const DIALOG = 'sw-app elec-meters-page elec-meter-card elec-reading-dialogs [data-reading-dialog]';
 

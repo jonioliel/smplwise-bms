@@ -765,11 +765,11 @@ def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callab
     why = plan().reason
     if why == "no_counter_data":
         raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
-                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"])
+                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"], reason=why)
     if why != "head_gap":
         raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
                    "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
-                   fields=["read_at"])
+                   fields=["read_at"], reason=why)
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))

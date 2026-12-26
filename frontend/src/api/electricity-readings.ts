@@ -105,9 +105,6 @@ const TEXT: Record<EffectReason, string> = {
   already_measured: tr('הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.'),
 };
 
-/** FIX-CU5-2573 (CU5-01): what a reading does, in the reader's language (the server's `message` is Hebrew only). */
-export const effectText = (reason: string, fallback = ''): string => (reason in TEXT ? TEXT[reason as EffectReason] : fallback);
-
 /** The fixed fake log of a meter: m1 has two compared readings and a calibration, m8 (not reporting) one reading that closed its gap. */
 export function fixtureReadingLog(meterId: string, systemKwh = 0): ReadingLog {
   const identity = { factor: '1.0', offset_kwh: 0, calibration_id: null, effective_date: null, identity: true };

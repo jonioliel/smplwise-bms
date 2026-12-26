@@ -16,6 +16,22 @@ export async function keepKey(page: LitElement, button: string): Promise<void> {
   if (document.activeElement === document.body) at?.shadowRoot?.querySelector('button')?.focus();
 }
 
+/** WATER-OPENING-READING-2830: why a reading counts nothing (`ManualPlan.reason` of the server); a reason that is not known here is left out. */
+const WHY: Record<string, string> = {
+  reported: tr('המונה דיווח בזמן הזה.'),
+  outside_counter: tr('הקריאה לא מתאימה לקריאות שהמונה דיווח.'),
+  no_counter_data: tr('אין במערכת קריאות של המונה סביב הזמן הזה.'),
+  counter_events: tr('בזמן הזה היה איפוס או קפיצה במונה.'),
+  implausible: tr('הקריאה גבוהה ממה שהמונה יכול למדוד.'),
+  billed: tr('הזמן הזה כבר נמצא בחשבון שהונפק.'),
+  already_measured: tr('הצריכה של הזמן הזה כבר נמדדה.'),
+};
+const withWhy = (said: string, reason: string | null): string => (reason && reason in WHY ? `${said} ${WHY[reason]}` : said);
+/** Asked before the save, and nothing was stored. */
+export const notKept = (reason: string | null): string => withWhy(tr('הקריאה לא נשמרה, והחשבון לא השתנה.'), reason);
+/** It was stored, and nothing is counted because of it. */
+export const onlyKept = (reason: string | null): string => withWhy(tr('הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.'), reason);
+
 /** `bill`: all of it goes into the bill on the screen. */
 export function readingUse(u: EnergyReadingUse | null | undefined, bill = false): TemplateResult | typeof nothing {
   if (!u || (u.divided && !u.unusual)) return nothing;

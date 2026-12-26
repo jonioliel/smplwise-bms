@@ -60,7 +60,7 @@ interface WaterBillSnapshot {
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
   notes: { code: string; text_he: string }[];
   /** where the consumption of each meter begins; `first_reading`: it was added inside the period */
-  meters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
+  meters?: { meter_id: string; name: string; coefficient?: string; start: { at: string; kind: string; reading_m3?: string | null } }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
