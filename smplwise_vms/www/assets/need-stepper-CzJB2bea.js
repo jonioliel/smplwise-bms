@@ -1,0 +1,7 @@
+import{n as h,E as i,a as m,b,q as d}from"./index-DTdGzeDi.js";import{t as u}from"./area-text-opu3TNGN.js";var v=Object.defineProperty,c=Object.getOwnPropertyDescriptor,s=(a,l,r,n)=>{for(var e=n>1?void 0:n?c(l,r):l,o=a.length-1,p;o>=0;o--)(p=a[o])&&(e=(n?p(l,r,e):p(e))||e);return n&&e&&v(l,r,e),e};let t=class extends m{constructor(){super(...arguments),this.value=1,this.min=1,this.max=99,this.label="",this.disabled=!1}go(a){this.dispatchEvent(new CustomEvent("value",{detail:Math.min(this.max,Math.max(this.min,this.value+a))}))}render(){return b`<sw-button iconOnly size="sm" icon="minus" label=${u("פחות: {t}",{t:this.label})} ?disabled=${this.disabled||this.value<=this.min} @click=${()=>this.go(-1)}></sw-button>
+      <output aria-label=${this.label}>${this.value}</output>
+      <sw-button iconOnly size="sm" icon="plus" label=${u("יותר: {t}",{t:this.label})} ?disabled=${this.disabled||this.value>=this.max} @click=${()=>this.go(1)}></sw-button>`}};t.styles=h`
+    :host { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
+    output { min-inline-size: var(--need-w, 1.75rem); text-align: center; font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
+    :host([disabled]) output { color: var(--sw-text-3); }
+  `;s([i({type:Number})],t.prototype,"value",2);s([i({type:Number})],t.prototype,"min",2);s([i({type:Number})],t.prototype,"max",2);s([i()],t.prototype,"label",2);s([i({type:Boolean})],t.prototype,"disabled",2);t=s([d("need-stepper")],t);

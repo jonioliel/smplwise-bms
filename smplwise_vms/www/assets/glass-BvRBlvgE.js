@@ -1,1 +1,0 @@
-import{bt as n,O as o,bu as s}from"./index-B2PUYZRj.js";const c="sw.demo.automations";function i(){if(!o())try{const e=window.localStorage.getItem(c);return e?JSON.parse(e).scheme:void 0}catch{return}}function m(e){n(e).then(()=>{const a=i();!o()&&a&&e.isConnected&&s(e,a)});const t=i();!o()&&t&&s(e,t)}export{m as a};
