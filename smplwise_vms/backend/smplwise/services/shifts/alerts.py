@@ -605,7 +605,7 @@ def keeps(conn: sqlite3.Connection, nid: str) -> bool:
         if _runs(conn):
             return True
         _let_go(conn, nid)
-    except sqlite3.Error:
+    except Exception:  # noqa: BLE001 - whatever fails in here, the alert becomes critical
         log.exception("shift rule failed for notification %s: told as without a team", nid)
     return False
 
