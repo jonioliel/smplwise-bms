@@ -111,9 +111,9 @@ State of 2026-12-25, 09:00. The runs on the test server wait for the release of 
 
 - **עברית:** כשהמספר במונה לא השתנה כמה ימים ואז עלה בבת אחת, החלון שלפני הנפקת החשבון אומר כמה ימים זה היה ומה המונה מודד בדרך כלל בזמן כזה. כשהכמות מתאימה לצריכה הרגילה, כתוב שזו השלמה ולא מוצע להוריד אותה.
   כשהלקוח נכנס באמצע הימים האלה, כתוב כמה מהצריכה שייך לימים שלפניו. חשבון אוטומטי כזה יוצא לבד, עם הערה
-  ללקוח שהצריכה של הימים האלה נרשמה יחד. בהגדרות אפשר לבחור שהוא יחכה לעובד, ושההערה תופיע רק לצוות. כמות שלא מתאימה, או השלמה של ימים שלפני כניסת הלקוח, מחכות לעובד בכל מקרה. מי שבדק ומצא שהכמות שגויה
+  ללקוח שהצריכה של הימים האלה נרשמה יחד. בהגדרות אפשר לבחור שהוא יחכה לעובד, ושההערה תופיע רק לצוות. בשלושה מקרים החשבון מחכה לעובד בכל מקרה: כמות שלא מתאימה, השלמה של ימים שלפני כניסת הלקוח, והשלמה שיש לצידה עוד קפיצה במונה. מי שבדק ומצא שהכמות שגויה
   יכול להוריד אותה, עם סיבה. בחשמל ובמים.
 - **English:** When the number of a meter did not change for some days and then rose at once, the dialog before the bill is issued says how many days these were and what the meter ordinarily measures in them.
   When the amount fits, it says that this completes those days and no longer proposes to take it off. When the customer came in the middle of them, it says how much is of the days before. An automatic
-  bill of this kind goes out by itself, with a note for the customer that the usage of these days was recorded together. The settings can keep it for a person, and show the note to the staff only. An amount that
-  does not fit, or a completion with days from before the customer came, waits for a person in any case. Whoever checked and found the amount wrong can take it off, with a reason. Electricity and water.
+  bill of this kind goes out by itself, with a note for the customer that the usage of these days was recorded together. The settings can keep it for a person, and show the note to the staff only. Three cases
+  wait for a person in any case: an amount that does not fit, a completion with days from before the customer came, and a completion with another jump beside it. Whoever checked and found the amount wrong can take it off, with a reason. Electricity and water.
