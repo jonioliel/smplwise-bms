@@ -471,6 +471,7 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
         shift = shift_alerts.route(conn, nid, mode, item)  # SHIFT-ALERT-2820: who is woken by an alert that goes to a shift (None = not one)
         if shift is not None:
             channels = shift.channels(channels)
+        rung = _rung_before(conn, n, mode)
         for name in ("webpush", "email", "app", "announce", "whatsapp"):  # the channels, in the order they are shown; the reserved one (ha_mobile) is never planned
             if not channels.get(name):
                 continue
@@ -481,6 +482,9 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
                 continue
             dd = d if shift is None else replace(d, users=shift.users(name, d.users))
             planned = ch.plan(dd, conn)
+            for t in planned:
+                if t.status == "queued" and t.user_id in rung and t.channel in ("webpush", "app", "whatsapp"):
+                    t.status, t.reason = "skipped", "deduped"
             by_channel.append((ch, dd, planned))
             targets.extend(planned)
     if not targets:
@@ -505,6 +509,19 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             except Exception:  # noqa: BLE001 - one channel failing never stops the others
                 log.exception("channel %s failed for notification %s", ch.name, nid)
                 record_outcome(db, [t.delivery_id for t in queued], "failed", "channel_error", 1, notification_id=nid, channel=ch.name)
+
+
+def _rung_before(conn: Any, n: dict[str, Any], mode: str) -> set[str]:
+    """INTAKE-URGENT-RINGS-2811: the recipients of a new ticket whose phone just rang for it while it waited for approval. Fails open: they ring."""
+    if mode != "new" or n["source"] != "ticket.new_unassigned" or not n["subject_id"]:
+        return set()
+    try:
+        from .tickets import intake
+
+        return intake.rung_while_waiting(conn, n["subject_id"], n["created_at"])
+    except Exception:  # noqa: BLE001
+        log.warning("the earlier ring of notification %s could not be read", n["id"], exc_info=True)
+        return set()
 
 
 # ---------------------------------------------------------------- the user's own test notification
