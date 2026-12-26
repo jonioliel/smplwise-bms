@@ -77,9 +77,9 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "climate": ("not_working", "too_hot", "too_cold", "leak", "noise", "other"),
     "other": ("broken", "dirty", "danger", "other"),
 }
-# serious problems, each with its switch among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while it is on,
-# "high" in the queue when it is off
-URGENT_BY = {"between": "U-trapped", "sparks": "U-electric", "danger": "U-marked"}
+# serious problems, each with its switches among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while one of
+# them is on, "high" in the queue when all are off. "Sparks or a burnt smell" is of two kinds: a burnt smell is a sign of fire in a written request too
+URGENT_BY = {"between": ("U-trapped",), "sparks": ("U-electric", "U-fire"), "danger": ("U-marked",)}
 SERIOUS = frozenset(URGENT_BY)
 # STICKER-DANGER-ASK-2830 (the owner, 26.12): a serious problem without words of danger rings at night only after "is a person in danger now?" was
 # answered yes. `intake.sticker_night_ring`: ask (default) | always (no question, every one rings) | never (no question, only words ring)
@@ -105,13 +105,13 @@ def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
 
 
 def _switch_on(conn: sqlite3.Connection, problem: str) -> bool:
-    """Not a serious problem, or one whose switch among the urgent kinds is on."""
-    return problem not in SERIOUS or URGENT_BY[problem] not in intake.danger_off(conn)
+    """Not a serious problem, or one with a switch among the urgent kinds that is on."""
+    return problem not in SERIOUS or not intake.danger_off(conn).issuperset(URGENT_BY[problem])
 
 
 def _urgent(conn: sqlite3.Connection, kind: str, rep: "Report") -> bool:
-    """Rings at any hour: a person in danger by the answer, a serious problem where the setting rings for every one - both unless the switch of the
-    problem is off - or words of danger. A yes counts also when the page asked under a setting that has changed since."""
+    """Rings at any hour: a person in danger by the answer, a serious problem where the setting rings for every one - both unless every switch of
+    the problem is off - or words of danger. A yes counts also when the page asked under a setting that has changed since."""
     said = rep.in_danger == "yes" or (rep.problem in SERIOUS and intake.cfg(conn)["sticker_night_ring"] == "always")
     return (said and _switch_on(conn, rep.problem)) or _danger(conn, kind, rep.details)
 
