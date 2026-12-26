@@ -1381,7 +1381,7 @@ class EnergyStore:
             after = conn.execute(f"SELECT ts FROM readings WHERE {good} AND ts > ? ORDER BY ts LIMIT 1 OFFSET 2", (mid, end)).fetchone()  # what is decided after the end, however late
             rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
                                 (mid, first if begin is None else begin["ts"], 2**62 if after is None else max(last, after["ts"]))).fetchall()
-        return _As2810(self.profile, ext_id, rows, limit, moved)
+        return _As2810(self, ext_id, rows, limit, moved)
 
     def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
         """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
@@ -1756,9 +1756,11 @@ register_reset(__name__, ("_STORES",), _reset_for_tests)  # SINGLETONS-REST-2480
 
 
 class _As2810(EnergyStore):
-    """METER-REPLAY-2820: the readings of one meter as 2.81.0 marked them (`EnergyStore.as_2810`), to be asked for `odd_steps`, `returns`, `climbs` and `rises`."""
+    """METER-REPLAY-2820: the readings of one meter as 2.81.0 marked them (`EnergyStore.as_2810`), to be asked for `odd_steps`, `returns`, `climbs` and `rises`.
+    What was counted is as `kept`, the store that they are from, has it."""
 
-    def __init__(self, profile: ec.CounterProfile, ext_id: str, rows: Iterable[Any], limit: float, moved: int | None) -> None:
+    def __init__(self, kept: EnergyStore, ext_id: str, rows: Sequence[Any], limit: float, moved: int | None) -> None:
+        self.kept, self.begin, profile = kept, rows[0][0], kept.profile
         self.profile, self._ids, self._ids_lock, self._pending = profile, {ext_id: 1}, threading.Lock(), {}
         state, out, about = ec.CounterState(), [], ec.F_AFTER_UNAVAILABLE | ec.F_CLOCK_BACK
         for ts, value, flags in rows:
@@ -1780,3 +1782,15 @@ class _As2810(EnergyStore):
 
     def _false_part(self, mid: int, start: int, end: int, last: int) -> list[tuple[int, str, int]]:
         return []  # 2.81.0 did not say this
+
+    def intervals(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int]]:
+        return self.kept.intervals(ext_id, start, end)
+
+    def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
+        """What the meter ordinarily does is looked for in more time than was gone through once more."""
+        with self.kept.db.connection(mode="read", label="energy.as_2810") as conn:
+            older = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ?",
+                                 (self.kept._mid(conn, ext_id, create=False), start - meter_pace.BEFORE_S, self.begin)).fetchall()
+        with self.db.connection(mode="read", label="energy.as_2810") as conn:
+            conn.executemany("INSERT OR IGNORE INTO readings VALUES (1, ?, ?, ?)", [tuple(r) for r in older])
+        return super().rises(ext_id, start, end)

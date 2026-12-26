@@ -209,11 +209,12 @@ class _As2810:
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
          elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
-    """What is odd about the readings of a bill (`_read`). METER-REPLAY-2820: whatever 2.81.0 says of the same readings stops the bill too. When this version
-    has nothing to ask although numbers of a meter were taken for old ones, 2.81.0 is asked, with all its rules; if it waits, so does this bill, and says that
-    the numbers were old or wrong."""
+    """What is odd about the readings of a bill (`_read`). METER-REPLAY-2820: whatever 2.81.0 says of the same readings stops the bill too. When numbers of a
+    meter were taken for old ones, 2.81.0 is asked, with all its rules; what it waits for is asked here as well, in the words of old or wrong numbers, unless
+    this version asks about that meter already. A limit that is too low stays that question, with the higher pace: a person may have answered it in a bill
+    before (before_issue), and that is no answer to anything else."""
     now, then_of, period = _read(kind, provider, snapshot, also, elsewhere), getattr(provider, "as_2810", None), snapshot.get("period")
-    if now.odd or then_of is None or not period:
+    if then_of is None or not period:
         return now
     start, end = at_of(period["start_utc"]), at_of(period["end_utc"])
     meters = {m["meter_id"]: m for m in snapshot.get("meters") or ()}
@@ -221,12 +222,21 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     if not olds:
         return now
     then = _read(kind, _As2810(provider, olds), snapshot, also, elsewhere, then=True)
-    asked = {r["meter"]["id"]: r for r in reversed(then.odd)}
-    odd = [{**r, "kind": OLD_NUMBERS, "last_day": r["day"], "amount": None, "count": 1, "pace": None, "take_off": None, "partly": False}
-           for mid, r in asked.items() if mid in olds or not olds.keys() & asked.keys()]
-    said = {(r["meter"]["id"], OLD_NUMBERS) for r in odd}
-    return replace(now, odd=sorted(odd, key=lambda r: (r["at"], r["meter"]["id"])), small=[r for r in now.small if (r["meter"]["id"], r["kind"]) not in said],
-                   doubtful=now.doubtful or then.doubtful)
+    low = {r["meter"]["id"]: r for r in now.odd if r["kind"] == LOW_LIMIT}
+    asked = [r for r in now.odd if r["kind"] != LOW_LIMIT]
+    here = {r["meter"]["id"] for r in asked}
+    lines: dict[str, dict[str, Any]] = {}
+    for r in then.odd:
+        mid = r["meter"]["id"]
+        if r["kind"] == LOW_LIMIT:
+            low[mid] = max(low.get(mid, r), r, key=lambda x: x["pace"])
+        elif mid not in here:
+            lines.setdefault(mid, {**r, "kind": OLD_NUMBERS, "last_day": r["day"], "amount": None, "count": 1, "pace": None, "take_off": None, "partly": False})
+    if here or lines.keys() & olds.keys():
+        lines = {mid: r for mid, r in lines.items() if mid in olds}  # of the other meters both say the same, and they were only judged together
+    said = {(mid, OLD_NUMBERS) for mid in lines} | {(mid, LOW_LIMIT) for mid in low}
+    return replace(now, odd=sorted([*asked, *low.values(), *lines.values()], key=lambda r: (r["at"], r["meter"]["id"], r["kind"])),
+                   small=[r for r in now.small if (r["meter"]["id"], r["kind"]) not in said], doubtful=now.doubtful or then.doubtful)
 
 
 def _read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None,

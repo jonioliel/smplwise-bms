@@ -251,6 +251,24 @@ def test_without_old_numbers_the_counter_is_the_one_of_2810(seed, tmp_path):
     with store.db.connection(mode="read") as conn:
         rows = [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings ORDER BY ts")]
     assert not [r for r in rows if r[2] & ec.F_OLD] and store.as_2810("m", T0, T0 + 60 * c.long, c.limit) is None
-    with _As2810(profile, "m", rows, c.limit, None).db.connection() as conn:
+    with _As2810(store, "m", rows, c.limit, None).db.connection() as conn:
         assert [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings ORDER BY ts")] == rows, c.things
     assert len({f for _ts, _v, f in rows}) > 2, "something happened to it"
+
+
+def test_the_rules_of_2810_know_the_meter_from_before_and_what_was_counted(tmp_path):
+    """A load of 40 kWh within an hour every four days, above the limit of 5 kW, is ordinary for this meter. The readings that are gone through once more begin
+    after most of these; its pace is looked for in 60 days all the same. And what each quarter of an hour counted is what the store has."""
+    store, day = EnergyStore(tmp_path / "e.db", ec.ENERGY), 1440
+    use = lambda m: 1_000 * m // 60 + 40_000 * sum(m >= d * day + 600 for d in range(2, 48, 4))  # noqa: E731
+    cut = 35 * day
+    minutes = [m for m in range(0, 48 * day, 60) if not cut < m < cut + 720] + [cut + 720 + 5 * k for k in range(1, 12)]
+    shows = lambda m: use(cut + 6 * (m - cut - 720)) if m % 60 and m > cut else use(m)  # noqa: E731
+    store.apply([Sample("m", T0 + 60 * m, shows(m), 5.0) for m in sorted(minutes)], TZ)
+    start, end = T0 + 60 * 33 * day, T0 + 60 * 40 * day
+    then = store.as_2810("m", start, end, 5.0)
+    assert then is not None, "old numbers came"
+    jumps = [ts for ts, kind, _wh in then.odd_steps("m", start, end) if kind == "jump"]
+    assert len(jumps) == 2
+    assert [e.beyond_wh for e in ep.odd_events(then, "m", start, end, 5_000 / 3600) if e.kind == "jump"] == [0, 0]
+    assert then.intervals("m", start, end) == store.intervals("m", start, end) != []

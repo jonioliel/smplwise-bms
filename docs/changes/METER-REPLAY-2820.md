@@ -102,16 +102,20 @@ asked until now too. The numbers that are taken for old ones are a judgement, an
   the meter before you approve it." So does a bill that ends among them. All the falls of one such time count together, and so does a lower number within a week after it
   that brings the counter back once more. They are one line for each meter and day; a second one when there is a doubt about the same day too.
 - **What 2.81.0 would have said is asked for, not guessed.** Three times a kind of old numbers was found for which the rules above said less than 2.81.0: numbers that fell twice among old ones, old ones
-  that ended where the meter rested, and a bill that began minutes after a fall. So the rules above only find the words. When they have nothing to ask, and numbers of a meter were taken for old ones since
+  that ended where the meter rested, and a bill that began minutes after a fall. So the rules above only find the words. Whenever numbers of a meter were taken for old ones since
   two weeks before the bill or until a week after it, the same readings go through the counter once more without the memory of times without readings, which is the counter of 2.81.0, and through the
   rules of the bill as 2.81.0 had them (`EnergyStore.as_2810`, `bill_readings.read`). If that waits, the bill waits, with the question about old numbers. So these rules can add a question and can never take one
   away. The readings are gone through in memory; nothing is written.
+  A meter that this version asks about already gets no second line, but for one question: a limit that is too low. A person answers that one in one bill, and the next ones only tell it
+  (`before_issue`). So it stays a line of its own, with the higher pace of the two, and what 2.81.0 says besides is asked beside it. The first version of this did not ask 2.81.0 then, and an
+  automatic bill with such a meter was issued (found by the review).
 - **A meter of which no number was taken for an old one** does not go that way: every rule of the counter that is new begins with such a number, so its marks are those of 2.81.0, and the rules of the
   bill that are new only add. The first is a test (`Never` in the file below), and the second is measured with the same meters.
   40 of them, 7,944 bills: none that waited in 2.81.0 goes, and 158 more wait (79 bills, each looked at alone and beside others). All 158 are the question about false numbers that are on two bills, above:
   of 42 the sum is wrong by more than a hundredth; of the other 116 it is right, and the false numbers began or ended within minutes of the first or the last moment of the bill. The bills of the test are
   cut at such moments on purpose. Asking less there is left for 2.83.
-- **Not known to it:** the limit of the meter at that time, when it was changed since. The present one is used.
+- **Not known to it:** the limit of the meter at that time, when it was changed since. The present one is used. That the clock of the server went back at a
+  reading which was not held here. And a restart that the source announces is taken as it was judged now: the last accepted reading can be older here than it was in 2.81.0. The last two are rare.
 - **A bill that begins among them** was not asked about in 2.81. It is told, and stops nothing.
 - **Rises beside a fall** (`climbed`, which holds an automatic bill by its setting) are looked for as if the old numbers were a fall, as in 2.81. When the rise is of the
   old numbers themselves nothing of it was counted: the automatic bill still waits, and what is said is the sentence above, without an amount.
@@ -188,9 +192,13 @@ The review of the money rules is required before the merge. What 2.81.0 (`v2.81.
 | 60 that use nothing for hours | 4,150 | 0 (22 before) | 436 |
 | 40 that were never silent | 7,944 | 0 | 158 |
 
-- `test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810`, through the application, electricity and water: failed on the version before, as it should. On this one: NOT_RUN, waits for its turn on the PC.
-- `tests/test_stops_as_2810_2820.py` (46 frozen meters, 12 that compare the marks): NOT_RUN, waits for its turn on the PC.
-- The whole of `tests/test_meter_replay_2820.py` and of the tests of bills and meters on this version: NOT_RUN. The time it takes: NOT_RUN on this version.
+These are the questions of the computation. The decision of the automatic run comes after them, with what a person approved before, and is measured apart: `tests/test_auto_as_2810_2820.py`, invented
+meters through the application to the automatic run of October, each in a bill with a meter whose limit is far too low, or with such a limit itself, approved in the bill of September.
+Of the answers of a person only that one is in it: a jump that was taken off a bill before is not.
+
+On the version before this correction (0b92738ae9), 26.12: `test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810`, through the application, electricity and water: passed, after it
+failed on 9199ce53d4. On this one everything is NOT_RUN and waits for its turn on the PC: that test, `tests/test_stops_as_2810_2820.py`, `tests/test_auto_as_2810_2820.py`, the whole of
+`tests/test_meter_replay_2820.py`, the tests of bills and meters, and the time it takes. The table was measured before the correction, which can only add lines.
 
 ## Register rows
 
