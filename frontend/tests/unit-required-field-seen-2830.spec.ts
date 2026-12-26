@@ -35,7 +35,7 @@ const focused = (field: Locator) => field.evaluate((el) => {
 const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 
 /** Where the field is once the page stands still. */
-async function goes(page: Page, name: string, save: Locator, field: Locator, message: Locator): Promise<void> {
+async function goes(name: string, save: Locator, field: Locator, message: Locator): Promise<void> {
   await expect(save).toBeInViewport({ ratio: 1 });
   await save.click();
   await expect.poll(() => focused(field), { message: `${name}: the field has the focus`, timeout: 5000 }).toBe(true);
@@ -77,7 +77,7 @@ for (const [size, viewport] of SIZES) {
       const field = form.locator('#wa-name');
       await field.fill('');
       await scrollTo(field, true);
-      await goes(page, 'account name', form.locator('[data-save]'), field, form.locator('[data-field-error="name"]'));
+      await goes('account name', form.locator('[data-save]'), field, form.locator('[data-field-error="name"]'));
     });
 
     test('a water account without a first day, from its start', async ({ page }) => {
@@ -86,7 +86,7 @@ for (const [size, viewport] of SIZES) {
       const field = form.locator('#wa-first_period_start');
       await field.fill('');
       await scrollTo(field, false);
-      await goes(page, 'account first day', form.locator('[data-save]'), field, form.locator('[data-field-error="first_period_start"]'));
+      await goes('account first day', form.locator('[data-save]'), field, form.locator('[data-field-error="first_period_start"]'));
     });
 
     test('a water account without a customer: the message is all that is marked', async ({ page }) => {
@@ -95,7 +95,7 @@ for (const [size, viewport] of SIZES) {
       const field = form.locator('#wa-customer_id');
       await field.selectOption('');
       await scrollTo(field, true);
-      await goes(page, 'account customer', form.locator('[data-save]'), field, form.locator('[data-field-error="customer_id"]'));
+      await goes('account customer', form.locator('[data-save]'), field, form.locator('[data-field-error="customer_id"]'));
     });
 
     test('a round of the maintenance without a name, from its end', async ({ page }) => {
@@ -103,7 +103,7 @@ for (const [size, viewport] of SIZES) {
       const form = await round(page);
       const field = form.locator('[data-maint-field="title"]');
       await scrollTo(field, true);
-      await goes(page, 'round title', form.locator('[data-maint-save]'), field, form.locator('#e-title'));
+      await goes('round title', form.locator('[data-maint-save]'), field, form.locator('#e-title'));
     });
 
     test('a customer without a name, from its end', async ({ page }) => {
@@ -112,7 +112,7 @@ for (const [size, viewport] of SIZES) {
       const field = form.locator('#wc-name');
       await field.fill('');
       await scrollTo(field, true);
-      await goes(page, 'customer name', form.locator('[data-save]'), field, form.locator('[data-field-error="name"]'));
+      await goes('customer name', form.locator('[data-save]'), field, form.locator('[data-field-error="name"]'));
     });
 
     test('a field that the server names', async ({ page }) => {
@@ -120,7 +120,7 @@ for (const [size, viewport] of SIZES) {
       const form = await customer(page);
       const field = form.locator('#wc-address');
       await scrollTo(field, true);
-      await goes(page, 'customer address', form.locator('[data-save]'), field, form.locator('[data-field-error="address"]'));
+      await goes('customer address', form.locator('[data-save]'), field, form.locator('[data-field-error="address"]'));
     });
   });
 }

@@ -88,13 +88,15 @@ function seen(el: Element): boolean {
   });
 }
 
-/** To the middle of each part that scrolls it, clear of the bars that stay at its edges. What only cuts (`overflow: hidden`) is not moved. */
+/** To the middle of each part that scrolls it, clear of the bars that stay at its edges. What only cuts (`overflow: hidden`) is not moved, unless it was
+ * moved already: a browser does that for a field that gets the focus, and nobody can scroll it back. */
 function bring(el: Element): void {
   const { top, bottom } = el.getBoundingClientRect();
   let middle = (top + bottom) / 2;
   for (let box = up(el); box; box = up(box)) {
     const root = box === page();
-    if ((!root && !/auto|scroll/.test(getComputedStyle(box).overflowY)) || box.scrollHeight <= box.clientHeight + 1) continue;
+    if (!root && !box.scrollTop && !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    if (box.scrollHeight <= box.clientHeight + 1) continue;
     const room = root ? innerHeight / 2 : box.getBoundingClientRect().top + box.clientTop + box.clientHeight / 2;
     const by = Math.max(-box.scrollTop, Math.min(box.scrollHeight - box.clientHeight - box.scrollTop, middle - room));
     if (Math.abs(by) < 1) continue;
