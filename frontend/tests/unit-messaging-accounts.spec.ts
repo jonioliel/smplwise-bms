@@ -12,8 +12,8 @@ import { AREA_TABS, INSTALLATION_ONLY_HREFS, TAB_PERMISSIONS, tabAllowed } from 
 // CR-038 slice 5a: the pure model of Settings › ערוץ ההודעות (src/messaging/accounts-model.ts), its text catalogue and the shell entries.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-messaging-accounts.spec.ts
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-const PACE = { min_gap_s: 15, jitter_s: 10, per_hour: 30, per_day: 150, per_recipient_hour: 4, hold_when_down_min: 15 };
-const RANGES = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 200], per_day: [1, 1000], per_recipient_hour: [1, 30], hold_when_down_min: [1, 240] } as WhatsappView['pacing_ranges'];
+const PACE = { min_gap_s: 15, jitter_s: 10, per_hour: 30, per_day: 150, per_recipient_hour: 4, per_recipient_danger_hour: 20, hold_when_down_min: 15 };
+const RANGES = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 200], per_day: [1, 1000], per_recipient_hour: [1, 30], per_recipient_danger_hour: [4, 60], hold_when_down_min: [1, 240] } as WhatsappView['pacing_ranges'];
 
 function view(): WhatsappView {
   return {
