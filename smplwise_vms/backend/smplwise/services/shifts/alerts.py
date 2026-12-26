@@ -804,6 +804,8 @@ def _give_back(conn: sqlite3.Connection, nid: str) -> None:
     if n is not None and n["state"] in ("open", "acknowledged") and n["severity"] == "critical":
         _let_go(conn, nid)
         conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = COALESCE(escalate_at, ?) WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+        if n["state"] == "acknowledged":  # ALERTS-REACH-2820: the timeline says who had taken the warning, as in `notify._fold`
+            notify._event(conn, nid, "reopened", iso_utc(notify.now_utc()), by=n["acked_by"])
 
 
 def keeps(conn: sqlite3.Connection, nid: str) -> bool:

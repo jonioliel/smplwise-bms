@@ -388,6 +388,31 @@ def test_the_escalation_reaches_who_snoozed_it(w, clock, fake_push):  # noqa: F8
     assert me["snoozed_until"] > notify.iso_utc(w.clock.now), "it was still snoozed"
 
 
+def test_an_acknowledged_one_opens_again_once_and_says_who_had_taken_it(w, fake_push):  # noqa: F811
+    kw = {"dedupe_key": "camera:1", "params": {"name": "לובי"}}
+
+    def ack():
+        assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("joni")).status_code == 200
+
+    def timeline():
+        return w.c.get(f"{API}/notifications/{nid}", headers=as_user("joni")).json()["timeline"]
+
+    nid = w.emit("camera.offline", "camera", w.cam, severity="info", **kw).id
+    ack()
+    for severity in ("info", "alert", "alert"):  # a repeat, and a rise that is not to critical
+        w.emit("camera.offline", "camera", w.cam, severity=severity, **kw)
+        assert _row(w, nid)["state"] == "acknowledged"
+    w.emit("camera.offline", "camera", w.cam, severity="critical", **kw)
+    assert _row(w, nid)["state"] == "open"
+    [took] = [e for e in timeline() if e["kind"] == "acknowledged"]
+    assert took["by_display"] and timeline()[-1]["kind"] == "reopened" and timeline()[-1]["by_display"] == took["by_display"]
+    ack()
+    for severity in ("alert", "critical", "info", "critical"):  # it jumps there and back: the danger was taken by a person
+        w.emit("camera.offline", "camera", w.cam, severity=severity, **kw)
+        assert (_row(w, nid)["state"], _row(w, nid)["severity"]) == ("acknowledged", "critical")
+    assert [e["kind"] for e in timeline()].count("reopened") == 1
+
+
 def test_a_rise_below_critical_leaves_the_snooze_and_the_acknowledge(w, fake_push):  # noqa: F811
     w.subscribe("ops2")
     kw = {"dedupe_key": "camera:1", "params": {"name": "לובי"}}

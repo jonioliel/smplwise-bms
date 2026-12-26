@@ -49,6 +49,8 @@ One change in `notify._fold`:
   `doors.windows.reraise_min` minutes) and by the end of a snooze of a water alert (CR-WATER78, section 16). Both were documented and only counted.
 - A notification that becomes critical when it was acknowledged is open again, with its escalation from the beginning. One that a person of a shift holds stays
   with that person: SHIFT-ALERT-2820 tells the holder and the shift.
+- That happens once: the severity of a notification never goes down, so a condition that jumps there and back does not open it again. The timeline keeps the acknowledge and gets the
+  event `reopened` with the person who had acknowledged; the detail view says so in words.
 - The steps of the escalation begin again with the danger.
 - When the shift area was switched off, or its last team closed, after somebody took the warning, the critical notification goes to everybody, as without a team. So it does when the rule
   of the shift fails.

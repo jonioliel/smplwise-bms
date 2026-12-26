@@ -440,6 +440,8 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         conn.execute("UPDATE notification_events SET at = ?, count = ? WHERE id = ?", (stamp, count, last["id"]))
     else:
         _event(conn, nid, "folded", stamp, count=count)
+    if reopened:  # once: the severity of a row never goes down again. `by` = who had acknowledged the warning
+        _event(conn, nid, "reopened", stamp, by=row["acked_by"])
     if rose:
         conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
     if again:

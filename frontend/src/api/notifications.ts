@@ -62,7 +62,7 @@ export interface Delivery extends Omit<Wire.NotifyDelivery, 'channel' | 'title' 
 }
 
 export interface TimelineEntry extends Omit<Wire.NotificationTimelineEntry, 'kind' | 'channel'> {
-  kind: 'created' | 'folded' | 'escalated' | 'acknowledged' | 'resolved' | 'delivery_failed';
+  kind: 'created' | 'folded' | 'escalated' | 'acknowledged' | 'reopened' | 'resolved' | 'delivery_failed';
   channel?: Channel;
 }
 
@@ -831,6 +831,7 @@ export function escalationTimeline(n: Notification, esc: EscalationSettings | nu
       case 'escalated': line('escalated', e.at, tr('הסלמה {v} · נשלח שוב ל־{v2} מנהלים', { v: e.step ?? '', v2: e.count ?? 0 }).replace('  ', ' '), esc && e.step ? tr('{v} דק׳ בלי אישור · דחיפה דחופה', { v: esc.after_min * e.step }) : ''); break;
       case 'delivery_failed': line('delivery_failed', e.at, e.channel ? tr('המסירה {channel} נכשלה', { channel: channelTo(e.channel) }) : tr('המסירה נכשלה'), tr('ההתראה במרכז')); break;
       case 'acknowledged': line('acknowledged', e.at, tr('אושר · {v}', { v: e.by_display ?? '' }).replace(/ · $/, ''), critical ? tr('ההסלמה נעצרה') : ''); break;
+      case 'reopened': line('reopened', e.at, tr('נפתחה שוב כי נעשתה קריטית'), e.by_display ? tr('אישר קודם: {v}', { v: e.by_display }) : ''); break;
       case 'resolved': line('resolved', e.at, tr('נפתר')); break;
     }
   }
