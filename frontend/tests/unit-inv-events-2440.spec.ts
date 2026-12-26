@@ -77,7 +77,7 @@ test('06:RACE-3 / 06:EVT-2: the list\'s source - the guard, the read on a route 
   const load = e.slice(e.indexOf('private async load() {'), e.indexOf('private onSearchInput('));
   expect(load).toMatch(/const current = this\.reads\.begin\(\);[^\n]*\s*(?:const told[^\n]*\s*)?this\.loadedFor = \{ cameraId: this\.cameraId, date: this\.date \};/);
   expect(load).toMatch(/const r = await listEvents\(\{[^\n]*\}\);\s*if \(!current\(\)\) return;\s*this\.events = r\.events;/);
-  expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*this\.error = describeError\(err\);/);
+  expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*(?:this\.toldMeanwhile = null;\s*)?this\.error = describeError\(err\);/);
   expect(e).toMatch(/protected willUpdate\(changed: PropertyValues\) \{\s*if \(!\(changed\.has\('cameraId'\) \|\| changed\.has\('date'\)\) \|\| !this\.loadedFor \|\| !isApi\(\)\) return;\s*if \(this\.loadedFor\.cameraId !== this\.cameraId \|\| this\.loadedFor\.date !== this\.date\) void this\.load\(\);/);
   const off = e.slice(e.indexOf('disconnectedCallback() {'), e.indexOf('protected willUpdate('));
   for (const line of ['this.thumbs.stop();', 'window.clearTimeout(this.qTimer);', 'window.clearTimeout(this.rowPreviewTimer);', 'window.clearTimeout(this.pushReloadTimer);', 'this.reads.cancel();']) expect(off, line).toContain(line);
