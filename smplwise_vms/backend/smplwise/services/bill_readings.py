@@ -30,8 +30,7 @@ A meter that the formula takes off and that did not report until the end of the 
 not taken off, so the bill may be too high. How much nobody knows, and nothing is guessed (BILL-SUBTRACTED-SILENT-2820).
 A meter that goes on sending the number it had is not silent, and is not told here: only the bill in which that number moves says so.
 
-A step is asked in one bill: in the one that has that moment, as its paper says it, and a jump in each bill that has some of it. A held reading is in no bill and
-is always asked (BILL-ASK-ONCE-2820).
+A step in the quarter hour where a bill stopped and the next one goes on is asked in both, as in 2.81: better twice than a bill that nobody looked at.
 
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
@@ -178,14 +177,6 @@ def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.dat
     return first if first > start and measured_before(provider, meter_id, start, first) else None
 
 
-def _asked_until(provider: Any, m: Mapping[str, Any], end: dt.datetime, stop: dt.datetime) -> dt.datetime:
-    """Up to when a bill asks about this meter: where it stops. A draft whose meter was silent then and reports again has more as soon as it is computed again,
-    and asks about that already."""
-    last, known = getattr(provider, "last_report_at", None), m.get("last_report_at")
-    now = last(m["meter_id"]) if last is not None and known and at_of(known) < end else None
-    return stop if now is not None and now > at_of(known) else at_of(m["end"]["at"])
-
-
 def _silent_since(provider: Any, m: Mapping[str, Any], end: dt.datetime) -> tuple[dt.datetime | None] | None:
     """Since when a meter of the bill has not reported (None inside: it never did), as its note says; None: it reported until the end, or does by now."""
     if m.get("reported_to_end") is not False:
@@ -266,7 +257,6 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                      "bill": r["bill"], "decided": None} for r in off]
         settled = {step for r in off for step in r["steps"]}
         stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its jumps
-        asks_to = _asked_until(provider, m, end, stop)
         back = later[m["meter_id"]] = [(b, left(kind, b, off, elsewhere(m["meter_id"], b, since))) for b in returns(provider, m["meter_id"], since)]
         apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         mine = steps(m["meter_id"], quarter(since), stop)
@@ -296,8 +286,6 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
                 continue  # SILENT-METER-QUARTER-2810: this bill stopped before it and has nothing of it, so the next one, which has it, asks. A held reading is in no bill
-            if s.kind != "held" and not (s.kind == "jump" and s.parts) and not since < s.at <= asks_to:
-                continue
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
             if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)

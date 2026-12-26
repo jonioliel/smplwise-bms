@@ -78,7 +78,7 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 - `METER-CATCH-UP-HOLD-2820` (`8e7d2cda0b`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`a468c96e53`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
   a completion that is only told counts neither for the bill nor for its own meter; the lines keep the four parts of their key; what is not in the bill at all becomes `old_numbers`; and the two kinds
-  of this row wait whatever the amounts are. In `notify_channels.dispatch` the people of the shift come first, and then whoever was rung already is left out.
+  of this row wait whatever the amounts are. The bound of `BILL-ASK-ONCE-2820` is taken out (its document says why): do not bring it back from another branch. In `notify_channels.dispatch` the people of the shift come first, and then whoever was rung already is left out.
 - `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
   `frontend/src/api/generated/wire-consumption.ts`.
 - `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. `BILL-DAYS-NOT-BILLED-2820` changes the same file, `bills-not-made-text.ts`: keep

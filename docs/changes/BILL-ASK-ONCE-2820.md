@@ -1,5 +1,12 @@
 # BILL-ASK-ONCE-2820 - a step of a meter is asked in one bill
 
+> **Taken back in 2.82, and not in its release notes.** The coordinator's rule for 2.82 is that whatever waited for a person in 2.81.0 waits, and that it comes before "asked once". This row does the
+> opposite by its nature: of two bills that waited, one goes out. Together with `METER-REPLAY-2820` it also hid false numbers from which the meter came back after the end of the bill: 20 bills of 14
+> frozen cases that waited in 2.81.0 did not wait. The bound is out of `bill_readings.read`, and `test_bill_ask_once_2820.py` asks for what 2.81.0 did. The cost: the office is sometimes asked twice.
+>
+> **For 2.83, `BILL-ASK-ONCE-2830`:** fewer needless questions, after they were measured. The narrow way that was proposed: only of a meter that stopped before the end of the bill, only for what is
+> from there to the end (`asks_to < s.at < stop`), and never for false numbers or `old_numbers`. What follows is the row as it was.
+
 Release 2.82, on top of `BILL-REMOVED-NEIGHBOUR-2820`; it does not need it. Electricity and water. No migration, no setting, no new text, and no bill counts anything else. Left for 2.82 by
 `LATE-BILL-WORDS-2810`.
 
