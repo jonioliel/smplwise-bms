@@ -134,7 +134,7 @@ export const en = {
   'לצלצל תמיד, בלי לשאול': 'Always ring, without asking',
   'לא לצלצל, בלי לשאול': 'Do not ring, without asking',
   'מי שבסכנה ולא כתב פרטים לא יעיר אף אחד בלילה.': 'A person in danger who wrote no details will wake nobody at night.',
-  'מילות סכנה שנכתבו בפרטים מצלצלות בכל אחת מהאפשרויות. סוג שכבוי ברשימת הפניות הדחופות לא שואל ולא מצלצל.': 'Words of danger in the details ring with every one of these choices. A type that is off in the list of urgent requests does not ask and does not ring.',
+  'מילות סכנה שנכתבו בפרטים מצלצלות בכל אחת מהאפשרויות. סוג שכבוי ברשימת הפניות הדחופות לא שואל ולא מצלצל. ניצוצות או ריח שרוף שייכים גם לחשמל וגם לאש, ודי שאחד מהם דלוק.': 'Words of danger in the details ring with every one of these choices. A type that is off in the list of urgent requests does not ask and does not ring. Sparks or a burning smell belong to both electricity and fire, and one of them being on is enough.',
   'למי נשלחת הודעת אישור על דיווח מהמדבקה': 'Who gets the approval message after a sticker report',
   'עד 3 מספרים, בשעות השליחה': 'Up to 3 numbers, in the sending hours',
   'לכל מי שהשאיר מספר, בכל שעה': 'Everyone who left a number, at any hour',

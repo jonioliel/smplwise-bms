@@ -150,7 +150,7 @@ export class TicketsIntakeSettings extends LitElement {
     return this.choice('sticker_night_ring', st('דיווח חמור ממדבקה בלי פירוט: האם לצלצל בלילה'), now, [
       { id: 'ask', label: st('לשאול "יש עכשיו אדם בסכנה?", ולצלצל רק אחרי "כן"') }, { id: 'always', label: st('לצלצל תמיד, בלי לשאול') },
       { id: 'never', label: st('לא לצלצל, בלי לשאול'), note: st('מי שבסכנה ולא כתב פרטים לא יעיר אף אחד בלילה.') }], off,
-      st('מילות סכנה שנכתבו בפרטים מצלצלות בכל אחת מהאפשרויות. סוג שכבוי ברשימת הפניות הדחופות לא שואל ולא מצלצל.'));
+      st('מילות סכנה שנכתבו בפרטים מצלצלות בכל אחת מהאפשרויות. סוג שכבוי ברשימת הפניות הדחופות לא שואל ולא מצלצל. ניצוצות או ריח שרוף שייכים גם לחשמל וגם לאש, ודי שאחד מהם דלוק.'));
   }
 
   private numberRow(key: IntakeLimitKey, label: Parameters<typeof itx>[0], s: IntakeSettings, off: boolean) {
