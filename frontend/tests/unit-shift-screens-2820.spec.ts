@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { BoardTeam, PartHours, ShiftTeam, Slot } from '../src/api/shift-area';
+import { fitRows } from '../src/components/fit-rows';
 import { heightOf, linesOf, packTeams, partsOf } from '../src/shift/board-fit';
 import { inOrder, instantOf, offText, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
 import { draftOf, emptyDraft, moved, patternOf, peopleOf } from '../src/shift/team-draft';
@@ -106,4 +107,19 @@ test('the hour that the clocks show twice is the first of the two, as the server
 test('events: the open ones first, each part from the newest to the oldest', () => {
   const e = (id: string, at: string, state: 'open' | 'done') => ({ id, at, state });
   expect(inOrder([e('a', '2026-12-29T08:15:00Z', 'done'), e('b', '2026-12-28T22:10:00Z', 'open'), e('c', '2026-12-29T11:40:00Z', 'open'), e('d', '2026-12-29T09:00:00Z', 'done')]).map((x) => x.id)).toEqual(['c', 'b', 'd', 'a']);
+});
+
+test('a paged list: the first row is the measure, a cut page takes a row off, and a higher box gives it back', () => {
+  const row = { gap: 8, first: 60 };
+  expect(fitRows({ ...row, height: 200, drawn: 3, whole: 3 })).toEqual({ per: 3, cap: undefined });
+  // more is drawn than was promised: the list was not measured yet, and nothing is concluded from it
+  expect(fitRows({ ...row, height: 130, drawn: 3, whole: 1 })).toEqual({ per: 2, cap: undefined });
+  const cut = fitRows({ ...row, height: 200, drawn: 3, whole: 2 });
+  expect(cut).toEqual({ per: 2, cap: { rows: 2, height: 200 } });
+  // the shorter page is whole: the third row does not come back and go again
+  expect(fitRows({ ...row, height: 200, drawn: 2, whole: 2 }, cut.cap)).toEqual(cut);
+  expect(fitRows({ ...row, height: 160, drawn: 2, whole: 2 }, cut.cap).per).toBe(2);
+  // an alert above it was closed
+  expect(fitRows({ ...row, height: 540, drawn: 2, whole: 2 }, cut.cap)).toEqual({ per: 8, cap: undefined });
+  expect(fitRows({ ...row, height: 20, drawn: 1, whole: 0 }).per).toBe(1);
 });

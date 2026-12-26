@@ -525,6 +525,18 @@ test.describe('now', () => {
     await noScroll(page);
     await shot(page, 'now-due-alert');
   });
+  test('a laptop: a whole row of who is on shift, beside both handovers and what was planned', async ({ page }) => {
+    test.skip(!wide(), 'a wide and low window only');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    for (const planned of [false, true]) {
+      if (planned) await page.goto('about:blank');
+      await open(page, '/shift/now', { as: 'manager', planned });
+      await expect(now(page).locator('[data-fit="mates"] .mate').first()).toBeVisible();
+      await expect(now(page).locator('[data-team-hand]')).toBeVisible();
+      await noScroll(page);
+      await shot(page, `now-laptop${planned ? '-planned' : ''}`);
+    }
+  });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
     await expect(now(page).locator('[data-planned]')).toHaveCount(0);

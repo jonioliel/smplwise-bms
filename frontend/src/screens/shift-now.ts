@@ -375,6 +375,14 @@ export class ShiftNowScreen extends ControlScreen {
     const third = !calm && plan !== nothing && hand === nothing ? plan : hand;
     return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
   }
+  /** A wide screen has room for the third card in the first column; a low one (a laptop) puts it under the events, unless an alert is open there. */
+  private wide(d: ShiftNow) {
+    const box = this.alertBox(d.zone);
+    const hand = this.handCard();
+    const team = this.due ? nothing : this.teamHand(d);
+    const low = hand !== nothing && window.matchMedia('(max-height: 53em)').matches;
+    return html`<div class="col">${this.onShift(d)}${hand}${low ? nothing : team}</div><div class="col">${box}${this.eventsCard(d)}${low && box === nothing ? team : nothing}</div>`;
+  }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
   private mine(d: ShiftNow) {
     const m = d.mine;
@@ -406,7 +414,7 @@ export class ShiftNowScreen extends ControlScreen {
         : html`<div class="body"><div class="sk" role="status" aria-busy="true" aria-label=${tr('עכשיו')}></div>${phone ? nothing : html`<div class="sk"></div>`}</div>`}</sw-page>${toast}`;
     }
     const asked = SHIFT_NOW_VIEWS.find((v) => v.id === (this.view || this.params.get('view')))?.id ?? 'mine';
-    const parts = this.layout === 'wide' ? html`<div class="col">${this.onShift(d)}${this.handCard()}${this.teamHand(d)}</div><div class="col">${this.alertBox(d.zone)}${this.eventsCard(d)}</div>${this.planned(d) ? html`<div class="col">${this.plannedCard(d)}</div>` : nothing}${this.strip()}`
+    const parts = this.layout === 'wide' ? html`${this.wide(d)}${this.planned(d) ? html`<div class="col">${this.plannedCard(d)}</div>` : nothing}${this.strip()}`
       : phone ? (asked === 'events' ? html`<div class="col">${this.eventsCard(d)}</div>` : asked === 'summary' ? html`<div class="col">${this.handCard()}${this.due ? nothing : this.teamHand(d)}${this.strip()}${this.noSummary(d)}</div>` : this.mine(d))
         : html`${this.mid(d)}${this.strip()}`;
     const m = d.mine;

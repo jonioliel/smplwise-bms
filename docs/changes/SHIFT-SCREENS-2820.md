@@ -158,6 +158,11 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - A phone shows one list of names at a time (will stop, will start, no permission), chosen above it with its number. Before this the end of the
   part lay under the save button. The place and the manager of a team share a row there.
 - The end of a shift with a team holds two rows less on a low tablet or laptop.
+- A paged list measures its first row. When a later page has a higher row that would be cut, the list holds fewer rows until its box is higher
+  again (`components/fit-rows.ts`).
+- On a phone and on a desktop the handovers of the team wait while the last one of the site has to be acknowledged: its button and theirs did not
+  fit together. On a laptop (a wide window of 848 px or lower) the handovers of the team stand under the events, unless an alert is open there.
+- On a phone with a clock of twelve hours the hours of a shift were cut ("03:00 P"): the fields of the hours are wider now.
 - `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
 
 ## Who sees the area

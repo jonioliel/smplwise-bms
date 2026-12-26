@@ -75,7 +75,10 @@ export class ShiftTeamForm extends LitElement {
     .hour { display: grid; grid-template-columns: 3.25rem repeat(2, minmax(0, 1fr)) auto; gap: var(--sw-s-2); align-items: center; font-size: var(--sw-fs-sm); }
     .hour b { font-weight: var(--sw-fw-semibold); }
     .hour .lbl { grid-column: 4; justify-self: center; }
-    :host([phone]) .hour input { padding-inline: var(--sw-s-1); text-align: center; }
+    /* a phone with a clock of twelve hours writes AM and PM in these fields */
+    :host([phone]) .hour { gap: var(--sw-s-1); }
+    :host([phone]) .hour need-stepper { gap: 0; --need-w: 1.25rem; }
+    :host([phone]) .hour input { padding-inline: 0.125rem; text-align: center; }
     :host([phone]) .hour input::-webkit-calendar-picker-indicator { display: none; }
 
     [data-part='preview'] { container-type: inline-size; }
