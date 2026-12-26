@@ -2,7 +2,8 @@
 rules of the counter say now. What 2.81.0 said is frozen in fixtures/stops_2810.json: `said(seed)` with the services of v2.81.0.
 
 Each case is a meter of four days with one or two things that go wrong, and bills that begin or end just before, in and just after them: of 30 and 50 kWh (3 and
-5 m3) and of the whole time, of this meter alone and beside others, looked at two hours after the end and when everything has come. Invented meters only."""
+5 m3) and of the whole time, of this meter alone and beside others, looked at two hours after the end and when everything has come. From 1000 on: a meter that was
+silent, and then sent lower numbers that fell more than once (`Falls`). Invented meters only."""
 from __future__ import annotations
 
 import datetime as dt
@@ -25,6 +26,8 @@ WAITS, CLIMBED, GOES = "w", "c", "."  # waits for a person; an automatic one wai
 
 class Case:
     """A meter, and what it shows at each minute; None when nothing came."""
+
+    long = LONG
 
     def __init__(self, seed: int) -> None:
         r = random.Random(seed)
@@ -81,7 +84,47 @@ class Case:
                     for size in self.sizes:
                         long = min(30 * 1440, max(60, round(size / self.load * 60 / 15) * 15))
                         out |= {(cut - long, cut, False), (cut - long, cut, True), (cut, cut + long, True)}
-        return sorted(out | {(0, LONG, True)}, key=lambda b: (b[2], b[1], b[0]))
+        return sorted(out | {(0, self.long, True)}, key=lambda b: (b[2], b[1], b[0]))
+
+
+class Falls(Case):
+    """Read once in ten minutes, silent for hours, and then lower numbers that climb and fall again, two to four times, before it is right."""
+
+    long = 2_100
+
+    def __init__(self, seed: int) -> None:
+        r = random.Random(seed - 1_000)
+        self.medium = r.choice(("energy", "water"))
+        self.unit, self.quantity = (1_000, "kwh") if self.medium == "energy" else (1_000_000, "m3")
+        self.load = r.choice((0.2, 0.5, 1, 2, 10) if self.medium == "energy" else (0.02, 0.05, 0.1, 0.2, 1)) * self.unit
+        self.limit = r.choice((100.0, 20.0, 5.0)) if self.medium == "energy" else r.choice((float(wm.DEFAULT_MAX_FLOW_LPH), 2_000.0, 300.0))
+        self.every, cut, at = r.choice((1, 5, 5, 10)), r.choice((60, 180, 420, 720)), r.randrange(900, 1_500) // 15 * 15
+        used, self.before, self.low = self.load * cut / 60, r.choice((0, 0, 300)), []
+        for _ in range(r.choice((2, 2, 2, 3, 4))):
+            low = max(self.low[-1] if self.low else 0.0, 0) + r.uniform(0.05, 0.6) * used * (r.uniform(0.1, 1) if self.low else 1)
+            n = r.choice((2, 3, 5, 9))
+            up = r.uniform(0, 1) * low
+            self.low += [low - up * k / n for k in range(n)]
+        self.low = [max(0, min(x, 0.98 * used)) for x in self.low]
+        self.things = [{"kind": "falls", "at": at, "cut": cut}]
+        self.sizes = [n * self.unit for n in ((30, 50) if self.medium == "energy" else (3, 5))]
+
+    def true(self, m: float) -> int:
+        return round(self.before * self.load + self.load * (m + 300) / 60)
+
+    def ends(self, t: dict) -> int:
+        return t["at"] + (len(self.low) + 1) * self.every
+
+    def shows(self, m: int) -> int | None:
+        (t,) = self.things
+        if t["at"] - t["cut"] < m < t["at"] or (m % 10 and not t["at"] <= m <= self.ends(t) + 3 * self.every):
+            return None
+        i = (m - t["at"]) // self.every - 1
+        return max(0, self.true(t["at"]) - round(self.low[i])) if m > t["at"] and 0 <= i < len(self.low) else self.true(m)
+
+
+def case(seed: int) -> Case:
+    return Falls(seed) if seed >= 1_000 else Case(seed)
 
 
 class _Provider:
@@ -106,18 +149,18 @@ def _when(minute: int) -> str:
 
 def said(seed: int, folder: Path) -> tuple[str, list[str]]:
     """What is said of each bill of the case, alone and beside others that use nine times as much: one letter each. And the kinds of what waits."""
-    c = Case(seed)
+    c = case(seed)
     store = EnergyStore(folder / f"{seed}.db", ec.ENERGY if c.medium == "energy" else wm.WATER_PROFILE)
-    minutes, fed, out, kinds = [m for m in range(0, LONG + 400, c.every) if c.shows(m) is not None], 0, "", []
+    minutes, fed, out, kinds = [m for m in range(0, c.long + 400, c.every) if c.shows(m) is not None], 0, "", []
     for a, b, late in c.bills():
-        until = LONG + 400 if late else b + 120
+        until = c.long + 400 if late else b + 120
         while fed < len(minutes) and minutes[fed] < until:
             few = [m for m in minutes[fed:fed + 48] if m < until]
             store.apply([Sample("m", T0 + 60 * m, c.shows(m), c.limit) for m in few], TZ)
             fed += len(few)
         with store.db.connection(mode="read") as conn:
             have = conn.execute("SELECT COALESCE(SUM(wh), 0) FROM intervals WHERE bucket >= ? AND bucket < ?", (T0 + 60 * a, T0 + 60 * b)).fetchone()[0]
-        own = have + c.load / 60 * (max(0, -a) + max(0, b - LONG - 400))  # the days before the first reading and after the last one were ordinary
+        own = have + c.load / 60 * (max(0, -a) + max(0, b - c.long - 400))  # the days before the first reading and after the last one were ordinary
         ends = {"start": {"kind": "measured", "at": _when(a)}, "end": {"kind": "measured", "at": _when(b)}}
         for others in (0, 9 * c.load * (b - a) / 60):
             used = {"m": Decimal(round(own)) / c.unit, "x": Decimal(round(others)) / c.unit}
@@ -138,5 +181,5 @@ def less(before: str, now: str) -> list[int]:
 @pytest.mark.parametrize("seed", [int(k) for k in json.loads(FROZEN.read_text(encoding="utf-8"))])
 def test_what_waited_in_2810_waits(seed, tmp_path):
     before, (now, kinds) = json.loads(FROZEN.read_text(encoding="utf-8"))[str(seed)], said(seed, tmp_path)
-    c = Case(seed)
+    c = case(seed)
     assert [(c.bills()[i // 2], "beside others" if i % 2 else "alone", kinds[i]) for i in less(before, now)] == [], c.things

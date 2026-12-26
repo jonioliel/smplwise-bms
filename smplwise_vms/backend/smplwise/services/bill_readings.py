@@ -243,6 +243,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         mine = [replace(s, kind="overcounted") if s.kind == "false_part" else s for s in mine if s.kind != "false_part" or s.at not in whole_too]
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             amount: int | None = None  # what is said, when that is not what the bill is judged by
+            twice = 0  # what 2.81 counted twice there, all the falls together, and judged the bill by
             if s.kind == "overcounted":
                 if s.at >= stop:  # back after the end: said is what is in this bill, less what it took off itself
                     amount = max(0, parts.get(s.at, 0) - int(sum(sum(taken_off(kind, b, off)) for b, _n in back if b.at == s.at)))
@@ -256,6 +257,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 if olds.get(s.at, 0) is None:
                     put(waits, (m["meter_id"], s.kind, s.at.astimezone(tz).date(), "fell"), meter, s, s.detail_wh)
                     continue
+                twice = olds.get(s.at) or 0
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
@@ -272,7 +274,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 known = 0 if s.kind == OLD_NUMBERS else fast if amount is None else amount
                 line = replace(s, kind=OLD_NUMBERS) if not known else s
                 put(jumps, day if known else (m["meter_id"], OLD_NUMBERS, day[2]), meter, line, known or None)
-                beyond += share * fast  # also what is after the end of the bill: whatever waited in 2.81 waits
+                beyond += share * max(fast, twice)  # also what is after the end of the bill: whatever waited in 2.81 waits
                 if s.kind in ("jump", "overcounted"):
                     counted += share * fast
                     false += abs(share) * known
