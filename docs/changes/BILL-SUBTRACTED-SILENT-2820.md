@@ -73,6 +73,7 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 - **A long time of silence that is allowed.** A meter can have a time of its own after which it counts as silent, up to 14 days (`OWN_STALE_RANGE`). One of 7 days that last reported 6 days before the end of the bill counts
   as reporting: no note, no waiting, and an automatic bill goes out. By hand: 0.4 of 144 hours, 57.6 kWh, about 40.78 with VAT at 0.60. The next bill gives it back; after a final bill nobody does.
   Proposed for 2.83: in a final bill a meter that is taken off is measured by the general time.
+- From 2.83 (`OPENING-READING-CORRECTED-2830`) an opening reading can also be entered in the draft of a corrected bill, and then its sum moves. In this version it cannot.
 - With "the staff only" the next bill still tells the customer "includes ... from an earlier period that was reported late" (`carried_in`), so he can learn there that a meter was late.
 
 ## Merge notes
@@ -102,4 +103,9 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 | Ten tests that `6b38b686b4` corrected or that this change touches (never reported, the reason, reports again, the band, the automatic run, the residents' application) | the workstation, while the last texts were edited | 10 passed |
 | The new cases of 6, on `b7263a0157` | the workstation | 10 passed; 2 failed after the check itself, by a mistake of the test (the answer of the list has no snapshot), which is corrected |
 | A late first reading: all twelve cases, on `b7263a0157` and the corrected ones on `2fd37ede22` | the workstation | 12 passed |
-| Everything on the branch after the merge of the three rows: the three test files, the near files, ruff, the wire check, the types, eslint, the unit tests and the screens | the workstation and the test server | NOT_RUN, in the queue |
+| The new case of a draft that waits for two things, electricity and water, without the correction in `before_issue.settle` and with it (`6c47ade2be`) | the workstation | 2 failed as expected; 2 passed |
+| The test files of this row, of the catch-up and of the stops as in 2.81.0, on `69a9de1f71` | the test server | 398 passed, 3 failed: mistakes and old expectations of two tests, no fault of the product |
+| `test_meter_replay_2820.py`, `test_meters_dirty_data_2820.py`, `test_meter_replay_alerts_2820.py` on `69a9de1f71` | the test server | 298 passed |
+| The two tests that `82faa1162d` corrects | the test server | NOT_RUN, in the queue |
+| Reading 20 waiting drafts again, against 2.81.0, on `f47f72844c` (before the merge into this branch), by the author of `METER-REPLAY-2820` | the workstation | median of 4 passes: 8.55 s of processor time against 8.1 s; this version asked about all 20 by itself, so 2.81.0 was not computed for any |
+| The near files, ruff, the wire check, the types, eslint, the unit tests and the screens | on the joint tree of 2.82 | NOT_RUN |
