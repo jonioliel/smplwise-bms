@@ -1,18 +1,18 @@
 # Project status — generated view
 
-Generated: 2026-12-26T07:50:44.119911+00:00
+Generated: 2026-12-26T11:20:22.363751+00:00
 
-Tasks: 1299 | Requirements: 1415 | Tests: 1432 | Screens: 32
+Tasks: 1303 | Requirements: 1419 | Tests: 1436 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 31
+- BACKLOG: 33
 - BLOCKED: 27
 - DONE: 564
-- IN_PROGRESS: 6
+- IN_PROGRESS: 8
 - REVIEW: 671
 
 ## Release scope counts
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 330
+- V2: 334
 - V3: 3
 
 ## Blockers
@@ -1354,3 +1354,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [DOCUMENTS-APP-2820](tasks/DOCUMENTS-APP-2820.md) | V2 | IN_PROGRESS | The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation | — |
 | [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | IN_PROGRESS | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
 | [DOCUMENTS-OFFICE-2820](tasks/DOCUMENTS-OFFICE-2820.md) | V2 | IN_PROGRESS | Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo | — |
+| [BACKUP-SIZE-2820](tasks/BACKUP-SIZE-2820.md) | V2 | IN_PROGRESS | A backup file that is too large is called so, and the free space is checked before every copy (server) | — |
+| [BACKUP-NOT-INCLUDED-2820](tasks/BACKUP-NOT-INCLUDED-2820.md) | V2 | IN_PROGRESS | A project backup says what it does not have, and carries the pictures of its rows | — |
+| [BACKUP-SHARED-FILES-2830](tasks/BACKUP-SHARED-FILES-2830.md) | V2 | BACKLOG | The stored files of a site are kept once and shared by all its automatic backups (server) | BACKUP-SIZE-2820 |
+| [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
