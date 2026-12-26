@@ -41,11 +41,13 @@ resident: before, a read of the first unit of the building was enough for it.
 
 | Check | Result |
 | --- | --- |
-| `link-opens-its-unit-2820.spec.ts` on the old code (the commit before the change): the tests of a link and of what is not there must fail | NOT_RUN |
-| The same with the change, three sizes | NOT_RUN |
-| `bills-new-number-2800.spec.ts` line 125, phone, repeated | NOT_RUN |
-| The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `unit-strip-restless-2810`, `evidence-tenants-residents-2690`) | NOT_RUN |
-| Types, ESLint | NOT_RUN |
+| `link-opens-its-unit-2820.spec.ts` on the old code (the released 2.81.0 build), desktop | 26.12, `77adf3740a`: 14 failed as they must, 2 passed (the data, and an address without a unit). Several of the 14 stopped at the usual five seconds before they came to their own question, so it runs again with the longer wait: NOT_RUN |
+| The same with the change, three sizes, the PC under load | 26.12, `77adf3740a`: 45 passed, 3 failed. In all three the reads were the right ones and the card was still being asked for when the five seconds ended; the first card of a page now has twenty. Again after that: NOT_RUN |
+| `bills-new-number-2800.spec.ts` line 125, phone, six times | 26.12, `77adf3740a`: 6 passed |
+| The test of a card that is still on its way, on `d450e40642`: must fail | NOT_RUN |
+| The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `evidence-tenants-residents-2690`) | NOT_RUN |
+| Types of the app and of the tests, ESLint of the four changed files | 26.12, `77adf3740a`: clean |
+| Units: `unit-tenants-residents-2690`, `unit-unit-types-2780`, `unit-gate-join-code-edges`, `unit-gate-join-code-exhausted-hint-2750` | 26.12, `77adf3740a`: 35 passed. `unit-strip-restless-2810` is a screen test and was not picked up here: NOT_RUN |
 
 Reviewed by reading (aa2d, 26.12, `f56e6dd02c`): yes, once the checks are green. Two rare cases have no test: a link that arrives while a building picked by hand is still read, and the open floor when another
 building was picked in the meantime (the invented data has one building). The test of a card that is still on its way must also be seen to fail on `d450e40642`.
