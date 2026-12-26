@@ -13,6 +13,8 @@ import { ict } from '../i18n/incoming-calls';
 import { intercomSnapshotUrl } from '../api/intercom';
 import type { IncomingCall } from '../api/intercom-calls';
 import type { StationMedia } from '../api/station-media';
+import type { TalkSession } from '../wiskey/talk-session';
+import { smt } from '../i18n/wiskey-station-media';
 import { homeMockupStyles } from './home-styles';
 import { homeExtraStyles } from './home-styles-extra';
 import { hi } from './home-icons';
@@ -44,6 +46,7 @@ export class SwHomeCall extends SwIncomingCall {
 
   protected updated(): void {
     super.updated();
+    if (!this.started) return;
     this.modal.sync(!!this.renderRoot.querySelector('.ovl'));
     const calls = this.active?.calls ?? [];
     const ringing = calls.filter((c) => c.state === 'ringing').length;
@@ -69,6 +72,18 @@ export class SwHomeCall extends SwIncomingCall {
     if (path) return html`<sw-camera-tile class="scene-pic" dark noDemo fit="cover" state="live" live .livePath=${path} profile="sub" poster=${c.still ? intercomSnapshotUrl(c.station_id, this.picture) : ''}></sw-camera-tile>`;
     if (c.has_camera && c.still) return html`<img class="scene-pic call-still" src=${intercomSnapshotUrl(c.station_id, this.picture)} alt=${tr('מי שבכניסה: ') + c.station_name} decoding="async" />`;
     return html`<div class="cam-off big">${hi('camoff')}<span>${tr('אין תמונה מהכניסה הזו')}</span></div>`;
+  }
+
+  /** TALK-MIC-TRUTH-2811: whether the entrance hears this person. "They can hear you" only while the microphone is open and its sound
+   * leaves (`talking`); without a talk here (the page
+   * was loaded again, or the same person answered on another device) the sheet says only that: elsewhere they may well be heard. */
+  private voice(s: TalkSession | undefined): string {
+    if (!s) return tr('אין דיבור פתוח במכשיר הזה.');
+    if (s.problem) return (smt().talk.problems as Record<string, string>)[s.problem] ?? smt().talk.problems.failed;
+    if (s.phase === 'starting') return tr('פותחים את המיקרופון…');
+    if (s.phase === 'talking') return tr('שומעים אותך בכניסה. אפשר לדבר.');
+    if (s.phase === 'open' && s.muted) return tr('המיקרופון מושתק.');
+    return tr('הדיבור נסגר. בכניסה לא שומעים אותך.');
   }
 
   /** What the person can do with a ringing call: only what this screen offers for it. */
@@ -106,7 +121,7 @@ export class SwHomeCall extends SwIncomingCall {
         return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 ? tr('פתח: {name}', { name: callDoor(c.locks, l.physical_index, ict()) }) : tr('פתח דלת')}</button>`;
       });
       side = html`<p class="ring-line">${hi('bell')}${mine ? tr('בשיחה') : tr('מצלצלים עכשיו')} <span class="num">${clockText(sec)}</span></p><h1>${mine ? tr('מדברים עם ') + c.station_name : tr('מישהו ב') + c.station_name.replace(/^ה/, '')}</h1>
-        <p class="sub">${mine ? (s?.muted ? tr('המיקרופון מושתק.') : tr('שומעים אותך בכניסה. אפשר לדבר.')) : this.choices(talkable, offered.length > 0)}</p>
+        <p class="sub">${mine ? this.voice(s) : this.choices(talkable, offered.length > 0)}</p>
         ${unread ? html`<p class="sub" role="note" data-call-caps-unread="strict">${tr('אי אפשר לפתוח את הדלת מכאן כרגע.')}</p>` : nothing}
         ${n ? html`<p class="sub" role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
         <div class="call-acts">

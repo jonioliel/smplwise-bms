@@ -85,7 +85,8 @@ export interface TalkStartReply {
 
 const station = (id: string) => `access-control/stations/${encodeURIComponent(id)}`;
 
-export const getStationMedia = (id: string) => get<StationMedia>(`${station(id)}/media`);
+/** `timeoutMs`: the call banner waits less than the usual minute (its answer and decline buttons wait for this read). */
+export const getStationMedia = (id: string, timeoutMs?: number) => get<StationMedia>(`${station(id)}/media`, { timeoutMs });
 
 /** One request per press of the button; never retried (a refusal is shown, the operator presses again). */
 export const startTalk = (id: string, clientRequestId: string) => post<TalkStartReply>(`${station(id)}/talk`, { client_request_id: clientRequestId });
