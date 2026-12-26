@@ -8,7 +8,7 @@ Design rules kept here (record 4.2 / 4.8):
   folded, quotes unified, digits folded to ASCII, runs of one letter collapsed, Latin lower-cased);
 - Hebrew proclitics (ו ה ב ל מ ש כ) are tried as ALTERNATIVES and only when the stem is itself a lexicon word and not a stop-list word;
 - the LONGEST phrase wins across all kinds ("דלת מעלית" is a lift, not a door; "לא בוער" is "not urgent", not a fire);
-- a safety trigger preceded within two tokens by a negation does not raise urgency (flag `safety_negated`);
+- a safety trigger preceded within two tokens by a negation, with no punctuation and no new line between them, does not raise urgency (flag `safety_negated`);
 - numbers that are a time, a date, a price or a phone fragment are masked before any place rule runs;
 - abstain over guess: a tie, or a score below 2, leaves the field empty with confidence `low`/`none`.
 Offsets are into the ORIGINAL text; the stored text is never changed."""
@@ -349,6 +349,28 @@ def _title(text: str) -> str:
     return ""
 
 
+_BEFORE_NOT = re.compile("^(?:וש|ו|ש)?(?:ב(?=(?:לא|אינ)$))?")
+
+
+def _is_negation(tok: Tok, lex: Lexicon) -> bool:
+    """"לא", "ולא", "שאין", "בלא". No other letter comes off a negation: "מלא" is full, not "no" (DANGER-NEGATION-2812)."""
+    return bool(set(tok.alts) & lex.negation) and (tok.key in lex.negation or _BEFORE_NOT.sub("", tok.key) in lex.negation)
+
+
+def _only_space(between: str) -> bool:
+    return all((ch.isspace() and ch != "\n") or ch == "־" or unicodedata.category(ch) == "Cf" or unicodedata.combining(ch) for ch in between)
+
+
+def _turned_down(text: str, toks: list[Tok], first: int, lex: Lexicon) -> bool:
+    """A negation up to NEG_WINDOW words before the danger, in one run of words: a comma, a full stop, a dash or a new line between them, and it is about something else."""
+    for i in range(first - 1, max(0, first - NEG_WINDOW) - 1, -1):
+        if not _only_space(text[toks[i].end:toks[i + 1].start]):
+            return False
+        if _is_negation(toks[i], lex):
+            return True
+    return False
+
+
 def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
     """The extraction (record 4.1). Returns a JSON-serialisable dict:
     {category: {value, confidence, evidence, candidates}, location: {value, ...}, place: {text, confidence, evidence, parts},
@@ -433,8 +455,7 @@ def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
     for m in matches:
         e = m.entry
         if e.kind == "safety":
-            before = toks[max(0, m.first - NEG_WINDOW):m.first]
-            if any(set(t.alts) & lex.negation for t in before):
+            if _turned_down(text, toks, m.first, lex):
                 if "safety_negated" not in flags:
                     flags.append("safety_negated")
                 continue

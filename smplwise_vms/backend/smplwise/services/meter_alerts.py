@@ -19,9 +19,9 @@ import datetime as dt
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from .. import sysnote
 from ..db import Database, new_id
@@ -95,6 +95,7 @@ class Shown:
 
     def __init__(self, item: Mapping[str, Any], now: float) -> None:
         own_clock = item["link"]["state"] != "none"
+        self.paused = item.get("status") == "paused"
         self.value: dict[tuple[str, str | None], float] = {}
         self.at: dict[tuple[str, str | None], float] = {}
         self.has: set[tuple[str, str | None]] = set()
@@ -167,20 +168,72 @@ def _never(s: Shown) -> Verdict | None:
     return Verdict(True, s.at[k], None, 0.0) if s.value[k] == 0 and not s.power else Verdict(False, s.at[k])
 
 
-def gap_of(own: float | None, below: Sequence[float | None]) -> dict[str, Any] | None:
+class Load(NamedTuple):
+    """What passes through a meter now (kW). `whole` false = part of it is not known."""
+    kw: float | None
+    whole: bool
+
+
+class Loads:
+    """METERS-DIAGRAM-ALL-2830: what passes through every meter of the tree. A meter that has a value is its value; one that has none stands for the
+    meters under it, so a board that does not report leaves no hole in the board above it. `power`: the value of a meter now. A paused meter that is still read keeps
+    its load in the sums, so pausing it opens no difference, but it is not said to be `measured`. Every meter is worked out once."""
+
+    def __init__(self, tree: Tree, power: Callable[[str], float | None], paused: Collection[str] = ()) -> None:
+        self.tree, self.power, self.paused = tree, power, paused
+        self._load: dict[str, Load] = {}
+        self._count: dict[str, tuple[int, int]] = {}
+
+    def _down(self, meter_id: str, done: Mapping[str, Any]) -> Iterator[str]:
+        """The meters from this one down that are not worked out yet, the lowest first. Not by recursion: a tree may be hundreds of levels deep."""
+        way, ask = [], [meter_id]
+        while ask:
+            at = ask.pop()
+            if at not in done:
+                way.append(at)
+                ask += self.tree.children.get(at, ())
+        return reversed(way)
+
+    def of(self, meter_id: str) -> Load:
+        for m in self._down(meter_id, self._load):
+            own = self.power(m)
+            self._load[m] = Load(own, True) if own is not None else self._sum(m)
+        return self._load[meter_id]
+
+    def _sum(self, meter_id: str) -> Load:
+        below = [self._load[c] for c in self.tree.children.get(meter_id, ())]
+        known = [b.kw for b in below if b.kw is not None]
+        return Load(sum(known) if known else None, bool(known) and all(b.whole for b in below))
+
+    def right_under(self, meter_id: str) -> list[Load]:
+        return [self.of(c) for c in self.tree.children.get(meter_id, ())]
+
+    def under(self, meter_id: str) -> dict[str, Any] | None:
+        """What a meter carries and how much under it is measured, as `MeterBelow` answers it; None when it feeds none."""
+        if not self.tree.children.get(meter_id):
+            return None
+        kw = self.of(meter_id).kw
+        for m in self._down(meter_id, self._count):
+            children = self.tree.children.get(m, ())
+            self._count[m] = (sum(self._count[c][0] + (self.power(c) is not None and c not in self.paused) for c in children), sum(self._count[c][1] + 1 for c in children))
+        measured, count = self._count[meter_id]
+        return {"load_kw": None if kw is None else round(kw, 3), "worked": self.power(meter_id) is None, "measured": measured, "count": count}
+
+
+def gap_of(own: float | None, below: Sequence[Load]) -> dict[str, Any] | None:
     """The load of a meter against the meters it feeds, as `MeterGap` answers it; None when there is nothing to compare."""
-    known = [v for v in below if v is not None]
+    known = [b.kw for b in below if b.kw is not None]
     if own is None or not known:
         return None
     total = sum(known)
     return {"own_kw": round(own, 3), "sum_kw": round(total, 3), "gap_kw": round(own - total, 3), "gap_pct": round((own - total) / own * 100, 1) if own > 0 else None,
-            "missing": len(below) - len(known), "count": len(below)}
+            "missing": sum(1 for b in below if not b.whole), "count": len(below)}
 
 
-def _gap(s: Shown, below: Sequence[Shown | None], lim: Limits) -> Verdict | None:
+def _gap(s: Shown, below: Sequence[Load], lim: Limits) -> Verdict | None:
     if not below or ("power", None) not in s.has:
         return None
-    g = gap_of(s.power, [b.power if b else None for b in below])
+    g = gap_of(s.power, below)
     if g is None:
         return UNKNOWN
     at = s.at["power", None]
@@ -189,11 +242,15 @@ def _gap(s: Shown, below: Sequence[Shown | None], lim: Limits) -> Verdict | None
     return Verdict(True, at, None, g["gap_pct"], float(lim.gap_pct), g["missing"])
 
 
-def judge(shown: Mapping[str, Shown], meter_id: str, tree: Tree, lim: Limits) -> dict[str, Verdict | None]:
-    """{kind: the verdict, or None when this meter does not measure what it takes}."""
+def loads_of(shown: Mapping[str, Shown], tree: Tree) -> Loads:
+    return Loads(tree, lambda m: s.power if (s := shown.get(m)) else None, {m for m, s in shown.items() if s.paused})
+
+
+def judge(shown: Mapping[str, Shown], meter_id: str, loads: Loads, lim: Limits) -> dict[str, Verdict | None]:
+    """{kind: the verdict, or None when this meter does not measure what it takes}. `loads`: of the same meters (`loads_of`)."""
     s = shown[meter_id]
     return {"voltage": _voltage(s, lim), "spread": _spread(s, lim), "pf": _pf(s, lim), "never": _never(s),
-            "gap": _gap(s, [shown.get(c) for c in tree.children.get(meter_id, [])], lim)}
+            "gap": _gap(s, loads.right_under(meter_id), lim)}
 
 
 # ---------------------------------------------------------------- beginning and end

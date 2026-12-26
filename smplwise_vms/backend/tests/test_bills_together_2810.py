@@ -95,13 +95,13 @@ def test_a_false_jump_is_not_told_as_hours_that_nobody_pays_for(w):  # noqa: F81
     last = _issue(w, last_draft(w))
     meter.readings, w.r.odd = later, [("m5", a, b, "jump", 425_000, 425_000, None, ((a, b, 425_000),))]
     first = w.draft(w.accounts(w.next_card())[0]["id"], DAYS)
-    hours = lambda bill: [(x["amount"], (x["bill"] or {}).get("number")) for x in told(w, bill)["unbilled_hours"]]  # noqa: E731
-    assert hours(first) == [("102.00", last["number"])]
+    hours = lambda bill: [(x["amount"], (x["bill"] or {}).get("number"), x["change"]) for x in told(w, bill)["unbilled_hours"]]  # noqa: E731
+    assert hours(first) == [("102.00", last["number"], "102.00")]
     whole = float(first["kwh"])
     [line] = told(w, first)["readings"]
     first = _jump(w, first, line["at"], "400.00")
     assert whole - float(first["kwh"]) == pytest.approx(304), "19 of the 25 hours"
-    assert hours(first) == [("6.00", last["number"])]
+    assert hours(first) == [("6.00", last["number"], "6.00")], "the change is with what this draft took off as well"
     first = _issue(w, first)
     # the correction of the last bill asks about its part of the jump, and adds the six hours
     d = _correct(w, last)
