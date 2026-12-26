@@ -366,9 +366,10 @@ export class ShiftNowScreen extends ControlScreen {
     const plan = this.plannedCard(d);
     const due = this.cur?.access === 'site' && !!this.cur.latest?.can_read;
     const calm = box === nothing;
-    const hand = plan === nothing || (calm && due) ? this.handCard() : nothing;
+    const bare = !this.planned(d)?.items.length; // "nothing was planned" does not take the place of what waits for this reader
+    const hand = plan === nothing || (due && (calm || bare)) ? this.handCard() : nothing;
     const under = !calm ? nothing : plan !== nothing ? plan : hand !== nothing ? this.teamHand(d) : nothing;
-    const third = plan !== nothing && !calm ? plan : hand;
+    const third = !calm && plan !== nothing && hand === nothing ? plan : hand;
     return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
   }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */

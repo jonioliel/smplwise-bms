@@ -516,6 +516,14 @@ test.describe('now', () => {
     await noScroll(page);
     await shot(page, 'now-due');
   });
+  test('while an alert is open and nothing was planned, the handover that waits stands beside it', async ({ page }) => {
+    test.skip(phone(), 'a phone has a part of its own for the handover');
+    await open(page, '/shift/now', { as: 'manager', planned: [], due: true, alert: 'taken' });
+    await expect(now(page).locator('shift-alert')).toBeVisible();
+    await expect(now(page).locator('[data-shift-ack]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'now-due-alert');
+  });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
     await expect(now(page).locator('[data-planned]')).toHaveCount(0);
@@ -704,6 +712,7 @@ test.describe('team', () => {
     await dlg.locator('[data-place-of="u-shay"]').click();
     await dlg.locator('[data-earlier]').click();
     await expect(dlg.locator('[data-place-of]').first()).toContainText('שי');
+    await expect(dlg.locator('[data-part="preview"]')).toHaveAttribute('aria-busy', 'false'); // the answer of the server, not the days that wait for it
     await noScroll(page);
     await shot(page, 'setup-preview');
     await next();
@@ -783,6 +792,7 @@ test.describe('team', () => {
     const st = await open(page, '/shift/team?team=t-security&part=hours', { race: true });
     await expect(team(page).locator('[data-save]')).toHaveAttribute('disabled', '');
     await team(page).locator('[data-need="night"]').getByRole('button', { name: /יותר/ }).click();
+    if (!phone()) await expect(team(page).locator('[data-part="preview"]')).toHaveAttribute('aria-busy', 'false');
     await noScroll(page);
     await shot(page, 'team-hours');
     await team(page).locator('[data-save]').click();

@@ -153,7 +153,8 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 
 - A tablet holds two cards in a column of the page "now", not three: who is on shift had no whole row. What was planned, or the team's
   handover beside the one of the site, stands under the events. An open alert takes that room; the planned tasks then stand beside, and the
-  handovers wait until it is taken care of. A handover that the reader has to acknowledge comes before the one of the team.
+  handovers wait until it is taken care of. A handover that the reader has to acknowledge comes before the one of the team, and before the card
+  of the planned tasks when that one is empty.
 - A phone shows one list of names at a time (will stop, will start, no permission), chosen above it with its number. Before this the end of the
   part lay under the save button. The place and the manager of a team share a row there.
 - The end of a shift with a team holds two rows less on a low tablet or laptop.
