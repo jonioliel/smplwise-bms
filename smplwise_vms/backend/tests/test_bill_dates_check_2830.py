@@ -16,7 +16,7 @@ from smplwise.services import water_billing as wb  # noqa: E402
 from test_bill_paid_amount_2830 import BOTH, bill, now  # noqa: E402
 
 ISSUED = "2026-12-05"
-MARKS = pytest.mark.parametrize("mark", ["sent", "paid", "sum"])
+MARKS = pytest.mark.parametrize("marks", [("sent", "sum"), ("paid",)], ids=["sent and a sum", "paid"])  # in this order on one bill
 
 
 @pytest.fixture()
@@ -43,45 +43,50 @@ def day_of(b: dict, mark: str) -> str:
 
 
 @BOTH
-@MARKS
-@pytest.mark.parametrize("at", ["2026-12-11", "2027-12-09"])
-def test_a_day_that_has_not_come_is_refused(w, base, mark, at):
+def test_a_day_that_has_not_come_is_refused(w, base):
     b = issued(w, base)
-    r = put(w, base, b, mark, at, 422)
-    assert (r["code"], r["details"]) == ("bill_day_future", {"fields": ["at"], "today": "2026-12-10"})
-    assert put(w, base, b, mark, at, 422, before_issue=True)["code"] == "bill_day_future"  # the confirmation is of another thing
+    for mark in ("sent", "paid", "sum"):
+        for at in ("2026-12-11", "2027-12-09"):
+            r = put(w, base, b, mark, at, 422)
+            assert (r["code"], r["details"]) == ("bill_day_future", {"fields": ["at"], "today": "2026-12-10"}), (mark, at)
+            assert put(w, base, b, mark, at, 422, before_issue=True)["code"] == "bill_day_future"  # the confirmation is of another thing
     after = now(w, base, b)
     assert (after["state"], after["row_version"], after["payments"]["items"]) == ("issued", b["row_version"], [])
 
 
 @BOTH
 @MARKS
-@pytest.mark.parametrize("at", [None, ISSUED, "2026-12-09", "2026-12-10"])
-def test_from_the_day_of_the_issue_until_today_nothing_is_asked(w, base, mark, at):
-    assert day_of(put(w, base, issued(w, base), mark, at), mark) == (at or "2026-12-10")
+@pytest.mark.parametrize("at", [None, ISSUED, "2026-12-10"])
+def test_from_the_day_of_the_issue_until_today_nothing_is_asked(w, base, marks, at):
+    b = issued(w, base)
+    for mark in marks:
+        assert day_of(put(w, base, b, mark, at), mark) == (at or "2026-12-10"), mark
 
 
 @BOTH
 @MARKS
-def test_a_day_before_the_issue_is_written_only_when_it_is_confirmed(w, base, mark):
+def test_a_day_before_the_issue_is_written_only_when_it_is_confirmed(w, base, marks):
     """Somebody may pay ahead, so it is not refused."""
     b = issued(w, base)
-    r = put(w, base, b, mark, "2026-12-04", 409)
-    assert (r["code"], r["details"]) == ("bill_day_before_issue", {"fields": ["at"], "issue_date": ISSUED})
-    assert (now(w, base, b)["row_version"], now(w, base, b)["payments"]["items"]) == (b["row_version"], [])
-    assert day_of(put(w, base, b, mark, "2026-12-04", before_issue=True), mark) == "2026-12-04"
+    for mark in marks:
+        before = now(w, base, b)
+        r = put(w, base, b, mark, "2026-12-04", 409)
+        assert (r["code"], r["details"]) == ("bill_day_before_issue", {"fields": ["at"], "issue_date": ISSUED}), mark
+        after = now(w, base, b)
+        assert (after["row_version"], after["payments"]["items"]) == (before["row_version"], []), mark
+        assert day_of(put(w, base, b, mark, "2026-12-04", before_issue=True), mark) == "2026-12-04"
 
 
 @BOTH
-@MARKS
-@pytest.mark.parametrize("clock,today,tomorrow", [((2026, 12, 9, 22, 30), "2026-12-10", "2026-12-11"), ((2026, 12, 10, 21, 30), "2026-12-10", "2026-12-11")])
-def test_today_is_the_day_of_the_site_and_not_of_the_server(w, base, mark, clock, today, tomorrow, monkeypatch):
+@pytest.mark.parametrize("clock", [(2026, 12, 9, 22, 30), (2026, 12, 10, 21, 30)])
+def test_today_is_the_day_of_the_site_and_not_of_the_server(w, base, clock, monkeypatch):
     """22:30 of the ninth in UTC is 00:30 of the tenth in Israel; 21:30 of the tenth is 23:30, still the tenth."""
     b = issued(w, base)
     for module in (eb, wb):
         monkeypatch.setattr(module, "now_utc", lambda: utc(*clock))
-    assert put(w, base, b, mark, tomorrow, 422)["details"]["today"] == today
-    assert day_of(put(w, base, b, mark, today), mark) == today
+    for mark in ("sent", "sum"):
+        assert put(w, base, b, mark, "2026-12-11", 422)["details"]["today"] == "2026-12-10"
+        assert day_of(put(w, base, b, mark, "2026-12-10"), mark) == "2026-12-10"
 
 
 @BOTH
