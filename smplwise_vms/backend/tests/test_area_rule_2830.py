@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from conftest import as_user, bind
+from conftest import as_user, bind, enable_search
+from insight215_fixtures import entity
 from test_building_scope_control_2351 import _site
 from test_building_scope_single_2351 import _multi_on
 from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
@@ -31,6 +32,11 @@ def two(bulk_app):
     _multi_on(c)
     with app.state.db.connection() as conn:
         site = conn.execute("SELECT site_id FROM buildings WHERE id = ?", (ids["A"],)).fetchone()[0]
+        at = "2026-11-02T10:00:00Z"
+        conn.execute("INSERT INTO events(id, source, raw_type, type, camera_id, channel, occurred_at, received_at, state, count, severity, confidence, details_json, dedup_key, "
+                     "created_at) VALUES ('e-light.lobby','ha','x','other',NULL,1,?,?,'none',1,'info','measured',?,'t:lobby',?)",
+                     (at, at, json.dumps({"entity_id": "light.lobby", "name": "light.lobby", "from": "off", "to": "on"}), at))
+    enable_search(c)
     _place(c, ids["fB"], "light.lobby", "lock.front")
     for user, scope in (("whole", ("installation", "*")), ("site", ("site", site)), ("floor", ("floor", ids["fB"])), ("both", ("building", ids["B"]))):
         bind(c, s, user, "site_admin", *scope)
@@ -39,15 +45,19 @@ def two(bulk_app):
     return {"app": app, "s": s, "c": c, "fake": fake, "ids": ids, "site": site}
 
 
+WHERE = ("map", "search", "page", "list", "action")
 PEOPLE = ("whole", "site", "floor", "both")
 
 
 def _seen(w, user: str, eid: str) -> dict[str, bool]:
-    """Everywhere the rule is asked: the map, the device's own page, the list, the action."""
+    """Everywhere the rule is asked: the map, the search, the device's own page, the list, the action."""
     c = w["c"]
     listed = c.get(f"{API}/devices/items", params={"kind": "lights"}, headers=as_user(user))
     assert listed.status_code == 200, listed.text
+    found = c.get(f"{API}/search", params={"q": eid}, headers=as_user(user))
+    assert found.status_code == 200, found.text
     return {"map": f'"{eid}"' in _get(c, user, f"floors/{w['ids']['fB']}/map").text,
+            "search": f'"{eid}"' in found.text,
             "page": c.get(f"{API}/ha/entities/{eid}", headers=as_user(user)).status_code == 200,
             "list": f'"{eid}"' in listed.text,
             "action": _do(c, user, eid).status_code == 202}
@@ -55,15 +65,28 @@ def _seen(w, user: str, eid: str) -> dict[str, bool]:
 
 @pytest.mark.parametrize("user", PEOPLE)
 def test_the_mark_on_an_allowed_floor_decides_for_every_kind_of_holder(two, user):
-    assert _seen(two, user, "light.lobby") == dict.fromkeys(("map", "page", "list", "action"), True)
+    assert _seen(two, user, "light.lobby") == dict.fromkeys(WHERE, True)
 
 
 @pytest.mark.parametrize("user", PEOPLE)
 def test_with_the_setting_the_area_decides_for_every_kind_of_holder(two, user):
     assert _rule(two["c"], "area").status_code == 200
-    assert _seen(two, user, "light.lobby") == dict.fromkeys(("map", "page", "list", "action"), False)
+    assert _seen(two, user, "light.lobby") == dict.fromkeys(WHERE, False)
     assert "light.lobby" not in [p["data"]["entity_id"] for p in two["fake"].calls]
-    assert _seen(two, "free", "light.lobby") == dict.fromkeys(("map", "page", "list", "action"), True), "nothing is denied to this one"
+    assert _seen(two, "free", "light.lobby") == dict.fromkeys(WHERE, True), "nothing is denied to this one"
+
+
+def test_the_stored_events_follow_the_same_rule(two):
+    app, c = two["app"], two["c"]
+
+    def hidden(user: str) -> bool:
+        with app.state.db.connection(mode="read") as conn:
+            return "light.lobby" in ha_scope.events_hidden(conn, principal_of(f"dev-{user}"), "events.read")
+
+    listed = lambda: "e-light.lobby" in {e["id"] for e in _get(c, "whole", "events").json()["events"]}  # noqa: E731
+    assert listed() and not any(hidden(u) for u in (*PEOPLE, "free"))
+    assert _rule(c, "area").status_code == 200
+    assert not listed() and all(hidden(u) for u in PEOPLE) and not hidden("free")
 
 
 @pytest.mark.parametrize("mode", ["map", "area"])
@@ -80,6 +103,52 @@ def test_a_mark_on_a_denied_floor_too_is_still_refused(two, mode):
     assert _rule(c, mode).status_code == 200
     _place(c, two["ids"]["fA"], "light.lobby")
     assert _do(c, "whole", "light.lobby").status_code == 403
+
+
+def _switch(two, eid: str) -> None:
+    """A switch in the lobby, which belongs to building A by its area; marked nowhere."""
+    with two["app"].state.db.connection() as conn:
+        entity(conn, eid, eid, area="lobby", state="on")
+
+
+def _wire(c, two, eid: str, user: str | None):
+    """The switch as the one of a lighting circuit on the plan of building B: save and publish."""
+    h = as_user(user) if user else {}
+    vid = c.get(f"{API}/floors/{two['ids']['fB']}/map").json()["plan"]["id"]
+    g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true").json()
+    circuit = {"id": "k1", "name": "אולם", "switch_entity_id": eid, "member_ids": [], "color_token": "circuit-1", "power_w": 0}
+    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], circuits=[circuit]), "base_revision": g["geometry"]["revision"]}, headers=h)
+    return r if r.status_code != 200 else c.post(f"{API}/plan-versions/{vid}/geometry/publish", headers=h)
+
+
+@pytest.mark.parametrize("mode", ["map", "area"])
+def test_a_circuit_is_wired_by_who_reaches_the_switch(two, mode):
+    c = two["c"]
+    assert _rule(c, mode).status_code == 200
+    _switch(two, "switch.hall")
+    r = _wire(c, two, "switch.hall", "whole")
+    assert r.status_code == 403, r.text
+    assert [x["reason"] for x in r.json()["details"]["circuits"]] == ["entity_placement_required"]
+    assert _do(c, "whole", "switch.hall", "switch.turn_off").status_code == 403
+    # wired by the administrator it is a mark as any other: the rule decides
+    assert _wire(c, two, "switch.hall", None).status_code == 200
+    assert _do(c, "whole", "switch.hall", "switch.turn_off").status_code == (202 if mode == "map" else 403)
+
+
+def test_a_mark_is_made_by_who_operates_the_device(two):
+    """The deny takes the operation alone: he sees the device, and does not put it on a floor of his."""
+    app, c, s = two["app"], two["c"], two["s"]
+    operate = _role(c, "הפעלה", "devices.control", "ha.entity.control")
+    bind(c, s, "hand", "site_admin", "installation", "*")
+    _deny(app, "hand", operate, ("building", two["ids"]["A"]))
+    put = lambda user: c.post(f"{API}/floors/{two['ids']['fB']}/anchors", json={"resource_type": "ha_entity", "resource_id": "light.garden", "x": 0.4, "y": 0.4},  # noqa: E731
+                              headers=as_user(user) if user else {})
+    assert c.get(f"{API}/ha/entities/light.garden", headers=as_user("hand")).status_code == 200
+    r = put("hand")
+    assert r.status_code == 403 and r.json()["details"]["reason"] == "entity_placement_required", r.text
+    assert _do(c, "hand", "light.garden").status_code == 403
+    assert put(None).status_code == 201
+    assert _do(c, "hand", "light.garden").status_code == 202, "marked by the administrator: the mark decides"
 
 
 def test_a_group_follows_the_rule_of_its_members(two):

@@ -213,7 +213,12 @@ def entity_placement_allowed(conn: sqlite3.Connection, principal: Principal, ent
     the floor gets it). The camera rule (security review T055 B1, `camera_reach_for_placement`) applies: an entity already
     anchored somewhere is placed again only by an editor holding placement.edit on one of the floors it is on now, with no
     explicit deny (placement.edit or map.read) on any of them; an entity anchored nowhere only by an installation-wide
-    placement.edit holder (as an unanchored camera, and an unmapped area - building_scope.RemapGuard, owner Q6a)."""
+    placement.edit holder (as an unanchored camera, and an unmapped area - building_scope.RemapGuard, owner Q6a).
+    AREA-RULE-2830: never an entity whose area is denied to him and that stands on no floor of his (ha_scope.area_kept)."""
+    from .ha_scope import area_kept
+
+    if entity_id in area_kept(conn, principal):
+        return False
     floors = entity_anchor_floors(conn, entity_id)
     if not floors:
         return authorize(conn, principal, "placement.edit", INSTALLATION).allowed

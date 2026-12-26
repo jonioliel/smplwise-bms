@@ -13,9 +13,13 @@ The rule is the same for a person who holds the whole installation with a denied
 A device that is marked nowhere follows its area. A device that is marked on a denied floor as well follows that denial. The setting counts only while the
 mapping of the areas counts for permissions (several buildings on, and "building permission by" = map and mapping).
 
+A mark is an item on the map, or the switch of a lighting circuit of a published plan. It is made by somebody who reaches the device already: a device
+whose area is denied to a person, and that stands on no floor of his, is marked for him by somebody else.
+
 ## Where
 - `services/building_scope.py`: `area_rule`, setting `security.area_rule`.
 - `services/ha_scope.py`: `FloorSet.area_out` and the questions that read it. `services/door_authority.py`: the same rule for unlocking.
+- `services/ha_scope.py` `area_kept`, asked by `services/access.py` and `services/circuit_placement.py` when a mark is made.
 - `PUT /home/area-rule` (needs `rbac.roles.manage` on the installation, audited as `security.area_rule`); `area_rule` in the mapping document. Open screens
   follow at once.
 - Settings, "How the mapping behaves": the choice, changed after a confirmation.

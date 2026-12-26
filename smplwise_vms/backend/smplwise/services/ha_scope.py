@@ -113,7 +113,7 @@ OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bu
 _PLACES = ("floor", "building", "site")
 
 
-def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, set[str]]:
+def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, FloorSet]:
     """(installation-wide, floor ids): wide callers get an empty set, everyone else the floors where they hold it
     (a FloorSet carrying the explicitly denied floors too). A holder of the whole installation with a deny on a place is not wide: his
     FloorSet is `everywhere` but there."""
@@ -377,12 +377,31 @@ def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[st
 
 
 def out_of_reach(conn: sqlite3.Connection, principal: Principal, permission: str) -> frozenset[str]:
-    """PLACE-DENY-2830: the entities a deny on their place keeps from a holder of the whole installation; empty for everybody else."""
+    """PLACE-DENY-2830: the entities a deny on their place keeps from a holder of the whole installation; for everybody else those whose area
+    decides (AREA-RULE-2830), as a rule empty."""
     _wide, floors = visible_floors(conn, principal, permission)
     if not getattr(floors, "everywhere", False):
-        return frozenset()
+        return getattr(floors, "area_out", frozenset())
     placed = placements(conn)
     return frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if not entity_visible(False, floors, placed, e))
+
+
+def area_kept(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
+    """AREA-RULE-2830: the entities whose area belongs to a place that is denied to this person, for seeing or for operating a device, and that no
+    mark puts on a floor of his. He places none of them on a map himself (services/access.entity_placement_allowed, circuit_placement.refusal):
+    the mark that decides is one that was made by somebody who reaches the device. Empty while the mapping does not count."""
+    from . import building_scope
+
+    if not building_scope.mapping_reach_on(conn):
+        return frozenset()
+    out: set[str] = set()
+    placed: Placements | None = None
+    for permission in ("entity.state.read", *sorted(OPERATE)):
+        _wide, floors = visible_floors(conn, principal, permission)
+        if floors.mapped_out:
+            placed = placements(conn) if placed is None else placed
+            out |= {e for e in floors.mapped_out if not any(p["floor_id"] in floors for p in placed.get(e, ()))}
+    return frozenset(out)
 
 
 def map_hidden(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
