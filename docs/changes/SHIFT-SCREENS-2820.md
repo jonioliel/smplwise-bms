@@ -161,14 +161,14 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - A paged list measures its first row. Rows differ in height and the count decides which row is the first, so the lowest count holds until the
   box is higher again (`components/fit-rows.ts`): a count that followed every measure drew the list for ever and froze the page.
 - On a phone and on a desktop the handovers of the team wait while the last one of the site has to be acknowledged: its button and theirs did not
-  fit together. On a laptop or a desktop (a wide window of 1056 px or lower) the handovers of the team stand under the events, unless an alert is open there.
+  fit together. On a laptop or a desktop (a wide window of 1056 px or lower) the handovers of the team stand under the events, unless an alert is open there (then: 848 px).
 - On a phone with a clock of twelve hours the hours of a shift were cut ("03:00 P"): the fields of the hours are wider now.
 - `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
 
 ## What the pictures of the last run showed (SHIFT-FIXES-2820, on 7689dbf6c6)
 
 - "Now" on a desktop of 900 px showed two of five people on shift, and one of five beside the planned tasks. The handovers of the team stand under
-  the events up to a window of 1056 px (it was 848). The column of the planned tasks is up to 24rem wide, so "nobody on shift" is read whole.
+  the events up to a window of 1056 px (it was 848). While an alert is open the old limit holds, so a desktop keeps them in the first column. The column of the planned tasks is up to 24rem wide, so "nobody on shift" is read whole.
 - The dialog of one slot was 4 px higher than a phone of 844 and scrolled. A person who is in the shift takes 2.75rem there.
 - The mark of an area in the bottom bar stood 12 px from the edge of its place, far from the icon when few areas share the bar. It is on the corner
   of the icon now. The security area has the same mark, so it moves as well (`shell/sw-app.ts`).

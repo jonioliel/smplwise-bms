@@ -567,6 +567,32 @@ test.describe('now', () => {
       await noScroll(page);
     }
   });
+  test('a desktop window: an open alert does not take the handovers of the team away', async ({ page }) => {
+    test.skip(!wide(), 'a wide window only');
+    await open(page, '/shift/now', { as: 'manager', alert: 'waiting' });
+    await expect(now(page).locator('shift-alert')).toContainText('דלת חירום נפתחה');
+    await expect(now(page).locator('[data-hand]')).toBeVisible();
+    await expect(now(page).locator('[data-team-hand]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'now-alert-handovers');
+  });
+  test('three columns stay inside the page where the wide layout begins', async ({ page }) => {
+    test.skip(!wide(), 'a wide window only');
+    await open(page, '/shift/now', { as: 'manager', planned: true });
+    const across = () => now(page).evaluate((el) => el.clientWidth);
+    const rest = 1440 - (await across());
+    for (const width of [1081, 1100]) {
+      await page.setViewportSize({ width: width + rest, height: 900 });
+      await expect.poll(across).toBe(width);
+      await expect(now(page)).toHaveAttribute('data-layout', 'wide');
+      expect(await now(page).locator('.body[data-planned]').evaluate((body) => {
+        const box = body.getBoundingClientRect();
+        return [...body.children].filter((x) => x.getBoundingClientRect().left < box.left - 1 || x.getBoundingClientRect().right > box.right + 1).length;
+      })).toBe(0);
+      await noScroll(page);
+    }
+    await shot(page, 'now-narrow-wide');
+  });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
     await expect(now(page).locator('[data-planned]')).toHaveCount(0);
