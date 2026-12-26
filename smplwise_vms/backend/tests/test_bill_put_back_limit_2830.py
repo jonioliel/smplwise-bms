@@ -87,9 +87,10 @@ def test_what_a_person_put_back_before_stays_so(world):  # noqa: F811
 
 def test_the_preview_says_what_will_be(world):  # noqa: F811
     mine, midnight, _own = _both(world, 320)
+    log = world.log(mine)
     r = world.ok(world.c.post(f"{world.api}/bills/{mine['id']}/jumps/preview", json={"row_version": mine["row_version"], "meter_id": world.mid, "at": midnight, "amount": None}))
-    assert world.text(111) in r.values(), r
-    assert world.now(mine)[world.q] == world.text(111) and world.log(mine) == world.log(world.now(mine)), "nothing was written"
+    assert r["amount"] == world.text(111)
+    assert (world.now(mine)[world.q], world.log(mine)) == (world.text(111), log), "nothing was written"
 
 
 @pytest.mark.parametrize("still,stays", [(320, 120), (340, 127)], ids=["altogether", "a part"])

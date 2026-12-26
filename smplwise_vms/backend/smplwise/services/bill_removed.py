@@ -100,11 +100,14 @@ def _sealed(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
     return [(_read(m["meter_id"], d), at_of(m["end"]["at"])) for m in json.loads(bill["snapshot_json"]).get("meters") or () for d in m.get("removed") or ()]
 
 
-def of_draft(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> list[Removal]:
+def of_draft(kind: BillKind, conn: sqlite3.Connection, bill_id: str, decided: bool = False) -> list[Removal]:
+    """`decided`: as people decided it, without what the draft changed by itself, because the counter was back or with the scale of the meter."""
     out: dict[tuple[str, str], Removal] = {}
     for action, details in conn.execute(f"SELECT action, details_json FROM {kind.events_table} WHERE bill_id = ? AND action IN (?, ?) ORDER BY rowid",
                                         (bill_id, REMOVED, RESTORED)).fetchall():
         d = json.loads(details)
+        if decided and (d.get("returned") or d.get("rescaled")):
+            continue
         key = (d["meter_id"], d["at"])
         if action == REMOVED:
             out[key] = _read(d["meter_id"], d)
@@ -330,9 +333,35 @@ def without(removals: Iterable[Removal], meter_id: str, wh: int, start: dt.datet
     return max(Decimal(0), Decimal(wh) - sum((r.inside(start, end) for r in removals if r.meter_id == meter_id), Decimal(0)))
 
 
+def _without(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], have: list[Removal], one: Removal, provider: Any) -> list[Removal]:
+    """BILL-PUT-BACK-LIMIT-2830: `have` without `one`. What this bill took off other jumps of the same false numbers may have given way to it, a part or all of it, and
+    is again as a person decided it, for `settled` to say how much of it stands now. Without the readings nobody can say that, and it stays as it is."""
+    def among(r: Removal) -> tuple[set[str], set[str]]:
+        """When the counter was back after it, and which of these times end the false numbers that it is among."""
+        backs = bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0]) if r.jump.counted else []
+        return {iso(b.at) for b in backs}, {iso(b.at) for b in backs if bill_readings.among(b, r.amount, r.jump.parts, r.back)[1]}
+
+    here, out = among(one)[1], [r for r in have if r is not one]
+    for r in of_draft(kind, conn, bill["id"], decided=True) if here else ():
+        if r.meter_id != one.meter_id or set(r.steps) & set(one.steps):
+            continue
+        now = next((n for n, x in enumerate(out) if x.meter_id == r.meter_id and set(x.steps) & set(r.steps)), None)
+        if now is not None and (out[now].bill is not None or out[now].jump.at != r.jump.at):
+            continue  # another decision about the same jump
+        r = r.today(conn, provider)
+        known, mine = among(r)
+        if not mine & here:
+            continue
+        if now is None:
+            out.append(r)
+        elif all(b[0] in known for b in out[now].back):
+            out[now] = r
+    return out
+
+
 def _put_back(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], have: list[Removal], one: Removal, provider: Any) -> list[Removal]:
     """What is left when `one` is put back. The bill before may have taken the same jump off, and that is put back only there."""
-    left = [r for r in have if r is not one]
+    left = _without(kind, conn, bill, have, one, provider)
     gone = {(r.meter_id, step) for r in left for step in r.steps}
     theirs = before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), provider)
     return settled(kind, left + [r for r in theirs if not any((r.meter_id, step) in gone for step in r.steps)], provider, beside(kind, conn, bill))
@@ -368,15 +397,16 @@ def _cover(removals: Iterable[Removal], jumps: Iterable[Iterable[str]]) -> bool:
 
 def follow(kind: BillKind, conn: sqlite3.Connection, bill_id: str, used: Iterable[Removal] = ()) -> None:
     """The draft was computed, and `used` was taken off it. When the scale of a meter changed since something was taken off it, or the counter was back at
-    its level, the log says how much it is now."""
+    its level, the log says how much it is now; and so of what is off again, because the jump that it gave way to was put back (`_without`)."""
     from . import bill_ledger as bl
 
     stands = {(r.meter_id, r.jump.at): r for r in used if r.bill is None}
     moved, back = [], []
     for r in of_draft(kind, conn, bill_id):
-        now, kept = r.today(conn), stands.get((r.meter_id, r.jump.at))
+        now, kept = r.today(conn), stands.pop((r.meter_id, r.jump.at), None)
         moved += [now] if now is not r else []
         back += [(RESTORED, now)] if kept is None else [(REMOVED, kept)] if text(kind, kept.amount) != text(kind, now.amount) else []
+    back += [(REMOVED, r) for r in stands.values()]
     names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()} if moved or back else {}
     for r in moved:
         bl.event(kind, conn, bill_id, REMOVED, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "rescaled": True})
