@@ -30,10 +30,11 @@ No baseline image of the gate shows this page.
 | Check | At | Result |
 | --- | --- | --- |
 | `unit-meters-tile-cut-2812.spec.ts` | `b017857eec` | 7 passed, 1 not measured: the desktop in Hebrew was the first page of a cold development server and did not open in ten minutes. Every page of the tiles at the other sizes, 349 numbers each |
-| The desktop in Hebrew again | | NOT_RUN |
+| The desktop in Hebrew again, after the page was opened once to warm the server | `7f7b479c58` | passed |
 | The same on the old screen | `overview.ts` of `5ae1e35908` | 6 failed as they should, all the tiles: in Hebrew the number is cut, in English the mark of the partial sum. The 2 of the phone passed |
 | `unit-virtual-meters-pages-2810.spec.ts`, the test of the tiles | `b017857eec` | passed |
-| Types and ESLint | | NOT_RUN here: with the merged tree of 2.81.2 |
+| ESLint on the changed files (merged tree of 2.81.2) | `7f7b479c58` | clean |
+| Types (merged tree of 2.81.2) | `7f7b479c58` | one error in the test, mended after it: a variable that may be null had no type of its own |
 | Merge with the electricity diagram (`fe91e24722`), tried without writing it | `b017857eec` | clean |
 
 ## 5. Release notes
