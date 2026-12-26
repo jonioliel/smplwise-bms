@@ -116,11 +116,12 @@ export class NoticeNewsSources extends LitElement {
       this.applyAnswer(await changeNewsSources(body.changes, body.was), sent);
       this.say(nt('nsSaved'));
     } catch (e) {
-      const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getNewsSources().catch(() => null) : null;
-      if (now) {
-        this.applyAnswer(now);
-        this.stale = true; // the card says what was changed and what to choose
-      } else this.say(describeError(e));
+      const moved = e instanceof ApiError && e.code === 'changed_meanwhile';
+      // also after "not valid": what somebody else saved meanwhile can be the reason
+      const now = moved || (e instanceof ApiError && e.status === 422) ? await getNewsSources().catch(() => null) : null;
+      if (now) this.applyAnswer(now);
+      if (now && moved) this.stale = true; // the card says what was changed and what to choose
+      else this.say(describeError(e));
     } finally {
       this.busy = false;
     }
@@ -161,16 +162,17 @@ export class NoticeNewsSources extends LitElement {
     const canLogo = !!r.id && !this.busy;
     const label = r.has_logo ? nt('nsLogoReplace') : nt('nsLogoUpload');
     const bad = healthOf(r, this.saved);
+    const sending = !r.id && this.busy; // a new source is known by what was sent until the answer gives it an id
     return html`<div class="row" data-ns-row=${r.id || 'new'} data-off=${r.enabled ? '0' : '1'} data-bad=${err ? '1' : '0'}>
       <div class="lg" data-ns-logo>${r.has_logo && r.logo_url ? html`<img alt="" src=${r.logo_url}>` : html`<sw-icon name="image" size="18"></sw-icon>`}</div>
-      <input class="inp" data-ns-name maxlength=${NAME_MAX} .value=${r.name} placeholder=${nt('nsName')} aria-label=${nt('nsName')} @input=${(e: Event) => this.set(i, { name: (e.target as HTMLInputElement).value })}>
-      <input class="inp ltr url" data-ns-url .value=${r.url} placeholder="https://" aria-label=${nt('nsUrl')} @input=${(e: Event) => this.set(i, { url: (e.target as HTMLInputElement).value })}>
+      <input class="inp" data-ns-name ?disabled=${sending} maxlength=${NAME_MAX} .value=${r.name} placeholder=${nt('nsName')} aria-label=${nt('nsName')} @input=${(e: Event) => this.set(i, { name: (e.target as HTMLInputElement).value })}>
+      <input class="inp ltr url" data-ns-url ?disabled=${sending} .value=${r.url} placeholder="https://" aria-label=${nt('nsUrl')} @input=${(e: Event) => this.set(i, { url: (e.target as HTMLInputElement).value })}>
       <div class="tools">
         ${r.custom ? html`<span class="chip">${nt('nsCustomTag')}</span>` : nothing}
         ${bad ? html`<span class="chip health" data-look="warn" data-ns-health=${bad.code} role="status"
           title=${nt('nsBrokenTip', { why: nt(bad.why) }) + ' · ' + (bad.lastOk ? nt('nsLastOk', { t: agoText(bad.lastOk, Date.now()) }) : nt('nsNeverOk'))}
           ><sw-icon name="warning" size="12"></sw-icon>${nt('nsBroken')} · ${nt(bad.why)}</span>` : nothing}
-        <label class="ck"><sw-toggle size="sm" labelHidden in-label label=${nt('nsEnabled')} data-ns-on .checked=${r.enabled} @change=${(e: Event) => this.set(i, { enabled: toggled(e) })}></sw-toggle>${nt('nsEnabled')}</label>
+        <label class="ck"><sw-toggle size="sm" labelHidden in-label label=${nt('nsEnabled')} data-ns-on ?disabled=${sending} .checked=${r.enabled} @change=${(e: Event) => this.set(i, { enabled: toggled(e) })}></sw-toggle>${nt('nsEnabled')}</label>
         <span class="sp"></span>
         <button class="ib" type="button" data-ns-logo-btn ?disabled=${!canLogo} title=${r.id ? label : nt('nsLogoSaveFirst')} aria-label=${label}
           @click=${(e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement).click()}><sw-icon name="upload" size="14"></sw-icon></button>
@@ -181,9 +183,9 @@ export class NoticeNewsSources extends LitElement {
         }}>
         ${r.has_logo ? html`<button class="ib" type="button" data-ns-logo-del ?disabled=${!canLogo} title=${nt('nsLogoRemove')} aria-label=${nt('nsLogoRemove')} @click=${() => this.dropLogo(i)}><sw-icon name="close" size="14"></sw-icon></button>` : nothing}
         <span class="sp"></span>
-        <button class="ib up" type="button" data-ns-up ?disabled=${i === 0} title=${nt('nsUp')} aria-label=${nt('nsUp')} @click=${() => (this.rows = move(this.rows, i, i - 1))}><sw-icon name="chevron" size="14"></sw-icon></button>
-        <button class="ib" type="button" data-ns-down ?disabled=${i === last} title=${nt('nsDown')} aria-label=${nt('nsDown')} @click=${() => (this.rows = move(this.rows, i, i + 1))}><sw-icon name="chevron" size="14"></sw-icon></button>
-        <button class="ib" type="button" data-ns-del title=${nt('nsDelete')} aria-label=${nt('nsDelete')} @click=${() => (this.rows = this.rows.filter((_x, k) => k !== i))}><sw-icon name="trash" size="14"></sw-icon></button>
+        <button class="ib up" type="button" data-ns-up ?disabled=${i === 0 || sending} title=${nt('nsUp')} aria-label=${nt('nsUp')} @click=${() => (this.rows = move(this.rows, i, i - 1))}><sw-icon name="chevron" size="14"></sw-icon></button>
+        <button class="ib" type="button" data-ns-down ?disabled=${i === last || sending} title=${nt('nsDown')} aria-label=${nt('nsDown')} @click=${() => (this.rows = move(this.rows, i, i + 1))}><sw-icon name="chevron" size="14"></sw-icon></button>
+        <button class="ib" type="button" data-ns-del ?disabled=${sending} title=${nt('nsDelete')} aria-label=${nt('nsDelete')} @click=${() => (this.rows = this.rows.filter((_x, k) => k !== i))}><sw-icon name="trash" size="14"></sw-icon></button>
       </div>
       ${err ? html`<span class="err" data-ns-err=${err}>${err === 'name' ? nt('nsErrName', { n: NAME_MAX }) : err === 'url' ? nt('nsErrUrl') : nt('nsErrDup')}</span>` : nothing}
     </div>`;

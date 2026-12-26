@@ -232,6 +232,24 @@ for (const [name, c] of Object.entries(CASES)) {
   });
 }
 
+// what the other one saved can be the reason for a refusal, so the list is read again after it too, and what is typed stays
+for (const name of ['the phone app', 'the message templates', 'the news sources'] as const) {
+  test(`${name}: a save that is "not valid" shows what somebody else saved meanwhile`, async ({ page }) => {
+    const c = CASES[name]!;
+    const o = await c.open(page);
+    await c.more(o);
+    await saveByOther(page, o, c.other(o.form.now));
+    await page.route(`**/api/v1/${o.path}`, (r) => (r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 422, json: { code: 'validation', user_message: 'x', retryable: false, correlation_id: 'mock', details: {} } }) : r.fallback()));
+    await o.save.click();
+    await expect(page.locator('[data-changed-by-other]')).toContainText(c.said);
+    await page.unroute(`**/api/v1/${o.path}`);
+    await o.save.click();
+    await expect.poll(() => o.form.saves.length).toBe(2);
+    c.kept(o.form.now);
+  });
+}
+
 test('the building\'s presence sensors: one tick sends one sensor, never the whole list', async ({ page }) => {
   await installGeneratorMock(page, { perms: ADMIN, count: 0 });
   const sensors = ['hall', 'lobby'].map((n) => ({ entity_id: `binary_sensor.${n}`, name: n, device_class: 'occupancy', area_id: null, area_name: null, tagged: false, state: 'clear', available: true }));

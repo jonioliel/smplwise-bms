@@ -25,7 +25,7 @@ import {
 } from '../api/insights';
 import { refreshInsightsVisibility } from '../insights/access';
 import { BOUNDS, fieldHint, fmtWhen, hasField, logRowView, monthLabel, numErrors, reasonWords, type NumKey } from '../insights/model';
-import { draftOf, editSettings, numOf, openSettings, readSettings, savedSettings, settingsBody, type SettingsDraft, type SettingsEdit } from '../insights/settings-edit';
+import { draftOf, editSettings, numOf, openSettings, pairTaken, readSettings, savedSettings, settingsBody, withPair, type PairEdit, type SettingsDraft, type SettingsEdit } from '../insights/settings-edit';
 import { insightCss } from '../insights/styles';
 import { retryMonths, unknownMonths } from '../insights/viewing-delivery-logic';
 import { ix, type IxKey } from '../i18n/insights';
@@ -67,7 +67,7 @@ export class InsightsSettings extends LitElement {
   @state() private busy = false;
   @state() private entities: HaEntity[] | null = null;
   @state() private entitiesError = false;
-  @state() private editing: { index: number; pair: DoorPair } | null = null;
+  @state() private editing: PairEdit | null = null;
   @state() private del: DeliveryAnswer | null = null;
   /** LOST-EDITS-REST-2830: the delivery's open form; it stands on `del` as it was last read */
   private delForm: SharedEdit<DeliveryForm, DeliveryKey> | null = null;
@@ -216,11 +216,11 @@ export class InsightsSettings extends LitElement {
     const f = this.form!;
     const err = hasField(this.bad, 'doors.pairs');
     return html`<div class="card" data-pairs><div class="ch-h"><h2>${ix('pairsTitle')}</h2>
-        <button class="btn" data-pair-new @click=${() => (this.editing = { index: -1, pair: { sensor_entity_id: '', lock_entity_id: null, rex_entity_ids: [], invert: false } })}><sw-icon name="plus"></sw-icon>${ix('newPair')}</button></div>
+        <button class="btn" data-pair-new @click=${() => (this.editing = { door: '', pair: { sensor_entity_id: '', lock_entity_id: null, rex_entity_ids: [], invert: false } })}><sw-icon name="plus"></sw-icon>${ix('newPair')}</button></div>
       ${err ? html`<div class="pad ferr">${ix('fieldInvalid')}</div>` : nothing}
       ${f.pairs.length ? html`<div class="tw"><table><thead><tr><th>${ix('pairDoor')}</th><th>${ix('pairLock')}</th><th class="hide-m">${ix('pairRex')}</th><th></th></tr></thead>
-        <tbody class="click">${f.pairs.map((p, i) => html`<tr class="hit" data-pair-row tabindex="0" aria-label=${ix('pairEdit')} @click=${() => (this.editing = { index: i, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } })}
-          @keydown=${(e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); this.editing = { index: i, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } }; } }}>
+        <tbody class="click">${f.pairs.map((p, i) => html`<tr class="hit" data-pair-row tabindex="0" aria-label=${ix('pairEdit')} @click=${() => (this.editing = { door: p.sensor_entity_id, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } })}
+          @keydown=${(e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); this.editing = { door: p.sensor_entity_id, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } }; } }}>
           <td class="title">${label(this.byId(p.sensor_entity_id))}</td><td>${p.lock_entity_id ? label(this.byId(p.lock_entity_id)) : html`<span class="muted">-</span>`}</td>
           <td class="hide-m">${p.rex_entity_ids.length ? p.rex_entity_ids.map((r) => label(this.byId(r))).join(', ') : html`<span class="muted">-</span>`}</td>
           <td class="n"><button class="btn icon" data-pair-remove aria-label=${ix('pairRemove')} title=${ix('pairRemove')} @click=${(e: Event) => { e.stopPropagation(); this.change({ pairs: f.pairs.filter((_, j) => j !== i) }); }}><sw-icon name="trash" size="16"></sw-icon></button></td></tr>`)}</tbody></table></div>` : nothing}</div>`;
@@ -279,11 +279,13 @@ export class InsightsSettings extends LitElement {
     const locks = ents.filter((e) => e.domain === 'lock');
     const rex = ents.filter((e) => REX_DOMAINS.includes(e.domain) && e.entity_id !== ed.pair.sensor_entity_id);
     const set = (patch: Partial<DoorPair>) => (this.editing = { ...ed, pair: { ...ed.pair, ...patch } });
-    const ok = !!ed.pair.sensor_entity_id;
+    const taken = pairTaken(this.form!.pairs, ed);
+    const ok = !!ed.pair.sensor_entity_id && !taken;
     return html`<sw-dialog open heading=${ix('pairEdit')} @close=${() => (this.editing = null)}>
       ${this.entitiesError ? html`<div class="banner bad" role="alert">${ix('pairsLoadError')}</div>` : nothing}
-      <div class="formrow">${ix('pairDoor')}<select class="inp" data-pair-door aria-label=${ix('pairDoor')} @change=${(e: Event) => set({ sensor_entity_id: (e.target as HTMLSelectElement).value })}>
-        <option value="" ?selected=${!ed.pair.sensor_entity_id}></option>${doors.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.sensor_entity_id}>${label(d)}</option>`)}</select></div>
+      <div class="formrow">${ix('pairDoor')}<select class="inp ${taken ? 'err' : ''}" data-pair-door aria-label=${ix('pairDoor')} aria-invalid=${taken} aria-describedby=${taken ? 'pair-taken' : nothing} @change=${(e: Event) => set({ sensor_entity_id: (e.target as HTMLSelectElement).value })}>
+        <option value="" ?selected=${!ed.pair.sensor_entity_id}></option>${doors.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.sensor_entity_id}>${label(d)}</option>`)}</select>
+        ${taken ? html`<span class="ferr" id="pair-taken" role="alert" data-pair-taken>${ix('pairTaken')}</span>` : nothing}</div>
       <div class="formrow">${ix('pairLock')}<select class="inp" data-pair-lock aria-label=${ix('pairLock')} @change=${(e: Event) => set({ lock_entity_id: (e.target as HTMLSelectElement).value || null })}>
         <option value="" ?selected=${!ed.pair.lock_entity_id}>${ix('pairNoLock')}</option>${locks.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.lock_entity_id}>${label(d)}</option>`)}</select></div>
       <div class="formrow">${ix('pairRex')}<div class="checks scrollbox">${rex.map((d) => html`<label><input type="checkbox" data-pair-rex .checked=${ed.pair.rex_entity_ids.includes(d.entity_id)}
@@ -291,9 +293,7 @@ export class InsightsSettings extends LitElement {
         @change=${() => set({ rex_entity_ids: this.toggleIn(ed.pair.rex_entity_ids, d.entity_id) })} />${label(d)}</label>`)}</div></div>
       <label class="checks"><span><sw-toggle size="sm" labelHidden in-label label=${ix('pairInvert')} data-pair-invert .checked=${ed.pair.invert} @change=${(e: Event) => set({ invert: toggled(e) })}></sw-toggle> ${ix('pairInvert')}</span></label>
       <div slot="footer" class="row"><button class="btn pri" data-pair-ok ?disabled=${!ok} @click=${() => {
-        const f = this.form!;
-        const pairs = ed.index < 0 ? [...f.pairs, ed.pair] : f.pairs.map((p, i) => (i === ed.index ? ed.pair : p));
-        this.change({ pairs });
+        this.change({ pairs: withPair(this.form!.pairs, ed) });
         this.editing = null;
       }}>${ix('pairAdd')}</button><button class="btn" @click=${() => (this.editing = null)}>${ix('close')}</button></div></sw-dialog>`;
   }

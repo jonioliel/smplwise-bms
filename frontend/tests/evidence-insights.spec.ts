@@ -942,9 +942,34 @@ test.describe('insights - settings', () => {
     await page.locator('[data-switch="insights.waste.enabled"]').click();
     await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('insights.waste.enabled'))).toBe(true);
     await page.locator('[data-pair-new]').click();
-    await page.locator('[data-pair-door]').selectOption('binary_sensor.back');
+    await page.locator('[data-pair-door]').selectOption('binary_sensor.back_exit');
     await page.locator('[data-pair-ok]').click();
     await expect(page.locator('[data-pair-row]')).toHaveCount(2);
+  });
+
+  // LOST-EDITS-REST-B-2830: a pair is known by its door. A second pair of the same door took the place of the first, and nothing said so
+  test('a door that has a pair cannot get another one, in a new pair or in place of the door of another', async ({ page }) => {
+    const m = await install(page);
+    await page.goto(url('/system/infra/insights'));
+    const [door, ok, taken, rows] = ['[data-pair-door]', '[data-pair-ok]', '[data-pair-taken]', '[data-pair-row]'].map((s) => page.locator(s));
+    await page.locator('[data-pair-new]').click();
+    await door.selectOption('binary_sensor.back');
+    await expect(taken).toBeVisible();
+    await expect(ok).toBeDisabled();
+    await door.selectOption('binary_sensor.back_exit');
+    await expect(taken).toHaveCount(0);
+    await ok.click();
+    await expect(rows).toHaveCount(2);
+    await rows.nth(1).click();
+    await expect(ok).toBeEnabled();
+    await door.selectOption('binary_sensor.back');
+    await expect(taken).toBeVisible();
+    await expect(ok).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-save]').click();
+    await expect.poll(() => m.calls.filter((c) => c.method === 'PATCH' && c.path === 'insights/settings').length).toBe(1);
+    const sent = m.calls.find((c) => c.method === 'PATCH' && c.path === 'insights/settings')!.body as { changes: Record<string, { sensor_entity_id: string; lock_entity_id: string | null }[]> };
+    expect(sent.changes['doors.pairs']!.map((p) => [p.sensor_entity_id, p.lock_entity_id])).toEqual([['binary_sensor.back', 'lock.back'], ['binary_sensor.back_exit', null]]);
   });
 });
 

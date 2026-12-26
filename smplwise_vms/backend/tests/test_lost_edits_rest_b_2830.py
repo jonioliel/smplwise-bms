@@ -3,6 +3,7 @@ building), the message templates, the news sources, the thresholds of the insigh
 changed himself; what both changed is refused and named, also when it is pressed again. Every name is invented; nothing is sent anywhere."""
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 from conftest import as_user, bind
 
-from smplwise.db import Database
+from smplwise.db import Database, set_setting
 from smplwise.errors import ApiError
 from smplwise.services import insights_common as ic
 from smplwise.services import shared_rows
@@ -135,6 +136,25 @@ def template(tid: str, name: str) -> dict[str, Any]:
 
 def source(sid: str | None, name: str) -> dict[str, Any]:
     return {**({"id": sid} if sid else {}), "name": name, "url": f"https://{name.lower()}.example.com/rss", "enabled": True}
+
+
+def test_beacons_and_networks_that_an_early_version_stored_without_an_id_can_be_saved(w):
+    """Two of them are the same. Each has an id when the page is read, the same one again, and it is stored with the first save."""
+    beacon = {"uuid": "11111111-2222-3333-4444-555555555555", "major": 1, "minor": 2, "site_id": "one", "name": "Hall"}
+    network = {"site_id": "one", "name": "Office", "ssid_hash_salt": "0123456789abcdef", "ssid_hashes": ["a" * 64]}
+    with w.db.connection() as conn:
+        set_setting(conn, "presence.sites", json.dumps([site("one", "One")]))
+        set_setting(conn, "presence.beacons", json.dumps([beacon, {**beacon, "minor": 3}, {**beacon, "minor": 4, "id": "mine"}]))
+        set_setting(conn, "presence.wifi_sites", json.dumps([network, network]))
+    path = "/presence/settings"
+    opened = read(w, path)
+    assert opened == read(w, path), "the same ids every time"
+    assert len({b["id"] for b in opened["beacons"]}) == 3 and len({n["id"] for n in opened["wifi_sites"]}) == 2 and opened["beacons"][2]["id"] == "mine"
+    first, *rest = opened["beacons"]
+    status, said = save(w, path, {"beacons": [{**first, "name": "Lobby"}, *rest], "wifi_sites": opened["wifi_sites"][:1]}, opened)
+    assert status == 200, said
+    now = read(w, path)
+    assert ([(b["id"], b["name"]) for b in now["beacons"]], [n["id"] for n in now["wifi_sites"]]) == ([(first["id"], "Lobby"), *((b["id"], "Hall") for b in rest)], [opened["wifi_sites"][0]["id"]])
 
 
 ROWS = {"places": ("/presence/settings", "sites", site), "templates": ("/announcements/templates", "templates", template), "news": ("/notices/news-sources", "sources", source)}

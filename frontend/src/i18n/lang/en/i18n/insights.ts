@@ -185,6 +185,7 @@ export const en = {
   pairEdit: 'Edit pair',
   pairRemove: 'Remove',
   pairAdd: 'Add',
+  pairTaken: 'This door already has a pair in the list. You can edit it there.',
   pairsLoadError: 'The device list did not load',
   thresholds: 'Thresholds',
   fMinOpen: 'Minimum opening (s)',

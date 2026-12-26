@@ -84,11 +84,12 @@ export class SystemAnnounceTemplates extends LitElement {
       this.form.rowsSaved(sent, answer);
       this.dispatchEvent(new CustomEvent('saved', { detail: { templates: answer.templates }, bubbles: true, composed: true }));
     } catch (err) {
-      const now = err instanceof ApiError && err.code === 'changed_meanwhile' ? await announceTemplates().catch(() => null) : null;
-      if (now) {
-        this.form.rowsRead(now);
-        this.stale = true; // the card says what was changed and what to choose
-      } else this.err = describeError(err);
+      const moved = err instanceof ApiError && err.code === 'changed_meanwhile';
+      // also after "not valid": what somebody else saved meanwhile can be the reason
+      const now = moved || (err instanceof ApiError && err.status === 422) ? await announceTemplates().catch(() => null) : null;
+      if (now) this.form.rowsRead(now);
+      if (now && moved) this.stale = true; // the card says what was changed and what to choose
+      else this.err = describeError(err);
     } finally {
       this.busy = false;
     }

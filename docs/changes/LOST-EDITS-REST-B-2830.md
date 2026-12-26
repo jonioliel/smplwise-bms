@@ -29,6 +29,14 @@ is taken, and a row that one took off while the other changed it is a conflict. 
 `components/shared-rows.ts` is the form of lists of rows over `shared-edit.ts`. After a refusal the page reads again and shows both values; a row that the other
 manager took off is still called by its name.
 
+Found by the review of the page, and fixed:
+
+- **A door has one pair.** A pair is known by its door, so a second pair of the same door, or a pair whose door was changed to that of another, took the place of the first one and nothing said so. The
+  window says that the door already has a pair, and cannot be approved. An edited pair is found by the door it had when the window was opened, not by its place in the list.
+- After a save that is "not valid" the page is read again too (the phone app, the message templates, the news sources; the places did it before): what somebody else saved can be the reason.
+- A new news source cannot be changed while it is being saved: until the answer it has no id, and it would have stayed as a second source.
+- A place, a beacon or a network that an early version stored without an id gets the same one at every reading. Without it every save of the page would be refused.
+
 ## The rest of the survey
 
 Written down only, not changed here. "Later wins" is of one field or one short form, with nothing of somebody else's lost beside it.

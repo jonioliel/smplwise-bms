@@ -38,6 +38,15 @@ export function editSettings(e: SettingsEdit, d: SettingsDraft): void {
   e.setRows('doors.pairs', d.pairs);
 }
 
+/** A pair in its window: `door` is the one it had when the window was opened, '' for a new pair. */
+export interface PairEdit { door: string; pair: DoorPair }
+/** The door already has another pair. A pair is known by its door, so a second one would take the place of the first. */
+export const pairTaken = (pairs: readonly DoorPair[], ed: PairEdit): boolean => ed.pair.sensor_entity_id !== ed.door && pairs.some((p) => p.sensor_entity_id === ed.pair.sensor_entity_id);
+export const withPair = (pairs: readonly DoorPair[], ed: PairEdit): DoorPair[] => {
+  const known = !!ed.door && pairs.some((p) => p.sensor_entity_id === ed.door);
+  return known ? pairs.map((p) => (p.sensor_entity_id === ed.door ? ed.pair : p)) : [...pairs, ed.pair];
+};
+
 /** What is sent. The sections always are: a save is also the answer about a section that a newer version added, and that nobody chose yet. */
 export function settingsBody(e: SettingsEdit): { changes: RowForm; was: RowForm } {
   const { changes, was } = e.body();

@@ -275,6 +275,21 @@ def reset_limits() -> None:
 
 # ---------------------------------------------------------------- settings
 
+def _with_ids(rows: Any, prefix: str) -> list[dict[str, Any]]:
+    """A row that an early version stored without an id gets one here, the same at every reading, so that two managers name the same row (LOST-EDITS-REST-B-2830)."""
+    out: list[dict[str, Any]] = []
+    taken = {str(r["id"]) for r in rows if isinstance(r, dict) and r.get("id")}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        rid, n = r.get("id"), 0
+        while not rid or (not r.get("id") and rid in taken):
+            rid, n = prefix + hashlib.sha256(f"{json.dumps(r, sort_keys=True)}:{n}".encode()).hexdigest()[:10], n + 1
+        taken.add(str(rid))
+        out.append({**r, "id": rid})
+    return out
+
+
 def load_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     raw = {k: get_setting(conn, k, d) or d for k, d in SETTINGS_DEFAULTS.items()}
     allowed = [s for s in _json(raw["presence.sensors_allowed"], []) if s in SENSORS]
@@ -293,9 +308,9 @@ def load_settings(conn: sqlite3.Connection) -> dict[str, Any]:
         "sensors_allowed": allowed,
         "intervals_s": {**DEFAULT_INTERVALS, **{k: int(v) for k, v in _json(raw["presence.intervals_s"], {}).items()
                                                 if k in SENSORS and isinstance(v, int) and not isinstance(v, bool) and 30 <= v <= 86400}},
-        "sites": [s for s in _json(raw["presence.sites"], []) if isinstance(s, dict)],
-        "beacons": [b for b in _json(raw["presence.beacons"], []) if isinstance(b, dict)],
-        "wifi_sites": [w for w in _json(raw["presence.wifi_sites"], []) if isinstance(w, dict)],
+        "sites": _with_ids(_json(raw["presence.sites"], []), "site_"),
+        "beacons": _with_ids(_json(raw["presence.beacons"], []), "bcn_"),
+        "wifi_sites": _with_ids(_json(raw["presence.wifi_sites"], []), "wifi_"),
         "wifi_match_mode": raw["presence.wifi_match_mode"] if raw["presence.wifi_match_mode"] in WIFI_MATCH_MODES else "phone",
         "value_check": raw["presence.value_check"] if raw["presence.value_check"] in pv.VALUE_CHECK_MODES else pv.VALUE_CHECK_DEFAULT,
         "retention_days": max(RETENTION_MIN, min(RETENTION_MAX, int(raw["presence.retention_days"] or RETENTION_DEFAULT))),

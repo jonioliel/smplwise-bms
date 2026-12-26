@@ -259,11 +259,12 @@ export class SystemPresence extends LitElement {
       this.message = tr('ההגדרות נשמרו');
       setTimeout(() => (this.message = ''), 2500);
     } catch (err) {
-      const now = err instanceof ApiError && err.code === 'changed_meanwhile' ? await getPresenceSettings().catch(() => null) : null;
-      if (now) {
-        this.read(now.settings);
-        this.stale = true; // the card says what was changed and what to choose
-      } else this.error = describeError(err);
+      const moved = err instanceof ApiError && err.code === 'changed_meanwhile';
+      // also after "not valid": what somebody else saved meanwhile can be the reason
+      const now = moved || (err instanceof ApiError && err.status === 422) ? await getPresenceSettings().catch(() => null) : null;
+      if (now) this.read(now.settings);
+      if (now && moved) this.stale = true; // the card says what was changed and what to choose
+      else this.error = describeError(err);
     } finally {
       this.busy = false;
     }
