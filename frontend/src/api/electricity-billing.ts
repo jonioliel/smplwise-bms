@@ -335,7 +335,9 @@ export interface PayMove {
 }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
+export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms'>> & {
+  /** the fields that were changed; the others stay */
+  business?: Partial<BillingSettings['business']>;
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
@@ -372,6 +374,8 @@ export interface AccountRow {
   kwh: number | null;
   amount?: string;
   stale: boolean;
+  /** BILL-FAIL-SHOWN-2820: how the group stands did not load: nothing is known of it, and it is not called well. */
+  failed?: boolean;
 }
 interface StatusRow {
   meter_id: string;
@@ -444,6 +448,12 @@ export interface DemoControl {
   empty?: boolean;
   /** make one list fail: accounts | bills | customers | settings */
   fail?: string;
+  /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; and the account whose status does not load */
+  not_made?: number;
+  /** BILL-DAYS-NOT-BILLED-2820: how many groups have days on no bill; months from before the group a1 was made */
+  unbilled?: number;
+  days_lost?: 'before';
+  status_fail?: string;
   /** every issued bill's PDF failed last time (pdf.state = failed) until "create the PDF again" succeeds */
   pdf_failed?: boolean;
   /** every PDF request fails with this code (pdf_render_failed | pdf_timeout | pdf_page_limit | pdf_too_large | pdf_unavailable; the last also makes
@@ -512,6 +522,8 @@ export interface ElecBackend {
   /** UTIL-FOLLOWUPS-2580 (review CU2-28 b): delete a rate no numbered bill used (`used` false); 409 `tariff_in_use` otherwise */
   deleteVat(id: string): Promise<VatRates>;
   listBills(q?: BillsQuery): Promise<BillList>;
+  /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made, and why. */
+  billsNotMade(): Promise<Wire.BillsNotMade>;
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
@@ -533,7 +545,7 @@ export interface ElecBackend {
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
   fetchPdf(id: string, lang?: BillPdfLang): Promise<Blob>;
   getSettings(): Promise<BillingSettings>;
-  saveSettings(revision: number, body: BillingSettingsPatch): Promise<BillingSettings>;
+  saveSettings(revision: number, body: SettingsPatch): Promise<BillingSettings>;
   uploadLogo(file: File): Promise<void>;
   removeLogo(): Promise<void>;
   logoUrl(sha: string): string;
@@ -703,7 +715,7 @@ const rest: ElecBackend = {
           if (st.amount_so_far !== undefined) row.amount = st.amount_so_far;
           return row;
         } catch {
-          return { account, kwh: null, stale: false };
+          return { account, kwh: null, stale: false, failed: true };
         }
       }),
     );
@@ -794,6 +806,7 @@ const rest: ElecBackend = {
     await api(`${E}vat-rates/${encodeURIComponent(id)}`, { method: 'DELETE' });
     return get<VatRates>(`${E}vat-rates`);
   },
+  billsNotMade: () => get<Wire.BillsNotMade>(`${E}bills/not-made`),
   listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
   billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),

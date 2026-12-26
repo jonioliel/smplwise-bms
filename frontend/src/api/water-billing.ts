@@ -59,6 +59,8 @@ interface WaterBillSnapshot {
   lines: BillLine[];
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
   notes: { code: string; text_he: string }[];
+  /** where the consumption of each meter begins; `first_reading`: it was added inside the period */
+  meters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
@@ -119,6 +121,8 @@ export const waterBilling = {
     isApi()
       ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
       : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } }),
+  /** BILL-FAIL-SHOWN-2820: as elec().billsNotMade() */
+  billsNotMade: () => (isApi() ? get<Wire.BillsNotMade>(`${W}bills/not-made`) : Promise.resolve({ items: [], unbilled: [] })),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */

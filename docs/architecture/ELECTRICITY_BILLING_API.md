@@ -239,12 +239,19 @@ least `auto.delay_hours` ago and has no bill yet (catching up after downtime, ol
 computes it outside the write lock, then writes the draft in one short transaction keyed by `(account, period)` in
 `energy_auto_runs` (idempotent; a second process or a restart never creates a second draft). `auto_mode = "issue"` issues it
 in the same transaction. Failures (`formula_negative`, `tariff_missing`...) are recorded on the run with the error code and
-retried every 6 hours; the screen shows them. Every automatic act is audited with the actor "system". Periods before the
+retried after 6 hours, then after twice as long each time, 24 hours at most; the screen shows them (below). Every automatic act is audited with the actor "system". Periods before the
 account's `first_period_start` or before the account was created are never generated.
 
 **Notification (ELECBILL77, `docs/changes/CR-ELECBILL77.md`).** A new automatic draft (not an auto-issued bill, a manual draft, a
 correction or a recalculation) raises one `energy.bill_draft` notification in the same transaction, to the holders of
 `energy.bills`; the text is the period only.
+
+**Bills that were not made (BILL-FAIL-SHOWN-2820, electricity and water).** `GET /energy/bills/not-made` and `GET /infra/water/bills/not-made`
+(the permission of the bills, the buildings of whoever asks) return `{items: [{account_id, account_name, customer_name, period: {from, to}, periods,
+reason, attempts, next_try_at}]}`: one item per account whose automatic generation failed, with its oldest missing days, how many such periods there
+are (`periods`) and the error code of the last try (`reason`). Not listed: days a bill covers by now, days given up, an account that is paused,
+deleted or without automatic bills. After the second failure of an account one `energy.bill_failed` / `water.bill_failed` notification per pass goes to
+the people of the drafts: a count of accounts, no name.
 
 **Live state (ELECBILL77).** `GET /energy/bills/state` (energy.bills) returns `{counts: {draft, issued, sent, paid, void},
 bills_changed_at, auto: {runs: {created, issued, skipped, failed}, last_run_at, failed_waiting_retry}, revision}` and sets

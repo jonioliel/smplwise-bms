@@ -210,6 +210,20 @@ export const elecCss = css`
     color: var(--sw-heading);
     margin-block-start: 2px;
   }
+  /* METERS-WIDTH-2820: a long number is written smaller and never broken, and a shekel sign stays beside its amount */
+  .tile .v[data-long] {
+    font-size: var(--sw-fs-2xl);
+  }
+  .tile .v[data-long='2'] {
+    font-size: var(--sw-fs-xl);
+  }
+  .tile .v[data-money],
+  .tile .v[data-long] .num {
+    white-space: nowrap;
+  }
+  .tile .v[data-money] {
+    flex-wrap: nowrap;
+  }
   .tile .u {
     min-inline-size: 0;
     font-size: var(--sw-fs-sm);
@@ -1310,6 +1324,12 @@ export const elecCss = css`
     }
     .tile .v {
       font-size: var(--sw-fs-2xl);
+    }
+    .tile .v[data-long] {
+      font-size: var(--sw-fs-xl);
+    }
+    .tile .v[data-long='2'] {
+      font-size: var(--sw-fs-lg);
     }
     .grid-cards {
       grid-template-columns: minmax(0, 1fr);

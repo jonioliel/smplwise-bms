@@ -30,6 +30,23 @@ export interface AlertLimits {
   silent_after_minutes: number;
 }
 
+/** BILL-FAIL-SHOWN-2820: a group of meters whose automatic bill was not made (electricity and water). */
+export interface BillNotMade {
+  account_id: string;
+  account_name: string;
+  customer_name: string | null;
+  period: EnergyPeriod;
+  periods: number;
+  reason: string;
+  attempts: number;
+  next_try_at: string | null;
+}
+
+export interface BillsNotMade {
+  items: BillNotMade[];
+  unbilled: DaysNotBilled[];
+}
+
 /** The filter of one list: the choices and the chosen building (null = the whole site). */
 export interface BuildingFilter {
   buildings: BuildingFilterChoice[];
@@ -262,6 +279,16 @@ export interface CustomerMay {
   entry_day: boolean;
   separate: boolean;
   turns: string[];
+}
+
+/** BILL-DAYS-NOT-BILLED-2820: a group of meters with days on no bill, which nothing will bill by itself (electricity and water). */
+export interface DaysNotBilled {
+  account_id: string;
+  account_name: string;
+  customer_name: string | null;
+  period: EnergyPeriod;
+  periods: number;
+  why: "before" | "between" | "cancelled" | "deleted" | "part";
 }
 
 export interface EnergyAccount {
@@ -527,11 +554,16 @@ export interface EnergyBilledDays {
   multiplied: boolean;
 }
 
-/** BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills. */
+/**
+ * BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills,
+ * or `why` says how they were lost (BILL-DAYS-NOT-BILLED-2820).
+ */
 export interface EnergyBillingGap {
   from: string;
   to: string;
   cancelled?: boolean;
+  /** No bill will be made of them by itself: a bill has only a part of their period (`ahead`: which still runs), it ended before the group was made, or its draft was deleted. */
+  why?: "ahead" | "before" | "deleted" | "part";
 }
 
 /**
@@ -2995,6 +3027,7 @@ export interface ConsumptionRoutes {
   "PUT /api/v1/energy/billing-settings": EnergyBillingSettings;
   "PUT /api/v1/energy/billing-settings/logo": EnergyLogoSaved;
   "GET /api/v1/energy/bills": EnergyBillsPage;
+  "GET /api/v1/energy/bills/not-made": BillsNotMade;
   "GET /api/v1/energy/bills/state": EnergyBillsState;
   "POST /api/v1/energy/accounts/{aid}/bills": EnergyBill;
   "GET /api/v1/energy/bills/{bid}": EnergyBill;
@@ -3058,6 +3091,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/accounts/{aid}/bills": WaterBillList;
   "POST /api/v1/infra/water/formula/preset": EnergyFormulaPreset;
   "GET /api/v1/infra/water/bills": WaterBillsPage;
+  "GET /api/v1/infra/water/bills/not-made": BillsNotMade;
   "POST /api/v1/infra/water/accounts/{aid}/bills": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}/events": WaterBillEvents;

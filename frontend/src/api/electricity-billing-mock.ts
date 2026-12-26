@@ -796,13 +796,17 @@ function validateCustomer(c: { name: string; email?: string; customer_number?: s
 
 /** BILL-DRAFT-CLEANUP-2800: the days of the cancelled bills that no other bill covers, without those that were given up */
 const givenUp = new Map<string, Wire.EnergyDaysGivenUp[]>();
+/** BILL-DAYS-NOT-BILLED-2820, demo control `days_lost`: five months from before the group a1 was made */
+const LOST: Wire.EnergyBillingGap[] = [['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31'], ['2026-04-01', '2026-04-30'], ['2026-05-01', '2026-05-31'], ['2026-06-01', '2026-06-30']]
+  .map(([from, to]) => ({ from, to, cancelled: false, why: 'before' }));
 const missingDays = (accountId: string): Wire.EnergyMissingDays => {
   const mine = bills.filter((b) => b.account_id === accountId);
   const covered = [...mine.filter((b) => b.state !== 'void').map((b) => b.period), ...(givenUp.get(accountId) ?? [])];
   return {
     billing_gaps: mine
       .filter((b) => b.state === 'void' && !covered.some((p) => p.from <= b.period.to && b.period.from <= p.to))
-      .map((b) => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .map((b): Wire.EnergyBillingGap => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .concat(accountId === 'a1' && demoControl().days_lost ? LOST.filter((g) => !(givenUp.get(accountId) ?? []).some((p) => p.from <= g.to && g.from <= p.to)) : [])
       .sort((x, y) => x.from.localeCompare(y.from)),
     days_given_up: givenUp.get(accountId) ?? [],
   };
@@ -841,7 +845,7 @@ export const mockBackend: ElecBackend = {
       const w = statusWire(a);
       const row: AccountRow = { account: wireAccount(a), kwh: w.kwh_so_far === null ? null : Number(w.kwh_so_far), stale: w.meters.some((m) => !m.reporting) };
       if (w.amount_so_far !== undefined) row.amount = w.amount_so_far;
-      return row;
+      return demoControl().status_fail === a.id ? { account: row.account, kwh: null, stale: false, failed: true } : row;
     });
   },
   async getAccount(id) {
@@ -1086,6 +1090,19 @@ export const mockBackend: ElecBackend = {
     vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
   },
+  async billsNotMade() {
+    await tick();
+    guardMoney();
+    failIf('not_made');
+    const why = ['tariff_missing', 'formula_negative', 'internal'];
+    return { items: accounts.slice(0, demoControl().not_made ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: { from: '2026-08-01', to: '2026-08-31' }, periods: i === 0 ? 2 : 1,
+      reason: why[i % why.length], attempts: 2 + i, next_try_at: `${MOCK_TODAY}T15:00:00Z`,
+    })), unbilled: accounts.slice(0, demoControl().unbilled ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: i === 1 ? { from: '2026-08-16', to: '2026-08-31' } : { from: '2026-07-01', to: '2026-07-31' },
+      periods: i === 0 ? 2 : 1, why: (['before', 'part', 'deleted'] as const)[i % 3],
+    })) };
+  },
   async listBills(q: BillsQuery = {}): Promise<BillList> {
     await tick();
     guardMoney();
@@ -1314,7 +1331,7 @@ export const mockBackend: ElecBackend = {
     }
     const auto = { ...settings.auto, ...b.auto };
     if (!(auto.delay_hours >= 0 && auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
-    if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
+    if (b.business?.accent_color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
     const moves: PayMove[] = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
     const [noteWas, note] = [settings.business.footer_note.trim(), (b.business?.footer_note ?? settings.business.footer_note).trim()];
