@@ -1,0 +1,189 @@
+# RELEASE-2830-TRAIN - the train of 2.83.0
+
+Branch `local/TRAIN-2830-NEXT3`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `9c1e58e3c2` (`local/TRAIN-2830-NEXT2`), which stands on `ca126f4c05` (`local/TRAIN-2830-NEXT`); those two are
+frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
+
+New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`.
+The branches carry other numbers; the numbers of the tree hold (section 2).
+
+## 0. In the train
+
+A row without a merge of its own came inside the merge of the row that is named.
+
+| # | Row | Branch heads | Commits |
+|---|---|---|---|
+<!-- in the train -->
+| 1 | AREA-RULE-2830 | `4152830125` | `43b7d2a1df`, `40f18dcc62` |
+| 2 | PLACE-GUARD-2830 | `4152830125` | with AREA-RULE-2830 |
+| 3 | PLACE-DENY-NOTICE-2830 | `4152830125` | with AREA-RULE-2830 |
+| 4 | NOTICES-PLACE-2830 | `4152830125` | with AREA-RULE-2830 |
+| 5 | RULES-DEVICES-2830 | `4152830125` | with AREA-RULE-2830 |
+| 6 | ALARM-PAGES-2830 | `4152830125` | with AREA-RULE-2830 |
+| 7 | ROUTE-SCAN-2830 | `f2d05f082c` | `d7e6233df7` |
+| 8 | TICKET-QUEUE-ALONE-2830 | `13c15de253`, `1652d1034b` | `fd9f8a9540`, `44c7e6ba9e` |
+| 9 | REPORT-STICKER-2820 | `711be370c4`, `302522960a` | with STICKER-DANGER-SCREENS-2830 |
+| 10 | STICKER-SCREENS-2820 | `711be370c4`, `302522960a` | with STICKER-DANGER-SCREENS-2830 |
+| 11 | STICKER-DANGER-ASK-2830 | `37cd0eaafb` | `bde469d97f` |
+| 12 | STICKER-DANGER-SCREENS-2830 | `711be370c4`, `302522960a` | `f0b59f175a`, `d6fbfd9ee1` |
+| 13 | STICKER-BACKUP-NAMED-2830 | `7558c08355` | `c5f2705998` |
+| 14 | SHIFT-FOLLOWUPS-2830 | `9cbcb894c8`, `993f111fc9` | `40e396f311`, `dbac5cbf87` |
+| 15 | SHIFT-REMINDER-HOUR-2830 | `993f111fc9` | with SHIFT-FOLLOWUPS-2830 |
+| 16 | REQUIRED-FIELD-SEEN-2830 | `4c0e664d37`, `7cecbdd0d5` | `c78798f1e0`, `6ba59335bf` |
+| 17 | DAYS-NOT-BILLED-ALERT-2830 | `05ff9e45cf`, `8edd2de165` | `b1cb8bb39d`, `0dfd95ac31` |
+| 18 | WATER-PART-MEASURED-HOLD-2830 | `fc1bc0a600` | with ELEC-PART-MEASURED-HOLD-2830 |
+| 19 | ELEC-PART-MEASURED-HOLD-2830 | `77b3a7e2fc`, `fc1bc0a600` | `c8c78fa417`, `78554fb512` |
+| 20 | BILL-NO-PAY-DETAILS-2830 | `302522960a` | with STICKER-DANGER-SCREENS-2830 |
+| 21 | BILL-PUT-BACK-LIMIT-2830 | `302522960a` | with STICKER-DANGER-SCREENS-2830 |
+| 22 | BILL-PAID-AMOUNT-2830 | `6e9935e8b2` | `315542712e` |
+| 23 | BILL-CREDIT-NEXT-2830 | `6e9935e8b2` | with BILL-PAID-AMOUNT-2830 |
+| 24 | BILL-PAYMENT-TELL-2830 | `6e9935e8b2` | with BILL-PAID-AMOUNT-2830 |
+| 25 | BILL-RESTORE-COUNT-2830 | `6e9935e8b2` | with BILL-PAID-AMOUNT-2830 |
+| 26 | BILL-DATES-CHECK-2830 | `6e9935e8b2` | with BILL-PAID-AMOUNT-2830 |
+| 27 | BILL-MARK-CUSTOMER-2830 | `6e9935e8b2` | with BILL-PAID-AMOUNT-2830 |
+| 28 | BILLS-TIME-BUDGET-2830 | `9496923fc1` | `e6bb20d457` |
+| 29 | CUSTOMER-RESIDENT-VIEW-2830 | `f842ad091d`, `f2016c6181` | `c14d52b5cb`, `4e9f043e4b` |
+| 30 | BACKUP-HONEST-REST-2830 | `05688248f6` | with ONCE-REST-2830 |
+| 31 | ONCE-REST-2830 | `f1437818a3`, `9cfc09ece8`, `05688248f6` | `878e96de01`, `1ee7d49f5b`, `b91f6d4ee9` |
+| 32 | LOAD-FAILED-REST-A-2830 | `05e3feb450`, `764033a577` | `7ab6f8d987`, `5be56702f7` |
+| 33 | LOAD-FAILED-REST-B-2830 | `ac8924728b` | `eea9a14bf3` |
+| 34 | CALENDAR-LOAD-FAILED-2830 | `f2abaf4e7f` | `899c9ea0f7` |
+| 35 | CALENDAR-DISPLACE-GUARD-2830 | `66b2ffe9c0` | with CALENDAR-ROOM-MOVE-2830 |
+| 36 | CALENDAR-ROOM-MOVE-2830 | `00725a1a89`, `b8352561da` | `5a9206485e`, `160e57296f` |
+| 37 | SCHEDULE-CREATE-UNKNOWN-2830 | `0128500986` | `dbc465f4e7` |
+| 38 | PEOPLE-WRITES-OPEN-2830 | `2cd469d061`, `f89a49ebad` | `bb77d049b0`, `291e4d4007` |
+| 39 | CALL-ON-WALL-KIOSK-2830 | `3950216d25`, `7f9c171b70` | `cdebef0994`, `2dd27d9ec5` |
+| 40 | RESULTS-FIT-2830 | `16d3e61d78` | `71457e21a8` |
+| 41 | LIST-FIT-REST-2830 | `a9381468bb` | `0f5a1dd7c0` |
+<!-- end of the rows in the train -->
+
+What each one is:
+
+- AREA-RULE-2830: a setting decides whether a device follows its mark on the map or its area
+- PLACE-GUARD-2830: one comparison for every change of the place of a device, an area or a floor
+- PLACE-DENY-NOTICE-2830: one notice to the administrators after the upgrade
+- NOTICES-PLACE-2830: a notice to a floor is decided on that floor
+- RULES-DEVICES-2830: the devices of an alarm rule follow the reach of whoever reads it
+- ALARM-PAGES-2830: closing both alarm pages takes the alarm off every screen, or off those pages alone, by a setting
+- ROUTE-SCAN-2830: the scan of the page routes keeps every function that asks for a permission (tests)
+- TICKET-QUEUE-ALONE-2830: one message of a request never holds the messages after it
+- REPORT-STICKER-2820: a fault-report sticker that anybody may scan; every report waits for a person; off at first
+- STICKER-SCREENS-2820: the screens of the stickers
+- STICKER-DANGER-ASK-2830: a serious report without words rings at night only after "is a person in danger now?" was answered yes
+- STICKER-DANGER-SCREENS-2830: that question on the report page, its setting and the queue
+- STICKER-BACKUP-NAMED-2830: the tables of the stickers in what a backup holds
+- SHIFT-FOLLOWUPS-2830: a date more than a year ahead is said, a limit of open requests to swap, reminders to a worker of the team; server and screens (`SHIFT-FOLLOWUPS-2850.md`)
+- SHIFT-REMINDER-HOUR-2830: "due soon" goes to the shift that will do the task
+- REQUIRED-FIELD-SEEN-2830: a form that is not saved because of a field goes to that field
+- DAYS-NOT-BILLED-ALERT-2830: a notice about days that no bill will have
+- WATER-PART-MEASURED-HOLD-2830, ELEC-PART-MEASURED-HOLD-2830: an automatic bill of a part of the period waits for a person, with a setting for each kind
+- BILL-NO-PAY-DETAILS-2830: the issue dialog says that the bill will not tell how to pay
+- BILL-PUT-BACK-LIMIT-2830: a jump that is put back does not leave the other one on the bill
+- BILL-PAID-AMOUNT-2830: how much was paid, and taking a payment back
+- BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one (with BILL-CREDIT-ONCE and BILL-CREDIT-MARK)
+- BILL-PAYMENT-TELL-2830: telling the resident that a payment was cancelled
+- BILL-RESTORE-COUNT-2830: a restore says how many payments it deletes
+- BILL-DATES-CHECK-2830: the day a bill was sent and the day it was paid are checked
+- BILL-MARK-CUSTOMER-2830: a payment that is taken back leaves the mark of another customer
+- BILLS-TIME-BUDGET-2830: leak alerts do not wait for the bills
+- CUSTOMER-RESIDENT-VIEW-2830: what the residents' app shows the people of a customer, on the customer's card
+- BACKUP-HONEST-REST-2830: "it is meant, start from here" after a backup that misses something
+- ONCE-REST-2830: a backup and a temperature report that are asked for again happen once
+- LOAD-FAILED-REST-A-2830, LOAD-FAILED-REST-B-2830: a read that failed is said, not shown as "none"
+- CALENDAR-LOAD-FAILED-2830: what the calendar did not read is not shown as free
+- CALENDAR-DISPLACE-GUARD-2830: a booking is displaced only when the request names it
+- CALENDAR-ROOM-MOVE-2830: a booking that moves or comes back asks for its rooms by the rules of a new booking
+- SCHEDULE-CREATE-UNKNOWN-2830: a schedule whose answer was lost is read back and never sent twice
+- PEOPLE-WRITES-OPEN-2830: writes to people without a clear answer are counted in the health report
+- CALL-ON-WALL-KIOSK-2830: a call from a door station on a wall display and on the kiosk page, off at first
+- RESULTS-FIT-2830: a page of a list is what its panel holds
+- LIST-FIT-REST-2830: the list of the camera wall and the cards of the stations hold whole rows
+
+Not in the tree yet, and not rows until their heads are read: `local/FIX-UNITS-SHIFT-2830`, `local/FIX-UNITS-CALENDAR-2830`, `local/FIX-UNITS-STICKERS-2830`, `local/RESIDENT-VIEW-SUMS-2830`.
+
+## 1. A fault of 2.82 that is corrected here: a room could be booked twice
+
+2.82.0 has it. A booking may hold rooms beside the calendar it stands in. A new booking is compared in every one of them. A change of its time, and the undo of its delete, were compared in its own calendar
+alone, and the other rooms went along as approved:
+
+| Way | In 2.82 | Here |
+|---|---|---|
+| A booking is moved | its other rooms moved along without a comparison | every room is compared as in a new booking; a taken room refuses the move and nothing is written |
+| A booking is made longer | the same | the same; the time that an approved room already gave is not asked for again |
+| A series, whole or from a date on | the same, for every date | the rooms are compared for the dates of the series, unless it only ends earlier |
+| The undo of a delete | the booking came back with its rooms, also when one was booked meanwhile | 409 `conflict`; a room that was not approved yet comes back waiting |
+
+Rows: CALENDAR-ROOM-MOVE-2830 and CALENDAR-DISPLACE-GUARD-2830. The upgrade does not look for rooms that were already booked twice and does not change them.
+
+Left, in 2.82 too, each a row of its own: "from a date on" with a change of the title alone brings back the dates that were taken out, and a change of the holiday rule or of the time zone, are not compared (no
+screen sends them); repeating maintenance that expired and is reopened by one room brings its approved room back without a comparison.
+
+## 2. Migrations
+
+| Number here | On its branch | What | Guarded |
+|---|---|---|---|
+| `0276_report_stickers.sql` | 0278 | the stickers | no |
+| `0277_intake_draft_stickers.sql` | 0279 | the sticker of a draft | no |
+| `0278_report_sticker_reports.sql` | 0280 | the reports of a sticker | no |
+| `0279_sticker_danger_answer.sql` | 0286 | the answer to "is a person in danger now?" | no |
+| `0280_bill_payments.sql` | 0283 | the payments of a bill | yes |
+| `0281_bill_credit_uses.sql` | 0284 | what a credit covered | yes |
+
+281 in all, without a gap or a number that is there twice (`tests/test_migration_numbers_2830.py`). A database that a branch of the stickers or of the payments ran under the old numbers does not upgrade by
+itself; this is about development databases alone, no release had them.
+
+## 3. What was born in the merges
+
+- `43b7d2a1df` ALARM-AREA-RULES-2830: services/shifts/alerts.py: the line of ALARM-PAGES-2830 and the register_reset of 2.82, both
+- `bde469d97f` STICKER-DANGER-ASK-2830: services/tickets/outbox.py: a step answers None, as in TICKET-QUEUE-ALONE-2830
+- `438e994349` the migrations of the stickers follow 0275
+- `c8c78fa417` ELEC-PART-MEASURED-HOLD-2830: ten files, both sides; the reasons payment_marked (2.82) and part_measured
+- `bb77d049b0` PEOPLE-WRITES-OPEN-2830: services/health_report.py: both checks stay out of the fleet status
+- `e6bb20d457` BILLS-TIME-BUDGET-2830: services/before_issue.py: the imports of both sides
+- `42318e4aa7` two sentences of the customers' office had two English texts; the one of 2.82 stays
+- `ca126f4c05` a refund is expected in the published English wording
+- `315542712e` the migrations of the payments follow the stickers
+- `eb6c8de7e7` BILL-NO-PAY-DETAILS-2830 beside BILL-CREDIT-NEXT-2830: a bill that a credit covers does not ask how to pay
+- `69442bf90c` the guard of the moves is always run by the gate, and a remark in the schedules is not read as a call
+- `f535e39db5`, `9c1e58e3c2` the wire types, the list of the routes and the counts of the texts of the merged tree
+
+## 4. Not in 2.83
+
+| Row | Head | Goes to | Why |
+|---|---|---|---|
+| BILLS-MEASURED-2830 | `bd47ec61d8` | 2.84 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
+| INTAKE-KINDS-ACCEPTED-2830 | `cc563a240f` | open | A decision of the owner is waited for |
+| AUTOMATIONS-WRITE-UNKNOWN-2830 | `f611531156` | open | An analysis and a failing test only; not approved |
+
+## 5. What a person sees
+
+- **Bookings:** when a booking is moved, made longer or brought back, one date or a series, its other rooms are compared too, and a taken room refuses the change. Whoever approves sees every booking that gives way, and only those give way. What did not load is not shown as free.
+- **Bills:** a payment is written with its sum and can be taken back; what was paid above a bill comes off the next one; a payment has a day that makes sense; a bill for a part of the period waits for a
+  person; days that no bill will have are told; before a bill is issued the screen says when it does not tell how to pay.
+- **Customers:** the card of a customer shows what the residents' app shows each of his people.
+- **Stickers (off at first):** a sticker on a lift or a place; whoever scans it says what happened, and a person approves it.
+- **Shift:** "due soon" reaches the shift that will do the task; a date more than a year ahead is said; a limit of open requests to swap.
+- **Wall display and kiosk (off at first, for each screen):** a call from an entrance is shown, with nothing to press.
+- **Alarm and maps:** two settings: what closing the alarm pages means, and whether a device follows its mark on the map or its area.
+- **Backups and reports:** a second press after a lost answer does not make a second backup or send a second report; a backup that misses something on purpose can start a new count; a restore says how many payments it deletes.
+- **Everywhere:** a form that is not saved goes to the field that is missing; a list that did not load says so and offers to try again; rows are not cut at the foot of a panel.
+
+## 6. Before the cut
+
+An open line stops the publish.
+
+- [x] 2.82.0 is published and `release/2820-all` is merged into the tree (`ffc88f01b3`)
+- [ ] every row of the table has a head that was read, and the tree has that head
+- [ ] the short checks on the test server: `ca126f4c05`, `9c1e58e3c2`, and what changed after it
+- [ ] an upgrade of a database of 2.82.0 with rows
+- [ ] every unit spec that opens a page has its marker
+- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830, PEOPLE-WRITES-OPEN-2830 and "start from here"
+- [ ] the version, the changelog and the build
+
+## 7. Checks so far
+
+On the workstation, on the merged tree: the three type checks at `ca126f4c05`, and the application's own at `b91f6d4ee9`; the numbers of the migrations; `test_bill_no_pay_details_2830`, `test_backup_left_out_2820`
+and `test_bill_payments_backup_2830`; the counts of the texts, the missing translations and the texts of the errors at `9c1e58e3c2`; `test_place_deny_2830` and `test_gate_always_run` on the correction `69442bf90c`. All passed.
+
+On the test server at `ca126f4c05`: unit tests 8,012 passed, 8 failed. One was corrected in the tree; the others are in the three `FIX-UNITS` branches. The rest of that run, and the run at `9c1e58e3c2`: no result yet.
+
+NOT_RUN: the full gate. Nothing was installed at a site.
