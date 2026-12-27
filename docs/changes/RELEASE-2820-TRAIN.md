@@ -24,7 +24,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 12 | BILL-REMOVED-CHAIN-2820 | `54d5496c4a`, `a6495a5a6d`, `3a12f6397c`, `0df7a0b1cd` | `048f96fa98`, `801237c11b`, `cdf7e2e623`, `b7ecbfb98a` |
 | 13 | BILL-CORRECTED-LIST-2820 | `d11e79dba0`, `f1a07ddee4`, `3c9c29ca5e`, `4cbf8e9c54` | `69f7b23b32`, `218b4a816d`, `81e6c6970c`, `41a17b3737` |
 | 14 | TURNOVER-WAITING-DRAFT-2820 | `550b72e07e`, `d40948843d` | `5e06fe477f`, `6603850f4e` |
-| 15 | METERS-WIDTH-2820 | `21e77b292a`, `df10dd3066` | `d9755e4565`, `027068522e` |
+| 15 | METERS-WIDTH-2820 | `212327f226` | `cc6efe0c87` |
 | 16 | DANGER-WORDS-2820 | `3e1a63df41` | `5c76e291dd` |
 | 17 | METER-GAP-CAUGHT-UP-2820 | `6b76070bec`, `2a9ed5f410`, `41ab147a0b` | `f1d62e0162`, `0b1b565c1f`, `8854f0c85d` |
 | 18 | BILL-PAID-DIFFERENCE-2820 | `9e836baaf9`, `30491073de` | `a2cf608008`, `74bb9d61a3` |
@@ -47,13 +47,13 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 35 | LOAD-FAILED-2820 | `c1dcf9556f` | `c075dd8f9e` |
 | 36 | ROLE-NAME-2820 | `faf4e8ce0a` | `6253724374` |
 | 37 | INCIDENT-SENSOR-2820 | `6dc4aecb61` | `f9ddfca864` |
-| 38 | METERS-TILE-UNIT-LINE-2820 | `031c31211a` | `f72feb15ab` |
+| 38 | METERS-TILE-UNIT-LINE-2820 | `77b9da80d9` | `bba2b3bb7e` |
 | 39 | STRUCTURE-SAVE-LOST-2820 | `c6efe23581` | `0ced8b337d` |
 | 40 | LINK-OPENS-ITS-UNIT-2820 | `eddce387bb` | `3e0e79d744` |
-| 41 | UNIT-STRIP-ONE-FRAME-2820 | `fd8e68e440` | `6c2695daf3` |
+| 41 | UNIT-STRIP-ONE-FRAME-2820 | `58de429d02` | `0b23c0ee1e` |
 | 42 | TEST-LOAD-SENSITIVE-2820 | `8363d0b12d` | `ab2ab7753a` |
-| 43 | METERS-LIST-SLOW-2820 | `516fa0c774` | `e02c14bd12` |
-| 44 | METERS-TABLE-FIT-2820 | `efc63000f8` | `f474a74327` |
+| 43 | METERS-LIST-SLOW-2820 | `8345693a41` | `7846e75abd` |
+| 44 | METERS-TABLE-FIT-2820 | `ea10ef279e`, `413961d9f0` | `ecdf1a57bd`, `3465294457` |
 | 45 | EXPORTS-CUT-SILENT-2820 | `a7f24a7776` | `0003292d82` |
 | 46 | DANGER-SETTINGS-2820 | `fc55f49c3e` | `9b04d93b90` |
 | 47 | LOST-EDITS-2820 | `fc55f49c3e` | `9b04d93b90` |
@@ -78,12 +78,12 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 66 | BILL-SUBTRACTED-SILENT-2820 | `69a9de1f71` | `046353962a` |
 | 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71` | `046353962a` |
 | 68 | CALL-OVER-DRAWER-2820 | `373363d998`, `62fbcb445b` | `a8c29b6ebb`, `02c14d33c3` |
-| 69 | WINDOW-OVER-CALL-2820 | `be1993ba2f`, `62fbcb445b` | `57f6a9dee4`, `02c14d33c3` |
+| 69 | WINDOW-OVER-CALL-2820 | `6bf8099b4e` | `b3b770e6c9` |
 | 70 | PERMISSION-CHECKS-2820 | `a0b6d83256` | `34d02347de` |
 | 71 | MONEY-REDS-2820 | `fe8c998c5a` | `3137223cae` |
 | 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
 | 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
-| 74 | SHIFT-FIXES-2820 | `0d06f12ad0`, `990f9d3326` | `7933b718b8`, `5c00fa2dec` |
+| 74 | SHIFT-FIXES-2820 | `c192156989` | `bdc48460ba` |
 | 75 | UNBILLED-CHANGE-2820 | `0ede73d671` | `38c372d815` |
 <!-- end of the rows in the train -->
 
