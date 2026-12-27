@@ -56,7 +56,7 @@ for (const { who, open } of APPS) {
       expect(await said.evaluate((el, was) => el === was, node)).toBe(true);
       await expect(card).toHaveAttribute('data-incoming-call', 'call-gate-1'); // the call in front stays
       const box = (await said.boundingBox())!;
-      expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(1);
+      expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(1.01); // a pixel, with the rounding of the measure
       await expect(card.locator('[data-call-next]')).toHaveAttribute('aria-label', lang === 'he' ? 'עוד 1, לשיחה הבאה' : '1 more, Next call'); // the name has the words that are seen
       await page.waitForTimeout(4_000); // one more read of the list, and four ticks of the clock
       await expect(said).toHaveText(words); // no change, so it is not read again

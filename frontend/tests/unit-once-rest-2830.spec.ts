@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { askOnce } from '../src/api/ask-once';
 import { ApiError } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // ONCE-REST-2830: which presses carry the id of the one before (node only).
 //   npx playwright test -c playwright.unit.config.ts tests/unit-once-rest-2830.spec.ts
@@ -68,3 +69,5 @@ test('the three requests of the screens go out with the id, and a second press w
     else Reflect.deleteProperty(globalThis, 'document');
   }
 });
+
+leavesNoGlobals();
