@@ -1,4 +1,4 @@
-# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor (NOT_RUN: the last commits)
+# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor (one test to correct, see State)
 
 Release 2.83.
 
@@ -28,6 +28,9 @@ NOT_RUN: the rest of the server suite. The screens did not change.
 
 ## State, 27.12.2026 (paused)
 - Head: the last commit of `pilot/ALARM-AREA-RULES-2830` (local, not pushed); the code of this row is written, nothing more is added.
-- NOT_RUN: the slides, the boards of a notice, a notice of a board alone: `test_notices_place_2830` (n47 to n49 of the light queue) and the tests beside it; the whole server suite; the merge with 2.82.
+- NOT_RUN: the test of all the routes to its end (it stops at the first route of the TV); the whole server suite; the last four commits merged with 2.82.
 - Left: write the results here, a second read of `1ca7bd1ad8..head`, then the merge.
 - At the merge: in `test_page_routes_2770.py`, INCIDENTAL gets `services.page_access_admin.document` / `alarm.view` and `routers.rules._refuse` / `entity.state.read`.
+- n47, 27.12.2026: former code 8 failed as intended; new code 45 passed, 1 skipped, 1 failed; beside it 46 passed. The failure is in the test: `test_every_route_of_a_board_or_a_slide_asks_the_building` meets `/notices/display/{slug}/slide/{slide_id}`, a route of the TV's token; it leaves out `/notices/display/` when the work goes on.
+- n48, 27.12.2026 (the boards of a notice): former code 2 failed as intended; new code 14 passed, 1 failed (the same test of the routes); beside it 99 passed, 1 failed (two words of the residents' vocabulary that the base of this branch lacks).
+- n49, 27.12.2026 (a notice of a board alone): former code 1 failed as intended; new code 15 passed, 1 failed (the same test of the routes); beside it 93 passed, 1 failed (the same two words).

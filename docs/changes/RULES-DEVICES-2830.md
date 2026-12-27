@@ -1,4 +1,4 @@
-# RULES-DEVICES-2830 - the devices of an alarm rule follow the reader's reach (NOT_RUN: the last commits)
+# RULES-DEVICES-2830 - the devices of an alarm rule follow the reader's reach
 
 Release 2.83.
 
@@ -33,6 +33,8 @@ NOT_RUN: the rest of the server suite and of the screens.
 
 ## State, 27.12.2026 (paused)
 - Head: the last commit of `pilot/ALARM-AREA-RULES-2830` (local, not pushed); the code of this row is written, nothing more is added.
-- NOT_RUN: `shown` of a save: `test_rules_devices_2830`, `test_camera_deny_reports_2780`, and the two screen specs with the changed save; the whole server suite; the merge with 2.82.
+- `shown` of a save, run n47: green in `test_rules_devices_2830` and `test_camera_deny_reports_2780` (1 skipped, a PDF library).
+- NOT_RUN: the whole server suite; the changed save merged with 2.82.
 - Left: write the results here, a second read of `1ca7bd1ad8..head`, then the merge.
 - At the merge: in `test_page_routes_2770.py`, INCIDENTAL gets `services.page_access_admin.document` / `alarm.view` and `routers.rules._refuse` / `entity.state.read`.
+- Screens with the changed save, 27.12.2026: 12 passed (tsc-app rc=0;eslint rc=0;vite rc=0;pw rc=0;tsc-tests rc=0;).
