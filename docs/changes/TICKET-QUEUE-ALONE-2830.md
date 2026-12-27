@@ -36,6 +36,6 @@ stayed queued, and only the server's log said so.
 | Check | Result |
 |---|---|
 | The changed modules load | yes |
-| `tests/test_ticket_queue_alone_2830.py` (new) | NOT_RUN, neither before the change nor after it |
+| `tests/test_ticket_queue_alone_2830.py` (new), on the PC | 43 passed on `6d4d354232`; on the code before the change (`74b9097764`) 39 failed and 4 passed |
 | `test_tickets_msg_outbox`, `test_tickets_s5b_channel`, `test_tickets_outbox_filter`, `test_tickets_outbox_queue_index`, `test_tickets_msg_logscan`, `test_vendorq_294_reports`, `test_tickets_staff_links`, `test_tickets_phone_verify`, `test_wa_danger_limit_2820`, `test_send_ledger_contract_2820` | NOT_RUN on this branch |
 | `test_health_report`, `test_health_report_char_2450`, `test_health_summary`, `test_jobs_fail_silent_2820`, `test_health_support_doc_rule_2760` | NOT_RUN on this branch |
