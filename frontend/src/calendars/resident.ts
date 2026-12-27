@@ -721,7 +721,7 @@ export class CalResident extends LitElement {
         this.cancelScope = 'series'; // no key: the sheet offers the whole series, chosen by a second press - never sent silently
         return;
       }
-      await this.ctx.api.cancelEvent(o.event_id, ev.event.revision, key ?? undefined);
+      await this.ctx.api.cancelEvent(o.event_id, ev.event.revision, key ?? undefined, o.recurring && !key);
       this.sheet = null;
       emit(this, CAL_EVENTS.toast, tr('ההזמנה בוטלה'));
       await this.loadMine();
