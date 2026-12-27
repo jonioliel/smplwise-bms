@@ -765,6 +765,7 @@ def assign_area(entity_id: str, request: Request, principal: Principal = Depends
         raise ApiError(status, "bridge_error", "תשתית המערכת דחתה את שיוך האזור.", details={"error": error})
     frow = store.floor_name(conn, arow["floor_id"]) if arow["floor_id"] else None
     store.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], frow["name"] if frow else None, now_iso())
+    building_scope.device_moved(conn, erow["area_id"], arow["area_id"])
     return {"entity_id": entity_id, "area_id": arow["area_id"], "area_name": arow["name"]}
 
 

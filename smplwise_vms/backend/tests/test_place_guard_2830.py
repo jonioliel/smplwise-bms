@@ -16,7 +16,7 @@ from test_building_scope_single_2351 import _multi_on
 from test_devices import _now_z, _publish_plan, bulk_app, dev_app  # noqa: F401 - fixtures
 from test_plan_geometry_binding import OBJ
 
-from smplwise.services import ha_client
+from smplwise.services import building_scope, ha_client, revocation
 
 API = "/api/v1"
 ROOM = [{"x": 0.1, "y": 0.1}, {"x": 0.6, "y": 0.1}, {"x": 0.6, "y": 0.6}, {"x": 0.1, "y": 0.6}]
@@ -214,13 +214,33 @@ def test_the_links_of_a_floor(w):
 
 
 def test_the_area_of_the_device_itself(w):
+    gen = revocation.generation("dev-near")
     _kept(w, "root", "light.lobby", lambda user: w["c"].put(f"{API}/devices/entities/light.lobby/area", json={"area_id": "office"}, headers=_h(user)), free=None)
+    assert revocation.generation("dev-near") > gen, "the open screens follow"
 
 
 def test_the_area_of_a_player(w):
+    gen = revocation.generation("dev-near")
     with w["app"].state.db.connection() as conn:
         key = conn.execute("SELECT device_key FROM media_devices WHERE anchor_entity_id = 'media_player.lobby_tv'").fetchone()[0]
     _kept(w, "root", "media_player.lobby_tv", lambda user: w["c"].put(f"{API}/multimedia/admin/devices/{key}", json={"area_id": "office"}, headers=_h(user)), free=None)
+    assert revocation.generation("dev-near") > gen, "the open screens follow"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_a_device_that_the_home_system_moved_to_another_floor_of_the_building(w, enabled):
+    c = w["c"]
+    assert c.put(f"{API}/floors/{w['a2']}/home-link", json={"areas": {"garden": "include"}}).status_code == 200
+    if not enabled:
+        assert c.put(f"{API}/home/multi-building", json={"enabled": False}).status_code == 200
+    with w["app"].state.db.connection() as conn:
+        before, gen = building_scope.reach_snapshot(conn), revocation.generation("dev-near")
+        conn.execute("UPDATE ha_entities SET area_id = 'lobby' WHERE entity_id = 'light.garden'")
+        assert building_scope.registry_moved(conn, before) == ["light.garden"]
+        row = conn.execute("SELECT details_json FROM audit_log WHERE action = 'home.mapping.area_moved' ORDER BY rowid DESC LIMIT 1").fetchone()
+        assert json.loads(row[0])["buildings"] == [w["A"]]
+    assert revocation.generation("dev-near") > gen
+    assert _off(w, "near", "light.garden") == 403
 
 
 # ---------------------------------------------------------------- floors

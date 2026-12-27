@@ -37,7 +37,7 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, req
 from ..services import device_bulk as bulk
 from ..services import ha_bridge, ha_client, ha_sync, ma_direct, media_commands, media_groups, media_layout, media_model as mm, media_profiles as profiles, media_query, media_queue, media_store as store, user_prefs
 from ..services import multimedia_store as rstore
-from ..services import place_guard
+from ..services import building_scope, place_guard
 from ..services import service_identity
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from .devices import _envelope
@@ -596,6 +596,7 @@ def _place_device(request: Request, conn: sqlite3.Connection, principal: Princip
         raise ApiError(404 if error in ("entity_not_found", "area_not_found") else 502, "bridge_error", "תשתית המערכת דחתה את שיוך האזור.", details={"error": error})
     frow = rstore.ha_floor_name(conn, arow["floor_id"]) if arow["floor_id"] else None
     rstore.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], frow["name"] if frow else None, now_iso())
+    building_scope.device_moved(conn, old["area_id"] if old else None, arow["area_id"])
 
 
 @router.put("/multimedia/admin/devices/{key}")

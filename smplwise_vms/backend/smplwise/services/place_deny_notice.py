@@ -15,8 +15,9 @@ FIRST_OF_2820 = 270  # the first migration of 2.82: applied at this start = the 
 
 
 def people(conn: sqlite3.Connection, older: bool = False) -> set[str]:
-    """Those who hold something on the whole installation but in a denied place, and a device belongs there by its area and not by a mark. From 2.82
-    it was so before the upgrade while the mapping counted; from an earlier release (`older`) it is new whatever the mapping, for a mark there too."""
+    """Those from whom the upgrade takes a device or a group of devices. From 2.82: what belongs to a denied place by its area alone, and a group with
+    such a member, unless the mapping counted (then it was so before). From an earlier release (`older`), where a deny on a place took nothing from
+    a holder of the whole installation and no group followed its members: every device of the place and every such group."""
     from .notify_visibility import active_principals
 
     if building_scope.mapping_reach_on(conn) and not older:
@@ -26,13 +27,16 @@ def people(conn: sqlite3.Connection, older: bool = False) -> set[str]:
     for who in active_principals(conn):
         reach = Reach(conn, who)
         for permission, (_wide, floors) in reach.floors.items():
-            if not floors.everywhere:
-                continue
-            by_mark = copy(floors)
-            by_mark.mapped_out = by_mark.area_out = frozenset()
+            was = copy(floors)
+            was.mapped_out = was.area_out = frozenset()
+            if older and floors.everywhere:
+                was.denied = frozenset()
+            was.through = {}  # empty first: a group that is out is not asked about its members
+            if floors.through and not older:
+                was.through = ha_scope._groups_out(conn, was)
             placed = reach.placed(permission)
-            if any(reach.concerns(permission, e) and not ha_scope.entity_visible(False, floors, placed, e) and (older or ha_scope.entity_visible(False, by_mark, placed, e))
-                   for e in {*floors.mapped_out, *(placed if older else ())} & live):
+            if any(reach.concerns(permission, e) and ha_scope.entity_visible(False, was, placed, e) and not ha_scope.entity_visible(False, floors, placed, e)
+                   for e in {*floors.mapped_out, *floors.through, *(placed if older else ())} & live):
                 out.add(who.user_id)
                 break
     return out

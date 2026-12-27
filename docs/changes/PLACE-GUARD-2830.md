@@ -31,12 +31,14 @@ Not judged: the two settings that say what an area gives (`/home/multi-building`
 
 The map offers no operation on a group with a member in a denied place (`ha_scope.out_of_reach`).
 
+Open screens follow at once when the area of a device changes, also between two floors of one building (`building_scope.device_moved`, `registry_moved`).
+
 ## Tests
 `tests/test_place_guard_2830.py`: every route pressed by a person with a denied place and by a manager without one, a change that frees nothing, the audit
 row, and a scan of the routers: a function that calls one of these writes without the comparison fails it.
 
 Results (27.12, workstation, one process per run):
-- `test_place_guard_2830.py`: 37 passed. `test_area_rule_2830.py`: 28 passed. `test_place_deny_2830.py`: 48 passed; two of its expectations follow the rule
+- `test_place_guard_2830.py`: 39 passed. `test_area_rule_2830.py`: 28 passed. `test_place_deny_2830.py`: 48 passed; two of its expectations follow the rule
   of `AREA-RULE-2830.md` now.
 - The new and changed cases of the three files on the commit before: 15 fail and 6 pass; the six are cases that did not change.
 - `test_building_reach_round14.py`, `test_fix_mh01_2560.py`, `test_fix_sa4_2572.py`, `test_mb_safety_2500.py`, `test_mb_next_2500.py`, `test_mapping_assist_2330.py`:

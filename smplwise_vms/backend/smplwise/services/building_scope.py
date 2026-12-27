@@ -148,16 +148,23 @@ def mapping_changed(conn: sqlite3.Connection) -> None:
     revocation.mark([r[0] for r in conn.execute("SELECT id FROM users").fetchall()])
 
 
-def reach_snapshot(conn: sqlite3.Connection) -> dict[str, str] | None:
-    """MULTI-BUILDING-NEXT-2500 (T119 row MB-HA-AREA-SIGNAL, design gap G4): entity id -> the building its area resolves to, taken before
+def device_moved(conn: sqlite3.Connection, old_area: str | None, new_area: str | None) -> None:
+    """After a route put a device into another area: open sockets re-scope now, as after a write of the mapping. The refresh that follows finds the
+    mirror already written and has nothing to tell."""
+    if old_area != new_area and areas_matter(conn):
+        mapping_changed(conn)
+
+
+def reach_snapshot(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]] | None:
+    """MULTI-BUILDING-NEXT-2500 (T119 row MB-HA-AREA-SIGNAL, design gap G4): entity id -> the building and the floor its area resolves to, taken before
     a registry refresh while an area counts for anybody (`areas_matter`); None while it does not."""
     if not areas_matter(conn):
         return None
-    return {eid: t[0] for eid, t in entity_targets(conn).items()}
+    return entity_targets(conn)
 
 
-def registry_moved(conn: sqlite3.Connection, before: dict[str, str] | None) -> list[str]:
-    """After a registry refresh wrote the mirror: the entities whose building changed because the home system moved them (or their
+def registry_moved(conn: sqlite3.Connection, before: dict[str, tuple[str, str | None]] | None) -> list[str]:
+    """After a registry refresh wrote the mirror: the entities whose building or floor changed because the home system moved them (or their
     area) to another area / floor. While `areas_matter` that moves reach with them, so every open socket re-scopes
     now (before: within the next 60 s sweep) and one system audit row `home.mapping.area_moved` records it (counts, the buildings
     touched, up to 20 entity ids). Nothing is written to the home system and no binding changes. `before` None = nothing to compare
@@ -171,7 +178,7 @@ def registry_moved(conn: sqlite3.Connection, before: dict[str, str] | None) -> l
     mapping_changed(conn)
     from ..audit import audit
 
-    touched = sorted({b for e in moved for b in (before.get(e), after.get(e)) if b})
+    touched = sorted({t[0] for e in moved for t in (before.get(e), after.get(e)) if t})
     audit(conn, actor=None, action="home.mapping.area_moved", decision="allowed", resource_type="installation", resource_id="*",
           details={"entities": len(moved), "buildings": touched, "sample": moved[:20], "reach_on": mapping_reach_on(conn)})
     return moved

@@ -277,6 +277,8 @@ def mark_fresh_install_onboarding(app: FastAPI, settings: Settings, applied: lis
 
 
 AfterMigrate = Callable[[FastAPI, Settings, "list[int] | None"], None]
+
+
 def tell_place_deny(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     """PLACE-DENY-NOTICE-2830: the first start of this version tells the administrators, once, from how many people a denied place takes devices by
     their area too (services/place_deny_notice.tell_after_upgrade); without any, nothing. Read only at every later start."""

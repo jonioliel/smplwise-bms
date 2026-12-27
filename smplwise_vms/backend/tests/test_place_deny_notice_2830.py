@@ -7,7 +7,7 @@ import pytest
 from conftest import bind
 from test_area_rule_2830 import API, two  # noqa: F401 - fixture
 from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
-from test_place_deny_2830 import _deny, _place, _role
+from test_place_deny_2830 import _deny, _group, _place, _role
 
 from smplwise import startup_steps
 from smplwise.rbac import ROLES
@@ -74,6 +74,17 @@ def test_a_person_is_counted_only_for_a_device_that_the_deny_is_about(two):  # n
     assert _people(two) == set(), "what is left there by its area is marked on a floor of his"
     _place(c, two["ids"]["fA"], "light.garden")
     assert _people(two) == set(), "a mark was denied to him before too"
+
+
+def test_a_group_with_a_member_there_counts_for_every_kind_of_holder(two):  # noqa: F811
+    """light.lobby is marked on a floor of theirs, and it drives light.garden, which belongs to the denied building by its area alone."""
+    assert two["c"].put(f"{API}/home/multi-building", json={"enabled": False}).status_code == 200
+    _group(two["app"], "light.lobby", "light.garden")
+    everybody = {"dev-whole", "dev-site", "dev-floor", "dev-both"}
+    assert _people(two) == everybody and _people(two, older=True) == everybody
+    _place(two["c"], two["ids"]["fA"], "light.garden")
+    assert _people(two) == {"dev-whole"}, "the mark kept the group from them before too; he loses other devices of the building"
+    assert _people(two, older=True) == everybody
 
 
 def test_who_sees_the_notice(two):  # noqa: F811
