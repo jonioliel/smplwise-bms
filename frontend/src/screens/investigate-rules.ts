@@ -12,7 +12,7 @@ import { loadTree, type CatalogTree } from '../api/catalog';
 import { listCameras } from '../api/maps';
 import { listZones, type SpatialZone } from '../api/zones';
 import { EVENT_LABEL, type EventKind } from '../api/events';
-import { DAY_LABEL, SOURCE_LABEL_RULE, ackAlert, createRule, deleteRule, dryRunRule, emptyRule, listAlerts, listRules, ruleBody, updateRule, type DryRunResult, type Rule, type RuleAction, type RuleAlert, type RuleBody, type RuleTrigger } from '../api/rules';
+import { DAY_LABEL, SOURCE_LABEL_RULE, ackAlert, createRule, deleteRule, dryRunRule, emptyRule, listAlerts, listRules, ruleBody, ruleShown, updateRule, type DryRunResult, type Rule, type RuleAction, type RuleAlert, type RuleBody, type RuleTrigger } from '../api/rules';
 import type { Camera } from '../api/types';
 import '../components/sw-card';
 import '../components/sw-badge';
@@ -68,7 +68,7 @@ export class InvestigateRules extends LitElement {
   @state() private error = '';
   @state() private busy = false;
   @state() private loading = false;
-  @state() private editing: { id: string | null; revision: number; hidden: number; hiddenDevices: number; body: RuleBody } | null = null;
+  @state() private editing: { id: string | null; revision: number; shown: ReturnType<typeof ruleShown>; hidden: number; hiddenDevices: number; body: RuleBody } | null = null;
   @state() private dry: DryRunResult | null = null;
   @state() private dryBusy = false;
   @state() private tree: CatalogTree | null = null;
@@ -147,10 +147,10 @@ export class InvestigateRules extends LitElement {
     this.dry = null;
     this.zones = [];
     if (r) {
-      this.editing = { id: r.id, revision: r.revision, hidden: r.hidden_cameras ?? 0, hiddenDevices: r.hidden_entities ?? 0, body: ruleBody(r) };
+      this.editing = { id: r.id, revision: r.revision, shown: ruleShown(r), hidden: r.hidden_cameras ?? 0, hiddenDevices: r.hidden_entities ?? 0, body: ruleBody(r) };
       if (r.scope.floor_ids.length === 1) void this.loadZones(r.scope.floor_ids[0]);
     } else {
-      this.editing = { id: null, revision: 0, hidden: 0, hiddenDevices: 0, body: emptyRule() };
+      this.editing = { id: null, revision: 0, shown: { camera_ids: [], entity_ids: [] }, hidden: 0, hiddenDevices: 0, body: emptyRule() };
     }
   }
 
@@ -192,7 +192,7 @@ export class InvestigateRules extends LitElement {
     const e = this.editing;
     if (!e || !e.body.name.trim()) return;
     void this.run(async () => {
-      if (e.id) await updateRule(e.id, { ...e.body, revision: e.revision });
+      if (e.id) await updateRule(e.id, { ...e.body, revision: e.revision, shown: e.shown });
       else await createRule(e.body);
       this.editing = null;
       this.dry = null;
@@ -292,7 +292,7 @@ export class InvestigateRules extends LitElement {
                     <div class="ic"><sw-icon name=${r.owner === 'ha' ? 'home' : 'bell'} size=${16}></sw-icon></div>
                     <div class="txt"><b>${r.name}</b><small>${this.summary(r)}</small><small>${tr('התראות: {open} פתוחות מתוך {total}', { open: r.alerts.open, total: r.alerts.total })} · ${tr('שונה על ידי {user}', { user: r.updated_by_username ?? r.created_by_username ?? '—' })} ${this.fmt(r.updated_at)}</small><shift-ring-mark key=${`rule:${r.id}`} name=${r.name}></shift-ring-mark></div>
                     <span class="last">${tr('הופעל:')} ${r.last_fired_at ? this.fmt(r.last_fired_at) : '—'}</span>
-                    <sw-toggle controlled ?checked=${r.enabled} ?disabled=${this.busy || r.owner === 'ha'} labelHidden label=${tr('פעיל')} data-rule-toggle @change=${(ev: CustomEvent<{ checked: boolean }>) => void this.run(async () => { await updateRule(r.id, { ...ruleBody(r), enabled: ev.detail.checked, revision: r.revision }); })}></sw-toggle>
+                    <sw-toggle controlled ?checked=${r.enabled} ?disabled=${this.busy || r.owner === 'ha'} labelHidden label=${tr('פעיל')} data-rule-toggle @change=${(ev: CustomEvent<{ checked: boolean }>) => void this.run(async () => { await updateRule(r.id, { ...ruleBody(r), enabled: ev.detail.checked, revision: r.revision, shown: ruleShown(r) }); })}></sw-toggle>
                     <sw-button size="sm" data-rule-edit @click=${() => this.openEditor(r)}>${tr('עריכה')}</sw-button>
                     <sw-button variant="ghost" size="sm" iconOnly icon="trash" label=${tr('מחיקה')} data-rule-delete @click=${() => (this.confirmDelete = r)}></sw-button>
                   </div>`)}</div></sw-card>`

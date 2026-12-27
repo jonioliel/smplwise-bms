@@ -72,7 +72,9 @@ export const emptyRule = (): RuleBody => ({
 
 export const listRules = () => get<Omit<Wire.AlarmRuleList, 'rules'> & { rules: Rule[] }>('rules');
 export const createRule = (body: RuleBody) => post<Rule>('rules', body);
-export const updateRule = (id: string, body: RuleBody & { revision: number }) => patch<Rule>(path`rules/${id}`, body);
+/** What the editor was given of the cameras and the devices of a rule: the server takes out only what was shown. */
+export const ruleShown = (r: Rule) => ({ camera_ids: [...(r.scope.camera_ids ?? [])], entity_ids: [...(r.scope.entity_ids ?? [])] });
+export const updateRule = (id: string, body: RuleBody & { revision: number; shown: ReturnType<typeof ruleShown> }) => patch<Rule>(path`rules/${id}`, body);
 export const deleteRule = (id: string) => del(path`rules/${id}`);
 /** `ruleId`: the stored rule being edited, so the run covers its cameras the editor was not shown too. */
 export const dryRunRule = (rule: RuleBody, hours = 24, ruleId: string | null = null) => post<DryRunResult>('rules/dry-run', { rule, hours, ...(ruleId ? { rule_id: ruleId } : {}) });

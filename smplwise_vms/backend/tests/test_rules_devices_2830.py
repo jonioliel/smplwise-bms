@@ -49,6 +49,7 @@ def _save(w: dict[str, Any], rule: str, user: str, entities: list[str] | None = 
     """As the editor saves: what it was given, with what the person changed in it."""
     now = _get(w, rule, user)
     body = {k: now[k] for k in ("name", "description", "enabled", "owner", "trigger", "scope", "window", "cooldown_s", "actions", "revision")}
+    body["shown"] = {k: now["scope"][k] for k in ("camera_ids", "entity_ids")}
     if entities is not None:
         body["scope"] = {**body["scope"], "entity_ids": entities}
     return w["c"].patch(f"{API}/rules/{rule}", json={**body, **more}, headers=as_user(user))
@@ -127,3 +128,31 @@ def test_a_trial_of_a_stored_rule_covers_what_its_save_would(w):
         assert r.status_code == 200, r.text
         fired[user] = {x["event_id"] for x in r.json()["would_fire"]}
     assert fired["all"] == {f"e-{LOBBY}"} and f"e-{SPOT}" not in fired["page"] | fired["see"] and fired["page"] == set(), fired
+
+
+@pytest.mark.parametrize("entities", [(LOBBY,), (LOBBY, SPOT)])
+def test_an_editor_that_is_older_than_the_reach_is_opened_again(w, entities):
+    """The deny is lifted while the editor is open: the save does not take out what the person was not shown, and the rule never grows to the whole site."""
+    rule = _new(w, "all", *entities).json()["id"]
+    now = _get(w, rule, "page")
+    body = {k: now[k] for k in ("name", "trigger", "scope", "window", "cooldown_s", "actions", "revision")}
+    shown = {k: now["scope"][k] for k in ("camera_ids", "entity_ids")}
+    with w["app"].state.db.connection() as conn:
+        conn.execute("DELETE FROM bindings WHERE effect = 'deny'")
+    send = lambda **more: w["c"].patch(f"{API}/rules/{rule}", json={**body, "name": "שם אחר", **more}, headers=as_user("page"))  # noqa: E731
+    for more in ({"shown": shown}, {}):
+        r = send(**more)
+        assert (r.status_code, r.json().get("code")) == (409, "stale_revision"), r.text
+        assert LOBBY not in r.text and _stored(w, rule)["entity_ids"] == list(entities)
+    assert _save(w, rule, "page", name="שם אחר").status_code == 200, "opened again"
+    assert _stored(w, rule)["entity_ids"] == list(entities)
+    assert _save(w, rule, "page", []).status_code == 200 and _stored(w, rule)["entity_ids"] == [], "what he was shown he takes out"
+
+
+def test_a_save_that_does_not_say_what_it_was_shown_takes_nothing_out(w):
+    rule = _new(w, "all", LOBBY, SPOT).json()["id"]
+    now = _get(w, rule, "all")
+    body = {k: now[k] for k in ("name", "trigger", "window", "cooldown_s", "actions", "revision")}
+    send = lambda scope: w["c"].patch(f"{API}/rules/{rule}", json={**body, "scope": scope}, headers=as_user("all")).status_code  # noqa: E731
+    assert (send({**now["scope"], "entity_ids": [SPOT]}), send({})) == (409, 409)
+    assert send(now["scope"]) == 200

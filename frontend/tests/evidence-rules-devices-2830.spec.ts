@@ -46,6 +46,7 @@ test('RULES-DEVICES-2830: a rule says that it covers a device that is not open t
   await expect(dialog).toHaveCount(0);
   expect((sent[0].scope as { entity_ids: string[] }).entity_ids).toEqual(['binary_sensor.a']);
   expect(Object.keys(sent[0])).not.toContain('hidden_entities');
+  expect(sent[0].shown, 'a save says what the editor was given').toEqual({ camera_ids: [], entity_ids: ['binary_sensor.a'] });
 
   await row('דלת הלובי').locator('[data-rule-edit]').click();
   await expect(dialog.locator('[data-rule-name]')).toBeVisible();

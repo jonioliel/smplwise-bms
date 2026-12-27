@@ -83,8 +83,15 @@ class RuleIn(BaseModel):
         }
 
 
+class Shown(BaseModel):
+    """The cameras and the devices of the scope as the editor was given them."""
+    camera_ids: list[str] = Field(max_length=200)
+    entity_ids: list[str] = Field(max_length=200)
+
+
 class RulePatch(RuleIn):
     revision: int = Field(ge=1)
+    shown: Shown | None = None  # RULES-DEVICES-2830: without it a save takes no camera and no device out of the rule
 
 
 class DryRunIn(BaseModel):
@@ -130,11 +137,15 @@ def _for_reader(rule: dict[str, Any], closed: dict[str, frozenset[str]]) -> dict
     return rule
 
 
-def _whole_scope(conn: sqlite3.Connection, principal: Principal, scope: Scope, stored: dict[str, Any]) -> None:
+def _whole_scope(conn: sqlite3.Connection, principal: Principal, scope: Scope, stored: dict[str, Any], shown: Shown | None = None) -> None:
     """Makes `scope` what a save writes: what the person sent, and the closed cameras and devices the rule already has - he was not shown them,
-    so his save neither drops nor changes them. A closed one the rule does not have is refused."""
+    so his save neither drops nor changes them. A closed one the rule does not have is refused. One that is open to him now and is missing from
+    what he sent was taken out by him only if he was `shown` it; otherwise the editor is older than his reach and is opened again."""
     for key, shut in _closed(conn, principal).items():
         sent, had = getattr(scope, key), stored.get(key) or []
+        seen = getattr(shown, key) if shown else []
+        if any(i not in shut and i not in sent and i not in seen for i in had):
+            raise conflict("stale_revision", "החוק השתנה בינתיים; טען מחדש.")
         if not shut:
             continue
         for i in sent:
@@ -264,7 +275,7 @@ def update_rule(rule_id: str, body: RulePatch, request: Request, principal: Prin
     if body.owner == "ha" and not body.ha_automation_id:
         raise ApiError(422, "validation", "חוק בבעלות תשתית המערכת חייב לציין את מזהה האוטומציה בתשתית המערכת.")
     before = svc.row_to_rule(r)
-    _whole_scope(conn, principal, body.scope, before["scope"])
+    _whole_scope(conn, principal, body.scope, before["scope"], body.shown)
     cols = body.columns()
     store.update_rule(conn, rule_id, cols, principal.user_id, principal.username, now_iso())
     after = svc.row_to_rule(_get(conn, rule_id))

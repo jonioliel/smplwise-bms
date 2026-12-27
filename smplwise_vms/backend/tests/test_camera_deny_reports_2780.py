@@ -190,7 +190,7 @@ def _rule(w: dict[str, Any], rid: str, cameras: list[str]) -> None:
 def _patch(w: dict[str, Any], rid: str, user: str, cameras: list[str]) -> Any:
     now = _json(w, f"/rules/{rid}", user)
     body = {k: now[k] for k in ("name", "description", "enabled", "owner", "trigger", "window", "cooldown_s", "actions", "revision")}
-    return w["c"].patch(f"{API}/rules/{rid}", json={**body, "scope": {**now["scope"], "camera_ids": cameras}}, headers=as_user(user))
+    return w["c"].patch(f"{API}/rules/{rid}", json={**body, "scope": {**now["scope"], "camera_ids": cameras}, "shown": {k: now["scope"].get(k, []) for k in ("camera_ids", "entity_ids")}}, headers=as_user(user))
 
 
 def test_a_rule_says_that_it_covers_one_more_camera(w):
@@ -229,6 +229,18 @@ def test_a_save_of_a_rule_keeps_the_camera_the_person_was_not_shown(w):
         assert _patch(w, "rboth", "free", [shut, open_]).status_code == 200
     r = _patch(w, "rboth", "free", [open_])
     assert r.status_code == 200 and _rules(w)["rboth"] == [open_] and "hidden_cameras" not in r.json(), "a person who sees the camera takes it out"
+
+
+def test_an_editor_that_was_not_shown_a_camera_never_takes_it_out(w):
+    """RULES-DEVICES-2830: the camera was closed when the editor opened and is open when it saves."""
+    shut, open_ = w["cams"]["cam3"], w["cams"]["cam2"]
+    for rid, cameras in (("rboth", [shut, open_]), ("ronly", [shut])):
+        _rule(w, rid, cameras)
+        sent = [c for c in cameras if c != shut]
+        for shown in ({"shown": {"camera_ids": sent, "entity_ids": []}}, {}):
+            r = w["c"].patch(f"{API}/rules/{rid}", json={"name": rid, "revision": 1, "scope": {"camera_ids": sent}, **shown}, headers=as_user("free"))
+            assert (r.status_code, r.json().get("code")) == (409, "stale_revision") and shut not in r.text, r.text
+            assert _rules(w)[rid] == cameras
 
 
 def test_the_dry_run_of_a_stored_rule_covers_what_the_rule_covers(w):
