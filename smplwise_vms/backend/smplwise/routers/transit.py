@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import shared_rows, transit_store as store
 from ..services.transit import catalogue, health, model, poller, stride
 from ._common import rid as _rid
-from ._form_change import FormChange
+from ._form_change import FormChange, not_valid
 from ..wire import transit as W
 from ..wire import wire
 
@@ -118,6 +118,12 @@ def put_settings(body: ConfigIn, request: Request, principal: Principal = Depend
     return _doc(conn, {"configure": True, "boards": authorize(conn, principal, "notices.boards", INSTALLATION).allowed})
 
 
+# what the page calls each field (frontend/src/i18n/transit.ts)
+_FIELD_TEXT = {"enabled": "הפעלת זמני האוטובוסים", "stops": "רשימת התחנות", "clock_after_min": "מעבר לשעון", "stale_grace_min": "נתונים אחרונים כשהמקור לא עונה",
+               "hide_closer_min": "זמן הליכה לתחנה", "poll_s": "בדיקת המקור הציבורי", "poll_floor_ack": "אישור לרדת מתחת ל-30 שניות", "refresh_s": "רענון המסך",
+               "position_fresh_min": "תוקף מיקום האוטובוס", "outage_warn_h": "התראה על תקלה ממושכת במקור הנתונים", "show_distance": "הצגת מרחק האוטובוס מהתחנה"}
+
+
 def _by_code(fields: dict[str, Any]) -> dict[str, Any]:
     """The stops as rows that `shared_rows` finds by an id: the code as text; `ConfigIn` reads it as a number again."""
     stops = fields.get("stops")
@@ -131,12 +137,12 @@ def patch_settings(body: FormChange, request: Request, principal: Principal = De
     """What one press changed (LOST-EDITS-REST-C-2830): another administrator who has the page open keeps what he saved, each stop for itself."""
     require(conn, principal, "system.configure", INSTALLATION)
     if empty := sorted(k for k, v in body.changes.items() if v is None):  # `put_settings` takes a null as a field that was not sent
-        raise field_error("הערך אינו תקין.", empty)
+        raise not_valid(empty, _FIELD_TEXT)
     merged = shared_rows.merge(_by_code(_config(conn)), _by_code(body.was), _by_code(body.changes), rows=("stops",), key="code", ordered=("stops",))
     try:
         return put_settings(ConfigIn(**merged), request, principal, conn)
     except ValidationError as exc:
-        raise field_error("הערך אינו תקין.", sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})) from exc
+        raise not_valid(exc, _FIELD_TEXT) from exc
 
 
 @router.get("/transit/cities", **wire(W.TransitCities))

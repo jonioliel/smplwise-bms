@@ -26,7 +26,7 @@ import {
 import '../components/sw-field';
 import '../components/sw-edit-conflict';
 import type { ConflictChoice } from '../components/sw-edit-conflict';
-import { beginEdit, draftOf, flatDraft, widen, type DraftEdit, type FlatDraft } from '../messaging/accounts-edit';
+import { beginEdit, draftOf, flatDraft, typed, widen, type DraftEdit, type FlatDraft } from '../messaging/accounts-edit';
 
 /**
  * CR-038 slice 5a: Settings › ערוץ ההודעות (`#/system/messaging-accounts`, section 9.9.3; the approved mock-up's "ערוץ ההודעות" settings tab,
@@ -348,7 +348,7 @@ export class SystemMessagingAccounts extends LitElement {
     if (!this.shared || !this.draft) return this.take(v);
     const now = draftFrom(v);
     const edit = widen(this.shared, this.draft, now);
-    edit.set(flatDraft(this.draft));
+    typed(edit, this.draft);
     if (sent) edit.saved(sent, flatDraft(now));
     else edit.moved(flatDraft(now));
     this.shared = edit;
@@ -359,7 +359,7 @@ export class SystemMessagingAccounts extends LitElement {
   }
 
   willUpdate(changed: Map<PropertyKey, unknown>) {
-    if (changed.has('draft') && this.draft) this.shared?.set(flatDraft(this.draft));
+    if (changed.has('draft') && this.draft && this.shared) typed(this.shared, this.draft);
   }
 
   private choose(c: ConflictChoice): void {

@@ -272,6 +272,7 @@ def test_a_name_without_a_value_is_refused_and_not_passed_over(w):
     opened = read(w, "/brand")
     status, said = save(w, "/brand", {"company_name": None, "project_name": "North Quarter"}, opened)
     assert (status, said["details"]["fields"]) == (422, ["company_name"]), said
+    assert said["user_message"] == "הערך אינו תקין: שם היזם / החברה"
     assert read(w, "/brand") == opened
 
 
