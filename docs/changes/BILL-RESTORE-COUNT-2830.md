@@ -37,4 +37,4 @@ of October, 40.00 of September and 80.00 of November were paid: 2 payments, 120.
 
 ## 5. What ran
 
-NOT_RUN until it is written here.
+`BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.

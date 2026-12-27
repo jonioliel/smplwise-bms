@@ -34,4 +34,4 @@ The message goes with the last of those it was written to: when a resident is er
 
 ## 5. What ran
 
-See the end of the row; NOT_RUN until it is written here.
+`BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.

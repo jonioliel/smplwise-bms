@@ -71,5 +71,4 @@ taken back without voiding the bill.
 ## 8. What ran
 
 - The wire types and the API inventory were generated from the running application, so the server code loads. The screens were not compiled yet.
-- NOT_RUN yet: every test of this row, before (`c8dc96a4db`) and after the change; the recorded statements of the ledger, which change here again; ruff, types, eslint, unit tests, pictures, and the size of the
-  residents' page. They wait in the queues of the test server and of this computer.
+- Everything since then: `BILL-DATES-CHECK-2830.md`, section 6. The whole stack is tested on its top.
