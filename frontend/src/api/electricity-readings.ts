@@ -29,7 +29,7 @@ export type ManualReading = Pick<
   Wire.EnergyManualReading,
   | 'id' | 'read_at' | 'value_wh' | 'typed_value' | 'typed_unit' | 'system_kwh' | 'system_exact' | 'deviation_kwh' | 'effect' | 'message' | 'note'
   | 'created_at' | 'created_by_name' | 'voided_at' | 'voided_by_name' | 'void_reason' | 'can_undo' | 'undo_until'
-> & { value_kwh: number; effect_reason: EffectReason; ratio?: number | null };
+> & { value_kwh: number; effect_reason: EffectReason; ratio?: number | null; use?: Wire.EnergyReadingUse | null };
 
 /** A calibration from a date on: physical = factor x counter + offset (`factor` is decimal text). */
 export type Calibration = Pick<
@@ -64,7 +64,8 @@ interface CalibrationBody {
 
 interface ReadingsAdapter {
   log(meterId: string): Promise<ReadingLog>;
-  addReading(meterId: string, body: ReadingBody): Promise<{ reading: ManualReading; log: ReadingLog | null }>;
+  /** `explain`: whether the page says why, when nothing is counted because of the reading. */
+  addReading(meterId: string, body: ReadingBody): Promise<{ reading: ManualReading; log: ReadingLog | null; explain: boolean }>;
   undoReading(meterId: string, id: string, reason?: string): Promise<ReadingLog>;
   addCalibration(meterId: string, body: CalibrationBody): Promise<{ calibration: Calibration; log: ReadingLog | null }>;
   undoCalibration(meterId: string, id: string, reason?: string): Promise<ReadingLog>;
@@ -75,8 +76,8 @@ const base = (id: string) => `energy/meters/${encodeURIComponent(id)}`;
 const http: ReadingsAdapter = {
   log: (id) => get<ReadingLog>(`${base(id)}/manual-readings`),
   async addReading(id, body) {
-    const r = await post<{ reading: ManualReading; log?: ReadingLog }>(`${base(id)}/manual-readings`, body);
-    return { reading: r.reading, log: r.log ?? null };
+    const r = await post<{ reading: ManualReading; log?: ReadingLog; explain?: boolean }>(`${base(id)}/manual-readings`, body);
+    return { reading: r.reading, log: r.log ?? null, explain: r.explain !== false };
   },
   undoReading: (id, rid, reason) => post<ReadingLog>(`${base(id)}/manual-readings/${encodeURIComponent(rid)}/undo`, reason ? { reason } : {}),
   async addCalibration(id, body) {
@@ -104,9 +105,6 @@ const TEXT: Record<EffectReason, string> = {
   replacement_above_limit: tr('הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.'),
   already_measured: tr('הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.'),
 };
-
-/** FIX-CU5-2573 (CU5-01): what a reading does, in the reader's language (the server's `message` is Hebrew only). */
-export const effectText = (reason: string, fallback = ''): string => (reason in TEXT ? TEXT[reason as EffectReason] : fallback);
 
 /** The fixed fake log of a meter: m1 has two compared readings and a calibration, m8 (not reporting) one reading that closed its gap. */
 export function fixtureReadingLog(meterId: string, systemKwh = 0): ReadingLog {
@@ -172,9 +170,9 @@ const demo: ReadingsAdapter = {
       message: TEXT[reason], note: body.note ?? null, created_at: new Date().toISOString(), created_by_name: 'דנה', voided_at: null, voided_by_name: null, void_reason: null,
       can_undo: true, undo_until: new Date(Date.now() + 86_400_000).toISOString(),
     };
-    if (body.dry_run) return delay({ reading: r, log: null });
+    if (body.dry_run) return delay({ reading: r, log: null, explain: true });
     log.items = [r, ...log.items].sort((a, b) => (a.read_at < b.read_at ? 1 : -1));
-    return delay({ reading: clone(r), log: clone(log) });
+    return delay({ reading: clone(r), log: clone(log), explain: true });
   },
   undoReading(id, rid, reason) {
     const log = dlog(id);

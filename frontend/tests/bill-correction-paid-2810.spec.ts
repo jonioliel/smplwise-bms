@@ -175,6 +175,25 @@ test('the setting: off by default, says its risk, and rules what is issued from 
   errs.expectNone();
 });
 
+// WATER-OPENING-READING-2830: why a typed reading does not change the bill is said, until the office turns it off
+test('the setting of the explanation of a reading: on by default, and what is chosen stays', async ({ page }, info) => {
+  await open(page, '/system/infra/business');
+  await screen(page, 'settings-business');
+  const all = page.locator('[data-explain-reading]');
+  const key = all.getByRole('switch');
+  await expect(key).toBeChecked();
+  await expect(all).toContainText('להסביר למה קריאה שהוקלדה לא משנה את החשבון');
+  await all.scrollIntoViewIfNeeded();
+  await noOverflow(page);
+  await picture(page, 'explain-reading', info.project.name);
+  await key.click();
+  await page.locator('[data-save]').click();
+  await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
+  await go(page, `${EL}/bills/b103`, 'bill');
+  await go(page, '/system/infra/business', 'settings-business');
+  await expect(key).not.toBeChecked();
+});
+
 const TOTAL = { he: 'סה״כ לתשלום', en: 'Total to pay' };
 const SAYS = {
   he: 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 283.20 ש״ח.',

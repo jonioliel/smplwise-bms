@@ -453,12 +453,13 @@ def add_manual_reading(meter_id: str, request: Request, principal: Principal = D
             audit(conn, actor=principal, action="energy.meter.manual_reading", decision="refused", resource_type="energy_meter", resource_id=meter_id,
                   reason=exc.code, request_id=_rid(request))
         raise
+    explain = billing.read_settings(conn)["explain_unused_reading"]
     if body.dry_run:
-        return {"dry_run": True, "reading": out}
+        return {"dry_run": True, "reading": out, "explain": explain}
     audit(conn, actor=principal, action="energy.meter.manual_reading", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reading_id": out["id"], "read_at": out["read_at"], "value_wh": out["value_wh"], "unit": body.unit, "effect": out["effect"],
                    "effect_reason": out["effect_reason"]})
-    return {"dry_run": False, "reading": out, "log": _log(request, conn, meter_id)}
+    return {"dry_run": False, "reading": out, "explain": explain, "log": _log(request, conn, meter_id)}
 
 
 @router.post("/energy/meters/{meter_id}/manual-readings/{reading_id}/undo", **wire(W.EnergyReadingLog))

@@ -410,6 +410,7 @@ let settings: BillingSettings = {
   pay_on_paper: true,
   paid_correction_to_pay: false,
   overpaid: 'next_bill',
+  explain_unused_reading: true,
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };
@@ -604,6 +605,7 @@ function seedRatio(s: BillSnapshot): void {
  * its first reading, with the server's note) and the second has no opening reading at all ("לא נקלט"). Off by default. */
 function seedOpening(s: BillSnapshot): void {
   s.period.start_utc = `${addDays(s.period.from, -1)}T21:00:00Z`;
+  s.period.end_utc = `${s.period.to}T21:00:00Z`;
   s.period.timezone = 'Asia/Jerusalem';
   const [m0, m1] = s.meters;
   if (m0) {

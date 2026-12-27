@@ -514,7 +514,10 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
         "note": (note or "").strip()[:500] or None, "created_by": actor, "created_at": _iso(now), "voided_at": None, "voided_by": None, "void_reason": None,
     }
     if dry_run:
-        return reading_out(row, seg_physical=system_wh, now=now, names={}) | ({} if ratio == 1 else {"ratio": ratio})
+        use = store.manual_use(meter["id"], plan, ts=read_at, raw_wh=counter_wh, tz=tz, energy=_energy_of(segs, seg))
+        return reading_out(row, seg_physical=system_wh, now=now, names={}) | ({} if ratio == 1 else {"ratio": ratio}) | {"use": None if use is None else {
+            "from": _iso(use.start), "to": _iso(use.end), "kwh": _kwh(use.wh), "typical_daily_kwh": _kwh(use.typical_daily_wh), "expected_kwh": _kwh(use.expected_wh),
+            "unusual": use.unusual, "divided": use.divided}}
     rid = new_id()
     row["id"] = rid
     try:
@@ -529,6 +532,11 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
             store.undo_manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, epoch_lo=lo, epoch_hi=hi, tz=tz)
         raise
     return reading_out(row, seg_physical=system_wh, now=now, names=_user_names(conn, {actor} if actor else set()))
+
+
+def _energy_of(segs: Sequence[Segment], seg: Segment) -> st.Energy | None:
+    """How the counter of `seg` is read as energy; None where a stored Wh is one."""
+    return None if all(s.identity for s in segs) else st.Energy(seg.energy, lambda a, b, wh: day_energy(segs, a, b, wh))
 
 
 def _follow_tail(conn: sqlite3.Connection, meter_id: str, tail: st.Tail | None, tz: ZoneInfo) -> None:
@@ -627,8 +635,7 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
         return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": None, "max_kw": max_kw, "plan": None}
     _monotonic(conn, meter["id"], epoch["id"], at - 1, face_final)
     counter_final = seg.counter(final_wh)
-    energy = None if all(s.identity for s in segs) else st.Energy(seg.energy, lambda a, b, wh: day_energy(segs, a, b, wh))
-    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz, energy=energy)
+    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz, energy=_energy_of(segs, seg))
     return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "max_kw": max_kw, "plan": plan}
 
 

@@ -264,6 +264,7 @@ class SettingsPut(_Body):
     pay_on_paper: StrictBool | None = None
     paid_correction_to_pay: StrictBool | None = None
     overpaid: Literal["next_bill", "show"] | None = None
+    explain_unused_reading: StrictBool | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 

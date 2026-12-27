@@ -35,6 +35,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import csv_file
+from ..services import energy_billing as eb
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
@@ -193,7 +194,7 @@ def _used(store: st.EnergyStore, tz: Any, rows: list[sqlite3.Row], now: int) -> 
 
 
 def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int, manage: bool, places: mp.Reader,
-               used: Mapping[str, tuple[int | None, int | None]]) -> dict[str, Any]:
+               used: Mapping[str, tuple[int | None, int | None]], began: Mapping[str, str]) -> dict[str, Any]:
     today, month = used.get(row["id"], (None, None))
     value = cursor.seen_value_wh if cursor else None
     out = {
@@ -208,6 +209,7 @@ def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s
         # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
         "measured_lph": row["measured_lph"], "measured_at": row["measured_at"],
         "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh), "until": _iso(cursor.waits_until)},
+        **({"measured_from": began[row["id"]]} if row["id"] in began else {}),
     }
     if manage:
         out["source_ref"] = row["source_ref"]
@@ -229,7 +231,8 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, row: 
     tz = wm.tz_of(conn)
     cur = store.cursor_info([row["id"]]).get(row["id"])
     now = int(time.time())
-    out = _meter_out(row, cur, now, _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal), _used(store, tz, [row], now))
+    out = _meter_out(row, cur, now, _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal), _used(store, tz, [row], now),
+                     wstore.measured_from(conn, row["id"]))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in wm.epochs(conn, row["id"])]
         shown = None if row["status"] == "retired" else wm.shown_ml(conn, row["source_ref"])  # METER-REPLACE-START-2800: once this meter cannot have reached it
@@ -303,8 +306,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), principa
     tz = wm.tz_of(conn)
     cursors = store.cursor_info([r["id"] for r in rows])
     now, stale, manage, places = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal)
-    used = _used(store, tz, rows, now)
-    return {"items": [_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used) for r in rows], "stale_after_minutes": stale // 60}
+    used, began = _used(store, tz, rows, now), wstore.measured_from(conn)
+    return {"items": [_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used, began) for r in rows], "stale_after_minutes": stale // 60}
 
 
 @router.get(f"{API}/meters/{{meter_id}}", **wire(W.WaterMeter))
@@ -755,6 +758,11 @@ def list_manual(meter_id: str, principal: Principal = Depends(_manager), conn: s
     return {"meter_id": meter_id, "items": [_reading_out(r) for r in wstore.manual_readings(conn, meter_id)]}
 
 
+def _explains(conn: sqlite3.Connection) -> bool:
+    """`explain_unused_reading` of the billing settings, which electricity and water share."""
+    return bool(eb.read_settings(conn)["explain_unused_reading"])
+
+
 def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callable[[], st.ManualPlan]) -> None:
     """METER-OPENING-READING-2830, electricity's rule: before the meter was added only an opening reading that counts, of up to HEAD_BACKDATE_S earlier."""
     lives = wm.epochs(conn, meter_id)
@@ -766,17 +774,17 @@ def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callab
     why = plan().reason
     if why == "no_counter_data":
         raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
-                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"])
+                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"], reason=why, explain=_explains(conn))
     if why != "head_gap":
         raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
                    "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
-                   fields=["read_at"])
+                   fields=["read_at"], reason=why, explain=_explains(conn))
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))
 def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """A typed reading of the physical meter (water.manage; 60 an hour per user). An open or closed reporting gap is allocated; every
-    other case is recorded only (the 0058 rules). `dry_run` answers what it would do and stores nothing."""
+    other case is recorded only (the 0058 rules). `dry_run` answers what it would do, and how much is counted because of it (`use`), and stores nothing."""
     body: ManualReadingBody = _parse(request, raw, ManualReadingBody)
     _manage_check(conn, principal)
     row = wm.require_row(conn, meter_id)
@@ -800,8 +808,12 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
 
     _opening_only(conn, meter_id, ts, planned)
     plan = planned(body.dry_run)
-    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
+    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run, "explain": _explains(conn)}
     if body.dry_run:
+        use = store.manual_use(meter_id, plan, ts=ts, raw_wh=ml, tz=tz)
+        out["use"] = None if use is None else {
+            "from": _iso(use.start), "to": _iso(use.end), "litres": wm.litres(use.wh), "typical_daily_litres": wm.litres(use.typical_daily_wh),
+            "expected_litres": wm.litres(use.expected_wh), "unusual": use.unusual, "divided": use.divided}
         return out
     rid, now = new_id(), now_iso()
     wstore.insert_manual_reading(conn, reading_id=rid, meter_id=meter_id, epoch_id=epoch["id"], read_at=_iso(ts), value_ml=ml, typed_value=str(body.value),
