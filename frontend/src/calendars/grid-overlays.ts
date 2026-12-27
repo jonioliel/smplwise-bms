@@ -459,7 +459,7 @@ export class CalPeek extends LitElement {
         <button type="button" class="btn sm pri" ?disabled=${this.busy} data-cal-pk="approve" @click=${() => fire(this, 'pk-approve', { displace: false })}><sw-icon name="check" size="14"></sw-icon>${tr('אישור')}</button>
         <button type="button" class="btn sm bad" ?disabled=${this.busy} data-cal-pk="reject" @click=${() => fire(this, 'pk-reject')}><sw-icon name="close" size="14"></sw-icon>${tr('דחייה')}</button></div>` : nothing}
       ${this.displaceAsk ? html`<div class="note warn" role="alert" data-cal-pk-displace><div style="flex:1;min-inline-size:0"><cal-displace-list .ctx=${ctx} .rows=${this.displaceAsk} .few=${2} .per=${3} @displace-resize=${() => { if (!this.sheet) placeAt(this.renderRoot.querySelector('.pop'), this.anchor); }}></cal-displace-list>
-        <div style="padding-block-start:6px">${this.displaceAsk.length === 1 ? tr('אישור ידחק אותה: היא לא תימחק, והמארגן יבחר מועד אחר.') : tr('אישור ידחק את כולן: הן לא יימחקו, והמארגנים יבחרו מועד אחר.')}</div>
+        <div style="padding-block-start:var(--sw-s-1h)">${this.displaceAsk.length === 1 ? tr('אישור ידחק אותה: היא לא תימחק, והמארגן יבחר מועד אחר.') : tr('אישור ידחק את כולן: הן לא יימחקו, והמארגנים יבחרו מועד אחר.')}</div>
         <div class="pka" style="border:0;padding-block-start:8px"><button type="button" class="btn sm bad fill" ?disabled=${this.busy} data-cal-pk="displace" @click=${() => fire(this, 'pk-approve', { displace: true })}>${tr('לאשר ולדחוק')}</button>
           <button type="button" class="btn sm" @click=${() => fire(this, 'pk-back')}>${tr('חזרה')}</button></div></div></div>` : nothing}`;
   }

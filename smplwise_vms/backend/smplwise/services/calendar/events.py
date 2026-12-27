@@ -346,6 +346,7 @@ def serialize(ctx: Ctx, ev: sqlite3.Row, cal: sqlite3.Row, role: str | None) -> 
     org = ev["organizer_user_id"] == ctx.principal.user_id
     level = detail_level(role, cal, organizer=org)
     strong = bool(role and model.ROLE_RANK[role] >= model.ROLE_RANK["edit"])
+    own = occ.own_rooms(conn, ev)
     out: dict[str, Any] = {
         "id": ev["id"], "calendar_id": ev["calendar_id"], "kind": ev["kind"], "title": ev["title"] if level != "busy" else None, "notes": ev["notes"] if level == "full" else None,
         "start": ev["starts_at"], "end": ev["ends_at"], "all_day": bool(ev["all_day"]), "tz": ev["tz"], "rrule": ev["rrule"], "holiday_skip": bool(ev["holiday_skip"]),
@@ -356,7 +357,7 @@ def serialize(ctx: Ctx, ev: sqlite3.Row, cal: sqlite3.Row, role: str | None) -> 
         "revision": ev["revision"], "recurring": bool(ev["rrule"] or ev["override_of"]), "source": ev["source"], "sync_flag": ev["sync_flag"] if strong else None,
         "can": {"edit": bool(org and ev["state"] in ("pending", "confirmed") and role and model.ROLE_RANK[role] >= 1) or strong,
                 "cancel": bool(org or strong), "approve": bool(role == "manage")},
-        "rooms": [{"room_calendar_id": r["room_calendar_id"], "state": r["state"], "contested": bool(r["contested"])} for r in
+        "rooms": [{"room_calendar_id": r["room_calendar_id"], "state": own.get(r["room_calendar_id"], r["state"]), "contested": bool(r["contested"])} for r in
                   conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (ev["override_of"] or ev["id"],)).fetchall()],
     }
     # CAL-GRID-EDIT-2343: the approved slot a change request keeps (shown dotted until the decision), and whether "בטל" may still restore it
@@ -560,6 +561,7 @@ def withdraw(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any],
         return {"event": get(ctx, eid), "change_withdrawn": True}
     _touch(conn, eid, p.user_id, stamp, state="withdrawn", cancelled_from="pending")
     conn.execute("UPDATE cal_event_rooms SET state = 'withdrawn' WHERE event_id = ? AND state = 'pending'", (eid,))
+    occ.follow_series(conn, eid, "withdrawn")
     _log(conn, eid, "withdraw", p.user_id, "", None, stamp)
     guests.reset_erase_after(conn, eid, settings, now)
     occ.rebuild(conn, eid, settings, now)
@@ -722,7 +724,10 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         if changed_time:
             for pl in plans[1:]:
                 conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (pl.state, int(pl.contested), eid, pl.cal["id"]))
+            occ.follow_series(conn, eid, new_state)
         target = eid
+    if changed_time:  # a date that moved was checked again in all its rooms: a room it had given up at the old time follows the series again
+        conn.execute("DELETE FROM cal_event_rooms WHERE event_id = (SELECT id FROM cal_events WHERE id = ? AND override_of IS NOT NULL)", (target,))
     occ.rebuild(conn, target, settings, now)
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
 

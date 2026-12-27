@@ -52,9 +52,28 @@ def _mark_buffer(rows: list[dict[str, Any]], spans: list[tuple[dt.datetime, dt.d
     return rows
 
 
+def _date_row(conn: sqlite3.Connection, ev: sqlite3.Row, local_start: str, state: str, actor: str, stamp: str) -> str:
+    """The override row of one date of a series: the one that is there (a second room of the same date), or a new one."""
+    r = conn.execute("SELECT id FROM cal_events WHERE override_of = ? AND override_start = ? AND state <> 'cancelled'", (ev["id"], local_start)).fetchone()
+    if r is not None:
+        return r["id"]
+    o = new_id("evt")
+    ls = dt.datetime.strptime(local_start, LOCAL_FMT)
+    le = ls + (dt.datetime.strptime(ev["local_end"], LOCAL_FMT) - dt.datetime.strptime(ev["local_start"], LOCAL_FMT))
+    zone = ZoneInfo(ev["tz"])
+    _insert_event(conn, {
+        "id": o, "calendar_id": ev["calendar_id"], "kind": ev["kind"], "title": ev["title"], "notes": ev["notes"],
+        "starts_at": model.iso(_local_instant(ls.date(), ls.time(), zone)), "ends_at": model.iso(_local_instant(le.date(), le.time(), zone)),
+        "all_day": ev["all_day"], "tz": ev["tz"], "local_start": local_start, "local_end": le.strftime(LOCAL_FMT), "override_of": ev["id"],
+        "override_start": local_start, "state": state, "organizer_user_id": ev["organizer_user_id"], "on_behalf_kind": ev["on_behalf_kind"],
+        "on_behalf_label": ev["on_behalf_label"], "headcount": ev["headcount"], "equipment_req_json": ev["equipment_req_json"], "source": "arx",
+        "created_by": actor, "created_at": stamp, "updated_by": actor, "updated_at": stamp})
+    return o
+
+
 def displace(conn: sqlite3.Connection, settings: dict[str, Any], blocks: list[dict[str, Any]], actor: str, now: dt.datetime, note: str = "") -> list[str]:
     """Marks each blocking occurrence `displaced`. A single entry changes its state (the room half when the blocked time is a held room); one
-    occurrence of a series gets an override row in state displaced. Returns the distinct affected event ids (the series id for a series)."""
+    date of a series gets an override row, and gives up the same half: the room that was named, or the date itself. Returns the distinct affected event ids (the series id for a series)."""
     stamp = model.iso(now)
     touched: dict[str, None] = {}
     for b in blocks:
@@ -69,24 +88,20 @@ def displace(conn: sqlite3.Connection, settings: dict[str, Any], blocks: list[di
         holder, home = b["calendar_id"], ev["calendar_id"]
         base = ev["override_of"] or ev["id"]
         room_half = holder != home
-        if ev["rrule"] and not ev["override_of"]:  # one occurrence of a series -> an override row
-            o = new_id("evt")
-            dur = dt.datetime.strptime(ev["local_end"], LOCAL_FMT) - dt.datetime.strptime(ev["local_start"], LOCAL_FMT)
-            ls = dt.datetime.strptime(b["local_start"], LOCAL_FMT)
-            le = ls + dur
-            zone = ZoneInfo(ev["tz"])
-            row = {"id": o, "calendar_id": home, "kind": ev["kind"], "title": ev["title"], "notes": ev["notes"],
-                   "starts_at": model.iso(_local_instant(ls.date(), ls.time(), zone)), "ends_at": model.iso(_local_instant(le.date(), le.time(), zone)),
-                   "all_day": ev["all_day"], "tz": ev["tz"], "local_start": b["local_start"], "local_end": le.strftime(LOCAL_FMT), "override_of": ev["id"],
-                   "override_start": b["local_start"], "state": "displaced", "organizer_user_id": ev["organizer_user_id"], "on_behalf_kind": ev["on_behalf_kind"],
-                   "on_behalf_label": ev["on_behalf_label"], "headcount": ev["headcount"], "equipment_req_json": ev["equipment_req_json"], "source": "arx",
-                   "created_by": actor, "created_at": stamp, "updated_by": actor, "updated_at": stamp}
-            _insert_event(conn, row)
+        if ev["rrule"] or ev["override_of"]:  # one date of a series: its own row, and only the half that was named
+            o = ev["id"] if ev["override_of"] else _date_row(conn, ev, b["local_start"], ev["state"], actor, stamp)
+            if room_half:
+                conn.execute("INSERT OR REPLACE INTO cal_event_rooms(event_id, room_calendar_id, state) VALUES (?,?,'displaced')", (o, holder))
+                _touch(conn, o, actor, stamp)
+            else:  # its rooms were not named: a room that is held stays held, as with a single booking
+                conn.execute("INSERT OR IGNORE INTO cal_event_rooms(event_id, room_calendar_id, state) "
+                             "SELECT ?, room_calendar_id, state FROM cal_event_rooms WHERE event_id = ? AND state = 'confirmed'", (o, base))
+                _touch(conn, o, actor, stamp, state="displaced")
             _log(conn, o, "displace", actor, note, holder if room_half else None, stamp)
-            touched[ev["id"]] = None
+            touched[base] = None
             touched[o] = None
             continue
-        if room_half and not ev["override_of"]:
+        if room_half:
             conn.execute("UPDATE cal_event_rooms SET state = 'displaced' WHERE event_id = ? AND room_calendar_id = ?", (base, holder))
             _touch(conn, ev["id"], actor, stamp)
         else:
@@ -165,6 +180,7 @@ def _half_state(conn: sqlite3.Connection, ev: sqlite3.Row, holder_id: str) -> st
 def _set_half(conn: sqlite3.Connection, ev: sqlite3.Row, holder_id: str, state: str, actor: str, stamp: str, note: str = "") -> None:
     if holder_id == ev["calendar_id"]:
         _touch(conn, ev["id"], actor, stamp, state=state, contested=0)
+        occ.follow_series(conn, ev["id"], state)
     else:
         conn.execute("UPDATE cal_event_rooms SET state = ?, contested = 0, decided_by = ?, decided_at = ?, decision_note = ? WHERE event_id = ? AND room_calendar_id = ?",
                      (state, actor, stamp, note[:300], ev["id"], holder_id))
@@ -206,6 +222,15 @@ def calendar_manager(ctx: Ctx, cal: sqlite3.Row) -> bool:
     return False
 
 
+def _spans(conn: sqlite3.Connection, holder: sqlite3.Row, ev_like: Any, occs: list[Any], settings: dict[str, Any], now: dt.datetime) -> list[tuple[dt.datetime, dt.datetime]]:
+    """The dates to compare on one calendar, those of a series past the cache window included - the same check as when a booking is asked for (D-04)."""
+    return [(o.start_utc, o.end_utc) for o in occs] + occ.spans_past_window(conn, holder, ev_like, settings, now)
+
+
+def _too_long(calendar_id: str) -> ApiError:  # CU-04: refused, never "no conflict"
+    return _422("series_check_failed", "לא ניתן להשלים את בדיקת ההתנגשויות של הסדרה (היא ארוכה מדי). קצרו את הסדרה או הגבילו אותה.", calendar_id=calendar_id)
+
+
 def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     conn, p = ctx.conn, ctx.principal
     ev, holder = _load(ctx, eid, body.get("room_calendar_id"))
@@ -238,8 +263,13 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if excepts and (not ev["rrule"] or not isinstance(excepts, list) or any(not isinstance(x, str) for x in excepts)):
         raise model.Invalid("except_occurrences: local starts of a series", "except_occurrences")
     # nothing is written before every refusal (ApiError commits the transaction): the exdates are stored after the conflict check
-    spans = [(o.start_utc, o.end_utc) for o in occ.event_occurrences(conn, ev, settings, now) if o.key not in set(excepts)]
-    held = _mark_buffer(events.name_conflicts(ctx, occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now)), spans)
+    asked = {**dict(ev), "exdates_json": json.dumps(sorted(set(json.loads(ev["exdates_json"] or "[]")) | set(excepts)))}
+    try:
+        spans = _spans(conn, holder, asked, occ.event_occurrences(conn, asked, settings, now), settings, now)  # type: ignore[arg-type]
+        blocks = occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now, strict=True)
+    except occ.CheckIncomplete as exc:
+        raise _too_long(holder["id"]) from exc
+    held = _mark_buffer(events.name_conflicts(ctx, blocks), spans)
     named = _named(body)
     displaced: list[str] = []
     if named and not held:
@@ -333,8 +363,11 @@ def _maint_input(ctx: Ctx, settings: dict[str, Any], body: dict[str, Any], now: 
     mode = min(modes, key=STRICTNESS.index)
     overlaps: list[dict[str, Any]] = []
     for r in rooms:
-        overlaps += occ.blockers(ctx.conn, r, [(o.start_utc, o.end_utc) for o in occs], settings, states=("confirmed",), now=now)
-    return {"cal": cal, "rooms": rooms, "start": s, "end": e, "ls": ls, "le": le, "rrule": rr, "occs": occs, "mode": mode, "overlaps": overlaps}
+        try:
+            overlaps += occ.blockers(ctx.conn, r, _spans(ctx.conn, r, ev_like, occs, settings, now), settings, states=("confirmed",), now=now, strict=True)
+        except occ.CheckIncomplete as exc:
+            raise _too_long(r["id"]) from exc
+    return {"cal": cal, "ev_like": ev_like, "rooms": rooms, "start": s, "end": e, "ls": ls, "le": le, "rrule": rr, "occs": occs, "mode": mode, "overlaps": overlaps}
 
 
 def _overlap_view(ctx: Ctx, overlaps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -371,7 +404,10 @@ def maintenance_place(ctx: Ctx, settings: dict[str, Any], body: dict[str, Any], 
     named = _named(body)
     if (mode == "override_notify" and overlaps or named) and (named or set()) != _found(overlaps):
         raise ApiError(409, "displace_changed", CHANGED, details={"overlaps": _overlap_view(ctx, overlaps)})
-    own = occ.blockers(conn, cal, [(o.start_utc, o.end_utc) for o in m["occs"]], settings)
+    try:
+        own = occ.blockers(conn, cal, _spans(conn, cal, m["ev_like"], m["occs"], settings, now), settings, now=now, strict=True)
+    except occ.CheckIncomplete as exc:
+        raise _too_long(cal["id"]) from exc
     if own:
         raise ApiError(409, "conflict", "כבר יש חלון תחזוקה באותו זמן ביומן הזה.", details={"conflicts": events.name_conflicts(ctx, own)})
     title = model._text(body.get("title"), "title", 1, 120)
@@ -424,6 +460,7 @@ def expire_and_finish(conn: sqlite3.Connection, settings: dict[str, Any], now: d
             events._restore_held(conn, ev, change, "system", stamp)
         elif r["half"] == "home":
             _touch(conn, ev["id"], "system", stamp, state="expired")
+            occ.follow_series(conn, ev["id"], "expired")
         else:
             conn.execute("UPDATE cal_event_rooms SET state = 'expired', decided_at = ? WHERE event_id = ? AND room_calendar_id = ?", (stamp, ev["id"], r["cid"]))
         _log(conn, ev["id"], "expire", None, "", None if r["half"] == "home" else r["cid"], stamp)

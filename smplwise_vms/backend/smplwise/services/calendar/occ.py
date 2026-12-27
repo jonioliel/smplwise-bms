@@ -99,10 +99,11 @@ def rebuild(conn: sqlite3.Connection, event_id: str, settings: dict[str, Any], n
         conn.execute("INSERT OR REPLACE INTO cal_occurrences(event_id, holder_calendar_id, room_calendar_id, occ_start, occ_end, local_start, state) VALUES (?,?,?,?,?,?,?)",
                      (held_id(event_id), held["calendar_id"], None, held["starts_at"], held["ends_at"], held["local_start"], "confirmed"))
     base = ev["override_of"] or ev["id"]
+    own = own_rooms(conn, ev)
     halves: list[tuple[str, str | None, str]] = [(ev["calendar_id"], None, ev["state"])]
     for r in conn.execute("SELECT room_calendar_id, state FROM cal_event_rooms WHERE event_id = ?", (base,)).fetchall():
         if r["state"] not in TERMINAL:
-            st = ev["state"] if ev["override_of"] and ev["state"] in ("displaced", "done") else r["state"]
+            st = own[r["room_calendar_id"]] if r["room_calendar_id"] in own else ev["state"] if ev["override_of"] and ev["state"] in ("displaced", "done") else r["state"]
             halves.append((r["room_calendar_id"], r["room_calendar_id"], st))
     written = 0
     for o in event_occurrences(conn, ev, settings, now):
@@ -114,6 +115,19 @@ def rebuild(conn: sqlite3.Connection, event_id: str, settings: dict[str, Any], n
         for (oid,) in conn.execute("SELECT id FROM cal_events WHERE override_of = ?", (event_id,)).fetchall():
             written += rebuild(conn, oid, settings, now)
     return written
+
+
+def own_rooms(conn: sqlite3.Connection, ev: sqlite3.Row) -> dict[str, str]:
+    """CALENDAR-DISPLACE-GUARD-2830: {room: state} of one date of a series where it differs from the series - a room of that date that was displaced
+    has a `cal_event_rooms` row of the override itself. A room without one follows the series."""
+    if not ev["override_of"]:
+        return {}
+    return {r["room_calendar_id"]: r["state"] for r in conn.execute("SELECT room_calendar_id, state FROM cal_event_rooms WHERE event_id = ?", (ev["id"],)).fetchall()}
+
+
+def follow_series(conn: sqlite3.Connection, series_id: str, state: str) -> None:
+    """A date that gave up a room while the series still waited for its own calendar takes the decision on the series."""
+    conn.execute("UPDATE cal_events SET state = ? WHERE override_of = ? AND state = 'pending' AND id IN (SELECT event_id FROM cal_event_rooms)", (state, series_id))
 
 
 HELD_SUFFIX = "#held"

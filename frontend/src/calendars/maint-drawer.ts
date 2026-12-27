@@ -174,7 +174,7 @@ export class CalMaintDrawer extends LitElement {
     try {
       const out = await this.ctx.api.maintPlace({ calendar_id: this.calId, title: this.evTitle.trim(), rooms: this.rooms, ...sp, notes: this.devices.trim() || undefined,
         overlap_decision: mode === 'ask' && shown.length ? this.decision : undefined, displace: wins && shown.length ? namedRows(shown) : undefined });
-      const n = out.displaced.length;
+      const n = wins ? shown.length : 0; // what was sent, as in the approvals: the answer names a date of a series twice (the date and its series)
       emit(this, CAL_EVENTS.toast, out.event.state === 'pending' ? tr('החלון נשמר כממתין להחלטת מנהלי החדרים') : n ? tr('החלון הוצב. {n} הזמנות נדחקו. צריך להודיע למארגנים.', { n }) : tr('חלון התחזוקה הוצב'));
       emit(this, CAL_EVENTS.changed);
       this.close();

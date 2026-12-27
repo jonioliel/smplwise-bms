@@ -34,17 +34,17 @@ export function namedRows(rows: readonly DisplaceRow[]): { event_id: string; cal
 export class CalDisplaceList extends LitElement {
   static styles = [calCss, css`
     :host { display: block; min-inline-size: 0; }
-    .box { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
-    .hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-size: var(--sw-fs-sm); }
-    .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 5px 10px; border-radius: var(--sw-r-md); background: var(--sw-surface-solid); min-inline-size: 0; }
+    .box { display: flex; flex-direction: column; gap: var(--sw-s-1h); min-inline-size: 0; }
+    .hd { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-size: var(--sw-fs-sm); }
+    .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sw-s-2); align-items: center; padding: var(--sw-s-1h) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-solid); min-inline-size: 0; }
     .r .t { font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-size: var(--sw-fs-sm); }
-    .r .s { font-size: var(--sw-fs-xs); color: var(--sw-text-3); display: flex; gap: 6px; align-items: center; min-inline-size: 0; }
+    .r .s { font-size: var(--sw-fs-xs); color: var(--sw-text-3); display: flex; gap: var(--sw-s-1h); align-items: center; min-inline-size: 0; }
     .r .w { font-size: var(--sw-fs-sm); color: var(--sw-heading); text-align: end; white-space: nowrap; }
     .r .w small { display: block; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
-    .ft { display: flex; align-items: center; gap: 8px; }
-    .ft .btn { min-block-size: var(--sw-ctl-h-sm, 28px); padding: 0 10px; font-size: var(--sw-fs-sm); }
+    .ft { display: flex; align-items: center; gap: var(--sw-s-2); }
+    .ft .btn { padding: 0 var(--sw-s-2); font-size: var(--sw-fs-sm); }
     .open sw-icon { transform: rotate(180deg); }
-    @media (max-width: 699px) { .ft .btn { min-block-size: 44px; } }
+    @media (pointer: fine) { .ft .btn { min-block-size: var(--sw-ctl-h-sm); } }
   `];
 
   @property({ attribute: false }) ctx: CalCtx | null = null;
