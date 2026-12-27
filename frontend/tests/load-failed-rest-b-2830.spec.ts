@@ -70,7 +70,7 @@ test('a plan whose claims were not read offers neither to claim nor to release',
 
 test.describe('the schedules of a device', () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== 'desktop', 'the behaviour runs once'); });
-  async function boiler(page: Page) {
+  async function boiler(page: Page, ready = '[data-card-big]') {
     await page.clock.setFixedTime(new Date(DH_NOW));
     await page.goto('/?design=a&skin=classic#/devices/areas/living');
     const t = page.locator('sw-app devices-area').locator('.tile[data-entity="switch.boiler"], .row[data-entity="switch.boiler"]').first();
@@ -82,7 +82,7 @@ test.describe('the schedules of a device', () => {
     await page.waitForTimeout(650);
     await page.mouse.up();
     const a = page.locator('sw-app device-activity');
-    await expect(a.locator('[data-device-card] [data-card-big]')).toBeVisible();
+    await expect(a.locator(`[data-device-card] ${ready}`)).toBeVisible();
     return a;
   }
   test('schedules that were not read: no second auto-off is offered, and the next try reads them', async ({ page }) => {
@@ -212,12 +212,91 @@ test.describe('the schedules of a device', () => {
       await expect(card.locator('[data-row-failed]')).toBeVisible();
       await expect(card.locator('[data-card-big]')).toHaveText('לא ידוע');
       await expect(card.locator('[data-card-off]')).toHaveCount(allowed ? 1 : 0);
+      await expect(a.locator('[data-device-activity] [slot="head"]')).toHaveClass(/\boff\b/); // the head does not repeat what the tile said
+      await expect(a.locator('[data-device-activity] [slot="head"]')).not.toContainText('דלוק');
       down = false;
       await card.locator('[data-row-failed]').getByRole('button').click();
       await expect(card.locator('[data-row-failed]')).toHaveCount(0);
       await expect(card.locator('[data-card-big]')).toHaveText('דלוק');
     });
   }
+  for (const [how, status, body] of [
+    ['answered "not known yet"', 202, '{"status":"unknown","op_id":"op-1","message":"x"}'],
+    ['timed out in the scheduler', 504, '{"code":"scheduler_timeout","user_message":"x","details":{}}'],
+  ] as const) {
+    test(`an auto-off that the server ${how}: it is said, looked for again, and no second one is offered`, async ({ page }) => {
+      const st = await installDevhistMock(page);
+      let posts = 0;
+      let wait = false;
+      await page.route(/\/api\/v1\/schedules$/, async (r) => {
+        if (!wait || r.request().method() !== 'POST') return r.fallback();
+        posts += 1;
+        return r.fulfill({ status, contentType: 'application/json', body });
+      });
+      const a = await boiler(page);
+      await a.locator('[data-card-timer="30"]').click();
+      await expect(a.locator('[data-card-auto-off]')).toBeVisible();
+      const kept = st.created[0]!;
+      await a.locator('[data-card-auto-off-cancel]').click();
+      await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+      wait = true;
+      await a.locator('[data-card-timer="30"]').click();
+      const waiting = a.locator('[data-card-auto-off-waiting]');
+      await expect(waiting).toHaveText('הכיבוי האוטומטי נשלח ועוד לא אושר');
+      await expect(a.locator('[data-card-timers]')).toHaveCount(0);
+      await expect(a.locator('[data-timer-note]')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(waiting).toHaveCount(0);
+      await boiler(page);
+      await expect(waiting).toBeVisible();
+      await expect(a.locator('[data-card-timers]')).toHaveCount(0);
+      st.created.push(kept);
+      await expect(a.locator('[data-card-auto-off]')).toBeVisible({ timeout: 15_000 });
+      await expect(waiting).toHaveCount(0);
+      expect(posts).toBe(1);
+      expect(st.actions.length).toBe(0);
+    });
+  }
+  for (const allowed of [true, false]) {
+    test(`a device that is still being read: ${allowed ? 'who may use it can turn it off' : 'who may not use it gets no keys'}`, async ({ page }) => {
+      const st = await installDevhistMock(page, { rows: { 'switch.boiler': { state: 'on', active: true, can_control: allowed } } });
+      let let_go = () => {};
+      const gate = new Promise<void>((done) => { let_go = done; });
+      await page.route(ROWS, async (r) => { await gate; await r.fallback(); });
+      const a = await boiler(page, '[data-card-loading]');
+      const card = a.locator('[data-device-card]');
+      if (allowed) {
+        await expect(card.locator('[data-card-off]')).toBeEnabled();
+        await expect(card.locator('[data-card-on], [data-card-timers]')).toHaveCount(0);
+        await card.locator('[data-card-off]').click();
+        await expect.poll(() => st.actions.length).toBe(1);
+      } else {
+        await page.waitForTimeout(1200);
+        await expect(card.locator('[data-card-off], [data-card-on]')).toHaveCount(0);
+      }
+      let_go();
+      await expect(card.locator('[data-card-loading]')).toHaveCount(0);
+    });
+  }
+  test('a device that turns out to be off: the on key that takes the place of the off key waits a moment', async ({ page }) => {
+    await installDevhistMock(page, { rows: { 'switch.boiler': { state: 'off', active: false } } });
+    let let_go = () => {};
+    const gate = new Promise<void>((done) => { let_go = done; });
+    await page.route(ROWS, async (r) => { await gate; await r.fallback(); });
+    const a = await boiler(page, '[data-card-loading]');
+    const card = a.locator('[data-device-card]');
+    await expect(card.locator('[data-card-off]')).toBeVisible();
+    await card.evaluate((el) => {
+      new MutationObserver(() => {
+        const on = el.querySelector('[data-card-on]') as (HTMLElement & { disabled: boolean }) | null;
+        const w = window as unknown as { first?: boolean };
+        if (on && w.first === undefined) w.first = on.disabled;
+      }).observe(el, { childList: true, subtree: true });
+    });
+    let_go();
+    await expect(card.locator('[data-card-on]')).toBeEnabled();
+    expect(await page.evaluate(() => (window as unknown as { first?: boolean }).first)).toBe(true);
+  });
   test('a schedule that was not switched is said beside the list', async ({ page }) => {
     await installDevhistMock(page);
     await page.route(/\/api\/v1\/schedules\/[^/]+\/(enable|disable)$/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"code":"unavailable","user_message":"x"}' }));
