@@ -405,7 +405,9 @@ def _fixed_compute(monkeypatch, kind: str, total: str, qty: str) -> None:
     m = KINDS[kind]
 
     def compute(rconn, provider, acc, p, *, origin="manual", now=None, **_k):
-        return comp(total, qty)
+        done = comp(total, qty)
+        done.snapshot["period"] = {**p.as_api(), "timezone": "Asia/Jerusalem"}  # as every snapshot; an automatic bill is asked whether its meters were measured for all of it
+        return done
     monkeypatch.setattr(m, "compute", compute)
     if kind == "energy":
         monkeypatch.setattr(eb, "get_provider", lambda conn, settings=None: "provider")
