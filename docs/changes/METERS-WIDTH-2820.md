@@ -23,6 +23,10 @@ change of design.
 - **The water bill on a phone:** with amounts of six digits the table of the four columns stood 4 to 8 px over the edge of the paper in English. On a phone the margins of the paper and of its cells are
   narrower (`water/styles.ts`). The first walk had this in its list of what is allowed, under a wrong reason (a turned word across the page, which this paper does not have); the line is gone.
 
+- **The hours of a time-of-use bill** stand in the narrow column beside the bill on a computer, and the table was wider than its card with ordinary numbers too: 6 px with the energy of 10,000 kWh, 14 px
+  with a bill of 40,000 shekels, and in Hebrew the first digit of the amount was cut until one scrolled. It was so in 2.81.2. Beside the bill its cells are narrower and its letters one step smaller;
+  where the column is as wide as the page (up to 1100 px) nothing changed (`electricity/styles.ts`). Bills of up to 900,000 shekels were measured, without a scroll.
+
 Left as it is: the line of the bill tile on the home screen (`home/home-p3.ts`), which is one line with dots; the printed bill, which has no such break; "kWh" and "m3", which stand beside their number in
 an element of their own.
 
@@ -49,7 +53,6 @@ Known, not solved here, and in that list by name:
 
 - **`WATER-TABLES-FIT-2830`:** the tables of the water accounts, of one water account and of the electricity accounts hide their last columns on some tablets, mostly in English. It was so before.
 - In English, the units `kvar` and `kVA` on the page of one meter are up to 16 px wider than their cell on a tablet held upright. Nothing is cut.
-- The hours of a time-of-use bill stand in the narrow column beside the bill on a computer. With numbers a thousand times larger the table is 87 px wider than its card and scrolls by itself. Real numbers were not measured. It is of `WATER-TABLES-FIT-2830` too.
 - With long names, the last bills on the card of a water customer lose up to 24 px of their last column on a tablet held upright. It is of `WATER-TABLES-FIT-2830` too.
 - On the paper of an electricity bill, with very large numbers, the table of the months under the chart scrolls by itself. The PDF was not checked.
 
@@ -72,7 +75,8 @@ State of 2026-12-26.
 | The same on the old screens | `21e77b292a` | 2 failed, as they should |
 | The walk, writing down what it found: the new screens, then the old ones (test server) | `21e77b292a` | 36 passed, 4 failed: the water in English, a fault of the test, mended after it. 793 lines against 815; the 22 that are gone are the faults of the row |
 | The walk as a test that fails (workstation): meter control in all four sizes and both languages, the water in English, and the accounts, the bills, the customers and the turnover on a phone and on a tablet held upright | `a933816fa7` | 24 passed of its 40 tests; the other 16 NOT_RUN on this head |
-| The walk on the shared tree of 2.82 (test server) | `7689dbf6c6` | 13 failed. Mended in the product: the water bill on a phone. Mended in the test: the tips of the months, the words for a screen reader and the key of a board in the diagram of all the meters. Named as known: the hours of a bill, and the two of a tablet held upright above |
+| The walk on the shared tree of 2.82 (test server) | `7689dbf6c6` | 13 failed. Mended in the product: the water bill on a phone. Mended in the test: the tips of the months, the words for a screen reader and the key of a board in the diagram of all the meters. Mended after a measure with ordinary numbers: the hours of a bill. Named as known: the two of a tablet held upright above, both as in 2.81.2 |
+| The three that were left, measured on 2.81.2 (`7b1a60f4aa`), on the tree and with the mended hours, with ordinary and with large numbers (test server, 27.12) | `7689dbf6c6` | none of the three is new in 2.82. The hours: 0 to 41 px too wide before, 0 after |
 | The walk after these | | NOT_RUN |
 | The wider walk of section 3, on the new screens and on the old ones | | NOT_RUN |
 | Types and ESLint after the tiles of the amounts | | NOT_RUN |
