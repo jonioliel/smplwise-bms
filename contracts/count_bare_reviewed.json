@@ -72,6 +72,7 @@
   "server": {
     " · {n} לא יתנגנו": "main streams (זרמים, masculine)",
     "{a} אושרו · {p} ממתינים לאישור": "not a count: {a} and {p} are sums of money",
+    "{sum} חזרו לזכות הלקוח מחשבון {no}": "not a count: {sum} is a sum of money",
     "{bad} מתוך {total} לא אושרו": "devices of a bulk job (התקנים, masculine)",
     "{o} נפתחו · {c} נסגרו · אישור חציוני {a}": "incidents of the monthly report (אירועים, masculine)",
     "{state} · {derived} נגזרו · {events} אירועים במאגר": "events derived from recordings (אירועים, masculine)",
