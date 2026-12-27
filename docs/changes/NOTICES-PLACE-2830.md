@@ -1,4 +1,4 @@
-# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor
+# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor (NOT_RUN: the last commits)
 
 Release 2.83.
 
@@ -25,3 +25,9 @@ The managers' list holds the notices a person may change. Reading a notice follo
 | With the boards: `test_notices_106`, `test_board_mgmt_2381`, `test_mb_home_2500`, `test_tenants_board_2690`, `test_notice_slides_295`, `test_notice_boardv2_297` | 102 passed, 1 failed: the vocabulary of the residents, two words the base of this branch lacks |
 
 NOT_RUN: the rest of the server suite. The screens did not change.
+
+## State, 27.12.2026 (paused)
+- Head: the last commit of `pilot/ALARM-AREA-RULES-2830` (local, not pushed); the code of this row is written, nothing more is added.
+- NOT_RUN: the slides, the boards of a notice, a notice of a board alone: `test_notices_place_2830` (n47 to n49 of the light queue) and the tests beside it; the whole server suite; the merge with 2.82.
+- Left: write the results here, a second read of `1ca7bd1ad8..head`, then the merge.
+- At the merge: in `test_page_routes_2770.py`, INCIDENTAL gets `services.page_access_admin.document` / `alarm.view` and `routers.rules._refuse` / `entity.state.read`.
