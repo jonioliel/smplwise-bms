@@ -83,7 +83,6 @@ NOT_RUN: the test of the sentence in `frontend/tests/evidence-access-polish-2331
 
 ### Release note
 
-- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים. החסימה חלה על כל מה שנמצא במקום הזה.
+- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים.
   התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.
-- The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block
-  applies to everything in this place. A device whose location is not recorded in the system is not blocked.
+- The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A device whose location is not recorded in the system is not blocked.

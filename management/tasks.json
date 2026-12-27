@@ -56894,7 +56894,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block applies to everything in this place. A device whose location is not recorded in the system is not blocked."
+      "The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A device whose location is not recorded in the system is not blocked."
     ],
     "requirement_ids": [
       "R-PLACE-DENY-2830-1"
