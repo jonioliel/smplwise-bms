@@ -28,7 +28,7 @@ On top of BACKUP-HONEST-2820. No migration. After OFFBOX-OWN-COPIES-2820 and BAC
 The button beside the notification of the missing measurements. Proposed: "זה בכוונה, להתחיל מכאן", and in the confirmation: "ייווצר גיבוי חדש, ומעכשיו
 משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד 30 יום." The entries have the new field `missing_files`.
 
-## New texts (waiting for the owner)
+## New texts (approved by the owner on 2026-12-26)
 
 - "קבצים שרשומים במערכת ולא נמצאו בדיסק: {n}" (health page)
 - "כן, וחסרות בו מדידות חשמל" / "... מים" / "... חשמל ומים" (readiness page)
