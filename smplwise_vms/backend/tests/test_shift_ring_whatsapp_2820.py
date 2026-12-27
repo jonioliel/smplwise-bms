@@ -113,3 +113,35 @@ def test_a_ring_that_waited_while_the_alert_was_taken_does_not_stand_for_the_one
     assert len(r.rings(nid)) == 2
     r.phones.tick()
     assert r.got(nid, "noa") == 1
+
+
+@pytest.mark.parametrize("told", [False, True], ids=["before_the_first_message", "after_the_ring"])
+def test_an_alert_passed_back_and_forth_at_once_is_heard_by_the_last_who_has_it(r, told):
+    """Three times before anything was sent. Whoever has it in the end gets a message about that; one message for two is enough."""
+    r.w.subscribe("shay")
+    r.phones.connect("noa")
+    r.w.crew("shay", "noa")
+    nid = r.w.emit()
+    if told:
+        r.phones.tick()
+    row = r.w.rows("SELECT COALESCE(MAX(rowid), 0) AS n FROM notification_deliveries")[0]["n"]
+    assert r.w.take(nid, "shay")["outcome"] == "taken"
+    for by, to in (("shay", "noa"), ("noa", "shay"), ("shay", "noa")):
+        r.w.ok("POST", f"/shift/alerts/{nid}/pass", by, json={"to_user_id": r.w.ids[to]})
+    r.phones.tick()
+    sent = r.w.rows("SELECT 1 FROM notification_deliveries WHERE notification_id = ? AND user_id = ? AND channel = 'whatsapp' AND rowid > ? AND status = 'sent'", nid, r.w.ids["noa"], row)
+    assert len(sent) >= 1 and r.w.alert(nid)["taken_by"]["user_id"] == r.w.ids["noa"]
+
+
+def test_a_delivery_row_that_was_deleted_does_not_hide_the_next_ring(r):
+    """The rows are cleaned by age. A row that is gone can only make a message be sent once more, never leave one out."""
+    r.w.subscribe("shay")
+    r.phones.connect("noa")
+    r.w.crew("shay", "noa")
+    nid = r.w.emit()
+    r.phones.tick()
+    assert r.w.take(nid, "shay")["outcome"] == "taken"
+    r.w.ok("POST", f"/shift/alerts/{nid}/pass", "shay", json={"to_user_id": r.w.ids["noa"]})
+    r.w.run("DELETE FROM notification_deliveries")
+    r.phones.tick()
+    assert r.got(nid, "noa") == 1
