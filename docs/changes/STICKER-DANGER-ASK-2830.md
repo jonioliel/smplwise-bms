@@ -24,7 +24,7 @@ Now the page asks "is a person in danger now?", and the answer decides.
 - A problem whose kinds are all off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
   "Sparks or a burnt smell" belongs to two kinds, electricity and fire: it is asked about, and a yes rings, while one of the two is on.
 - On the sticker of an elevator "ליד" is read as a hand ("ל" + "יד"), a sign of a trapped person, and rings. It is "near" only when a known place stands right after it and
-  every word of the message is on a closed list of plain words ("יש לכלוך ליד הדלת", "הכפתור ליד הדלת לא עובד"). One word that is not on the list, and it
+  every word of the message is on a closed list of plain words ("יש לכלוך ליד הדלת", "הכפתור ליד הדלת לא עובד"). "עובד" is on it only right after "לא", and a picture is no plain word. One word that is not on the list, and it
   rings as in 2.82: a needless ring is better than a hand in the door that nobody hears of. Written requests are read as before.
 - A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
 - The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.
