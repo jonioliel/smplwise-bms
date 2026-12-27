@@ -45,6 +45,7 @@ export const leafCss = css`
     max-inline-size: 100%;
     max-block-size: 1.2em;
     overflow: hidden;
+    white-space: normal; /* .num keeps its words together, and a part of the unit was seen */
   }
   .lf .u,
   .hd .u {
