@@ -37,4 +37,5 @@ not checked by a native speaker; the page says so already.
 - `unit-sticker-danger-2830.spec.ts`: the decisions, node only.
 - `report-sticker-2820.spec.ts`: the question in four languages, the queue and the setting, in a browser over a mocked wire.
 
-NOT_RUN on this head: the browser spec, the types, the lint and the unused exports. They wait in the PC queue.
+The types of the app and of the specs passed on `709fe39926`, before STICKER-NEAR-2830 was merged in.
+NOT_RUN on this head: both specs, the types, eslint, the unused exports and the other unit specs. They run on the server. The server side: `STICKER-DANGER-ASK-2830.md`.
