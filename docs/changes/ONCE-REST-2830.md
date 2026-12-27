@@ -38,5 +38,7 @@ Target 2.83. Branch `pilot/ONCE-REST-2830`, on `pilot/BACKUP-HONEST-REST-2830` (
 
 ## 4. What ran
 
-NOT_RUN: everything. Only the syntax was checked (py_compile, esbuild). `test_once_rest_2830.py`, `unit-once-rest-2830.spec.ts`, the types and the lint wait
+On the workstation, 2026-12-27, at `93669b85d7`: `test_once_rest_2830.py` 17 passed. Merged onto 2.82 (`local/ONCE-REST-2830`): NOT_RUN, the unit spec, the types and the lint too.
+
+Before that: NOT_RUN: everything. Only the syntax was checked (py_compile, esbuild). `test_once_rest_2830.py`, `unit-once-rest-2830.spec.ts`, the types and the lint wait
 for the runner. The red commit has the tests alone; there the two report tests that send an id fail on 422, because the server does not know the field yet.

@@ -159,6 +159,8 @@ def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypa
     time.sleep(1.1)
     made = client.post(API, json={"start_here": True})
     assert made.status_code == 201 and made.json()["missing_parts"] == []
+    shown = client.get(f"{API}/{made.json()['name']}")
+    assert shown.status_code == 200 and shown.json()["manifest"]["measured_from"] == [made.json()["created_at"]]
     assert alarm(db, settings) is None and summary_label(client) == ""
     with db.connection(mode="read") as conn:
         rows = conn.execute("SELECT resource_id, details_json FROM audit_log WHERE action = 'backup.measurements.start_here'").fetchall()

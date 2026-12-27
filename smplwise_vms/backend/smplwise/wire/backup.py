@@ -245,7 +245,7 @@ class BackupBackupManifest(ExactModel):
     not_included: list[str] = None  # absent in an archive that was made before it
     missing_files_count: Num = None  # since 2.83
     without_files: bool = None
-    measured_from: str = None
+    measured_from: list[str] = None  # BACKUP-HONEST-REST-2830: only after a "start from here"; the newest first
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
