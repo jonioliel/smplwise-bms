@@ -125,3 +125,65 @@ def test_a_series_that_stops_skipping_holidays_is_compared(cc, taken):  # noqa: 
     with db(cc).connection() as c:
         dates = [x[0] for x in c.execute("SELECT occ_start FROM cal_occurrences WHERE event_id = ? AND holder_calendar_id = ? ORDER BY occ_start", (held["id"], a["id"])).fetchall()]
     assert dates == ([at(first, 12)] if taken else [at(first, 12), at(day, 12)])
+
+
+# ---------------------------------------------------------------- a series over the change of the clock: noon stays noon
+
+CLOCK = [(dt.date(2027, 3, 23), dt.date(2027, 3, 30)), (dt.date(2027, 10, 26), dt.date(2027, 11, 2))]  # to summer time, and back
+
+
+def local(day, hh, mm=0):
+    return dt.datetime.combine(day, dt.time(hh, mm), ZoneInfo("Asia/Jerusalem")).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def held_in(cc, cal, title):  # noqa: F811
+    with db(cc).connection() as c:
+        return [tuple(r) for r in c.execute("SELECT o.occ_start, o.occ_end FROM cal_occurrences o JOIN cal_events e ON e.id = o.event_id WHERE o.holder_calendar_id = ? AND e.title = ? "
+                                            "AND o.state = 'confirmed' ORDER BY o.occ_start", (cal["id"], title)).fetchall()]
+
+
+@pytest.fixture(params=CLOCK, ids=["spring", "autumn"])
+def over_the_change(cc, request):  # noqa: F811
+    """(room, series, the Tuesday before the change of the clock, the one after it, the next): twelve to one on each."""
+    before, after = request.param
+    ann, a, h, _ = booked(cc, empty=True)
+    held = ev_of(book(cc, h, local(before, 12), local(before, 13), title="held", rooms=[a["id"]], rrule=WEEKLY))
+    assert local(before, 12)[11:] != local(after, 12)[11:]
+    return a, held, before, after, after + dt.timedelta(days=7)
+
+
+def test_a_series_that_is_split_after_the_change_of_the_clock_keeps_its_hours(cc, over_the_change):  # noqa: F811
+    a, held, before, after, last = over_the_change
+    out = ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following", "occurrence_start": f"{after}T12:00",
+                                                                   "title": "late"}))["event"]
+    assert (out["start"], out["end"]) == (local(after, 12), local(after, 13))
+    assert held_in(cc, a, "held") == [(local(before, 12), local(before, 13))]
+    assert held_in(cc, a, "late") == [(local(d, 12), local(d, 13)) for d in (after, last)]
+
+
+def test_a_new_end_from_a_date_on_is_read_by_the_clock(cc, over_the_change):  # noqa: F811
+    a, held, before, after, last = over_the_change
+    ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following", "occurrence_start": f"{after}T12:00",
+                                                             "end": local(before, 12, 30), "title": "late"}))
+    assert held_in(cc, a, "late") == [(local(d, 12), local(d, 12, 30)) for d in (after, last)]
+
+
+@pytest.mark.parametrize("hour,free", [(14, False), (13, True), (15, True)])
+def test_other_hours_are_compared_by_the_clock_of_each_date(cc, over_the_change, hour, free):  # noqa: F811
+    """An hour before or after is where a comparison by the clock of the first date would have looked."""
+    a, held, before, after, last = over_the_change
+    assert ev_of(book(cc, a, local(after, hour), local(after, hour + 1), title="other"))["state"] == "confirmed"
+    r = move(cc, held["id"], local(before, 14), local(before, 15))
+    if free:
+        ok(r)
+    else:
+        refused_as_new(r)
+    hh = 14 if free else 12
+    assert held_in(cc, a, "held") == [(local(d, hh), local(d, hh + 1)) for d in (before, after, last)]
+
+
+def test_a_date_that_was_taken_out_stays_out_over_the_change_of_the_clock(cc, over_the_change):  # noqa: F811
+    a, held, before, after, last = over_the_change
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start=f"{last}T12:00"))
+    ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following", "occurrence_start": f"{after}T12:00", "title": "late"}))
+    assert held_in(cc, a, "late") == [(local(after, 12), local(after, 13))]
