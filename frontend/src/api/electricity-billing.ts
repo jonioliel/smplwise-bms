@@ -350,6 +350,7 @@ export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   catch_up?: Partial<BillingSettings['catch_up']>;
+  part_measured?: BillingSettings['part_measured'];
   silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
@@ -481,7 +482,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment' | 'part';
   /** WATER-BILLS-200-2820: this many older bills, one for every month before those of the demo */
   history?: number;
   /** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay */

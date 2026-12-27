@@ -14,7 +14,9 @@ BILL-NO-PAY-DETAILS-2830: while nobody wrote how to pay, a draft that asks for m
 WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
 otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning.
 
-BILL-VOID-AFTER-PAID-2820: a payment that was marked on a bill for the same days, and whose bills were all voided, is told too: the new bill asks for its whole sum."""
+BILL-VOID-AFTER-PAID-2820: a payment that was marked on a bill for the same days, and whose bills were all voided, is told too: the new bill asks for its whole sum.
+
+WATER-PART-MEASURED-HOLD-2830: an automatic water bill with a meter that was measured for a part of the period waits in the same way (water_settings.HOLD_PART)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -29,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, how_to_pay, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_part_measured, bill_readings, bill_removed, bill_unbilled, how_to_pay, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
@@ -44,6 +46,8 @@ UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose 
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
 METER_SILENT = "meter_silent"  # BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report, so the bill may be too high
 CLIMB = "meter_climb"  # WATER-CLIMB-WARN-2810: only of an automatic bill that was held for it
+PART = "part_measured"  # WATER-PART-MEASURED-HOLD-2830: the same, for a meter that was measured for a part of the period
+OF_THE_RUN = (CLIMB, PART)  # what only the automatic run holds a bill for
 CLIMB_TOLD = "climb_told"  # the event of a bill that was issued automatically with a doubtful climb, one for each meter
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
 PAYMENT_MARKED = "payment_marked"  # BILL-VOID-AFTER-PAID-2820: its days were paid by a bill that was voided since
@@ -211,11 +215,11 @@ def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found,
     bl.audit(kind, conn, actor, f"bill.{same_days.CONFIRMED}", bill_id, request_id, {**said, **({"reason_written": True} if why else {})})
 
 
-def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, climb: bool = False) -> str:
-    """An automatic bill stays a draft: the first reason, which the notice says. `climb`: a doubtful climb is one of them."""
+def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, climb: bool = False, part: bool = False) -> str:
+    """An automatic bill stays a draft: the first reason, which the notice says. `climb`, `part`: a doubtful climb, or a meter measured for a part of the period, is one of them."""
     from . import bill_ledger as bl
 
-    why = [*found.why, *[CLIMB] * climb]
+    why = [*found.why, *[CLIMB] * climb, *[PART] * part]
     bl.event(kind, conn, bill_id, HELD, None, {"why": why})
     return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or why[0]
 
@@ -242,14 +246,14 @@ def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -
 
 
 def _waits(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> dict[str, Any]:
-    """What the last computation left to wait for, and the climb that the automatic run held the bill for since."""
+    """What the last computation left to wait for, and what the automatic run alone held the bill for since."""
     said: dict[str, Any] = {"why": []}
     for action, details in conn.execute(f"SELECT action, details_json FROM {kind.events_table} WHERE bill_id = ? AND action IN (?, ?) ORDER BY rowid", (bill_id, WAITS, HELD)).fetchall():
         d = json.loads(details)
         if action == WAITS:
             said = d
-        elif CLIMB in d["why"]:
-            said = {**said, "why": [*said["why"], CLIMB]}
+        else:
+            said = {**said, "why": [*said["why"], *[x for x in d["why"] if x in OF_THE_RUN]]}
     return said
 
 
@@ -261,8 +265,10 @@ def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> lis
 def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> dict[str, Any] | None:
     """What a draft with these readings waits for, when that is not what its history says."""
     readings = _asked_before(kind, conn, readings)
-    climb = readings.doubtful and CLIMB in _last(kind, conn, bill_id, HELD)["why"]
-    said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb]}
+    held = _last(kind, conn, bill_id, HELD)["why"]
+    climb = readings.doubtful and CLIMB in held
+    part = PART in held and bool(bill_part_measured.meters(json.loads(conn.execute(f"SELECT snapshot_json FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()[0])))
+    said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb, *[PART] * part]}
     asked = {(r["meter"]["id"], r["at"]) for r in readings.odd}
     jumps = [[meter_id, *jump.steps] for (meter_id, at), jump in sorted(readings.jumps.items()) if (meter_id, at) in asked]  # a completion that is only told is not asked about
     if readings.odd and len(jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
@@ -335,7 +341,7 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
     last = _waits(kind, conn, bill["id"])
     if "jumps" in last:
         if bill_removed.done(kind, conn, bill, last["jumps"]):
-            return said(CLIMB if CLIMB in last["why"] else otherwise)
+            return said(next((x for x in last["why"] if x in OF_THE_RUN), otherwise))
         other = bill_removed.by(kind, conn, bill, last["jumps"])
         if other is not None:
             return said(PREVIOUS_BILL, other)
