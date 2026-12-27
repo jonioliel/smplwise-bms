@@ -32,6 +32,8 @@ and the dialog keeps what it was told.
 - When the details were written and the setting `pay_on_paper` is off, nothing is said: it was somebody's decision, and the app shows them.
 - A bill that is issued automatically has no dialog, so nobody is told there.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
+- In English the dialog of the issue still scrolls when this line stands beside other bills and readings of the same days: by 28 pixels on a tablet and 49 on a phone (65 and 65 before
+  FIX-ISSUE-DIALOG-FIT-2830). In Hebrew it does not.
 
 ## 4. For whoever merges
 
@@ -53,6 +55,11 @@ for a draft in a world without payment details, false for an issued bill.
 | The same, with `test_bill_readings_2800.py`, `test_bill_same_days_2800.py`, `test_bill_jump_midnight_2810.py`, `test_wire_consumption_2450.py` | a workstation | NOT_RUN, in the queue |
 | `bill-no-pay-details-2830.spec.ts` in three sizes, and the three specs of the same dialog | a workstation | NOT_RUN, in the queue |
 | Types, lint, `unit-i18n*`, `unit-bill-same-days-2800.spec.ts` | a workstation | NOT_RUN, in the queue |
+
+FIX-ISSUE-DIALOG-FIT-2830: the line itself, with its key under the sentence, was what the dialog had no room for beside other bills and readings. Without the line it did not scroll. The key now
+stands beside the sentence in every size, and in that dialog the line has the smaller padding of the two warnings above it. No text size and no sentence changed.
+
+`bill-no-pay-details-2830.spec.ts` on that fix, a workstation, 2026-12-27: 27 passed in three sizes. NOT_RUN on it: types, lint and the other specs of the dialog.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
