@@ -8,7 +8,7 @@ import { motionReduced } from '../design/apply';
  *
  * A mark is what the forms already write: `aria-invalid="true"`, the `err` class of an input, or a message of a field that has no mark of its own.
  * Looked at are the dialog, sheet or <form> of the key; outside of those the card of the key, and in the rest of the page only a mark that came
- * with a press (a value that was wrong before, in another card, is not what this key is about).
+ * with a press of this key (a value that was wrong before, or that another key marked, is not what this key is about).
  *
  * The person comes first: whoever pressed, typed or scrolled since, or was taken elsewhere by the form itself, is not moved.
  */
@@ -20,9 +20,10 @@ const WRAP = '.fld, .field';
 const TYPED = 'input:not([type="hidden"]), select, textarea';
 const FOCUSABLE = `${TYPED}, button, a[href], [tabindex]:not([tabindex="-1"])`;
 const MARK = '[aria-invalid="true"], input.err, select.err, textarea.err';
-const SAID = '[data-field-error], [data-err], .msg[role="alert"], .ferr';
-/** a message whose class says "err" is the one of a field only inside the box of a field; elsewhere it is of the whole form */
-const SAID_IN_FIELD = '.err:not(.alert)';
+const SAID = '[data-field-error], [data-err]';
+/** a message that does not name its field is the one of a field only in the box of a field; elsewhere it is of the whole form, or a note of the card */
+const SAID_IN_FIELD = '.msg[role="alert"], .ferr, .err:not(.alert)';
+const FIELD = `${WRAP}, label, sw-field`;
 /** the check of the form is there at once; a field that the server names comes with its answer */
 const LOOKS = [0, 120, 400, 1000, 2000, 4000];
 
@@ -49,7 +50,7 @@ function* drawn(root: Element): Generator<Element> {
 }
 
 const visible = (el: Element): boolean => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
-const isMark = (el: Element): boolean => (el.matches(MARK) || el.matches(SAID) || (el.matches(SAID_IN_FIELD) && !!el.closest(WRAP))) && visible(el);
+const isMark = (el: Element): boolean => (el.matches(MARK) || el.matches(SAID) || (el.matches(SAID_IN_FIELD) && !!el.closest(FIELD))) && visible(el);
 
 function active(): Element | null {
   let el = document.activeElement;
@@ -113,7 +114,7 @@ function go(mark: Element): void {
   field?.focus({ preventScroll: true });
 }
 
-const came = new WeakSet<Element>(); // marked by a press of a key
+const came = new WeakMap<Element, Element>(); // what a press marked, and the key that was pressed
 let turn = 0;
 
 async function look(key: Element): Promise<void> {
@@ -129,9 +130,9 @@ async function look(key: Element): Promise<void> {
     if (mine !== turn || !key.isConnected) return;
     const now = active();
     if (now && now !== from && now !== document.body && !holds(key, now)) return; // the form took the person somewhere
-    const mark = marks().find((m) => (own && holds(own, m)) || !before.has(m) || came.has(m));
+    const mark = marks().find((m) => (own && holds(own, m)) || !before.has(m) || came.get(m) === key);
     if (!mark) continue;
-    for (const m of marks()) if (!before.has(m)) came.add(m);
+    for (const m of marks()) if (!before.has(m)) came.set(m, key);
     go(mark);
     return;
   }
