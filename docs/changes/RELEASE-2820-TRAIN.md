@@ -235,8 +235,6 @@ An open line stops the publish (`rel2820.py rows`).
 
 ## 8. The release gate and the publish (2026-12-27)
 
-## 8. The release gate and the publish (2026-12-27)
-
 * **Run 1, full (`tr2820r1`):** at `7689dbf6c6`, 26.12 18:07 to 22:54 UTC, 286 min: **FAIL**. What it found was corrected on the way to `f3f1d15f65`, and the whole gate ran again.
 * **Run 2, full (`tr2820r2`):** at `f3f1d15f65`, 12:06 to 16:26 UTC, 259 min: **FAIL, 29 browser tests in three files.**
   Server 61,749 passed, none failed, 40 skipped. Screens on the build 38,371 passed; on the development server 1,663; on the fixture server 324; pictures 542 compared by pixels and 72 more. 43 browser tests failed once and passed when they ran again alone.
