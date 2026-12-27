@@ -29,6 +29,8 @@ No migration and no new route.
 | The two screen specs of the rules (this one and `evidence-camera-deny-reports-2780`), desktop, tablet and phone | 12 passed |
 | Types of the application and of the tests, eslint of the changed files, build | clean |
 
+`shown` of a save, and the body of `PUT /home/area-rule` (`AREA-RULE-2830`), refuse a field they do not know: the ratchet of the request bodies.
+
 ## A save that is refused because the rule changed (8e1f5c2bc3), 27.12.2026
 The screen read the rules again after such an answer, and the reading took the sentence off. It is said after the reading now, in the open editor, and what was
 typed stays there.
