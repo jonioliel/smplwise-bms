@@ -67,10 +67,11 @@ Added on top, after the reading of cc6c7a44e3:
 - Not covered: the server records a lost link while creating as "failed" (`schedule_ops.py`, a separate row). An auto-off that somebody else set for the same
   device ends the wait.
 
-Status of this part: NOT_RUN.
+Status of this part: FAILED, see the end.
 
 Paused 2026-12-27, local branch, code at b9b1ceb212:
 
 - Open from the review: the answer to its finding on a link that broke while the auto-off was sent is written here and was not read again.
-- Run so far at this head: the new tests fail on the older code as expected (7, then 4 on the unbounded wait). The new code: NOT_RUN to the end yet.
-- NOT_RUN: neighbours, types, eslint, units, pictures, build. The 90 s also need SCHEDULE-CREATE-UNKNOWN-2830 on the server.
+- Run at b9b1ceb212, desktop: FAILED, 25 passed and 5 failed (the four of the wait that gives up, and "a boiler that was turned on and not read again");
+  the cause was not looked for. The new tests fail on the older code as expected; neighbours, types, eslint and 64 units pass.
+- NOT_RUN: phone and tablet (only 4 picture tests each: 3 passed, 1 of the same failed), build. The 90 s also need SCHEDULE-CREATE-UNKNOWN-2830.
