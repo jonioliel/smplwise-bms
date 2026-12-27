@@ -1,4 +1,4 @@
-# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor (one test to correct, see State)
+# NOTICES-PLACE-2830 - a notice to a floor is decided on that floor
 
 Release 2.83.
 
@@ -30,13 +30,39 @@ The managers' list holds the notices a person may change. Reading a notice follo
 | `test_notices_106`, `test_notices_perm_295`, `test_notices_security_295`, `test_board_mgmt_2381`, `test_notice_delete_295` | 146 passed, before the boards |
 | With the boards: `test_notices_106`, `test_board_mgmt_2381`, `test_mb_home_2500`, `test_tenants_board_2690`, `test_notice_slides_295`, `test_notice_boardv2_297` | 102 passed, 1 failed: the vocabulary of the residents, two words the base of this branch lacks |
 
-NOT_RUN: the rest of the server suite. The screens did not change.
+## The rule of the slides for a notice (d5900e4c89), 27.12.2026
+Five tests were added or changed. One expectation of an earlier test, "an ordinary save is not refused for a board that stays", was replaced: it allowed new text
+through a save that keeps the boards, which is not how a slide is changed. A save that changes nothing still passes.
 
-## State, 27.12.2026 (paused)
-- Head: the last commit of `pilot/ALARM-AREA-RULES-2830` (local, not pushed); the code of this row is written, nothing more is added.
-- NOT_RUN: the test of all the routes to its end (it stops at the first route of the TV); the whole server suite; the last four commits merged with 2.82.
-- Left: write the results here, a second read of `1ca7bd1ad8..head`, then the merge.
-- At the merge: in `test_page_routes_2770.py`, INCIDENTAL gets `services.page_access_admin.document` / `alarm.view` and `routers.rules._refuse` / `entity.state.read`.
-- n47, 27.12.2026: former code 8 failed as intended; new code 45 passed, 1 skipped, 1 failed; beside it 46 passed. The failure is in the test: `test_every_route_of_a_board_or_a_slide_asks_the_building` meets `/notices/display/{slug}/slide/{slide_id}`, a route of the TV's token; it leaves out `/notices/display/` when the work goes on.
-- n48, 27.12.2026 (the boards of a notice): former code 2 failed as intended; new code 14 passed, 1 failed (the same test of the routes); beside it 99 passed, 1 failed (two words of the residents' vocabulary that the base of this branch lacks).
-- n49, 27.12.2026 (a notice of a board alone): former code 1 failed as intended; new code 15 passed, 1 failed (the same test of the routes); beside it 93 passed, 1 failed (the same two words).
+| Run on 27.12.2026 | Result |
+| --- | --- |
+| The five on the code before | 4 failed as intended, 1 passed (the save that changes nothing) |
+| `test_notices_place_2830` | 20 passed |
+
+The walk over the routes of a board also meets the picture of a slide on the TV. That route knows no person and asks for the token of the board, so the walk expects
+404 of it (ab5918c5e7).
+
+Results on a local trial merge of this branch with the 2.82 train (f3f1d15f65) and `ROUTE-SCAN-2830`, workstation, one process per file:
+
+| File | Result |
+| --- | --- |
+| `test_notices_place_2830` | 20 passed |
+| `test_notices_106` | 43 passed |
+| `test_notices_perm_295` | 8 passed |
+| `test_notices_security_295` | 59 passed |
+| `test_board_mgmt_2381` | 16 passed |
+| `test_notice_delete_295` | 20 passed |
+| `test_notice_remove_295` | 3 passed |
+| `test_wire_notices_2470` | 4 passed |
+| `test_tenants_board_2690` | 9 passed |
+| `test_mb_home_2500` | 11 passed |
+| `test_routers_table_2440` | 10 passed |
+| `test_page_routes_2770`, with the two lines below | 28 passed |
+
+The two words of the residents' vocabulary that failed on the base of this branch are in 2.82. NOT_RUN: the rest of the server suite.
+
+## At the merge with 2.82
+- `services/shifts/alerts.py`, end of the file: both sides stay, the `alerts` line of `ALARM-PAGES-2830` and the `register_reset` of 2.82.
+- `test_page_routes_2770.py`, `INCIDENTAL` gets two lines, as text of the trial merge:
+  - `("routers.rules._refuse", "entity.state.read")`: the refusal of a device that is not shown to the reader, for the audit.
+  - `("services.page_access_admin.document", "alarm.view")`: names of pages that show the alarm, not a check of the reader.

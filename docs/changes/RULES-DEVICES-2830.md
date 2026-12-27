@@ -29,12 +29,16 @@ No migration and no new route.
 | The two screen specs of the rules (this one and `evidence-camera-deny-reports-2780`), desktop, tablet and phone | 12 passed |
 | Types of the application and of the tests, eslint of the changed files, build | clean |
 
-NOT_RUN: the rest of the server suite and of the screens.
+## A save that is refused because the rule changed (8e1f5c2bc3), 27.12.2026
+The screen read the rules again after such an answer, and the reading took the sentence off. It is said after the reading now, in the open editor, and what was
+typed stays there.
 
-## State, 27.12.2026 (paused)
-- Head: the last commit of `pilot/ALARM-AREA-RULES-2830` (local, not pushed); the code of this row is written, nothing more is added.
-- `shown` of a save, run n47: green in `test_rules_devices_2830` and `test_camera_deny_reports_2780` (1 skipped, a PDF library).
-- NOT_RUN: the whole server suite; the changed save merged with 2.82.
-- Left: write the results here, a second read of `1ca7bd1ad8..head`, then the merge.
-- At the merge: in `test_page_routes_2770.py`, INCIDENTAL gets `services.page_access_admin.document` / `alarm.view` and `routers.rules._refuse` / `entity.state.read`.
-- Screens with the changed save, 27.12.2026: 12 passed (tsc-app rc=0;eslint rc=0;vite rc=0;pw rc=0;tsc-tests rc=0;).
+| Run on 27.12.2026 | Result |
+| --- | --- |
+| The new case of `evidence-rules-devices-2830` on the code before, three sizes | 3 failed as intended |
+| `evidence-rules-devices-2830`, `evidence-camera-deny-reports-2780` | all passed on desktop, tablet and phone |
+| Types of the application and of the tests, eslint of the two files, build | clean |
+
+On a local trial merge with the 2.82 train (f3f1d15f65): `test_rules_devices_2830` 11 passed, `test_camera_deny_reports_2780` 22 passed and 1 skipped (a PDF library
+this PC lacks), `test_rules` 3 passed. The two lines that `test_page_routes_2770.py` needs at the merge are in `NOTICES-PLACE-2830.md`.
+NOT_RUN: the rest of the server suite and of the screens.
