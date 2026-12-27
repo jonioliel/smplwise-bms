@@ -1,11 +1,11 @@
 """Response models of the scheduled monthly building-report delivery (routers/insights.py, `/api/v1/reports/building/delivery...`;
-MONTHLY-REPORT-EMAIL-2650, docs/changes/MONTHLY-REPORT-EMAIL-2650.md). The other insights routes answer their models' dicts unmodelled
+MONTHLY-REPORT-EMAIL-2650, docs/changes/MONTHLY-REPORT-EMAIL-2650.md). `PATCH /insights/settings`: LOST-EDITS-REST-B-2830. The other insights routes answer their models' dicts unmodelled
 (scripts/wire_ratchet_baseline.json). No address or number is ever in these answers: a person is a name, an address a masked hint."""
 from __future__ import annotations
 
 from typing import Literal
 
-from . import WireModel
+from . import Num, WireModel
 
 Lang = Literal["he", "en", "recipient"]
 Reach = Literal["ok", "no_address", "no_consent", "no_permission"]
@@ -125,3 +125,59 @@ class DeliveryTestAnswer(WireModel):
     month: str
     to: str
     at: str
+
+
+class InsightDoorPair(WireModel):
+    """A door: its sensor, its lock and its exit buttons."""
+    sensor_entity_id: str
+    lock_entity_id: str | None
+    rex_entity_ids: list[str]
+    invert: bool
+
+
+class InsightDoors(WireModel):
+    before_s: int
+    after_s: int
+    min_open_s: int
+    pairs: list[InsightDoorPair]
+
+
+class InsightWaste(WireModel):
+    empty_after_min: int
+    min_waste_min: int
+    night_min_min: int
+    energy_factor: Num
+    energy_min_kwh: Num
+    baseline_weeks: int
+    baseline_min_coverage: Num
+    domains: list[str]
+    night_from: str
+    night_to: str
+
+
+class InsightGenerator(WireModel):
+    min_run_s: int
+
+
+class InsightReport(WireModel):
+    """`known`: only while a save is on its way (services/insights_common.save takes it out)."""
+    sections: list[str]
+    generator_runs: Literal["report_readers", "generator_viewers", "off"]
+    known: list[str] = []
+
+
+class InsightSettingsDoc(WireModel):
+    """The thresholds, the door pairs and what is in the report (services/insights_common.load)."""
+    doors: InsightDoors
+    waste: InsightWaste
+    generator: InsightGenerator
+    report: InsightReport
+
+
+class InsightSettingsAnswer(WireModel):
+    """PATCH /insights/settings: what is stored now."""
+    settings: InsightSettingsDoc
+    switches: dict[str, bool]
+    can_switch: bool
+    sections: list[str]
+    domains: list[str]
