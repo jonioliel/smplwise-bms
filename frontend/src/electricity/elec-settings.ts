@@ -165,7 +165,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
   private planText(p: TariffVersionPlan): string {
     const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)}\u00a0₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
-    return `${part(p.old)} ← ${part(p.new)}. ${p.message_he}`;
+    return `${part(p.old)} ${tr('←')} ${part(p.new)}. ${p.message_he}`;
   }
   private async saveTariff() {
     const f = this.tf;
