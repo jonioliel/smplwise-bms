@@ -98,6 +98,8 @@ const he = {
   sendApprovalSub: 'המאשרים מקבלים התראה',
   apprCount: '{n} מאשרים לדלתות שנבחרו',
   apprNone: 'אין מאשר לכל הדלתות',
+  apprFailed: 'המאשרים לא נטענו',
+  noticeFailed: 'הודעת הפרטיות לא נטענה',
   apprFollow: 'המאשרים ייקבעו לפי הדלתות',
   autoApproval: 'אישור אוטומטי',
   autoNone: 'אין',
