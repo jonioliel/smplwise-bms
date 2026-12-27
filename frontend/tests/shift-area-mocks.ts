@@ -118,7 +118,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && o.alert !== 'mine' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
     settings: { enabled: true, tasks: { tell_nobody: true }, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
       end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24] }, short_rest_next_14_days: 2,
-      alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
+      alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false },
+        { key: 'opening.left_open', name: 'דלת / חלון נשארו פתוחים', kind: 'doors', severity: 'alert', rule: false, on: false }] }, // one that the page of the notifications has a row for
   };
   let race = !!o.race;
   let losing = !!o.lostAnswer;

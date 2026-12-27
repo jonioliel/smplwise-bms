@@ -1250,11 +1250,11 @@ test.describe('an alert that goes on waking everybody', () => {
     await expect.poll(() => placed(page)).toEqual([]);
   });
   test('a link to the mark of an alert brings its row into view, and only an alert of a shift has one', async ({ page }) => {
-    await open(page, '/system/notifications?mark=door.emergency.started');
-    const box = page.locator('sw-app system-notifications shift-ring-mark[key="door.emergency.started"] sw-checkbox');
+    await open(page, '/system/notifications?mark=opening.left_open');
+    const box = page.locator('sw-app system-notifications shift-ring-mark[key="opening.left_open"] sw-checkbox');
     await expect(box).toBeVisible();
     await expect(box).toBeInViewport();
-    await expect.poll(() => placed(page)).toEqual(['door.emergency.started']);
+    await expect.poll(() => placed(page)).toEqual(['opening.left_open']);
     await shot(page, 'ring-alert');
   });
 });
