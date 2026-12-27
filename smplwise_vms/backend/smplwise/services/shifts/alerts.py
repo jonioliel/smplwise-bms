@@ -1056,11 +1056,10 @@ def steps_now(conn: sqlite3.Connection, board: Board, me: str, alerts: dict[str,
 
 def _stored(conn: sqlite3.Connection, kind: str) -> list[tuple[str, str | None]]:
     """The sources of a kind as an alert is stored with them, and the device each of them speaks of: every generator has its own (generator_alerts.source_of)."""
-    if kind != "generator":
-        return [(s, None) for s in sources_of(kind)]
     from .. import generator_store
 
-    return [(f"{s}@{d['id']}", d["id"]) for d in generator_store.live_devices_brief(conn) for s in sources_of(kind)]
+    devices = [d["id"] for d in generator_store.live_devices_brief(conn)] if kind == "generator" else []
+    return [(f"{s}@{d}", d) for d in devices for s in sources_of(kind)] or [(s, None) for s in sources_of(kind)]  # a team may be made before the generator is there
 
 
 def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit: set[str], subject: str | None = None) -> set[str]:

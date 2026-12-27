@@ -328,16 +328,16 @@ def test_a_mark_wakes_a_person_who_is_not_on_shift_for_every_critical_alert(w, m
 def test_impact_names_the_people_of_every_generator_once(w):
     fast, stop = notify_policy.BY_KEY["generator.overspeed"], notify_policy.BY_KEY["generator.emergency_stop"]
     w.subscribe("shay", "dana", "noa", "joni")
-    ask = {"kinds": ["generator"], "people": [w.ids["shay"]]}
+    ask = {"kinds": ["generator"], "people": [w.ids["shay"], w.ids["viki"]]}  # viki may not see a generator
 
     def says(what: str) -> list[str]:
         return sorted(p["user_id"] for p in w.ok("POST", "/shift/alerts/impact", json=ask)[what])
 
-    assert says("stop") == []
+    assert (says("stop"), says("start"), says("unseen")) == ([], [w.ids["shay"]], [w.ids["viki"]])  # a team that is made before the generator is there
     _as_stored(w, fast, "dana", "joni", "shay")
     _as_stored(w, stop, "noa", "joni", device="g2")
     assert says("stop") == sorted([w.ids["dana"], w.ids["noa"], w.ids["joni"]])  # joni is told by both, and is named once
-    assert says("start") == []  # shay is woken by one of them already
+    assert says("start") == [] and says("unseen") == [w.ids["viki"]]  # shay is woken by one of them already
     stored = {r["source"] for r in w.rows("SELECT source FROM notify_policies WHERE source LIKE 'generator.%@%'")}
     assert stored == {"generator.overspeed@g1", "generator.emergency_stop@g2"}  # the question wrote nothing
     w.set(alerts={"ring_everyone": [fast.key]})
