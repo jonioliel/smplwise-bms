@@ -11,6 +11,8 @@ import { dateInputLang } from '../api/day-format';
 import type { Calendar, OnBehalfKind, Occurrence } from '../api/calendars';
 import { attendeeSlot, type CalCtx } from './ctx';
 import { DAY_LONG, colorVar, ddmm, hm, pad } from './model';
+import './displace-list';
+import type { DisplaceRow } from './displace-list';
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
@@ -361,8 +363,8 @@ export class CalPeek extends LitElement {
   @property({ type: Boolean }) sheet = false;
   @property({ type: Boolean }) busy = false;
   @property() error = '';
-  /** the server answered 409 slot_held: approving now displaces the confirmed entry (asked first) */
-  @property({ attribute: false }) displaceAsk: { title: string | null; start: string; end: string } | null = null;
+  /** the server refused and listed what holds the window: approving now displaces these bookings, all of them (asked first) */
+  @property({ attribute: false }) displaceAsk: DisplaceRow[] | null = null;
   @state() private shown = false;
 
   disconnectedCallback(): void {
@@ -456,8 +458,8 @@ export class CalPeek extends LitElement {
       ${manager ? html`<div class="pka">
         <button type="button" class="btn sm pri" ?disabled=${this.busy} data-cal-pk="approve" @click=${() => fire(this, 'pk-approve', { displace: false })}><sw-icon name="check" size="14"></sw-icon>${tr('אישור')}</button>
         <button type="button" class="btn sm bad" ?disabled=${this.busy} data-cal-pk="reject" @click=${() => fire(this, 'pk-reject')}><sw-icon name="close" size="14"></sw-icon>${tr('דחייה')}</button></div>` : nothing}
-      ${this.displaceAsk ? html`<div class="note warn" role="alert" data-cal-pk-displace><sw-icon name="warning" size="16"></sw-icon><div><b>${tr('יש הזמנה מאושרת בחלון')}</b>
-        ${this.displaceAsk.title ? `"${this.displaceAsk.title}" ` : ''}<span class="ltr num">${hm(this.displaceAsk.start)}–${hm(this.displaceAsk.end)}</span>. ${tr('אישור ידחק אותה: היא לא תימחק, והמארגן יבחר מועד אחר.')}
+      ${this.displaceAsk ? html`<div class="note warn" role="alert" data-cal-pk-displace><div style="flex:1;min-inline-size:0"><cal-displace-list .ctx=${ctx} .rows=${this.displaceAsk} .few=${2} .per=${3} @displace-resize=${() => { if (!this.sheet) placeAt(this.renderRoot.querySelector('.pop'), this.anchor); }}></cal-displace-list>
+        <div style="padding-block-start:6px">${this.displaceAsk.length === 1 ? tr('אישור ידחק אותה: היא לא תימחק, והמארגן יבחר מועד אחר.') : tr('אישור ידחק את כולן: הן לא יימחקו, והמארגנים יבחרו מועד אחר.')}</div>
         <div class="pka" style="border:0;padding-block-start:8px"><button type="button" class="btn sm bad fill" ?disabled=${this.busy} data-cal-pk="displace" @click=${() => fire(this, 'pk-approve', { displace: true })}>${tr('לאשר ולדחוק')}</button>
           <button type="button" class="btn sm" @click=${() => fire(this, 'pk-back')}>${tr('חזרה')}</button></div></div></div>` : nothing}`;
   }
