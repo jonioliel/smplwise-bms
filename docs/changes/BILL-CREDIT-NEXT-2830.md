@@ -75,7 +75,21 @@ again (`bill_credit.again`; a payment that is taken back looks first which marks
 
 So that the two are never mixed in a line with a credit, what is left there is paid with its sum: a mark alone is refused with `amount_required`. The screen sends the sum already.
 
-## 8. What ran
+## 8. The retention years and money that is still the customer's (BILL-CREDIT-KEPT-2830)
+
+**A bill with open money of the customer on it is kept after the retention years too, until the money was used or given back.**
+
+The clean-up deleted a bill whose years were over together with its payments, so 10.00 that were paid above it and that no bill had taken yet were gone, and nobody was told. And once
+the first bill was deleted, voiding the bill that had taken its credit failed.
+
+- Kept: a bill, or a correction with a refund that is owed, on which more was received than it is for. Also a bill whose credit came off a bill that is still inside the years: that one
+  gives the credit back when it is voided or corrected. The whole line of corrections stays with it.
+- It ends. A credit that came off a bill that is over too holds nothing, so a row of credits from month to month does not keep old bills.
+- The choice is made by a fixed number of queries for each kind (`bill_credit.held`), and not for each bill.
+- When both bills are over and the first is gone, the second is as it was, and it can be voided. The credit then has no bill to go back to.
+- Not here: a payment that was received for a bill that was voided afterwards. It is no credit, and it goes with its bill.
+
+## 9. What ran
 
 `BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.
 

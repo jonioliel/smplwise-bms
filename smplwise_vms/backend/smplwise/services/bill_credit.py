@@ -47,6 +47,31 @@ def _open(kind: BillKind, conn: sqlite3.Connection, customer_id: str, total: Dec
     return out
 
 
+def held(kind: BillKind, conn: sqlite3.Connection, before: str) -> set[str]:
+    """BILL-CREDIT-KEPT-2830: of the bills whose period ended before this day, those that the retention years do not take yet: more was received in their line than the bill
+    is for, and it neither came off another bill nor went back; or it came off a bill that is inside the years, which gives it back when it is voided or corrected. One that came
+    off a bill that is over too holds nothing, so a row of credits ends. The line of corrections stays whole, because the payment may be written on any bill of it. A fixed
+    number of queries, however many bills there are."""
+    rows = conn.execute(f"SELECT b.id, b.state, b.total FROM {kind.table} b WHERE b.period_end < ? AND b.state != 'draft' AND {bl.with_money(kind)}", (before,)).fetchall()
+    if not rows:
+        return set()
+    keep = bl.paid_over(kind, conn, rows)
+    keep |= {r["id"] for r in conn.execute(
+        f"SELECT DISTINCT s.id FROM bill_payments o JOIN {kind.table} s ON s.id = o.bill_id AND s.period_end < ? JOIN bill_payments t ON t.credit_use = o.credit_use "
+        f"AND t.direction = 'in' JOIN {kind.table} b ON b.id = t.bill_id AND b.period_end >= ? WHERE o.kind = ? AND o.direction = 'out' AND o.cancelled_at IS NULL",
+        (before, before, kind.name)).fetchall()}
+    beside: dict[str, list[str]] = {}
+    for r in conn.execute(f"SELECT id, replaces_bill_id FROM {kind.table} WHERE period_end < ? AND state != 'draft' AND replaces_bill_id IS NOT NULL", (before,)).fetchall():
+        beside.setdefault(r["id"], []).append(r["replaces_bill_id"])
+        beside.setdefault(r["replaces_bill_id"], []).append(r["id"])
+    ask = list(keep)
+    while ask:
+        more = {n for bid in ask for n in beside.get(bid, ())} - keep
+        keep |= more
+        ask = list(more)
+    return keep
+
+
 def goes_on(conn: sqlite3.Connection, bill: Mapping[str, Any]) -> bool:
     """Whether what is paid above this bill will come off the next one, for the window that asks how much was paid."""
     return not bill["replaces_bill_id"] and _settings(conn)["overpaid"] == NEXT_BILL
@@ -82,9 +107,10 @@ def asked(snapshot: Mapping[str, Any]) -> str:
 
 # ====================================================================== taking, and giving back
 
-def _pair(kind: BillKind, conn: sqlite3.Connection, source: tuple[str, str], target: tuple[str, str], n: Decimal, on: str, actor: Any, at: str) -> None:
+def _pair(kind: BillKind, conn: sqlite3.Connection, source: tuple[str, str], target: tuple[str, str], n: Decimal, on: str, actor: Any, at: str, gone: bool = False) -> None:
+    """`gone`: the bill that it came from is older than the retention years, and only the bill it came off is there to write on."""
     use = new_id()
-    for bid, direction, other in ((source[0], "out", target), (target[0], "in", source)):
+    for bid, direction, other in ((source[0], "out", target), (target[0], "in", source))[gone:]:
         conn.execute("INSERT INTO bill_payments(id, kind, bill_id, direction, amount_agorot, paid_on, reference, by_id, by_name, created_at, credit_use, credit_bill_id, credit_number) "
                      "VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)",
                      (new_id(), kind.name, bid, direction, int(n * 100), on, getattr(actor, "user_id", None), pays.name_of(actor), at, use, *other))
@@ -160,13 +186,15 @@ def _give_back(kind: BillKind, conn: sqlite3.Connection, cut: Cut, action: str, 
     """The use is cancelled, and what is still taken of it is written anew. `action`: what the history of the bill it came off says."""
     t, n = cut.use, Decimal(cut.use["amount_agorot"]) / 100
     s = conn.execute("SELECT * FROM bill_payments WHERE credit_use = ? AND direction = 'out'", (t["credit_use"],)).fetchone()
+    number = s["credit_number"] if s else bl.get_bill(kind, conn, t["bill_id"])["number"]  # None: the bill it came from is older than the retention years
     conn.execute("UPDATE bill_payments SET cancelled_at = ?, cancelled_by_id = ?, cancelled_by_name = ?, cancel_reason = '' WHERE credit_use = ?",
                  (now_iso(), getattr(actor, "user_id", None), pays.name_of(actor), t["credit_use"]))
     if cut.amount < n:
-        _pair(kind, conn, (t["credit_bill_id"], t["credit_number"]), (t["bill_id"], s["credit_number"]), n - cut.amount, t["paid_on"], actor, t["created_at"])
+        _pair(kind, conn, (t["credit_bill_id"], t["credit_number"]), (t["bill_id"], number), n - cut.amount, t["paid_on"], actor, t["created_at"], gone=s is None)
     said = {"amount": f"{cut.amount:.2f}", "number": t["credit_number"]}
     bl.event(kind, conn, t["bill_id"], action, actor, said)
-    bl.event(kind, conn, t["credit_bill_id"], "credit_back", actor, {**said, "number": s["credit_number"]})
+    if s:
+        bl.event(kind, conn, t["credit_bill_id"], "credit_back", actor, {**said, "number": number})
     bl.audit(kind, conn, actor, f"bill.{action}", t["bill_id"], request_id, said)
 
 
@@ -235,4 +263,4 @@ def of(kind: BillKind, bill: Mapping[str, Any], snapshot: Mapping[str, Any], b: 
     return {"credit": said, **({"credit_moved": True} if moved else {})}
 
 
-__all__ = ["NEXT_BILL", "SHOW", "again", "asked", "expected", "fit", "goes_on", "kept", "of", "refresh", "release", "returns", "take", "uncover"]
+__all__ = ["NEXT_BILL", "SHOW", "again", "asked", "expected", "fit", "goes_on", "held", "kept", "of", "refresh", "release", "returns", "take", "uncover"]
