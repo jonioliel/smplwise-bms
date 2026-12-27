@@ -20,6 +20,17 @@ period began: the days were billed, so the reading was not counted, and a correc
 `services/opening_reading.py` decides, for both media. The request says that it comes from a corrected bill (`corrected_bill`), and the answer has `other_bill`.
 A water bill says `manual` for an opening reading that was typed for its first moment, as an electricity bill does. There is no migration.
 
+## Beside the payments and the credit of 2.83
+
+Nothing is added here: the corrected bill takes over the money of the one before it, as every correction does (`BILL-PAID-AMOUNT-2830`, `BILL-CREDIT-NEXT-2830`).
+
+- A part was paid: the corrected bill asks for the new sum less what was received.
+- More was paid than the new sum: the difference is owed back to the customer, and says so.
+- A credit from another bill paid it: what the smaller bill does not need goes back to the bill it came from.
+- Until the corrected bill is issued, and when its draft is deleted, the money stays on the bill that was issued.
+
+`tests/test_opening_reading_paid_2830.py`, each for electricity and water.
+
 ## Tests
 
 | What | State |
