@@ -15,20 +15,20 @@ test('a typed sum is whole agorot, or none', () => {
 
 test('what is left after it: 0.30 less 0.10 is 0.20 exactly', () => {
   expect(after(p(), '0.10')).toMatchObject({ more: false });
-  expect(after(p(), '0.10')?.text).toContain('0.20 ₪');
+  expect(after(p(), '0.10')?.text).toContain('0.20\u00a0₪');
   expect(after(p(), '0.30')).toEqual({ text: 'החשבון יסומן כשולם.', more: false });
   expect(after(p(), '0.31')).toMatchObject({ more: true });
-  expect(after(p(), '0.31')?.text).toContain('0.01 ₪');
+  expect(after(p(), '0.31')?.text).toContain('0.01\u00a0₪');
   expect(after(p(), 'x')).toBeNull();
   const back = p({ next: 'out', left: '0.00', to_refund: '30.00' });
-  expect(after(back, '10')?.text).toContain('להחזיר 20.00 ₪');
+  expect(after(back, '10')?.text).toContain('להחזיר 20.00\u00a0₪');
   expect([after(back, '30')?.more, after(back, '31')?.more]).toEqual([false, true]);
 });
 
 test('the journal says the money, and a mark without a sum stays as it was', () => {
   expect(paymentEventText({ action: 'paid', details: null })).toBeNull();
   expect(paymentEventText({ action: 'sent', details: {} })).toBeNull();
-  expect(paymentEventText({ action: 'payment', details: { amount: '40.00', direction: 'in', on: '2026-12-09' } })).toBe('התקבלו 40.00 ₪');
+  expect(paymentEventText({ action: 'payment', details: { amount: '40.00', direction: 'in', on: '2026-12-09' } })).toBe('התקבלו 40.00\u00a0₪');
   expect(paymentEventText({ action: 'payment_cancelled', details: { amount: '40.00', direction: 'in', on: '2026-12-09', reason: 'טעות' } })).toContain('הסיבה: טעות');
 });
 
