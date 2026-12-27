@@ -60,6 +60,8 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 45 | FIX-UNITS-STICKERS-2830 | `f5b2a61d30` | `71297d6bec` |
 | 46 | FIX-BACKUP-TEST-2830 | `7546a7afd8` | `dc93b45a78` |
 | 47 | RESIDENT-VIEW-SUMS-2830 | `c3a0bda443` | `3ff44cf8d7` |
+| 48 | FIX-ISSUE-DIALOG-FIT-2830 | `03b41cc242` | `d1fce0dfc0` |
+| 49 | FIX-KIOSK-MEASURE-2830 | `aaf5dacf6c` | `ff0019dd9f` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -108,6 +110,8 @@ What each one is:
 - FIX-UNITS-STICKERS-2830: a sticker action is said to be done once the list shows it
 - FIX-BACKUP-TEST-2830: a test of the backups does not depend on the second in which they are made
 - RESIDENT-VIEW-SUMS-2830: the customer's card shows the sum of a bill as the residents' app shows it
+- FIX-ISSUE-DIALOG-FIT-2830: the issue dialog does not scroll when missing payment details stand beside other bills and readings
+- FIX-KIOSK-MEASURE-2830: a test reads the place of the call card after its entrance
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -162,6 +166,7 @@ itself; this is about development databases alone, no release had them.
 |---|---|---|---|
 | BILLS-MEASURED-2830 | `bd47ec61d8` | 2.85 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
 | Another department for a sticker that exists | - | 2.85 | Not built |
+| The issue dialog in English | - | 2.85 | A known limit: with everything that can stand in it at once, the dialog still scrolls in English |
 | BACKUP-START-HERE-2830 | `1b29474f52` | 2.83 or 2.85 | The button that starts a new count of the measurements of a backup. The owner approved its wording, and its look is waited for: approved before the full gate it joins 2.83, later it goes to 2.85 |
 | INTAKE-KINDS-ACCEPTED-2830 | `cc563a240f` | open | A decision of the owner is waited for |
 | AUTOMATIONS-WRITE-UNKNOWN-2830 | `f611531156` | open | An analysis and a failing test only; not approved |
