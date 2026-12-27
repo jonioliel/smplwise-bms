@@ -328,7 +328,7 @@ def test_a_mark_wakes_a_person_who_is_not_on_shift_for_every_critical_alert(w, m
 def test_impact_names_the_people_of_every_generator_once(w):
     fast, stop = notify_policy.BY_KEY["generator.overspeed"], notify_policy.BY_KEY["generator.emergency_stop"]
     w.subscribe("shay", "dana", "noa", "joni")
-    ask = {"kinds": ["generator"], "people": [w.ids["shay"], w.ids["viki"]]}  # viki may not see a generator
+    ask = {"team_id": None, "place": {"type": "installation", "id": "*"}, "kinds": ["generator"], "people": [w.ids["shay"], w.ids["viki"]]}  # viki may not see a generator
 
     def says(what: str) -> list[str]:
         return sorted(p["user_id"] for p in w.ok("POST", "/shift/alerts/impact", json=ask)[what])
