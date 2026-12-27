@@ -364,7 +364,10 @@ test('a built bundle is outside www, script- and style-file only, and within the
   // EVIDENCE-LINK-2680 (measured with this test's method on a build of the row): evidence-page js + css 13,205 B (cap 14 KB, headroom 1,131 B; four
   // languages, the incremental SHA-256 and the part-by-part download); the ticket page 56,123 B with the loader (cap 63,488 B)
   expect(evidence).toBeLessThanOrEqual(14 * 1024);
-  expect(report).toBeLessThanOrEqual(12 * 1024);
+  // STICKER-DANGER-SCREENS-2830: 12 -> 12.5 KB. The question "is somebody in danger now?" (four languages, its two buttons, the answer that travels with a
+  // report that waits) grew the sticker's page to 12,421 B on the runner (133 B over 12 KB). Looked for first: no word and no style of the page is unread,
+  // and writing the styles the question shares with the problem buttons once saves 3 B. The growth is the question. Headroom now 379 B.
+  expect(report).toBeLessThanOrEqual(12.5 * 1024);
   // LAZYLANG-295 (2.10.1, owner 2026-10-21: ar / ru are optional languages, he / en stay synchronous): measured on the runner with this
   // test's method (vite build -c vite.public.config.ts on release/2100 @ f3f29b7bf + the change): the ticket page 62,708 -> 52,087 B
   // (headroom 780 -> 11,401 B under the unchanged 62 KB cap); lang-ar 5,239 B, lang-ru 5,717 B (6 KB caps: headroom 905 / 427 B).
