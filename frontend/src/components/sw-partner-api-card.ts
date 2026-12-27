@@ -14,6 +14,7 @@ import {
   type Delivery, type OutboxRow, type PartnerClient, type PartnerEndpoint, type PartnerOptions, type PartnerSettings, type PartnerToken,
 } from '../api/partners';
 import { pt, ptCode, ptLang } from '../i18n/partners';
+import { loadFailed } from './load-state';
 import { hostBlockStyles, ltrStyles } from '../styles/fragments';
 
 type Tab = 'partners' | 'tokens' | 'endpoints' | 'log' | 'settings';
@@ -48,6 +49,7 @@ export class SwPartnerApiCard extends LitElement {
   @state() private endpoints: PartnerEndpoint[] = [];
   @state() private log: Delivery[] = [];
   @state() private deadRows: OutboxRow[] = [];
+  @state() private logFailed: { e: unknown } | null = null;
   @state() private opts: PartnerOptions | null = null;
   @state() private once: string | null = null;
   @state() private confirm: { text: string; action: string; run: () => Promise<unknown> } | null = null;
@@ -118,9 +120,14 @@ export class SwPartnerApiCard extends LitElement {
   }
 
   private async loadLog(): Promise<void> {
-    const [l, d] = await Promise.all([listDeliveries(), listDead()]);
-    this.log = l.items;
-    this.deadRows = d.items;
+    try {
+      const [l, d] = await Promise.all([listDeliveries(), listDead()]);
+      this.log = l.items;
+      this.deadRows = d.items;
+      this.logFailed = null;
+    } catch (e) {
+      this.logFailed = { e };
+    }
   }
 
   private async run(fn: () => Promise<unknown>, okText = ''): Promise<void> {
@@ -314,10 +321,11 @@ export class SwPartnerApiCard extends LitElement {
 
   private renderLog() {
     return html`<div class="list" data-partner-log>
+      ${this.logFailed ? loadFailed({ error: this.logFailed.e, heading: pt('logFailed'), retry: () => this.loadLog() }) : nothing}
       ${this.deadRows.map((d) => html`<div class="row"><span class="val">${when(d.occurred_at)} · ${ptCode('ev_', d.type)} · ${d.dead_reason ?? ''}</span>
         <sw-button size="sm" ?disabled=${this.busy} @click=${() => void this.run(() => redeliver(d.id))}>${pt('redeliver')}</sw-button></div>`)}
       ${this.log.length ? this.log.map((l) => html`<div class="row"><span class="val">${when(l.started_at)} · ${ptCode('ev_', l.type)} · ${pt('attempt')} ${l.attempt}</span>
-        <span class="val ltr">${l.http_status ?? ''} ${l.error_class ?? ''} · ${l.duration_ms} ms</span></div>`) : html`<div class="note">${pt('none')}</div>`}
+        <span class="val ltr">${l.http_status ?? ''} ${l.error_class ?? ''} · ${l.duration_ms} ms</span></div>`) : this.logFailed ? nothing : html`<div class="note">${pt('none')}</div>`}
     </div>`;
   }
 

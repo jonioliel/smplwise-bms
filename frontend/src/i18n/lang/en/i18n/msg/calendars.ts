@@ -766,4 +766,5 @@ export const en = {
   'המועד {date} בוטל': 'The date {date} was cancelled',
   'הסדרה בוטלה': 'The series was cancelled',
   'לא הצלחנו לטעון את ההזמנות שלך': 'Your bookings could not be loaded',
+  'ההזמנות של היום הזה לא נטענו': 'The bookings of this day did not load',
 };

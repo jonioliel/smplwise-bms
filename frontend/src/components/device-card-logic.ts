@@ -139,13 +139,30 @@ export function autoOffDraft(entityId: string, offService: string, name: string,
   };
 }
 
+/** The codes of a 5xx answer that is given before anything is sent to the scheduler, or that is the scheduler's own no (services/schedule_ops.py). */
+const NOT_MADE = ['scheduler_unavailable', 'bridge_not_paired', 'bridge_too_old', 'bridge_too_old_for_action', 'ha_not_configured', 'ha_forbidden'];
+const NOT_SENT = ['ConnectError', 'ConnectTimeout', 'PoolTimeout']; // the server did not reach the platform at all
+
+/** A failed "create a schedule" that surely made nothing. Every other failure (a connection that was cut, an error of a proxy, a time-out, a scheduler that
+ * broke off) may come after the schedule was made. `status` is 0 when no answer came. */
+export function surelyNotMade(status: number, code: string, details: Record<string, unknown> = {}): boolean {
+  if (status < 500) return status >= 400;
+  if (code === 'scheduler_refused') return details.error !== 'bad_answer';
+  if (code === 'ha_unavailable') return details.error === undefined || NOT_SENT.includes(String(details.error));
+  if (code === 'bridge_error') return Number(details.status) >= 400 && Number(details.status) < 500;
+  return NOT_MADE.includes(code);
+}
+
 /** The pending auto-off of this device among its schedules: enabled, runs once, its only action turns THIS device off, and a next run exists. */
 export function findAutoOff(schedules: readonly Schedule[], entityId: string, offService: string | null): Schedule | null {
-  if (!offService) return null;
-  return (
-    schedules.find(
-      (s) =>
-        s.enabled && s.repeat === 'single' && !!s.next_run && s.slots.length === 1 && s.slots[0].actions.length === 1 && s.slots[0].actions[0].service === offService && s.slots[0].actions[0].entity_id === entityId,
-    ) ?? null
+  return findAutoOffs(schedules, entityId, offService)[0] ?? null;
+}
+
+/** All of them: two when one that was given up came after all, beside the one that was set instead. */
+export function findAutoOffs(schedules: readonly Schedule[], entityId: string, offService: string | null): Schedule[] {
+  if (!offService) return [];
+  return schedules.filter(
+    (s) =>
+      s.enabled && s.repeat === 'single' && !!s.next_run && s.slots.length === 1 && s.slots[0].actions.length === 1 && s.slots[0].actions[0].service === offService && s.slots[0].actions[0].entity_id === entityId,
   );
 }

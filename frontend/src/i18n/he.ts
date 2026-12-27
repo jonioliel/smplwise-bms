@@ -811,6 +811,7 @@ export const he = {
     schedEmpty: 'אין תזמונים להתקן',
     schedForbidden: 'אין הרשאה לראות תזמונים',
     schedUnavailable: 'התזמונים אינם זמינים כרגע',
+    schedNotSaved: 'השינוי בתזמון לא נשמר',
     schedAdd: 'תזמון חדש להתקן',
     schedEdit: 'עריכה',
     schedView: 'צפייה',
@@ -835,6 +836,7 @@ export const he = {
     loading: 'טוענים את מצב ההתקן',
     readOnly: 'צפייה בלבד',
     stateUnknown: 'לא ידוע',
+    rowFailed: 'מצב ההתקן לא נטען',
     since: 'מאז {t}',
     // water heater
     heaterOn: 'דלוק',
@@ -850,6 +852,11 @@ export const he = {
     autoOffLabel: 'כיבוי אוטומטי',
     autoOffScheduleName: 'כיבוי אוטומטי · {name}',
     autoOffFailed: 'הכיבוי האוטומטי לא נקבע',
+    autoOffWaiting: 'הכיבוי האוטומטי נשלח ועוד לא אושר',
+    autoCloseWaiting: 'הסגירה האוטומטית נשלחה ועוד לא אושרה',
+    autoOffNotFound: 'הכיבוי האוטומטי לא נמצא ברשימה. אפשר לקבוע שוב.',
+    autoCloseNotFound: 'הסגירה האוטומטית לא נמצאה ברשימה. אפשר לקבוע שוב.',
+    autoOffKept: 'הכיבוי האוטומטי לא בוטל',
     // tap / valve
     valveOpen: 'פתוח',
     valveClosed: 'סגור',

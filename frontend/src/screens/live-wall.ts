@@ -45,6 +45,7 @@ import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, backOnline, mergeById } from './wall-refresh';
 import { liveWaits } from '../api/live-waits';
 import { tr } from '../i18n/msg/live';
+import { loadFailed } from '../components/load-state';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, shortageCarries, type ShortagePage, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
@@ -248,6 +249,7 @@ export class LiveWall extends LitElement {
   /** owner decision 8: the recent events (the marks on the tiles, the focus mode's panel); null = not read (or not allowed) */
   @state() private events: VmsEvent[] | null = null;
   private eventsDenied = false;
+  @state() private eventsFailed = false;
   /** what the "עוד" menu's technical line says (worked out by the body) */
   private tech: { shown: number; total: number; profile: 'sub' | 'main'; transport: Transport; cap: number; n: number } | null = null;
   @state() private settings: ProductSettings | null = null;
@@ -1801,10 +1803,14 @@ export class LiveWall extends LitElement {
       const r = await listEvents({ from: isoZ(now - back * 60_000), to: isoZ(now + 60_000), limit: 200 });
       if (!this.isConnected) return;
       this.events = r.events.filter((e) => !!e.camera_id);
+      this.eventsFailed = false;
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         this.eventsDenied = true;
+        this.eventsFailed = false;
         this.events = null;
+      } else {
+        this.eventsFailed = true;
       }
     }
   }
@@ -2260,6 +2266,7 @@ export class LiveWall extends LitElement {
       <div class="sidehead"><h2>${tr('אירועים')}</h2><span class="note">${tr('24 השעות האחרונות')}</span></div>
       <sw-segmented size="sm" block label=${tr('סוג אירוע')} data-wall-events-kind .options=${kinds} .value=${this.evKind} @change=${(e: CustomEvent<SegmentedChange>) => (this.evKind = e.detail.value as 'all' | 'motion' | 'line' | 'offline')}></sw-segmented>
       <div class="sidescroll">
+        ${this.eventsFailed ? loadFailed({ heading: tr('האירועים לא נטענו'), retry: () => this.loadEvents() }) : nothing}
         ${list.length
           ? html`<div class="evlist">${list.map((e) => {
               const c = byId.get(e.camera_id ?? '');
@@ -2269,7 +2276,7 @@ export class LiveWall extends LitElement {
                 <span><span class="n">${c.name}</span><span class="k" data-kind=${e.type}>${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}</span></span>
               </button>`;
             })}</div>`
-          : html`<div class="evnone" data-wall-events-empty>${this.events === null ? tr('טוען אירועים…') : tr('אין אירועים ב־24 השעות האחרונות')}</div>`}
+          : this.eventsFailed ? nothing : html`<div class="evnone" data-wall-events-empty>${this.events === null ? tr('טוען אירועים…') : tr('אין אירועים ב־24 השעות האחרונות')}</div>`}
       </div>
       <a class="all" href="#/investigate/events">${tr('כל האירועים')}</a>
     </div></sw-card>`;

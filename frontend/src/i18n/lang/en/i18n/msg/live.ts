@@ -180,6 +180,7 @@ export const en = {
   'חיישן התקן': 'Device sensor',
   'התראה': 'Alert',
   'אין אירועים ב־24 השעות האחרונות': 'No events in the last 24 hours',
+  'האירועים לא נטענו': 'The events did not load',
   'טוען…': 'Loading…',
   'הכול תקין — אין פריטים שדורשים תשומת לב כרגע.': 'All is well — nothing needs attention right now.',
   'בודק…': 'Checking…',
