@@ -140,8 +140,8 @@ def test_whoever_may_not_see_the_bills_is_told_how_many_and_not_how_much(w, base
     restorer(w, "backup_and_bills", ["energy.bills" if base == "/energy" else "water.bills"])
     assert said(w, made, headers=w.g.bind("backup-user", "backup_only")) == {"payments": 1, "amount": None, "refunds": 0, "refunded": None}
     assert said(w, made, headers=w.g.bind("office-user", "backup_and_bills")) == lost(1, "40.00")
-    role(w.g.c, "no_backup", ["energy.bills"])
-    w.api("GET", f"/backups/{made.name}/restore-check", expect=403, headers=w.g.bind("bills-user", "no_backup"))
+    no_backup = role(w.g.c, "no_backup", ["energy.view"], ["energy.bills"])  # a sensitive permission is given in its own list
+    w.api("GET", f"/backups/{made.name}/restore-check", expect=403, headers=w.g.bind("bills-user", no_backup))
 
 
 def test_the_log_says_how_many_and_not_how_much(w):
