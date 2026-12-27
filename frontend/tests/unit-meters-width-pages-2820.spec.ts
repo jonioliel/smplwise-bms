@@ -38,7 +38,7 @@ const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: 
   ['scroll', /^water-settings-page sw-table/, 20, 'WATER-TABLES-FIT-2830'],
   ['cut', /^(water-accounts-page|elec-accounts-list) sw-table/, 700, 'WATER-TABLES-FIT-2830: a table with more columns than room hides the last ones'],
   ['scroll', /^elec-bill-page sw-table\.t$/, 90, 'WATER-TABLES-FIT-2830: the hours of a bill in the narrow column beside it, with every number of it a thousand times larger, scroll by themselves'],
-  ['cut', /^water-customers-page sw-table/, 40, 'WATER-TABLES-FIT-2830: the bills on the card of a customer, on a tablet held upright'],
+  ['cut', /^water-customers-page sw-table\.t\.card\.flush$/, 40, 'WATER-TABLES-FIT-2830: the bills on the card of a customer, on a tablet held upright'],
   ['out', /^mc-meter-now span$/, 18, 'the English units of the reactive and of the apparent power are wider than their cell on a tablet held upright; nothing is cut (2.83)'],
 ];
 const WRONG = (f: Misfit): boolean => !KNOWN.some(([what, where, upTo]) => what === f.what && where.test(f.where) && f.by <= upTo);
