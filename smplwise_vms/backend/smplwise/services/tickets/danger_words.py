@@ -10,10 +10,19 @@ from functools import lru_cache
 from . import intake_rules as rules
 
 
+NEAR, HAND = frozenset({"ליד", "וליד", "שליד"}), "יד"
+
+
 @lru_cache(maxsize=2)
 def _lexicon(elevator: bool) -> rules.Lexicon:
     doubt = tuple(replace(e, kind="safety") for e in rules.seed_entries("lift_doubt"))
     return rules.seed_lexicon((*rules.seed_entries("elevator"), *doubt) if elevator else ())
+
+
+def _beside(toks: list[rules.Tok]) -> frozenset[int]:
+    """STICKER-DANGER-ASK-2830: where "ליד" is near ("ליד הדלת") and no hand ("ל" + "יד"). "Near" has something after it in its sentence; without it, "a
+    blow to the hand" is meant."""
+    return frozenset(i for i, (t, after) in enumerate(zip(toks, toks[1:])) if t.key in NEAR and after.sentence == t.sentence)
 
 
 def is_danger(kind: str, words: str, off: frozenset[str] = frozenset()) -> bool:
@@ -21,4 +30,9 @@ def is_danger(kind: str, words: str, off: frozenset[str] = frozenset()) -> bool:
     `off`: the types the installation does not call urgent (`intake.danger_off`)."""
     lex = replace(_lexicon(kind == "elevator"), off=off)
     toks, _norm = rules.tokenise(words, lex)
-    return bool(rules.dangers(words, toks, lex)[0])
+    if kind != "elevator":
+        return bool(rules.dangers(words, toks, lex)[0])
+    near = _beside(toks)
+    toks = [replace(t, alts=tuple(a for a in t.alts if a != HAND)) if i in near else t for i, t in enumerate(toks)]
+    # `dangers` reads the text once more for the older phrases: a hand it finds in a "near" is no hand there either
+    return any(m.entry.tokens != (HAND,) or m.first not in near for m in rules.dangers(words, toks, lex)[0])

@@ -23,6 +23,8 @@ Now the page asks "is a person in danger now?", and the answer decides.
   `ticket.intake_urgent`, as of a new urgent request (INTAKE-URGENT-MANAGERS-2820).
 - A problem whose kinds are all off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
   "Sparks or a burnt smell" belongs to two kinds, electricity and fire: it is asked about, and a yes rings, while one of the two is on.
+- On the sticker of an elevator "ליד הדלת" ("near the door") was read as a hand ("ל" + "יד"), a sign of a trapped person, and rang. "ליד" with a word after
+  it in its sentence is no hand now; at the end of a sentence it still is. Written requests are read as before.
 - A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
 - The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.
 
@@ -47,6 +49,9 @@ Now the page asks "is a person in danger now?", and the answer decides.
 
 ## Limits
 
+- "קיבלתי מכה ליד מהדלת" and "ילד ליד הדלת בפנים" were a danger only by that misreading, and are ordinary words now.
+- On the sticker of an elevator every sign of doubt about people rings without a word that it is stuck: also "הכפתור לא מגיב", "הכפתור תקוע" and "קולות
+  מוזרים מהמנוע". Left as it is.
 - The answer stays with the draft. The request that an approval opens does not name it; its priority does.
 - Approving a draft that is urgent opens an urgent request, which rings as every urgent request does.
 
