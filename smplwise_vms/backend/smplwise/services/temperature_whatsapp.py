@@ -32,11 +32,13 @@ DEFERRED by the owner (docs/changes/CR-INFRA-TEMPERATURE.md section 9, open item
   closes it."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import logging
 import sqlite3
 import time
+from collections.abc import Iterator
 from typing import Any
 
 from ..db import Database, new_id, now_iso
@@ -208,8 +210,24 @@ def _sender_may_see(conn: sqlite3.Connection, principal: Any, sender_id: str | N
     return bool(unit_ids) and all(i in seen for i in unit_ids)
 
 
+REQUEST_ID = r"^[A-Za-z0-9-]{16,64}$"
+
+
+def asked_before(conn: sqlite3.Connection, principal: Any, request_id: str | None, asked: dict[str, Any]) -> dict[str, Any] | None:
+    """ONCE-REST-2830: what `queue_send` answered to this very request, when it comes again because its answer was lost (also after a restart: the
+    rows are the record). The id of another person's send, or of a different request, is refused: SendInvalid `request_id`."""
+    if request_id is None:
+        return None
+    rows = conn.execute("SELECT recipient_kind, created_by, request_json FROM infra_temp_report_sends WHERE batch_id = ?", (request_id,)).fetchall()
+    if not rows:
+        return None
+    if any(r["created_by"] != getattr(principal, "user_id", None) or json.loads(r["request_json"]).get("asked") != asked for r in rows):
+        raise SendInvalid("request_id", "הבקשה השתנתה. יש לשלוח שוב.", "The request changed. Send it again.", ["request_id"])
+    return {"batch_id": request_id, "queued": len(rows), "vendors": sum(1 for r in rows if r["recipient_kind"] == "vendor")}
+
+
 def queue_send(conn: sqlite3.Connection, principal: Any, unit_ids: list[str], lo: int, hi: int, lang: str, items: list[dict[str, Any]], now_ts: float,
-               schedule_id: str | None = None, sender_id: str | None = None) -> dict[str, Any]:
+               schedule_id: str | None = None, sender_id: str | None = None, request_id: str | None = None, asked: dict[str, Any] | None = None) -> dict[str, Any]:
     """One send row per recipient (not before now; the send hours and the pacing decide when it really leaves). `sender_id` is the person the
     send is made on behalf of: the principal's user, or - for a schedule run - the schedule's creator. A vendor needs the sender to see every
     unit (`vendor_scope`, refused here, at queue time); the row records the sender and the chosen channel."""
@@ -217,8 +235,8 @@ def queue_send(conn: sqlite3.Connection, principal: Any, unit_ids: list[str], lo
     sender = sender_id or getattr(principal, "user_id", None)
     if any(r["kind"] == "vendor" for r in rec) and not _sender_may_see(conn, principal, sender, unit_ids):
         raise SendInvalid("vendor_scope", "אי אפשר לשלוח לספק יחידה שאינך רשאי לראות.", "A vendor cannot receive a unit you may not see.", ["units"])
-    batch = new_id()
-    base = {"units": unit_ids, "from": lo, "to": hi, "lang": lang if lang in ("he", "en") else "he"}
+    batch = request_id or new_id()
+    base = {"units": unit_ids, "from": lo, "to": hi, "lang": lang if lang in ("he", "en") else "he", **({"asked": asked} if asked is not None else {})}
     stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
     for r in rec:
         req = json.dumps({**base, "channel": r["channel"]} if r["kind"] == "vendor" else base)
@@ -236,7 +254,8 @@ def batch_view(conn: sqlite3.Connection, batch_id: str) -> list[dict[str, Any]]:
                            WHERE s.batch_id = ? ORDER BY s.created_at""", (batch_id,)).fetchall()
     out = []
     for r in rows:
-        item = {"id": r["id"], "name": (r["contact_name"] if r["recipient_kind"] == "vendor" else r["display_name"] or r["username"]) or "", "status": r["status"],
+        item = {"id": r["id"], "name": (r["contact_name"] if r["recipient_kind"] == "vendor" else r["display_name"] or r["username"]) or "",
+                "status": "queued" if r["status"] == SENDING else r["status"],
                 "reason": r["reason"], "not_before": r["not_before"], "finished_at": r["finished_at"]}
         if r["recipient_kind"] == "vendor":
             item["kind"] = "vendor"
@@ -415,8 +434,38 @@ def _visible_units(conn: sqlite3.Connection, user_id: str, unit_ids: list[str]) 
     return [u for u, _d in vis], {u["id"] for u, d in vis if d}
 
 
+# ONCE-REST-2830: a row is committed as `sending` before its message is handed over (as the tickets outbox does), so a restart in between never
+# sends it again. The ids this process is sending now: a `sending` row that is not among them was cut and may have left.
+SENDING = "sending"
+_NOW_SENDING: set[str] = set()
+
+
+@contextlib.contextmanager
+def sending(row_id: str) -> Iterator[None]:
+    _NOW_SENDING.add(row_id)
+    try:
+        yield
+    finally:
+        _NOW_SENDING.discard(row_id)
+
+
+def _begin(db: Database, row_id: str) -> bool:
+    """False: the row is no longer waiting, so nothing is sent for it."""
+    with db.connection(label="temperature.wa.begin") as conn:
+        return conn.execute("UPDATE infra_temp_report_sends SET status = ? WHERE id = ? AND status IN ('queued','held','retry')", (SENDING, row_id)).rowcount == 1
+
+
+def _close_cut(conn: sqlite3.Connection, stamp: str) -> int:
+    """A send that a restart (or an error) cut may have left: it is closed as unknown and never sent again."""
+    cut = [r[0] for r in conn.execute("SELECT id FROM infra_temp_report_sends WHERE status = ?", (SENDING,)).fetchall() if r[0] not in _NOW_SENDING]
+    for sid in cut:
+        conn.execute("UPDATE infra_temp_report_sends SET status = 'failed', reason = 'unknown_outcome', finished_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ?",
+                     (stamp, sid, SENDING))
+    return len(cut)
+
+
 def _send(db: Database, row: dict[str, Any], digits: str, text: str, attachment: Any, now: dt.datetime) -> tuple[str, str | None]:
-    """One message through the shared account, pacing and adapter. Returns (status, reason)."""
+    """One message through the shared account, pacing and adapter. Returns (status, reason); (SENDING, None) when the row was no longer waiting."""
     from .notify_whatsapp import transport
     from .tickets.channel import NOT_SENT, REFUSED, SENT, OutboundMessage, Recipient
     from .tickets.channel_whatsapp import WhatsAppChannel
@@ -436,6 +485,9 @@ def _send(db: Database, row: dict[str, Any], digits: str, text: str, attachment:
     if not decision.allowed:
         return "retry", "rate_limited"
     msg = OutboundMessage(outbox_id=row["id"], channel=CHANNEL, purpose="notify", recipient=Recipient(None, phone=digits), text=text, account=account)
+    if not _begin(db, row["id"]):
+        gate.release(held)
+        return SENDING, None
     result = WhatsAppChannel(transport(), svc).send(msg)
     svc.note_result(account.key, result)
     if not result.may_have_left:
@@ -634,6 +686,7 @@ def process(db: Database, now_ts: float | None = None) -> dict[str, int]:
     out = {"scheduled": 0, "sent": 0, "held": 0, "handed": 0, "skipped": 0, "failed": 0, "retry": 0}
     with db.connection(label="temperature.wa.plan") as conn:
         try:
+            out["failed"] += _close_cut(conn, stamp)
             out["scheduled"] = run_schedules(conn, ts)
         except sqlite3.Error:
             return out
@@ -675,7 +728,12 @@ def process(db: Database, now_ts: float | None = None) -> dict[str, int]:
             if doc is None:
                 continue  # retried later or skipped (recorded); the text never leaves without the document the mode promises
         text = rep.text_summary(model, link=doc["url"], until=doc["until"]) if doc else rep.text_summary(model)
-        status, reason = _send(db, r, found.digits, text, doc["id"] if doc else None, now)  # type: ignore[union-attr]
+        with sending(r["id"]):
+            status, reason = _send(db, r, found.digits, text, doc["id"] if doc else None, now)  # type: ignore[union-attr]
+        if status == SENDING:
+            if doc:
+                _user_document_done(db, r, doc, "skipped", "already_sent", len(model["units"]), now)
+            continue
         if doc:
             _user_document_done(db, r, doc, status, reason, len(model["units"]), now)
         attempts = int(r["attempts"] or 0) + 1

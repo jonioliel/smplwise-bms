@@ -3,6 +3,7 @@
  * (smplwise_vms/backend/smplwise/routers/temperature.py). Read-only against the infrastructure: nothing is ever sent to a device.
  * Operator routes carry friendly sensor names; entity ids come only to holders of infra.temperature.manage (owner decision 7).
  */
+import { askOnce } from './ask-once';
 import { api, apiBlob, del, get, post, put } from './client';
 import { dispositionName, saveBlob } from './download';
 import type * as Wire from './generated/wire-temperature';
@@ -398,8 +399,9 @@ export function reportQs(p: ReportParams): string {
 
 export const getReportPreview = (p: ReportParams) => get<ReportModel>(`${B}/report/preview${reportQs(p)}`);
 export const getReportRecipients = () => get<RecipientsResponse>(`${B}/report/recipients`);
-export const sendReport = (body: { units: string[]; range: ReportRange; from?: string; to?: string; lang: 'he' | 'en'; recipients: RecipientPick[] }) =>
-  post<Omit<Wire.TempReportSent, 'sends'> & { sends: SendRow[] }>(`${B}/report/send`, body);
+/** ONCE-REST-2830: pressed again after a lost answer, nothing is sent twice (the same for the link below). */
+export const sendReport = askOnce((body: { units: string[]; range: ReportRange; from?: string; to?: string; lang: 'he' | 'en'; recipients: RecipientPick[]; request_id: string }) =>
+  post<Omit<Wire.TempReportSent, 'sends'> & { sends: SendRow[] }>(`${B}/report/send`, body));
 export const getSends = (batch: string) => get<{ sends: SendRow[] }>(`${B}/report/sends/${enc(batch)}`);
 export const listSchedules = () => get<{ schedules: Schedule[] }>(`${B}/report/schedules`);
 export const createSchedule = (body: { units: string[]; range: ReportRange; lang: 'he' | 'en'; freq: string; at: string; dow?: number | null; dom?: number | null; recipients: RecipientPick[] }) =>
@@ -423,7 +425,8 @@ export const createReportLink = (p: ReportParams) => post<ReportLinkCreated>(`${
 export const revokeReportLink = (id: string) => del(`${B}/report/links/${enc(id)}`);
 /** TEMPREPORT-297 (Settings): revoke every live link at once - a manager all of them, anyone else his own. */
 export const revokeAllReportLinks = () => api<Wire.TempRevoked>(`${B}/report/links`, { method: 'DELETE' });
-export const sendReportLink = (id: string) => post<LinkSendResponse>(`${B}/report/links/${enc(id)}/send`, {});
+const sendLink = askOnce(({ link, request_id }: { link: string; request_id: string }) => post<LinkSendResponse>(`${B}/report/links/${enc(link)}/send`, { request_id }));
+export const sendReportLink = (id: string) => sendLink({ link: id });
 
 /** The PDF (the browser's own download). */
 export async function downloadReportPdf(p: ReportParams): Promise<void> {
