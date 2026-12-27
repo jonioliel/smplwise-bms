@@ -357,7 +357,7 @@ export class MaintStickersPage extends CustomerScreen {
       <dl><dt>${tr('מי סורק')}</dt><dd>${r.scan === 'all' ? tr('כל אחד') : tr('הצוות')}</dd><dt>${tr('סריקה אחרונה')}</dt><dd class="num">${r.last ? fmtInstant(r.last) : tr('עוד לא נסרק')}</dd>
         ${s ? html`<dt>${tr('מצב')}</dt><dd>${s.on ? tr('פעילה') : tr('כבויה')}</dd><dt>${tr('מחלקה')}</dt><dd>${s.department}</dd>
           <dt>${tr('דיווחים החודש')}</dt><dd class="num">${s.reports_month.toLocaleString()}</dd><dt>${tr('סורבו היום')}</dt><dd class="num">${s.refused.toLocaleString()}</dd>
-          <dt>${tr('מגבלה')}</dt><dd>${tr('3 בשעה מאותו טלפון, 20 ביום')}</dd>` : nothing}</dl>
+          <dt>${tr('מגבלה')}</dt><dd>${tr('6 בשעה מאותו טלפון, 20 ביום לכל מדבקה')}</dd>` : nothing}</dl>
       ${s && !s.department_active ? html`<p class="err">${tr('המחלקה כבויה, ולכן המדבקה לא פעילה.')}</p>` : nothing}${error}
       <sw-button slot="footer" variant="danger" data-sticker-remove @click=${() => { this.ask = 'remove'; }}>${r.tag ? mt('tagRevoke') : tr('הסרה')}</sw-button>
       ${s ? html`<sw-button slot="footer" icon="refresh" data-sticker-replace @click=${() => { this.ask = 'replace'; }}>${tr('החלפת הקוד')}</sw-button>

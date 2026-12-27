@@ -64,7 +64,7 @@ export const en = {
   'המחלקה כבויה, ולכן המדבקה לא פעילה.': 'The department is off, so the sticker is not active.',
   'סורבו היום': 'Refused today',
   'מגבלה': 'Limit',
-  '3 בשעה מאותו טלפון, 20 ביום': '3 an hour from one phone, 20 a day',
+  '6 בשעה מאותו טלפון, 20 ביום לכל מדבקה': '6 an hour from one phone, 20 a day for each sticker',
   'מצב': 'State',
   'פעילה': 'Active',
   'כיבוי': 'Turn off',
