@@ -62,6 +62,7 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 47 | RESIDENT-VIEW-SUMS-2830 | `c3a0bda443` | `3ff44cf8d7` |
 | 48 | FIX-ISSUE-DIALOG-FIT-2830 | `03b41cc242` | `d1fce0dfc0` |
 | 49 | FIX-KIOSK-MEASURE-2830 | `aaf5dacf6c` | `ff0019dd9f` |
+| 50 | BILL-CREDIT-KEPT-2830 | `edc49576a5` | `b876eebe3b` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -112,6 +113,7 @@ What each one is:
 - RESIDENT-VIEW-SUMS-2830: the customer's card shows the sum of a bill as the residents' app shows it
 - FIX-ISSUE-DIALOG-FIT-2830: the issue dialog does not scroll when missing payment details stand beside other bills and readings
 - FIX-KIOSK-MEASURE-2830: a test reads the place of the call card after its entrance
+- BILL-CREDIT-KEPT-2830: the retention years do not take a bill while money of the customer hangs on it
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
