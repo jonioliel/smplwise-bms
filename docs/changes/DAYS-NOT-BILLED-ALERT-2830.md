@@ -37,8 +37,18 @@ The approved words are of several groups. The form for one group, the same sente
 
 Test server, `823b9c711c`, 27.12: `test_days_not_billed_alert_2830.py`, `test_bill_days_not_billed_2820.py`, `test_bill_fail_shown_2820.py`, `test_i18n_sysnotes_2630.py` and `test_notify*.py`: 507 passed, 1 skipped.
 
+Workstation, `c16f689045` (only this document changed since `823b9c711c`), 27.12: `test_days_not_billed_alert_2830.py` 17 passed, `test_bill_fail_shown_2820.py` 30 passed,
+`test_bill_ledger_lifecycle_b.py` 23 passed and 2 failed: the recorded statements of an automatic run. The record of this branch is older than the shift notices of 2.82 (`SAVEPOINT shift_alert`),
+and it does not have the look for the days of this row. The record is renewed on the assembled version and not here.
+
+## 5. The merge over 2.82
+
+- One conflict, the imports of `bill_ledger.py`: this side, without the unused `field`.
+- With `BILLS-TIME-BUDGET-2830` there is no conflict, and one line is missing all the same: a round that was dropped in a pause must not look for the days. In `auto_round` the call is
+  `if hooks.days_not_billed is not None and not dropped:`, as for the failed bills. `test_the_days_without_a_bill_are_looked_for_by_a_round_that_ended` holds it.
+- The statements that this row adds to the record are reads (once a day), and the default of the new notice in `notify_policies`.
+
 ## Waiting (27.12, until 2.82.0 is published)
 
 - Head: the commit that adds these lines. Pushed so far: `823b9c711c`.
-- Left: merge above 2.82 (one conflict in the imports of `bill_ledger.py`: keep this side, without the unused `field`), regenerate the SQL traces and wire types, pictures.
-- NOT_RUN: types, eslint, units, screens, API inventory, the SQL traces.
+- NOT_RUN on this branch: types, eslint, units, pictures. What ran of them on the trial merge is in `BILL-DATES-CHECK-2830.md`.
