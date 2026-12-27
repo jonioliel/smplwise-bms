@@ -54711,10 +54711,11 @@
       "docs/changes/DOCUMENTS-APP-2820.md"
     ],
     "evidence": [
-      "docs/changes/DOCUMENTS-APP-2820.md"
+      "docs/changes/DOCUMENTS-APP-2820.md",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -54753,10 +54754,11 @@
       "docs/changes/TENANT-DOCUMENTS-2820.md"
     ],
     "evidence": [
-      "docs/changes/TENANT-DOCUMENTS-2820.md"
+      "docs/changes/TENANT-DOCUMENTS-2820.md",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -54795,10 +54797,11 @@
       "docs/changes/DOCUMENTS-OFFICE-2820.md"
     ],
     "evidence": [
-      "docs/changes/DOCUMENTS-OFFICE-2820.md"
+      "docs/changes/DOCUMENTS-OFFICE-2820.md",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -54836,10 +54839,11 @@
       "docs/changes/BACKUP-SIZE-2820.md"
     ],
     "evidence": [
-      "docs/changes/BACKUP-SIZE-2820.md"
+      "docs/changes/BACKUP-SIZE-2820.md",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -54877,10 +54881,11 @@
       "docs/changes/BACKUP-NOT-INCLUDED-2820.md"
     ],
     "evidence": [
-      "docs/changes/BACKUP-NOT-INCLUDED-2820.md"
+      "docs/changes/BACKUP-NOT-INCLUDED-2820.md",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55000,10 +55005,11 @@
       "docs/changes/METER-REPLAY-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METER-REPLAY-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METER-REPLAY-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55042,10 +55048,11 @@
       "docs/changes/METERS-DIRTY-DATA-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METERS-DIRTY-DATA-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METERS-DIRTY-DATA-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55089,10 +55096,11 @@
       "docs/changes/METERS-LIST-SLOW-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METERS-LIST-SLOW-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METERS-LIST-SLOW-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55137,10 +55145,11 @@
       "docs/changes/METERS-TABLE-FIT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METERS-TABLE-FIT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METERS-TABLE-FIT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55180,10 +55189,11 @@
       "docs/changes/RESIDENT-ROWS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/RESIDENT-ROWS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/RESIDENT-ROWS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55222,10 +55232,11 @@
       "docs/changes/STRUCTURE-SAVE-LOST-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/STRUCTURE-SAVE-LOST-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/STRUCTURE-SAVE-LOST-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55268,10 +55279,11 @@
       "docs/changes/TEST-LOAD-SENSITIVE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/TEST-LOAD-SENSITIVE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/TEST-LOAD-SENSITIVE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55311,10 +55323,11 @@
       "docs/changes/UNIT-STRIP-ONE-FRAME-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/UNIT-STRIP-ONE-FRAME-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/UNIT-STRIP-ONE-FRAME-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55338,7 +55351,7 @@
     "test_ids": [
       "AT-RELEASE-2820-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -55351,10 +55364,11 @@
       "docs/changes/RELEASE-2820-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/TRAIN-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/TRAIN-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55389,10 +55403,11 @@
       "docs/changes/ALERTS-REACH-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/ALERTS-REACH-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/ALERTS-REACH-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55427,10 +55442,11 @@
       "docs/changes/BACKUP-HONEST-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BACKUP-HONEST-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BACKUP-HONEST-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55465,10 +55481,11 @@
       "docs/changes/BACKUP-SIZE-SMALL-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BACKUP-SIZE-SMALL-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BACKUP-SIZE-SMALL-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55503,10 +55520,11 @@
       "docs/changes/BILL-ASK-ONCE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-ASK-ONCE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-ASK-ONCE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55543,10 +55561,11 @@
       "docs/changes/BILL-CORRECTED-LIST-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-CORRECTED-LIST-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-CORRECTED-LIST-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55581,10 +55600,11 @@
       "docs/changes/BILL-CORRECTION-PAID-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-CORRECTION-PAID-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-CORRECTION-PAID-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55619,10 +55639,11 @@
       "docs/changes/BILL-DAYS-NOT-BILLED-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-DAYS-NOT-BILLED-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-DAYS-NOT-BILLED-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55657,10 +55678,11 @@
       "docs/changes/BILL-FAIL-SHOWN-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-FAIL-SHOWN-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-FAIL-SHOWN-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55695,10 +55717,11 @@
       "docs/changes/BILL-PAID-DIFFERENCE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-PAID-DIFFERENCE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-PAID-DIFFERENCE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55733,10 +55756,11 @@
       "docs/changes/BILL-REMOVED-CHAIN-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-CHAIN-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-CHAIN-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55771,10 +55795,11 @@
       "docs/changes/BILL-REMOVED-NEIGHBOUR-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-NEIGHBOUR-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-NEIGHBOUR-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55809,10 +55834,11 @@
       "docs/changes/BILL-REMOVED-TWICE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-TWICE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-REMOVED-TWICE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55847,10 +55873,11 @@
       "docs/changes/BILL-SUBTRACTED-SILENT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-SUBTRACTED-SILENT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-SUBTRACTED-SILENT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55887,10 +55914,11 @@
       "docs/changes/BILL-VOID-AFTER-PAID-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/BILL-VOID-AFTER-PAID-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/BILL-VOID-AFTER-PAID-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55925,10 +55953,11 @@
       "docs/changes/COMMITTEE-ROLE-NOTE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/COMMITTEE-ROLE-NOTE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/COMMITTEE-ROLE-NOTE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -55963,10 +55992,11 @@
       "docs/changes/COMMITTEE-WORDS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/COMMITTEE-WORDS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/COMMITTEE-WORDS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56001,10 +56031,11 @@
       "docs/changes/CONTRACT-EXAMPLES-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/CONTRACT-EXAMPLES-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/CONTRACT-EXAMPLES-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56039,10 +56070,11 @@
       "docs/changes/CONTRACT-SCHEMAS-CATCH-UP-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/CONTRACT-SCHEMAS-CATCH-UP-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/CONTRACT-SCHEMAS-CATCH-UP-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56077,10 +56109,11 @@
       "docs/changes/DANGER-SETTINGS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/DANGER-SETTINGS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/DANGER-SETTINGS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56115,10 +56148,11 @@
       "docs/changes/DANGER-WORDS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/DANGER-WORDS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/DANGER-WORDS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56153,10 +56187,11 @@
       "docs/changes/EXPORTS-CUT-SILENT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/EXPORTS-CUT-SILENT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/EXPORTS-CUT-SILENT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56191,10 +56226,11 @@
       "docs/changes/GUEST-UNTIL-HOUR-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/GUEST-UNTIL-HOUR-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/GUEST-UNTIL-HOUR-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56229,10 +56265,11 @@
       "docs/changes/GUIDE-BACKUP-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/GUIDE-BACKUP-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/GUIDE-BACKUP-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56267,10 +56304,11 @@
       "docs/changes/HOME-SECOND-CALL-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/HOME-SECOND-CALL-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/HOME-SECOND-CALL-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56305,10 +56343,11 @@
       "docs/changes/INCIDENT-SENSOR-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/INCIDENT-SENSOR-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/INCIDENT-SENSOR-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56343,10 +56382,11 @@
       "docs/changes/INTAKE-URGENT-MANAGERS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/INTAKE-URGENT-MANAGERS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/INTAKE-URGENT-MANAGERS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56381,10 +56421,11 @@
       "docs/changes/JOBS-FAIL-SILENT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/JOBS-FAIL-SILENT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/JOBS-FAIL-SILENT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56419,10 +56460,11 @@
       "docs/changes/LAYOUT-BOOT-LIMIT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/LAYOUT-BOOT-LIMIT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/LAYOUT-BOOT-LIMIT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56457,10 +56499,11 @@
       "docs/changes/LINK-OPENS-ITS-UNIT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/LINK-OPENS-ITS-UNIT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/LINK-OPENS-ITS-UNIT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56495,10 +56538,11 @@
       "docs/changes/LOAD-FAILED-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/LOAD-FAILED-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/LOAD-FAILED-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56533,10 +56577,11 @@
       "docs/changes/LOST-EDITS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/LOST-EDITS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/LOST-EDITS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56571,10 +56616,11 @@
       "docs/changes/LOST-EDITS-METERS-CONTACTS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/LOST-EDITS-METERS-CONTACTS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/LOST-EDITS-METERS-CONTACTS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56609,10 +56655,11 @@
       "docs/changes/MAP-LIVE-STATE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/MAP-LIVE-STATE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/MAP-LIVE-STATE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56649,10 +56696,11 @@
       "docs/changes/METER-CATCH-UP-HOLD-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METER-CATCH-UP-HOLD-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METER-CATCH-UP-HOLD-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56687,10 +56735,11 @@
       "docs/changes/METER-GAP-CAUGHT-UP-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METER-GAP-CAUGHT-UP-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METER-GAP-CAUGHT-UP-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56725,10 +56774,11 @@
       "docs/changes/METERS-TILE-UNIT-LINE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METERS-TILE-UNIT-LINE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METERS-TILE-UNIT-LINE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56763,10 +56813,11 @@
       "docs/changes/METERS-WIDTH-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/METERS-WIDTH-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/METERS-WIDTH-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56801,10 +56852,11 @@
       "docs/changes/OFFBOX-OWN-COPIES-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/OFFBOX-OWN-COPIES-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/OFFBOX-OWN-COPIES-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56839,10 +56891,11 @@
       "docs/changes/OPERATOR-CUSTOMER-NAMES-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/OPERATOR-CUSTOMER-NAMES-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/OPERATOR-CUSTOMER-NAMES-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56877,10 +56930,11 @@
       "docs/changes/PAYMENT-ASK-ONCE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/PAYMENT-ASK-ONCE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/PAYMENT-ASK-ONCE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56915,10 +56969,11 @@
       "docs/changes/PLACE-DENY-2830.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/PLACE-DENY-2830. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/PLACE-DENY-2830. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56953,10 +57008,11 @@
       "docs/changes/RESTORE-SAFE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/RESTORE-SAFE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/RESTORE-SAFE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -56991,10 +57047,11 @@
       "docs/changes/ROLE-NAME-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/ROLE-NAME-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/ROLE-NAME-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57029,10 +57086,11 @@
       "docs/changes/SCOPE-LISTS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/SCOPE-LISTS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/SCOPE-LISTS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57067,10 +57125,11 @@
       "docs/changes/SHIFT-AREA-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-AREA-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-AREA-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57107,10 +57166,11 @@
       "docs/changes/SHIFT-MAINTENANCE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-MAINTENANCE-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-MAINTENANCE-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57147,10 +57207,11 @@
       "docs/changes/SHIFT-NAV-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-NAV-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-NAV-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57187,10 +57248,11 @@
       "docs/changes/SHIFT-SCREENS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-SCREENS-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/SHIFT-SCREENS-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57225,10 +57287,11 @@
       "docs/changes/STREAM-HEARTBEAT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/STREAM-HEARTBEAT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/STREAM-HEARTBEAT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57263,10 +57326,11 @@
       "docs/changes/TALK-OUT-THEN-RING-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/TALK-OUT-THEN-RING-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/TALK-OUT-THEN-RING-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57301,10 +57365,11 @@
       "docs/changes/TURNOVER-WAITING-DRAFT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/TURNOVER-WAITING-DRAFT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/TURNOVER-WAITING-DRAFT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57339,10 +57404,11 @@
       "docs/changes/WA-DANGER-LIMIT-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/WA-DANGER-LIMIT-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/WA-DANGER-LIMIT-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57377,10 +57443,11 @@
       "docs/changes/WATER-BILLS-200-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/WATER-BILLS-200-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/WATER-BILLS-200-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57415,10 +57482,11 @@
       "docs/changes/WATER-METER-MID-MONTH-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.82; developed on pilot/WATER-METER-MID-MONTH-2820. Nothing of it is in 2.81"
+      "2026-12-26: Registered for 2.82; developed on pilot/WATER-METER-MID-MONTH-2820. Nothing of it is in 2.81",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57453,10 +57521,11 @@
       "docs/changes/CALL-OVER-DRAWER-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 373363d998. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 373363d998. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57491,10 +57560,11 @@
       "docs/changes/WINDOW-OVER-CALL-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at be1993ba2f. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at be1993ba2f. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57529,10 +57599,11 @@
       "docs/changes/PERMISSION-CHECKS-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at a0b6d83256. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at a0b6d83256. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57567,10 +57638,11 @@
       "docs/changes/MONEY-REDS-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at fe8c998c5a. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at fe8c998c5a. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57605,10 +57677,11 @@
       "docs/changes/METERS-ROUND-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at c11cfdce95. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at c11cfdce95. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57643,10 +57716,11 @@
       "docs/changes/WA-LEDGER-KEYS-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 74b9097764. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 74b9097764. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57681,10 +57755,11 @@
       "docs/changes/SHIFT-SCREENS-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 0d06f12ad0. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 0d06f12ad0. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57791,10 +57866,11 @@
       "docs/changes/SHIFT-RISE-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at d931670c17. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at d931670c17. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57829,10 +57905,11 @@
       "docs/changes/WA-RISE-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 30f5732f4f. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 30f5732f4f. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   },
   {
@@ -57940,10 +58017,11 @@
       "docs/changes/SHIFT-RING-WHATSAPP-2820.md"
     ],
     "evidence": [
-      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 7ccc6f4496. The runs on the merged tree are written in the train document"
+      "2026-12-27: Registered for 2.82; found in the round of 2.82 and merged at 7ccc6f4496. The runs on the merged tree are written in the train document",
+      "2026-12-27: Released in 2.82.0 (tag v2.82.0). Full gate at f3f1d15f65 on 2026-12-27: 29 browser tests failed, none of them for a fault of the product; the targeted follow-up at bf89c21555 passed (server 22,793, browser 1,178, no failure). (docs/changes/RELEASE-2820-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bf89c2155",
     "actual_cost_usd": null
   }
 ]
