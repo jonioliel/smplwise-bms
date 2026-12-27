@@ -182,9 +182,12 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - After a rule was deleted, or when the order of the rules changed, the mark of one rule was drawn beside another. The list keeps every row with
   its rule (`screens/investigate-rules.ts`), and a mark that is given another alert starts again.
 - Known limit: a rule that was just made has no mark until the page is opened again.
-- Known limit: the page of the notifications lists the alerts of its own catalogue (`api/notifications.ts`). 60 of the 85 alerts that can go to a
-  shift have no row there (26 of them are of the generator, 23 are critical), so they cannot be marked from the screens. The page lacked these
-  rows before the shift area as well.
+- The page of the notifications lists the alerts of its own catalogue (`api/notifications.ts`). 60 of the 85 alerts that can go to a shift had no
+  row there (26 of them are of the generator, 23 are critical), so they could not be marked. Every critical alert that the page has no controls for
+  now has a row with its name, as the server sends it, and the mark, and nothing else: it still cannot be switched off or sent to other people from
+  here. The row is there only while there is something to mark. The list of the critical alerts comes from the server
+  (`frontend/tests/fixtures/shift-critical-alerts.json`, compared by `tests/test_shift_alerts_2820.py`).
+- Known limit: the other 37 have no row yet, so they cannot be marked from the screens.
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
 
 Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two

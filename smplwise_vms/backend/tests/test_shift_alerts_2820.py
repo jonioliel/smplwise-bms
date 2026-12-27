@@ -4,7 +4,9 @@ The push service is a fake and nothing leaves the machine. WhatsApp stays off, e
 from __future__ import annotations
 
 import datetime as dt
+import json
 import threading
+from pathlib import Path
 
 import pytest
 from conftest import as_user, bind
@@ -13,6 +15,7 @@ from shift_world_2820 import API, NOW, World
 from test_push import Browser
 
 from smplwise.services import notify, notify_channels, notify_policy
+from smplwise.services.shifts import alerts as shift_alerts
 
 DOOR = "door.relock_unconfirmed"  # critical, the kind `doors`
 MIN = dt.timedelta(minutes=1)
@@ -268,6 +271,29 @@ def test_shift_and_backup_unreachable_everybody_is_told_as_today(w):
     w.flush()
     assert w.told(nid) == {"dana", "joni"}
     assert len(w.rows("SELECT * FROM notification_deliveries WHERE notification_id = ? AND user_id = ? AND status = 'sent'", nid, w.ids["dana"])) == 1
+
+
+CRITICAL = [s for s in notify_policy.SOURCES if s.severity == "critical" and shift_alerts.kind_of(s.key)]  # the server's own list: a new one is tested by itself
+
+
+@pytest.mark.parametrize("backup", [True, False], ids=["backup", "no_backup"])
+@pytest.mark.parametrize("src", CRITICAL, ids=lambda s: s.key)
+def test_a_critical_alert_with_nobody_on_shift_wakes_somebody_at_once(w, src, backup):
+    w.run("UPDATE notify_policies SET enabled = 1 WHERE source = ?", src.key)  # the fire service of an elevator is off until somebody turns it on
+    w.run("UPDATE notify_policies SET recipients_json = ? WHERE source = ?", json.dumps({"rule": src.who}), src.key)
+    w.subscribe("joni", *(["tamar"] if backup else []))
+    w.join(w.crew(kinds=tuple(shift_alerts.KIND_SOURCES)), "omer")  # a member, and nobody is on now
+    nid = w.emit(src.key, src.subject, "x1")
+    w.flush()
+    assert w.rows("SELECT 1 FROM shift_alerts WHERE notification_id = ?", nid), "the team did not take it"
+    assert w.told(nid), "nobody was woken"
+
+
+def test_the_screens_are_tested_with_every_critical_alert_of_a_shift():
+    """The page of the notifications gives each of them a row with its mark (frontend/tests/evidence-shift-screens-2820.spec.ts reads this file)."""
+    file = Path(__file__).resolve().parents[3] / "frontend" / "tests" / "fixtures" / "shift-critical-alerts.json"
+    want = [{"key": s.key, "label": str.__str__(s.label), "category": s.category, "kind": shift_alerts.kind_of(s.key)} for s in CRITICAL]
+    assert json.loads(file.read_text(encoding="utf-8")) == want, "write the list of the server into the file"
 
 
 def test_nobody_at_all_can_be_reached_the_alert_is_still_in_every_inbox(w):
