@@ -37,7 +37,7 @@ const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: 
   // not solved yet, by name
   ['scroll', /^water-settings-page sw-table/, 20, 'WATER-TABLES-FIT-2830'],
   ['cut', /^(water-accounts-page|elec-accounts-list) sw-table/, 700, 'WATER-TABLES-FIT-2830: a table with more columns than room hides the last ones'],
-  ['scroll', /^elec-bill-page sw-table\.t$/, 90, 'WATER-TABLES-FIT-2830: the hours of a bill in the narrow column beside it, with every number of it a thousand times larger, scroll by themselves'],
+  ['scroll', /^elec-bill-page sw-table\.t$/, 40, 'WATER-TABLES-FIT-2830: the hours of a bill in the narrow column beside it, with every number of it a thousand times larger, scroll by themselves'],
   ['cut', /^water-customers-page sw-table\.t\.card\.flush$/, 40, 'WATER-TABLES-FIT-2830: the bills on the card of a customer, on a tablet held upright'],
   ['out', /^mc-meter-now span$/, 18, 'the English units of the reactive and of the apparent power are wider than their cell on a tablet held upright; nothing is cut (2.83)'],
 ];
@@ -192,4 +192,18 @@ for (const size of Object.keys(SIZES) as Size[]) {
       });
     });
   }
+}
+
+// The walk above makes every number a thousand times larger, the hours too, and a table that scrolls by itself is allowed there. With the numbers of the bill as they are it has to fit.
+for (const lang of ['he', 'en'] as const) {
+  test(`the hours of a bill fit in the narrow column beside it with ordinary numbers, ${lang}`, async ({ page, request }) => {
+    test.skip(!(await (await request.get('/tests/electricity-harness/harness.ts')).text()).includes('elec-accounts-page'), 'the page of the accounts is in the development server only');
+    await set(page, 'desktop', lang);
+    await openHarness(page, `${EL}/bills/b101`, { ctl: { tou: true } });
+    await screen(page, 'bill');
+    const hours = page.locator('sw-table[data-tou-bands]');
+    await expect(hours).toContainText('606.00');
+    await settled(page);
+    expect(await hours.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  });
 }

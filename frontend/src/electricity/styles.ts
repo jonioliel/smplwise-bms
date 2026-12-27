@@ -687,6 +687,13 @@ export const elecCss = css`
     --sw-table-fs: var(--sw-fs-md);
     --sw-table-link-h: var(--elec-touch);
   }
+  /* METERS-WIDTH-2820: the hours of a time-of-use bill stand in the narrow column beside it, four columns wide; below this width the column is as wide as the page */
+  @media (min-width: 1101px) {
+    sw-table.t[data-tou-bands] {
+      --sw-table-cell-pad: 12px 6px;
+      --sw-table-fs: var(--sw-fs-sm);
+    }
+  }
   :host([data-skin='bubble']) sw-table.t {
     --sw-table-head-bg: transparent;
   }
