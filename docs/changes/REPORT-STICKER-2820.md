@@ -264,4 +264,9 @@ Run 27.12.2026 on the code of 81f8324fa8 with the tests of 6528cefbcc:
 
 On 26.12, before 81f8324fa8: `test_intake_service_098`, `test_intake_rules_098`, `test_tickets_image_intake` 156 passed, 3 skipped.
 
-NOT_RUN on this head: `test_report_sticker_2820`, the screens and the rest of the server suite.
+`test_report_sticker_2820` and `test_sticker_rings_2820`: 70 passed; the test of the approval read an older urgency and the rings did not turn the
+maintenance module on. With both corrected, these two and the cases of joined and held reports: 8 passed, 1 failed. The failure is
+`test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours[between-]`: on this base the second WhatsApp message to one person within a
+minute waits (`rate_limited`, tried again); the critical alerts have an allowance of their own from WA-DANGER-LIMIT-2820 on. To be run again there.
+
+NOT_RUN on this head: the screens and the rest of the server suite.
