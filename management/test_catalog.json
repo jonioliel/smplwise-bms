@@ -38952,5 +38952,53 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WATER-TABLES-FIT-2830-1",
+    "requirement_ids": [
+      "R-WATER-TABLES-FIT-2830-1"
+    ],
+    "task_ids": [
+      "WATER-TABLES-FIT-2830"
+    ],
+    "title": "The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-SPECS-IN-GATE-2830-1",
+    "requirement_ids": [
+      "R-PAGE-SPECS-IN-GATE-2830-1"
+    ],
+    "task_ids": [
+      "PAGE-SPECS-IN-GATE-2830"
+    ],
+    "title": "The unit specs that open a page run with every release",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

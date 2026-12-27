@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-26T23:19:22.277076+00:00
+Generated: 2026-12-27T00:10:21.390879+00:00
 
-Tasks: 1373 | Requirements: 1489 | Tests: 1506 | Screens: 32
+Tasks: 1375 | Requirements: 1491 | Tests: 1508 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 33
+- BACKLOG: 35
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 404
+- V2: 406
 - V3: 3
 
 ## Blockers
@@ -1428,3 +1428,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METERS-ROUND-2820](tasks/METERS-ROUND-2820.md) | V2 | REVIEW | The meter tests of the merged tree | — |
 | [WA-LEDGER-KEYS-2820](tasks/WA-LEDGER-KEYS-2820.md) | V2 | REVIEW | Every ledger of sent messages answers the same question | — |
 | [SHIFT-FIXES-2820](tasks/SHIFT-FIXES-2820.md) | V2 | REVIEW | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers | — |
+| [WATER-TABLES-FIT-2830](tasks/WATER-TABLES-FIT-2830.md) | V2 | BACKLOG | The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet | — |
+| [PAGE-SPECS-IN-GATE-2830](tasks/PAGE-SPECS-IN-GATE-2830.md) | V2 | BACKLOG | The unit specs that open a page run with every release | — |

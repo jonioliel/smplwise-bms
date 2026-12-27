@@ -57686,5 +57686,77 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "WATER-TABLES-FIT-2830",
+    "title": "The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "No table of these pages hides or scrolls a column at 768 to 1440 px, in Hebrew and in English, with long names; the units kvar and kVA stay in their cells; the entries of 2.83 leave the list KNOWN of unit-meters-width-pages-2820"
+    ],
+    "requirement_ids": [
+      "R-WATER-TABLES-FIT-2830-1"
+    ],
+    "test_ids": [
+      "AT-WATER-TABLES-FIT-2830-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/components/sw-table.ts"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAGE-SPECS-IN-GATE-2830",
+    "title": "The unit specs that open a page run with every release",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every spec with the mark @unit-page-spec that needs the development server runs in the full gate, or in a fixed run beside it whose result the publish asks for; a skipped file is written as not checked"
+    ],
+    "requirement_ids": [
+      "R-PAGE-SPECS-IN-GATE-2830-1"
+    ],
+    "test_ids": [
+      "AT-PAGE-SPECS-IN-GATE-2830-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/release_gate.py"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

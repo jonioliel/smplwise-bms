@@ -24855,5 +24855,37 @@
     "test_ids": [
       "AT-SHIFT-FIXES-2820-1"
     ]
+  },
+  {
+    "id": "R-WATER-TABLES-FIT-2830-1",
+    "title": "The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet",
+    "statement": "No table of these pages hides or scrolls a column at 768 to 1440 px, in Hebrew and in English, with long names; the units kvar and kVA stay in their cells; the entries of 2.83 leave the list KNOWN of unit-meters-width-pages-2820",
+    "task_ids": [
+      "WATER-TABLES-FIT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-TABLES-FIT-2830-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-SPECS-IN-GATE-2830-1",
+    "title": "The unit specs that open a page run with every release",
+    "statement": "Every spec with the mark @unit-page-spec that needs the development server runs in the full gate, or in a fixed run beside it whose result the publish asks for; a skipped file is written as not checked",
+    "task_ids": [
+      "PAGE-SPECS-IN-GATE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-SPECS-IN-GATE-2830-1"
+    ]
   }
 ]
