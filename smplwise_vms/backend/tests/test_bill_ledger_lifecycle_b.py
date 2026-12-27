@@ -75,7 +75,7 @@ def snap(revision: int = 1, meter_end: str = "2026-09-30T20:00:00Z") -> dict[str
 
 
 def comp(total: str = "100.00", qty: str = "10.000", revision: int = 1) -> FakeComputed:
-    return FakeComputed(snap(revision), total=total, kwh=qty, m3=qty)
+    return FakeComputed({**snap(revision), "totals": {"total": total}}, total=total, kwh=qty, m3=qty)  # what is to pay is read from it (BILL-CREDIT-NEXT-2830)
 
 
 @pytest.fixture(scope="module")
