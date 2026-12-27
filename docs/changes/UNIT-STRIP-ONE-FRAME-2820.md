@@ -26,18 +26,16 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 
 ## 3. Runs
 
-**Not ready to merge.** When this was written nothing had run on this branch: the tests are written, and the queue of the test server is closed until the gate of 2.81 ends.
-
 | What | Result |
 |---|---|
 | `customer-strip-one-frame-2820.spec.ts` on the interface of 0b30c52411 (it is to fail), three sizes | NOT_RUN |
-| The same on this branch | NOT_RUN |
-| `unit-strip-restless-2810`, `bills-new-number-2800` 8 times, the neighbours | NOT_RUN |
-| Types and eslint | NOT_RUN |
 | `customer-strip-one-frame-2820.spec.ts` in the round of the merged tree (7689dbf6c6), three sizes | failed: opened and closed again (desktop, tablet), cut at 460, 484 and 508 px (phone), and the widths reached one side only |
 | The same with item 5 (9c087311fb, PC, built app), three sizes | 25 passed, 2 failed: the cut of item 6, Hebrew and English. No line opened and closed again, and the widths reached both sides |
 | The same in 57f6a9dee4 (without item 6) and in 44a7f844cb (with it), on the test server | 27 passed; 26 passed and 1 failed: tablet, English, at some height the customer had not come after 45 drawings |
-| The same after the test waits for the customer, the card and what the card reads, up to 15 s, and names the height | NOT_RUN. If the customer does not come at all it is a fault of the page |
+| The same after the test waits for the customer, the card and what the card reads, up to 15 s, and names the height (413961d9f0, PC, built app, 27.12) | 27 passed |
+| `bills-new-number-2800`, three sizes, the same build, once | 104 passed, 10 skipped |
+| `unit-strip-restless-2810`, `customer-card-on-2780`, `customer-figures-2800`, `customer-amounts-2790`, the same build | 65 passed, 42 skipped, 1 failed: a shop at 360x740, the strip had not loaded after 5 s. That case alone, six times: 6 passed |
+| Types and eslint of 413961d9f0 | PASS |
 | Types of 9c087311fb | PASS |
 
 Two things in the test changed with item 5:

@@ -48,10 +48,10 @@ row reads. It still demands both: that the card was in pages, and that the keybo
 | Line 125 with its fix (the test only, `42e3630df3`: it waits for the application and for the card of the address after a reload, as when it opens, and counts the reads of its own resident), the same build, the usual 5 seconds (PC, 26.12 02:46) | phone six times: 6 passed. Once in every size: 3 passed |
 | The other tests of the card and of the customer's strip (`evidence-tenants-residents-2690`, `-pair-resume-2730`, `-multi-unit-2700`, `evidence-gate-join-code-edges`, `unit-strip-restless-2810`), three sizes, built app | 130 passed, 10 skipped, 13 failed, each on a first wait of 5 seconds on a PC short of memory |
 | Those 13 again, the same build, 30 seconds for a wait (a scratch config; the tests as they are) (PC, 26.12 01:42) | 13 passed |
-| Types of the app and of the tests, ESLint | no findings on `821387d5a4`; NOT_RUN again after the change of the one test |
+| Types of the app and of the tests, ESLint | no findings on `821387d5a4`, and none on 413961d9f0 |
 | The first test in the round of the merged tree (7689dbf6c6), tablet | failed: the card was not in pages on the way; the keyboard was not lost |
 | The eight tests "rest:" of the file with 9c087311fb, tablet, PC, built app | 8 passed |
-| The same after the pager of the card is waited for (UNIT-STRIP-ONE-FRAME-2820, item 6) | NOT_RUN |
+| All of the file after the pager of the card is waited for (UNIT-STRIP-ONE-FRAME-2820, item 6; 413961d9f0, PC, built app, 27.12) | 104 passed, 10 skipped |
 | The whole unit suite | NOT_RUN: stopped for the memory of the PC |
 
 What is left: the screen still opens the first unit of the building before the one of the address, so on a very busy computer line 125 can wait more than its 20 seconds for the card (seen once in 12 runs, before the

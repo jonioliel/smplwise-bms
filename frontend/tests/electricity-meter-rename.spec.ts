@@ -133,6 +133,8 @@ test.describe('electricity: renaming a meter', () => {
     await expect(dlg.locator('[data-rename-error]')).toContainText('מישהו אחר שינה');
     // the dialog stays open with the typed name; saving again works against the refreshed revision
     await expect(dlg.locator('[data-rename-input]')).toHaveValue('מעלית חדשה');
+    // the words come before the fresh data; until it is here the button is off, and a press on it does nothing
+    await expect(dlg.locator('[data-rename-save]')).not.toHaveAttribute('disabled', '', { timeout: 20_000 });
     await dlg.locator('[data-rename-save]').click();
     await expect(dlg).not.toHaveAttribute('open', '');
     expect(m.display_name).toBe('מעלית חדשה');

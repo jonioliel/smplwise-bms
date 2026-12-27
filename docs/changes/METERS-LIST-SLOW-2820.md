@@ -76,14 +76,14 @@ On a tablet the marks beside the chips make the water table a little wider while
 
 | What | Result |
 |---|---|
-| All of it: the new tests on the old code and on the new, the tests nearby, the server's sums, types and eslint | NOT_RUN: nothing runs until 2.81 is published |
+| The new tests on the old code, and the server's sums | NOT_RUN |
 | Python syntax of the two changed files | PASS (compiled only) |
 | The new file in the round of the merged tree (7689dbf6c6), desktop and tablet | five cases failed on both sizes, explained below |
 | The file with 7ba64b58e7, in the night's tree 57f6a9dee4 | 23 passed, 12 skipped, 1 failed: on the tablet the rows under w4 moved up by 4 or 5 px when the alerts came |
 | The file with 9c087311fb, PC, desktop and tablet | 23 passed, 1 failed: the same row on the tablet |
 | The file with 9da90abe57, in 44a7f844cb on the test server | 20 passed, 4 failed: two cases of the test, below, on a desktop and on a tablet |
 | Where every row stands in every drawing, the same build, four runs | the table comes in with a move of 6 px, about 250 ms long; after it no row moved, neither with the night flows nor with the alerts |
-| The file after the test was mended | NOT_RUN |
+| The file after the test was mended (413961d9f0, PC, built app, 27.12), desktop and tablet | 24 passed |
 
 The five, by reading the code:
 

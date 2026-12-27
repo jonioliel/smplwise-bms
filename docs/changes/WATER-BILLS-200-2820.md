@@ -78,8 +78,11 @@ The round of 2.82 found 11 rows of 12 on the tablet: `elec-existing-abilities-27
 |---|---|
 | The test that failed, on the source, desktop, tablet, phone | 3 passed |
 | Before the change, by the round: water at 1366x768, the pager is 47px under the window | failed, desktop. 8 rows; now 6 |
-| The new cases: 11, 12, 13 and 24 bills and a filter that is on its way (tablet), electricity at 1366x768 (desktop) | NOT_RUN |
-| The rest of `bills-pages-2820.spec.ts`, `electricity-bills.spec.ts`, EB-01 on the built interface and after the change of the height of a row | NOT_RUN |
-| Types and eslint | NOT_RUN |
+| `bills-pages-2820.spec.ts` without the electricity, three sizes (9c087311fb, PC, built app, 27.12) | 32 passed |
+| Its electricity cases, three sizes, development server (413961d9f0, PC, 27.12) | 8 passed, 10 skipped, 3 failed: the way back to all the bills. The page of the tests did not hand a changed query to the screen, as the application does |
+| The same file on the merged tree, after the page of the tests was mended there (85b56baeb3, test server, reported by the agent of the merge) | 38 passed |
+| `electricity-bills.spec.ts`, development server | 66 passed |
+| `elec-existing-abilities-2780.spec.ts` with EB-01, desktop and tablet, development server | passed |
+| Types and eslint | PASS |
 
 The two electricity tests of `bills-pages-2820.spec.ts` need the development server; the round ran them on the built interface. The head of the file says so now.

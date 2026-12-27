@@ -51,6 +51,14 @@ machine. The test now waits for the refusal and moves the clock over that second
 This one is a longer limit, because nothing else is left to wait for: `settlePage` has already waited until the page stands, and the call takes two equal pictures. What is compared is
 unchanged. 78 other calls in the tests still have the 5 s; they did not fail and are not changed.
 
+### Two more, 27.12
+
+Both failed once on a loaded PC (413961d9f0, built app). Only the waits are changed.
+
+* `electricity-meter-rename`, a conflict (phone): "the data was refreshed, save again" is written before the fresh data came, and until then the button to save is off. The test pressed it while it
+  was off. It now waits for the button. A person sees a grey button for that moment.
+* `meters-easy-connect-2780`, choose all: the wizard is a file of its own, fetched at the first press, and had not come after 5 s. That one wait has 20 s.
+
 ## 2. The electricity meters list waits for reads it can do without (fixed in METERS-LIST-SLOW-2820, not here)
 
 Read from the code, not measured. The list of the meters (`http.list` in `src/api/electricity-meters.ts`) is drawn only after three reads: the meters, the tree of the floors, and after both
@@ -67,12 +75,13 @@ does not do. It does not prove that this was the cause.
 | What | Result |
 |---|---|
 | All of the changed tests, their types and eslint, and the proof of the smaller build | NOT_RUN: the queue of the test server is closed until 2.81 is published |
+| The two of 27.12 with their new waits, six times each (three sizes; desktop), PC, built app | 18 passed; 6 passed |
 
 Planned: each changed test again and again beside other jobs, the whole of every changed file, and the types.
 
 **Not ready to merge** until then.
 
-No check was removed and nothing was put in quarantine. Two limits are longer, both for the work of the machine and not for a page: the bundles and the picture.
+No check was removed and nothing was put in quarantine. Four limits are longer: the bundles and the picture, for the work of the machine, and the two waits of 27.12.
 
 ## 4. Registry lines
 

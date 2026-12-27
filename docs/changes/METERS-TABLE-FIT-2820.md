@@ -56,24 +56,26 @@ of the merged tree.
 |---|---|
 | `unit-meters-table-fit-2820.spec.ts` on the merged tree (7689dbf6c6, test server, 27.12): nine widths from 900 to 1440 px, Hebrew and English, usual and longest names | 4 of 4 failed: the widths of section 2 |
 | The same on da40034eb5 (PC, 27.12) | 1 of 4 passed (Hebrew, usual names); the other three were too wide at 900, and English with the longest names at 960 and 1024 too |
-| The same after the last change of the electricity table | NOT_RUN |
-| Types and eslint on the changed files, da40034eb5 (PC, 27.12) | PASS |
-| `water-meters-table-fit-2820.spec.ts`, the same widths on the water page, before the change and after it | NOT_RUN |
+| The same on 413961d9f0, with the places and the mark of a new meter in the test (PC, 27.12) | 6 of 6 passed: 0 px too wide at every width, not less than 105 px for the name |
+| The same on the merged tree with 413961d9f0 (test server, 27.12, reported by the agent of the merge) | 6 of 6 passed; on the code of 2.81.2 the same file fails 6 of 6 |
+| Types, and eslint on the changed files, 413961d9f0 (PC, 27.12) | PASS |
+| `elec-existing-abilities-2780`, `electricity-meters`, `water-meters-table-fit-2820`, desktop and tablet, 413961d9f0 (PC, 27.12) | 95 passed, 5 skipped |
 | `unit-meters-rows-tall-2820.spec.ts` before the change, one row made 88 px high: first, middle and last on the second page, three sizes | 8 of 9 fell, the browser did not answer |
 | The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
 | The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
 | The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
 | `water-meters-table-fit-2820.spec.ts` in the round of the merged tree (7689dbf6c6) | 4 of 4 failed: the widths of section 2 |
 | The same after the place moved under the name below 1280 px (9c087311fb, PC, 27.12) | usual names passed in Hebrew and English at every width; the longest names fit up to 1180 px and were too wide from 1280 px |
-| The same after the last point of section 2, and the other tests of that page | NOT_RUN |
+| The same after the last point of section 2 (413961d9f0, PC, built app, 27.12) | 4 of 4 passed |
 | `scripts/design_ratchet.py` with the widths written in the spacing tokens (PC, 27.12) | PASS: 25493 fixed px, the baseline is 25506 |
 | Types on efc63000f8 | Three faults, all in files of the base (`page-bills.ts`, `team-form.ts`); none in what this row changed |
 | eslint on the changed files of efc63000f8 | PASS |
-| The other tables of the product and the pictures | NOT_RUN |
+| All the pictures on the merged tree (test server, 27.12, reported by the agent of the merge) | 72 of 72 without a difference |
+| The other tables of the product | NOT_RUN |
 
 ## 4. What is left
 
-* The electricity table after its last change was not measured yet (section 3).
+* With alerts that failed to load, the table of the water meters was not measured at 900 px. There the name has 124 px (English), and the sign beside the chip takes some of them.
 
 ## 5. Release notes
 
