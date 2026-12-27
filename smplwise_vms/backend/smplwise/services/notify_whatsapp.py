@@ -908,8 +908,9 @@ def _replayed(conn: sqlite3.Connection, d: Dispatch, uid: str, dedupe_since: str
     if d.mode in ("new", "resolved"):
         return _prior(conn, d.nid, uid, mode=d.mode) > 0
     if d.mode == "escalate":
-        # WA-RISE-2820: a step of the ordinary escalation names the row before it, for the steps begin again when a warning becomes critical
-        steps = 1 if after is not None and d.item.get("shift") is None else int(d.item.get("step") or 1)
+        # WA-RISE-2820, SHIFT-RING-WHATSAPP-2820: a step names the row before it. Its number does not say how many messages this person got: the steps
+        # begin again when a warning becomes critical, a ring counts for the whole shift, and a reminder is not a ring
+        steps = 1 if after is not None else int(d.item.get("step") or 1)
         return _prior(conn, d.nid, uid, mode="escalate", after=after) >= steps
     return _prior(conn, d.nid, uid, since=dedupe_since) > 0
 

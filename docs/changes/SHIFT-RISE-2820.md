@@ -15,10 +15,10 @@ escalate as a warning too) was not called for the danger: the first step of the 
 
 - When a shift takes an alert, `shift_alerts.after_row` is the last delivery row that the alert has at that moment. It was 0. Only what is sent after it counts as told.
   The column has meant this from the start, and was already moved when the steps begin again.
-- `plan_json` keeps the same number as `from_row`. It does not move when the steps begin again.
 - Whoever has only the warning, and is not of the shift, its backup, or a manager, does not stop the steps any more: their acknowledge marks the alert as read. It is
   the rule of every alert of a shift, that only a person the alert woke stops it.
-- The dispatches of the shift carry it as `after` when it is not 0, and WhatsApp counts only the rows after it.
+- The dispatch to everybody carries it as `after` when it is not 0, and WhatsApp counts only the rows after it. A ring carries the newest row of its own moment
+  (SHIFT-RING-WHATSAPP-2820).
 
 ## Not changed
 

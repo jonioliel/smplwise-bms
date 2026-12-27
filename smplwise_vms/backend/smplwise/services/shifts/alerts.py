@@ -170,7 +170,7 @@ def _ring(conn: sqlite3.Connection, a: dict[str, Any], users: list[str], held: b
     a["sends"] += 1
     conn.execute("UPDATE shift_alerts SET sends = ? WHERE notification_id = ?", (a["sends"], a["notification_id"]))
     notify._enqueue(conn, "dispatch", a["notification_id"], {"mode": "escalate", "step": a["sends"], "users": users, "shift": "step", **({"held": True} if held else {}),
-                                                                       **_after(a["plan"].get("from_row"))})
+                                                                       **notify._from_here(conn, a["notification_id"])})  # SHIFT-RING-WHATSAPP-2820: each ring by itself
 
 
 def _after(row: int | None) -> dict[str, int]:
@@ -455,7 +455,7 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     # SHIFT-RISE-2820: whoever got the warning it was did not get the danger it became (a new alert has no row)
     before = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries WHERE notification_id = ?", (nid,)).fetchone()[0]
     a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": before, "sends": 0, "as_today": 0, "next_step": None,
-                         "plan": {**plan_of(st, take), "from_row": before}, "take_minutes": take}
+                         "plan": plan_of(st, take), "take_minutes": take}
     conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, after_row, take_minutes, plan_json) VALUES (?,?,?,?,?,?,?)",
                  (nid, kind, json.dumps(a["teams"]), a["began_at"], before, a["take_minutes"], json.dumps(a["plan"])))
     _steps(conn, a, n, board, now)
