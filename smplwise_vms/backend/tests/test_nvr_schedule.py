@@ -126,3 +126,31 @@ def test_schedule_and_smart_endpoints(settings, monkeypatch):
         assert "line_crossing" in z, z
         assert z["line_crossing"]["enabled"] is True and len(z["intrusion"]["regions"]) == 1, "the zones view reflects the new rules"
         assert c.put(f"/api/v1/cameras/{cam['id']}/smart", json={"line": {"lines": [{"id": 1, "points": [[1, 2]]}]}}, headers=h).status_code == 422
+
+
+def test_a_change_of_somebody_else_in_the_recorder_is_not_written_over(settings, monkeypatch):
+    """LOST-EDITS-REST-C-2830: each form says what it was opened with, and it is compared with the document that is read just before the write. A recorder that
+    is not real; `docs` is all it holds."""
+    fake = FakeNvr()
+    monkeypatch.setattr(nvr_write, "_client", fake.client)
+    with TestClient(create_app(settings)) as c:
+        cam = f"/api/v1/cameras/{c.post('/api/v1/cameras', json={'channel': 1, 'alias': 'Lobby'}).json()['id']}"
+        s, sm = c.get(f"{cam}/schedules").json(), c.get(f"{cam}/smart").json()
+        nights = [[{"begin": "20:00:00", "end": "24:00:00"}] for _ in range(7)]
+        week = [[{"begin": "00:00:00", "end": "24:00:00", "mode": "CMR"}] for _ in range(7)]
+        line = lambda x: {"enabled": False, "lines": [{**sm["line"]["lines"][0], "enabled": True, "points": [[x, 900], [900, 100]]}]}  # noqa: E731
+        forms = {
+            "schedules/motion": ({"days": nights}, {"days": [[] for _ in range(7)]}, {"days": s["arming"]["motion"]}),
+            "record-schedule": ({"days": week}, {"days": [week[0], *([] for _ in range(6))]}, {"days": s["record"]["days"], "schedule_enabled": s["record"]["schedule_enabled"]}),
+            "smart": ({"line": line(100)}, {"line": line(300)}, {"line": sm["line"], "field": sm["field"]}),
+        }
+        for path, (one, two, was) in forms.items():
+            r = c.put(f"{cam}/{path}", json={**one, "was": was})
+            assert r.status_code == 200, (path, r.text)
+            held = dict(fake.docs)
+            for _ in range(2):
+                r = c.put(f"{cam}/{path}", json={**two, "was": was})
+                assert (r.status_code, r.json()["code"]) == (409, "changed_meanwhile"), (path, r.text)
+            assert fake.docs == held, "nothing was written"
+            assert c.put(f"{cam}/{path}", json=two).status_code == 200, "an older page writes as before"
+            assert fake.docs != held

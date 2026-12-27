@@ -2122,6 +2122,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tickets | PATCH | `/api/v1/tickets/costs/budgets/{budget_id}` |  |
 | tickets | GET | `/api/v1/tickets/costs/claims` | TK258 "חשבון ספקים": the claims of the report's filters one per row (amounts per currency, never summed across), each with |
 | tickets | GET | `/api/v1/tickets/costs/departments` |  |
+| tickets | PATCH | `/api/v1/tickets/costs/departments/{dept_id}` |  |
 | tickets | PUT | `/api/v1/tickets/costs/departments/{dept_id}` |  |
 | tickets | GET | `/api/v1/tickets/costs/export.csv` |  |
 | tickets | POST | `/api/v1/tickets/costs/mark-paid` | TK258: "סימון כשולם" for several approved claims at once, one payment reference and date. A result per item, never one |
@@ -2294,6 +2295,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | transit | POST | `/api/v1/transit/check` | Ask the source ONCE now for the configured stops and answer the new health (`system.configure`, audited `transit.check`, one check per |
 | transit | GET | `/api/v1/transit/cities` |  |
 | transit | GET | `/api/v1/transit/settings` |  |
+| transit | PATCH | `/api/v1/transit/settings` |  |
 | transit | PUT | `/api/v1/transit/settings` |  |
 | transit | GET | `/api/v1/transit/status` |  |
 | transit | GET | `/api/v1/transit/stops` | The search runs on the LOCAL catalogue (city exact, name words, or a code) - no third-party call. |

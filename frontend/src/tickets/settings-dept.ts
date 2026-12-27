@@ -16,6 +16,8 @@ import {
   ticketsApi, type AdminCategory, type AdminDepartment, type AdminTemplate, type DepartmentBody, type InstallationDefaults, type PriorityKey, type Severity,
   type TemplateBody,
 } from '../api/tickets';
+import { conflictBox } from '../components/edit-conflict-box';
+import { categoryBody, categoryForm, domainList, openCategoryEdit, type CategoryEdit, type CategoryField, type CategoryForm } from './category-edit';
 import { effectiveLinks, intIn, windowProblem } from './durations';
 import { ticketSettingsCss } from './settings-styles';
 import { tt, type TicketTextKey } from './text';
@@ -25,9 +27,9 @@ type Directory = { users: { id: string; name: string }[]; groups: { id: string; 
 interface Drafts {
   name?: string; description?: string; reopen_days?: string; category?: string; member?: string; role?: 'manager' | 'member';
   autoDays?: string; links?: { sliding: string; cap: string; grace: string }; hours?: { from: string; to: string };
-  cat?: { parent: string; prio: string; domains: string };
 }
 type TplDraft = { name: string; title: string; body: string; category_id: string; priority_key: string };
+const CATEGORY_WORD: Record<CategoryField, TicketTextKey> = { parent: 'catParent', prio: 'catDefaultPrio', domains: 'catDomains' };
 const SEVERITIES: Severity[] = ['info', 'alert', 'critical'];
 const PRIORITY_KEYS: PriorityKey[] = ['urgent', 'high', 'normal', 'low'];
 const DEFAULT_INST: InstallationDefaults = { links: { sliding_days: 14, cap_days: 90, grace_hours: 24 }, send_hours: { from: '07:00', to: '21:00' }, urgent_is_critical: true };
@@ -48,6 +50,9 @@ export class TicketsDeptEditor extends LitElement {
   @property({ attribute: false }) installation: InstallationDefaults | null = null;
   @state() private dr: Drafts = {};
   @state() private catSel = '';
+  /** the open category (LOST-EDITS-REST-C-2830) */
+  private cat: CategoryEdit | null = null;
+  @state() private catStale = false;
   @state() private tplOpen = '';
   @state() private tplDraft: TplDraft | null = null;
   @state() private busy = false;
@@ -78,9 +83,12 @@ export class TicketsDeptEditor extends LitElement {
       this.deleting = false;
       this.dr = {};
       this.catSel = '';
+      this.cat = null;
       this.tplOpen = '';
       this.tplDraft = null;
     }
+    const open = changed.has('dept') && this.cat ? this.dept.categories.find((c) => c.id === this.catSel) : undefined;
+    if (open) this.cat!.moved(categoryForm(open));
   }
 
   private emit(name: string, detail?: unknown): void {
@@ -175,36 +183,66 @@ export class TicketsDeptEditor extends LitElement {
 
   // ---------------------------------------------------------------- categories
 
-  private catDraft(c: AdminCategory): NonNullable<Drafts['cat']> {
-    return this.dr.cat ?? { parent: c.parent_id ?? '', prio: c.default_priority_id ?? '', domains: (c.domains ?? []).join(', ') };
+  private openCategory(c: AdminCategory): void {
+    const close = this.catSel === c.id;
+    this.catSel = close ? '' : c.id;
+    this.cat = close ? null : openCategoryEdit(c);
+    this.catStale = false;
+  }
+  private setCat(change: Partial<CategoryForm>): void {
+    this.cat?.set(change);
+    this.catStale = false;
+    this.requestUpdate();
+  }
+  private saveCat(id: string): Promise<void> {
+    const form = this.cat!;
+    const sent = form.draft;
+    this.catStale = false;
+    return this.act(async () => {
+      try {
+        const d = await ticketsApi().patchCategory(id, categoryBody(form));
+        const now = d.categories.find((c) => c.id === id);
+        if (now) form.saved(sent, categoryForm(now));
+        return d;
+      } catch (e) {
+        this.catStale = e instanceof ApiError && e.code === 'changed_meanwhile'; // the department is read again, and the form says what to choose
+        throw e;
+      }
+    });
+  }
+  private catMeanwhile(form: CategoryEdit): TemplateResult | typeof nothing {
+    if (!form.theirs.length && !form.both.length && !this.catStale) return nothing;
+    const value = (f: CategoryField, of: CategoryForm): string => (f === 'parent' ? this.dept.categories.find((c) => c.id === of.parent)?.name ?? tt('catNoParent')
+      : f === 'prio' ? this.dept.priorities.find((p) => p.id === of.prio)?.name ?? tt('catNoPrio') : of.domains || '-');
+    return conflictBox(form, { label: (f) => tt(CATEGORY_WORD[f]), value, disabled: this.busy, refused: this.catStale, chosen: () => this.requestUpdate() });
   }
 
   private categoriesRow(): TemplateResult {
     const d = this.dept;
     const live = d.categories.filter((c) => c.active);
     const sel = live.find((c) => c.id === this.catSel);
-    const draft = sel ? this.catDraft(sel) : null;
-    const domains = draft ? draft.domains.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    const draft = sel && this.cat ? this.cat.draft : null;
+    const domains = draft ? domainList(draft.domains) : [];
     const domainsBad = domains.some((x) => !/^[a-z][a-z0-9_]{0,39}$/.test(x)) || domains.length > 20;
     const parentName = (c: AdminCategory) => (c.parent_id ? live.find((p) => p.id === c.parent_id)?.name : null);
     return html`<div class="row stack"><span class="lbl">${tt('depCategories')}</span>
       <div class="chipsrow" data-dept-categories>${live.length ? live.map((c) => html`<span class="tag">
-        <button type="button" class="tag" aria-pressed=${String(this.catSel === c.id)} data-cat=${c.id} @click=${() => { this.catSel = this.catSel === c.id ? '' : c.id; this.set({ cat: undefined }); }}>${parentName(c) ? `${bidi(parentName(c) ?? '')} ‹ ` : ''}${bidi(c.name)}</button>
+        <button type="button" class="tag" aria-pressed=${String(this.catSel === c.id)} data-cat=${c.id} @click=${() => this.openCategory(c)}>${parentName(c) ? `${bidi(parentName(c) ?? '')} ‹ ` : ''}${bidi(c.name)}</button>
         <button type="button" class="rm" aria-label=${`${tt('depRemove')} ${c.name}`} data-cat-remove=${c.id} ?disabled=${this.busy} @click=${() => void this.act(() => ticketsApi().deleteCategory(c.id))}>×</button></span>`) : html`<span class="muted">${tt('depCatNone')}</span>`}</div>
-      ${sel && draft ? html`<div class="fields" data-cat-editor=${sel.id}>
-        <label class="fld">${tt('catParent')}<select class="in" data-cat-parent @change=${(e: Event) => this.set({ cat: { ...draft, parent: (e.target as HTMLSelectElement).value } })}>
+      ${sel && draft ? html`${this.catMeanwhile(this.cat!)}<div class="fields" data-cat-editor=${sel.id}>
+        <label class="fld">${tt('catParent')}<select class="in" data-cat-parent @change=${(e: Event) => this.setCat({ parent: (e.target as HTMLSelectElement).value })}>
           <option value="" ?selected=${!draft.parent}>${tt('catNoParent')}</option>
           ${live.filter((c) => c.id !== sel.id && !c.parent_id).map((c) => html`<option value=${c.id} ?selected=${draft.parent === c.id}>${c.name}</option>`)}
         </select></label>
-        <label class="fld">${tt('catDefaultPrio')}<select class="in" data-cat-prio @change=${(e: Event) => this.set({ cat: { ...draft, prio: (e.target as HTMLSelectElement).value } })}>
+        <label class="fld">${tt('catDefaultPrio')}<select class="in" data-cat-prio @change=${(e: Event) => this.setCat({ prio: (e.target as HTMLSelectElement).value })}>
           <option value="" ?selected=${!draft.prio}>${tt('catNoPrio')}</option>
           ${d.priorities.filter((p) => p.active).map((p) => html`<option value=${p.id} ?selected=${draft.prio === p.id}>${p.name}</option>`)}
         </select></label>
         <label class="fld">${tt('catDomains')}<input class="in" dir="ltr" maxlength="400" data-cat-domains aria-invalid=${String(domainsBad)} placeholder="climate, fan" .value=${draft.domains}
-          @input=${(e: Event) => this.set({ cat: { ...draft, domains: (e.target as HTMLInputElement).value } })} /><span>${tt('catDomainsSub')}</span></label>
+          @input=${(e: Event) => this.setCat({ domains: (e.target as HTMLInputElement).value })} /><span>${tt('catDomainsSub')}</span></label>
       </div>
-      <div class="add"><sw-button size="sm" variant="primary" data-cat-save ?disabled=${this.busy || domainsBad}
-        @click=${() => void this.act(() => ticketsApi().patchCategory(sel.id, { parent_id: draft.parent || null, default_priority_id: draft.prio || null, domains }), () => this.set({ cat: undefined }))}>${tt('save')}</sw-button></div>` : nothing}
+      <div class="add"><sw-button size="sm" variant="primary" data-cat-save ?disabled=${this.busy || domainsBad || !this.cat!.ready}
+        @click=${() => void this.saveCat(sel.id)}>${tt('save')}</sw-button></div>` : nothing}
       <div class="add"><input class="in" maxlength="60" data-cat-new placeholder=${tt('depCatAdd')} .value=${this.dr.category ?? ''} @input=${(e: Event) => this.set({ category: (e.target as HTMLInputElement).value })} />
         <sw-button size="sm" icon="plus" ?disabled=${this.busy || !(this.dr.category ?? '').trim()} data-cat-add @click=${() => void this.act(() => ticketsApi().createCategory(d.id, (this.dr.category ?? '').trim()), () => this.set({ category: '' }))}>${tt('depMemberAdd')}</sw-button></div>
     </div>`;

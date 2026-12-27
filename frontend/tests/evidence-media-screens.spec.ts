@@ -8,6 +8,7 @@ import { mediaAdmin, resetMediaAdminDemo } from '../src/api/media-admin';
 import type { MediaDevice } from '../src/api/media-screens';
 import { tallDesktop } from './helpers/tall-desktop';
 import { phoneSkipDesktopShot } from './helpers/phone-skip-shots';
+import { MOVED } from './shared-edit-mock';
 
 // CR-015 S2: the multimedia screens page ("מולטימדיה › מסכים"), its card, the layout editor (installation layout and the
 // personal override), the floor "כבה מסכים" confirmation and the settings page "הגדרות › מולטימדיה". Static preview + a MOCKED
@@ -146,7 +147,16 @@ async function install(page: Page, st: St) {
         return route.fulfill({ status: 204 });
       }
       if (p === 'multimedia/remote-default' && method === 'GET') return json(await st.store.remoteDefault());
-      if (p === 'multimedia/remote-default' && method === 'PUT') return json(await st.store.saveRemoteDefault({ ...(body as object), scope: 'default' } as never));
+      if (p === 'multimedia/remote-default' && method === 'PUT') { // LOST-EDITS-REST-C-2830: what somebody else saved since `was` stays, and what both changed is refused
+        type Part = Record<'sections' | 'more', unknown>;
+        const b = body as Part & { was?: Part };
+        const now = (await st.store.remoteDefault()) as unknown as Part;
+        const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+        const other = (['sections', 'more'] as const).filter((k) => b.was && !same(now[k], b.was[k]));
+        const both = other.filter((k) => !same(b[k], b.was![k]) && !same(b[k], now[k]));
+        if (both.length) return json({ ...MOVED, details: { fields: both } }, 409);
+        return json(await st.store.saveRemoteDefault({ sections: b.sections, more: b.more, ...Object.fromEntries(other.map((k) => [k, now[k]])), scope: 'default' } as never));
+      }
       if (p === 'multimedia/actions/preview') return json(await st.store.bulkPreview(url.searchParams.get('scope') as never, url.searchParams.get('id') ?? ''));
       if (p === 'multimedia/actions' && method === 'POST') {
         const b = body as { scope: never; id: string; client_request_id: string };
@@ -730,6 +740,45 @@ test.describe('multimedia screens (mocked backend)', () => {
     await sys.locator('sw-toggle[data-mm-enabled]').click();
     await expect.poll(() => st.enabled).toBe(false);
     await expect(page.locator('sw-app nav.rail a[data-nav="multimedia"]')).toHaveCount(0);
+  });
+
+  for (const whose of ['mine', 'now'] as const) {
+    test(`settings › מולטימדיה: a remote that two people arrange at once asks which one stays (${whose})`, async ({ page }) => {
+      await install(page, st);
+      await open(page, '/system/multimedia');
+      const sys = page.locator('sw-app system-multimedia');
+      const toggle = (id: string) => sys.locator(`[data-mm-section="${id}"] sw-toggle:not([data-mm-more])`);
+      await toggle('colors').click();
+      const was = await st.store.remoteDefault();
+      await st.store.saveRemoteDefault({ ...was, sections: was.sections.map((s) => (s.id === 'nums' ? { ...s, on: !s.on } : s)) });
+      const his = await st.store.remoteDefault();
+      const save = sys.locator('[data-mm-save-remote]');
+      await save.click();
+      const ask = sys.locator('[data-conflict="sections"]');
+      await expect(ask).toBeVisible();
+      await expect(save).toHaveAttribute('disabled', '');
+      expect(await st.store.remoteDefault(), 'nothing is saved before the choice').toEqual(his);
+      await ask.locator(`[data-take="${whose}"]`).click();
+      await expect(ask).toHaveCount(0);
+      await save.click();
+      const on = (id: string, of: typeof was) => of.sections.find((s) => s.id === id)?.on;
+      await expect.poll(() => st.calls.filter((c) => c.path === 'multimedia/remote-default' && c.method === 'PUT').length).toBe(2);
+      const now = await st.store.remoteDefault();
+      expect([on('colors', now), on('nums', now)]).toEqual(whose === 'mine' ? [!on('colors', was), on('nums', was)] : [on('colors', his), on('nums', his)]);
+    });
+  }
+
+  test('settings › מולטימדיה: a remote that somebody else folded meanwhile keeps both', async ({ page }) => {
+    await install(page, st);
+    await open(page, '/system/multimedia');
+    const sys = page.locator('sw-app system-multimedia');
+    await sys.locator('[data-mm-section="colors"] sw-toggle:not([data-mm-more])').click();
+    const was = await st.store.remoteDefault();
+    await st.store.saveRemoteDefault({ ...was, more: ['text'] });
+    await sys.locator('[data-mm-save-remote]').click();
+    await expect.poll(async () => (await st.store.remoteDefault()).sections).not.toEqual(was.sections);
+    expect((await st.store.remoteDefault()).more).toEqual(['text']);
+    await expect(sys.locator('[data-conflict]')).toHaveCount(0);
   });
 
   test('settings › מולטימדיה needs system.configure: anyone else sees the closed state', async ({ page }) => {

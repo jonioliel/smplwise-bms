@@ -167,6 +167,7 @@ export interface TransitStatusHealth {
 export interface TransitRoutes {
   "GET /api/v1/transit/settings": TransitSettings;
   "PUT /api/v1/transit/settings": TransitPutSettings;
+  "PATCH /api/v1/transit/settings": TransitPutSettings;
   "GET /api/v1/transit/cities": TransitCities;
   "GET /api/v1/transit/stops": TransitSearchStops;
   "GET /api/v1/transit/status": TransitStatus;

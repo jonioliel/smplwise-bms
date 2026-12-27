@@ -166,6 +166,8 @@ export interface RemoteConfig {
 
 /** GET /multimedia/devices/{key} (§3.3). */
 export interface MediaDeviceDetail extends MediaDevice {
+  /** Only in the curation read: a stamp of what the remote editor saves. */
+  edit_revision?: string;
   sources: SourceItem[];
   apps: SourceItem[];
   recent: RecentItem[];
@@ -306,13 +308,16 @@ export interface MediaAdapter {
   saveLayout(layout: MediaLayout, baseRevision: number): Promise<LayoutResponse>;
   resetLayout(): Promise<LayoutResponse>;
   remoteDefault(): Promise<RemoteConfig>;
-  saveRemoteDefault(cfg: RemoteConfig): Promise<RemoteConfig>;
+  /** `was`: the layout as the form was opened with; 409 `changed_meanwhile` when somebody else changed the same since (LOST-EDITS-REST-C-2830) */
+  saveRemoteDefault(cfg: RemoteConfig, was: Omit<RemoteConfig, 'scope'>): Promise<RemoteConfig>;
   saveDeviceRemote(key: string, body: DeviceRemoteBody): Promise<MediaDeviceDetail>;
   bulkPreview(scope: BulkScope, id: string): Promise<BulkPreview>;
   bulkRun(scope: BulkScope, id: string, clientRequestId: string, expiresAt: string): Promise<{ bulk_id: string; status: string }>;
 }
 
 export interface DeviceRemoteBody {
+  /** `edit_revision` of the editor's read; 409 `changed_meanwhile` when somebody else saved this screen since */
+  revision?: string;
   /** null = back to the installation default. */
   remote: Omit<RemoteConfig, 'scope'> | null;
   sources?: { id: string; label: string | null; hidden: boolean; kind?: SourceItem['kind']; glyph?: Glyph | null }[];
@@ -339,7 +344,7 @@ export const httpAdapter: MediaAdapter = {
     return get<LayoutResponse>('multimedia/layout');
   },
   remoteDefault: () => get('multimedia/remote-default'),
-  saveRemoteDefault: (cfg) => put('multimedia/remote-default', { sections: cfg.sections, more: cfg.more }),
+  saveRemoteDefault: (cfg, was) => put('multimedia/remote-default', { sections: cfg.sections, more: cfg.more, was: { sections: was.sections, more: was.more } }),
   saveDeviceRemote: (key, body) => put(`multimedia/devices/${enc(key)}/remote`, body),
   bulkPreview: (scope, id) => get(`multimedia/actions/preview${qs({ scope, id })}`),
   bulkRun: (scope, id, client_request_id, expires_at) => post('multimedia/actions', { scope, id, kind: 'screens_off', confirmed: true, client_request_id, expires_at }),

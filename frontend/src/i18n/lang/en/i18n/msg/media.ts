@@ -767,6 +767,7 @@ export const en = {
   'ענן': 'Cloud',
   'נגן מוזיקה': 'Music player',
   'מאחורי "עוד מקשים": {name}': 'Behind "More keys": {name}',
+  'מאחורי "עוד מקשים"': 'Behind "More keys"',
   'מקופל': 'Collapsed',
   'הקדם: {name}': 'Move up: {name}',
   'אחר: {name}': 'Move down: {name}',

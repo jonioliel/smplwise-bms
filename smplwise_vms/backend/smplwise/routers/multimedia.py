@@ -38,7 +38,7 @@ from ..services import device_bulk as bulk
 from ..services import ha_bridge, ha_client, ha_sync, ma_direct, media_commands, media_groups, media_layout, media_model as mm, media_profiles as profiles, media_query, media_queue, media_store as store, user_prefs
 from ..services import multimedia_store as rstore
 from ..services import building_scope, place_guard
-from ..services import service_identity
+from ..services import service_identity, shared_edit
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from .devices import _envelope
 from ..error_text import tpl
@@ -344,6 +344,7 @@ def reset_layout(request: Request, background: BackgroundTasks, principal: Princ
 class RemoteDefaultBody(_Body):
     sections: list[dict[str, Any]]
     more: list[str]
+    was: dict[str, Any] | None = None  # LOST-EDITS-REST-C-2830: both as they were when the form was opened; an older page does not send it
 
 
 @router.get("/multimedia/remote-default")
@@ -358,6 +359,9 @@ def put_remote_default(request: Request, background: BackgroundTasks, principal:
         cfg = media_layout.normalise_remote_config({"sections": body.sections, "more": body.more})
     except ValueError as exc:
         raise ApiError(422, "validation", "הגדרת השלט אינה תקינה.", details={"fields": ["sections"], "reason": str(exc)}) from None
+    if body.was is not None:  # what somebody else saved meanwhile stays, and what both changed is refused
+        now = store.installation_remote(conn)
+        cfg = media_layout.normalise_remote_config({**now, **shared_edit.merge(now, body.was, {k: v for k, v in cfg.items() if v != body.was.get(k)})})
     set_setting(conn, "multimedia.remote_default", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
     audit(conn, actor=principal, action="media.remote.update", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request), details={"scope": "default"})
     _changed(background, "curation")
@@ -368,6 +372,7 @@ class DeviceRemoteBody(_Body):
     remote: dict[str, Any] | None = None
     sources: list[dict[str, Any]] | None = None
     apps: list[dict[str, Any]] | None = None
+    revision: str | None = Field(None, max_length=40)  # LOST-EDITS-REST-C-2830: `edit_revision` of the editor's read; an older page does not send it
 
 
 def _remote_early(key: str, request: Request, principal: Principal = Depends(_reader_gate), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
@@ -391,9 +396,10 @@ def put_device_remote(key: str, request: Request, background: BackgroundTasks, p
     if not access.has(store.PERM_LAYOUT, item.row.get("anchor_entity_id")):  # the same check on the write connection (scope may have moved)
         audit(conn, actor=principal, action="media.remote.update", decision="denied", resource_type="media_device", resource_id=key, reason="forbidden", request_id=_rid(request))
         raise ApiError(403, "forbidden", media_commands.MESSAGES["forbidden"], details={"permission": store.PERM_LAYOUT})
-    store.save_device_remote(conn, key, {f: getattr(body, f) for f in body.model_fields_set})
+    shared_edit.expect(body.revision, store.remote_revision(item))
+    store.save_device_remote(conn, key, {f: getattr(body, f) for f in body.model_fields_set - {"revision"}})
     audit(conn, actor=principal, action="media.remote.update", decision="allowed", resource_type="media_device", resource_id=key, request_id=_rid(request),
-          details={"scope": "device", "fields": sorted(body.model_fields_set)})
+          details={"scope": "device", "fields": sorted(body.model_fields_set - {"revision"})})
     _changed(background, "curation")
     cat, item, access = store.find_visible(conn, principal, key)
     return store.device_detail(conn, cat, item, access)

@@ -9,7 +9,8 @@ import { toggled } from '../components/sw-toggle';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
 import {
-  checkTransit, putTransitSettings, refreshTransitCatalogue, searchTransitStops, transitCities, transitSettings, transitStatus, type CatalogueStop, type TransitCheck,
+  checkTransit, refreshTransitCatalogue, saveTransitSettings, searchTransitStops, transitCities, transitSettings, transitStatus, type CatalogueStop, type TransitCheck,
+  type TransitConfigPatch,
   type TransitSettings,
 } from '../api/transit';
 import { tr, trLang, type TrKey } from '../i18n/transit';
@@ -124,14 +125,16 @@ export class SystemTransit extends LitElement {
     }
   }
 
-  /** A change to the installation's settings: sent whole, the server's answer replaces the form. */
-  private async save(body: Parameters<typeof putTransitSettings>[0], msg = tr('saved')): Promise<void> {
+  /** A change to the installation's settings: what was pressed and what the page showed, so another administrator's save stays (LOST-EDITS-REST-C-2830). */
+  private async save(body: TransitConfigPatch, msg = tr('saved')): Promise<void> {
+    const shown = { ...this.s!.config, stops: stopsBody(this.s!.config.stops) };
     this.busy = true;
     try {
-      this.s = await putTransitSettings(body);
+      this.s = await saveTransitSettings(body, Object.fromEntries((Object.keys(body) as (keyof TransitConfigPatch)[]).map((k) => [k, shown[k]])) as TransitConfigPatch);
       this.say(msg);
     } catch (e) {
       this.say(describeError(e) || tr('saveError'));
+      if (e instanceof ApiError && e.code === 'changed_meanwhile') this.s = await transitSettings().catch(() => this.s);
     } finally {
       this.busy = false;
     }

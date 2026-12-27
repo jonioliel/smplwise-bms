@@ -26,6 +26,8 @@ import {
 } from '../api/media-admin';
 import { SkinController } from '../design/skin';
 import { adminTable, mediaAdminListCss } from './media-admin-list';
+import { conflictBox } from '../components/edit-conflict-box';
+import { layoutForm, remoteEdit, remoteLayout, remoteWords, type RemoteEdit } from './remote-edit';
 import { DEFAULT_VIEW, loadView, saveView, type ListView } from './media-admin-list-logic';
 import { mediaAdminFormCss } from './media-admin-form-css';
 import { integrationName, integrationTitle } from './media-integration-names';
@@ -69,6 +71,9 @@ export class SystemMultimedia extends LitElement {
   @state() private enabled = true;
   @state() private remote: RemoteConfig | null = null;
   @state() private remoteDirty = false;
+  /** LOST-EDITS-REST-C-2830: the layout as it was read, and what somebody else saved meanwhile. */
+  private remoteBase: RemoteConfig | null = null;
+  @state() private remoteEdit: RemoteEdit<never> | null = null;
   @state() private error = '';
   @state() private note = '';
   @state() private saved = '';
@@ -195,7 +200,8 @@ export class SystemMultimedia extends LitElement {
       const [list, status, remote] = await Promise.all([mediaAdmin().list(), media().status(), media().remoteDefault()]);
       this.list = list;
       this.status = status;
-      this.remote = remote;
+      this.remote = this.remoteBase = remote;
+      this.remoteEdit = null;
       this.remoteDirty = false;
       this.enabled = isApi() ? String((await productSettings(true))['multimedia.enabled' as never] ?? 'true') !== 'false' : status.enabled;
       this.phase = 'ready';
@@ -303,11 +309,17 @@ export class SystemMultimedia extends LitElement {
     if (!this.remote) return;
     this.error = ''; // FIX-SA5-2573 / SA5-07
     try {
-      this.remote = await media().saveRemoteDefault(this.remote);
+      this.remote = this.remoteBase = await media().saveRemoteDefault(this.remote, this.remoteBase ?? this.remote);
+      this.remoteEdit = null;
       this.remoteDirty = false;
       this.say(tr('נשמר'));
     } catch (err) {
-      this.error = describeError(err);
+      const now = err instanceof ApiError && err.code === 'changed_meanwhile' ? await media().remoteDefault().catch(() => null) : null;
+      if (now) {
+        this.remoteEdit = remoteEdit(layoutForm(this.remoteBase ?? this.remote), layoutForm(this.remote), layoutForm(now));
+        this.remoteBase = now;
+        this.remote = { ...now, ...remoteLayout(this.remoteEdit.draft) };
+      } else this.error = describeError(err);
     }
   }
 
@@ -419,7 +431,10 @@ export class SystemMultimedia extends LitElement {
   private remoteCard(): TemplateResult | typeof nothing {
     const r = this.remote;
     if (!r) return nothing;
+    const e = this.remoteEdit;
+    e?.set(remoteLayout(r)); // a part that waits for a choice and was set by hand is chosen
     return html`<sw-card heading=${tr('שלט')} data-mm-remote>
+      ${e ? conflictBox(e, { ...remoteWords, refused: true, chosen: () => (this.remote = { ...r, ...remoteLayout(e.draft) }) }) : nothing}
       ${r.sections.map((s, i) => html`<div class="sec" data-mm-section=${s.id}>
         <sw-toggle label=${`${tr('הצג')}: ${SECTION_LABEL[s.id]}`} labelHidden .checked=${s.on} @change=${(e: CustomEvent<{ checked: boolean }>) => this.setSection(s.id, { on: e.detail.checked })}></sw-toggle>
         <span class="nm">${SECTION_LABEL[s.id]}</span>
@@ -428,7 +443,7 @@ export class SystemMultimedia extends LitElement {
         <button type="button" class="ib" aria-label=${tr('אחר: {name}', { name: SECTION_LABEL[s.id] })} ?disabled=${i === r.sections.length - 1} @click=${() => this.moveSection(s.id, 1)}><sw-icon name="arrowDown" size=${14}></sw-icon></button>
       </div>`)}
       <div class="row"><span class="muted">${tr('ברירת המחדל של כל המסכים; אפשר לשנות מסך בודד דרך "עריכת השלט" בתפריט המשתמש.')}</span>
-        <sw-button variant="primary" size="sm" ?disabled=${!this.remoteDirty} data-mm-save-remote @click=${() => void this.saveRemote()}>${tr('שמור')}</sw-button></div>
+        <sw-button variant="primary" size="sm" ?disabled=${!this.remoteDirty || !!e?.both.length} data-mm-save-remote @click=${() => void this.saveRemote()}>${tr('שמור')}</sw-button></div>
     </sw-card>`;
   }
 

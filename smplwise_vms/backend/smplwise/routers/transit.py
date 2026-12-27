@@ -16,16 +16,17 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate
 from ..db import get_setting, set_setting
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import transit_store as store
+from ..services import shared_rows, transit_store as store
 from ..services.transit import catalogue, health, model, poller, stride
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..wire import transit as W
 from ..wire import wire
 
@@ -115,6 +116,27 @@ def put_settings(body: ConfigIn, request: Request, principal: Principal = Depend
               details={"keys": changed, "stops": [s["code"] for s in new["stops"]]})
         poller.POLLER.kick()
     return _doc(conn, {"configure": True, "boards": authorize(conn, principal, "notices.boards", INSTALLATION).allowed})
+
+
+def _by_code(fields: dict[str, Any]) -> dict[str, Any]:
+    """The stops as rows that `shared_rows` finds by an id: the code as text; `ConfigIn` reads it as a number again."""
+    stops = fields.get("stops")
+    if not isinstance(stops, list) or not all(isinstance(s, dict) and type(s.get("code")) is int for s in stops):
+        return fields
+    return {**fields, "stops": [{**s, "code": str(s["code"])} for s in stops]}
+
+
+@router.patch("/transit/settings", **wire(W.TransitPutSettings))
+def patch_settings(body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What one press changed (LOST-EDITS-REST-C-2830): another administrator who has the page open keeps what he saved, each stop for itself."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    if empty := sorted(k for k, v in body.changes.items() if v is None):  # `put_settings` takes a null as a field that was not sent
+        raise field_error("הערך אינו תקין.", empty)
+    merged = shared_rows.merge(_by_code(_config(conn)), _by_code(body.was), _by_code(body.changes), rows=("stops",), key="code", ordered=("stops",))
+    try:
+        return put_settings(ConfigIn(**merged), request, principal, conn)
+    except ValidationError as exc:
+        raise field_error("הערך אינו תקין.", sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})) from exc
 
 
 @router.get("/transit/cities", **wire(W.TransitCities))

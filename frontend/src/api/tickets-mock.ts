@@ -480,7 +480,8 @@ export const mockBackend: TicketsBackend = {
   async patchCategory(id, body) {
     await sleep(60);
     const d = departments.find((x) => x.categories.some((c) => c.id === id))!;
-    Object.assign(d.categories.find((c) => c.id === id)!, body);
+    const { was: _was, ...sent } = body;
+    Object.assign(d.categories.find((c) => c.id === id)!, sent);
     return clone(d);
   },
   async deleteCategory(id) {

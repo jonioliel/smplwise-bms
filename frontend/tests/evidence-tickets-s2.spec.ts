@@ -115,7 +115,7 @@ test.describe('tickets settings evidence (slice 2)', () => {
     await expect(page.locator(`${E} [data-cat-domains]`)).toHaveValue('climate, fan');
     await page.locator(`${E} [data-cat-domains]`).fill('climate, fan, water_heater');
     await page.locator(`${E} [data-cat-save]`).click();
-    await expect.poll(() => last(mock, 'PATCH', /admin\/categories\/cat-hvac$/)?.body).toEqual({ parent_id: null, default_priority_id: null, domains: ['climate', 'fan', 'water_heater'] });
+    await expect.poll(() => last(mock, 'PATCH', /admin\/categories\/cat-hvac$/)?.body).toEqual({ domains: ['climate', 'fan', 'water_heater'], was: { domains: ['climate', 'fan'] } });
   });
 
   test('general: link lifetime, send hours, urgent - light / dark x classic / domus', async ({ page }) => {

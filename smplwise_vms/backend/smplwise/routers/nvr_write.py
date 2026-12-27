@@ -550,6 +550,7 @@ def get_schedules(camera_id: str, request: Request, principal: Principal = Depen
 
 class WeekIn(_Body):
     days: list[list[dict[str, Any]]] = Field(min_length=7, max_length=7)
+    was: dict[str, Any] | None = Field(default=None, max_length=1)  # {days} as the form was opened with (LOST-EDITS-REST-C-2830)
 
 
 @router.put("/cameras/{camera_id}/schedules/{kind}")
@@ -562,6 +563,11 @@ def set_arming(camera_id: str, kind: str, body: WeekIn, request: Request, princi
     active = sum(len(d) for d in days)
     settings = camera_settings(settings_of(request), cam)
     path = nvr_schedule.schedule_path(kind, ch)
+
+    def document(x: str) -> str:
+        nvr_schedule.unmoved({"days": nvr_schedule.week_from_schedule(x)}, body.was, {"days": days})
+        return nvr_schedule.schedule_document(x, days)
+
     _guard(settings, conn, principal, "schedule", request, f"{kind}-schedule-{ch}")
     with unlocked(conn):
         client = nvr_write._client(settings)
@@ -570,7 +576,7 @@ def set_arming(camera_id: str, kind: str, body: WeekIn, request: Request, princi
             if status != 200:
                 raise ApiError(409, "nvr_not_supported", "לערוץ הזה אין לוח זימון מהסוג הזה ב־NVR.", details={"kind": kind, "status": status})
             return nvr_write.apply_change(settings, conn, principal, kind="schedule", permission="nvr.config.events", target=f"{kind}-schedule-{ch}", path=path,
-                                          mutate=lambda x: nvr_schedule.schedule_document(x, days), note=sysnote("nvr.arming", type=_type_word(nvr_schedule.SCHEDULE_KINDS[kind][1], kind), count=active), request_id=_rid(request), client=client, camera_id=camera_id)
+                                          mutate=document, note=sysnote("nvr.arming", type=_type_word(nvr_schedule.SCHEDULE_KINDS[kind][1], kind), count=active), request_id=_rid(request), client=client, camera_id=camera_id)
         finally:
             client.close()
 
@@ -579,6 +585,7 @@ class RecordScheduleIn(_Body):
     days: list[list[dict[str, Any]]] | None = Field(default=None, min_length=7, max_length=7)
     enabled: bool | None = None
     schedule_enabled: bool | None = None
+    was: dict[str, Any] | None = Field(default=None, max_length=3)  # what of these the form was opened with (LOST-EDITS-REST-C-2830)
 
 
 @router.put("/cameras/{camera_id}/record-schedule")
@@ -591,10 +598,16 @@ def set_record_schedule(camera_id: str, body: RecordScheduleIn, request: Request
     if days is None and body.enabled is None and body.schedule_enabled is None:
         raise ApiError(422, "validation", "אין מה לכתוב.")
     parts = [sysnote(p) for p, v in (("nvr.part.week", days), ("nvr.part.recording", body.enabled), ("nvr.part.schedule_on", body.schedule_enabled)) if v is not None]
+
+    def document(x: str) -> str:
+        new = {k: v for k, v in (("days", days), ("enabled", body.enabled), ("schedule_enabled", body.schedule_enabled)) if v is not None}
+        nvr_schedule.unmoved(nvr_schedule.record_from_track(x), body.was, new)
+        return nvr_schedule.track_document(x, days, enabled=body.enabled, schedule_enabled=body.schedule_enabled)
+
     _guard(camera_settings(settings_of(request), cam), conn, principal, "record_schedule", request, f"track-{track}")
     with unlocked(conn):
         return nvr_write.apply_change(camera_settings(settings_of(request), cam), conn, principal, kind="record_schedule", permission="nvr.config.schedule", target=f"track-{track}", path=nvr_schedule.track_path(track),
-                                      mutate=lambda x: nvr_schedule.track_document(x, days, enabled=body.enabled, schedule_enabled=body.schedule_enabled), note=sysnote("nvr.record_schedule", parts=notes_join(" + ", parts)), request_id=_rid(request), camera_id=camera_id)
+                                      mutate=document, note=sysnote("nvr.record_schedule", parts=notes_join(" + ", parts)), request_id=_rid(request), camera_id=camera_id)
 
 
 @router.get("/cameras/{camera_id}/smart")
@@ -617,6 +630,7 @@ def get_smart(camera_id: str, request: Request, principal: Principal = Depends(c
 class SmartRulesIn(_Body):
     line: dict[str, Any] | None = None
     field: dict[str, Any] | None = None
+    was: dict[str, Any] | None = Field(default=None, max_length=2)  # {line, field} as the form was opened with (LOST-EDITS-REST-C-2830)
 
 
 @router.put("/cameras/{camera_id}/smart")
@@ -636,8 +650,12 @@ def set_smart(camera_id: str, body: SmartRulesIn, request: Request, principal: P
     def write(key: str, spec: dict[str, Any], path: str, build: Any, note: Any) -> None:
         """The lab firmware writes shapes and parameters but answers invalidOperation when the document is enabled
         through the NVR (the camera's own VCA resource decides): retry without the enable flag and say so."""
+        def document(x: str) -> str:  # the first try only: at the second the recorder may already hold the shapes of the first
+            nvr_schedule.unmoved(nvr_schedule.smart_from_docs(x if key == "line" else None, x if key == "field" else None), body.was, {key: spec})
+            return build(x, spec)
+
         try:
-            results[key] = nvr_write.apply_change(settings, conn, principal, kind="smart", permission="nvr.config.smart", target=f"{key}-{ch}", path=path, mutate=lambda x: build(x, spec), note=note, request_id=_rid(request), camera_id=camera_id)
+            results[key] = nvr_write.apply_change(settings, conn, principal, kind="smart", permission="nvr.config.smart", target=f"{key}-{ch}", path=path, mutate=document, note=note, request_id=_rid(request), camera_id=camera_id)
         except ApiError as exc:
             if exc.code != "source_forbidden" or not spec.get("enabled"):
                 raise
