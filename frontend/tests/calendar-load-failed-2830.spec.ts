@@ -1,0 +1,165 @@
+import { test, expect, type Page } from '@playwright/test';
+import { url } from './generator-mocks';
+
+// CALENDAR-LOAD-FAILED-2830: what the calendar did not read is not shown as free.
+//   - the grid: a week that did not come says so, no selection in it reads "free", and the same week can be read again;
+//   - the approvals: a holder that was not read is said, an approval then never displaces it, and a late answer of another request is dropped;
+//   - a new booking: "free" goes at once when the time changes, only the last answer counts, and a check that failed is said.
+//   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/calendar-load-failed-2830.spec.ts --project=desktop --project=mobile
+
+test.skip(process.env.SW_LIVE === '1', 'demo data');
+const P = 'sw-app calendars-page';
+const FAILED = '[data-load-failed]';
+type Calls = { down: string[]; held: { name: string; args: unknown[]; go: () => void }[]; hold: string[]; log: { name: string; args: unknown[] }[] };
+
+/** The demo's own data behind a switch: a call named in `down` fails, one named in `hold` waits for its `go`, every call is in `log`. */
+async function open(page: Page, hash: string) {
+  await page.clock.setFixedTime(new Date('2026-10-29T08:40:00Z'));
+  await page.goto(url(hash, 'classic', 'light'));
+  await page.waitForSelector(`${P} [data-cal-body]`, { timeout: 30_000 });
+  await page.locator(P).evaluate((el) => {
+    const host = el as HTMLElement & { api: Record<string, (...a: unknown[]) => Promise<unknown>>; requestUpdate(): void };
+    const real = host.api;
+    const c: Calls = { down: [], held: [], hold: [], log: [] };
+    (window as unknown as { cal: Calls }).cal = c;
+    host.api = new Proxy(real, { get: (t, k: string) => (typeof t[k] !== 'function' ? t[k] : async (...args: unknown[]) => {
+      c.log.push({ name: k, args });
+      if (c.hold.includes(k)) await new Promise<void>((go) => c.held.push({ name: k, args, go }));
+      if (c.down.includes(k)) throw new Error('down');
+      return t[k]!.apply(t, args);
+    }) });
+    host.requestUpdate();
+  });
+}
+const set = (page: Page, patch: { down?: string[]; hold?: string[] }) => page.evaluate((p) => { Object.assign((window as unknown as { cal: Calls }).cal, p); }, patch);
+const held = (page: Page) => page.evaluate(() => (window as unknown as { cal: Calls }).cal.held.length);
+const release = (page: Page, i: number) => page.evaluate((n) => (window as unknown as { cal: Calls }).cal.held[n]!.go(), i);
+const desktopOnly = () => test.skip(test.info().project.name !== 'desktop', 'the behaviour runs once');
+
+async function noScroll(page: Page) {
+  const m = await page.evaluate(() => {
+    const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main') as HTMLElement | null;
+    return { sh: main?.scrollHeight ?? 0, ch: main?.clientHeight ?? 0, w: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  expect(m.sh).toBeLessThanOrEqual(m.ch + 1);
+  expect(m.w).toBeLessThanOrEqual(1);
+}
+
+test.describe('the grid', () => {
+  const V = `${P} cal-view-calendar`;
+  test('a week that was not read is said, and the same week is read again', async ({ page }) => {
+    await open(page, '/calendars/cal?view=week&date=2026-10-29');
+    await expect(page.locator(`${V} [data-cal-entry]`).first()).toBeVisible();
+    await set(page, { down: ['occurrences'] });
+    await page.locator(`${V} [data-cal-next]`).click();
+    await expect(page.locator(V).locator(FAILED)).toContainText('ההזמנות לא נטענו');
+    await noScroll(page);
+    await set(page, { down: [] });
+    await page.locator(V).locator(FAILED).getByRole('button').click();
+    await expect(page.locator(V).locator(FAILED)).toHaveCount(0);
+    await expect(page.locator(`${V} [data-cal-entry]`).first()).toBeVisible();
+  });
+  test('a selection in a week that was not read does not read "free"', async ({ page }) => {
+    desktopOnly();
+    await open(page, '/calendars/cal?view=week&date=2026-10-29');
+    await set(page, { down: ['occurrences'] });
+    await page.locator(`${V} [data-cal-next]`).click();
+    await expect(page.locator(V).locator(FAILED)).toBeVisible();
+    await page.locator(`${V} [data-cal-week]`).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(page.locator(`${V} [data-cal-sel]`)).toBeVisible();
+    await page.keyboard.press('Enter');
+    const status = page.locator(`${V} cal-quick-create [data-cal-qc-status]`);
+    await expect(status).toContainText('לא נבדק אם המועד פנוי');
+    await expect(status).not.toHaveAttribute('data-cal-qc-status', 'ok');
+  });
+  test('a refresh that failed keeps the bookings and says that they may be old', async ({ page }) => {
+    await open(page, '/calendars/cal?view=week&date=2026-10-29');
+    const before = await page.locator(`${V} [data-cal-entry]`).count();
+    expect(before).toBeGreaterThan(0);
+    await set(page, { down: ['occurrences'] });
+    await page.locator(V).evaluate((el) => (el as HTMLElement & { reload(): void }).reload());
+    await expect(page.locator(V).locator(FAILED)).toContainText('לא התעדכנו');
+    await expect(page.locator(`${V} [data-cal-entry]`)).toHaveCount(before);
+  });
+});
+
+test.describe('the approvals', () => {
+  test.beforeEach(() => desktopOnly());
+  const V = `${P} cal-view-approvals`;
+  const taken = `${V} [data-req]:has([data-chip="contest"])`;
+  test('a holder that was not read is said, and the approval does not displace it', async ({ page }) => {
+    await open(page, '/calendars/approvals');
+    await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
+    await set(page, { down: ['occurrences'] });
+    await page.locator(taken).nth(1).click();
+    await expect(page.locator(V).locator(`[data-detail] ${FAILED}`)).toContainText('לא נטען אם המועד כבר תפוס');
+    await expect(page.locator(`${V} [data-lane="request"]`).first()).toBeVisible();
+    await page.locator(`${V} [data-apply]`).click();
+    await expect(page.locator(`${V} [data-act-error]`)).toBeVisible();
+    const sent = await page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.filter((x) => x.name === 'decide').map((x) => (x.args[1] as { displace_existing?: boolean }).displace_existing ?? false));
+    expect(sent).toEqual([false]);
+    await set(page, { down: [] });
+    await page.locator(V).locator(`[data-detail] ${FAILED}`).getByRole('button').click();
+    await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
+    await expect(page.locator(V).locator(`[data-detail] ${FAILED}`)).toHaveCount(0);
+  });
+  test('a late answer of the request before does not replace the one that is open', async ({ page }) => {
+    await open(page, '/calendars/approvals');
+    await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
+    await set(page, { hold: ['occurrences'] });
+    await page.locator(taken).first().click();
+    await expect.poll(() => held(page)).toBe(1);
+    const other = page.locator(`${V} [data-req]:not(:has([data-chip="contest"]))`).first();
+    await other.click();
+    await expect.poll(() => held(page)).toBe(2);
+    await set(page, { hold: [] });
+    await release(page, 1);
+    const detail = page.locator(`${V} [data-detail]`);
+    await expect(detail).not.toHaveAttribute('data-detail', 'contested');
+    await release(page, 0);
+    await page.waitForTimeout(400);
+    await expect(detail).not.toHaveAttribute('data-detail', 'contested');
+    await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(0);
+  });
+});
+
+test.describe('a new booking', () => {
+  const D = `${P} cal-event-drawer`;
+  async function fresh(page: Page) {
+    await open(page, '/calendars/cal?view=week&date=2026-10-29');
+    await page.locator(P).evaluate((el) => { (el as HTMLElement & { drawer: unknown }).drawer = { kind: 'event', d: {} }; });
+    await expect(page.locator(`${D} [data-cal-drawer="new"]`)).toBeVisible();
+    await page.locator(`${D} [data-cal-field="from"]`).fill('20:00');
+    await page.locator(`${D} [data-cal-field="to"]`).fill('21:00');
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toBeVisible();
+  }
+  test('"free" goes at once when the time changes, and only the last answer is shown', async ({ page }) => {
+    desktopOnly();
+    await fresh(page);
+    await set(page, { hold: ['previewEvent'] });
+    await page.locator(`${D} [data-cal-field="to"]`).fill('21:30');
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toHaveCount(0);
+    await expect.poll(() => held(page)).toBe(1);
+    await page.locator(`${D} [data-cal-field="to"]`).fill('21:45');
+    await expect.poll(() => held(page)).toBe(2);
+    await release(page, 0);
+    await page.waitForTimeout(300);
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toHaveCount(0);
+    await release(page, 1);
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toBeVisible();
+  });
+  test('a check that failed is said, and can be tried again', async ({ page }) => {
+    await fresh(page);
+    await set(page, { down: ['previewEvent'] });
+    await page.locator(`${D} [data-cal-field="to"]`).fill('21:30');
+    await expect(page.locator(D).locator(FAILED)).toContainText('לא נבדק אם המועד פנוי');
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toHaveCount(0);
+    await set(page, { down: [] });
+    await page.locator(D).locator(FAILED).getByRole('button').click();
+    await expect(page.locator(`${D} [data-cal-avail="free"]`)).toBeVisible();
+    await expect(page.locator(D).locator(FAILED)).toHaveCount(0);
+  });
+});
