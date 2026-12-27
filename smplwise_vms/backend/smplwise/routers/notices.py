@@ -309,7 +309,7 @@ def change_news_sources(body: FormChange, request: Request, principal: Principal
     try:
         sent = NewsSourcesIn(sources=merged["sources"])
     except ValidationError as exc:
-        raise field_error("הרשימה אינה תקינה.", ["sources"]) from exc
+        raise field_error("רשימת מקורות החדשות אינה תקינה.", ["sources"]) from exc
     return put_news_sources(sent, request, principal, conn)
 
 

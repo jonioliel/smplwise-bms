@@ -30,7 +30,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import brand_assets as ba
 from ..services import shared_edit
 from ._common import rid as _rid
-from ._form_change import FormChange
+from ._form_change import FormChange, not_valid
 from ..wire import brand as W
 from ..wire import wire
 from ..error_text import tpl
@@ -115,7 +115,7 @@ def brand_change(body: FormChange, request: Request, principal: Principal = Depe
     """What one page of the form changed (LOST-EDITS-REST-B-2830): another administrator who has it open keeps what he saved."""
     require(conn, principal, "system.configure", INSTALLATION)
     if empty := sorted(k for k, x in body.changes.items() if x is None):  # `brand_put` takes a null as a field that was not sent
-        raise field_error("הערך אינו תקין.", empty)
+        raise not_valid(empty, _FIELD_TEXT)
     v = ba.full_view(conn)
     now = {"company_name": v["company"]["name"], "company_kind": v["company"]["kind"], "logo_size": v["size"], "logo_side": v["logo_side"], "company_logo_size": v["company_logo_size"],
            "dark_mode": v["dark_mode"], "title_prefix": v["title"]["prefix"], "title_mode": v["title"]["mode"], "project_name": v["project"]["name"]}
@@ -123,7 +123,7 @@ def brand_change(body: FormChange, request: Request, principal: Principal = Depe
     try:
         return brand_put(BrandBody(**merged), request, principal, conn)
     except ValidationError as exc:
-        raise field_error("הערך אינו תקין.", sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})) from exc
+        raise not_valid(exc, _FIELD_TEXT) from exc
 
 
 @router.post("/brand/company-logo/{variant}", status_code=201, **wire(W.BrandLogoUpload))

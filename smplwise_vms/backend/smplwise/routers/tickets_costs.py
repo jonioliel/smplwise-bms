@@ -43,7 +43,7 @@ from ..services.tickets.access import Seen, Viewer, text
 from ..wire import tickets_costs as W
 from ..wire import wire
 from ._common import rid as _rid
-from ._form_change import FormChange
+from ._form_change import FormChange, not_valid
 from ._tickets_common import invalid
 from .tickets import ID, module_gate
 
@@ -585,6 +585,9 @@ def get_document_pdf(request: Request, ticket_id: str = Path(..., pattern=ID), c
 
 # ---------------------------------------------------------------- department defaults (Settings; tickets.configure)
 
+_DEPT_FIELD_TEXT = {"cost_claim": "דרישת תשלום", "claim_window_days": "ימים להגשה", "allowed_line_kinds": "סוגי שורות העלות"}
+
+
 class DepartmentCostsBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cost_claim: Literal["required", "optional", "off"] | None = None  # None = the installation's `costs.mode`
@@ -657,4 +660,4 @@ def patch_department_costs(body: FormChange, request: Request, dept_id: str = Pa
     try:
         return put_department_costs(DepartmentCostsBody(**sent), request, dept_id, principal, conn)
     except ValidationError as exc:
-        raise field_error("הערך אינו תקין.", sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})) from exc
+        raise not_valid(exc, _DEPT_FIELD_TEXT) from exc

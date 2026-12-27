@@ -32,6 +32,9 @@ export function draftOf(v: FlatDraft, like: Draft): Draft {
   return { accounts: [...accounts.values()].sort((a, b) => at(a) - at(b)), uses };
 }
 
+/** What the person sees now. An account that is not in the draft is a removed one: its fields are emptied, not passed over. */
+export const typed = (edit: DraftEdit, d: Draft): void => edit.set({ ...Object.fromEntries(Object.keys(edit.draft).filter((k) => k.startsWith('acc|')).map((k) => [k, undefined])), ...flatDraft(d) });
+
 const fieldsOf = (...all: FlatDraft[]): EditFields<FlatDraft, string> => Object.fromEntries([...new Set(all.flatMap((v) => Object.keys(v)))].map((k) => [k, { of: [k] }]));
 
 export const beginEdit = (saved: Draft): DraftEdit => new SharedEdit(fieldsOf(flatDraft(saved)), flatDraft(saved));

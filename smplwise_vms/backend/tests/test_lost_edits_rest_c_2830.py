@@ -10,6 +10,9 @@ import pytest
 from test_media_api import m, sections  # noqa: F401 - m is the fixture: two screens
 from tickets_world import API, MAINT, World, build
 
+from smplwise.error_text import tpl, word
+from smplwise.routers import brand, tickets_costs, transit
+
 COSTS = f"{API}/tickets/costs/departments"
 
 
@@ -157,6 +160,16 @@ def test_the_bus_times_refuse_what_they_refused_before(bus):
         assert _bus_save(bus, changes, {**was, "other": 0}).status_code == 422, changes
     assert _bus_save(bus, {"stale_grace_min": 45}, was, user="vic").status_code == 403
     assert _bus(bus) == was
+
+
+def test_a_refused_value_is_named_as_the_page_names_it(w, bus):
+    for r, he, en in ((_bus_save(bus, {"stale_grace_min": None}, _bus(bus)), "נתונים אחרונים כשהמקור לא עונה", "Last-known data while the source is down"),
+                      (_bus_save(bus, {"clock_after_min": "soon"}, _bus(bus)), "מעבר לשעון", "Switch to clock time"),
+                      (_press(w, {"claim_window_days": 91}, _costs(w)), "ימים להגשה", "Days to submit")):
+        assert (r.status_code, r.json()["user_message"]) == (422, f"הערך אינו תקין: {he}"), r.text
+        assert tpl("הערך אינו תקין: {field_text}", field_text=he).render("en") == f"The value is not valid: {en}"
+    for body, names in ((brand.BrandBody, brand._FIELD_TEXT), (transit.ConfigIn, transit._FIELD_TEXT), (tickets_costs.DepartmentCostsBody, tickets_costs._DEPT_FIELD_TEXT)):
+        assert set(names) == set(body.model_fields) and all(word(n, "en") != n for n in names.values()), body
 
 
 REMOTE = f"{API}/multimedia/remote-default"

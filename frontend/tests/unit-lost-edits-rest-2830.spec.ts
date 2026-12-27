@@ -4,7 +4,7 @@ import { flatTarget, targetFields, targetOf } from '../src/components/offbox-edi
 import { SharedEdit, part } from '../src/components/shared-edit';
 import { policyChange } from '../src/home/policy-change';
 import { DELIVERY_FIELDS, deliveryForm } from '../src/insights/delivery-edit';
-import { beginEdit, draftOf, flatDraft, widen } from '../src/messaging/accounts-edit';
+import { beginEdit, draftOf, flatDraft, typed, widen } from '../src/messaging/accounts-edit';
 import type { Draft } from '../src/messaging/accounts-model';
 
 // LOST-EDITS-REST-2830: the forms of the row as flat forms of components/shared-edit.ts. Every name is invented.
@@ -35,10 +35,19 @@ test('an account that somebody else added joins the draft, and one that I remove
   const mine: Draft = { ...DRAFT, accounts: DRAFT.accounts.slice(0, 1) };
   const now: Draft = { ...DRAFT, accounts: [...DRAFT.accounts, { ...DRAFT.accounts[1], key: 'manual:c', label: 'New' }] };
   const edit = widen(beginEdit(DRAFT), mine, now);
-  edit.set(flatDraft(mine));
+  typed(edit, mine);
   edit.moved(flatDraft(now));
   expect(edit.both).toEqual([]);
   expect(draftOf(edit.draft, now).accounts.map((a) => a.key)).toEqual(['entry:A', 'manual:c']);
+});
+
+test('an account that I removed is not back in the form after the save', () => {
+  const mine: Draft = { ...DRAFT, accounts: DRAFT.accounts.slice(0, 1) };
+  const edit = beginEdit(DRAFT);
+  typed(edit, mine);
+  expect(edit.changed.every((f) => f.startsWith('acc|manual:b|'))).toBe(true);
+  edit.saved(flatDraft(mine), flatDraft(mine));
+  expect([edit.changed, draftOf(edit.draft, mine)]).toEqual([[], mine]);
 });
 
 test('a press on a person\'s card sends only what changed, with the value it was pressed on', () => {

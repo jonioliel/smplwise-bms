@@ -1,4 +1,6 @@
 {
+"הרשימה אינה תקינה.": "The list is not valid.",
+"רשימת מקורות החדשות אינה תקינה.": "The list of news sources is not valid.",
 "יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.": "Enter an amount above zero, with up to two digits after the decimal point.",
 "בחשבון הזה כבר נרשם תשלום, ולכן צריך לכתוב גם כמה שולם עכשיו.": "A payment was already recorded on this bill, so the amount paid now is needed too.",
 "התשלום כבר נרשם בניסיון הקודם, עם הפרטים שנשלחו אז. יש לרענן את החשבון לפני רישום נוסף.": "The payment was already recorded on the previous attempt, with the details sent then. Refresh the bill before recording another one.",
