@@ -279,7 +279,7 @@ CRITICAL = [s for s in notify_policy.SOURCES if s.severity == "critical" and shi
 NO_DEVICE_HERE = ("entity", "alarm_panel", "elevator", "temperature", "water", "incident")  # who may see such a device is tested with its own module
 
 
-def _as_stored(w, src, *who: str) -> tuple[str, str]:
+def _as_stored(w, src, *who: str, device: str = "g1") -> tuple[str, str]:
     """The source and the subject as the product stores them, and the people it goes to. Only a generator adds its device to the name (generator_alerts.source_of)."""
     users = [w.ids[u] for u in who]
     if src.who != "generator":
@@ -287,12 +287,12 @@ def _as_stored(w, src, *who: str) -> tuple[str, str]:
             w.run("UPDATE notify_policies SET recipients_json = ?, channels_json = ? WHERE source = ?", json.dumps({"rule": "users", "user_ids": users}), json.dumps({"inbox": True, "webpush": True}), src.key)
         return src.key, "x1"
     key = src.key.split(".", 1)[1]
-    w.run("INSERT INTO generator_devices(id, name, source_kind, source_device_ref, detected_at) VALUES ('g1','גנרטור','generic','ref-1','2026-01-01T00:00:00Z')")
-    w.run("INSERT INTO generator_alert_policies(device_id, alert_key, severity, recipients_json, channels_json) VALUES ('g1',?,'critical',?,'[\"push\"]')", key,
+    w.run("INSERT INTO generator_devices(id, name, source_kind, source_device_ref, detected_at) VALUES (?,'גנרטור','generic',?,'2026-01-01T00:00:00Z')", device, f"ref-{device}")
+    w.run("INSERT INTO generator_alert_policies(device_id, alert_key, severity, recipients_json, channels_json) VALUES (?,?,'critical',?,'[\"push\"]')", device, key,
           json.dumps({"roles": [], "users": users or [w.ids["joni"]]}))
     with w.db.connection() as conn:
-        generator_alerts._sync_source(conn, "g1", key)
-    return generator_alerts.source_of("g1", key), "g1"
+        generator_alerts._sync_source(conn, device, key)
+    return generator_alerts.source_of(device, key), device
 
 
 @pytest.mark.parametrize("backup", [True, False], ids=["backup", "no_backup"])
@@ -323,6 +323,27 @@ def test_a_mark_wakes_a_person_who_is_not_on_shift_for_every_critical_alert(w, m
     nid = w.emit(source, src.subject, subject)
     w.flush()
     assert w.told(nid) == ({"shay", "joni"} if marked else {"shay"})
+
+
+def test_impact_names_the_people_of_every_generator_once(w):
+    fast, stop = notify_policy.BY_KEY["generator.overspeed"], notify_policy.BY_KEY["generator.emergency_stop"]
+    w.subscribe("shay", "dana", "noa", "joni")
+    ask = {"kinds": ["generator"], "people": [w.ids["shay"]]}
+
+    def says(what: str) -> list[str]:
+        return sorted(p["user_id"] for p in w.ok("POST", "/shift/alerts/impact", json=ask)[what])
+
+    assert says("stop") == []
+    _as_stored(w, fast, "dana", "joni", "shay")
+    _as_stored(w, stop, "noa", "joni", device="g2")
+    assert says("stop") == sorted([w.ids["dana"], w.ids["noa"], w.ids["joni"]])  # joni is told by both, and is named once
+    assert says("start") == []  # shay is woken by one of them already
+    stored = {r["source"] for r in w.rows("SELECT source FROM notify_policies WHERE source LIKE 'generator.%@%'")}
+    assert stored == {"generator.overspeed@g1", "generator.emergency_stop@g2"}  # the question wrote nothing
+    w.set(alerts={"ring_everyone": [fast.key]})
+    assert says("stop") == sorted([w.ids["noa"], w.ids["joni"]])  # what is marked goes on waking dana
+    w.set(alerts={"ring_everyone": [fast.key, stop.key]})
+    assert says("stop") == []
 
 
 def test_the_alerts_of_a_generator_are_offered_only_where_there_is_one(w):

@@ -189,8 +189,10 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
   (`frontend/tests/fixtures/shift-critical-alerts.json`, compared by `tests/test_shift_alerts_2820.py`).
 - Known limit: the other 37 have no row yet, so they cannot be marked from the screens.
 - The mark of a generator alert did nothing: the alert is stored with its device (`generator.overspeed@<id>`) and was compared with the marked
-  type. The type is compared now (`services/shifts/alerts.py`). No other source adds anything to its name, and this was the only comparison of a whole
-  name in the shift code that such a source reaches. The alerts of a generator are offered only where there is one.
+  type. The type is compared now (`services/shifts/alerts.py`). No other source adds anything to its name. The alerts of a generator are
+  offered only where there is one.
+- Before a team is saved, the list of who stops being woken read the type of a generator alert and not the generators, so nobody whom a generator
+  wakes was in it. It reads every generator now, and names a person once.
 - Known limit: the row follows the severity of the type. An alert whose severity was lowered through the API has no row, and neither has a generator
   alert that was raised to critical on one generator only.
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
