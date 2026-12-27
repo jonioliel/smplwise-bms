@@ -13,9 +13,10 @@ export const billReports = () => get<BillReports>('resident-bills/reports');
 export const hiddenBills = () => get<BillsHiddenList>('resident-bills/hidden');
 /** The payment did not arrive: the bill stays unpaid, and the resident may report again. Answers with what still waits. */
 export const declineReport = (r: BillReport) => post<BillReports>(path`resident-bills/${r.kind}/${r.bill_id}/decline`, {});
-/** The payment arrived: the bill's own paid mark, on the day the resident reported it. */
-export const confirmReport = (r: BillReport, at: string) =>
-  post<unknown>(r.kind === 'water' ? path`infra/water/bills/${r.bill_id}/paid` : path`energy/bills/${r.bill_id}/paid`, { at, reference: '', row_version: r.row_version });
+/** The payment arrived: the bill's own paid mark, on the day the resident reported it, with all that was left of the bill (BILL-PAID-AMOUNT-2830). `id`: one
+ *  press, so an answer that was lost writes nothing twice. A part is written on the page of the bill. */
+export const confirmReport = (r: BillReport, at: string, id: string) =>
+  post<unknown>(r.kind === 'water' ? path`infra/water/bills/${r.bill_id}/paid` : path`energy/bills/${r.bill_id}/paid`, { at, reference: '', row_version: r.row_version, ...(Number(r.left) > 0 ? { amount: r.left, client_request_id: id } : {}) });
 
 /** RESIDENT-BILLS-PHONE-OK-2800: the bills of the days before a new number on a resident's card; the office's word that it is the same resident, and
  *  taking it back. Each write answers with the state after it. */

@@ -14,7 +14,7 @@ import json
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customer_names, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_neighbours, bill_removed, bill_unbilled
+from ..services import bill_credit, bill_message, bill_neighbours, bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -263,6 +263,7 @@ class SettingsPut(_Body):
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None
     paid_correction_to_pay: StrictBool | None = None
+    overpaid: Literal["next_bill", "show"] | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
@@ -296,12 +297,17 @@ class SentIn(_Body):
     at: dt.date | None = None
     how: Literal["email", "hand", "other"]
     note: str = Field(default="", max_length=300)
+    before_issue: StrictBool = False  # BILL-DATES-CHECK-2830: the worker confirmed a day before the bill was issued
     row_version: int | None = None
 
 
 class PaidIn(_Body):
+    """`amount`: how much, above 0 (BILL-PAID-AMOUNT-2830); without it the bill is marked as paid and no sum is written."""
     at: dt.date | None = None
+    amount: str | None = Field(default=None, max_length=24)
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     reference: str = Field(default="", max_length=100)
+    before_issue: StrictBool = False
     row_version: int | None = None
 
 
@@ -319,6 +325,11 @@ class DaysIn(_Body):
 class VoidIn(_Body):
     reason: str = Field(default="", max_length=300)
     row_version: int | None = None
+
+
+class CancelPaymentIn(VoidIn):
+    """`tell`: also send the residents of the bill a message that it was cancelled (services/bill_message.py)."""
+    tell: StrictBool = False
 
 
 # ---------------------------------------------------------------- plumbing
@@ -391,7 +402,7 @@ def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, row
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return bill_message.with_people(eb.KIND, conn, rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal))))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -1155,7 +1166,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "bill_not_draft", "החשבון כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
             raise ApiError(409, "revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
-        if stale:
+        if bill_credit.refresh(eb.KIND, w, cur, comp.snapshot) or stale:
             # the numbers moved since the draft was shown (a late reading): store the fresh draft and ask to review it
             eb.store_recalculated(w, cur, comp, principal, _rid(request), body.row_version)
             fresh = eb.get_bill(w, bid)
@@ -1170,7 +1181,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
 def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, SentIn)
     bill = eb.get_bill(conn, bid)
-    at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
+    at = bl.mark_day(bill, body.at, _today(eb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
     eb.mark_sent(conn, bid, at, body.how, body.note, principal, _rid(request), body.row_version)
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
@@ -1179,8 +1190,27 @@ def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuin
 def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, PaidIn)
     bill = eb.get_bill(conn, bid)
-    at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
-    eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version)
+    at = bl.mark_day(bill, body.at, _today(eb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
+    eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version, body.amount, body.client_request_id)
+    return _bill(conn, principal, eb.get_bill(conn, bid))
+
+
+@router.post("/energy/bills/{bid}/paid/cancel", **wire(W.EnergyBill))
+def cancel_paid(bid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Take back a mark that has no sum."""
+    body = _parse(request, raw, CancelPaymentIn)
+    bill_payments.cancel_mark(eb.KIND, conn, bid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell:
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(eb.KIND, conn, bid, principal, _rid(request)))
+    return _bill(conn, principal, eb.get_bill(conn, bid))
+
+
+@router.post("/energy/bills/{bid}/payments/{pid}/cancel", **wire(W.EnergyBill))
+def cancel_payment(bid: str, pid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    body = _parse(request, raw, CancelPaymentIn)
+    bill_payments.cancel(eb.KIND, conn, bid, pid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell and bill_message.is_told(conn, pid):
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(eb.KIND, conn, bid, principal, _rid(request)))
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
 

@@ -91,7 +91,7 @@ class World:
         return self.issue(b, base)
 
     def paid(self, bill: dict[str, Any], base: str = "/energy") -> None:
-        self.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+        self.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True})
 
     def opened(self, name: str, at: str) -> None:
         """When the office opened the account: the automatic run never makes a bill of days that were over by then."""

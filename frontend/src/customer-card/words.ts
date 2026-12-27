@@ -58,7 +58,7 @@ export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s ==
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
 /** Under the title of a bill: until when it is to pay, the difference to the paid bill it corrects and the refund that was marked, each by itself; else its number. */
 export function billNote(b: Bill): string {
-  const said = [...(b.state !== 'paid' && b.due ? [tr('לתשלום עד {date}', { date: day(b.due) })] : []), ...(b.difference ? [b.difference < 0 ? tr('להחזר {sum}', { sum: money(-b.difference) }) : tr('להשלמה {sum}', { sum: money(b.difference) })] : []),
+  const said = [...(b.state !== 'paid' && b.due ? [tr('לתשלום עד {date}', { date: day(b.due) })] : []), ...((b.state === 'open' || b.state === 'late') && b.left !== undefined ? [tr('נשאר {sum}', { sum: money(b.left) })] : []), ...(b.difference ? [b.difference < 0 ? tr('להחזר {sum}', { sum: money(-b.difference) }) : tr('להשלמה {sum}', { sum: money(b.difference) })] : []),
     ...(b.refundMarked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(b.refundMarked) })] : [])];
   return said.join(' · ') || (b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to));
 }

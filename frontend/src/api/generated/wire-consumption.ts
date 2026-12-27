@@ -453,6 +453,10 @@ export interface EnergyBill {
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
   paid: EnergyBillPaid | null;
+  payments: BillPayments;
+  credit: BillCredit | null;
+  credit_moved?: boolean;
+  paid_before_moved?: boolean;
   void: EnergyBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "pdf" | "recalculate" | "sent" | "void")[];
   pdf: EnergyBillPdf;
@@ -574,6 +578,7 @@ export interface EnergyBillingGap {
  * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
  * `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
  * `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+ * `overpaid` (BILL-CREDIT-NEXT-2830): what was paid above a bill comes off the next bill of the customer, or is only shown.
  * `pdf_engine` on GET only (null while a test renderer is registered).
  */
 export interface EnergyBillingSettings {
@@ -591,6 +596,7 @@ export interface EnergyBillingSettings {
   pay_confirm: "ask" | "ask_and_tell" | "log";
   pay_on_paper: boolean;
   paid_correction_to_pay: boolean;
+  overpaid: "next_bill" | "show";
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -988,11 +994,15 @@ export interface EnergyManualReadingSaved {
   log?: EnergyReadingLog;
 }
 
-/** BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days. */
+/**
+ * BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. A mark without a sum: `total` is the one of the bill. `received`: it is what arrived until `on` (BILL-PAID-AMOUNT-2830), all of
+ * the bill or a part of it. `from` and `to` are its days.
+ */
 export interface EnergyMarkedPayment {
   number: string;
   total: string;
   on: string;
+  received?: boolean;
   from: string;
   to: string;
 }
@@ -2381,6 +2391,10 @@ export interface WaterBill {
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
   paid: WaterBillPaid | null;
+  payments: BillPayments;
+  credit: BillCredit | null;
+  credit_moved?: boolean;
+  paid_before_moved?: boolean;
   void: WaterBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "recalculate" | "sent" | "void")[];
   pdf: WaterBillPdf;
@@ -3116,6 +3130,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/paid/cancel": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/payments/{pid}/cancel": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/void": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/correct": EnergyBill;
   "GET /api/v1/energy/auto-runs": EnergyAutoRuns;
@@ -3179,6 +3195,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/paid/cancel": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/payments/{pid}/cancel": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/void": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/correct": WaterBill;
 }

@@ -49,6 +49,13 @@ def marked_phones(conn: Any) -> list[str]:
                                        "WHERE k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key").fetchall()]
 
 
+def phones_of(conn: Any, billing_customer: str) -> list[str]:
+    """`marked_phones` of one billing customer."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT c.phone_key FROM customers u JOIN customer_contacts k ON k.customer_id = u.id JOIN tenant_cards c ON c.id = k.card_id "
+                                       "WHERE u.energy_customer_id = ? AND k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key",
+                                       (billing_customer,)).fetchall()]
+
+
 def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:
     """{card: the number on it, when it was written there, its order stamp and who wrote it, and what is said of it (when, who)}, read before a
     restore that replaces the cards."""

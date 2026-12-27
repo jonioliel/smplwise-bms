@@ -14,7 +14,7 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, checkRestore, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, paymentsLostText, paymentsWarning, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
@@ -189,6 +189,17 @@ function openRestore(h: SystemDiagnostics, b: BackupEntry) {
   h.restoreSkip = false;
   h.restoreCanSkip = false;
   h.restoreSafety = '';
+  h.restoreLoss = undefined;
+  if (isApi()) void countLoss(h, b);
+}
+
+/** BILL-RESTORE-COUNT-2830: how many payments a full restore deletes, before anybody types the word. */
+async function countLoss(h: SystemDiagnostics, b: BackupEntry) {
+  h.restoreChecking = true;
+  const loss = await checkRestore(b.name).then((r) => r.payments_lost, () => null);
+  if (h.restoreTarget !== b) return; // another backup was opened meanwhile
+  h.restoreLoss = loss;
+  h.restoreChecking = false;
 }
 
 /** BACKUP-SIZE-2820: `lead` and how much is missing, when the server refused for want of room (else null). */
@@ -200,7 +211,7 @@ function noSpaceText(err: unknown, lead: string): string | null {
 
 async function doRestore(h: SystemDiagnostics) {
   const b = h.restoreTarget;
-  if (!b || h.restoreConfirm !== 'RESTORE') return;
+  if (!b || h.restoreConfirm !== 'RESTORE' || h.restoreChecking) return;
   h.backupBusy = true;
   h.setError('backup', '');
   try {
@@ -213,7 +224,7 @@ async function doRestore(h: SystemDiagnostics) {
     const safety = r.safety_archive ? ` · ${obr('safetyDone', { safety: r.safety_archive.name })}` : '';
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
-    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients);
+    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients) + paymentsLostText(r.payments_lost);
     h.restoredWithout = { msg: h.backupMsg, codes: r.not_included };
     h.restoreTarget = null;
     invalidateSettings();
@@ -363,10 +374,11 @@ function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
     <sw-backup-left-out when="archive" .codes=${b.not_included} data-restore-left-out></sw-backup-left-out>
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
+    ${h.restoreMode === 'replace' && paymentsWarning(h.restoreLoss) ? html`<div class="msg warn" role="alert" data-restore-payments><sw-icon name="warning" size=${13}></sw-icon><span>${paymentsWarning(h.restoreLoss)}</span></div>` : nothing}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
     <div class="muted" style="margin-block-start:8px">${tr('הגיבוי מגרסה {v} מ־{fmtWhen}. השחזור נרשם באודיט. לאישור הקלד', { v: b.app_version ?? '?', fmtWhen: fmtWhen(b.created_at) })} <code>RESTORE</code>:</div>
     <input class="confirm-in" data-restore-confirm placeholder="RESTORE" .value=${h.restoreConfirm} @input=${(e: Event) => (h.restoreConfirm = (e.target as HTMLInputElement).value)} />
-    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => closeRestore(h)}>${tr('ביטול')}</sw-button></div>
+    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy || h.restoreChecking} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => closeRestore(h)}>${tr('ביטול')}</sw-button></div>
   </sw-dialog>`;
 }
 

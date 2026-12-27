@@ -395,7 +395,7 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     assert got["items"][0] == {
         "kind": "electricity", "id": second["id"], "number": second["number"], "places": [flat_5(w)], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
         "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "corrected": None, "receipt": None, "report": None,
-        "can_report": True, "file": True}
+        "received": "0.00", "received_on": None, "credit": None, "left": "424.80", "payment_cancelled": False, "can_report": True, "file": True}
 
 
 def test_one_bill_with_the_lines_it_adds_up_from(w):
@@ -517,7 +517,7 @@ def test_nothing_of_the_office_is_in_any_answer(w):
     w.api("POST", f"/energy/bills/{bill['id']}/sent", {"how": "email", "note": "הערה על המשלוח"})
     w.sign_in(DANA, PHONE_A)
     w.report(DANA, bill["id"])
-    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True, "reference": "אסמכתה 77"})
     everything = "".join(json.dumps(w.get(DANA, p), ensure_ascii=False) for p in ("", f"/electricity/{bill['id']}", "/usage"))
     for word in (TAX_ID, "הערה", "אסמכתה", "joni", "issued_by", "customer_id", "account_id", w.accounts[DANA]["id"], "מונה 5"):
         assert word not in everything, word
@@ -970,7 +970,7 @@ def test_a_water_bill_is_reported_paid_like_an_electricity_bill(w, monkeypatch):
     w.sign_in(DANA, PHONE_A)
     assert w.report(DANA, bill["id"], "water").json()["bill"]["report"]["state"] == "waiting"
     assert [(r["kind"], r["bill_id"]) for r in w.api("GET", "/resident-bills/reports")["items"]] == [("water", bill["id"])]
-    w.api("POST", f"{WATER}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    w.api("POST", f"{WATER}/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True})
     assert w.get(DANA)["items"][0]["receipt"] == {"paid_on": "2026-12-09", "total": "649.95", "name": DANA, "means": "transfer"}
     assert w.api("GET", "/resident-bills/reports")["items"] == []
 
@@ -1037,7 +1037,7 @@ def test_a_correction_of_a_correction_still_knows_of_the_payment(w):
 def test_the_last_payment_of_the_line_is_the_one_that_is_told(w):
     bill = w.bill(DANA, OCT)
     w.sql("UPDATE energy_bills SET total = '1.00' WHERE id = ?", bill["id"])
-    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-02"})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-02", "before_issue": True})
     second = w.correct(bill)
     w.paid(second)
     w.correct(second)
@@ -1134,7 +1134,7 @@ def test_a_report_never_marks_a_bill_paid_and_the_receipt_waits_for_the_manageme
     assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json", exclude_unset=True) == r.json()
     assert (got["state"], got["receipt"], got["can_report"], got["report"]["state"]) == ("to_pay", None, False, "waiting")
     assert w.g.rows("SELECT state, paid_at FROM energy_bills WHERE id = ?", bill["id"]) == [{"state": "issued", "paid_at": None}]
-    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True, "reference": "אסמכתה 77"})
     after = w.get(DANA)["items"][0]
     assert after["receipt"] == {"paid_on": "2026-12-09", "total": bill["snapshot"]["totals"]["total"], "name": DANA, "means": None}, "the office wrote its own reference"
     assert (after["state"], after["report"], after["can_report"]) == ("paid", None, False)
@@ -1144,13 +1144,13 @@ def test_the_receipt_says_how_he_paid_when_the_office_confirmed_it_as_he_said(w)
     bill = w.bill(DANA, OCT)
     w.sign_in(DANA, PHONE_A)
     w.report(DANA, bill["id"], means="cheque")
-    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True})
     assert w.get(DANA)["items"][0]["receipt"]["means"] == "cheque"
 
 
 def test_a_bill_paid_without_a_report_has_a_receipt_that_does_not_guess_how(w):
     bill = w.bill(DANA, OCT)
-    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True})
     w.sign_in(DANA, PHONE_A)
     assert w.get(DANA)["items"][0]["receipt"]["means"] is None
     r = w.report(DANA, bill["id"])

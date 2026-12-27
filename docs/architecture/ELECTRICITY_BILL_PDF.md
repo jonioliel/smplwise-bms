@@ -47,6 +47,8 @@ the previous period's consumption (only when the directly preceding period is pr
 (`notes[].text_he`, dates and decimals laid out left-to-right), the business footer note under "הערות:". A meter that did not report
 up to the end (`reported_to_end: false`) is starred in the table and gets a framed note with the server's sentence; if that sentence
 does not contain the last report date the renderer appends it ("תאריך הדיווח האחרון: dd.mm.yyyy HH:MM", account time zone).
+A bill that takes a credit from an overpayment (`credit`, BILL-CREDIT-NEXT-2830) prints, below the total, one line for each bill the credit came from with its
+number and sum, and then what is left to pay. The total itself and the VAT stay those of the whole bill.
 Footer on every page: "עמוד X מתוך Y", "הופק ב-SmplWise Arx", first 12 hex of the snapshot hash (sha256 of the canonical JSON, computed here
 with the documented rule, because the stored hash is not part of the snapshot itself).
 
