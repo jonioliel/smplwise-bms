@@ -49,7 +49,8 @@ Tests, written before the code: `tests/test_calendar_displace_guard_2830.py` (se
 - A date that is moved has the room again only when a new booking of it, at that time and by that person, would be confirmed at once. Otherwise it stays
   given up.
 - A series that is rejected, withdrawn, expired or cancelled frees what its dates held. Reopening it brings them back; a room
-  that was booked meanwhile, on any date, waits for a decision instead.
+  that was booked meanwhile, on any date, waits for a decision instead. When the hour of a date that was confirmed by itself was booked meanwhile, the
+  reopening is refused (409 `conflict`).
 - A waiting series that is edited is compared on the dates with a row of their own too, before it is confirmed.
 - An approval compares such a date too: the expanded series does not show it. A date that is left out of the approval does not take that calendar.
 - The request lists hold whole bookings, never a date.
@@ -70,8 +71,11 @@ Status, run on the PC on 27.12:
 - NOT_RUN: the other calendar tests of the server, the screens at this head, types, eslint, the design ratchet after the px values of the list became
   tokens, the pixel comparison, a live server. A reviewer read the second part at 5cc44940d0 and found two defects
   (a room that stayed held after the series ended, and two approved bookings after a move); both were corrected. The next
-  reading, at 73549d4337, found two more places without a comparison (a reopening, an edit of a waiting series); corrected, not read yet.
+  reading, at 73549d4337, found two more places without a comparison (a reopening, an edit of a waiting series); corrected and read at 8e4673aa5b. One more
+  was left, a date that was confirmed by itself; corrected, not read yet.
 - Separate rows, all in 2.82 too: "cancel the series" from a displaced date cancels that date only; archiving a room leaves its bookings in the other
   calendars; "this and following" drops the dates that were changed one by one. The rooms of a booking that moves: CALENDAR-ROOM-MOVE-2830.
+  Also separate: "this and following" starts without the dates that were taken out; a change of the holiday rule or of the time zone is not compared;
+  repeating maintenance that expired and is reopened by one room.
 - Open from the review: the lanes show the bookings in the hours of the opened request, not of the picked one (the server refuses and lists them all, so
   nothing unseen is displaced).
