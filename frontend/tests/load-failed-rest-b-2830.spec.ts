@@ -184,6 +184,24 @@ test.describe('the schedules of a device', () => {
     await expect(card.locator('[data-row-failed]')).toHaveCount(0);
     await expect(card.locator('[data-card-big]')).not.toHaveText('לא ידוע');
   });
+  test('an auto-off for a boiler that is on turns nothing on, also when the boiler is not read meanwhile', async ({ page }) => {
+    const st = await installDevhistMock(page);
+    let down = false;
+    let let_go = () => {};
+    const gate = new Promise<void>((done) => { let_go = done; });
+    await page.route(ROWS, (r) => (down ? refuse(r) : r.fallback()));
+    await page.route(/\/api\/v1\/schedules$/, async (r) => { if (r.request().method() === 'POST') await gate; await r.fallback(); });
+    const a = await boiler(page);
+    const card = a.locator('[data-device-card]');
+    await a.locator('[data-card-timer="30"]').click();
+    down = true;
+    await a.evaluate((el) => (el as HTMLElement & { loadRow(): Promise<void> }).loadRow());
+    await expect(card.locator('[data-row-failed]')).toBeVisible();
+    let_go();
+    await expect(a.locator('[data-card-auto-off]')).toBeVisible();
+    expect(st.created.length).toBe(1);
+    expect(st.actions.length).toBe(0);
+  });
   for (const allowed of [true, false]) {
     test(`a device that was never read: ${allowed ? 'who may use it can turn it off' : 'who may not use it gets no keys'}, and can try again`, async ({ page }) => {
       await installDevhistMock(page, { rows: { 'switch.boiler': { state: 'on', active: true, can_control: allowed } } });

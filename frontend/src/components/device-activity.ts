@@ -79,8 +79,8 @@ function saveView(v: ActivityView) {
 }
 type FeedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
 type SchedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
-/** CARD1: the equipment card's own row - loading, the server's row, or none (no API / not visible: state from the tile only, no controls). */
-/** failed: the last read did not come, so the state is not known (LOAD-FAILED-REST-B-2830); missing: the server has no such row for this person. */
+/** CARD1: the equipment card's own row - loading, the server's row, or none (missing: no API / not visible - state from the tile only, no
+ * controls). failed: the last read did not come, so the state is not known (LOAD-FAILED-REST-B-2830). */
 type RowStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'failed';
 /** What a command needs to know of the device; also known when its row was not read. */
 type CardDevice = Pick<EntityRow, 'entity_id' | 'name'>;
@@ -702,12 +702,13 @@ export class DeviceActivity extends LitElement {
     this.timerBusy = true;
     this.timerNote = '';
     let made = false;
+    const wasOn = isOnState(card, this.cardState(card, this.target!).state); // an auto-off for a device that is on turns nothing on, whatever is read meanwhile
     try {
       const name = tf(card === 'water_heater' ? 'deviceCard.autoOffScheduleName' : 'deviceCard.autoCloseScheduleName', { name: row.name });
       const draft = autoOffDraft(row.entity_id, pa.schedulableOff, name, new Date(), minutes);
       const r = await createSchedule(draft);
       made = !('status' in r && r.status === 'unknown');
-      if (made && !isOnState(card, this.cardState(card, this.target!).state)) this.send(row, pa.on, 'power'); // only after the auto-off exists: never an unbounded run by accident
+      if (made && !wasOn) this.send(row, pa.on, 'power'); // only after the auto-off exists: never an unbounded run by accident
     } catch {
       /* the server may have made it before the answer was lost: the list tells */
     }
