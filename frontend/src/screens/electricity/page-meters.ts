@@ -154,6 +154,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         --sw-table-fit-min: 7rem;
         --meters-place: clamp(5.75rem, calc(100vw - var(--sw-s-10) * 25.75), calc(var(--sw-s-10) * 5));
         --meters-place-is: var(--meters-place);
+        --meters-place-lines: 2;
       }
       @media (max-width: 1099px) {
         sw-table[data-meters-table][fit] {
@@ -199,8 +200,11 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     return html`<vm-dialog .meters=${this.meters} @saved=${(e: CustomEvent<{ name: string }>) => { this.setParams({ dlg: null }); this.flash(vt('shown', { name: e.detail.name })); }} @close=${() => this.setParams({ dlg: null })}></vm-dialog>`;
   }
   /** For who may change it: a meter was connected since that fits this sum. */
+  private fits(v: VirtualItem): boolean {
+    return virtualStore.canManage && v.new_meters.length > 0;
+  }
   private fitsTag(v: VirtualItem) {
-    return virtualStore.canManage && v.new_meters.length ? html`<span class="mut" data-virtual-fits> · ${vt('fitsMark')}</span>` : nothing;
+    return this.fits(v) ? html`<span class="mut" data-virtual-fits> · ${vt('fitsMark')}</span>` : nothing;
   }
 
   protected texts(): MetersPageTexts {
@@ -372,10 +376,10 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     return s ? html`<div class="${cls} ent" data-meter-entity title=${tr('שם הישות')}>${s}</div>` : nothing;
   }
 
-  /** METERS-TABLE-FIT-2820: the place takes up to two lines in `--meters-place` and is cut there; the title says the whole of it. In a table that fits its card
-   * the column has that width, whatever it says: the name would leave it no more than its longest word. */
+  /** METERS-TABLE-FIT-2820: the place is not wider than `--meters-place`. In a table that fits its card the column has that width, whatever it says (the name
+   * would leave it no more than its longest word), and the place is cut after two lines; the title says the whole of it. */
   private placeCell(whole: string, shown: TemplateResult | string) {
-    return html`<span data-meter-place title=${whole} style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;inline-size:var(--meters-place-is,auto);max-inline-size:var(--meters-place)">${shown}</span>`;
+    return html`<span data-meter-place title=${whole} style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--meters-place-lines,none);overflow:hidden;overflow-wrap:break-word;inline-size:var(--meters-place-is,auto);max-inline-size:var(--meters-place)">${shown}</span>`;
   }
   private placeWords(m: Meter): string {
     return [spotOf(m).name, m.floor_name, alsoNote(m.buildings, this.building, this.buildingMeta)].filter(Boolean).join(' · ');
@@ -404,7 +408,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     if (showAcc && !this.narrow) meters.push({ key: 'accounts', label: tr('בקבוצות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
     // a virtual meter has a place, two numbers and a mark; it has no counter, no sensor and no account
     const virtual: Record<string, (v: VirtualItem) => unknown> = {
-      name: (v) => (this.compact ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.tight ? html` <span data-meter-place>${this.placeOf(v)}</span>` : nothing}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
+      name: (v) => (this.compact ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.fitsTag(v)}</span>${this.tight ? html`<span class="t2" data-meter-place>${this.placeOf(v)}</span>` : nothing}` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
       area: (v) => this.placeCell(this.placeOf(v), this.placeOf(v)),
       today: (v) => fmtKwh(v.today.value),
       month: (v) => fmtKwh(v.month.value),
@@ -413,7 +417,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     // in the least room the place stands under the name
     return meters.filter((c) => !(this.tight && c.key === 'area')).map((c): TableColumn<Meter> => ({
       ...c,
-      ...(c.cellTitle ? { cellTitle: (r: Meter) => ((v) => (v ? [v.name, this.tight ? this.placeOf(v) : ''].filter(Boolean).join(' · ') : (c.cellTitle?.(r) ?? '')))(virtualOf(r)) } : {}),
+      ...(c.cellTitle ? { cellTitle: (r: Meter) => ((v) => (v ? [v.name, this.tight ? this.placeOf(v) : '', this.fits(v) ? vt('fitsMark') : ''].filter(Boolean).join(' · ') : (c.cellTitle?.(r) ?? '')))(virtualOf(r)) } : {}),
       render: (r: Meter) => {
         const v = virtualOf(r);
         return (v ? (virtual[c.key]?.(v) ?? html`<span class="mut">-</span>`) : c.render?.(r)) as TemplateResult | string;

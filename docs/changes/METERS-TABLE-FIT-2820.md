@@ -35,8 +35,8 @@ stands in one line, and there the name and the place were not cut at any length,
   61, 181, 101. The longest names: up to 228 px in Hebrew and 321 in English, and up to 1366 px (55, English). Below 1366 px it now sets `fit` too, with less space at the sides of the cells and the
   marks in their short form. The first form of this (da40034eb5) fitted from 1100 px and not at 900 (up to 68 px, English, the longest names), 960 (8) and 1024 (4); there the name took all that the
   place did not need for its longest word, and a place of three words stood in three lines. Now the place has a width of its own that grows with the screen, takes up to two lines and is cut there,
-  with the whole of it in the title. Below 1024 px it stands under the name, with the floor, and the tree is narrower. From 1366 to 1439 px the name is cut at 240 px and not at 320. From 1440 px
-  only a place longer than two lines of 240 px looks different.
+  with the whole of it in the title. Below 1024 px it stands under the name, with the floor, and the tree is narrower. From 1366 to 1439 px the name is cut at 240 px and not at 320. From 1366 px
+  the place is not wider than 240 px, and is not cut: it takes the lines it needs, as before.
 
 ### The list of meter control (`#/infra/electricity/control`)
 
