@@ -4,6 +4,7 @@ Every sum is by hand. November is 720 hours: 720 kWh x 0.50 = 360.00 + 64.80 VAT
 The parking space (half a kW) is 360 kWh = 180.00 + 32.40 = 212.40. The first bill is always 100.00, so 110.00 received leaves 10.00."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import sys
@@ -19,6 +20,7 @@ from resident_bills_world import DANA, ELI, NOV, NOW, OCT, PARKING, WATER, build
 from test_bill_payments_backup_2830 import archive, restore, written  # noqa: E402
 from test_bill_paid_amount_2830 import BOTH, TABLES, bill, now, of, pay, resident, take_back  # noqa: E402
 
+NOV_STARTS = dt.datetime(2026, 10, 31, 22, tzinfo=dt.timezone.utc)
 NEXT = {"/energy": "424.80", WATER: "649.95"}
 LEFT = {"/energy": "414.80", WATER: "639.95"}  # less 10.00
 
@@ -270,6 +272,180 @@ def test_a_correction_that_is_smaller_than_the_credit_gives_the_rest_back(w, bas
     second = now(w, base, second)
     assert (second["payments"]["credit_in"], second["payments"]["left"], second["payments"]["to_refund"]) == ("100.00", "0.00", None)
     assert now(w, base, first)["payments"]["over"] == f"{Decimal(NEXT[base]) - 100:.2f}"
+
+
+# ---------------------------------------------------------------- a credit that went back is counted in one place (BILL-CREDIT-ONCE-2830)
+
+def corrected(w, base: str, b: dict, total: str) -> dict:
+    """A correction of `total`, and what the issue does with the credit of its line."""
+    from smplwise.services import bill_credit
+    from smplwise.services import energy_billing as eb
+    from smplwise.services import water_billing as wb
+
+    second = of(w, base, w.correct(b, base), total)
+    with w.g.db.connection() as conn:
+        bill_credit.fit(eb.KIND if base == "/energy" else wb.KIND, conn, second["id"], None, None)
+    return now(w, base, second)
+
+
+def money(w, base: str, b: dict) -> tuple:
+    """(received and still of this line, asked for, above the bill, to give back)."""
+    p = now(w, base, b)["payments"]
+    return p["received"], p["left"], p["over"], p["to_refund"]
+
+
+def test_a_covered_bill_that_comes_out_as_nothing_all_the_way(w):
+    """All the way, with meters that turn out to have stood still: 424.80 of the first bill covered November, which is 0.00. It is all of the first bill again."""
+    first = over(w, "/energy", "524.80")
+    second = issue(w, "/energy")
+    assert second["state"] == "paid"
+    for meter in w.readings.m.values():
+        still = [r for r in meter.readings if r[0] < NOV_STARTS]
+        meter.readings = [*still, *((at, still[-1][1], reset) for at, _wh, reset in meter.readings if at >= NOV_STARTS)] if still else meter.readings
+    third = w.correct(second)
+    assert third["total"] == "0.00"
+    assert money(w, "/energy", third) == ("0.00", "0.00", "0.00", None), "nothing was received for it, and nothing is to refund"
+    assert (money(w, "/energy", first)[:3], used(w)) == (("524.80", "0.00", "424.80"), 0)
+    assert held(w, "/energy", first, third) == Decimal("524.80")
+    assert "paid_before" not in third["snapshot"] and "paid_before_moved" not in now(w, "/energy", third)
+    assert not now(w, "/energy", second)["paid"], "the mark went with the credit"
+
+
+@BOTH
+@pytest.mark.parametrize(("cash", "total", "third", "back"), [
+    # the credit covered all of it (None), or 10.00 of it and the rest was paid
+    (None, "0.00", ("0.00", "0.00", "0.00", None), "all"),
+    (None, "100.00", ("0.00", "0.00", "0.00", None), "less 100.00"),
+    ("rest", "0.00", ("cash", "0.00", "cash", "cash"), "10.00"),
+    ("rest", "100.00", ("cash", "0.00", "cash less 100.00", "cash less 100.00"), "10.00"),
+])
+def test_a_correction_counts_the_credit_in_one_place(w, base, cash, total, third, back):
+    whole = Decimal(NEXT[base])
+    first = over(w, base, f"{Decimal('100.00') + whole:.2f}" if cash is None else "110.00")
+    second = issue(w, base)
+    if cash:
+        second = pay(w, base, second, LEFT[base])
+    assert second["state"] == "paid"
+    done = corrected(w, base, second, total)
+    says = {"cash": Decimal(LEFT[base]), "cash less 100.00": Decimal(LEFT[base]) - 100, "all": whole, "less 100.00": whole - 100}
+    assert money(w, base, done) == tuple(f"{says[x]:.2f}" if x in says else x for x in third)
+    assert now(w, base, first)["payments"]["over"] == (f"{says[back]:.2f}" if back in says else back)
+    assert used(w) == (10000 if cash is None and total == "100.00" else 0)
+
+
+@pytest.mark.parametrize(("total", "over_a", "over_b"), [("0.00", "400.00", "50.00"), ("10.00", "390.00", "50.00"), ("410.00", "0.00", "40.00")])
+def test_a_credit_of_two_bills_goes_back_to_each_of_them_once(w, total, over_a, over_b):
+    """400.00 of the flat and 24.80 of the parking space covered November. The newest goes back first: 410.00 = 400.00 + 10.00."""
+    w.parking()
+    flat, parking = bill(w, "/energy"), of(w, "/energy", w.bill(PARKING, OCT), "100.00")
+    pay(w, "/energy", flat, "500.00", at="2026-12-01")
+    pay(w, "/energy", parking, "150.00", at="2026-12-05")
+    done = corrected(w, "/energy", issue(w, "/energy"), total)
+    assert (money(w, "/energy", done), done["payments"]["credit_in"]) == (("0.00", "0.00", "0.00", None), None if total == "0.00" else total)
+    assert [now(w, "/energy", b)["payments"]["over"] for b in (flat, parking)] == [over_a, over_b]
+
+
+@BOTH
+def test_a_void_of_the_correction_of_a_covered_bill_leaves_nothing(w, base):
+    """The bill was covered, corrected to the same sum, and the correction is voided: no money was received for either."""
+    first = over(w, base, f"{Decimal('100.00') + Decimal(NEXT[base]):.2f}")
+    third = w.correct(issue(w, base), base)
+    assert "payments" not in w.api("GET", f"{base}/bills/{third['id']}/before-issue")
+    w.api("POST", f"{base}/bills/{third['id']}/void", {"reason": "טעות"})
+    assert (now(w, base, first)["payments"]["over"], used(w)) == (NEXT[base], 0)
+    assert held(w, base, first, third) == Decimal("100.00") + Decimal(NEXT[base])
+    if base == WATER:
+        assert "paid_voided" not in w.api("GET", f"{base}/bills")["sums"], "the list does not say a payment that nobody made"
+    assert "payments" not in w.api("GET", f"{base}/bills/{draft(w, base)['id']}/before-issue")
+
+
+def several(w, base: str, totals: list[str]) -> list[dict]:
+    """Bills of these sums, of days that follow each other; nothing is paid and nothing is taken yet."""
+    days = [("2026-10-01", "2026-10-10"), ("2026-10-11", "2026-10-20"), ("2026-10-21", "2026-10-31"),
+            ("2026-11-01", "2026-11-10"), ("2026-11-11", "2026-11-20"), ("2026-11-21", "2026-11-30")]
+    show_only(w)
+    out = [bill(w, base, total, period) for total, period in zip(totals, days, strict=False)]
+    w.api("PUT", "/energy/billing-settings", {"overpaid": "next_bill"})
+    return out
+
+
+def takes(w, base: str, b: dict) -> str | None:
+    """The credit there is now comes off this bill, as when it is issued: how much."""
+    from smplwise.services import bill_credit
+    from smplwise.services import energy_billing as eb
+    from smplwise.services import water_billing as wb
+
+    kind = eb.KIND if base == "/energy" else wb.KIND
+    with w.g.db.connection() as conn:
+        row = conn.execute(f"SELECT customer_id, total FROM {kind.table} WHERE id = ?", (b["id"],)).fetchone()
+        said = bill_credit.expected(kind, conn, eb.read_settings(conn), row["customer_id"], row["total"], None).get("credit")
+        bill_credit.take(kind, conn, b["id"], said, None, None)
+    return said and said["total"]
+
+
+def held(w, base: str, *bills: dict) -> Decimal:
+    """All the money the bills in force say they have: what was received for each, less what it gave to others."""
+    from smplwise.services import bill_ledger as bl
+    from smplwise.services import energy_billing as eb
+    from smplwise.services import water_billing as wb
+
+    kind = eb.KIND if base == "/energy" else wb.KIND
+    with w.g.db.connection(mode="read") as conn:
+        return sum((bl.balance(kind, conn, bl.get_bill(kind, conn, b["id"])).received for b in bills), Decimal("0.00"))
+
+
+@BOTH
+def test_twenty_that_were_received_stay_twenty(w, base):
+    """0.00 with 20.00 received; 8.00 covered by it and corrected to 0.00. All 20.00 are of the first bill again."""
+    first, second = several(w, base, ["0.00", "8.00"])
+    pay(w, base, first, "20.00")
+    assert takes(w, base, second) == "8.00"
+    third = corrected(w, base, second, "0.00")
+    assert (money(w, base, third), now(w, base, first)["payments"]["over"]) == (("0.00", "0.00", "0.00", None), "20.00")
+    assert held(w, base, first, third) == Decimal("20.00")
+
+
+@BOTH
+def test_a_credit_over_many_bills_is_never_more_than_was_received(w, base):
+    """20.00 for the first bill, 45.00 for the second of 0.00: 30.50 + 8.00 + 6.50 = 45.00 come off the next three. The first of them is 20.00 (10.50 back), the
+    payment of the first bill is taken back, and the 8.00 come out as 0.00 (8.00 back): 45.00 were received, and 18.50 of them are free."""
+    one, two, three, four, five, six = several(w, base, ["20.00", "0.00", "30.50", "8.00", "50.00", "0.00"])
+    [paid] = pay(w, base, one, "20.00")["payments"]["items"]
+    pay(w, base, two, "45.00")
+    assert [takes(w, base, b) for b in (three, four, five, six)] == ["30.50", "8.00", "6.50", None]
+    three = corrected(w, base, three, "20.00")
+    take_back(w, base, one, paid["id"])
+    four = corrected(w, base, four, "0.00")
+    assert held(w, base, one, two, three, four, five, six) == Decimal("45.00")
+    assert (money(w, base, four), now(w, base, two)["payments"]["over"]) == (("0.00", "0.00", "0.00", None), "18.50")
+    assert [now(w, base, b)["payments"]["left"] for b in (one, three, five)] == ["20.00", "0.00", "43.50"]
+
+
+@BOTH
+def test_a_voided_correction_of_ten_leaves_no_payment_behind(w, base):
+    """0.00 with 15.00 received; 10.00 covered by it, corrected to 10.00, and the correction is voided. 15.00 were received and 15.00 are free."""
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "15.00")
+    assert takes(w, base, second) == "10.00"
+    third = corrected(w, base, second, "10.00")
+    assert (money(w, base, third), now(w, base, first)["payments"]["over"]) == (("0.00", "0.00", "0.00", None), "5.00")
+    w.api("POST", f"{base}/bills/{third['id']}/void", {"reason": "טעות"})
+    assert now(w, base, first)["payments"]["over"] == "15.00"
+    assert held(w, base, first, third) == Decimal("15.00"), "nothing stays with the voided bill"
+
+
+@BOTH
+def test_a_covered_bill_that_is_corrected_three_times_gives_its_credit_back_once(w, base):
+    """10.00 covered; corrected to 20.00 (10.00 are left to pay), to 10.00 (nothing is left), and to 0.00 (10.00 back)."""
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "15.00")
+    takes(w, base, second)
+    left = []
+    for total in ("20.00", "10.00", "0.00"):
+        second = corrected(w, base, second, total)
+        left.append((money(w, base, second)[1:], now(w, base, first)["payments"]["over"], held(w, base, first, second)))
+    fifteen = Decimal("15.00")
+    assert left == [(("10.00", "0.00", None), "5.00", fifteen), (("0.00", "0.00", None), "5.00", fifteen), (("0.00", "0.00", None), "15.00", fifteen)]
 
 
 # ---------------------------------------------------------------- the overpayment is taken back, or refunded

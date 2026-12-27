@@ -557,6 +557,8 @@ def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row 
     marked = {}
     for m in (_marks(kind, conn, [replaces["id"]]) if replaces is not None else {}).values():  # of a credit, only what this bill needs stays with it
         stays = _credit().kept(Decimal(total), m[-1].total, m[-1].credit_in)
+        if m[-1].credit_in and m[-1].total - m[-1].credit_in + stays == 0:
+            continue  # all of it was a credit, and all of it goes back
         marked[m[-1].bill] = {**m[-1].said, "total": f"{m[-1].total - m[-1].credit_in + stays:.2f}"}
     return {"paid_before": {**said, **({"to_pay": True} if to_pay and not said.get("part") and Decimal(said["difference"]) else {})}
             for said in (with_difference(m, total) for m in marked.values())}
