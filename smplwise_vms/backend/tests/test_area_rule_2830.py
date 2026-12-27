@@ -196,6 +196,94 @@ def test_the_setting_is_an_administrators_and_audited_and_open_screens_follow(tw
     assert c.get(f"{API}/sites/{two['site']}/mapping").json()["area_rule"] == "area"
 
 
+# ---- what an area gives is a matter of two settings; what a deny takes is not
+
+STATES = {"on": (), "off": (("multi-building", {"enabled": False}),), "on again": (("multi-building", {"enabled": False}), ("multi-building", {"enabled": True})),
+          "map only": (("building-reach", {"mode": "map"}),), "area": (("area-rule", {"mode": "area"}),),
+          "off, area": (("area-rule", {"mode": "area"}), ("multi-building", {"enabled": False})),
+          "map only, area": (("area-rule", {"mode": "area"}), ("building-reach", {"mode": "map"}))}
+
+
+@pytest.fixture()
+def table(two):
+    """`two`, with a device that is only marked in A, a lock that belongs to A by its area alone, a system administrator with the same deny, and four people
+    without any; everybody also holds the keys the way he holds the rest."""
+    app, s, c, ids = two["app"], two["s"], two["c"], two["ids"]
+    with app.state.db.connection() as conn:
+        entity(conn, "light.marked", "light.marked", state="on")
+        entity(conn, "lock.back", "lock.back", area="lobby", state="locked")
+    _place(c, ids["fA"], "light.marked")
+    keys = _role(c, "פתיחה", "devices.read", sensitive=("door.unlock",))
+    bind(c, s, "root", "system_admin", "installation", "*")
+    _deny(app, "root", "system_admin", ("building", ids["A"]))
+    where = {"whole": ("installation", "*"), "root": ("installation", "*"), "site": ("site", two["site"]), "floor": ("floor", ids["fB"]), "both": ("building", ids["B"])}
+    free = {"free-whole": ("installation", "*"), "free-site": ("site", two["site"]), "free-a": ("building", ids["A"]), "free-b": ("floor", ids["fB"])}
+    for user, scope in free.items():
+        bind(c, s, user, "site_admin", *scope)
+    for user, scope in {**where, **free}.items():
+        bind(c, s, user, keys, *scope)
+        if user in where:
+            _deny(app, user, keys, ("building", ids["A"]))
+    return two
+
+
+LIGHTS, LOCKS = ("light.garden", "light.marked", "light.lobby", "light.office"), ("lock.back", "lock.front")
+
+
+def _reached(w, user: str) -> set[str]:
+    """What this person sees and operates, and the locks he may open; every way of asking gives one answer."""
+    c, out = w["c"], set()
+    for eid in LIGHTS:
+        assert c.post(f"{API}/ha/dev/states", json={"states": [{"entity_id": eid, "state": "on", "attributes": {}}]}).status_code == 200
+        seen, done = c.get(f"{API}/ha/entities/{eid}", headers=as_user(user)).status_code == 200, _do(c, user, eid).status_code == 202
+        assert seen == done, (user, eid)
+        out |= {eid} if done else set()
+    with w["app"].state.db.connection() as conn:
+        who = principal_of(f"dev-{user}")
+        for eid in LOCKS:
+            opens = door_authority._unlock_decisions(conn, who, [eid])[0] is not None
+            assert opens == ha_scope.entity_allowed(conn, who, eid, "door.unlock"), (user, eid)
+            out |= {eid} if opens else set()
+    return out
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_a_deny_takes_by_the_area_whatever_the_settings_say(table, state):
+    c = table["c"]
+    assert c.put(f"{API}/home/multi-building/review", json={"mode": "skip"}).status_code == 200
+    for path, body in STATES[state]:
+        r = c.put(f"{API}/home/{path}", json=body)
+        assert r.status_code == 200, r.text
+    gives = {"light.office"} if state in ("on", "on again", "area") else set()  # by its area alone, in B
+    marked = set() if "area" in state else {"light.lobby", "lock.front"}  # the mark in B decides, or the area in A
+    assert {u: _reached(table, u) for u in ("whole", "root", "site", "both", "floor")} == {
+        "whole": {"light.office"} | marked, "root": {"light.office"} | marked, "site": gives | marked, "both": gives | marked, "floor": marked}
+    # nobody without a deny loses anything: the whole installation always, a place by its marks, and by the areas while the mapping gives them
+    in_a = {"light.garden", "light.lobby", "lock.back", "lock.front"} if gives else set()
+    assert {u: _reached(table, u) for u in ("free-whole", "free-site", "free-a", "free-b")} == {
+        "free-whole": {*LIGHTS, *LOCKS}, "free-site": {"light.marked", "light.lobby", "lock.front"} | in_a | gives, "free-a": {"light.marked"} | in_a,
+        "free-b": {"light.lobby", "lock.front"}}
+
+
+def test_with_the_mapping_off_an_area_that_moves_still_reaches_the_open_screens(two):
+    app, c, ids = two["app"], two["c"], two["ids"]
+    assert c.put(f"{API}/home/multi-building", json={"enabled": False}).status_code == 200
+    gen = revocation.generation("dev-whole")
+    assert c.put(f"{API}/floors/{ids['fB']}/home-link", json={"areas": {"garden": "include"}}).status_code == 200
+    assert revocation.generation("dev-whole") > gen
+    assert _do(c, "whole", "light.garden").status_code == 202, "its area belongs to B now"
+    gen = revocation.generation("dev-whole")
+    assert _rule(c, "area").status_code == 200
+    assert revocation.generation("dev-whole") > gen
+    with app.state.db.connection() as conn:
+        before = building_scope.reach_snapshot(conn)
+        conn.execute("UPDATE ha_entities SET area_id = 'lobby' WHERE entity_id = 'light.office'")
+        gen = revocation.generation("dev-whole")
+        assert building_scope.registry_moved(conn, before) == ["light.office"]
+    assert revocation.generation("dev-whole") > gen
+    assert _do(c, "whole", "light.office").status_code == 403
+
+
 def test_the_setting_never_travels_in_a_backup():
     from smplwise.services import backup
 

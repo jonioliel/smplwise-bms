@@ -57,7 +57,7 @@ def w(bulk_app, monkeypatch):
     for floor in f.values():
         _publish_plan(c, floor)
     monkeypatch.setattr(ha_client, "call_bridge_set_area", lambda *_a, **_k: {"ok": True})
-    return {"app": app, "c": c, "A": ids["A"], "B": ids["B"], **f}
+    return {"app": app, "c": c, "settings": s, "A": ids["A"], "B": ids["B"], **f}
 
 
 def _h(user: str | None) -> dict:
@@ -326,6 +326,83 @@ def test_a_change_that_frees_nothing_goes_on(w):
     assert w["c"].put(f"{API}/floors/{w['a2']}/home-link", json={"areas": {"garden": "include"}}, headers=as_user("near")).status_code == 200
 
 
+def test_the_setting_of_the_mark_or_the_area(w):
+    c = w["c"]
+    assert c.put(f"{API}/home/area-rule", json={"mode": "area"}).status_code == 200
+    _placed(w, "b", "light.lobby")  # its area is the one of A
+    assert _off(w, "root", "light.lobby") == 403
+    r = c.put(f"{API}/home/area-rule", json={"mode": "map"}, headers=as_user("root"))
+    assert (r.status_code, r.json()["details"]["reason"], _off(w, "root", "light.lobby")) == (403, "place_kept", 403), r.text
+    assert c.put(f"{API}/home/area-rule", json={"mode": "map"}).status_code == 200, "a manager without a deny"
+    assert _off(w, "root", "light.lobby") == 202
+
+
+@pytest.mark.parametrize(("path", "body"), [("multi-building", {"enabled": False}), ("building-reach", {"mode": "map"})])
+def test_a_setting_that_says_what_an_area_gives(w, path, body):
+    """It is his to change, and it frees nothing: neither what is denied to him now, nor an area that he moves afterwards."""
+    c = w["c"]
+    zone = _zone(w, "b")
+    assert c.put(f"{API}/home/{path}", json=body, headers=as_user("root")).status_code == 200
+    assert _off(w, "root", "light.lobby") == 403
+    r = _link(w, zone, "lobby")("root")
+    assert (r.status_code, r.json()["details"].get("reason")) == (403, "place_kept"), r.text
+    assert _off(w, "root", "light.lobby") == 403
+
+
+def _denied_only(w, user: str, *permissions: str, sensitive: tuple[str, ...] = ()) -> None:
+    """A manager of everything who may not do this one thing in building A."""
+    c = w["c"]
+    r = c.post(f"{API}/access/roles", json={"name": f"איסור {user}", "permissions": list(permissions), "sensitive": list(sensitive)})
+    assert r.status_code in (200, 201), r.text
+    bind(c, w["settings"], user, "site_admin", "installation", "*")
+    with w["app"].state.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES (?, 'user', ?, ?, 'building', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (f"deny-{user}", f"dev-{user}", r.json()["id"], w["A"]))
+
+
+@pytest.mark.parametrize("permission", ["alarm.disarm", "media.control", "water.view", "door.unlock"])
+def test_a_deny_that_is_not_about_the_device_holds_nothing_back(w, permission):
+    sensitive = permission in ("alarm.disarm", "door.unlock")
+    _denied_only(w, "guard", *(() if sensitive else (permission,)), sensitive=(permission,) if sensitive else ())
+    mark = _placed(w, "a", "light.office")
+    assert _mark(w, "guard", "b2", "light.office").status_code == 201
+    r = w["c"].delete(f"{API}/map-anchors/{mark}", headers=as_user("guard"))
+    assert r.status_code == 204, r.text
+    zone = _zone(w, "b")
+    r = _link(w, zone, "garden")("guard")
+    assert r.status_code == 200, r.text
+
+
+def test_the_same_deny_holds_the_device_it_is_about(w):
+    """The lobby has an alarm panel: its area does not leave the building by who may not disarm there."""
+    _denied_only(w, "guard", sensitive=("alarm.disarm",))
+    r = _link(w, _zone(w, "b"), "lobby")("guard")
+    assert r.status_code == 403 and r.json()["details"]["reason"] == "place_kept", r.text
+
+
+@pytest.mark.parametrize("mode", ["map", "area"])
+def test_one_more_mark_where_he_has_one_already(w, mode):
+    r = w["c"].put(f"{API}/home/area-rule", json={"mode": mode})
+    assert r.status_code == 200, r.text
+    _placed(w, "b", "light.lobby")
+    r = _mark(w, "near", "b2", "light.lobby")
+    assert r.status_code == 201, r.text
+
+
+def test_a_refused_version_leaves_no_picture(w):
+    c = w["c"]
+    old = c.get(f"{API}/floors/{w['a']}/map").json()["plan"]["id"]
+    assets = c.get(f"{API}/floors/{w['a']}/plan-assets").json()
+    new = c.post(f"{API}/floors/{w['a']}/plan-versions", json={"asset_id": (assets.get("assets") or assets.get("items"))[0]["id"]}).json()["id"]
+    assert c.post(f"{API}/plan-versions/{new}/publish").status_code == 200
+    _wired(w, "a")
+    rev = next(v["revision"] for v in c.get(f"{API}/floors/{w['a']}/plan-versions").json()["versions"] if v["id"] == old)
+    files = lambda: sorted(p.name for p in Path(w["settings"].data_dir).rglob("version-*.png"))  # noqa: E731
+    before = files()
+    assert before and c.post(f"{API}/plan-versions/{old}/rollback", json={"revision": rev}, headers=as_user("near")).status_code == 403
+    assert files() == before
+
+
 def test_a_refusal_is_audited_with_the_device_and_leaves_nothing_else(w):
     zone = _zone(w, "a2")
     assert _link(w, zone, "lobby")("near").status_code == 403
@@ -338,21 +415,37 @@ def test_a_refusal_is_audited_with_the_device_and_leaves_nothing_else(w):
         assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'zone.area_links' AND decision = 'allowed'").fetchone()[0] == 0
 
 
-# the writes that change where a device, an area or a floor stands: each is made between a guard and its check
+# the writes that change where a device, an area or a floor stands: each is made between a guard and its check. "file:name" = in this router only
 WRITERS = frozenset({"insert_anchor", "end_anchor", "end_floor_anchors", "soft_delete_floor", "soft_delete_building", "set_zone_area", "put_floor_link", "delete_floor_link",
                      "include_area", "exclude_area", "delete_area_link", "put_area_building", "delete_area_building", "zones_store.delete_zone", "delete_auto_zones_except",
-                     "apply_conversion", "unshare", "shared_spaces.add_member", "shared_spaces.remove_member", "set_entity_area", "copy_published", "publish_version", "commit_shared_publish", "structure.remove_floor",
-                     "fm.apply"})
+                     "apply_conversion", "unshare", "shared_spaces.add_member", "shared_spaces.remove_member", "set_entity_area", "copy_published", "publish_version",
+                     "commit_shared_publish", "structure.remove_floor", "fm.apply", "zones_store.patch_zone", "archive_version", "geometry_store.publish",
+                     "plan_geometry.py:store.publish", "plan_geometry.py:store.rollback"})
+GUARDS = {"PlaceGuard", "RemapGuard", "_remap_guard"}
 
 
 def test_every_route_that_moves_something_asks():
-    bare = []
-    for path in sorted((Path(ha_client.__file__).parents[1] / "routers").glob("*.py")):
+    bare, met = [], set()
+    root = Path(ha_client.__file__).parents[1] / "routers"
+    for path in sorted(root.rglob("*.py")):
         for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(fn, ast.FunctionDef) or fn.name == "_write_rows":  # its caller holds the guard (home_mapping.apply_mapping)
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name == "_write_rows":  # its caller holds the guard (home_mapping.apply_mapping)
                 continue
-            called = [ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)]
-            calls = {*called, *(name.rsplit(".", 1)[-1] for name in called)}
-            if calls & WRITERS and not calls & {"PlaceGuard", "RemapGuard", "_remap_guard", "would_free"}:
-                bare.append(f"{path.name}: {fn.name} ({', '.join(sorted(calls & WRITERS))})")
+            lines: dict[str, list[int]] = {}
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Call):
+                    full = ast.unparse(n.func)
+                    for name in {full, full.rsplit(".", 1)[-1], f"{path.name}:{full}"}:
+                        lines.setdefault(name, []).append(n.lineno)
+            writes = {name: at for name, at in lines.items() if name in WRITERS}
+            met |= writes.keys()
+            if not writes:
+                continue
+            first, last = min(min(at) for at in writes.values()), max(max(at) for at in writes.values())
+            opened = [at for name in GUARDS for at in lines.get(name, [])]
+            held = opened and min(opened) < first and max(lines.get("check", [0])) > last
+            asked = min(lines.get("would_free", [10**9])) <= first  # the write itself is made elsewhere
+            if not held and not asked:
+                bare.append(f"{path.name}: {fn.name} ({', '.join(sorted(writes))})")
     assert bare == []
+    assert WRITERS - met == set(), "a write of the list that no route makes: rename it here too"

@@ -24,6 +24,10 @@ REASON = "place_kept"
 SEEN = frozenset({"entity.state.read", "devices.read", "events.read", "events.ack", "alarm.view", "media.read", "water.view", "water.ack",
                   "schedule.view", "schedule.manage", "automation.manage", "scene.manage", "script.run", "script.manage"})
 JUDGED = tuple(sorted(SEEN | ha_scope.OPERATE))
+_ROWS = {"alarm": "SELECT entity_id FROM ha_entities WHERE domain = 'alarm_control_panel'",
+         "media": "SELECT entity_id FROM ha_entities WHERE domain IN ('media_player', 'remote')",
+         "door": "SELECT entity_id FROM ha_entities WHERE domain = 'lock' UNION SELECT entity_id FROM intercom_door_map",
+         "water": "SELECT source_ref FROM water_meters"}
 
 
 class Reach:
@@ -39,6 +43,7 @@ class Reach:
                 self.floors[permission] = ha_scope.visible_floors(conn, principal, permission)
         self._placed: ha_scope.Placements = ha_scope.placements(conn) if self.floors else {}
         self._own: ha_scope.Placements | None = None
+        self._of: dict[str, frozenset[str]] = {}
 
     def placed(self, permission: str) -> ha_scope.Placements:
         """The alarm goes by an entity's own places; a shared room widens nobody's alarm permission."""
@@ -48,11 +53,26 @@ class Reach:
             self._own = ha_scope.own_placements(self.conn)
         return self._own
 
+    def concerns(self, permission: str, entity_id: str) -> bool:
+        """Whether the permission is about this device at all: the alarm's of the alarm's own rows, the media's of players, unlocking of doors and
+        the water's of its meters. Everything else is about every device."""
+        kind = permission.split(".", 1)[0]
+        if kind not in _ROWS:
+            return True
+        if kind not in self._of:
+            rows = {r[0] for r in self.conn.execute(_ROWS[kind])}
+            if kind == "alarm":
+                from . import alarm
+
+                rows |= alarm.managed_controls(self.conn)
+            self._of[kind] = frozenset(rows)
+        return entity_id in self._of[kind]
+
     def kept(self) -> dict[str, frozenset[str]]:
         out: dict[str, frozenset[str]] = {}
         for permission, (_wide, floors) in self.floors.items():
             placed = self.placed(permission)
-            hit = frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if ha_scope.barred(floors, placed, e))
+            hit = frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if self.concerns(permission, e) and ha_scope.barred(floors, placed, e))
             if hit:
                 out[permission] = hit
         return out
@@ -142,10 +162,10 @@ def mark_frees(conn: sqlite3.Connection, principal: Principal, entity_id: str, f
     reach = reach or Reach(conn, principal)
     for permission, (_wide, floors) in reach.floors.items():
         placed = reach.placed(permission)
-        if not ha_scope.barred(floors, placed, entity_id):
-            continue
         by_mark = copy(floors)
         by_mark.area_out = frozenset()
+        if not reach.concerns(permission, entity_id) or not ha_scope.barred(by_mark, placed, entity_id):
+            continue
         for here in (floors if floor_id is None else {floor_id} & floors):
             if ha_scope.entity_visible(False, by_mark, {entity_id: [*placed.get(entity_id, []), {"floor_id": here}]}, entity_id):
                 return True

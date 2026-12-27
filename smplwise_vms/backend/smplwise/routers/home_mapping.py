@@ -28,6 +28,7 @@ from ..errors import ApiError, conflict, validation
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import building_filter, building_scope, home_mapping_store as store
 from ..services import multi_building_check as mbc
+from ..services import place_guard
 from ._common import rid as _rid
 from .catalog import P_CONTENT, get_site
 from ..wire import home_mapping as W
@@ -332,10 +333,12 @@ def put_area_rule(body: AreaRuleIn, request: Request, principal: Principal = Dep
     """AREA-RULE-2830: what decides about a device that is marked on an allowed floor while its area belongs to a denied place."""
     require(conn, principal, "rbac.roles.manage", INSTALLATION)  # who reaches which device, as `put_building_reach`
     was = building_scope.area_rule(conn)
+    guard = place_guard.PlaceGuard(conn, principal)
     set_setting(conn, building_scope.AREA_RULE_KEY, body.mode)
+    guard.check()
     audit(conn, actor=principal, action="security.area_rule", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
           details={"mode": body.mode, "was": was, "multi_building": multi_building_on(conn)})
-    if building_scope.mapping_reach_on(conn):
+    if building_scope.areas_matter(conn):
         building_scope.mapping_changed(conn)
     return {"mode": body.mode}
 

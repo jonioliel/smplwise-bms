@@ -10,8 +10,15 @@ denied to him, one setting of the installation decides:
 - **The area** (`area`): the device is not his, on any map or list.
 
 The rule is the same for a person who holds the whole installation with a denied place, and for one who holds a building or single floors.
-A device that is marked nowhere follows its area. A device that is marked on a denied floor as well follows that denial. The setting counts only while the
-mapping of the areas counts for permissions (several buildings on, and "building permission by" = map and mapping).
+A device that is marked nowhere follows its area. A device that is marked on a denied floor as well follows that denial.
+
+What is denied on a place counts by the area of a device always. The two settings of the mapping (several buildings, and "building permission by") say what
+an area gives to a person who holds a building, and nothing else: with either of them off, an area gives nothing and a denial stays as it was.
+
+| The mapping | A person with a denied place | A person without one |
+| --- | --- | --- |
+| counts for permissions | not his: what is marked there, and what belongs there by its area and is marked on no floor of his | his building: by the marks and by the areas |
+| does not count | the same | his building: by the marks |
 
 A mark is an item on the map, or the switch of a lighting circuit of a published plan. It is made by somebody who reaches the device already.
 
@@ -25,6 +32,8 @@ A mark is an item on the map, or the switch of a lighting circuit of a published
 - The setting is not part of a backup (`SETTINGS_KEEP`), as the other settings of who reaches what.
 
 ## What changes by itself after the upgrade
+With one building, or with "building permission by" = map, a denied place counts by the area too. For a person without a denied place nothing changes.
+
 With several buildings on, a device marked on an allowed floor whose area is denied is shown to those people and operated by their permissions. To keep it
 closed, choose "The area".
 

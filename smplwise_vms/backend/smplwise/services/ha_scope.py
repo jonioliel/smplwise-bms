@@ -6,7 +6,8 @@ structure (T085). HA areas and floors are the owner's naming, not a scope - with
 on a multi-building site, under the installation setting "הרשאת בניין לפי" = "מפה + מיפוי אזורים" (the default), a holder bound to a
 BUILDING (or above it) also reaches the entities whose area the home mapping puts in that building (services/building_scope) - a union
 with the placement rule, decided here only (`FloorSet.mapped`, `mapping_decision`), so every caller of this module follows it. A floor
-binding never gains anything from the mapping, an unmapped area adds nothing, and an explicit deny on the floor the area maps to wins -
+binding never gains anything from the mapping, an unmapped area adds nothing, and an explicit deny on the floor the area maps to wins,
+whether the mapping gives anything or not (a single building, or "מיקום במפה": what is denied stays denied) -
 except over a mark on the map of a floor the caller may use, where the setting `security.area_rule` says which of the two decides (AREA-RULE-2830;
 by default the mark)."""
 from __future__ import annotations
@@ -153,11 +154,10 @@ def _denied_somewhere(who: Evaluator, permission: str, *, live: bool = False) ->
 
 
 def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denied: frozenset[str]) -> frozenset[str]:
-    """The entities whose area the home mapping puts on a denied floor or in a denied building; empty while the mapping does not count."""
+    """The entities whose area the home mapping puts on a denied floor or in a denied building. The two settings of the mapping say what an area
+    gives; they never say what a deny takes. Asked only about a person with a deny."""
     from . import building_scope
 
-    if not building_scope.mapping_reach_on(conn):
-        return frozenset()
     gone = {r[0] for r in conn.execute("SELECT id FROM buildings WHERE deleted_at IS NULL").fetchall()
             if who.authorize(permission, ("building", r[0])).reason == "explicit_deny"}
     if not gone and not denied:

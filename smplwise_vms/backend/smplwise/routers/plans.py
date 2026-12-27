@@ -473,7 +473,12 @@ def rollback_version(version_id: str, body: RollbackIn, request: Request, princi
     restored = get_version(conn, restored_id)
     carried, pending = _carry_anchors(conn, restored, now)
     geometry_store.copy_published(conn, v, restored, principal.user_id, now)
-    guard.check()
+    try:
+        guard.check()
+    except ApiError:  # the copied pictures belong to no version
+        for made in (out, out.with_name(out.stem + ".stylized.png")):
+            made.unlink(missing_ok=True)
+        raise
     audit(conn, actor=principal, action="plan.version.rollback", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
           details={"restored_from": version_id, "version_id": restored_id, "previous_version_id": previous["id"] if previous else None, "anchors_carried": carried, "needs_alignment": pending})
     return localize_for(conn, principal, version_row(restored))

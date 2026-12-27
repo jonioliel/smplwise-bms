@@ -528,7 +528,7 @@ export class SystemMapping extends LitElement {
     const label = tr('התקן שמסומן בקומה מותרת, והאזור שלו חסום');
     return html`<div class="set" data-mapping-setting="area_rule">
       <span class="l">${label}</span>
-      <span class="h">${cur === 'map' ? tr('הסימון במפה קובע: מי שהקומה מותרת לו רואה את ההתקן ומפעיל אותו לפי ההרשאות.') : tr('האזור קובע: מי שהאזור חסום לו לא רואה את ההתקן, גם כשהוא מסומן בקומה שמותרת לו.')} ${tr('חל רק כשריבוי בניינים פעיל.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
+      <span class="h">${cur === 'map' ? tr('הסימון במפה קובע: מי שהקומה מותרת לו רואה את ההתקן ומפעיל אותו לפי ההרשאות.') : tr('האזור קובע: מי שהאזור חסום לו לא רואה את ההתקן, גם כשהוא מסומן בקומה שמותרת לו.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
       <sw-segmented label=${label} .value=${live(cur)} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => void this.setAreaRule(e.detail.value as AreaRule)}
         .options=${AREA_RULES.map((v) => ({ value: v, label: text[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
   }
