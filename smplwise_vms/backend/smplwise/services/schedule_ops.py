@@ -355,7 +355,7 @@ def _safe(text: Any) -> str:
 
 
 _UNKNOWN_RUN: set[str] = set()  # R6AD-04: schedules whose last run-now may or may not have run (the next one asks a fresh confirmation)
-WRITE_UNKNOWN_TEXT = "רכיב התזמונים לא ענה בזמן; ייתכן שהשינוי נשמר. רעננו לפני ניסיון נוסף."  # the sentence of ha_client.call_bridge_schedule
+WRITE_UNKNOWN_TEXT = "רכיב התזמונים לא ענה בזמן; ייתכן שהשינוי נשמר. רעננו לפני ניסיון נוסף."  # the sentence of `ha_client.call_bridge_schedule`
 RUN_UNKNOWN_TEXT = "לא ידוע אם ההרצה בוצעה: הקשר נפסק אחרי שהבקשה נשלחה. בדקו את מצב ההתקנים לפני הרצה נוספת."
 
 
