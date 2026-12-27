@@ -40,3 +40,22 @@ In 2.82 a meter with old numbers and a jump costs five times that (`METER-REPLAY
 - With many waiting drafts a round takes some minutes more than before, because of the 30 seconds between the passes. New automatic bills are made after the waiting drafts were read,
   so they wait for that too.
 - The computation of one draft is not shorter.
+
+## 5. What ran
+
+| Check (workstation, 27.12) | Result |
+| --- | --- |
+| `test_bills_time_budget_2830.py`, `439dfffb4a` | 16 passed |
+| `test_janitor.py`, `439dfffb4a` | 12 passed |
+| `test_elec_climb_hold_2810.py`, `test_water_climb_hold_2810.py`, `439dfffb4a` | 19 and 8 passed |
+| `test_data_rules_2_water_2550.py`, `test_data_rules_billing_2540.py`, `test_data_rules_water_2540.py`, `test_energy_elecbill77.py`, `test_meter_catch_up_setting_2820.py`, `test_silent_meter_quarter_2810.py`, `test_bill_draft_cleanup_2800.py`, `439dfffb4a` | 126 passed |
+| `test_bill_fail_shown_2820.py`, `439dfffb4a` | all 30 passed; the process was cut at the end by the limit of ten minutes. The same file takes nine and a half without this row |
+| `test_bill_ledger_lifecycle_b.py`, `439dfffb4a` | 23 passed, 2 failed: the recorded statements of an automatic run |
+| The same file, this row over `f3f1d15f65` | 25 passed, with the record of 2.82 as it is |
+| `test_jobs_fail_silent_2820.py`, `439dfffb4a` | 1 failed, corrected in 2.82 by `ae6ae55013` |
+| The other files of the bills | NOT_RUN on this branch. They run on the assembled version |
+
+The two failures of the record are not of this row. The branch stands over `7689dbf6c6`, whose record is older than the shift notices; 2.82 recorded it again in `bfb5023e5d`
+(`SAVEPOINT shift_alert`, and the defaults of the new notices). Over the head of 2.82 this row adds no statement, takes none and changes no order.
+
+With `DAYS-NOT-BILLED-ALERT-2830` one line is to be written by hand, though git sees no conflict: a round that was dropped in a pause does not look for the days either (`and not dropped` in `auto_round`).
