@@ -38,6 +38,11 @@ class Street:
     def limits(self, **values) -> None:
         self.gate.limits = dataclasses.replace(self.gate.limits, **values)
 
+    def use_up(self) -> None:
+        """The one report the network of `a` may send is sent (a window without room for any would be full only after a first one)."""
+        self.limits(sticker_report_per_network=((600.0, 1),))
+        assert report(self.a, self.code, "noise").status_code == 200
+
     def stored(self) -> int:
         return rows(self.s4, "SELECT COUNT(*) AS n FROM report_sticker_reports")[0]["n"]
 
@@ -91,7 +96,8 @@ def test_a_refused_read_adds_nothing_to_the_ceiling(w):
 # ---------------------------------------------------------------- what a refusal says
 
 def test_a_refusal_of_a_live_sticker_says_whom_to_call(w):
-    w.limits(sticker_read_per_network=((60.0, 1),), sticker_report_per_network=((600.0, 0),))
+    w.use_up()
+    w.limits(sticker_read_per_network=((60.0, 1),))
     assert card(w.a, w.code).status_code == 200
     for r in (card(w.a, w.code), check(w.a, w.code), report(w.a, w.code, "noise")):
         body = r.json()
@@ -115,7 +121,8 @@ def test_a_busy_moment_says_it_too(w, monkeypatch):
 
 
 def test_a_dead_code_is_told_nothing_whatever_was_used_up(w):
-    w.limits(sticker_read_per_network=((60.0, 1),), sticker_report_per_network=((600.0, 0),))
+    w.use_up()
+    w.limits(sticker_read_per_network=((60.0, 1),))
     assert [card(w.a, w.code).status_code for _ in range(2)] == [200, 429]
     assert w.s4.c.delete(f"{ST}/{w.item['id']}").status_code == 200
     for r in (card(w.a, w.code), check(w.a, w.code), report(w.a, w.code, details=FIRE)):
@@ -177,14 +184,15 @@ def test_no_window_refuses_a_danger(w, monkeypatch, window):
 
 
 def test_a_danger_over_the_limit_is_kept_without_its_photo(w):
-    w.limits(sticker_report_per_network=((600.0, 0),))
+    w.use_up()
     r = report(w.a, w.code, "noise", details=FIRE, photo=jpeg())
     assert r.status_code == 200 and r.json() == {"state": "received", "photo_saved": False}
-    assert [x["photo_path"] for x in rows(w.s4, "SELECT photo_path FROM report_sticker_reports")] == [None]
+    assert [x["photo_path"] for x in rows(w.s4, "SELECT photo_path FROM report_sticker_reports")] == [None, None]
 
 
 def test_what_is_read_over_the_limit_has_an_end_of_its_own_and_others_do_not_feel_it(w):
-    w.limits(sticker_report_per_network=((600.0, 0),), sticker_over_per_network=((60.0, 2),))
+    w.use_up()
+    w.limits(sticker_over_per_network=((60.0, 2),))
     assert [report(w.a, w.code, details=FIRE).status_code for _ in range(3)] == [200, 200, 429]
     assert report(w.b, w.code, details=FIRE).status_code == 200
 
@@ -213,9 +221,9 @@ def test_with_every_draft_open_a_report_joins_one(w):
     for i in range(rs.OPEN_PER_STICKER + 3):
         report(w.a, w.code, "other", mode="separate", details=f"א{i}", ua=f"p{i}")
     assert len(drafts(w.s4)) == rs.OPEN_PER_STICKER
-    assert report(w.b, w.code, "door", details="הדלת תקועה").status_code == 200
+    assert report(w.b, w.code, "door", details="הדלת נסגרת לאט").status_code == 200
     assert len(drafts(w.s4)) == rs.OPEN_PER_STICKER, "it joins an open one, and the team reads its words"
-    assert rows(w.s4, "SELECT problem_key FROM report_sticker_reports WHERE details = ?", "הדלת תקועה") == [{"problem_key": "door"}]
+    assert rows(w.s4, "SELECT problem_key FROM report_sticker_reports WHERE details = ?", "הדלת נסגרת לאט") == [{"problem_key": "door"}]
 
 
 def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monkeypatch):
@@ -227,10 +235,11 @@ def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monke
     assert w.stored() == 4 and drafts(w.s4)[0]["report_count"] == 5
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
     assert drafts(w.s4)[0]["urgency"] == "urgent"
-    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
+    for _ in range(2):  # a problem of its own opens a draft, and the first one that joins it rings
+        assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
     n = w.stored()
     assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "rang a moment ago"
-    assert w.stored() == n and drafts(w.s4)[0]["report_count"] == 8
+    assert w.stored() == n == 7 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
 
 
 def test_one_network_opens_a_part_of_the_drafts_of_the_installation_only(w, monkeypatch):
