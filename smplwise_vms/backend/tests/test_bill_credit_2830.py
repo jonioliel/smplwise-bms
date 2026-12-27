@@ -572,6 +572,21 @@ def test_a_mark_of_money_that_nobody_wrote_stays_when_a_payment_before_it_is_tak
 
 
 @BOTH
+def test_the_mark_of_another_customer_is_not_touched(w, base):
+    """A correction from before BILL-CORRECT-CUSTOMER-2800, of an account that had passed to somebody else: the payment of the first customer is taken back, and the
+    second one paid."""
+    b = bill(w, base)
+    [p] = pay(w, base, b, "100.00")["payments"]["items"]
+    second = marked(w, base, of(w, base, w.correct(b, base), "100.00"))
+    with w.g.db.connection() as conn:
+        mine = conn.execute(f"SELECT customer_id FROM {TABLES[base]}_bills WHERE id = ?", (b["id"],)).fetchone()[0]
+        other = conn.execute("SELECT id FROM energy_customers WHERE id != ? ORDER BY id", (mine,)).fetchone()[0]
+    w.sql(f"UPDATE {TABLES[base]}_bills SET customer_id = ? WHERE id = ?", other, second["id"])
+    take_back(w, base, b, p["id"])
+    assert (now(w, base, b)["state"], now(w, base, second)["state"], now(w, base, second)["paid"]["at"][:10]) == ("void", "paid", second["paid"]["at"][:10])
+
+
+@BOTH
 def test_with_a_credit_in_the_line_what_is_left_is_paid_with_its_sum(w, base):
     """10.00 covered, 20.00 now: a mark alone would say that 10.00 were received, and nobody would know it when the credit goes back."""
     first, second = several(w, base, ["0.00", "10.00"])

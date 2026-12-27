@@ -176,11 +176,15 @@ def again(kind: BillKind, conn: sqlite3.Connection, bid: str, only: set[str] | N
     where one can also be of money that nobody wrote (bill_payments.alone); in a line with a credit there is none (bill_payments.pay)."""
     pays.settle(kind, conn, bid)
     row = bl.get_bill(kind, conn, bid)
+    customer, had = row["customer_id"], bl.balance(kind, conn, row).received
     while row["replaced_by_bill_id"]:
-        had = bl.balance(kind, conn, row).received
         row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
+        if row["customer_id"] != customer:  # one from before BILL-CORRECT-CUSTOMER-2800, of an account that passed to somebody else
+            continue
         if (only is None or row["id"] in only) and row["paid_at"] and not pays.has_sums(kind, conn, row["id"]) and Decimal(row["total"]) != had:
             pays.settle(kind, conn, row["id"])
+            row = bl.get_bill(kind, conn, row["id"])
+        had = bl.balance(kind, conn, row).received
     pays.recount(kind, conn, bid)
 
 

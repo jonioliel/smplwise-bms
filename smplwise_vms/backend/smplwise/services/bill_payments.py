@@ -155,13 +155,17 @@ def has_sums(kind: BillKind, conn: sqlite3.Connection, bid: str) -> bool:
 
 
 def alone(kind: BillKind, conn: sqlite3.Connection, bid: str) -> set[str]:
-    """The corrections after this bill that were marked without a sum when nothing was left to settle: such a mark is of no money."""
+    """The corrections after this bill that were marked without a sum when nothing was left to settle: such a mark is of no money. Of the same customer: the money of one
+    is not counted for another (bill_ledger.balances)."""
     out, row = set(), bl.get_bill(kind, conn, bid)
+    customer, had = row["customer_id"], bl.balance(kind, conn, row).received
     while row["replaced_by_bill_id"]:
-        had = bl.balance(kind, conn, row).received
         row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
+        if row["customer_id"] != customer:
+            continue
         if row["paid_at"] and not has_sums(kind, conn, row["id"]) and Decimal(row["total"]) == had:
             out.add(row["id"])
+        had = bl.balance(kind, conn, row).received
     return out
 
 
