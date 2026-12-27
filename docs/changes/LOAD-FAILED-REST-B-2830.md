@@ -43,4 +43,12 @@ Added on top, after the reading of 8502477a9c:
   was closed and opened again. A reload of the page forgets it. The device is not turned on by it.
 - The head of the card does not repeat the state of the tile. It was so already; there is a test for it now.
 
-Status of this part: NOT_RUN.
+Status of this part, run on the PC at 4f87ecb979:
+
+- On the code of 8502477a9c four of its seven tests failed, each for its own reason; the other three hold behaviour that was there already.
+- The whole file passes with the change: 18 on desktop. The two auto-off tests and the two of a device that is still read were also run on the phone and
+  on the tablet, in the copy that takes the pictures.
+- Types of the changed files and what they import, eslint and 54 unit tests: passed.
+- Neighbours, desktop only: device activity (1 skipped), device cards and their verification, tickets of a device: passed.
+- Pictures of the unconfirmed auto-off were looked at in Hebrew, light, in the three sizes.
+- NOT_RUN: the build, the types of the whole project, the pixel comparison, English and dark pictures, a live server.
