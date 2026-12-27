@@ -16,4 +16,5 @@ added at its end. An edit that changes no time compares nothing (every date is o
 
 Tests, written before the change: `tests/test_calendar_count_split_2830.py`.
 
-Status: NOT_RUN.
+Status: on aa08112412 the server ran seven calendar files, all green (count_split, room_move, displace_guard, displace_scope, date_rooms, recurrence, engine);
+on ef999bf271 13 cases of the new file failed and 4 passed. The cases on the date itself were added afterwards and check what was already so: NOT_RUN.
