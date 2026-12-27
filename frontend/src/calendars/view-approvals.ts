@@ -219,7 +219,7 @@ export class CalViewApprovals extends LitElement {
   }
 
   /** The entries around the request: its own dates (a series) and whoever holds the window. Only the last request asked for is written. `named`: the
-   * bookings that the server refused the approval for - also those that only the buffer beside the window makes a collision. */
+   * bookings that the server refused the approval for - also those outside the hours of the opened request. */
   private async readWindow(r: CalRequest, named: Named[] = []): Promise<void> {
     if (!this.ctx) return;
     const seq = ++this.readSeq;
@@ -269,6 +269,7 @@ export class CalViewApprovals extends LitElement {
     } catch (e) {
       this.actErr = this.errText(e);
       if (e instanceof ApiError && e.code === 'slot_held') await this.select(r, true, (e.body.details as { conflicts?: Named[] } | undefined)?.conflicts ?? []);
+      if (e instanceof ApiError && e.code === 'slot_held') this.pick = r.event_id; // the refusal is about this one, not about the first in line
       if (e instanceof ApiError && e.code === 'slot_held') this.actErr = this.errText(e);
       return false;
     } finally {

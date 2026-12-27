@@ -128,12 +128,12 @@ test.describe('the approvals', () => {
 
 test.describe('an approval, on a computer and on a phone', () => {
   const V = `${P} cal-view-approvals`;
-  for (const [how, seen] of [['could not be read', 'down'], ['is only inside the buffer beside the window', 'beside']] as const) {
+  for (const [how, seen] of [['could not be read', 'down'], ['holds only the window of another request in the same queue', 'beside']] as const) {
     test(`an approval does not displace a booking that the approver was not shown: it ${how}`, async ({ page }) => {
       await open(page, '/calendars/approvals');
       await expect(page.locator(`${V} [data-req]`).first()).toBeVisible();
-      // the demo's own data: the first in line for a window that one approved booking holds
-      const { id, holders } = await page.locator(P).evaluate(async (el, mode) => {
+      // the demo's own data: several requests for a window that one approved booking holds; in the second case it ends before the opened one starts
+      const { id, rival, holders } = await page.locator(P).evaluate(async (el, mode) => {
         const w = window as unknown as { cal: Calls; states: () => Promise<string[]> };
         const host = el as HTMLElement & { api: Record<string, (...a: unknown[]) => Promise<never>>; requestUpdate(): void };
         const api = host.api;
@@ -153,7 +153,8 @@ test.describe('an approval, on a computer and on a phone', () => {
           }) });
           host.requestUpdate();
         }
-        return { id: r.event_id, holders: holders.length };
+        const rival = requests.find((q) => q.start < r.start && q.end > r.start && (q.room_calendar_id ?? q.calendar.id) === (r.room_calendar_id ?? r.calendar.id))!;
+        return { id: r.event_id, rival: rival.event_id, holders: holders.length };
       }, seen);
       expect(holders).toBe(1);
       const next = page.locator(`${V} [data-pager]`).getByRole('button', { name: 'הבא' });
@@ -161,6 +162,7 @@ test.describe('an approval, on a computer and on a phone', () => {
       await page.locator(`${V} [data-req="${id}"]`).click();
       await expect(page.locator(`${V} [data-lane-id="${id}"]`)).toBeVisible();
       await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(0);
+      if (seen === 'beside') await page.locator(`${V} [data-pick]`).selectOption(rival);
       await expect(page.locator(`${V} [data-apply]`)).toHaveText('אישור'); // not "אישור ודחיקה"
       await page.locator(`${V} [data-apply]`).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.filter((x) => x.name === 'decide').length)).toBe(1);
@@ -169,6 +171,7 @@ test.describe('an approval, on a computer and on a phone', () => {
       // the refusal names the booking: now the approver sees it, and may displace it knowingly
       await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
       await expect(page.locator(`${V} [data-apply]`)).toHaveText('אישור ודחיקה');
+      if (seen === 'beside') await expect(page.locator(`${V} [data-pick]`)).toHaveValue(rival); // still the request that was refused
       await page.locator(`${V} [data-apply]`).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { states: () => Promise<string[]> }).states())).toEqual(['displaced']);
     });

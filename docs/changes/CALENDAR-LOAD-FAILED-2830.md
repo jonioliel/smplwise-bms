@@ -9,7 +9,9 @@ Target 2.83. Screens only. Builds on LOAD-FAILED-REST-B-2830, which did the edit
 | A new booking (`calendars/event-drawer.ts`) | "free" of the time before stayed until the next answer, and answers could land in the wrong order | it goes at once, only the last answer counts, and a check that failed is said |
 
 A booking is displaced only when it stands in the lanes on the screen. When the server refuses the approval (409 `slot_held`) the bookings it names are
-added to the lanes, also those that only the buffer beside the window makes a collision, and "approve and displace" is then an own decision.
+added to the lanes, and "approve and displace" is then an own decision. This also covers a booking that holds only the window of another request in the
+same queue (its count of conflicts displaced it before, without a word), and a neighbour inside the buffer (it was refused before too, but nothing said
+how to go on).
 
 Not covered by the screen: another date of a series, a second booking of the window, and a booking that was made meanwhile. The server displaces whatever
 it finds once `displace_existing` is sent; its protection is a separate row.
