@@ -143,6 +143,7 @@ itself; this is about development databases alone, no release had them.
 - `ca126f4c05` a refund is expected in the published English wording
 - `315542712e` the migrations of the payments follow the stickers
 - `eb6c8de7e7` BILL-NO-PAY-DETAILS-2830 beside BILL-CREDIT-NEXT-2830: a bill that a credit covers does not ask how to pay
+- `4c4c9ff73b` BILL-NO-PAY-DETAILS-2830: an older test of the whole refusal of an issue expects the missing payment details to be told before it, not in it
 - `69442bf90c` the guard of the moves is always run by the gate, and a remark in the schedules is not read as a call
 - `f535e39db5`, `9c1e58e3c2` the wire types, the list of the routes and the counts of the texts of the merged tree
 
