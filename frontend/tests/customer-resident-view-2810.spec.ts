@@ -254,7 +254,7 @@ for (const lang of ['he', 'en'] as const) {
     const panel = await watch(page, 'c2-p6');
     const he = lang === 'he';
     await expect(panel.locator('[data-bill="m1"]')).toContainText(he ? 'אין מה לשלם' : 'Nothing to pay');
-    await expect(panel.locator('[data-bill="m2"]')).toContainText(he ? 'להחזר 12.40 ₪' : 'Refund due: 12.40 ₪');
+    await expect(panel.locator('[data-bill="m2"]')).toContainText(he ? 'להחזר 12.40 ₪' : 'Refund due 12.40 ₪');
     await expect(panel.locator('[data-bill="m2"]')).toContainText(he ? 'תוקן אחרי שסומן כשולם' : 'Corrected after it was marked as paid');
     while (!(await panel.locator('[data-bill="m3"]').count())) await panel.locator('.bills sw-pager button').last().click();
     await expect(panel.locator('[data-bill="m3"]')).toContainText('14:30');
