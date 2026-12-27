@@ -12,6 +12,7 @@ from test_building_scope_control_2351 import _site
 from test_building_scope_single_2351 import _multi_on
 from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
 from test_place_deny_2830 import _deny, _do, _get, _group, _place, _role
+from test_plan_geometry_binding import OBJ
 
 from smplwise.services import building_scope, door_authority, ha_scope, revocation
 from smplwise.services.access_grants import principal_of
@@ -57,7 +58,7 @@ def _seen(w, user: str, eid: str) -> dict[str, bool]:
     found = c.get(f"{API}/search", params={"q": eid}, headers=as_user(user))
     assert found.status_code == 200, found.text
     return {"map": f'"{eid}"' in _get(c, user, f"floors/{w['ids']['fB']}/map").text,
-            "search": f'"{eid}"' in found.text,
+            "search": f'"{eid}"' in json.dumps(found.json()["results"]),  # the answer repeats the question
             "page": c.get(f"{API}/ha/entities/{eid}", headers=as_user(user)).status_code == 200,
             "list": f'"{eid}"' in listed.text,
             "action": _do(c, user, eid).status_code == 202}
@@ -83,7 +84,7 @@ def test_the_stored_events_follow_the_same_rule(two):
         with app.state.db.connection(mode="read") as conn:
             return "light.lobby" in ha_scope.events_hidden(conn, principal_of(f"dev-{user}"), "events.read")
 
-    listed = lambda: "e-light.lobby" in {e["id"] for e in _get(c, "whole", "events").json()["events"]}  # noqa: E731
+    listed = lambda: "e-light.lobby" in {e["id"] for e in _get(c, "whole", "events?date=2026-11-02").json()["events"]}  # noqa: E731
     assert listed() and not any(hidden(u) for u in (*PEOPLE, "free"))
     assert _rule(c, "area").status_code == 200
     assert not listed() and all(hidden(u) for u in PEOPLE) and not hidden("free")
@@ -116,8 +117,9 @@ def _wire(c, two, eid: str, user: str | None):
     h = as_user(user) if user else {}
     vid = c.get(f"{API}/floors/{two['ids']['fB']}/map").json()["plan"]["id"]
     g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true").json()
+    lamp = OBJ("o-lamp", item="light.ceiling", z_m=2.5, size={"w_m": 0.4, "d_m": 0.4, "h_m": 0.1})  # a structure of circuits alone is not published
     circuit = {"id": "k1", "name": "אולם", "switch_entity_id": eid, "member_ids": [], "color_token": "circuit-1", "power_w": 0}
-    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], circuits=[circuit]), "base_revision": g["geometry"]["revision"]}, headers=h)
+    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], objects=[lamp], circuits=[circuit]), "base_revision": g["geometry"]["revision"]}, headers=h)
     return r if r.status_code != 200 else c.post(f"{API}/plan-versions/{vid}/geometry/publish", headers=h)
 
 
@@ -138,7 +140,7 @@ def test_a_circuit_is_wired_by_who_reaches_the_switch(two, mode):
 def test_a_mark_is_made_by_who_operates_the_device(two):
     """The deny takes the operation alone: he sees the device, and does not put it on a floor of his."""
     app, c, s = two["app"], two["c"], two["s"]
-    operate = _role(c, "הפעלה", "devices.control", "ha.entity.control")
+    operate = _role(c, "הפעלה", "devices.control", sensitive=("ha.entity.control",))
     bind(c, s, "hand", "site_admin", "installation", "*")
     _deny(app, "hand", operate, ("building", two["ids"]["A"]))
     put = lambda user: c.post(f"{API}/floors/{two['ids']['fB']}/anchors", json={"resource_type": "ha_entity", "resource_id": "light.garden", "x": 0.4, "y": 0.4},  # noqa: E731
@@ -155,6 +157,7 @@ def test_a_group_follows_the_rule_of_its_members(two):
     c = two["c"]
     _group(two["app"], "light.office", "light.lobby")
     assert _do(c, "whole", "light.office").status_code == 202
+    _group(two["app"], "light.office", "light.lobby")  # the fake answered the action with a state that lists no members
     assert _rule(c, "area").status_code == 200
     assert _do(c, "whole", "light.office").status_code == 403
 

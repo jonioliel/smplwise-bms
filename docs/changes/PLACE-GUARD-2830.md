@@ -31,4 +31,11 @@ The map offers no operation on a group with a member in a denied place (`ha_scop
 `tests/test_place_guard_2830.py`: every route pressed by a person with a denied place and by a manager without one, a change that frees nothing, the audit
 row, and a scan of the routers: a function that calls one of these writes without the comparison fails it.
 
-Results: NOT_RUN.
+Results (27.12, workstation, one process per run):
+- `test_place_guard_2830.py`: 26 passed. On the branch before this change: 22 of them fail; the four that pass there are the mark of a device, the switch
+  marked on the floor, an empty floor of the structure screen, and a change that frees nothing.
+- `test_area_rule_2830.py`: 20 passed.
+- `test_place_deny_2830.py`: 48 passed. `test_building_reach_round14.py`, `test_fix_mh01_2560.py`, `test_fix_sa4_2572.py`, `test_mb_safety_2500.py`: 43 passed,
+  1 failed (`test_sa4_01`: the expectation that release 2.82 already changed; this branch stands on an earlier head).
+- `test_shared_spaces.py`, `test_permcam63_shared_spaces.py`, `test_plan_circuits_search.py`, `test_i18n_errors_en_2520.py`: passed.
+- The rest of the suite, and the screens: NOT_RUN.

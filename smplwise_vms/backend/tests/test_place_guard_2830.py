@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import itertools
+import json
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from insight215_fixtures import entity
 from test_building_scope_control_2351 import _site
 from test_building_scope_single_2351 import _multi_on
 from test_devices import _now_z, _publish_plan, bulk_app, dev_app  # noqa: F401 - fixtures
+from test_plan_geometry_binding import OBJ
 
 from smplwise.services import ha_client
 
@@ -111,11 +113,14 @@ def test_taking_a_mark_off_the_denied_floor(w):
     _kept(w, "near", "light.office", lambda user: w["c"].delete(f"{API}/map-anchors/{mark}", headers=as_user(user)))
 
 
-def _save(w, floor: str, user: str | None, circuits: list[dict]):
+LAMP = OBJ("o-lamp", item="light.ceiling", z_m=2.5, size={"w_m": 0.4, "d_m": 0.4, "h_m": 0.1})  # a structure of circuits alone is not published
+
+
+def _save(w, floor: str, user: str | None, circuits: list[dict], vid: str | None = None):
     c = w["c"]
-    vid = c.get(f"{API}/floors/{w[floor]}/map").json()["plan"]["id"]
+    vid = vid or c.get(f"{API}/floors/{w[floor]}/map").json()["plan"]["id"]
     g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true").json()
-    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], circuits=circuits), "base_revision": g["geometry"]["revision"]}, headers=_h(user))
+    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], objects=[LAMP], circuits=circuits), "base_revision": g["geometry"]["revision"]}, headers=_h(user))
     return vid, r
 
 
@@ -125,16 +130,29 @@ CIRCUIT = {"id": "k1", "name": "אולם", "switch_entity_id": "switch.hall", "m
 def _wired(w, floor: str) -> str:
     vid, r = _save(w, floor, None, [CIRCUIT])
     assert r.status_code == 200, r.text
-    assert w["c"].post(f"{API}/plan-versions/{vid}/geometry/publish").status_code == 200
+    r = w["c"].post(f"{API}/plan-versions/{vid}/geometry/publish")
+    assert r.status_code == 200 and not r.json()["unchanged"], r.text
     return vid
 
 
-def test_the_switch_of_a_circuit_on_another_floor(w):
-    _wired(w, "a")
-    assert _off(w, "near", "switch.hall") == 403
-    _vid, r = _save(w, "b", "near", [CIRCUIT])
-    assert r.status_code == 403 and [x["circuit_id"] for x in r.json()["details"]["circuits"]] == ["k1"], r.text
-    assert _save(w, "b", "lead", [CIRCUIT])[1].status_code == 200
+@pytest.mark.parametrize("switch", ["switch.hall", "light.lobby"])
+def test_the_switch_of_a_circuit_on_another_floor(w, switch):
+    """The switch stands on the denied floor by a circuit there, or by its mark."""
+    if switch == "switch.hall":
+        _wired(w, "a")
+    else:
+        _placed(w, "a", switch)
+    assert _off(w, "near", switch) == 403
+
+    def press(user: str):
+        vid, r = _save(w, "b", user, [dict(CIRCUIT, switch_entity_id=switch)])
+        return r if r.status_code != 200 else w["c"].post(f"{API}/plan-versions/{vid}/geometry/publish", headers=as_user(user))
+
+    r = press("near")
+    assert (r.status_code, _off(w, "near", switch)) == (403, 403), r.text
+    assert [x["circuit_id"] for x in r.json()["details"]["circuits"]] == ["k1"]
+    r = press("lead")
+    assert r.status_code == 200 and _off(w, "near", switch) == 202, r.text
 
 
 def test_publishing_a_structure_without_the_circuit(w):
@@ -146,6 +164,7 @@ def test_publishing_a_structure_without_the_circuit(w):
 
 def test_an_earlier_structure_without_the_circuit(w):
     c = w["c"]
+    _placed(w, "a", "light.lobby")
     vid, r = _save(w, "a", None, [dict(CIRCUIT, switch_entity_id="light.lobby")])
     assert r.status_code == 200, r.text
     first = c.post(f"{API}/plan-versions/{vid}/geometry/publish").json()["published"]["id"]
@@ -165,6 +184,7 @@ def test_another_plan_version_and_an_earlier_one_without_the_circuit(w):
     _kept(w, "near", "switch.hall", lambda user: c.post(f"{API}/plan-versions/{old}/rollback", json={"revision": rev}, headers=as_user(user)))
     _wired(w, "a")
     third = c.post(f"{API}/floors/{w['a']}/plan-versions", json={"asset_id": asset_id}).json()["id"]
+    assert _save(w, "a", None, [], third)[1].status_code == 200  # its own structure, or the published one is carried along
     _kept(w, "near", "switch.hall", lambda user: c.post(f"{API}/plan-versions/{third}/publish", headers=as_user(user)))
 
 
@@ -250,10 +270,10 @@ def test_an_empty_floor_of_the_structure_screen_is_removed_as_before(w):
 
 # ---------------------------------------------------------------- shared rooms
 
-def _shared(w, one: str, other: str, *, member: str | None = None, on: str | None = None) -> str:
+def _shared(w, one: str, other: str, *, member: str | None = None) -> str:
     c = w["c"]
     if member:
-        _placed(w, on or one, member)
+        _placed(w, one, member)
     zone = _zone(w, one)["id"]
     r = c.post(f"{API}/zones/{zone}/share", json={"floor_id": w[other]})
     assert r.status_code == 200, r.text
@@ -275,12 +295,28 @@ def test_a_room_with_the_device_becomes_shared(w):
 
 @pytest.mark.parametrize("what", ["member", "share"])
 def test_leaving_a_room_that_is_shared_with_the_denied_floor(w, what):
-    zone = _shared(w, "b", "a", member="light.office")
+    zone = _shared(w, "a2", "a", member="light.office")
     path = f"{API}/zones/{zone}/share" + ("/members/ha_entity/light.office" if what == "member" else f"/{w['a']}")
     _kept(w, "near", "light.office", lambda user: w["c"].delete(path, headers=as_user(user)))
 
 
 # ---------------------------------------------------------------- the rest
+
+def test_the_map_offers_no_operation_that_the_server_refuses(w):
+    """A group with a member on the denied floor: the group itself stands on a floor of his."""
+    c = w["c"]
+    _placed(w, "b", "light.office")
+    r = c.post(f"{API}/ha/dev/states", json={"states": [{"entity_id": "light.office", "state": "on", "attributes": {"entity_id": ["light.lobby"]}}]})
+    assert r.status_code == 200, r.text
+
+    def offered(user: str) -> bool:
+        marks = c.get(f"{API}/floors/{w['b']}/map", headers=as_user(user)).json()["anchors"]
+        return bool(next(a for a in marks if a["resource_id"] == "light.office")["entity"]["actions"])
+
+    assert {user: offered(user) for user in ("near", "lead")} == {"near": False, "lead": True}
+    assert _off(w, "near", "light.office") == 403
+    assert _off(w, "lead", "light.office") == 202
+
 
 def test_a_change_that_frees_nothing_goes_on(w):
     _placed(w, "b", "light.office")
@@ -296,7 +332,9 @@ def test_a_refusal_is_audited_with_the_device_and_leaves_nothing_else(w):
     with w["app"].state.db.connection() as conn:
         assert conn.execute("SELECT ha_area_id FROM spatial_zones WHERE id = ?", (zone["id"],)).fetchone()[0] is None
         row = conn.execute("SELECT decision, reason, details_json FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()
-        assert (row["decision"], row["reason"]) == ("denied", "place_kept") and "light.lobby" in row["details_json"]
+        assert (row["decision"], row["reason"]) == ("denied", "place_kept")
+        named = json.loads(row["details_json"])["entity_id"]
+        assert conn.execute("SELECT area_id FROM ha_entities WHERE entity_id = ?", (named,)).fetchone()[0] == "lobby"
         assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'zone.area_links' AND decision = 'allowed'").fetchone()[0] == 0
 
 
