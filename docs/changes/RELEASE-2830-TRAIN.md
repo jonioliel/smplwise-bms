@@ -59,6 +59,7 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 44 | FIX-UNITS-CALENDAR-2830 | `c8c3c779dc` | `81776fe1be` |
 | 45 | FIX-UNITS-STICKERS-2830 | `f5b2a61d30` | `71297d6bec` |
 | 46 | FIX-BACKUP-TEST-2830 | `7546a7afd8` | `dc93b45a78` |
+| 47 | RESIDENT-VIEW-SUMS-2830 | `c3a0bda443` | `3ff44cf8d7` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -105,8 +106,8 @@ What each one is:
 - BILLS-REDS-N2-2830, FIX-UNITS-SHIFT-2830: tests of the merged tree
 - FIX-UNITS-CALENDAR-2830: the list of the bookings that give way has the colours of its page, and two tests
 - FIX-UNITS-STICKERS-2830: a sticker action is said to be done once the list shows it
-
-Not in the tree yet, and not a row until its checks are green: `local/RESIDENT-VIEW-SUMS-2830`.
+- FIX-BACKUP-TEST-2830: a test of the backups does not depend on the second in which they are made
+- RESIDENT-VIEW-SUMS-2830: the customer's card shows the sum of a bill as the residents' app shows it
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
