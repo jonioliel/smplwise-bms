@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { ApiError, type ApiErrorBody } from '../src/api/client';
-import { calErrorText, conflictLine, conflictName, conflictsOf, conflictWhen } from '../src/calendars/conflict-hint';
+import { calErrorText, conflictLine, conflictName, conflictsOf, conflictWhen, displaceAsked } from '../src/calendars/conflict-hint';
 import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESPONSE-HINTS-2480 (owner N57): a refused booking says WHAT holds the slot and when. The server names each row of
@@ -77,11 +77,20 @@ test.describe('the hint names the entry and its time range', () => {
   });
 });
 
+test('what an approval would displace: a readable title stays, a hidden one stays hidden', () => {
+  for (const code of ['slot_held', 'displace_changed'])
+    expect(displaceAsked(err(code, { conflicts: [row('ישיבת הנהלה'), row(null)] }))?.map((r) => r.title), code).toEqual(['ישיבת הנהלה', null]);
+  expect(displaceAsked(err('conflict', { conflicts: [row('א')] }))).toBeNull();
+});
+
 test('the booking screens show the named refusal (drawer, grid, resident, maintenance, approvals) and the drawer preview names a hidden entry', () => {
   const src = (f: string) => readFileSync(new URL(`../src/calendars/${f}`, import.meta.url), 'utf8');
   for (const f of ['event-drawer.ts', 'view-calendar.ts', 'resident.ts', 'maint-drawer.ts', 'view-approvals.ts']) expect(src(f), f).toContain('calErrorText(');
   expect(src('event-drawer.ts')).toContain("conflicts[0].title ?? tr('הזמנה אחרת')");
-  expect(src('view-calendar.ts')).toContain('title: c.title ?? other?.title ?? null');
+  // CALENDAR-DISPLACE-GUARD-2830: the grid's window hands on every row as the server named it, and the list words a hidden one
+  expect(src('view-calendar.ts')).toContain('const rows = displaceAsked(e);');
+  expect(src('view-calendar.ts')).toContain('this.displaceAsk = rows.length ? rows : null;');
+  expect(src('displace-list.ts')).toContain("const title = r.title ?? tr('הזמנה אחרת');");
 });
 
 leavesNoGlobals();
