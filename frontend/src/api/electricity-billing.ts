@@ -349,6 +349,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   part_measured?: Wire.EnergyPartMeasuredSettings;
   /** BILL-CREDIT-NEXT-2830: absent from an older server */
   overpaid?: Overpaid;
+  /** WATER-OPENING-READING-2830: absent from an older server */
+  explain_unused_reading?: boolean;
 };
 export type Overpaid = Wire.EnergyBillingSettings['overpaid'];
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
@@ -377,6 +379,7 @@ export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   pay_on_paper?: boolean;
   paid_correction_to_pay?: boolean;
   overpaid?: Overpaid;
+  explain_unused_reading?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };

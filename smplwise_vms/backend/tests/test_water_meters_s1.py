@@ -366,7 +366,9 @@ def test_manual_reading_closes_an_open_gap_and_undo(app):
     m, t = _five_readings(c, settings)
     at = t + 90 * 60  # 86 minutes after the last report: an open gap (and not in the future)
     dry = c.post(f"{API}/meters/{m['id']}/manual-readings", json={"read_at": iso(at), "value": "12.400", "unit": "m3", "dry_run": True}).json()
-    assert dry == {"effect": "allocation", "reason": "open_gap", "litres": 12400.0, "dry_run": True}
+    # METER-OPENING-READING-2830 / WATER-OPENING-READING-2830: what is counted because of it (12.400 less the last report 12.385), that a reason is said, no other bill
+    use = {"from": iso(t + 240), "to": iso(at), "litres": 15.0, "typical_daily_litres": None, "expected_litres": None, "unusual": False, "divided": False}
+    assert dry == {"effect": "allocation", "reason": "open_gap", "litres": 12400.0, "dry_run": True, "explain": True, "other_bill": None, "use": use}
     r = c.post(f"{API}/meters/{m['id']}/manual-readings", json={"read_at": iso(at), "value": "12.400", "unit": "m3"}).json()
     assert r["effect"] == "allocation" and r["id"]
     total = c.get(f"{API}/consumption", params={"meter_ids": m["id"], "from": iso(t), "to": iso(at)}).json()["items"][0]["litres"]

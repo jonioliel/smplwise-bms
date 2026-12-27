@@ -47,6 +47,9 @@ BUCKET_S = 900
 HEARTBEAT_S = 900           # an unchanged value is still written (and processed) every 15 minutes
 MIN_STORE_GAP_S = 60        # never more than one raw row per meter per minute
 PRUNE_BATCH = 50_000
+# METER-LEVEL-SPEED-2830: the meters that have a row in a table, each one step in its key. The keys begin with the meter, so a search by time alone reads the whole table
+METERS_IN = ("WITH RECURSIVE who(id) AS (SELECT MIN(meter_id) FROM {0} UNION ALL SELECT (SELECT MIN(meter_id) FROM {0} WHERE meter_id > who.id) FROM who WHERE who.id IS NOT NULL) "
+             "SELECT x.meter_id, x.{1} FROM who CROSS JOIN {0} x ON x.meter_id = who.id AND x.{1} < ?")
 BACKUP_TABLES = ("meter_map", "readings", "intervals", "daily", "cursor")  # the restore allow-list (section 7 of the contract)
 BACKUP_COLUMNS = {
     "meter_map": ("meter_id", "ext_id"),
@@ -129,6 +132,20 @@ class ManualPlan:
     reason: str
     prev: tuple[int, int] | None = None
     next: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True)
+class ManualUse:
+    """METER-OPENING-READING-2830: what is counted between `start` and `end` because of a manual reading, against an ordinary day of the meter (None: too few
+    days are known). `divided`: the reading only divides what was counted between two others, and this is the part that is further from the ordinary."""
+
+    start: int
+    end: int
+    wh: int
+    typical_daily_wh: int | None
+    expected_wh: int | None
+    unusual: bool
+    divided: bool
 
 
 class EnergyDatabase(Database):
@@ -506,10 +523,10 @@ class EnergyStore:
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
-    def _typical_daily(self, conn: sqlite3.Connection, mid: int, before: int, tz: ZoneInfo, energy: Energy | None = None) -> int | None:
-        """The mean energy of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `before`; None
-        with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
-        end = local_date(before, tz)
+    def _typical_daily(self, conn: sqlite3.Connection, mid: int, at: int, tz: ZoneInfo, energy: Energy | None = None, *, after: bool = False) -> int | None:
+        """The mean energy of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `at` (`after`: the days after it);
+        None with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
+        end = local_date(at, tz) + dt.timedelta(days=REPLACE_TYPICAL_DAYS + 1 if after else 0)
         start = end - dt.timedelta(days=REPLACE_TYPICAL_DAYS)
         rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, start.isoformat(), end.isoformat())).fetchall()
         full = [int(r["wh"]) if energy is None else energy.of_day(*day_bounds(dt.date.fromisoformat(r["date"]), tz), int(r["wh"]))
@@ -517,6 +534,31 @@ class EnergyStore:
         if len(full) < REPLACE_MIN_DAYS:
             return None
         return int(round(sum(full) / len(full)))
+
+    def _against(self, typical: int | None, seconds: int, used: int | Decimal) -> tuple[int | None, bool]:
+        """(what the meter ordinarily uses in this time, whether `used` is far above it); an ordinary day is never far above."""
+        if typical is None:
+            return None, False
+        expected = int(round(typical * seconds / 86400))
+        return expected, used > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack
+
+    def manual_use(self, ext_id: str, plan: ManualPlan, *, ts: int, raw_wh: int, tz: ZoneInfo, energy: Energy | None = None) -> ManualUse | None:
+        """METER-OPENING-READING-2830: what a manual reading that was planned and is not stored yet counts (`plan`: the dry run of `manual_reading`). It is
+        judged by the days before the gap, and by the days after it when nothing was measured before it. None: it counts nothing."""
+        if plan.effect != "allocation":
+            return None
+        p, n = plan.prev, plan.next
+        parts = [x for x in ((p[0], ts, raw_wh - p[1]) if p else None, (ts, n[0], n[1] - raw_wh) if n else None) if x]
+        with self.db.connection(mode="read", label="energy.manual_use") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            typical = self._typical_daily(conn, mid, p[0], tz, energy) if p and mid is not None else None
+            if typical is None and n and mid is not None:
+                typical = self._typical_daily(conn, mid, n[0], tz, energy, after=True)
+        uses = []
+        for start, end, wh in parts:
+            used = int(round(wh if energy is None else energy.of(wh)))
+            uses.append(ManualUse(start, end, used, typical, *self._against(typical, end - start, used), divided=len(parts) > 1))
+        return max(uses, key=lambda u: (u.unusual, u.wh - (u.expected_wh or 0)))
 
     def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo,
                     energy: Energy | None = None) -> FinalPlan:
@@ -545,10 +587,9 @@ class EnergyStore:
         if d > cap:
             return replace(kept, reason="implausible", cap_wh=int(cap))
         typical = self._typical_daily(conn, mid, t0, tz, energy)
-        expected = None if typical is None else int(round(typical * (at - t0) / 86400))
         warnings: list[tuple[str, int | None]] = []
-        used = d if energy is None else energy.of(d)
-        if typical is not None and expected is not None and used > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack:
+        expected, outlier = self._against(typical, at - t0, d if energy is None else energy.of(d))
+        if outlier:
             warnings.append(("outlier", None))
         reset = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND ts >= ? AND ts <= ? AND (flags & ?) != 0",
                              (mid, epoch_lo, at - REPLACE_RESET_LOOKBACK_S, at, RESET_FLAGS)).fetchone()
@@ -859,11 +900,7 @@ class EnergyStore:
             mid = self._mid(conn, ext_id, create=False)
             plan = self._plan_manual(conn, mid, ts, raw_wh, max_kw=max_kw, epoch_lo=epoch_lo, epoch_hi=epoch_hi, billed_until=billed_until, tz=tz)
             if plan.effect == "allocation" and plan.reason == "head_gap" and mid is not None and plan.next is not None:
-                t1, v1 = plan.next
-                head: dict[int, list[int]] = {}
-                self._split(ts, t1, v1 - raw_wh, 1, head, covered=True)
-                self._shift(conn, mid, head, tz, ec.Q_MANUAL, tail)
-                conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, ts, raw_wh, ec.F_MANUAL_READING))
+                self._add_head(conn, mid, ts, raw_wh, plan.next, tz, tail)
                 return plan  # the cursor (the counter's latest reading) is untouched: the reading is before all of it
             if plan.effect != "allocation" or mid is None or plan.prev is None:
                 return plan
@@ -881,6 +918,37 @@ class EnergyStore:
                 conn.execute("UPDATE cursor SET last_ts = ?, last_value_wh = ?, stored_ts = ?, stored_value_wh = ? WHERE meter_id = ?", (ts, raw_wh, ts, raw_wh, mid))
             return plan
 
+    def _add_head(self, conn: sqlite3.Connection, mid: int, ts: int, raw_wh: int, first: tuple[int, int], tz: ZoneInfo, tail: Tail | None) -> None:
+        """The opening reading: the energy up to the first reading of the counter life is spread over [ts, first]."""
+        head: dict[int, list[int]] = {}
+        self._split(ts, first[0], first[1] - raw_wh, 1, head, covered=True)
+        self._shift(conn, mid, head, tz, ec.Q_MANUAL, tail)
+        conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, ts, raw_wh, ec.F_MANUAL_READING))
+
+    def replace_opening(self, ext_id: str, was: tuple[int, int], *, ts: int, raw_wh: int, max_kw: float, epoch_lo: int, epoch_hi: int | None, tz: ZoneInfo,
+                        dry_run: bool = False, tail: Tail | None = None) -> ManualPlan:
+        """OPENING-READING-CORRECTED-2830: `was` (time, counter value) is the opening reading that is there. It is taken back and the new one is judged as if
+        it had never been typed, in one transaction. Nothing changes when the new one does not count, or in a dry run; whether the time is in a bill is for
+        the caller (services/opening_reading.py). A reading that cannot be taken back: `record`, with the reason of `undo_manual_reading`."""
+        with self.db.connection(label="energy.replace_opening", durable=True) as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return ManualPlan("record", "no_counter_data")
+            moved = None if tail is None else Tail(tail.at)
+            conn.execute("SAVEPOINT opening")
+            why = self._undo_manual(conn, mid, ts=was[0], raw_wh=was[1], epoch_lo=epoch_lo, epoch_hi=epoch_hi, tz=tz, tail=moved)
+            plan = ManualPlan("record", why) if why is not None else self._plan_manual(conn, mid, ts, raw_wh, max_kw=max_kw, epoch_lo=epoch_lo, epoch_hi=epoch_hi, billed_until=None, tz=tz)
+            keep = not dry_run and plan.reason == "head_gap" and plan.next is not None
+            if keep and plan.next is not None:
+                self._add_head(conn, mid, ts, raw_wh, plan.next, tz, moved)
+                if tail is not None and moved is not None:
+                    tail.quarter_wh += moved.quarter_wh
+                    tail.day_wh += moved.day_wh
+            else:
+                conn.execute("ROLLBACK TO opening")
+            conn.execute("RELEASE opening")
+            return plan
+
     def undo_manual_reading(self, ext_id: str, *, ts: int, raw_wh: int, epoch_lo: int, epoch_hi: int | None, tz: ZoneInfo,
                             tail: Tail | None = None) -> str | None:
         """Take back an applied manual reading: the energy around it goes back to one linear span (closed gap) or back out of the
@@ -889,49 +957,50 @@ class EnergyStore:
         matches), `missing`. Never a partial change (one transaction)."""
         with self.db.connection(label="energy.manual_undo", durable=True) as conn:
             mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return "missing"
-            row = conn.execute("SELECT value_wh, flags FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts)).fetchone()
-            if row is None or not int(row["flags"]) & ec.F_MANUAL_READING or int(row["value_wh"]) != raw_wh:
-                return "missing"
-            prev, nxt = self._neighbours(conn, mid, ts, epoch_lo, epoch_hi)
-            deltas: dict[int, list[int]] = {}
-            if prev is None and nxt is not None:  # a head-gap reading (before the counter's first reading): take its energy back out
-                t1, v1 = int(nxt["ts"]), int(nxt["value_wh"])
-                # R6MT-02: a head gap that ended at the first MEASURED bucket (raw readings pruned) is taken back over the same span - the
-                # head's own buckets are marked manual, so the first non-manual covered data are where it ended
-                first = self._first_measured(conn, mid, ts, t1, epoch_lo, tz, skip_manual=True)
-                if first is not None and first > ts:
-                    t1, v1 = first, self._counter_at(conn, mid, first, (t1, v1), tz)
-                if v1 < raw_wh:
-                    return "counter_changed"
-                self._split(ts, t1, v1 - raw_wh, -1, deltas, covered=True)
-                self._shift(conn, mid, deltas, tz, ec.Q_MEASURED, tail)
-                self._drop_empty(conn, mid, deltas, tz)
-                conn.execute("DELETE FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts))
-                return None
-            if prev is None:
+            return "missing" if mid is None else self._undo_manual(conn, mid, ts=ts, raw_wh=raw_wh, epoch_lo=epoch_lo, epoch_hi=epoch_hi, tz=tz, tail=tail)
+
+    def _undo_manual(self, conn: sqlite3.Connection, mid: int, *, ts: int, raw_wh: int, epoch_lo: int, epoch_hi: int | None, tz: ZoneInfo, tail: Tail | None) -> str | None:
+        row = conn.execute("SELECT value_wh, flags FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts)).fetchone()
+        if row is None or not int(row["flags"]) & ec.F_MANUAL_READING or int(row["value_wh"]) != raw_wh:
+            return "missing"
+        prev, nxt = self._neighbours(conn, mid, ts, epoch_lo, epoch_hi)
+        deltas: dict[int, list[int]] = {}
+        if prev is None and nxt is not None:  # a head-gap reading (before the counter's first reading): take its energy back out
+            t1, v1 = int(nxt["ts"]), int(nxt["value_wh"])
+            # R6MT-02: a head gap that ended at the first MEASURED bucket (raw readings pruned) is taken back over the same span - the
+            # head's own buckets are marked manual, so the first non-manual covered data are where it ended
+            first = self._first_measured(conn, mid, ts, t1, epoch_lo, tz, skip_manual=True)
+            if first is not None and first > ts:
+                t1, v1 = first, self._counter_at(conn, mid, first, (t1, v1), tz)
+            if v1 < raw_wh:
                 return "counter_changed"
-            t0, v0 = int(prev["ts"]), int(prev["value_wh"])
-            if nxt is None:
-                cur = self._cursor(conn, mid)
-                if cur is None or cur["last_ts"] != ts or cur["held_ts"] is not None:
-                    return "counter_changed"
-                self._split(t0, ts, raw_wh - v0, -1, deltas, covered=True)
-                conn.execute("UPDATE cursor SET last_ts = ?, last_value_wh = ?, stored_ts = ?, stored_value_wh = ? WHERE meter_id = ?", (t0, v0, t0, v0, mid))
-            else:
-                t1, v1 = int(nxt["ts"]), int(nxt["value_wh"])
-                if int(nxt["flags"]) & ~LINEAR_OK:
-                    return "counter_events"
-                if not v0 <= raw_wh <= v1:
-                    return "counter_changed"
-                self._split(t0, ts, raw_wh - v0, -1, deltas, covered=False)
-                self._split(ts, t1, v1 - raw_wh, -1, deltas, covered=False)
-                self._split(t0, t1, v1 - v0, 1, deltas, covered=False)
+            self._split(ts, t1, v1 - raw_wh, -1, deltas, covered=True)
             self._shift(conn, mid, deltas, tz, ec.Q_MEASURED, tail)
             self._drop_empty(conn, mid, deltas, tz)
             conn.execute("DELETE FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts))
             return None
+        if prev is None:
+            return "counter_changed"
+        t0, v0 = int(prev["ts"]), int(prev["value_wh"])
+        if nxt is None:
+            cur = self._cursor(conn, mid)
+            if cur is None or cur["last_ts"] != ts or cur["held_ts"] is not None:
+                return "counter_changed"
+            self._split(t0, ts, raw_wh - v0, -1, deltas, covered=True)
+            conn.execute("UPDATE cursor SET last_ts = ?, last_value_wh = ?, stored_ts = ?, stored_value_wh = ? WHERE meter_id = ?", (t0, v0, t0, v0, mid))
+        else:
+            t1, v1 = int(nxt["ts"]), int(nxt["value_wh"])
+            if int(nxt["flags"]) & ~LINEAR_OK:
+                return "counter_events"
+            if not v0 <= raw_wh <= v1:
+                return "counter_changed"
+            self._split(t0, ts, raw_wh - v0, -1, deltas, covered=False)
+            self._split(ts, t1, v1 - raw_wh, -1, deltas, covered=False)
+            self._split(t0, t1, v1 - v0, 1, deltas, covered=False)
+        self._shift(conn, mid, deltas, tz, ec.Q_MEASURED, tail)
+        self._drop_empty(conn, mid, deltas, tz)
+        conn.execute("DELETE FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts))
+        return None
 
     @staticmethod
     def _drop_empty(conn: sqlite3.Connection, mid: int, deltas: dict[int, list[int]], tz: ZoneInfo) -> None:
@@ -1534,7 +1603,8 @@ class EnergyStore:
               keep_readings: Sequence[tuple[str, int]] = ()) -> dict[str, int]:
         """Delete raw readings older than `raw_before`, quarter-hour buckets older than `intervals_before` (except the
         ranges in `keep_intervals` = open drafts and days that were split between two customers: (ext_id, start, end)) and daily rows before `daily_before`, in batches of
-        PRUNE_BATCH rows per transaction (other writers get the gate between batches).
+        PRUNE_BATCH rows per transaction (other writers get the gate between batches). Meter by meter, so that a time with nothing to delete does not read
+        what is kept while the writers wait (METER-LEVEL-SPEED-2830).
         FIX-CU5-2573 (review CU5-01): `keep_readings` ((ext_id, ts)) = the manual readings that can still be undone - each one and the
         accepted readings just before and after it stay, so the undo still finds the span the reading changed."""
         removed = {"readings": 0, "intervals": 0, "daily": 0}
@@ -1560,9 +1630,9 @@ class EnergyStore:
                 if n < PRUNE_BATCH:
                     return
 
-        rguard = "".join(" AND NOT (meter_id = ? AND ts = ?)" for _ in kept_rows)
+        rguard = "".join(" AND NOT (x.meter_id = ? AND x.ts = ?)" for _ in kept_rows)
         rargs: tuple[Any, ...] = tuple(v for k in sorted(kept_rows) for v in k)
-        batch(f"DELETE FROM readings WHERE (meter_id, ts) IN (SELECT meter_id, ts FROM readings WHERE ts < ?{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
+        batch(f"DELETE FROM readings WHERE (meter_id, ts) IN ({METERS_IN.format('readings', 'ts')}{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
         keeps: dict[int, list[tuple[int, int]]] = {}
         gaps: list[tuple[int, int, int]] = []
         if keep_intervals:
@@ -1577,11 +1647,11 @@ class EnergyStore:
                         if at < a and conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, at, a)).fetchone():
                             gaps.append((mid, at, a))
                         at = max(at, b)
-        others = f" AND meter_id NOT IN ({', '.join(str(m) for m in sorted(keeps))})" if keeps else ""
-        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE bucket < ?{others} LIMIT ?)", (intervals_before,), "intervals")
+        others = f" AND x.meter_id NOT IN ({', '.join(str(m) for m in sorted(keeps))})" if keeps else ""
+        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN ({METERS_IN.format('intervals', 'bucket')}{others} LIMIT ?)", (intervals_before,), "intervals")
         for gap in gaps:
             batch("DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT ?)", gap, "intervals")
-        batch("DELETE FROM daily WHERE (meter_id, date) IN (SELECT meter_id, date FROM daily WHERE date < ? LIMIT ?)", (daily_before.isoformat(),), "daily")
+        batch(f"DELETE FROM daily WHERE (meter_id, date) IN ({METERS_IN.format('daily', 'date')} LIMIT ?)", (daily_before.isoformat(),), "daily")
         return removed
 
     def counts(self) -> dict[str, int]:

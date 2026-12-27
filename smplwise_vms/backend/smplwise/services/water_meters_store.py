@@ -20,6 +20,14 @@ EVENTS_SQL = """SELECT e.*, m.display_name, m.kind AS meter_kind, m.source_ref, 
 
 # ---------------------------------------------------------------- manual readings
 
+def measured_from(conn: sqlite3.Connection, meter_id: str | None = None) -> dict[str, str]:
+    """METER-OPENING-READING-2830: when the measuring of each meter began: it was added then, or that is the time of its opening reading."""
+    rows = conn.execute("""SELECT e.meter_id, MIN(e.started_at) AS added, (SELECT MIN(r.read_at) FROM water_meter_manual_readings r
+                             WHERE r.meter_id = e.meter_id AND r.voided_at IS NULL AND r.effect_reason = 'head_gap') AS opened
+                           FROM water_meter_epochs e WHERE ? IS NULL OR e.meter_id = ? GROUP BY e.meter_id""", (meter_id, meter_id)).fetchall()
+    return {r["meter_id"]: min(r["added"], r["opened"] or r["added"]) for r in rows}
+
+
 def manual_readings(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
     """The meter's typed readings, newest first (undone ones included)."""
     return conn.execute("SELECT * FROM water_meter_manual_readings WHERE meter_id = ? ORDER BY read_at DESC, created_at DESC", (meter_id,)).fetchall()

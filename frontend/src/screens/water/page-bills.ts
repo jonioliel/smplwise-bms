@@ -32,6 +32,7 @@ import { paymentEventText } from '../../electricity/bill-payments-text';
 import { billSum, difference, markedText, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { measuredFrom } from '../../water/measured-from';
+import { OpeningReading } from '../../water/opening-reading';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billChipW, billsTable } from './page-accounts';
@@ -123,6 +124,11 @@ export class WaterBillsPage extends LitElement {
     this.bill = b;
     await this.loadEvents(b.id);
   }
+  private opening = new OpeningReading(this, (b) => {
+    if (b.id !== this.shown) return;
+    this.bill = b;
+    void this.loadEvents(b.id);
+  });
   /** the bill (or '' for the list) on screen; null until the first route arrives (a '' start skipped the first list load) */
   private shown: string | null = null;
   private stop?: () => void;
@@ -145,6 +151,7 @@ export class WaterBillsPage extends LitElement {
     if (id === this.shown && customer === this.list.filter.customer_id) return;
     this.shown = id;
     this.dlg = '';
+    this.opening.close();
     this.error = '';
     this.pdfFail = null;
     if (id) void this.loadBill(id);
@@ -405,6 +412,7 @@ export class WaterBillsPage extends LitElement {
         ${paidBeforeRows(b.snapshot.paid_before)}${creditRows(b.snapshot.credit)}
         <dt>${wt('source')}</dt><dd>${b.origin === 'auto' ? wt('originAuto') : wt('originManual')}</dd></dl></div>
       ${this.payments.card(b)}
+      ${this.opening.card(b, this.access.manage)}
       <div class="card"><div class="hd"><b>${wt('log')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at)}</span><span>${eventWords(e)}${e.actor.display_name ? ` · ${e.actor.display_name}` : ''}</span></div>`)}</div></div>
     </div>`;
     return html`<div class="page" data-water="bill" data-state="ready" data-bill-state=${b.state} data-bill-id=${b.id}>
@@ -422,7 +430,7 @@ export class WaterBillsPage extends LitElement {
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${movedNotice(b)}${creditMovedNotice(b)}
       ${billCustomerNotes(b)}
-      ${measuredFrom(b, this.access.manage)}
+      ${measuredFrom(b)}
       ${staffNotes(b.notes ?? b.snapshot.notes ?? [])}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
@@ -445,6 +453,7 @@ export class WaterBillsPage extends LitElement {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.m3, total: b.total })}
       ${this.payments.dialogs(b)}
+      ${this.opening.dialog(b)}
       <elec-dialog heading=${wt('dVoidTitle')} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => (this.dlg = '')}>
         <div>${wt('dVoidBody')}</div>${voidNotice(this.about)}
         <div class="fld"><label for="wvr">${wt('dVoidReason')}</label><textarea id="wvr" data-reason aria-required="true" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLTextAreaElement).value)}></textarea></div>${err}

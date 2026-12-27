@@ -554,6 +554,7 @@ class EnergyBillingSettings(WireModel):
     `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
     `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
     `overpaid` (BILL-CREDIT-NEXT-2830): what was paid above a bill comes off the next bill of the customer, or is only shown.
+    `explain_unused_reading`: a typed reading of a meter that does not change the bill says why.
     `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
@@ -570,6 +571,7 @@ class EnergyBillingSettings(WireModel):
     pay_on_paper: bool
     paid_correction_to_pay: bool
     overpaid: Literal["next_bill", "show"]
+    explain_unused_reading: bool
     pdf_engine: EnergyPdfEngine | None = None
 
 

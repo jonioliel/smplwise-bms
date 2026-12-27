@@ -89,7 +89,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     ? html`<div data-payments>${alertBox('warn', html`${p.rows.map((x) => html`<div>${x}</div>`)}${p.more ? html`<div class="mut">${p.more}</div>` : nothing}<div>${p.so}</div>`)}</div>`
     : nothing}${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
-        ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
+        ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b><bdi>${x.who}</bdi></b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · <bdi>${x.meters}</bdi>` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? takeOffKey(found.readings[i], jump) : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`

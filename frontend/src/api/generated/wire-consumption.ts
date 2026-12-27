@@ -653,6 +653,7 @@ export interface EnergyBillingGap {
  * `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
  * `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
  * `overpaid` (BILL-CREDIT-NEXT-2830): what was paid above a bill comes off the next bill of the customer, or is only shown.
+ * `explain_unused_reading`: a typed reading of a meter that does not change the bill says why.
  * `pdf_engine` on GET only (null while a test renderer is registered).
  */
 export interface EnergyBillingSettings {
@@ -671,6 +672,7 @@ export interface EnergyBillingSettings {
   pay_on_paper: boolean;
   paid_correction_to_pay: boolean;
   overpaid: "next_bill" | "show";
+  explain_unused_reading: boolean;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -1059,12 +1061,18 @@ export interface EnergyManualReading {
   can_undo: boolean;
   undo_until: string | null;
   ratio?: number | null;
+  /** Only in a dry run; null when the reading counts nothing. */
+  use?: EnergyReadingUse | null;
 }
 
 /** POST manual-readings: the reading, and the meter's log unless it was a dry run. */
 export interface EnergyManualReadingSaved {
   dry_run: boolean;
   reading: EnergyManualReading;
+  /** Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings). */
+  explain: boolean;
+  /** Typed in a corrected bill: the bill that has to be corrected too, before the reading counts. */
+  other_bill: OtherBill | null;
   log?: EnergyReadingLog;
 }
 
@@ -1386,6 +1394,20 @@ export interface EnergyReadingLog {
   first_calibration_date: string | null;
   undo_window_hours: number;
   units: string[];
+}
+
+/**
+ * METER-OPENING-READING-2830: what is counted because of a reading, and an ordinary day of the meter (null: too few days are known). `divided`: the
+ * sum was counted before, and the reading only divides it; this is the part that is further from the ordinary.
+ */
+export interface EnergyReadingUse {
+  from: string;
+  to: string;
+  kwh: number;
+  typical_daily_kwh: number | null;
+  expected_kwh: number | null;
+  unusual: boolean;
+  divided: boolean;
 }
 
 export interface EnergyReadings {
@@ -2056,6 +2078,14 @@ export interface MeterValue {
   reason: string | null;
   read_at: string | null;
   last_value: number | null;
+}
+
+/**
+ * OPENING-READING-CORRECTED-2830: an issued bill of the same days that is not being corrected, so the reading does not count. `number`: null for
+ * whoever may not see the bills.
+ */
+export interface OtherBill {
+  number: string | null;
 }
 
 /** The mean power (kW) of each quarter hour, the oldest first; null = nothing was read in it. */
@@ -2776,7 +2806,13 @@ export interface WaterManualReadingResult {
   reason: string | null;
   litres: number | null;
   dry_run: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  explain: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  other_bill: OtherBill | null;
   id?: string;
+  /** Only in a dry run; null when the reading counts nothing. */
+  use?: WaterReadingUse | null;
 }
 
 export interface WaterManualReadings {
@@ -2824,6 +2860,8 @@ export interface WaterMeter {
   /** Only on the detail: what the source shows now, when it is not a number of this meter any more. */
   new_meter_l?: number | null;
   warning?: string | null;
+  /** When the measuring began: the meter was added, or its opening reading. */
+  measured_from?: string;
 }
 
 export interface WaterMeterList {
@@ -2859,6 +2897,17 @@ export interface WaterReading {
   at: string;
   litres: number | null;
   flags: string[];
+}
+
+/** METER-OPENING-READING-2830: as `EnergyReadingUse`, in litres. */
+export interface WaterReadingUse {
+  from: string;
+  to: string;
+  litres: number;
+  typical_daily_litres: number | null;
+  expected_litres: number | null;
+  unusual: boolean;
+  divided: boolean;
 }
 
 export interface WaterReadings {

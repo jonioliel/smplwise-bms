@@ -168,7 +168,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
   private planText(p: TariffVersionPlan): string {
     const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)}\u00a0₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
-    return `${part(p.old)} ← ${part(p.new)}. ${p.message_he}`;
+    return `${part(p.old)} ${tr('←')} ${part(p.new)}. ${p.message_he}`;
   }
   private async saveTariff() {
     const f = this.tf;
@@ -554,6 +554,13 @@ export class ElecSettingsBusiness extends ElecBase {
       <div class="mut">${tr('ההפרש מהחשבון הקודם מופיע תמיד. כשמבקשים את כל הסכום עם מועד, הלקוח עלול לשלם פעמיים.')}</div>
       <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
   }
+  /** WATER-OPENING-READING-2830: whether a typed reading of a meter that does not change the bill says why. */
+  private explainBlock(edit: boolean) {
+    const { explains } = this.edit.draft;
+    if (explains === undefined) return nothing; // an older server
+    return html`<div class="fld wide" data-explain-reading><sw-toggle label=${tr('להסביר למה קריאה שהוקלדה לא משנה את החשבון')} ?checked=${explains} ?disabled=${!edit} @change=${(e: Event) => this.set({ explains: toggled(e) })}></sw-toggle>
+      <div class="mut">${tr('במוני חשמל ומים. כשההסבר כבוי, בטיוטת החשבון כתוב רק שהקריאה לא נשמרה, בלי הסיבה.')}</div></div>`;
+  }
   /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
    *  number does not pass unseen. */
   private howBlock(saved: BillingSettings['how_to_pay'], edit: boolean) {
@@ -606,7 +613,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => this.set({ terms: { ...t, day_of_month: Number((e.target as HTMLInputElement).value) } })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.biz.delay} @input=${(e: Event) => this.set({ delay: (e.target as HTMLInputElement).value }, 'delay_hours')} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
-        ${this.correctionBlock(edit)}${this.overpaidBlock(edit)}
+        ${this.correctionBlock(edit)}${this.overpaidBlock(edit)}${this.explainBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
       ${conflictBox(this.edit, { label: businessLabel, value: businessValue, disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}
