@@ -264,7 +264,7 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     asked = {**dict(ev), "exdates_json": json.dumps(sorted(set(json.loads(ev["exdates_json"] or "[]")) | set(excepts)))}
     try:
         spans = _spans(conn, holder, asked, occ.event_occurrences(conn, asked, settings, now), settings, now)  # type: ignore[arg-type]
-        spans += [(model.parse_utc(d["starts_at"], "s"), model.parse_utc(d["ends_at"], "e")) for d in dates if d not in left_out]
+        spans += occ.date_spans([d for d in dates if d not in left_out])
         blocks = occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now, strict=True)
     except occ.CheckIncomplete as exc:
         raise _too_long(holder["id"]) from exc
@@ -331,8 +331,23 @@ def reopen(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     stamp = model.iso(now)
     _set_half(conn, ev, holder["id"], "pending", p.user_id, stamp)
     _log(conn, eid, "reopen", p.user_id, "", None if holder["id"] == ev["calendar_id"] else holder["id"], stamp)
+    if holder["id"] == ev["calendar_id"]:
+        _rooms_again(conn, settings, ev, p.user_id, stamp, now)
     occ.rebuild(conn, eid, settings, now)
     return {"event": _out(ctx, eid, holder)}
+
+
+def _rooms_again(conn: sqlite3.Connection, settings: dict[str, Any], ev: sqlite3.Row, actor: str, stamp: str, now: dt.datetime) -> None:
+    """A booking that is reopened holds its approved rooms again. One that was booked meanwhile, on any date, waits for a decision like a new request."""
+    for room in conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? AND r.state = 'confirmed'", (ev["id"],)).fetchall():
+        try:
+            spans = _spans(conn, room, ev, occ.event_occurrences(conn, ev, settings, now), settings, now) + occ.date_spans(occ.waiting_dates(conn, ev, room["id"]))
+            taken = bool(occ.blockers(conn, room, spans, settings, exclude=occ.family(conn, ev["id"]), states=("confirmed",), now=now, strict=True))
+        except occ.CheckIncomplete:  # CU-04: too long to compare is not "free"
+            taken = True
+        if taken:
+            conn.execute("UPDATE cal_event_rooms SET state = 'pending', contested = 1, decided_by = NULL, decided_at = NULL WHERE event_id = ? AND room_calendar_id = ?", (ev["id"], room["id"]))
+            _log(conn, ev["id"], "request", actor, "contested", room["id"], stamp)
 
 
 # ---------------------------------------------------------------- maintenance windows

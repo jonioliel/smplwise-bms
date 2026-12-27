@@ -145,6 +145,10 @@ def waiting_dates(conn: sqlite3.Connection, series: sqlite3.Row, holder_id: str)
     return out
 
 
+def date_spans(dates: list[sqlite3.Row]) -> list[tuple[dt.datetime, dt.datetime]]:
+    return [(model.parse_utc(d["starts_at"], "s"), model.parse_utc(d["ends_at"], "e")) for d in dates]
+
+
 def follow_series(conn: sqlite3.Connection, series_id: str, state: str) -> None:
     """A date that gave up a room while the series still waited for its own calendar takes the decision on the series, and a reopening too."""
     was = ("rejected", "withdrawn", "expired") if state == "pending" else ("pending",)
