@@ -16,10 +16,17 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 const line = (o: object = {}) => ({ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'climbed', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '21.932', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
 const none = { billed: [], readings: [], small: [] as object[], removed: [], unbilled_hours: [], also: [], unchecked_until: null, revision: null, reason_required: false };
 
+/** This browser knows the language too, as after the first visit: without it the page opens in Hebrew and loads a second time, and `goto` waits for the first alone. */
+const english = async (page: Page) => {
+  await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+  await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+};
+const inLang = (page: Page, lang: string) => expect(page.locator('html')).toHaveAttribute('lang', lang);
+
 async function dialog(page: Page, small: object[], lang?: 'en') {
   const sent: Record<string, unknown>[] = [];
   await installWaterMock(page);
-  if (lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } }));
+  if (lang) await english(page);
   await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: { ...none, small } }));
   await page.route(/infra\/water\/bills\/b4\/issue$/, (r) => {
     sent.push(r.request().postDataJSON() as Record<string, unknown>);
@@ -27,6 +34,7 @@ async function dialog(page: Page, small: object[], lang?: 'en') {
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b4'));
+  await inLang(page, lang ?? 'he');
   await page.locator('[data-act="issue"]').click();
   await expect(page.locator('[data-dialog="issue"]')).toBeAttached();
   await settle(page);
@@ -85,7 +93,7 @@ async function settingsPage(page: Page, hold: boolean | null, o: { lang?: 'en'; 
   const saved: Record<string, unknown>[] = [];
   let now = hold;
   await installWaterMock(page, { rights: { can_manage: o.manage ?? true } });
-  if (o.lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': o.lang }, stored: ['ui.lang'] } }));
+  if (o.lang) await english(page);
   await page.route(/infra\/water\/settings$/, (r) => {
     if (r.request().method() === 'PUT') {
       const body = r.request().postDataJSON() as Record<string, boolean>;
@@ -97,6 +105,7 @@ async function settingsPage(page: Page, hold: boolean | null, o: { lang?: 'en'; 
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  await inLang(page, o.lang ?? 'he');
   await expect(page.locator('[data-card="shared"]')).toBeVisible();
   return { card: page.locator('[data-card="climb"]'), saved };
 }

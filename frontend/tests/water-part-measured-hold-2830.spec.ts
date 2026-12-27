@@ -15,7 +15,12 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 };
 const CLIMB = 'water.auto_bill_hold_climb';
 const PART = 'water.auto_bill_hold_part_measured';
-const english = (page: Page) => page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+/** This browser knows the language too, as after the first visit: without it the page opens in Hebrew and loads a second time, and `goto` waits for the first alone. */
+const english = async (page: Page) => {
+  await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+  await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+};
+const inLang = (page: Page, lang: string) => expect(page.locator('html')).toHaveAttribute('lang', lang);
 
 /** `part` null: a server without the choice. */
 async function settingsPage(page: Page, part: boolean | null, o: { lang?: 'en'; manage?: boolean } = {}) {
@@ -34,6 +39,7 @@ async function settingsPage(page: Page, part: boolean | null, o: { lang?: 'en'; 
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  await inLang(page, o.lang ?? 'he');
   const card = page.locator('[data-card="climb"]');
   await expect(card).toBeVisible();
   await card.scrollIntoViewIfNeeded();
@@ -70,6 +76,7 @@ for (const [lang, words] of [['he', 'מונה אחד או יותר נמדד רק
       events: { b4: [{ at: '2026-11-01T06:05:00Z', action: 'auto_held', actor: { kind: 'system', display_name: null }, details: { why: ['part_measured'] } }] } });
     if (lang === 'en') await english(page);
     await page.goto(waterUrl('/infra/water/bills'));
+    await inLang(page, lang);
     await expect(page.locator('[data-waits]').first()).toContainText(words);
     await shot(page, info, `list-${lang}`);
     await noOverflow(page);
