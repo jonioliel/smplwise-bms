@@ -72,7 +72,7 @@ test('RESIDENT-VIEW-SUMS-2830: the office and the residents\' page, two bundles,
   const en: Record<string, string> = {};
   for (const b of all) moneyNotes(b, { say: (w) => { en[w.he] = w.en; return w.he; }, money: (s) => s, day: (d) => d });
   expect(Object.keys(en)).toHaveLength(3);
-  for (const [he, words] of Object.entries(en)) expect(english[he]).toBe(words);
+  for (const [he, words] of Object.entries(en)) expect((english as Record<string, string>)[he], he).toBe(words);
 });
 
 test('the periods without a bill that have no line here are counted', () => {
