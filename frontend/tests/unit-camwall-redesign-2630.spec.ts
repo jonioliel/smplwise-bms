@@ -208,7 +208,7 @@ test.describe('the area tree (owner decision 4) and the list', () => {
     expect(treeUseful(2, 1)).toBe(true);
     expect(treeUseful(0, 2)).toBe(true);
     expect(listRowsFit(600, 53, 44)).toBe(10);
-    expect(listRowsFit(100, 53, 44)).toBe(3);
+    expect(listRowsFit(100, 53, 44)).toBe(1); // LIST-FIT-REST-2830: was 3, and the rows without room were cut
   });
 });
 

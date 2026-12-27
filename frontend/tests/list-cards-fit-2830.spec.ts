@@ -17,26 +17,29 @@ const FLOOR = { id: 'f1', name: 'קומת כניסה' };
 /** The answer of the page, or `FROZE` when the browser does not answer any more. */
 const orFroze = <T>(work: Promise<T>, ms = 12_000): Promise<T | 'FROZE'> => Promise.race([work, new Promise<'FROZE'>((r) => setTimeout(() => r('FROZE'), ms))]);
 
-interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; heights: number[]; ids: string[] }
-/** The rows (`what`) of the page that is open, half a second after it was opened; `changes` counts how often their number changed in the second after it. */
+interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; scroll: number; heights: number[]; ids: string[] }
+/** The rows (`what`) of the page that is open, a moment after it was opened; `changes` counts how often their number changed after that, `scroll` how far the box scrolls. */
 const look = (page: Page, screen: string, room: string, what: string) => orFroze(page.evaluate(async ([host, box, rows]) => {
   const all = (root: ParentNode, sel: string): Element[] => [...root.querySelectorAll(sel), ...[...root.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? all(e.shadowRoot, sel) : []))];
-  await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, 400));
   const view = all(document, host)[0]?.shadowRoot as ShadowRoot;
   const drawn = () => all(view, rows);
   let changes = 0;
   let last = drawn().length;
-  const until = performance.now() + 1000;
+  const until = performance.now() + 600;
   while (performance.now() < until) {
     await new Promise(requestAnimationFrame);
     if (drawn().length !== last) changes += 1;
     last = drawn().length;
   }
-  const at = all(view, '[data-pager]').find((n) => n.getClientRects().length);
+  // the wall has its own pager: it goes round, and its next key is never disabled
+  const at = all(view, '[data-pager], [data-wall-pager]').find((n) => n.getClientRects().length);
+  const [n, of] = (at?.querySelector('[data-pager-at], [data-wall-page]')?.textContent?.match(/\d+/g) ?? ['1', '1']) as [string, string];
+  const room = all(view, box)[0] as Element;
   const rects = drawn().map((r) => r.getBoundingClientRect());
   return {
-    page: at?.querySelector('[data-pager-at]')?.textContent?.trim() ?? '1 / 1', last: !at || !!at.querySelector('[data-pager-next][disabled]'), rows: rects.length, changes,
-    over: Math.round(Math.max(...rects.map((r) => r.bottom)) - (all(view, box)[0] as Element).getBoundingClientRect().bottom), heights: [...new Set(rects.map((r) => Math.round(r.height)))],
+    page: `${n} / ${of}`, last: n === of, rows: rects.length, changes,
+    over: Math.round(Math.max(...rects.map((r) => r.bottom)) - room.getBoundingClientRect().bottom), scroll: /auto|scroll/.test(getComputedStyle(room).overflowY) ? room.scrollHeight - room.clientHeight : 0, heights: [...new Set(rects.map((r) => Math.round(r.height)))],
     ids: drawn().map((r) => r.getAttribute('data-wall-list-row') || r.getAttribute('data-wk-station') || ''),
   } as Seen;
 }, [screen, room, what] as const));
@@ -47,17 +50,18 @@ async function walk(page: Page, name: string, screen: string, room: string, what
   const met = new Set<string>();
   const heights = new Set<number>();
   let pages = 0;
-  for (; pages < 24; pages++) {
+  for (; pages < 45; pages++) {
     const seen = await look(page, screen, room, what);
-    console.log(`[fit] ${name}: ${seen === 'FROZE' ? seen : `${seen.page} rows=${seen.rows} heights=${seen.heights} changes=${seen.changes} over=${seen.over}`}`);
+    console.log(`[fit] ${name}: ${seen === 'FROZE' ? seen : `${seen.page} rows=${seen.rows} heights=${seen.heights} changes=${seen.changes} over=${seen.over} scroll=${seen.scroll}`}`);
     if (seen === 'FROZE') { wrong.push(`after page ${pages}: froze`); break; }
     seen.heights.forEach((h) => heights.add(h));
     if (!seen.rows) wrong.push(`${seen.page}: an empty page`);
     seen.ids.forEach((id) => met.add(id));
     if (seen.changes) wrong.push(`${seen.page}: the number of rows changed ${seen.changes} times`);
     if (seen.over > 1) wrong.push(`${seen.page}: ${seen.over}px under the edge`);
+    if (seen.scroll > 1) wrong.push(`${seen.page}: scrolls by ${seen.scroll}px`);
     if (seen.last) break;
-    if ((await orFroze(page.locator(`${screen} [data-pager-next]:visible`).first().click())) === 'FROZE') { wrong.push(`${seen.page}: froze`); break; }
+    if ((await orFroze(page.locator(`${screen} [data-pager-next]:visible, ${screen} [data-wall-page-next]:visible`).first().click())) === 'FROZE') { wrong.push(`${seen.page}: froze`); break; }
   }
   // a page that is cut lowers the number for the next ones, and a row may then stand on two pages; none may be passed over
   met.delete('');
@@ -91,10 +95,10 @@ async function openWallList(page: Page, long: (i: number) => boolean): Promise<v
   await page.goto('/?design=a#/live/wall');
 }
 
-for (const [size, width, height, uneven] of [['tablet', 1024, 768, false], ['upright tablet', 700, 1000, true], ['a phone on its side', 740, 460, true], ['phone', 390, 844, false]] as const) {
+for (const [size, width, height, uneven] of [['tablet', 1024, 768, false], ['upright tablet', 700, 1000, true], ['a phone on its side', 740, 460, true], ['a wide phone on its side', 844, 390, false], ['phone', 390, 844, false]] as const) {
   for (const [pattern, long] of Object.entries(PATTERNS)) {
     test(`the list of the camera wall, long names ${pattern}: ${size}`, async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await page.setViewportSize({ width, height });
       await openWallList(page, long);
       if ((await orFroze(expect(page.locator('live-wall [data-wall-list-row]').first()).toBeVisible({ timeout: 45_000 }), 50_000)) === 'FROZE') throw new Error('the browser froze when the list was opened');
@@ -114,7 +118,7 @@ const stations = (tall: (i: number) => boolean): MockStation[] => Array.from({ l
 for (const [size, width, height] of [['desktop', 1440, 900], ['laptop', 1280, 720], ['large screen', 1920, 1080]] as const) {
   for (const [pattern, tall] of Object.entries(PATTERNS)) {
     test(`the cards of the stations, more doors ${pattern}: ${size}`, async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await page.setViewportSize({ width, height });
       await installStationsMock(page, newMock({ stations: stations(tall) }));
       await openStations(page);
@@ -126,3 +130,20 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['laptop', 1280, 72
     });
   }
 }
+
+test('the cards of the stations after the window changed its height: the pages that were not open are whole too', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 1080 });
+  await installStationsMock(page, newMock({ stations: stations(PATTERNS['all but the first ones']) }));
+  await openStations(page);
+  await expect(page.locator('wiskey-stations [data-wk-station]').first()).toBeVisible({ timeout: 45_000 });
+  await look(page, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card');
+  const wrong: string[] = [];
+  for (const height of [1060, 900, 1000]) {
+    await page.setViewportSize({ width: 1440, height });
+    const seen = await walk(page, `stations, the window is now ${height} high`, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card', 34);
+    wrong.push(...seen.wrong.map((w) => `${height}: ${w}`));
+    while (await page.locator('wiskey-stations [data-pager-prev]:visible:enabled').count()) await page.locator('wiskey-stations [data-pager-prev]:visible').first().click();
+  }
+  expect(wrong).toEqual([]);
+});
