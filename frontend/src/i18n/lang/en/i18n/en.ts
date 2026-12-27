@@ -364,6 +364,8 @@ export const en = {
     autoOffLabel: 'Auto-off',
     autoOffScheduleName: 'Auto-off · {name}',
     autoOffFailed: 'The auto-off was not set',
+    autoOffWaiting: 'The auto-off was sent and is not confirmed yet',
+    autoCloseWaiting: 'The auto-close was sent and is not confirmed yet',
     autoOffKept: 'The auto-off was not cancelled',
     valveOpen: 'Open',
     valveClosed: 'Closed',

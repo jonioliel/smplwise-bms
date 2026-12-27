@@ -33,4 +33,14 @@ After the review of 12c6cdc5b9 (the auto-off and the off key of a device), run o
 - Types, eslint and 54 unit tests (load state, translations, device activity, tickets of a device): passed.
 - Neighbours, desktop only: device activity (1 skipped), device cards and their verification, tickets of a device: passed. The other neighbours above were not run again.
 - Pictures were looked at in Hebrew, light, desktop and phone.
-- Known: while the state of the device is read for the first time, the card shows its loading look and has no off key yet.
+
+Added on top, after the reading of 8502477a9c:
+
+- While the device is read for the first time (after 0.7 s) whoever may use it gets the off key; a vacuum gets pause and dock. When the device turns
+  out to be off, the on key that takes that place waits 0.7 s, so that it is not pressed by mistake.
+- An auto-off that the server passed on and did not confirm (`status: unknown`, or 504 `scheduler_timeout`) is said on the card. The list is read
+  again every 5 s for a minute and then every 30 s, and no second auto-off is offered until it is found or its time passed, also after the card
+  was closed and opened again. A reload of the page forgets it. The device is not turned on by it.
+- The head of the card does not repeat the state of the tile. It was so already; there is a test for it now.
+
+Status of this part: NOT_RUN.
