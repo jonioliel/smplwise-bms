@@ -58,6 +58,7 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 43 | FIX-UNITS-SHIFT-2830 | `79666863dd` | `0222394160` |
 | 44 | FIX-UNITS-CALENDAR-2830 | `c8c3c779dc` | `81776fe1be` |
 | 45 | FIX-UNITS-STICKERS-2830 | `f5b2a61d30` | `71297d6bec` |
+| 46 | FIX-BACKUP-TEST-2830 | `7546a7afd8` | `dc93b45a78` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -90,7 +91,7 @@ What each one is:
 - BILL-MARK-CUSTOMER-2830: a payment that is taken back leaves the mark of another customer
 - BILLS-TIME-BUDGET-2830: leak alerts do not wait for the bills
 - CUSTOMER-RESIDENT-VIEW-2830: what the residents' app shows the people of a customer, on the customer's card
-- BACKUP-HONEST-REST-2830: the health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and no screen asks for it yet
+- BACKUP-HONEST-REST-2830: the health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and the button that asks for it is BACKUP-START-HERE-2830, not in this version yet
 - ONCE-REST-2830: a backup and a temperature report that are asked for again happen once
 - LOAD-FAILED-REST-A-2830, LOAD-FAILED-REST-B-2830: a read that failed is said, not shown as "none"
 - CALENDAR-LOAD-FAILED-2830: what the calendar did not read is not shown as free
@@ -160,6 +161,7 @@ itself; this is about development databases alone, no release had them.
 |---|---|---|---|
 | BILLS-MEASURED-2830 | `bd47ec61d8` | 2.85 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
 | Another department for a sticker that exists | - | 2.85 | Not built |
+| BACKUP-START-HERE-2830 | `1b29474f52` | 2.83 or 2.85 | The button that starts a new count of the measurements of a backup. The owner approved its wording, and its look is waited for: approved before the full gate it joins 2.83, later it goes to 2.85 |
 | INTAKE-KINDS-ACCEPTED-2830 | `cc563a240f` | open | A decision of the owner is waited for |
 | AUTOMATIONS-WRITE-UNKNOWN-2830 | `f611531156` | open | An analysis and a failing test only; not approved |
 
@@ -187,7 +189,8 @@ An open line stops the publish.
 - [ ] the short checks on the test server: `ca126f4c05`, `9c1e58e3c2`, and what changed after it
 - [ ] an upgrade of a database of 2.82.0 with rows
 - [ ] every unit spec that opens a page has its marker
-- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830, PEOPLE-WRITES-OPEN-2830 and BACKUP-HONEST-REST-2830 (one line of the health page, three answers of the readiness page)
+- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade) and of PEOPLE-WRITES-OPEN-2830 (one line of the health page)
+- [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
 - [ ] the version, the changelog and the build
 
 ## 7. Checks so far
