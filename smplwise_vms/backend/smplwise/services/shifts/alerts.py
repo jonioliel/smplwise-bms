@@ -1059,7 +1059,15 @@ def steps_now(conn: sqlite3.Connection, board: Board, me: str, alerts: dict[str,
 
 # ---------------------------------------------------------------- before a team is saved
 
-def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit: set[str]) -> set[str]:
+def _stored(conn: sqlite3.Connection, kind: str) -> list[tuple[str, str | None]]:
+    """The sources of a kind as an alert is stored with them, and the device each of them speaks of: every generator has its own (generator_alerts.source_of)."""
+    from .. import generator_store
+
+    devices = [d["id"] for d in generator_store.live_devices_brief(conn)] if kind == "generator" else []
+    return [(f"{s}@{d}", d) for d in devices for s in sources_of(kind)] or [(s, None) for s in sources_of(kind)]  # a team may be made before the generator is there
+
+
+def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit: set[str], subject: str | None = None) -> set[str]:
     """Whom the source's own rule addresses, before the rights. A rule that chooses by the subject answers for the source when it can, else everybody who fits."""
     from .. import notify
     from ..notify_policy import BY_KEY, effective_recipients
@@ -1072,7 +1080,7 @@ def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit
     if fn is None:
         return set(rec.get("user_ids") or ())
     try:
-        return set(fn(conn, {"source": source, "severity": policy["severity"], "category": policy["category"], "subject_kind": BY_KEY[source].subject, "subject_id": None,
+        return set(fn(conn, {"source": source, "severity": policy["severity"], "category": policy["category"], "subject_kind": BY_KEY[source].subject, "subject_id": subject,
                              "origin": {}, "params": {}, "initiator_user_id": None}))
     except Exception:  # noqa: BLE001 - a rule that needs a real subject
         return fit
@@ -1083,7 +1091,7 @@ def impact(conn: sqlite3.Connection, board: Board, me: str, kinds: list[str], pe
 
     A policy's audience is worked out for a source as a whole (its rule and the right its subjects need at the installation): the rights of one camera or one
     device are judged for every alert when it comes."""
-    from ..notify_policy import BY_KEY, get_policy
+    from ..notify_policy import BY_KEY, base_key, default_row, get_policy
 
     st = board.settings["alerts"]
     reach, stop, start, unseen = Reachable(conn, board.active), {}, {}, {}  # type: ignore[var-annotated]
@@ -1095,18 +1103,19 @@ def impact(conn: sqlite3.Connection, board: Board, me: str, kinds: list[str], pe
         woken: set[str] = set()
         stopped: set[str] = set()  # woken today by an alert of the kind that is not marked
         sees: set[str] = set()
-        for source in sources_of(kind):
-            policy = get_policy(conn, source)
+        for source, subject in _stored(conn, kind):
+            known = subject is None or conn.execute("SELECT 1 FROM notify_policies WHERE source = ?", (source,)).fetchone()
+            policy = get_policy(conn, source) if known else default_row(BY_KEY[source])  # a question writes no row for a generator that sent nothing yet
             if policy is None or not policy["enabled"] or policy["severity"] not in SEVERITIES[st["severities"]]:
                 continue
             channels = policy["channels"]
             fit = {u for u in board.active if _could_see(conn, u, BY_KEY[source])}
             sees |= fit
-            for u in fit & _audience(conn, policy, source, fit):
+            for u in fit & _audience(conn, policy, source, fit, subject):
                 w = ways[u]
                 if ((channels.get("app") or channels.get("webpush")) and w["app"]) or (channels.get("whatsapp") and w["whatsapp"] == "connected"):
                     woken.add(u)
-                    if source not in full:
+                    if base_key(source) not in full:
                         stopped.add(u)
         if not sees:
             continue
