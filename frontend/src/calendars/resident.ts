@@ -11,6 +11,7 @@ import '../components/sw-building-filter';
 import { keepBuilding, pickChosen, readChosen, type BuildingFilterMeta } from '../components/building-filter-logic';
 import { describeError } from '../api/client';
 import { Latest } from '../api/latest';
+import { loadFailed } from '../components/load-state';
 import { calErrorText } from './conflict-hint';
 import type { Calendar, Equipment, Occurrence, RoomDay } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
@@ -188,6 +189,8 @@ export class CalResident extends LitElement {
   @state() private people = 1;
   @state() private cancelScope: 'occurrence' | 'series' = 'occurrence';
   @state() private alts: Alt[] | null = null;
+  /** CALENDAR-LOAD-FAILED-2830: the rooms were not read, so nothing is known about other times. */
+  @state() private altsFailed: { e: unknown } | null = null;
   @state() private altPick = 0;
   @state() private page = 1;
   /** MULTI-BUILDING-FILTER-2520: the rooms' building filter (null = none drawn), the chosen building ('' = the whole site) and the buildings
@@ -279,6 +282,8 @@ export class CalResident extends LitElement {
   /** STALE-ANSWERS-2540 (SCR-35): the newest day read wins - tap day 3 then day 5, and day 3's answer landing last is dropped (the
    * slot grid of day 5 was computed against day 3's bookings: taken slots read "free"). */
   private dayReads = new Latest();
+  private mineReads = new Latest();
+  private altReads = new Latest();
 
   private async loadDay(): Promise<void> {
     if (!this.ctx) return;
@@ -304,13 +309,16 @@ export class CalResident extends LitElement {
 
   private async loadMine(): Promise<void> {
     if (!this.ctx) return;
+    const current = this.mineReads.begin();
     try {
       const from = this.past ? addDays(this.now, -30) : this.now;
       const to = this.past ? this.now : addDays(this.now, 31);
       const r = await this.ctx.api.mine(from.toISOString(), to.toISOString());
+      if (!current()) return;
       this.mine = r.occurrences.filter((o) => o.state !== 'cancelled' && o.state !== 'withdrawn').sort((a, b) => a.start.localeCompare(b.start));
       this.mineError = '';
     } catch (e) {
+      if (!current()) return;
       this.mine = null;
       this.mineError = describeError(e);
     }
@@ -581,7 +589,9 @@ export class CalResident extends LitElement {
   /** Three alternatives for a displaced entry: the same room later that day, the same time the next day, another room at the same time. */
   private async openDisplaced(o: Occurrence): Promise<void> {
     if (!this.ctx) return;
+    const current = this.altReads.begin();
     this.alts = null;
+    this.altsFailed = null;
     this.altPick = 0;
     this.actionError = '';
     this.sheet = { kind: 'displaced', o };
@@ -593,6 +603,7 @@ export class CalResident extends LitElement {
     const out: Alt[] = [];
     try {
       const [today, next] = await Promise.all([api.roomsDay(isoDate(d0)), api.roomsDay(isoDate(addDays(d0, 1)))]);
+      if (!current()) return;
       const room = (list: RoomDay[], id: string) => list.find((r) => r.calendar_id === id);
       const same = room(today.rooms, o.calendar_id);
       const later = same && slotGrid(same.entries.filter((e) => e.event_id !== o.event_id), d0, same.open, dmin, 30, this.now).find((x) => x.free && x.start.getTime() >= new Date(o.end).getTime());
@@ -606,7 +617,8 @@ export class CalResident extends LitElement {
         && !r.entries.some((e) => e.state === 'confirmed' && new Date(e.start) < new Date(o.end) && new Date(e.end) > s0));
       if (other) out.push({ calendar_id: other.calendar_id, start: s0, end: new Date(o.end), note: `${tr('אותה שעה, חדר אחר')}${this.cal(other.calendar_id)?.approval_mode !== 'none' ? ` · ${tr('באישור')}` : ''}` });
     } catch (e) {
-      this.actionError = describeError(e);
+      if (!current()) return;
+      this.altsFailed = { e };
     }
     this.alts = out.slice(0, 3);
   }
@@ -729,6 +741,7 @@ export class CalResident extends LitElement {
         ${alts === null ? html`${[0, 1, 2].map(() => html`<div class="skel" style="block-size:56px"></div>`)}`
           : alts.length ? html`<div role="radiogroup" aria-label=${tr('זמן חלופי')} style="display:grid;gap:8px">${alts.map((a, i) => html`<button type="button" class="opt" role="radio" aria-checked=${String(this.altPick === i)} data-res-alt=${i}
             @click=${() => (this.altPick = i)}><span class="rad"></span><div><b class="num">${whenText(a.start.toISOString(), a.end.toISOString(), this.now)} · ${this.cal(a.calendar_id)?.name ?? ''}</b><small>${a.note}</small></div></button>`)}</div>`
+          : this.altsFailed ? loadFailed({ error: this.altsFailed.e, heading: tr('לא הצלחנו לטעון את החדרים'), retry: () => this.openDisplaced(o) })
           : html`<div class="note warn">${tr('אין כרגע זמן חלופי קרוב. אפשר לבחור זמן בלשונית "הזמנת חדר".')}</div>`}
         <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('Arx לא מזיז הזמנות לבד. אם לא תבחר, ההזמנה נשארת "נדחק" עד שתבטל.')}</div>
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-drawer';
 import '../components/sw-button';
+import { Latest } from '../api/latest';
 import { ApiError, describeError } from '../api/client';
 import { calErrorText } from './conflict-hint';
 import { dateInputLang } from '../api/day-format';
@@ -85,6 +86,7 @@ export class CalMaintDrawer extends LitElement {
   @state() private busy = false;
   @state() private err = '';
   private timer = 0;
+  private previews = new Latest();
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -128,21 +130,28 @@ export class CalMaintDrawer extends LitElement {
     return Number.isNaN(s.getTime()) ? null : { start: s.toISOString(), end: e.toISOString() };
   }
 
+  /** CALENDAR-LOAD-FAILED-2830: what was read for the hours before goes at once, and an answer still on the way is dropped. */
   private schedule(): void {
     clearTimeout(this.timer);
+    this.previews.cancel();
+    this.preview = null;
     this.timer = window.setTimeout(() => void this.runPreview(), 250);
   }
 
   private async runPreview(): Promise<void> {
+    const current = this.previews.begin();
     const sp = this.span();
     if (!this.ctx || !sp || !this.rooms.length || !this.calId) {
       this.preview = null;
       return;
     }
     try {
-      this.preview = await this.ctx.api.maintPreview({ calendar_id: this.calId, rooms: this.rooms, ...sp });
+      const r = await this.ctx.api.maintPreview({ calendar_id: this.calId, rooms: this.rooms, ...sp });
+      if (!current()) return;
+      this.preview = r;
       this.err = '';
     } catch (e) {
+      if (!current()) return;
       this.preview = null;
       this.err = describeError(e);
     }
