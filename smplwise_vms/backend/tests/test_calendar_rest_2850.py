@@ -106,7 +106,7 @@ def test_another_time_zone_is_compared(cc):  # noqa: F811
 @pytest.mark.parametrize("taken", [True, False])
 def test_a_series_that_stops_skipping_holidays_is_compared(cc, taken):  # noqa: F811
     days = special_days.day_types("israel", dt.date(2026, 11, 20), dt.date(2027, 6, 30))
-    day = min(d for d, kind in days.items() if kind == "holiday")
+    day = dt.date.fromisoformat(min(d for d, kind in days.items() if kind == "holiday"))
     zone = ZoneInfo("Asia/Jerusalem")
 
     def at(d, hh):
