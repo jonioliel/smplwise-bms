@@ -163,3 +163,20 @@ def test_a_date_that_was_moved_is_compared_at_the_hour_that_it_left_and_nothing_
     was = {T(3, 10): "confirmed", T(10, 10): "confirmed", T(17, 10): "confirmed", T(24, 14): "confirmed"}
     refused_as_new(following(cc, held["id"], rrule=rule))
     assert on(cc, a) == on(cc, h) == was
+
+
+# ---------------------------------------------------------------- the date itself
+
+@pytest.mark.parametrize("sent", [{}, {"occurrence_start": None}, {"occurrence_start": ""}, {"occurrence_start": "2026-11-10"}, {"occurrence_start": 5}])
+def test_an_edit_from_a_date_on_names_the_date(cc, sent):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    r = cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following", "title": "winter", **sent})
+    assert r.status_code == 422 and "occurrence_start" in r.text
+    assert set(on(cc, a)) == {T(3, 10), T(10, 10), T(17, 10)}
+
+
+@pytest.mark.parametrize("at", ["2026-11-10T13:00", "2026-11-11T12:00", "2026-11-24T12:00"])
+def test_a_date_that_the_series_does_not_have_is_not_found(cc, at):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    assert following(cc, held["id"], at, title="winter").status_code == 404
+    assert set(on(cc, a)) == {T(3, 10), T(10, 10), T(17, 10)}
