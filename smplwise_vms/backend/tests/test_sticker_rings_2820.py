@@ -4,6 +4,7 @@ server and the WhatsApp transport of test_intake_urgent_rings_2811.py."""
 from __future__ import annotations
 
 import datetime as dt
+import time
 import uuid
 
 import pytest
@@ -67,7 +68,14 @@ def test_a_danger_that_joins_rings_also_where_an_urgent_request_is_not_critical(
     did = wall.report("between", in_danger="yes")
     wall.report("between", in_danger="yes")
     row = wall.joined(did)[0]
-    assert row["severity"] == "critical" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None)), "the rule of INTAKE-URGENT-MANAGERS-2820"
+    said = statuses(wall.n.log(row["id"]))
+    assert row["severity"] == "critical" and said.pop("whatsapp") in (("retry", "rate_limited"), ("sent", None)), "the rule of INTAKE-URGENT-MANAGERS-2820"
+    assert said == dict.fromkeys(("email", "webpush"), ("sent", None)), "nothing holds the phone and the e-mail"
+    # two messages of one number are 5 to 6 seconds apart, a danger too (WA-DANGER-LIMIT-2820): the second one waits for that and for nothing else
+    until = time.monotonic() + 15
+    while statuses(wall.n.log(row["id"]))["whatsapp"][0] != "sent" and time.monotonic() < until:
+        time.sleep(0.2)
+    assert statuses(wall.n.log(row["id"]))["whatsapp"] == ("sent", None)
 
 
 def test_an_approval_right_after_a_joined_report_does_not_ring_the_same_person_again(wall):
