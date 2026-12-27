@@ -834,7 +834,7 @@ test('a built resident bundle: index.html names only its own assets, every name 
   // of their own as well, each with its own ceiling; what the download page left behind in the entry is room for the page's own screens
   // DOCUMENTS-APP-2820: the documents' screens, loaded only for a person who has some
   // BILL-PAID-AMOUNT-2830, BILL-CREDIT-NEXT-2830, RESIDENT-VIEW-SUMS-2830: the bills say a part that was received, a credit and a payment that was taken back: 10,482 B at
-  // 9c1e58e3c2, 242 over 10 KiB, and about 135 more for the rule of these lines as a function of its own. No word and no rule of the part is unused.
+  // 9c1e58e3c2, 242 over 10 KiB, and 10,622 B with the rule of these lines as a function of its own. No word and no rule of the part is unused.
   const OWN: Record<string, number> = { bills: 11 * 1024, 'download-page': 8 * 1024, documents: 5 * 1024 };
   const ownOf = (f: string) => Object.keys(OWN).find((n) => new RegExp(`^${n}-[A-Za-z0-9_-]{8}\\.js$`).test(f));
   const own = Object.keys(gz).filter((f) => !named.has(f) && ownOf(f));

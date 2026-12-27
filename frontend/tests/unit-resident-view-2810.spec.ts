@@ -3,7 +3,8 @@ import type { ResidentViewPerson } from '../src/customer-card/resident-view';
 import { en as english } from '../src/i18n/lang/en/i18n/msg/customer-card';
 import type { BillRow } from '../src/resident/api';
 import { askedText, billState, differenceText, hiddenText, moneyTexts, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
-import { askedOf, dayText, isNil, moneyNotes, sumText } from '../src/resident/bills-logic';
+import { day } from '../src/customer-card/words';
+import { askedOf, isNil, moneyNotes, sumText } from '../src/resident/bills-logic';
 import { fill } from '../src/resident/text';
 import { FAMILY, SUMS, appBill, cardView, personView } from './helpers/resident-view-data';
 
@@ -62,7 +63,8 @@ test('RESIDENT-VIEW-SUMS-2830: the sum is what the app asks for, with the lines 
 
 test('RESIDENT-VIEW-SUMS-2830: the office and the residents\' page, two bundles, say the same sum and the same lines', () => {
   const plain = (t: string) => t.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s/g, ' ');
-  const page = (b: BillRow) => ({ sum: plain(sumText('he', askedOf(b))), nil: isNil(b), notes: moneyNotes(b, { say: (w, vars) => fill(w.he, vars), money: (s) => sumText('he', s), day: (d) => dayText('he', d) }).map((n) => ({ ...n, text: plain(n.text) })) });
+  // a day is written as in each of the two: the office has 09.12.2026
+  const page = (b: BillRow) => ({ sum: plain(sumText('he', askedOf(b))), nil: isNil(b), notes: moneyNotes(b, { say: (w, vars) => fill(w.he, vars), money: (s) => sumText('he', s), day }).map((n) => ({ ...n, text: plain(n.text) })) });
   const office = (b: BillRow) => ({ sum: plain(askedText(b)), nil: billState(b, '2026-12-22').text === 'אין מה לשלם', notes: moneyTexts(b).map((n) => ({ ...n, text: plain(n.text) })) });
   const more = [{ total: '1234.5', left: '1234.5' }, { credit: '100.00', left: '0.00' }, { credit: '10.00', received: '30.00', received_on: '2026-12-09', left: '60.00', payment_cancelled: true },
     { credit: '10.00', received: '0.00', left: '90.00' }, { state: 'paid' as const, left: null, received: '100.00', received_on: '2026-12-09', credit: '10.00' }, { total: '-12.40', left: null }];
