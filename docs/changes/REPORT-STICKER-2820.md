@@ -254,4 +254,14 @@ needs the separate security review before `intake.stickers` is turned on.
 
 ## 15. Verification
 
-NOT_RUN on this head: the results of the server tests are written here after the run, before the branch is pushed.
+Run 27.12.2026 on the code of 81f8324fa8 with the tests of 6528cefbcc:
+
+| Tests | Result |
+| --- | --- |
+| `test_sticker_flood_2820`, `test_report_sticker_erase_2820`, `test_intake_urgent_rings_2811` | 70 passed |
+| `test_danger_words_2820` | 1541 passed, 1 failed: the test's own lexicon lacks a table; corrected in the 2.82 train |
+| `test_danger_settings_2820` | 23 passed, 7 failed: the test reads an older shape of the refusal; corrected in the 2.82 train (eec5b03f6c) |
+
+On 26.12, before 81f8324fa8: `test_intake_service_098`, `test_intake_rules_098`, `test_tickets_image_intake` 156 passed, 3 skipped.
+
+NOT_RUN on this head: `test_report_sticker_2820`, the screens and the rest of the server suite.
