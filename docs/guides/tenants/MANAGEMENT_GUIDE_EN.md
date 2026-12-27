@@ -110,6 +110,7 @@ The right order:
    "check address". The screen is there while the service management module is on, and the address changes only from a local session.
    Every building's link is built from this address. Without it the link screen says "The site has no public (https) address yet".
 4. **The switch:** Settings › Tenant Relations › General › **"Residents' page"** on.
+   - **Before you turn it on:** A new inquiry from a resident sends no alert to the staff, and the list does not refresh by itself. The correction is planned for 2.83. Until then, open **Tenant Relations › Inquiries** several times a day, and refresh the page if it is already open. Tell the residents: in an emergency, call. Do not write in the app.
    - **"Sign in from a browser too":** leave on. Every resident signs in from a browser for now, so turning it off closes the page for all.
    - **"Residents' page path":** leave `home` unless there is a reason.
 5. **A WhatsApp number** for the residents' messages and sign-in codes: **Settings › Messaging channel**, the uses "messages to

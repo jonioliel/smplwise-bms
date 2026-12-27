@@ -38784,5 +38784,341 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-26 for 2.82."
+  },
+  {
+    "id": "AT-CALL-OVER-DRAWER-2820-1",
+    "requirement_ids": [
+      "R-CALL-OVER-DRAWER-2820-1"
+    ],
+    "task_ids": [
+      "CALL-OVER-DRAWER-2820"
+    ],
+    "title": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-call-over-windows-2820.spec.ts tests/evidence-talk-out-then-ring-2820.spec.ts tests/pixel-incoming-call.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WINDOW-OVER-CALL-2820-1",
+    "requirement_ids": [
+      "R-WINDOW-OVER-CALL-2820-1"
+    ],
+    "task_ids": [
+      "WINDOW-OVER-CALL-2820"
+    ],
+    "title": "On a phone a form that is opened over a call does not hide the call",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-window-over-call-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-PERMISSION-CHECKS-2820-1",
+    "requirement_ids": [
+      "R-PERMISSION-CHECKS-2820-1"
+    ],
+    "task_ids": [
+      "PERMISSION-CHECKS-2820"
+    ],
+    "title": "The new routes follow the common permission rules",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_permission_checks_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-MONEY-REDS-2820-1",
+    "requirement_ids": [
+      "R-MONEY-REDS-2820-1"
+    ],
+    "task_ids": [
+      "MONEY-REDS-2820"
+    ],
+    "title": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_unbilled_change_2820.py smplwise_vms/backend/tests/test_contract_examples_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-METERS-ROUND-2820-1",
+    "requirement_ids": [
+      "R-METERS-ROUND-2820-1"
+    ],
+    "task_ids": [
+      "METERS-ROUND-2820"
+    ],
+    "title": "The meter tests of the merged tree",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_control_server_2780.py smplwise_vms/backend/tests/test_meter_sum_settings_2800.py smplwise_vms/backend/tests/test_meter_totals_2790.py smplwise_vms/backend/tests/test_wire_ratchet_2480.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WA-LEDGER-KEYS-2820-1",
+    "requirement_ids": [
+      "R-WA-LEDGER-KEYS-2820-1"
+    ],
+    "task_ids": [
+      "WA-LEDGER-KEYS-2820"
+    ],
+    "title": "Every ledger of sent messages answers the same question",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_send_ledger_contract_2820.py smplwise_vms/backend/tests/test_vendorq_294_reports.py smplwise_vms/backend/tests/test_tickets_s5b_channel.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-SHIFT-FIXES-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-FIXES-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-FIXES-2820"
+    ],
+    "title": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-shift-maintenance-2820.spec.ts tests/evidence-shift-nav-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WATER-TABLES-FIT-2830-1",
+    "requirement_ids": [
+      "R-WATER-TABLES-FIT-2830-1"
+    ],
+    "task_ids": [
+      "WATER-TABLES-FIT-2830"
+    ],
+    "title": "The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-SPECS-IN-GATE-2830-1",
+    "requirement_ids": [
+      "R-PAGE-SPECS-IN-GATE-2830-1"
+    ],
+    "task_ids": [
+      "PAGE-SPECS-IN-GATE-2830"
+    ],
+    "title": "The unit specs that open a page run with every release",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RISE-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RISE-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RISE-2820"
+    ],
+    "title": "Whoever got the warning gets the danger when the shift cannot be reached",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_rise_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WA-RISE-2820-1",
+    "requirement_ids": [
+      "R-WA-RISE-2820-1"
+    ],
+    "task_ids": [
+      "WA-RISE-2820"
+    ],
+    "title": "A warning that becomes critical is sent by WhatsApp inside the de-duplication window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_notify_whatsapp.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-RESIDENT-CARD-LOW-PHONE-2830-1",
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2830-1"
+    ],
+    "task_ids": [
+      "RESIDENT-CARD-LOW-PHONE-2830"
+    ],
+    "title": "The resident's card of a unit is whole on a low phone screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-FOLLOWUPS-SCREENS-2830-1",
+    "requirement_ids": [
+      "R-SHIFT-FOLLOWUPS-SCREENS-2830-1"
+    ],
+    "task_ids": [
+      "SHIFT-FOLLOWUPS-SCREENS-2830"
+    ],
+    "title": "The screens of the shift follow-ups, and a row for every kind of alert that is not critical",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RING-WHATSAPP-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RING-WHATSAPP-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RING-WHATSAPP-2820"
+    ],
+    "title": "Every ring of a shift is one WhatsApp message to each person",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_ring_whatsapp_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
   }
 ]

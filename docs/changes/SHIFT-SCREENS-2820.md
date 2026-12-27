@@ -161,9 +161,47 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
 - A paged list measures its first row. Rows differ in height and the count decides which row is the first, so the lowest count holds until the
   box is higher again (`components/fit-rows.ts`): a count that followed every measure drew the list for ever and froze the page.
 - On a phone and on a desktop the handovers of the team wait while the last one of the site has to be acknowledged: its button and theirs did not
-  fit together. On a laptop (a wide window of 848 px or lower) the handovers of the team stand under the events, unless an alert is open there.
+  fit together. On a laptop or a desktop (a wide window of 1056 px or lower) the handovers of the team stand under the events, unless an alert is open there (then: 848 px).
 - On a phone with a clock of twelve hours the hours of a shift were cut ("03:00 P"): the fields of the hours are wider now.
 - `noScroll` of the two evidence specs also fails when a card or a list cuts what is inside it.
+
+## What the pictures of the last run showed (SHIFT-FIXES-2820, on 7689dbf6c6)
+
+- "Now" on a desktop of 900 px showed two of five people on shift, and one of five beside the planned tasks. The handovers of the team stand under
+  the events up to a window of 1056 px (it was 848). While an alert is open the old limit holds, so a desktop keeps them in the first column. The column of the planned tasks is up to 24rem wide, so "nobody on shift" is read whole.
+- The dialog of one slot was 4 px higher than a phone of 844 and scrolled. A person who is in the shift takes 2.75rem there.
+- The mark of an area in the bottom bar stood 12 px from the edge of its place, far from the icon when few areas share the bar. It is on the corner
+  of the icon now. The security area has the same mark, so it moves as well (`shell/sw-app.ts`).
+- `text-align: match-parent` needs its `-webkit-` name in Chromium: a name in the other script stood at the far end of its line.
+- The mark "rings for everybody" beside an alert drew nothing without teams and was still an item of its row, so every card of the notifications on a
+  phone and a tablet had one gap too many. It hides itself until there is a mark to draw (`shift/ring-mark.ts`).
+- A mark that could not be saved stayed drawn as it was pressed, and when the read after it failed too, the mark and its error went away
+  together until the page was opened again. It now goes back to what the server last said, the error stays until it is closed or the mark
+  is pressed again, and the next press reads again. When the answer to a save that was stored is lost and the read after it fails as
+  well, the mark shows the state from before the save until the next read.
+- After a rule was deleted, or when the order of the rules changed, the mark of one rule was drawn beside another. The list keeps every row with
+  its rule (`screens/investigate-rules.ts`), and a mark that is given another alert starts again.
+- Known limit: a rule that was just made has no mark until the page is opened again.
+- The page of the notifications lists the alerts of its own catalogue (`api/notifications.ts`). 60 of the 85 alerts that can go to a shift had no
+  row there (26 of them are of the generator, 23 are critical), so they could not be marked. Every critical alert that the page has no controls for
+  now has a row with its name, as the server sends it, and the mark, and nothing else: it still cannot be switched off or sent to other people from
+  here. The row is there only while there is something to mark. The list of the critical alerts comes from the server
+  (`frontend/tests/fixtures/shift-critical-alerts.json`, compared by `tests/test_shift_alerts_2820.py`).
+- Known limit: the other 37 have no row yet, so they cannot be marked from the screens.
+- The mark of a generator alert did nothing: the alert is stored with its device (`generator.overspeed@<id>`) and was compared with the marked
+  type. The type is compared now (`services/shifts/alerts.py`). No other source adds anything to its name. The alerts of a generator are
+  offered only where there is one.
+- Before a team is saved, the list of who stops being woken read the type of a generator alert and not the generators, so nobody whom a generator
+  wakes was in it. It reads every generator now, and names a person once.
+- Known limit: the row follows the severity of the type. An alert whose severity was lowered through the API has no row, and neither has a generator
+  alert that was raised to critical on one generator only.
+- "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
+
+Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two
+seconds the button was measured off, a press sent nothing, and the next press after it came on saved. The test pressed at once, and now waits for
+the button (`again`). The other one read the request before it was sent.
+
+Still so: on a tablet, while a handover of the site waits to be acknowledged, "now" shows one person on a page of the list.
 
 ## Who sees the area
 

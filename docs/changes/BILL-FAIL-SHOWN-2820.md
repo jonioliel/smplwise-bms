@@ -54,3 +54,9 @@ three sizes, English and dark.
 
 `elec-bills-list.ts`, `water/page-bills.ts`, `api/electricity-billing.ts`, `api/water-billing.ts` are also changed by `WATER-BILLS-200-2820`: keep its
 list and put `${notMade()}` first in the ready page and in the empty page. Regenerate the wire types and `contracts/API_INVENTORY.md` after the merge.
+
+## On the assembled version of 2.82
+
+- The full trial round of the assembled version (`7689dbf6c6`, 26.12) ran every backend file: no failure in `test_bill_fail_shown_2820.py` and `test_bill_fail_shown_building_2820.py`.
+- `bill-fail-shown-2820.spec.ts` (`57f6a9dee`, dev server): 21 passed, in three sizes.
+- ruff, eslint and the types of the tests on the assembled version (`57f6a9dee`): no finding.

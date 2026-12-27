@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-26T17:22:24.295070+00:00
+Generated: 2026-12-27T04:49:38.663936+00:00
 
-Tasks: 1366 | Requirements: 1482 | Tests: 1499 | Screens: 32
+Tasks: 1380 | Requirements: 1496 | Tests: 1513 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 33
+- BACKLOG: 37
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
-- REVIEW: 738
+- REVIEW: 748
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 397
+- V2: 411
 - V3: 3
 
 ## Blockers
@@ -1421,3 +1421,17 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WA-DANGER-LIMIT-2820](tasks/WA-DANGER-LIMIT-2820.md) | V2 | REVIEW | Critical alerts have an hourly WhatsApp allowance of their own | — |
 | [WATER-BILLS-200-2820](tasks/WATER-BILLS-200-2820.md) | V2 | REVIEW | The bills are counted by the server, and their lists go page by page | — |
 | [WATER-METER-MID-MONTH-2820](tasks/WATER-METER-MID-MONTH-2820.md) | V2 | REVIEW | A water meter that was added in the middle of the month | — |
+| [CALL-OVER-DRAWER-2820](tasks/CALL-OVER-DRAWER-2820.md) | V2 | REVIEW | A call that comes while a drawer or a dialog is open is seen and answered | — |
+| [WINDOW-OVER-CALL-2820](tasks/WINDOW-OVER-CALL-2820.md) | V2 | REVIEW | On a phone a form that is opened over a call does not hide the call | — |
+| [PERMISSION-CHECKS-2820](tasks/PERMISSION-CHECKS-2820.md) | V2 | REVIEW | The new routes follow the common permission rules | — |
+| [MONEY-REDS-2820](tasks/MONEY-REDS-2820.md) | V2 | REVIEW | The bill tests of the merged tree, and a note about a meter that did not report | — |
+| [METERS-ROUND-2820](tasks/METERS-ROUND-2820.md) | V2 | REVIEW | The meter tests of the merged tree | — |
+| [WA-LEDGER-KEYS-2820](tasks/WA-LEDGER-KEYS-2820.md) | V2 | REVIEW | Every ledger of sent messages answers the same question | — |
+| [SHIFT-FIXES-2820](tasks/SHIFT-FIXES-2820.md) | V2 | REVIEW | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers | — |
+| [WATER-TABLES-FIT-2830](tasks/WATER-TABLES-FIT-2830.md) | V2 | BACKLOG | The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet | — |
+| [PAGE-SPECS-IN-GATE-2830](tasks/PAGE-SPECS-IN-GATE-2830.md) | V2 | BACKLOG | The unit specs that open a page run with every release | — |
+| [SHIFT-RISE-2820](tasks/SHIFT-RISE-2820.md) | V2 | REVIEW | Whoever got the warning gets the danger when the shift cannot be reached | — |
+| [WA-RISE-2820](tasks/WA-RISE-2820.md) | V2 | REVIEW | A warning that becomes critical is sent by WhatsApp inside the de-duplication window | — |
+| [RESIDENT-CARD-LOW-PHONE-2830](tasks/RESIDENT-CARD-LOW-PHONE-2830.md) | V2 | BACKLOG | The resident's card of a unit is whole on a low phone screen | — |
+| [SHIFT-FOLLOWUPS-SCREENS-2830](tasks/SHIFT-FOLLOWUPS-SCREENS-2830.md) | V2 | BACKLOG | The screens of the shift follow-ups, and a row for every kind of alert that is not critical | — |
+| [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |

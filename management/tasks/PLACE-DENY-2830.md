@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-PLACE-DENY-2830-1 / AT-PLACE-DENY-2830-1:** The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block applies to everything in this place. A device whose location is not recorded in the system is not blocked.
+- **R-PLACE-DENY-2830-1 / AT-PLACE-DENY-2830-1:** The rules of a block by floor, building and site apply to viewing devices, and to operating devices, the alarm and screens. A device whose location is not recorded in the system is not blocked.
 
 ## Deliverables
 - docs/changes/PLACE-DENY-2830.md

@@ -31,6 +31,7 @@ from ...audit import audit
 from ... import sysnote
 from ...db import new_id
 from ...errors import ApiError, field_error
+from ...rbac import audited_refusal
 from .. import default_names, shared_edit
 from . import access, create, intake_rules as rules, model, naming, settings_doc, store
 from .access import Viewer, text
@@ -211,13 +212,18 @@ def danger_off(conn: sqlite3.Connection) -> frozenset[str]:
 def suggestion_for(conn: sqlite3.Connection, body: str) -> dict[str, Any]:
     """The rule suggestion with the department of the category (or the installation's intake default) resolved."""
     c = cfg(conn)
+    unread = {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
+              "location": {"value": None, "confidence": "none", "evidence": []},
+              "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
+              "urgency": {"value": "normal", "confidence": "none", "evidence": []},
+              "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
     if c["classifier"] == "off":
-        return {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
-                "location": {"value": None, "confidence": "none", "evidence": []},
-                "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
-                "urgency": {"value": "normal", "confidence": "none", "evidence": []},
-                "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
-    sug = rules.suggest(body, build_lexicon(conn))
+        return unread
+    try:
+        sug = rules.suggest(body, build_lexicon(conn))
+    except Exception as exc:  # noqa: BLE001 - a text the rules cannot read is a request all the same, and may be a danger; never the text in the log
+        log.error("an intake text could not be read, opened as urgent (%s)", type(exc).__name__)
+        return {**unread, "urgency": {**unread["urgency"], "value": "urgent"}, "flags": ["safety"]}
     dept = None
     cat = sug["category"]["value"]
     if cat:
@@ -586,9 +592,19 @@ def list_drafts(conn: sqlite3.Connection, viewer: Viewer, *, state: str = "open"
     return {"drafts": [draft_view(conn, r, viewer=viewer) for r in rows], "total": total, "enabled": is_on(conn)}
 
 
+def draft_row(conn: sqlite3.Connection, draft_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+
+
+def told_of(conn: sqlite3.Connection, dedupe_key: str) -> set[str]:
+    """The recipients of the notification with this key, unless it is resolved."""
+    return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
+                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (dedupe_key,))}
+
+
 def _draft(conn: sqlite3.Connection, draft_id: str, viewer: Viewer | None = None) -> sqlite3.Row:
     """A draft by id; with a viewer, a draft outside his scope is the SAME 404 as an unknown id (SEC217, finding 4.1)."""
-    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    r = draft_row(conn, draft_id)
     if r is None or (viewer is not None and not in_scope(conn, viewer, r)):
         raise ApiError(404, "draft_not_found", text(conn, "הפנייה לא נמצאה."))
     return r
@@ -841,7 +857,8 @@ def _configure_used(conn: sqlite3.Connection, viewer: Viewer, permission: str = 
 def urgent_types(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
     """DANGER-SETTINGS-2820: the kinds of danger with their switches, in the order of the page. `life`: turning it off asks for a confirmation."""
     if not viewer.holds_installation(URGENT_TYPES_PERMISSION):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": URGENT_TYPES_PERMISSION})
+        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."),
+                                                              details={"permission": URGENT_TYPES_PERMISSION}), action=URGENT_TYPES_PERMISSION)
     off = danger_off(conn)
     return {"types": [{"id": k, "on": k not in off, "life": k in rules.LIFE_TYPES} for k in rules.URGENT_TYPES]}
 

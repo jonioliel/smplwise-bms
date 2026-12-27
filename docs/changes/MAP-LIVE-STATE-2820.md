@@ -14,6 +14,9 @@ Until now the map read the cameras and the plan only when it was loaded, so a ca
 | The live connection is lost for 15 seconds | "The map is not up to date", with the time of the last word. No camera, device or lamp is drawn as live; a camera that was known as offline stays offline |
 | The connection returns | the map reads the floor once more by itself, and the note goes |
 
+The note of a new plan lies over the level bar and the floor chip until its button is pressed (`MAP-NOTE-TOP-2820`, 2026-12-27). They lay over it, and after a plan that could not be read the button could not be
+pressed again. A place of its own for the notes, above the map, is a later row: it makes the map lower while a note shows.
+
 The plan in the band of the portrait wall (`sw-wall-plan`) already read its floor again every 30 seconds and draws no cameras; it was not changed.
 
 ## 2. The server

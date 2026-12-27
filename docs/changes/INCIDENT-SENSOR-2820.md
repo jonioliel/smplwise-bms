@@ -4,7 +4,7 @@
 |---|---|
 | Branch | `pilot/INCIDENT-SENSOR-2820`, on 2.81.0 (`a6c5aca472`) |
 | Database | no migration |
-| State | code and test written; NOT_RUN |
+| State | code and test written; tested on the workstation, 26.12.2026 |
 
 ## Before
 
@@ -21,4 +21,5 @@ The event is read with its recorder (`services/incidents_store.event`), and the 
 
 ## Tests
 
-`tests/test_incident_from_sensor_2820.py`: a sensor's event and an event of the product itself. NOT_RUN yet, neither on this head nor on the code before.
+`tests/test_incident_from_sensor_2820.py`: a sensor's event and an event of the product itself. With
+`tests/test_incidents_scope_limit_2670.py`: 7 passed on this branch. On the code before the change the new test fails, as it should.

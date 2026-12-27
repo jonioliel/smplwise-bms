@@ -15,7 +15,7 @@ from test_bill_hours_2800 import World
 from test_bill_removed_and_back_2800 import TZ, Energy, energy_app, water_app, world  # noqa: F401 - fixtures
 from test_energy_store import add_meter, env, feed, local, provider  # noqa: F401 - the fixture
 from test_ratio_same_day_2810 import E, ok
-from test_turnover_ratio_same_day_2810 import issue, last_bill
+from test_turnover_ratio_same_day_2810 import last_bill
 from test_unbilled_quarter_2810 import SILENT, _told
 from test_water_billing_s3 import account as water_account
 
@@ -161,6 +161,14 @@ def _account_of(w: World, name: str, formula: dict) -> str:
     return aid
 
 
+def _approved(w: World, b: dict, silent: bool) -> dict:
+    """The bill, issued. The meter said nothing in its last hours: when it is taken off, a person approves that first (BILL-SUBTRACTED-SILENT-2820), and otherwise nothing is asked."""
+    asked = ok(w.c.get(f"{E}/bills/{b['id']}/before-issue"))
+    assert (asked["billed"], [(r["meter"]["id"], r["kind"]) for r in asked["readings"]]) == ([], [(w.mid, "subtracted_silent")] if silent else [])
+    seen = {"seen": asked["revision"], "reason": "the hours are looked at below"} if silent else {}
+    return ok(w.c.post(f"{E}/bills/{b['id']}/issue", json={"row_version": b["row_version"], "client_request_id": uuid.uuid4().hex, **seen}))
+
+
 def _virtual_story(env, formula, quarter_wh: int = 500) -> tuple[World, dict, dict, str]:  # noqa: F811
     """`מונה` counts 1 kWh an hour: 350.083 by 14:05 of the 15th, its last reading, and 362.750 by the turnover at 18:15, which is known afterwards. The main
     meter counts `quarter_wh` in every quarter hour and is never quiet: 708.500 by 18:15 with 500."""
@@ -173,7 +181,7 @@ def _virtual_story(env, formula, quarter_wh: int = 500) -> tuple[World, dict, di
     with w.db.connection() as conn:
         account_span.write(conn, "energy", out, account_span.Span(None, TURNOVER_DAY, None, at.astimezone(UTC)))
         account_span.write(conn, "energy", new, account_span.Span(TURNOVER_DAY, None, at.astimezone(UTC), None))
-    last = issue(w, last_bill(w, out))
+    last = _approved(w, last_bill(w, out), "subtract" in formula(main, w.mid))
     feed(w.store, main, [(at + HOUR * h, quarter_wh * (15 * 96 + 73 + 4 * h)) for h in range(1, 380)])
     feed(w.store, w.mid, [(at + HOUR * h, 386_750 + 1_000 * h) for h in range(380)])
     return w, last, last_bill(w, new, "2026-09-15", "2026-09-30"), new

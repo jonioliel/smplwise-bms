@@ -285,6 +285,9 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       // sight; the cards write both on the document while they show (the shell's page keeps clear of the room, the update card sits above)
       '--sw-pwa-hint-room': same('0px'),
       '--sw-pwa-hint-lift': same('0px'),
+      // WINDOW-OVER-CALL-2820: the height of the card of a call inside an open dialog or drawer on a phone; sw-incoming-call writes it on
+      // that window's own box while the card is there
+      '--sw-call-room': same('0px'),
       '--sw-drawer-w': same('360px'),
       '--sw-touch': same('36px'),
       '--sw-content-max': same('none'),

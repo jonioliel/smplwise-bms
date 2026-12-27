@@ -9,8 +9,15 @@ the system administrator. The card's dialog goes by the role on the card: the li
 
 ## Verification
 
-NOT_RUN yet. `tests/evidence-tenants-committee-2740.spec.ts` and `tests/evidence-tenants-residents-2690.spec.ts`, the tests named
-COMMITTEE-ROLE-NOTE-2820.
+Run on the workstation on 2026-12-26, on the code of `e942b931fc`:
+
+| Check | Result |
+|---|---|
+| types (`tsc --noEmit`, and `tsconfig.tests.json`) | PASS |
+| eslint on the changed files | PASS |
+| `tests/evidence-tenants-committee-2740.spec.ts`, `tests/evidence-tenants-residents-2690.spec.ts`; desktop, tablet, mobile | 127 passed, 8 skipped by the tests themselves (LOW-SCREEN-CUTS-2810 runs on desktop) |
+| the 21 COMMITTEE-ROLE-NOTE-2820 tests on the two screens of v2.81.1 | all 21 fail, as they should |
+| unit tests, full gate | NOT_RUN |
 
 ### Release note
 

@@ -91,6 +91,8 @@ test.describe('planned for the shift', () => {
         const card = now(page).locator('section[data-planned]');
         await expect(card.locator('[data-task="late"] time')).toHaveText('11:00');
         await expect(card.locator('[data-task="late"] [data-late]')).toHaveText('en' in v ? 'Late' : 'באיחור');
+        // that nobody is on shift is read whole
+        expect(await card.locator('[data-nobody]').evaluateAll((all) => all.every((el) => { const [a, b] = [el.getBoundingClientRect(), el.closest('.cut')?.getBoundingClientRect()]; return !!b && a.left >= b.left - 1 && a.right <= b.right + 1; }))).toBe(true);
       }
       await noScroll(page);
       await shot(page, `planned-${v.name}`);

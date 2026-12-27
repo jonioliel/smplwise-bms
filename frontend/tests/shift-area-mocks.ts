@@ -79,6 +79,8 @@ export interface AreaOpts {
   planned?: boolean | PlannedTask[];
   /** the shift ended for the reader after this many saved answers */
   endsAfter?: number;
+  /** alerts that the server knows and the page of the notifications has no controls for */
+  sources?: readonly { key: string; label: string; category: string; kind: string }[];
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 /** `over`: the time to end the shift has gone by. `more`: alerts that came after the first; `teams`: what the server holds, for a save by somebody else. */
@@ -118,8 +120,12 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && o.alert !== 'mine' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
     settings: { enabled: true, tasks: { tell_nobody: true }, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
       end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24] }, short_rest_next_14_days: 2,
-      alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
+      alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false },
+        { key: 'opening.left_open', name: 'דלת / חלון נשארו פתוחים', kind: 'doors', severity: 'alert', rule: false, on: false }] }, // one that the page of the notifications has a row for
   };
+  for (const s of o.sources ?? []) {
+    if (!st.settings.alert_choices.some((c) => c.key === s.key)) st.settings.alert_choices.push({ key: s.key, name: s.label, kind: s.kind as AlertKind, severity: 'critical', rule: false, on: false });
+  }
   let race = !!o.race;
   let losing = !!o.lostAnswer;
   const written = new Map<string, ShiftEvent>();
@@ -196,9 +202,13 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   await installGeneratorMock(page, { perms, count: 1, modules: { tickets: !!o.tickets, shift: !o.noSummary } as unknown as { tickets: boolean } });
   // the page of the notifications: its rows as the static demo has them
   const demo = resetNotifyMock();
+  const policies = async () => {
+    const own = await demo.policies();
+    return [...own, ...(o.sources ?? []).filter((s) => !own.some((p) => p.source === s.key)).map((s) => ({ ...own[0], source: s.key, label: s.label, category: s.category, severity: 'critical' }))];
+  };
   await page.route('**/api/v1/notify/**', async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/notify\//, '');
-    return p === 'settings' ? json(r, await demo.settings()) : p === 'policies' ? json(r, { policies: await demo.policies() }) : err(r, 404, 'not_found');
+    return p === 'settings' ? json(r, await demo.settings()) : p === 'policies' ? json(r, { policies: await policies() }) : err(r, 404, 'not_found');
   });
   await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: [], updated_at: null }));
   await page.route('**/api/v1/shift-handovers/**', async (route) => {

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...rbac import camera_floors
+from ...test_reset import register_reset
 from .. import building_scope, ha_scope
 from .. import notify_settings as nsettings
 from ..notify_visibility import Reach, principal_of
@@ -71,18 +72,24 @@ RULE = "rule:"  # an alert rule of the installation is chosen by itself: they al
 
 def rings_everyone(conn: sqlite3.Connection, n: dict[str, Any]) -> bool:
     """The administrator marked this alert, or this rule: whoever is woken by it without a team goes on being woken, beside the shift."""
-    rule = n["origin"].get("rule_id") if n["source"] == "rule.alert" else None
-    return (f"{RULE}{rule}" if rule else n["source"]) in shift_settings.load(conn)["alerts"]["ring_everyone"]
+    from ..notify_policy import base_key
+
+    rule = n["origin"].get("rule_id") if n["source"] == "rule.alert" else None  # an alert of one generator is stored as `<type>@<generator>`, and its type is what is marked
+    return (f"{RULE}{rule}" if rule else base_key(n["source"])) in shift_settings.load(conn)["alerts"]["ring_everyone"]
 
 
 def choices(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """What can be marked one by one: the alerts that can go to a shift, and every alert rule. A rule has no severity of its own (it is its event's)."""
+    from .. import generator_store
     from ..notify_policy import BY_KEY, get_policy
 
+    generators = bool(generator_store.live_devices_brief(conn))  # an installation without a generator is not asked about it
     marked = set(shift_settings.load(conn)["alerts"]["ring_everyone"])
     out = []
     for source, src in BY_KEY.items():
         kind = kind_of(source)
+        if kind == "generator" and not generators:
+            continue
         policy = get_policy(conn, source) if kind and source != "rule.alert" else None
         if policy and policy["enabled"]:
             out.append({"key": source, "name": src.label, "kind": kind, "severity": policy["severity"], "rule": False, "on": source in marked})
@@ -162,7 +169,13 @@ def _ring(conn: sqlite3.Connection, a: dict[str, Any], users: list[str], held: b
 
     a["sends"] += 1
     conn.execute("UPDATE shift_alerts SET sends = ? WHERE notification_id = ?", (a["sends"], a["notification_id"]))
-    notify._enqueue(conn, "dispatch", a["notification_id"], {"mode": "escalate", "step": a["sends"], "users": users, "shift": "step", **({"held": True} if held else {})})
+    notify._enqueue(conn, "dispatch", a["notification_id"], {"mode": "escalate", "step": a["sends"], "users": users, "shift": "step", **({"held": True} if held else {}),
+                                                                       **notify._from_here(conn, a["notification_id"])})  # SHIFT-RING-WHATSAPP-2820: each ring by itself
+
+
+def _after(row: int | None) -> dict[str, int]:
+    """SHIFT-RISE-2820: what was sent up to this delivery row was a warning, before the alert became the shift's. WhatsApp does not take it for this message."""
+    return {"after": row} if row else {}
 
 
 def _tell(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], step: str, users: list[str], board: Board, now: dt.datetime, held: bool = False, again: bool = False,
@@ -385,7 +398,7 @@ def _as_today(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any]) ->
         conn.execute("UPDATE shift_alerts SET as_today = 1 WHERE notification_id = ?", (nid,))
         # what was sent decides, not the mark of this moment; a first dispatch that did not run yet reads `as_today` itself
         if active - _awake(conn, a) and not _pending(conn, nid, first=True):
-            notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest"})
+            notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest", **_after(a["after_row"])})
     reach = Reachable(conn, set(notify._active_users(conn)))
     return sum(1 for u in active if reach.of(u)["reach"] != "none")
 
@@ -439,10 +452,12 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     if not teams:
         return
     take = min(t["take_minutes"] or st["alerts"]["steps"][1]["after"] for t in teams)
-    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": 0, "sends": 0, "as_today": 0, "next_step": None,
+    # SHIFT-RISE-2820: whoever got the warning it was did not get the danger it became (a new alert has no row)
+    before = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries WHERE notification_id = ?", (nid,)).fetchone()[0]
+    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": before, "sends": 0, "as_today": 0, "next_step": None,
                          "plan": plan_of(st, take), "take_minutes": take}
-    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, take_minutes, plan_json) VALUES (?,?,?,?,?,?)",
-                 (nid, kind, json.dumps(a["teams"]), a["began_at"], a["take_minutes"], json.dumps(a["plan"])))
+    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, after_row, take_minutes, plan_json) VALUES (?,?,?,?,?,?,?)",
+                 (nid, kind, json.dumps(a["teams"]), a["began_at"], before, a["take_minutes"], json.dumps(a["plan"])))
     _steps(conn, a, n, board, now)
 
 
@@ -530,6 +545,8 @@ def release(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], boar
     conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalation_step = 0 WHERE id = ?", (nid,))
     conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
     audit(conn, actor=None, action="shift.alert.release", decision="allowed", resource_type="notification", resource_id=nid, details={"reason": why, "held_by": holder})
+    if why == "severity_rose" and n["state"] == "acknowledged" and n["severity"] == "critical":  # ALERTS-REACH-2820: the words of the event speak of a danger only
+        notify._event(conn, nid, "reopened", iso_utc(now), by=n["acked_by"] or holder)
     notify._frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "open"}}])
     _steps(conn, a, {**n, "state": "open"}, board, now)
 
@@ -545,7 +562,8 @@ def _without_team(conn: sqlite3.Connection, nid: str, now: dt.datetime) -> None:
 
     conn.execute("UPDATE shift_alerts SET next_step = NULL, next_at = NULL, as_today = 1 WHERE notification_id = ?", (nid,))
     conn.execute("UPDATE notifications SET escalate_at = ? WHERE id = ? AND state = 'open'", (iso_utc(now), nid))
-    notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest"})
+    row = conn.execute("SELECT after_row FROM shift_alerts WHERE notification_id = ?", (nid,)).fetchone()
+    notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest", **_after(row[0] if row else None)})
 
 
 def tick(conn: sqlite3.Connection) -> int:
@@ -804,6 +822,8 @@ def _give_back(conn: sqlite3.Connection, nid: str) -> None:
     if n is not None and n["state"] in ("open", "acknowledged") and n["severity"] == "critical":
         _let_go(conn, nid)
         conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = COALESCE(escalate_at, ?) WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+        if n["state"] == "acknowledged":  # ALERTS-REACH-2820: the timeline says who had taken the warning, as in `notify._fold`
+            notify._event(conn, nid, "reopened", iso_utc(notify.now_utc()), by=n["acked_by"])
 
 
 def keeps(conn: sqlite3.Connection, nid: str) -> bool:
@@ -1048,7 +1068,15 @@ def steps_now(conn: sqlite3.Connection, board: Board, me: str, alerts: dict[str,
 
 # ---------------------------------------------------------------- before a team is saved
 
-def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit: set[str]) -> set[str]:
+def _stored(conn: sqlite3.Connection, kind: str) -> list[tuple[str, str | None]]:
+    """The sources of a kind as an alert is stored with them, and the device each of them speaks of: every generator has its own (generator_alerts.source_of)."""
+    from .. import generator_store
+
+    devices = [d["id"] for d in generator_store.live_devices_brief(conn)] if kind == "generator" else []
+    return [(f"{s}@{d}", d) for d in devices for s in sources_of(kind)] or [(s, None) for s in sources_of(kind)]  # a team may be made before the generator is there
+
+
+def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit: set[str], subject: str | None = None) -> set[str]:
     """Whom the source's own rule addresses, before the rights. A rule that chooses by the subject answers for the source when it can, else everybody who fits."""
     from .. import notify
     from ..notify_policy import BY_KEY, effective_recipients
@@ -1061,7 +1089,7 @@ def _audience(conn: sqlite3.Connection, policy: dict[str, Any], source: str, fit
     if fn is None:
         return set(rec.get("user_ids") or ())
     try:
-        return set(fn(conn, {"source": source, "severity": policy["severity"], "category": policy["category"], "subject_kind": BY_KEY[source].subject, "subject_id": None,
+        return set(fn(conn, {"source": source, "severity": policy["severity"], "category": policy["category"], "subject_kind": BY_KEY[source].subject, "subject_id": subject,
                              "origin": {}, "params": {}, "initiator_user_id": None}))
     except Exception:  # noqa: BLE001 - a rule that needs a real subject
         return fit
@@ -1072,7 +1100,7 @@ def impact(conn: sqlite3.Connection, board: Board, me: str, kinds: list[str], pe
 
     A policy's audience is worked out for a source as a whole (its rule and the right its subjects need at the installation): the rights of one camera or one
     device are judged for every alert when it comes."""
-    from ..notify_policy import BY_KEY, get_policy
+    from ..notify_policy import BY_KEY, base_key, default_row, get_policy
 
     st = board.settings["alerts"]
     reach, stop, start, unseen = Reachable(conn, board.active), {}, {}, {}  # type: ignore[var-annotated]
@@ -1084,18 +1112,19 @@ def impact(conn: sqlite3.Connection, board: Board, me: str, kinds: list[str], pe
         woken: set[str] = set()
         stopped: set[str] = set()  # woken today by an alert of the kind that is not marked
         sees: set[str] = set()
-        for source in sources_of(kind):
-            policy = get_policy(conn, source)
+        for source, subject in _stored(conn, kind):
+            known = subject is None or conn.execute("SELECT 1 FROM notify_policies WHERE source = ?", (source,)).fetchone()
+            policy = get_policy(conn, source) if known else default_row(BY_KEY[source])  # a question writes no row for a generator that sent nothing yet
             if policy is None or not policy["enabled"] or policy["severity"] not in SEVERITIES[st["severities"]]:
                 continue
             channels = policy["channels"]
             fit = {u for u in board.active if _could_see(conn, u, BY_KEY[source])}
             sees |= fit
-            for u in fit & _audience(conn, policy, source, fit):
+            for u in fit & _audience(conn, policy, source, fit, subject):
                 w = ways[u]
                 if ((channels.get("app") or channels.get("webpush")) and w["app"]) or (channels.get("whatsapp") and w["whatsapp"] == "connected"):
                     woken.add(u)
-                    if source not in full:
+                    if base_key(source) not in full:
                         stopped.add(u)
         if not sees:
             continue
@@ -1124,3 +1153,6 @@ def _could_see(conn: sqlite3.Connection, user_id: str, src: Any) -> bool:
     p = principal_of(conn, user_id)
     need = _NEEDS.get(src.subject)
     return p is not None and (need is None or need in permissions_anywhere(conn, p))
+
+
+register_reset(__name__, ("_failed",), _failed.clear)

@@ -94,7 +94,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(f.locator('[data-file-why]')).toContainText('נעול או מכיל תוכן פעיל');
     await shot(page, 'new-refused');
     await f.locator('input[type="file"]').setInputFiles({ name: 'letter.docx', mimeType: 'application/msword', buffer: Buffer.from('x') });
-    await expect(f.locator('[data-file-why]')).toContainText('רק PDF או תמונה');
+    await expect(f.locator('[data-file-why]')).toContainText('אפשר להעלות קובץ PDF או תמונה מסוג JPEG או PNG.');
     expect(m.calls.filter((c) => c.path.startsWith('tenants/documents/files'))).toHaveLength(1); // the wrong type was never sent
     m.refuse.set('POST tenants/documents/files', 'hang');
     await f.locator('input[type="file"]').setInputFiles(PDF);

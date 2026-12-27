@@ -1103,9 +1103,16 @@ def test_no_reminder_while_the_pages_are_being_prepared(g):
 
 
 def test_a_place_that_was_deleted_blocks_no_edit_and_never_widens_the_audience(g):
-    dana = phone(g, PHONE_A)
+    from smplwise.services.tenants import store
+    from smplwise.services.tenants.activity import SYSTEM
+
+    with g.db.connection() as conn:
+        g.ids["a7"] = store.create_unit(conn, floor_id=g.ids["floor2"], label="7", actor=SYSTEM)["id"]
+    g.card("a7", "רות אלון", "050-000-0104")
+    dana, ruth = phone(g, PHONE_A), phone(g, "050-000-0104")
     g.card("a9", "גיל כץ", None)
     doc = publish(g, audience={"rule": "all", "units": [g.ids["a5"], g.ids["a9"]]})
+    assert [d["id"] for d in mine(g, dana)] == [doc["document"]["id"]] and mine(g, ruth) == []
     url, stored = f"{DOCS}/{doc['document']['id']}", doc["document"]["audience"]
     assert doc["document"]["audience_gone"] == 0
 
@@ -1129,12 +1136,13 @@ def test_a_place_that_was_deleted_blocks_no_edit_and_never_widens_the_audience(g
     assert d["audience"]["units"] == stored["units"] and d["people"] == 1, "an edit beside the place that went"
     patch(audience=stored)
     gone("a5")
-    assert patch(title="עוד תיקון", audience=stored)["people"] == 0 and mine(g, dana) == [], "nobody, never everybody"
+    assert patch(title="עוד תיקון", audience=stored)["people"] == 0 and mine(g, ruth) == [], "nobody, never everybody"
+    assert g.get(dana, "/api/documents").status_code == 401, "her home is gone, and her session with it"
     assert patch(409, audience={"rule": "all"})["code"] == "tenants_audience_widens"
     assert patch(409, audience={"rule": "all", "floors": [], "units": []})["code"] == "tenants_audience_widens"
     assert one(g, doc)["document"]["people"] == 0
     d = patch(audience={"rule": "all"}, whole_building=True)
-    assert d["people"] >= 1 and d["audience_gone"] == 0
+    assert (d["people"], d["audience_gone"]) == (1, 0) and [x["id"] for x in mine(g, ruth)] == [doc["document"]["id"]]
 
 
 def _noise(size: tuple[int, int]) -> bytes:
@@ -1314,11 +1322,14 @@ def test_a_cancelled_upload_stops_its_check_and_frees_the_place_at_once(g, monke
                  "raw_path": f"{DOCS}/files".encode(), "query_string": r.url.query, "root_path": "", "headers": [(k.lower(), v) for k, v in r.headers.raw],
                  "client": ("testclient", 50000), "server": ("testserver", 80), "state": {}}
 
-        async def receive():
+        left = asyncio.Event()
+
+        async def receive():  # as the server does: it waits until the caller left, and from then on answers at once
             if not sent:
                 sent.append(1)
+                asyncio.get_running_loop().call_later(0.3, left.set)
                 return {"type": "http.request", "body": body, "more_body": False}
-            await asyncio.sleep(0.3)
+            await left.wait()
             return {"type": "http.disconnect"}
 
         async def send(_message) -> None:

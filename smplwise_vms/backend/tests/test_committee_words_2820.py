@@ -60,6 +60,7 @@ def test_urgent_follows_the_role_of_that_building(g):  # noqa: F811
 @pytest.mark.parametrize("left", [[HOME], [HOME, RESIDENTS], [HOME, MESSAGES], None], ids=["home", "residents", "messages", "every page"])
 def test_the_sender_is_the_committee_whatever_pages_its_role_has(g, left):  # noqa: F811
     phone = g.pair(PHONE_A)
+    g.session(phone)
     give(g, "noga", "committee", COMMITTEE_ROLE, open=left)
     give(g, "noga", "sender", SENDER_ROLE)
     assert compose(g, "noga")["author"] == "committee"
@@ -85,6 +86,7 @@ def test_a_manager_without_the_pages_of_the_management_writes_as_the_committee(g
 
 def test_a_message_keeps_the_sender_it_was_sent_with(g):  # noqa: F811
     phone = g.pair(PHONE_A)
+    g.session(phone)
     give(g, "noga", "sender", SENDER_ROLE)
     old = send(g, headers=as_user("noga"))["message"]["id"]
     give(g, "noga", "committee", COMMITTEE_ROLE, open=[HOME])

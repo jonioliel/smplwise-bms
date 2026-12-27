@@ -61,14 +61,14 @@ const SCREENS: { who: string; first: string; name: string; ringing: string; star
   {
     who: 'staff, the drawer of a station', first: 'lobby', name: 'לובי', ringing: 'gate',
     start: async (page) => {
-      await microphone(page);
       const stations = newMock();
       await installStationsMock(page, stations);
       await installStationMediaMock(page, stations, newMediaMock({ mode: 'video_talk' }));
+      await microphone(page); // after the media mock, which has a microphone of its own
       const v = await calls(page, 'gate');
       await page.routeWebSocket(/\/access-control\/talk\/[^/]+\/ws/, (ws) => ws.send(JSON.stringify({ type: 'talk/state', value: 'open' })));
       await openStations(page, { hash: `${STATIONS_ROUTE}?station=lobby` });
-      return { v, talk: page.locator('sw-app sw-drawer[data-wk-drawer] [data-wk-dsec="call"] wk-talk-button'), call: page.locator('sw-app sw-incoming-call section[data-incoming-call]') };
+      return { v, talk: page.locator('sw-app sw-drawer[data-wk-drawer] [data-wk-dsec="call"] wk-talk-button'), call: page.locator('sw-app section[data-incoming-call]') }; // CALL-OVER-DRAWER-2820: inside the drawer while it is open
     },
   },
 ];

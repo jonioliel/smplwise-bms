@@ -307,6 +307,20 @@ def test_who_took_it_at_the_end_of_their_shift_keeps_it(w):  # noqa: F811
     assert w.alert(nid, first)["taken_by"]["user_id"] == w.ids[first] and w.audit("shift.alert.release") == []
 
 
+def test_a_warning_whose_holder_went_home_and_that_becomes_critical_says_who_had_it(w):  # noqa: F811
+    """ALERTS-REACH-2820: the shift opens it again, not `notify._fold`; the timeline says it all the same."""
+    w.set(alerts={"severities": "alert"})
+    w.subscribe("shay", "noa", "tamar")
+    first, second = two_shifts(w, backup="tamar")
+    nid = door(w, "alert")
+    w.take(nid, first)
+    w.at += dt.timedelta(minutes=56)  # 15:01, no tick between
+    assert door(w, "critical") == nid
+    assert w.alert(nid, second)["state"] == "waiting" and rings(w, nid, second) == 1
+    marks = [r["by_user_id"] for r in w.rows("SELECT by_user_id FROM notification_events WHERE notification_id = ? AND kind = 'reopened'", nid)]
+    assert marks == [w.ids[first]]
+
+
 def test_an_alert_nobody_took_rings_once_at_the_next_shift(w):  # noqa: F811
     w.subscribe("shay", "noa", "tamar", "joni")
     first, second = two_shifts(w, backup="tamar")

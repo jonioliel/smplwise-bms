@@ -59,11 +59,8 @@ A panel and a zone's bypass control are shown to holders of `alarm.view` where t
 
 ### Release note
 
-- האזעקה מוצגת רק למי שיש לו הרשאה לצפות בה: במפה, במרכז האירועים, בתוכנית הקומה ובהתראות של חוקים. במפה רואים את המצב שלה בלבד. בתפקידים המובנים אף אחד
-  לא מפסיק לקבל התראות. מי שהוגדר לו תפקיד מיוחד בלי הרשאה לאזעקה לא יקבל התראה של חוק על האזעקה. - The alarm is shown only
-  to whoever may see it: on the map, in the events centre, in the plan of the floor and in the alerts of rules. On the map it is its state alone. With the
-  built-in roles nobody stops being told. A person with a role made by hand without the alarm is not told of a rule's alert
-  about it.
+- כדי לקבל במערכת ובאפליקציה התראה של חוק על מצב האזעקה, צריך את ההרשאה "צפייה באזעקה ובחיישניה". אם יצרתם תפקיד משלכם, כדאי לבדוק שההרשאה הזאת כלולה בו.
+- To receive in the system and in the app an alert of a rule about the state of the alarm, a person needs the permission "View the alarm and its sensors". If you made a role of your own, check that it includes this permission.
 
 ## 3. A page that stays open
 
@@ -74,4 +71,8 @@ page choice, the home interface policy and the required-sensors policy, each thr
 
 ## Tests
 
-NOT_RUN on this head yet. `tests/test_scope_lists_2820.py`; `frontend/tests/evidence-alarm-on-map-2820.spec.ts`; `tests/test_bundle_import.py` follows section 1.
+On the workstation (Windows, Python 3.12), 26.12, one process: `tests/test_scope_lists_2820.py` 36 passed, `tests/test_incident_from_sensor_2820.py` and
+`tests/test_incidents_scope_limit_2670.py` passed. The existing suites of the map, the search, the events, the alarm and the devices are listed in
+`PLACE-DENY-2830.md`: they ran on a tree with both changes, and passed.
+
+NOT_RUN: `frontend/tests/evidence-alarm-on-map-2820.spec.ts`, `tests/test_bundle_import.py` (it follows section 1), and the full gate.

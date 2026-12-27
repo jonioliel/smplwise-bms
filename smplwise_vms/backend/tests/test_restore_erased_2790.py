@@ -158,6 +158,8 @@ def test_a_merge_since_which_nobody_was_erased_is_what_it_was(archived, monkeypa
                 out = backup.restore(g.settings, conn, g.archive, mode="merge")
                 now = {t: sorted(re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+Z", lambda m: "now" if m[0][:19] >= start[:19] else m[0], str(tuple(r))) for r in conn.execute(f"SELECT * FROM {t}"))
                        for t in tables(conn)}
+                # every restore writes an id of its own
+                now["settings"] = [re.sub(r"(?<=^\('backup\.restore\.done', '\[\")[0-9a-f]{16}", "this restore", r) for r in now["settings"]]
                 raise Undone
         except Undone:
             return out, now

@@ -79,7 +79,7 @@ export class CustomerUnitStrip extends LitElement {
     this.mo = new MutationObserver(() => this.plan());
     if (this.parentElement) {
       this.ro.observe(this.parentElement);
-      this.mo.observe(this.parentElement, { childList: true, subtree: true });
+      this.mo.observe(this.parentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-reading'] });
     }
   }
 
@@ -145,6 +145,8 @@ export class CustomerUnitStrip extends LitElement {
       this.tight = true;
       return;
     }
+    // UNIT-STRIP-ONE-FRAME-2820: his phones, or the row of the earlier bills, are still being read and will take room: it does not open to close again
+    if (this.tight && inside?.host.hasAttribute('data-reading')) return;
     // UNIT-STRIP-RESTLESS-2810: what the card takes, with its margins and its fractions of a pixel, and one pixel to spare for the rounding of its own
     // measure. The line opens only where the card then stays whole, so one height has one answer; they used to open and close in turn in every frame.
     const px = (v: string) => Number.parseFloat(v) || 0;

@@ -74,9 +74,29 @@ test('a published plan waits for the viewer', async ({ page }) => {
   const note = map.locator('[data-new-plan]');
   await expect(note).toContainText('יש תוכנית חדשה');
   expect((await shown()).plan).toBe(VERSION);
+  // MAP-NOTE-TOP-2820: nothing of the map lies on the button: before the load, while it runs and after it failed (a trial press waits for a free button)
+  const press = note.getByRole('button');
+  await press.click({ trial: true, timeout: 10_000 });
+  let answer: () => void = () => {};
+  site.slow = new Promise<void>((done) => (answer = done));
+  await press.click();
+  await expect(note).toContainText('טוען…');
+  await press.click({ trial: true, timeout: 10_000 });
+  answer();
+  await expect(note).toHaveCount(0);
+  expect((await shown()).plan).toBe(NEXT);
+});
+
+test('a published plan that cannot be read is tried again', async ({ page }) => {
+  const { site, mock, map, shown } = await open(page);
+  site.version = NEXT;
+  mock.say('plan_published', { floor_ids: [FLOOR] });
+  const note = map.locator('[data-new-plan]');
+  await expect(note).toContainText('יש תוכנית חדשה');
   site.fail = true;
   await note.getByRole('button').click();
   await expect(note).toContainText('התוכנית החדשה לא נטענה');
+  await note.getByRole('button').click({ trial: true, timeout: 10_000 });
   expect((await shown()).plan).toBe(VERSION); // the map that was there is still there
   site.fail = false;
   await note.getByRole('button').click();

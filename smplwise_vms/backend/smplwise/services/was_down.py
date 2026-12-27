@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..test_reset import register_reset
 from . import notify
 from .timeutil import iso_utc, parse_utc, zone
 
@@ -82,3 +83,6 @@ def _tell(conn: sqlite3.Connection, last: dt.datetime, up: dt.datetime) -> bool:
     res = notify.emit_full(conn, notify.Signal(SOURCE, "system", "downtime", dedupe_key=f"{SOURCE}:{iso_utc(last)}",
                                                params={"since": a.strftime("%d.%m %H:%M"), "until": b.strftime("%H:%M" if a.date() == b.date() else "%d.%m %H:%M")}))
     return res.action == "created"
+
+
+register_reset(__name__, ("_state",), reset)

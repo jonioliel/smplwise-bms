@@ -172,7 +172,7 @@ MINUS, BASEMENT, ROOF, STAIRS = (key_of(normalise(w)[0]) for w in ("מינוס",
 
 def phrase_tokens(phrase: str) -> tuple[str, ...]:
     norm, _ = normalise(phrase)
-    return tuple(key_of(m.group(0)) + ("*" if norm[m.end():m.end() + 1] == "*" else "") for m in _TOKEN.finditer(norm))
+    return tuple(key_of(m.group(0)) + ("*" if norm[m.end():m.end() + 1] == "*" else "") for m in _TOKEN.finditer(norm) if key_of(m.group(0)))
 
 
 @dataclass(frozen=True)
@@ -184,6 +184,7 @@ class Tok:
     alts: tuple[str, ...]
     sentence: int = 0
     joined: bool = False  # nothing but a space or a maqaf since the token before it: no word that was masked, no punctuation, no new line
+    marked: bool = False  # a quotation mark that stands alone is between them: it is no word and hides no danger, and a negation does not reach over it
 
 
 def _strip_options(key: str, lex: Lexicon) -> tuple[str, ...]:
@@ -223,8 +224,12 @@ def _other_scripts(key: str, lex: Lexicon) -> tuple[str, ...]:
     return tuple(dict.fromkeys(alts))
 
 
+def _is_mark(ch: str) -> bool:
+    return ch in "'\"" or ch in _QUOTE1 or ch in _QUOTE2
+
+
 def _only_space(between: str) -> bool:
-    return all((ch.isspace() and ch != "\n") or ch == "־" or unicodedata.category(ch) == "Cf" or unicodedata.combining(ch) for ch in between)
+    return all((ch.isspace() and ch != "\n") or ch == "־" or _is_mark(ch) or unicodedata.category(ch) == "Cf" or unicodedata.combining(ch) for ch in between)
 
 
 def tokenise(text: str, lex: Lexicon) -> tuple[list[Tok], str]:
@@ -236,10 +241,13 @@ def tokenise(text: str, lex: Lexicon) -> tuple[list[Tok], str]:
         if "§" in raw:
             continue
         key = key_of(raw)
+        if not key:  # a mark that stands alone, also one that is left of a hidden "05:30"
+            continue
         num = int(key) if _NUM.match(key) else None
         s, e = idx[m.start()], idx[m.end() - 1] + 1
         sentence += _SENTENCE.search(text[end:s]) is not None
-        toks.append(Tok(key, s, e, num, (key,) if num is not None else _strip_options(key, lex), sentence, bool(toks) and _only_space(text[end:s])))
+        toks.append(Tok(key, s, e, num, (key,) if num is not None else _strip_options(key, lex), sentence, bool(toks) and _only_space(text[end:s]),
+                        any(map(_is_mark, text[end:s]))))
         end = e
     return toks, norm
 
@@ -427,9 +435,9 @@ def _negated(m: Match, toks: list[Tok], lex: Lexicon) -> bool:
     if not m.first:
         return False
     before, word = toks[m.first - 1], toks[m.first]
-    if not all(toks[i].joined and not toks[i].key in lex.words["turn"] for i in range(m.first + 1, m.last + 1)):
+    if not all(toks[i].joined and not toks[i].marked and not toks[i].key in lex.words["turn"] for i in range(m.first + 1, m.last + 1)):
         return False  # "אין ריח, דליפת גז", "לא ריח אבל גז": the phrase itself runs over a comma or a "but"
-    return _says(before, lex.negation) and word.joined and not (word.key[0] == "ו" and word.key != m.entry.tokens[0])
+    return _says(before, lex.negation) and word.joined and not word.marked and not (word.key[0] == "ו" and word.key != m.entry.tokens[0])
 
 
 def _denied(m: Match, toks: list[Tok], lex: Lexicon) -> bool:
@@ -561,7 +569,7 @@ def known_dangers(text: str, lex: Lexicon) -> list[Match]:
 
     def negated(m: Match) -> bool:
         for i in range(m.first - 1, max(0, m.first - NEG_WINDOW) - 1, -1):
-            if not toks[i + 1].joined:
+            if not toks[i + 1].joined or toks[i + 1].marked:
                 return False
             if _says(toks[i], lex.known.negation):
                 return True

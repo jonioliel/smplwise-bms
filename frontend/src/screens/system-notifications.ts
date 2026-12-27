@@ -369,6 +369,15 @@ export class SystemNotifications extends LitElement {
         vertical-align: -2px;
         margin-inline-end: 6px;
       }
+      /* a row that only holds the mark of a shift is there while there is something to mark */
+      .mark:has(> td > shift-ring-mark[hidden]),
+      .mark:has(> shift-ring-mark[hidden]) {
+        display: none;
+      }
+      .mark .nm b,
+      .scard.mark .top b {
+        white-space: normal;
+      }
       .mx tr.off td:not(.keep) {
         opacity: 0.45;
       }
@@ -1215,6 +1224,11 @@ export class SystemNotifications extends LitElement {
     // NN1: the recorder's own sources (recorder offline, recorder storage, camera lost) are not offered without an NVR
     const shown = cap('nvr') ? this.policies : this.policies.filter((p) => !needsNvrSource(p.source));
     const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...REACH_SOURCES, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES, ...BILL_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
+    // SHIFT-FIXES-2820: a critical alert that this page has no controls for can still be marked for everybody. Its name comes from the server; it is chosen elsewhere who gets it
+    const listed = new Set(groups.flatMap((g) => g.rows.map((x) => x.policy.source)));
+    const bare = shown.filter((p) => p.severity === 'critical' && !listed.has(p.source));
+    const marks = (g: MatrixGroup) => bare.filter((p) => (groups.find((x) => x.category === p.category) ?? groups[groups.length - 1]) === g);
+    const mark = (p: NotifyPolicy) => html`<shift-ring-mark key=${p.source} name=${p.label ?? p.source}></shift-ring-mark>`;
     const total = shown.length;
     const ruleOnly = (src: string) => src === 'rule.alert' || SOURCE_CATALOG.find((s) => s.key === src)?.rulesOnly === true;
     const s = this.settings as NotifySettings;
@@ -1226,14 +1240,16 @@ export class SystemNotifications extends LitElement {
           <td class="keep"><span class="nm"><span class="ring">${nIcon(info.icon)}</span><b>${info.label}</b></span></td>
           <td class="c keep">${this.polToggle(p)}</td>
           <td>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</td>
-          <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}`)}</tbody></table></div>`;
+          <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}${marks(g).map((p) => html`<tr class="mark" data-mark-row=${p.source}>
+          <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${mark(p)}</td></tr>`)}`)}</tbody></table></div>`;
     } else {
-      body = html`<div class="scards">${groups.flatMap((g) => g.rows).map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
+      body = html`<div class="scards">${groups.map((g) => html`${g.rows.map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
         <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>
         <div class="ln"><small>${tr('חומרה')}</small>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</div>
         <div class="ln"><small>${tr('מי מקבל')}</small>${this.whoSel(p)}</div>
         <shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark>
-        <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}</div>`;
+        <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}${marks(g).map((p) => html`<section class="glass scard mark" data-mark-row=${p.source}>
+        <div class="top"><span class="nm"><span class="ring">${nIcon(g.icon)}</span></span><b>${p.label ?? p.source}</b></div>${mark(p)}</section>`)}`)}</div>`;
     }
     return html`<section class="glass sec" data-set-section="sources" id="sec-sources"><header><h2>${nIcon('list')}${SECTIONS[0].label}</h2><div class="sp"><span class="tag soon">${nIcon('phone')}${tr('Companion – בקרוב')}</span><span class="tag" data-pol-count>${tr('{n} מתוך {total} פעילים', { n: enabledCount(this.policies), total })}</span></div></header>
       <div class="frow"><div class="l"><b>${tr('כשל בתזמון או באוטומציה מגיע אל')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('כשל בתזמון או באוטומציה')} value=${s.failures_audience} @change=${(ev: CustomEvent<SegmentedChange>) => this.patchSettings({ failures_audience: ev.detail.value as FailuresAudience })}

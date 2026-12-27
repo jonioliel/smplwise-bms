@@ -76,14 +76,37 @@ On a tablet the marks beside the chips make the water table a little wider while
 
 | What | Result |
 |---|---|
-| All of it: the new tests on the old code and on the new, the tests nearby, the server's sums, types and eslint | NOT_RUN: nothing runs until 2.81 is published |
+| The new tests on the old code, and the server's sums | NOT_RUN: not run on the PC, and no result of the test server was handed to this row |
+| The tests nearby, types and eslint, 413961d9f0 (PC, 27.12) | see METERS-TABLE-FIT-2820, section 3 |
 | Python syntax of the two changed files | PASS (compiled only) |
+| The new file in the round of the merged tree (7689dbf6c6), desktop and tablet | five cases failed on both sizes, explained below |
+| The file with 7ba64b58e7, in the night's tree 57f6a9dee4 | 23 passed, 12 skipped, 1 failed: on the tablet the rows under w4 moved up by 4 or 5 px when the alerts came |
+| The file with 9c087311fb, PC, desktop and tablet | 23 passed, 1 failed: the same row on the tablet |
+| The file with 9da90abe57, in 44a7f844cb on the test server | 20 passed, 4 failed: two cases of the test, below, on a desktop and on a tablet |
+| Where every row stands in every drawing, the same build, four runs | the table comes in with a move of 6 px, about 250 ms long; after it no row moved, neither with the night flows nor with the alerts |
+| The file after the test was mended (413961d9f0, PC, built app, 27.12), desktop and tablet | 24 passed |
+
+The five, by reading the code:
+
+* The month of a meter (two cases): the test expected a whole number, and the page writes two digits after the point, as it did before this row. The test expects what the page writes.
+* The night flow (two cases): the test looked for the number inside the sign `data-night`, and the page takes that sign away when the number comes. The test now reads the cell, and also demands that no
+  sign stands beside a number. In the page, `…` no longer stays when a round of the night flows ends with a fault.
+* The rows moved by a pixel when the alerts came (one case). The cause is not proven. On the old build, five seconds after the page opened, no row moved by any part of a pixel when the alerts came
+  (desktop, 41.5 px each), so it is likely to be the letters of the page, which arrive once. The test waits for them now. The sign `…` has a line height of its own as well.
+
+That explanation was wrong, or not the whole of it: the rows were measured while the table was still coming in with its move of 6 px. The test waits for the end of the move and then compares exactly.
+
+The other case of 44a7f844cb: the first press of "try again" is to fail. The test let the server answer well before that press had asked, so it succeeded, and the line went before the second press. The
+page is right to take the line away then. The test waits until the first press has asked.
+
+The tablet, by reading: w4 has the longest state, "not reporting since", and there the sign `…` went to a line under the chip. The row was higher until the alerts came: a move that the user sees. The
+sign now stays on the line of its chip. The test also asks that no row moves when the night flows come.
 
 Planned, in the new file: 10 cases on a desktop and on a tablet. On the old code 9 of them are to fail; "a round that fails later keeps the alerts" passes on both and guards.
 
 The demo server of the electricity tests did not answer the floor and the month with a meter, though the real one does. It does now, and so do two tests that have a list of their own.
 
-**Not ready to merge** until then.
+Merged into the tree of 2.82. What did not run is marked above.
 
 ## 5. Registry lines
 

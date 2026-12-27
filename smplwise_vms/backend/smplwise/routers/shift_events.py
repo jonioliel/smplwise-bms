@@ -20,6 +20,7 @@ from ..rbac import Principal
 from ..services.shifts import changes as ch
 from ..services.shifts import ends
 from ..services.shifts import events as ev
+from ..services.shifts import roster_store as rs
 from ..services.shifts.board import Slot
 from ..services.shifts.rights import not_found
 from ..services.tickets import attachments
@@ -185,7 +186,7 @@ def photo(event_id: str, request: Request, file: UploadFile = File(...), revisio
     _still_open(ctx, row, team)
     _as_seen(row, revision)
     ev.write_photo(data_dir, row["id"], jpeg)
-    conn.execute("UPDATE shift_events SET photo = 1, revision = revision + 1 WHERE id = ?", (row["id"],))
+    rs.event_has_photo(conn, row["id"])
     ctx.done(request, "shift.event.photo", "shift_event", event_id, team_id=team["id"], bytes=len(jpeg))
     return ev.Viewer(conn, ctx.board, ctx.rights).view({**row, "photo": 1, "revision": row["revision"] + 1})
 
@@ -239,7 +240,7 @@ def _ending(ctx: Ctx, team_id: str | None, want: EndSlot | None = None) -> tuple
         found = next((x for x in may if x[0]["id"] == team_id), None)
         if found is None:
             allowed = rights.manages(team) or (rights.belongs(team) and (site or b.settings["end_by"] == "on_shift"))
-            if allowed and want is not None and ctx.conn.execute("SELECT 1 FROM shift_team_handovers WHERE team_id = ? AND day = ? AND part = ?", (team_id, want.day, want.part)).fetchone():
+            if allowed and want is not None and rs.handed_over(ctx.conn, team_id, want.day, want.part):
                 raise conflict("shift_already_ended")
             if allowed:  # the shift ended meanwhile, or did not begin
                 raise conflict("shift_not_running")
@@ -312,7 +313,7 @@ def end(request: Request, body: EndIn, principal: Principal = Depends(current_pr
         row = sh.write(conn, principal, body, ctx.board.now.timestamp(), _rid(request)) if site else None
         left, mine = _open_events(ctx, None if site else team), None
         if row is not None:
-            conn.executemany("INSERT INTO shift_handover_events(handover_id, event_id) VALUES (?,?)", [(row["id"], e["id"]) for e in left])
+            rs.link_events(conn, row["id"], [e["id"] for e in left])
         if team is not None and slot is not None:
             own = [e["id"] for e in left if e["team_id"] == team["id"]]
             try:

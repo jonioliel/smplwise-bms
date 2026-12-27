@@ -58,7 +58,7 @@ SEVERITY_RANK = policies.SEVERITY_RANK
 TOKEN_TTL_S = 3600  # an action button lives as long as the push (TTL_S in services/push.py)
 SNOOZE_MINUTES = 60
 SENT_STALE_S = 3600  # an outbox dispatch older than this is not worth waking a phone for (TTL semantics)
-TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "resolved", "delivery_failed")
+TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "reopened", "resolved", "delivery_failed")
 ACTIONS = ("ack", "snooze")  # the ONLY actions a notification token can authorise; there is no door action (CR section 9)
 
 
@@ -409,6 +409,12 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
     return EmitResult(nid, "created")
 
 
+def _from_here(conn: sqlite3.Connection, nid: str) -> dict[str, int]:
+    """WA-RISE-2820: `after`, the newest delivery row of the alert. For a dispatch that carries it WhatsApp counts only what was planned later."""
+    row = conn.execute("SELECT MAX(rowid) FROM notification_deliveries WHERE notification_id = ?", (nid,)).fetchone()[0]
+    return {"after": row} if row else {}
+
+
 def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, policy: dict[str, Any], now: dt.datetime) -> EmitResult:
     stamp = iso_utc(now)
     nid = row["id"]
@@ -418,7 +424,8 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         params["place"] = s.place
     title, body = policies.render(s.source, params)
     rose = SEVERITY_RANK[severity] > SEVERITY_RANK[row["severity"]]
-    # ALERTS-REACH-2820: who took a warning, or put it aside, did not do so with the danger it became. A shift that holds it is told by its own rule
+    # ALERTS-REACH-2820: who took a warning did not take the danger it became. A shift that holds it is told by its own rule. Who snoozed it
+    # is told once more: the snooze ends with the rise
     danger = rose and severity == "critical"
     reopened = danger and row["state"] == "acknowledged" and not _shift().keeps(conn, row["id"])
     state = "open" if reopened else row["state"]
@@ -439,12 +446,14 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         conn.execute("UPDATE notification_events SET at = ?, count = ? WHERE id = ?", (stamp, count, last["id"]))
     else:
         _event(conn, nid, "folded", stamp, count=count)
+    if reopened:  # once: the severity of a row never goes down again. `by` = who had acknowledged the warning
+        _event(conn, nid, "reopened", stamp, by=row["acked_by"])
     if rose:
         conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
         if danger:
             conn.execute("UPDATE notification_recipients SET snoozed_until = NULL WHERE notification_id = ?", (nid,))
     if again:
-        _enqueue(conn, "dispatch", nid, {"mode": "renotify"})
+        _enqueue(conn, "dispatch", nid, {"mode": "renotify", **(_from_here(conn, nid) if danger else {})})
         _shift().begin(conn, nid)
     _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": state, "count": count}}])
     if again:
@@ -900,7 +909,7 @@ def escalation_tick(conn: sqlite3.Connection, now: dt.datetime | None = None) ->
         conn.execute("UPDATE notifications SET escalation_step = ?, escalate_at = ? WHERE id = ?", (step, nxt, nid))
         _event(conn, nid, "escalated", stamp, step=step, count=len(targets))
         audit(conn, actor=None, action="notify.escalate", decision="allowed", resource_type="notification", resource_id=nid, details={"step": step, "recipients": len(targets), "source": row["source"]})
-        _enqueue(conn, "dispatch", nid, {"mode": "escalate", "step": step, "users": targets})
+        _enqueue(conn, "dispatch", nid, {"mode": "escalate", "step": step, "users": targets, **_from_here(conn, nid)})
         _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": row["category"], "severity": row["severity"], "unread": True}}], targets)
         steps += 1
     return steps

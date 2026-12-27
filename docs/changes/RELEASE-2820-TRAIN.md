@@ -24,7 +24,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 12 | BILL-REMOVED-CHAIN-2820 | `54d5496c4a`, `a6495a5a6d`, `3a12f6397c`, `0df7a0b1cd` | `048f96fa98`, `801237c11b`, `cdf7e2e623`, `b7ecbfb98a` |
 | 13 | BILL-CORRECTED-LIST-2820 | `d11e79dba0`, `f1a07ddee4`, `3c9c29ca5e`, `4cbf8e9c54` | `69f7b23b32`, `218b4a816d`, `81e6c6970c`, `41a17b3737` |
 | 14 | TURNOVER-WAITING-DRAFT-2820 | `550b72e07e`, `d40948843d` | `5e06fe477f`, `6603850f4e` |
-| 15 | METERS-WIDTH-2820 | `21e77b292a`, `df10dd3066` | `d9755e4565`, `027068522e` |
+| 15 | METERS-WIDTH-2820 | `212327f226`, `bf55f95d7b` | `cc6efe0c87`, `d885474f58` |
 | 16 | DANGER-WORDS-2820 | `3e1a63df41` | `5c76e291dd` |
 | 17 | METER-GAP-CAUGHT-UP-2820 | `6b76070bec`, `2a9ed5f410`, `41ab147a0b` | `f1d62e0162`, `0b1b565c1f`, `8854f0c85d` |
 | 18 | BILL-PAID-DIFFERENCE-2820 | `9e836baaf9`, `30491073de` | `a2cf608008`, `74bb9d61a3` |
@@ -47,17 +47,17 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 35 | LOAD-FAILED-2820 | `c1dcf9556f` | `c075dd8f9e` |
 | 36 | ROLE-NAME-2820 | `faf4e8ce0a` | `6253724374` |
 | 37 | INCIDENT-SENSOR-2820 | `6dc4aecb61` | `f9ddfca864` |
-| 38 | METERS-TILE-UNIT-LINE-2820 | `031c31211a` | `f72feb15ab` |
+| 38 | METERS-TILE-UNIT-LINE-2820 | `77b9da80d9` | `bba2b3bb7e` |
 | 39 | STRUCTURE-SAVE-LOST-2820 | `c6efe23581` | `0ced8b337d` |
 | 40 | LINK-OPENS-ITS-UNIT-2820 | `eddce387bb` | `3e0e79d744` |
-| 41 | UNIT-STRIP-ONE-FRAME-2820 | `fd8e68e440` | `6c2695daf3` |
+| 41 | UNIT-STRIP-ONE-FRAME-2820 | `58de429d02` | `0b23c0ee1e` |
 | 42 | TEST-LOAD-SENSITIVE-2820 | `8363d0b12d` | `ab2ab7753a` |
-| 43 | METERS-LIST-SLOW-2820 | `516fa0c774` | `e02c14bd12` |
-| 44 | METERS-TABLE-FIT-2820 | `efc63000f8` | `f474a74327` |
+| 43 | METERS-LIST-SLOW-2820 | `8345693a41` | `7846e75abd` |
+| 44 | METERS-TABLE-FIT-2820 | `ea10ef279e`, `413961d9f0` | `ecdf1a57bd`, `3465294457` |
 | 45 | EXPORTS-CUT-SILENT-2820 | `a7f24a7776` | `0003292d82` |
 | 46 | DANGER-SETTINGS-2820 | `fc55f49c3e` | `9b04d93b90` |
 | 47 | LOST-EDITS-2820 | `fc55f49c3e` | `9b04d93b90` |
-| 48 | ALERTS-REACH-2820 | `01744e9c4f` | `d0ed2f1fed` |
+| 48 | ALERTS-REACH-2820 | `01744e9c4f`, `07247140c4` | `d0ed2f1fed`, `6f4683ac51`, `4b4fd65882` (`6e421e4679`: a snooze ends when the notification becomes critical) |
 | 49 | LAYOUT-BOOT-LIMIT-2820 | `8cbc179990` | `b62ae50db3` |
 | 50 | GUIDE-BACKUP-2820 | `778e8d4798` | `b5f2a77777` |
 | 51 | RESIDENT-ROWS-2820 | `c6d3d902e8` | `b37745cf42` |
@@ -76,7 +76,17 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 64 | BILL-CORRECTION-PAID-2820 | `3c27b65371` | `b96fdd3238` |
 | 65 | WATER-BILLS-200-2820 | `2be2c80335` | `a29033769e` |
 | 66 | BILL-SUBTRACTED-SILENT-2820 | `69a9de1f71` | `046353962a` |
-| 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71` | `046353962a` |
+| 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71`, `05a5edfae7` | `046353962a`, `525eae6e8d` |
+| 68 | CALL-OVER-DRAWER-2820 | `373363d998`, `62fbcb445b` | `a8c29b6ebb`, `02c14d33c3` |
+| 69 | WINDOW-OVER-CALL-2820 | `6bf8099b4e` | `b3b770e6c9` |
+| 70 | PERMISSION-CHECKS-2820 | `a0b6d83256` | `34d02347de` |
+| 71 | MONEY-REDS-2820 | `fe8c998c5a` | `3137223cae` |
+| 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
+| 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
+| 74 | SHIFT-FIXES-2820 | `c192156989` | `bdc48460ba` |
+| 75 | SHIFT-RISE-2820 | `d931670c17`, `3dfac44537` | `14077ca848`, `0b12c1327d` |
+| 76 | WA-RISE-2820 | `30f5732f4f` | `14077ca848` |
+| 77 | SHIFT-RING-WHATSAPP-2820 | `7ccc6f4496` | `6b565fbd2f` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -89,7 +99,7 @@ What each one is:
 - DOCUMENTS-APP-2820: the building's documents in the residents' app (version 2.82)
 - BILL-REMOVED-TWICE-2820: two bills do not take off more than false numbers added
 - BILL-REMOVED-NEIGHBOUR-2820: what a neighbour on the same meter took off is not off my bills
-- BILL-ASK-ONCE-2820: a step of a meter is asked in one bill
+- BILL-ASK-ONCE-2820: taken back in the product (`b5ac624209`): whatever waited for a person in 2.81.0 waits. Its tests stay and ask for that
 - GUEST-UNTIL-HOUR-2820: in the invitation of a guest, each title stays beside its own hour
 - SHIFT-MAINTENANCE-2820: an hour and a team for the tasks of the maintenance
 - BILL-REMOVED-CHAIN-2820: each hour of false numbers is counted once, whoever had the meter then
@@ -148,8 +158,18 @@ What each one is:
 - WATER-BILLS-200-2820: the bills are counted by the server, and their lists go page by page
 - BILL-SUBTRACTED-SILENT-2820: a meter that is taken off and did not report
 - METER-CATCH-UP-HOLD-2820: a completion in a bill is told as a completion, and the bill goes out
+- CALL-OVER-DRAWER-2820: a call that comes while a drawer or a dialog is open is seen and answered
+- WINDOW-OVER-CALL-2820: on a phone a form that is opened over a call does not hide the call
+- PERMISSION-CHECKS-2820: the new routes follow the common permission rules
+- MONEY-REDS-2820: the bill tests of the merged tree, and a note about a meter that did not report
+- METERS-ROUND-2820: the meter tests of the merged tree
+- WA-LEDGER-KEYS-2820: every ledger of sent messages answers the same question
+- SHIFT-FIXES-2820: the shift screens: names whole, one shift fits a phone, the open alert keeps the handovers
+- SHIFT-RISE-2820: whoever got the warning gets the danger when the shift cannot be reached
+- SHIFT-RING-WHATSAPP-2820: every ring of a shift is one WhatsApp message to each person
+- WA-RISE-2820: a warning that becomes critical is sent by WhatsApp inside the de-duplication window
 
-Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `UNBILLED-CHANGE-2820`, `WATER-LATE-METER-BILL-2820`.
+Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `WATER-LATE-METER-BILL-2820`. Already released, so not a row of 2.82: `UNBILLED-CHANGE-2820` (2.81.2).
 
 ## 1. What was born in the merges
 
@@ -206,9 +226,9 @@ MAP-LIVE-STATE-2820, METERS-TABLE-FIT-2820, STRUCTURE-SAVE-LOST-2820, METER-CATC
 
 An open line stops the publish (`rel2820.py rows`).
 
-- [ ] 2.81.2 is published and `release/2812-all` is merged into the tree
-- [ ] every row of the table has a head that its writer called green, and the tree has that head
-- [ ] the branches that were cut from the trial tree (section 4) board only with the tree; none of them goes to another release
-- [ ] the joint checks of the bills, the four mirrors of the shift and the migrations (from a database of 2.81.2 as well) are green on the final tree
-- [ ] every unit spec that opens a page has its marker (`unit_page_specs.py`)
-- [ ] the count of texts that stay in Hebrew was made again on the merged tree, and every new one is known by name
+- [x] 2.81.2 is published and `release/2812-all` is merged into the tree: tag `v2.81.2` is an ancestor of the train
+- [x] every row of the table has a head that its writer called green, and the tree has that head: the start check of the gate reads the list of the approved heads and refuses when one is missing
+- [x] the branches that were cut from the trial tree (section 4) board only with the tree; none of them goes to another release: none of them is in `v2.81.2` or on `main`. BACKUP-SIZE-SCREEN-2820 and the head of RING-DURING-READ-2820 are not in this tree: the first boards 2.83, the work of the second came with 2.81.1
+- [x] the joint checks of the bills, the four mirrors of the shift and the migrations (from a database of 2.81.2 as well) are green on the final tree: 2026-12-27 at `a61520efeb` on the test server, no failure: bills 1319 cases, water and meters 2012, the shift with the alerts, the languages and the wire types 1528, migrations 106. A database of 2.81.2 with rows in 465 of its 469 tables was upgraded: 0270 to 0275 ran, every row stayed as it was, and the structure is the same as of a new database
+- [x] every unit spec that opens a page has its marker (`unit_page_specs.py`): 63 specs added or changed since 2.81.2, 0 without the marker
+- [x] the count of texts that stay in Hebrew was made again on the merged tree, and every new one is known by name: at `a61520efeb` against 2.81.2. English lacks the same 4 keys as before, all four by design. Texts kept in Hebrew on purpose: 1022, were 1018; new: the four names of the area "Shift" in `i18n/nav-labels.ts` (their translations stand beside them) and one text in `screens/system-index.ts`; one moved from `tickets/contacts-directory.ts` to `tickets/contact-form.ts`, one is gone from `screens/water/page-alerts.ts`

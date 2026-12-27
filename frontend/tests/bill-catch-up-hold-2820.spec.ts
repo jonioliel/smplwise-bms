@@ -37,7 +37,7 @@ const SAID = {
 for (const lang of ['he', 'en'] as const) {
   test(`electricity, ${lang}: it is told as the use of these days, nothing is proposed, and it can be taken off with a reason`, async ({ page }, info) => {
     const errs = watchErrors(page);
-    await page.addInitScript((l) => localStorage.setItem('sw.ui.lang', l), lang);
+    await page.addInitScript((l) => { if (location.protocol.startsWith('http')) localStorage.setItem('sw.ui.lang', l); }, lang); // an empty page keeps nothing
     const d = await issueDialog(page, 'caughtUp');
     const row = d.locator('[data-odd-row]').first();
     await expect(row).toContainText(SAID[lang].text);
@@ -81,6 +81,16 @@ test('beside other bills of the same days nothing scrolls', async ({ page }, inf
   const d = await issueDialog(page, 'caughtUpBoth');
   await expect(d.locator('[data-odd-row]').first()).toContainText(SAID.he.text);
   await shot(page, info, 'elec-both-he');
+  expect(await scrolls(page, 'issue')).toEqual([]);
+});
+
+// The longer language: before the fix the reason, without which the bill is not issued, was under the edge of the window on a tablet and a phone.
+test('beside other bills of the same days nothing scrolls in English', async ({ page }, info) => {
+  await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('sw.ui.lang', 'en'); }); // an empty page keeps nothing
+  const d = await issueDialog(page, 'caughtUpBoth');
+  await expect(d.locator('[data-odd-row]').first()).toContainText(SAID.en.text);
+  await expect(d.locator('[data-issue-reason]')).toBeInViewport({ ratio: 1 });
+  await shot(page, info, 'elec-both-en');
   expect(await scrolls(page, 'issue')).toEqual([]);
 });
 

@@ -41,18 +41,22 @@ dropped off was nothing at all. Two new sources, category `safety`, severity `al
   source of the health pass.
 - Limit: the error is `alert`, so quiet hours hold it back like every `alert`.
 
-## 4. A reminder is sent, and a danger is not put aside
+## 4. A reminder is sent, and a danger is open again
 
 One change in `notify._fold`:
 
 - `Signal.remind`: an open notification that nobody took is sent once more. A repeat without it is only counted, as before. Used by "the door may be open" (CR-039, 4.4: every
   `doors.windows.reraise_min` minutes) and by the end of a snooze of a water alert (CR-WATER78, section 16). Both were documented and only counted.
-- A notification that becomes critical ends every snooze of it. When it was acknowledged it is open again, with its escalation from the beginning. One that a person of a shift holds stays
+- A notification that becomes critical when it was acknowledged is open again, with its escalation from the beginning. One that a person of a shift holds stays
   with that person: SHIFT-ALERT-2820 tells the holder and the shift.
+- That happens once: the severity of a notification never goes down, so a condition that jumps there and back does not open it again. The timeline keeps the acknowledge and gets the
+  event `reopened` with the person who had acknowledged; the detail view says so in words.
 - The steps of the escalation begin again with the danger.
 - When the shift area was switched off, or its last team closed, after somebody took the warning, the critical notification goes to everybody, as without a team. So it does when the rule
   of the shift fails.
-- A rise from `info` to `alert` changes neither.
+- A snooze ends when the notification becomes critical: who snoozed the warning is told once, like everybody else, and may snooze it again. The steps of the escalation do not look at
+  a snooze.
+- A rise from `info` to `alert` changes nothing of these.
 - A snooze of a water alert that ends in the quiet hours of the water, or while the meter is muted, is told when they end.
 
 ## 5. Decisions of the owner, 25.12

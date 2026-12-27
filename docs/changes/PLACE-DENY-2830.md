@@ -68,11 +68,21 @@ The same rule for every permission, no longer for the operating ones alone.
 
 ## Verification
 
-NOT_RUN yet. Tests: `tests/test_place_deny_2830.py`, `tests/test_place_grant_2830.py`.
+On the workstation (Windows, Python 3.12), 26.12, one process: `tests/test_place_deny_2830.py` 48 passed, `tests/test_place_grant_2830.py` 8 passed,
+`tests/test_building_reach_round14.py` 8 passed. On the previous code the new tests fail, as they should.
+
+Existing suites on the same server code: `test_devices.py` 64; `test_alarm.py` 38; `test_media_commands.py` 59; `test_cast_sessions.py` 35;
+automations (`test_automations_scope.py`, `test_automations_access.py`, `test_fix_automation2_2570.py`) 33; schedules (`test_schedules_scope.py`,
+`test_schedules_trash_runs.py`, `test_schedules_review.py`) 54; plans and history (`test_plan_geometry_binding.py`, `test_timescrub_295.py`,
+`test_plan_package.py`, `test_plan_bakes.py`) 46; the map (`test_tickets_map_element.py`, `test_plan_anchor_scope_plns.py`,
+`test_map_live_state_2820.py`) 52; search, rules, notifications and correlation (`test_search.py`, `test_rules.py`, `test_notify_sensors.py`,
+`test_notify_schedule_hook.py`, `test_correlation.py`) 35; `test_door_automation_295.py` 93; events (`test_events.py`, `test_ha_events_list.py`,
+`test_event_detail.py`, `test_event_windows.py`, `test_events_cache.py`, `test_spatial_search.py`) 29. All passed.
+
+NOT_RUN: the test of the sentence in `frontend/tests/evidence-access-polish-2331.spec.ts`, and the full gate.
 
 ### Release note
 
-- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים. החסימה חלה על כל מה שנמצא במקום הזה.
+- כללי החסימה לפי קומה, מבנה ואתר חלים על צפייה בהתקנים, ועל הפעלה של התקנים, של האזעקה ושל מסכים.
   התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.
-- The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. The block
-  applies to everything in this place. A device whose location is not recorded in the system is not blocked.
+- The rules of a block by floor, building and site apply to viewing devices, and to operating devices, the alarm and screens. A device whose location is not recorded in the system is not blocked.

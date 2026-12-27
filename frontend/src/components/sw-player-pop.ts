@@ -3,6 +3,7 @@ import { customElement, property, state, query } from 'lit/decorators.js';
 import './sw-icon';
 import { setTopLayer } from './top-layer';
 import { deepFocusables } from './sw-drawer';
+import { coversCalls } from './call-cover';
 import { NO_TRAP, deepActive, focusWithin, holdsTab, syncLayer, takesEscape, trapTab } from './modal-stack';
 import { tr } from '../i18n/msg/components';
 
@@ -157,6 +158,7 @@ export class SwPlayerPop extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unlisten();
+    coversCalls(this, null);
     syncLayer(this, false);
   }
 
@@ -172,6 +174,8 @@ export class SwPlayerPop extends LitElement {
     syncLayer(this, this.open, this.sheet ? {} : NO_TRAP);
     if (this.open) {
       setTopLayer(this.layer, true);
+      const pop = this.pop;
+      if (pop) coversCalls(this, () => [pop, null]); // CALL-OVER-DRAWER-2820
       this.place();
       this.listen();
       requestAnimationFrame(() => {
@@ -180,6 +184,7 @@ export class SwPlayerPop extends LitElement {
       });
     } else {
       this.unlisten();
+      coversCalls(this, null);
       setTopLayer(this.layer, false);
     }
   }

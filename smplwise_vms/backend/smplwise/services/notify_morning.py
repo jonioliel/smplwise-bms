@@ -15,6 +15,7 @@ import sqlite3
 from collections import Counter
 from typing import Any
 
+from ..test_reset import register_reset
 from . import notify
 from . import notify_settings as nsettings
 from .notify_policy import BY_KEY, I18N_PARAM, base_key, get_policy
@@ -90,3 +91,6 @@ def _tell(conn: sqlite3.Connection, now: dt.datetime) -> int:
                                              origin={"to": [uid], "channels": sorted(p["channels"])}))
         told += 1
     return told
+
+
+register_reset(__name__, ("_state",), reset)

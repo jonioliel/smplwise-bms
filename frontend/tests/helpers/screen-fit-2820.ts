@@ -87,6 +87,21 @@ const inside = (page: Page): Promise<Misfit[]> =>
       if (!out.some((o) => o.what === what && o.where === where && o.text === text)) out.push({ what, where, by: Math.round(by), text });
     };
     const shows = (e: Element) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const within = (r: Element | ShadowRoot): HTMLElement[] => [...(r instanceof Element && r.shadowRoot ? within(r.shadowRoot) : []), ...[...r.querySelectorAll<HTMLElement>('*')].flatMap((c) => [c, ...(c.shadowRoot ? within(c.shadowRoot) : [])])];
+    // A tip that is not shown now (`visibility: hidden`, over the screen) is not a part of a box whose content may stand out of it; taking it away for the measure moves nothing.
+    // A box that scrolls or cuts is measured with it: such a tip can be scrolled to, or is cut when it is shown. So is a page that it makes wider (`page`).
+    const over = (e: Element): number => {
+      const by = e.scrollWidth - e.clientWidth;
+      if (by <= 1 || getComputedStyle(e).overflowX !== 'visible') return by;
+      const away = within(e).filter((c) => {
+        const s = getComputedStyle(c);
+        return /absolute|fixed/.test(s.position) && s.visibility === 'hidden' && !within(c).some((d) => getComputedStyle(d).visibility === 'visible');
+      }).map((c) => [c, c.style.display] as const);
+      for (const [c] of away) c.style.display = 'none';
+      const left = e.scrollWidth - e.clientWidth;
+      for (const [c, was] of away) c.style.display = was;
+      return left;
+    };
     const roots: [ParentNode, string][] = [[document, 'page']];
     for (let at = roots.pop(); at; at = roots.pop()) {
       const [root, host] = at;
@@ -94,11 +109,11 @@ const inside = (page: Page): Promise<Misfit[]> =>
         if (e.shadowRoot) roots.push([e.shadowRoot, e.localName]);
         if (e instanceof SVGElement || !e.clientWidth || !shows(e)) continue;
         const s = getComputedStyle(e);
-        const by = e.scrollWidth - e.clientWidth;
+        const by = over(e);
         // what is read by a screen reader alone is one pixel large
         if (by <= 1 || e.clientWidth < 4 || /INPUT|TEXTAREA|SELECT/.test(e.tagName)) continue;
         // the deepest box that is too narrow is the one to name
-        if ([...e.children].some((c) => c.scrollWidth - c.clientWidth > 1 && c.clientWidth > 4 && getComputedStyle(c).overflowX === 'visible')) continue;
+        if ([...e.children].some((c) => over(c) > 1 && c.clientWidth > 4 && getComputedStyle(c).overflowX === 'visible')) continue;
         if (s.textOverflow === 'ellipsis') {
           if (/^[\d.,\s₪%-]+(קוט״ש|kWh|מ״ק|m³)?$/.test(words(e))) add('dots', name(e, host), by, words(e));
         } else if (/auto|scroll/.test(s.overflowX)) add('scroll', name(e, host), by, words(e));
