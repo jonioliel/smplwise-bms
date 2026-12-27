@@ -60,6 +60,7 @@ const ALLOW_SOURCE = {
   // RELEASE-2780-TRAIN
   'meter-control/chart.ts: e.at': 'the height in pixels of the line to a name (an SVG path), not a word',
   'map/sw-plan-canvas.ts: arc.r': 'an arc radius in pixels beside another (an SVG path), not a word',
+  'screens/system-call-screens.ts: detail.dirty': 'true or false, in a key that tells whether the state changed; never shown',
   'tenants/tenants-structure.ts: x.label': 'the unit word before the unit\'s own label ("דירה 12"), not a count',
 };
 /** English words that end the noun phrase after a number: nothing past them is counted by it. */
