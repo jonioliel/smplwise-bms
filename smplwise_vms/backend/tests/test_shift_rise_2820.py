@@ -115,8 +115,9 @@ def test_a_danger_that_reached_nobody_goes_to_whoever_got_the_warning(r, monkeyp
 
 
 @pytest.mark.parametrize("on_shift", [True, False], ids=["lost", "nobody"])
-def test_a_rule_that_fires_again_after_its_window_is_a_new_alert_and_it_reaches_whoever_got_the_first(r, monkeypatch, on_shift):
-    """It does not rise: the warning is closed and a critical alert opens, which has no earlier message."""
+@pytest.mark.parametrize("before", ["open", "acknowledged", "snoozed"])
+def test_a_rule_that_fires_again_after_its_window_is_a_new_alert_and_it_reaches_whoever_got_the_first(r, monkeypatch, before, on_shift):
+    """It does not rise: the warning is closed and a critical alert opens. What a person did with the warning is not carried over."""
     monkeypatch.setattr(notify_visibility.Reach, "can_see", lambda self, n: True)
     r.source("rule.alert", "camera", "x1")
     r.w.run("UPDATE notify_policies SET recipients_json = ? WHERE source = 'rule.alert'", json.dumps({"rule": "users", "user_ids": [r.w.ids["dana"]]}))
@@ -125,9 +126,16 @@ def test_a_rule_that_fires_again_after_its_window_is_a_new_alert_and_it_reaches_
     r.w.join(r.w.crew(*(["shay"] if on_shift else []), kinds=("cameras",)), "omer")
     first = r.warning()
     assert r.got(first, "dana") == [1, 1]
+    if before == "acknowledged":
+        assert r.w.call("POST", f"/notifications/{first}/ack", "dana").status_code == 200
+        assert r.w.rows("SELECT state FROM notifications WHERE id = ?", first)[0]["state"] == "resolved", "a rule never says that it ended: an acknowledge closes it"
+    if before == "snoozed":
+        assert r.w.call("POST", f"/notifications/{first}/snooze", "dana", json={"minutes": 60}).status_code == 200
     r.w.at += dt.timedelta(minutes=10)
     nid = r.w.emit(*r.key, severity="critical")
     assert nid != first
+    assert [(x["id"], x["state"], x["resolution"]) for x in r.w.rows("SELECT id, state, resolution FROM notifications WHERE source = 'rule.alert' ORDER BY created_at, rowid")] \
+        == [(first, "resolved", "acknowledged" if before == "acknowledged" else "superseded"), (nid, "open", None)]
     r.phones.tick()
     if on_shift:
         assert r.got(nid, "shay", "webpush") == [1] and r.got(nid, "dana") == [0, 0]
