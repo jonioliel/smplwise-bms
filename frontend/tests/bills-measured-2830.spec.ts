@@ -95,3 +95,28 @@ for (const what of ['water', 'electricity'] as const) {
     expect((await place(page)).over).toBeLessThanOrEqual(0);
   });
 }
+
+for (const from of [1, 2]) {
+  test(`a window that has room for all the bills, from page ${from}: the pager stays until all of them are on the screen`, async ({ page }) => {
+    await open(page, 'water', 24, { width: 1440, height: 720 });
+    if (from === 2) await next(page);
+    await expect(at(page)).toHaveText(new RegExp(`^${from} /`));
+    await quiet(page);
+    const before = await ids(page);
+    let free = () => {};
+    const held = new Promise<void>((done) => (free = done));
+    await page.route(/infra\/water\/bills\?/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const asked = page.waitForRequest(/infra\/water\/bills\?/);
+    await page.setViewportSize({ width: 1440, height: 2000 });
+    await asked;
+    await expect(page.locator('.page[aria-busy="true"]')).toHaveCount(1);
+    expect(await ids(page), 'the rows of before').toEqual(before);
+    await expect(page.locator('[data-bill-pager]'), 'and it is said that there are more').toBeVisible();
+    free();
+    await expect(rows(page)).toHaveCount(24);
+    await expect(page.locator('[data-bill-pager]')).toHaveCount(0);
+  });
+}

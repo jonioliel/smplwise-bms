@@ -42,6 +42,8 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   whole: R | null = null;
   /** another page or another filter is on its way; the rows on the screen are still those before it */
   busy = false;
+  /** of the rows that are on the screen: it changes together with them, so a list that is not whole never stands without its pager */
+  pages = 1;
   private rows = 0;
   /** how many bills fit when all of them are on one page, with no pager under them */
   private most = 0;
@@ -77,7 +79,7 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     void this.measure();
   }
 
-  get pages(): number {
+  private get sheets(): number {
     const total = this.shown?.total ?? 0;
     return total <= this.most ? 1 : pageCount(total, this.rows);
   }
@@ -122,7 +124,7 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
       if (turn !== this.turn) return; // another answer is on its way
       this.got = page === 1 ? shown : null;
       Object.assign(this, { shown, page, whole: all ?? shown, st: 'ready' });
-      if (page === 1) this.cut();
+      this.cut();
     } catch {
       if (turn !== this.turn) return;
       this.st = 'error';
@@ -164,6 +166,7 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   }
   private cut() {
     const { got } = this;
+    this.pages = this.sheets;
     if (!got || !this.rows) return;
     const n = this.pages === 1 ? this.most : this.rows;
     this.shown = got.items.length > n ? { ...got, items: got.items.slice(0, n) } : got;
@@ -183,8 +186,9 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     if (most === this.most && rows === this.rows) return;
     const at = (this.page - 1) * this.rows; // the bill that is first on the screen stays on it
     Object.assign(this, { most, rows });
-    this.page = this.pages === 1 ? 1 : Math.floor(at / rows) + 1;
-    if (this.page > 1 || !this.got || this.got.items.length < Math.min(this.got.total, this.pages === 1 ? most : rows)) return this.load(true);
+    const { sheets } = this;
+    this.page = sheets === 1 ? 1 : Math.floor(at / rows) + 1;
+    if (this.page > 1 || !this.got || this.got.items.length < Math.min(this.got.total, sheets === 1 ? most : rows)) return this.load(true);
     this.cut();
     this.host.requestUpdate();
   }
