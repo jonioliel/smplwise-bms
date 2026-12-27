@@ -13,7 +13,8 @@ const open = (err: unknown): boolean => !(err instanceof ApiError) || err.status
 /** About half an hour, at 20 seconds that the server waits each time. */
 const ASKS = 90;
 
-export function askOnce<B, A>(send: (body: B & { request_id: string }) => Promise<A>, pauseMs = 1_000): (body: B) => Promise<A> {
+/** `send` gets the id with what is asked for; whoever presses gives only what is asked for, and cannot give an id of its own. */
+export function askOnce<B extends { request_id: string }, A>(send: (body: B) => Promise<A>, pauseMs = 1_000): (body: Omit<B, 'request_id'>) => Promise<A> {
   let id = '';
   let of = '';
   return async (body) => {
@@ -25,7 +26,7 @@ export function askOnce<B, A>(send: (body: B & { request_id: string }) => Promis
     };
     for (let asked = 1; ; asked++) {
       try {
-        const answer = await send({ ...body, request_id: mine });
+        const answer = await send({ ...body, request_id: mine } as B);
         over();
         return answer;
       } catch (err) {

@@ -38,7 +38,8 @@ Target 2.83. Branch `pilot/ONCE-REST-2830`, on `pilot/BACKUP-HONEST-REST-2830` (
 
 ## 4. What ran
 
-On the workstation, 2026-12-27, at `93669b85d7`: `test_once_rest_2830.py` 17 passed. Merged onto 2.82 (`local/ONCE-REST-2830`): NOT_RUN, the unit spec, the types and the lint too.
-
-Before that: NOT_RUN: everything. Only the syntax was checked (py_compile, esbuild). `test_once_rest_2830.py`, `unit-once-rest-2830.spec.ts`, the types and the lint wait
-for the runner. The red commit has the tests alone; there the two report tests that send an id fail on 422, because the server does not know the field yet.
+On the workstation, 2026-12-27, at `93669b85d7`: `test_once_rest_2830.py` 17 passed.
+Merged onto 2.82, on the test server at `f1437818a3`: `test_once_rest_2830.py` 17 passed, `unit-once-rest-2830.spec.ts` 3 passed, eslint clean. The types failed and the build with them: the
+caller of `askOnce` was asked for the id that `askOnce` makes. The requests themselves carried it. Fixed in the type, and a test looks at what goes out from the three screens.
+In `test_infra_temperature_report.py` 14 passed and 1 failed: it looked for the digits 972 in whole rows and found them in a random id. It looks at everything but the ids now.
+After the fix: the types ran on the workstation (exit 0). The build, the new unit case and the browser specs: NOT_RUN.
