@@ -102,6 +102,7 @@ function statusLine(h: Hint, cal: Calendar | undefined) {
   }
   if (h.level === 'pend') return html`<div class="st info" role="status" data-cal-qc-status="pend"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('תישלח לאישור')}</b>
     <span>${h.approver ? `${tr('{name}, מנהל/ת {cal}, יקבל/תקבל התראה.', { name: h.approver, cal: cal?.name ?? tr('היומן') })} ` : ''}${tr('עד ההחלטה ההזמנה מסומנת "ממתין לאישור".')}</span></div></div>`;
+  if (h.unread) return html`<div class="st info" role="status" data-cal-qc-status="unread"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('לא נבדק אם המועד פנוי')}</b>${h.warn ? html`<span>${h.warn}</span>` : nothing}</div></div>`;
   return html`<div class="st ok" role="status" data-cal-qc-status="ok"><sw-icon name="check" size="16"></sw-icon><div><b>${tr('פנוי')}</b>${h.warn ? html`<span>${h.warn}</span>` : nothing}
     ${h.peers ? html`<span>${tr('יש עוד')} ${h.peers === 1 ? tr('בקשה ממתינה אחת') : html`<span class="num">${h.peers}</span> ${tr('בקשות ממתינות')}`} ${tr('לחלון הזה')}</span>` : nothing}</div></div>`;
 }
