@@ -380,6 +380,91 @@ def test_renotify_inside_the_window_is_deduplicated(w):
     assert len(w.fake.calls) == 1
 
 
+def _again(w, nid: str, severity: str, **kw) -> dict:
+    """The condition of `nid` is reported again; the payload of the dispatch that waits for it ({} = none)."""
+    with w.db.connection() as conn:
+        key = conn.execute("SELECT dedupe_key FROM notifications WHERE id = ?", (nid,)).fetchone()[0]
+        assert notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup", severity=severity, dedupe_key=key, **kw)).id == nid
+        row = conn.execute("SELECT payload_json FROM notify_outbox WHERE notification_id = ? AND kind = 'dispatch' ORDER BY id DESC LIMIT 1", (nid,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def _said(w, nid: str) -> list[tuple]:
+    return [(r["mode"], r["status"], r["reason"]) for r in w.rows(nid)]
+
+
+def test_the_rise_to_critical_is_sent_inside_the_window_once(w):
+    """WA-RISE-2820: a person who got the warning minutes ago gets the danger; a replay of the outbox and a state that jumps do not send it again."""
+    w.ready()
+    nid = w.emit(severity="alert")
+    w.outbox()
+    w.age_ledger()
+    rise = _again(w, nid, "critical")
+    w.outbox()
+    sent = [("new", "sent", None), ("renotify", "sent", None)]
+    assert _said(w, nid) == sent and len(w.fake.calls) == 2
+    w.dispatch(nid, **rise)  # the server stopped between the sending and the removal of the row
+    assert _said(w, nid) == [*sent, ("renotify", "skipped", "deduped")]
+    for severity in ("alert", "critical", "info", "critical"):
+        assert _again(w, nid, severity) == {}
+    w.outbox()
+    assert len(w.fake.calls) == 2
+
+
+def test_a_replay_of_a_rise_that_still_waits_is_not_a_second_message(w):
+    nid = _held_second(w)  # the warning itself waits for the pace of the number
+    rise = _again(w, nid, "critical")
+    w.outbox()
+    w.dispatch(nid, **rise)
+    assert [r[0] for r in _said(w, nid)] == ["new", "renotify", "renotify"] and _said(w, nid)[-1][1:] == ("skipped", "deduped")
+
+
+def test_a_warning_that_became_critical_before_it_was_sent_is_one_message(w):
+    w.ready()
+    nid = w.emit(severity="alert")
+    _again(w, nid, "critical")
+    w.outbox()
+    assert _said(w, nid) == [("new", "sent", None), ("renotify", "skipped", "deduped")] and len(w.fake.calls) == 1
+
+
+@pytest.mark.parametrize("what", ["a rise to alert", "a reminder"])
+def test_what_is_not_a_rise_to_critical_keeps_the_window(w, what):
+    w.ready()
+    nid = w.emit(severity="info" if what == "a rise to alert" else "critical")
+    w.outbox()
+    w.age_ledger()
+    _again(w, nid, "alert") if what == "a rise to alert" else _again(w, nid, "critical", remind=True)
+    w.outbox()
+    assert _said(w, nid) == [("new", "sent", None), ("renotify", "skipped", "deduped")] and len(w.fake.calls) == 1
+
+
+def test_a_step_of_the_warning_is_not_a_step_of_the_danger(w):
+    """The steps begin again with the rise: a manager who was called for the warning is called for the danger."""
+    w.ready()
+    nid = w.emit(severity="alert")
+    w.outbox()
+
+    def step() -> dict:
+        with w.db.connection() as conn:
+            conn.execute("UPDATE notifications SET escalate_at = '2026-01-01T00:00:00Z' WHERE id = ?", (nid,))
+            assert notify.escalation_tick(conn) == 1
+            item = json.loads(conn.execute("SELECT payload_json FROM notify_outbox WHERE notification_id = ? ORDER BY id DESC LIMIT 1", (nid,)).fetchone()[0])
+        w.age_ledger()
+        w.outbox()
+        return item
+
+    assert step()["step"] == 1
+    _again(w, nid, "critical")
+    w.age_ledger()
+    w.outbox()
+    danger = step()
+    assert danger["step"] == 1
+    sent = [("new", "sent", None), ("escalate", "sent", None), ("renotify", "sent", None), ("escalate", "sent", None)]
+    assert _said(w, nid) == sent
+    w.dispatch(nid, **danger)
+    assert _said(w, nid) == [*sent, ("escalate", "skipped", "deduped")]
+
+
 def test_escalation_bypasses_dedupe_and_the_cap(w):
     w.ready(per_user_hour=1)
     nid = w.emit(severity="critical")

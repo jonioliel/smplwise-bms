@@ -80,13 +80,14 @@ def test_a_warning_that_became_critical_with_nobody_on_shift_wakes_somebody_at_o
     r.w.run("UPDATE notify_policies SET recipients_json = ? WHERE source = ?", json.dumps({"rule": src.who}), src.key)
     source, subject = _as_stored(r.w, src)
     r.source(source, src.subject, subject)
-    r.w.subscribe("joni", *(["tamar"] if backup else []))
+    r.reach("joni", *(["tamar"] if backup else []))
     r.w.join(r.w.crew(kinds=tuple(shift_alerts.KIND_SOURCES)), "omer")  # a member, and nobody is on now
     nid = r.warning()
     r.danger(nid)
-    assert r.got(nid, "joni", "webpush") != [0] or r.got(nid, "tamar", "webpush") != [0], "nobody was woken"
+    for channel in BOTH:
+        assert r.got(nid, "joni", channel) != [0] or r.got(nid, "tamar", channel) != [0], f"nobody was woken by {channel}"
     r.phones.tick(60)
-    assert r.got(nid, "joni", "webpush") != [0], "the manager was not told in the end"
+    assert 0 not in r.got(nid, "joni"), "the manager was not told in the end"
 
 
 @pytest.mark.parametrize("backup", [True, False], ids=["backup", "no_backup"])
