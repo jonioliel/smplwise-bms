@@ -37,6 +37,24 @@ payment window (electricity and water). Another day has to be confirmed again. W
 - The screen suggests the day of the browser for an electricity bill. In a browser of another time zone it may be tomorrow at the site; the server then
   refuses it and says which day it is.
 
-## 5. What ran
+## 5. Marks of older tests that confirm an early day now
 
-NOT_RUN yet.
+Twelve places in five test files (`resident_bills_world.py`, `test_bill_corrected_building_2820.py`, `test_bill_paid_amount_2830.py`, `test_resident_bills_2790.py`,
+`test_turnover_hour_2800.py`) mark a bill as paid on a day before its issue. They send `before_issue: true` now. The days they write are the same, and no expected
+amount changed.
+
+That the server refuses such a day without the confirmation is proved by `test_a_day_before_the_issue_is_written_only_when_it_is_confirmed`: electricity and water,
+sent, paid without a sum and paid with one. Each gets 409 `bill_day_before_issue`, nothing is written and the version of the bill stays; with the confirmation the same
+day is written.
+
+## 6. What ran
+
+| Check | Result |
+|---|---|
+| `test_bill_dates_check_2830.py` before the code (`5e5e8d847e`), the days that have not come and "until today" | 12 failed, all of days that have not come |
+| The same file on `a8cbfe0a04`, workstation, 27.12: a day before the issue, and from the issue until today | 16 passed |
+| The same file on `a8cbfe0a04`: the rest | 10 passed, 2 failed: the test had a day of sending without how it was sent. Corrected in `55c42456aa` |
+| `test_water_billing_s3.py` on `a8cbfe0a04` | 20 passed |
+| The older files with the twelve marks, before the marks were changed | failed with 409 `bill_day_before_issue`, as the rule says |
+| All of these on the head of the branch | NOT_RUN yet, in the queue of the test server |
+| Types, eslint, units, screens | NOT_RUN |
