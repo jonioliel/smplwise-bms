@@ -15,6 +15,8 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
+from ..test_reset import register_reset
+
 REQUEST_ID = r"^[A-Za-z0-9-]{16,64}$"
 WAIT_S = 20.0  # shorter than the time a proxy gives an answer
 KEEP_S = 60.0
@@ -34,6 +36,7 @@ class Turn:
 
 
 _TURNS: dict[bytes, Turn] = {}
+register_reset(__name__, ("_TURNS",), _TURNS.clear)  # tests/test_singletons_registered.py
 
 
 def take(asked: list[Any]) -> tuple[Turn, bool]:

@@ -534,6 +534,7 @@
 "הבקשה הזו כבר בטיפול.": "This request is already being handled.",
 "הבקשה הקודמת נכשלה; שלחו בקשה חדשה.": "The previous request failed; send a new request.",
 "הבקשה הקודמת עדיין מתבצעת.": "The previous request is still in progress.",
+"הבקשה השתנתה. יש לשלוח שוב.": "The request changed. Send it again.",
 "הבקשה חייבת להישלח כ־JSON (Content-Type: application/json).": "The request must be sent as JSON (Content-Type: application/json).",
 "הבקשה כבר הוכרעה.": "The request has already been decided.",
 "הבקשה כבר התקבלה.": "The request was already received.",
