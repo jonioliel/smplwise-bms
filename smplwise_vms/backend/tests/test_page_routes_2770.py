@@ -278,6 +278,7 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.rules._refuse", "entity.state.read"): "the refusal of a device that is not shown to the reader, for the audit: a rule is saved without the permission",
     ("routers.rules._closed", "entity.state.read"): "the devices a rule names: only what a denied place keeps from the reader is counted instead",
     ("routers.energy_billing._formed_of", "energy.view"): "the names of all the meters, beside the check of a formula; without it the meters of the caller's own buildings",
     ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
@@ -293,6 +294,7 @@ INCIDENTAL = {
     ("services.viewing_report_doc.detail", "video.live"): "the viewing section of the building report",
     ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
+    ("services.page_access_admin.document", "alarm.view"): "which pages show the alarm, for the choice of what closing its two pages does: names of pages, not a check of the reader",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customer_doors.Door.__init__", "energy.view"): "the billing part of a customer, for whoever has the bills",
     **{("services.shifts.alerts._could_see", p): "what the chosen people of a team could see, not a check of the reader"
