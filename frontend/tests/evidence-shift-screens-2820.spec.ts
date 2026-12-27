@@ -528,12 +528,18 @@ test.describe('now', () => {
     await task.locator('[data-start]').click(); // this reader has no maintenance area here, so the shell goes on from there
     await expect(page.locator('body')).toHaveAttribute('data-went', /#\/tickets\/maintenance.*task=m2/);
   });
+  /** How many people of the shift are on one page of the list, every one of them whole. */
+  const onOnePage = (page: Page) => now(page).locator('[data-fit="mates"]').evaluate((box) => {
+    const end = box.getBoundingClientRect().bottom + 1;
+    const all = [...box.children].map((x) => x.getBoundingClientRect());
+    return all.every((b) => b.height > 0 && b.bottom <= end) ? all.length : -1;
+  });
   test('a handover that waits for this reader is acknowledged beside what was planned, and everybody on shift is still listed', async ({ page }) => {
     await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'manager', planned: true, due: true });
     await expect(now(page).locator('[data-shift-ack]')).toBeVisible();
     if (!phone()) {
       await expect(now(page).locator('section[data-planned] [data-task]').first()).toBeVisible();
-      await expect(now(page).locator('[data-fit="mates"] .mate').first()).toBeVisible();
+      await expect.poll(() => onOnePage(page), { message: 'people on one page, none of them cut' }).toBeGreaterThanOrEqual(3);
     }
     await noScroll(page);
     await shot(page, 'now-due');
@@ -543,6 +549,7 @@ test.describe('now', () => {
     await open(page, '/shift/now', { as: 'manager', planned: [], due: true, alert: 'taken' });
     await expect(now(page).locator('shift-alert')).toBeVisible();
     await expect(now(page).locator('[data-shift-ack]')).toBeVisible();
+    await expect.poll(() => onOnePage(page), { message: 'people on one page, none of them cut' }).toBeGreaterThanOrEqual(3);
     await noScroll(page);
     await shot(page, 'now-due-alert');
   });
@@ -1188,7 +1195,7 @@ test.describe('an alert that goes on waking everybody', () => {
     });
   }
   /** Two rules, and only the first goes on waking everybody. The answer of the list is `now.rules`. */
-  const two = async (page: Page) => {
+  const two = async (page: Page, mark = '') => {
     const st = await installShiftArea(page);
     st.settings.alert_choices.push({ ...st.settings.alert_choices[1], key: 'rule:r2', name: 'דלת המחסן' });
     st.settings.alerts.ring_everyone = ['rule:r1'];
@@ -1196,7 +1203,7 @@ test.describe('an alert that goes on waking everybody', () => {
     const now = { rules: [rule, { ...rule, id: 'r2', name: 'דלת המחסן' }] };
     await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: now.rules, types: ['motion'], sources: [], days: [] })));
     await page.route('**/api/v1/rules/alerts**', (r) => r.fulfill(reply({ alerts: [], unacked: 0 })));
-    await page.goto(url('/investigate/rules', 'classic', 'light'));
+    await page.goto(url(`/investigate/rules${mark}`, 'classic', 'light'));
     const row = (id: string) => page.locator(`sw-app investigate-rules [data-rule-row][data-rule-id="${id}"]`);
     const box = (id: string) => row(id).locator('shift-ring-mark sw-checkbox');
     await expect(box('r1')).toHaveJSProperty('checked', true);
@@ -1225,6 +1232,38 @@ test.describe('an alert that goes on waking everybody', () => {
     await settle(page);
     await expect(box('r1')).toHaveJSProperty('checked', true);
     await expect(box('r2')).toHaveJSProperty('checked', false);
+  });
+  test('the page goes to the mark of its link once: another mark that is saved keeps the page where it is', async ({ page }) => {
+    const { st, row, box } = await two(page, '?mark=rule%3Ar1');
+    await expect(box('r1').getByRole('checkbox')).toBeFocused();
+    const went = await row('r1').locator('shift-ring-mark').evaluateHandle((el) => {
+      const n = { times: 0 };
+      el.scrollIntoView = () => { n.times += 1; };
+      return n;
+    });
+    await box('r2').click();
+    await expect.poll(() => st.settings.alerts.ring_everyone).toEqual(['rule:r1', 'rule:r2']);
+    await expect(box('r2')).toHaveJSProperty('disabled', false);
+    await expect(box('r2')).toHaveJSProperty('checked', true);
+    await settle(page);
+    expect(await went.evaluate((n) => n.times)).toBe(0);
+    await expect(box('r1').getByRole('checkbox')).not.toBeFocused();
+  });
+  test('a rule that was written now has its mark without opening the page again', async ({ page }) => {
+    const { st, now, row, box } = await two(page);
+    await page.route('**/api/v1/rules', (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      now.rules = [...now.rules, { ...rule, id: 'r3', name: 'שער הספקים' }];
+      st.settings.alert_choices.push({ ...st.settings.alert_choices[1], key: 'rule:r3', name: 'שער הספקים', on: false });
+      return r.fulfill(reply(now.rules.at(-1)));
+    });
+    await page.locator('sw-app investigate-rules [data-rule-new]').click();
+    await page.locator('sw-app investigate-rules [data-rule-name]').fill('שער הספקים');
+    await page.locator('sw-app investigate-rules [data-rule-save]').click();
+    await expect(row('r3')).toBeVisible();
+    await expect(box('r3')).toHaveJSProperty('checked', false);
+    await box('r3').click();
+    await expect.poll(() => st.settings.alerts.ring_everyone).toEqual(['rule:r1', 'rule:r3']);
   });
   test('a mark that is given another alert shows the state of that one', async ({ page }) => {
     const { row } = await two(page);
