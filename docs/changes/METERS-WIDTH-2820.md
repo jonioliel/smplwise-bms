@@ -48,7 +48,9 @@ A tip that is not shown now (the values of the months on the invented customer c
 Known, not solved here, and in that list by name:
 
 - **`WATER-TABLES-FIT-2830`:** the tables of the water accounts, of one water account and of the electricity accounts hide their last columns on some tablets, mostly in English. It was so before.
-- In English, the units `kvar` and `kVA` on the page of one meter are up to 15 px wider than their cell.
+- In English, the units `kvar` and `kVA` on the page of one meter are up to 16 px wider than their cell on a tablet held upright. Nothing is cut.
+- The hours of a time-of-use bill stand in the narrow column beside the bill on a computer. With numbers a thousand times larger the table is 87 px wider than its card and scrolls by itself. Real numbers were not measured. It is of `WATER-TABLES-FIT-2830` too.
+- With long names, the last bills on the card of a water customer lose up to 24 px of their last column on a tablet held upright. It is of `WATER-TABLES-FIT-2830` too.
 - On the paper of an electricity bill, with very large numbers, the table of the months under the chart scrolls by itself. The PDF was not checked.
 
 ## 4. Tests
@@ -70,8 +72,8 @@ State of 2026-12-26.
 | The same on the old screens | `21e77b292a` | 2 failed, as they should |
 | The walk, writing down what it found: the new screens, then the old ones (test server) | `21e77b292a` | 36 passed, 4 failed: the water in English, a fault of the test, mended after it. 793 lines against 815; the 22 that are gone are the faults of the row |
 | The walk as a test that fails (workstation): meter control in all four sizes and both languages, the water in English, and the accounts, the bills, the customers and the turnover on a phone and on a tablet held upright | `a933816fa7` | 24 passed of its 40 tests; the other 16 NOT_RUN on this head |
-| The walk on the shared tree of 2.82 (test server; the development server stopped in the middle, so a part did not run) | `7689dbf6c6` | failed on the water bill on a phone in English, and on the tips of the months; both mended after it |
-| The walk after these two | | NOT_RUN |
+| The walk on the shared tree of 2.82 (test server) | `7689dbf6c6` | 13 failed. Mended in the product: the water bill on a phone. Mended in the test: the tips of the months, the words for a screen reader and the key of a board in the diagram of all the meters. Named as known: the hours of a bill, and the two of a tablet held upright above |
+| The walk after these | | NOT_RUN |
 | The wider walk of section 3, on the new screens and on the old ones | | NOT_RUN |
 | Types and ESLint after the tiles of the amounts | | NOT_RUN |
 | The existing tests of the screens that were touched (bills, accounts, wizard, water, home) | | NOT_RUN |

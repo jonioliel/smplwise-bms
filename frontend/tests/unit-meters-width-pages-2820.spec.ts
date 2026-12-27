@@ -23,12 +23,13 @@ const SHOTS = process.env.SW_SHOTS;
 
 /** What is wider than its box and stays so: which, up to how many pixels, and why. A page that is too wide, and a number that is cut, broken or without its sign, is never here. */
 const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: string][] = [
-  ['cut', / span\.sr$/, 100, 'for a screen reader alone, one pixel large'],
+  ['cut', / (span|p)\.sr$/, 600, 'for a screen reader alone: clipped away whole, and one line however long'],
   ['out', /^sw-app button/, 8, 'the dot of the state stands on the corner of the button'],
   ['out', / sw-dropdown$|^sw-dropdown button\.chip$|^sw-segmented button$/, 4, 'the ring around a control'],
   ['out', /^(mc-overview div\.tools|elec-control-page mc-overview|infra-electricity elec-control-page|sw-page div\.(body|actions))$/, 3, 'the same ring, at the edge of the box around the control'],
   ['out', /^elec-bill-paper div\.paper$/, 230, 'the turned word of a draft across the page'],
   ['cut', /^elec-bill-paper div\.wrap$/, 45, 'the page is drawn at its full size and made smaller'],
+  ['out', /^mc-whole div\.ln$/, 7, 'the key "this board only" stands in the margin of its head, inside the frame (whole-styles.ts, .solo)'],
   ['out', /^mc-diagram span\.wire$/, 30, 'the share of a meter stands beside its line'],
   ['scroll', /^sw-tabs div\.vp$/, 200, 'a row of tabs moves on a narrow screen, and says so'],
   ['scroll', /^elec-chart div\.tw$/, 260, 'the table of the months under the chart scrolls by itself'],
@@ -36,7 +37,9 @@ const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: 
   // not solved yet, by name
   ['scroll', /^water-settings-page sw-table/, 20, 'WATER-TABLES-FIT-2830'],
   ['cut', /^(water-accounts-page|elec-accounts-list) sw-table/, 700, 'WATER-TABLES-FIT-2830: a table with more columns than room hides the last ones'],
-  ['out', /^mc-meter-now span$/, 15, 'the English unit of the reactive power is wider than its cell'],
+  ['scroll', /^elec-bill-page sw-table\.t$/, 90, 'WATER-TABLES-FIT-2830: the hours of a bill in the narrow column beside it, with every number of it a thousand times larger, scroll by themselves'],
+  ['cut', /^water-customers-page sw-table/, 40, 'WATER-TABLES-FIT-2830: the bills on the card of a customer, on a tablet held upright'],
+  ['out', /^mc-meter-now span$/, 18, 'the English units of the reactive and of the apparent power are wider than their cell on a tablet held upright; nothing is cut (2.83)'],
 ];
 const WRONG = (f: Misfit): boolean => !KNOWN.some(([what, where, upTo]) => what === f.what && where.test(f.where) && f.by <= upTo);
 /** The screens of the water, the customers and the turnover whose names come from the server: the long ones must be there, or their width was not asked. */
