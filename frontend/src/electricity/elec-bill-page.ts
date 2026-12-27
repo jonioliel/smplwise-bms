@@ -11,6 +11,7 @@ import '../components/sw-button';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
+import { ApiError } from '../api/client';
 import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, newId, pdfName, type Bill, type BillAction, type BillEvent, type BillPdfLang, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';

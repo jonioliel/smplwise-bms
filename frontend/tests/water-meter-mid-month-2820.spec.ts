@@ -63,10 +63,26 @@ test('a reading that the system would refuse is not offered: more than 62 days b
   await expect(offered(page)).toHaveCount(0);
 });
 
-test('the draft that corrects an issued bill does not offer a reading: its days are billed, and it would not be counted', async ({ page }) => {
+// OPENING-READING-CORRECTED-2830: until 2.82 it was not offered here. The days are billed, but their bill is the one that is being corrected. When another issued
+// bill has them the reading does not count, and that is said: water-opening-reading-2830.spec.ts, "another issued bill has the same days".
+test('the draft that corrects an issued bill offers the reading, and it is sent as one of a corrected bill', async ({ page }) => {
+  const sent: { dry_run?: boolean; corrected_bill?: boolean; value: string; read_at: string }[] = [];
   await bill(page, { billMeters: [LATE], bill: { b4: { replaces_bill_id: 'b1' } } });
+  await page.route('**/api/v1/infra/water/meters/w2/manual-readings', (route) => {
+    const body = route.request().postDataJSON() as (typeof sent)[number];
+    sent.push(body);
+    return route.fulfill({ json: { effect: 'allocation', reason: 'head_gap', litres: 83000, dry_run: !!body.dry_run, explain: true, other_bill: null, ...(body.dry_run ? { use: null } : { id: 'r1' }) } });
+  });
   await expect(box(page)).toContainText('נמדד רק מ־15.10.2026');
-  await expect(offered(page)).toHaveCount(0);
+  await expect(offered(page)).toHaveCount(1);
+  await offered(page).locator('[data-opening-enter] button').click();
+  const dialog = page.locator('[data-dialog="opening"]');
+  await dialog.locator('[data-opening-value]').fill('83');
+  await dialog.locator('[data-confirm] button').click();
+  await expect.poll(() => sent.length).toBe(2);
+  const reading = { value: '83', read_at: '2026-09-30T21:00:00Z', corrected_bill: true };
+  expect(sent).toMatchObject([{ ...reading, dry_run: true }, reading]);
+  expect(sent[1].dry_run, 'the second one is the save').toBeFalsy();
 });
 
 test('not on an issued bill, nor on an older draft without meters', async ({ page }) => {
