@@ -355,7 +355,9 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[s
         return dict(conn.execute(sql.format(q=",".join("?" * len(ids)), b=",".join("?" * len(allowed))), [*sorted(ids), *allowed]).fetchall())
 
     subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
-    titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q}) AND building_id IN ({b})", want["msg"])
+    from .messages import _OPEN  # BILL-PAYMENT-TELL-2830: the title of a message about a bill is in the history of the bill only
+
+    titles = lookup("SELECT m.id, m.title FROM tenant_messages m WHERE m.id IN ({q}) AND m.building_id IN ({b}) AND " + _OPEN, want["msg"])
     charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
     here = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
                   want["unit"])
