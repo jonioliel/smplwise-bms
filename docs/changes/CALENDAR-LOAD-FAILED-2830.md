@@ -18,10 +18,16 @@ it finds once `displace_existing` is sent; its protection is a separate row.
 
 Tests, written before the code: `tests/calendar-load-failed-2830.spec.ts`.
 
-Status, run on the PC at 4388bacdc2:
+Found in the pictures: the approve key turned almost white under the mouse, with its white text (so also in 2.81.2). It now has the hover colour of the
+other main keys (`calendars/styles.ts`).
 
-- All 7 tests failed on the code before the change and passed with it (desktop); 3 of them passed on the phone and on the tablet too.
-- Neighbours: calendar views, grid editing (desktop and phone, 8 skipped), calendar management, the edit of a booking: passed.
-- Types, eslint and 76 unit tests: passed.
-- NOT_RUN: the two tests of an approval over a booking that was not shown, and everything above again with that change; the build, the types of the whole
-  project, the pixel comparison, English pictures, a live server.
+Status, run on the PC at 07bc048f32:
+
+- All 9 tests pass on desktop; 5 of them also run on the phone and on the tablet, and pass there. The first seven failed on the code before the row, the two
+  tests of an approval over a booking that was not shown on 4388bacdc2.
+- Neighbours, desktop: grid editing (2 skipped) and calendar management pass. Calendar views and the phone runs of grid editing passed at 4388bacdc2 and were
+  not run again.
+- Types of the changed files and what they import, eslint and 76 unit tests pass.
+- Pictures were looked at in Hebrew, light, desktop and phone.
+- NOT_RUN: the key under the mouse, which came after this run; the build, the types of the whole project, the pixel comparison, English and dark pictures,
+  a live server.
