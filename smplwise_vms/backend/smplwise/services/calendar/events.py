@@ -58,6 +58,7 @@ class Draft:
     automation_hold: bool
     occs: list[Any] = field(default_factory=list)
     exdates: list[str] = field(default_factory=list)  # a series that is split: the dates that stay out of the new one
+    replaced: list[str] = field(default_factory=list)  # and those that had a row of their own: the series does not make them either
 
 
 def _times(body: dict[str, Any], tz: str, all_day: bool) -> tuple[dt.datetime, dt.datetime, dt.datetime, dt.datetime]:
@@ -180,7 +181,7 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
     ahead a room must be booked was settled when it was. `split`: the dates that were left of a series that exists."""
     conn = ctx.conn
     ev_like = {"id": "", "local_start": d.local_start.strftime(LOCAL_FMT), "local_end": d.local_end.strftime(LOCAL_FMT), "tz": d.tz, "rrule": d.rrule,
-               "exdates_json": json.dumps(d.exdates), "holiday_skip": int(d.holiday_skip)}
+               "exdates_json": json.dumps(d.exdates + d.replaced), "holiday_skip": int(d.holiday_skip)}
     try:
         d.occs = occ.event_occurrences(conn, ev_like, settings, now)  # type: ignore[arg-type]
         if not d.occs and split:  # it goes on past the window: its first dates there
@@ -629,6 +630,7 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if split:  # a date that was taken out stays out, also at the new hours
         by = d.local_start - dt.datetime.strptime(str(ostart), LOCAL_FMT)
         d.exdates = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in json.loads(ev["exdates_json"] or "[]") if x >= str(ostart))
+        d.replaced = [r[0] for r in conn.execute("SELECT override_start FROM cal_events WHERE override_of = ? AND override_start >= ?", (eid, str(ostart))).fetchall()]
     held = occ.held_of(ev)
     if held and ev["state"] == "pending" and scope == "series" and not ev["rrule"] and _on_slot(d, target_cal, held):
         # the change is taken back (the grid's undo, or the organizer moved it home): the approved booking returns at once

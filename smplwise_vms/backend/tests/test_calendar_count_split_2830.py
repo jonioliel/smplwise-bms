@@ -124,3 +124,39 @@ def test_a_series_can_be_split_past_the_window_of_the_calendar(cc):  # noqa: F81
     ann, a, h, held = booked(cc, rrule="FREQ=WEEKLY;BYDAY=TU;COUNT=70")
     out = ok(following(cc, held["id"], "2028-01-04T12:00", title="winter"))["event"]
     assert out["rrule"].endswith("COUNT=9") and out["start"] == "2028-01-04T10:00:00Z"  # 61 Tuesdays came before it
+
+
+# ---------------------------------------------------------------- a rule without a number, and no start: compared on the dates that are stored
+
+EVERY_SECOND = "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;UNTIL=20261124"  # from 10 November: 10 and 24. From the first date it was 3 and 17
+
+
+@pytest.fixture()
+def one_out(cc):  # noqa: F811
+    """(room, home calendar, series of 3, 10 and 17 November): the last date was taken out and somebody else has the room then."""
+    ann, a, h, held = booked(cc, rrule="FREQ=WEEKLY;BYDAY=TU;UNTIL=20261117")
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-17T12:00"))
+    other(cc, a, 17)
+    return a, h, held
+
+
+def test_a_rule_that_changes_without_a_start_is_compared_on_the_dates_that_it_makes(cc, one_out):  # noqa: F811
+    a, h, held = one_out
+    other(cc, a, 24)
+    refused_as_new(following(cc, held["id"], rrule=EVERY_SECOND))
+    assert on(cc, a) == on(cc, h) == {T(3, 10): "confirmed", T(10, 10): "confirmed"}
+
+
+def test_a_rule_that_changes_without_a_start_is_not_compared_on_other_dates(cc, one_out):  # noqa: F811
+    a, h, held = one_out
+    ok(following(cc, held["id"], rrule=EVERY_SECOND))
+    assert on(cc, a) == on(cc, h) == {T(3, 10): "confirmed", T(10, 10): "confirmed", T(24, 10): "confirmed"}
+
+
+def test_a_date_that_was_moved_is_not_compared_at_the_hour_that_it_left(cc):  # noqa: F811
+    rule = "FREQ=WEEKLY;BYDAY=TU;UNTIL=20261124"
+    ann, a, h, held = booked(cc, rrule=rule)
+    ok(move(cc, held["id"], T(24, 14), T(24, 15), scope="occurrence", occurrence_start="2026-11-24T12:00"))
+    other(cc, a, 24)
+    ok(following(cc, held["id"], rrule=rule, title="winter"))
+    assert on(cc, a, "winter") == on(cc, h, "winter") == {T(10, 10): "confirmed", T(17, 10): "confirmed"}
