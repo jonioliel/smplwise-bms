@@ -34,6 +34,8 @@ from ..services import shared_rows
 from ..services import ha_user_auth as hua
 from ..services.ha_user_auth import bearer_of
 from ._common import db_of as _db, rid as _rid
+from ..wire import presence as W
+from ..wire import wire
 from ._form_change import FormChange
 
 router = APIRouter()
@@ -467,7 +469,7 @@ _SETTINGS_FORM = ("enabled", "mode", "interval_s", "distance_filter_m", "notice_
 _SETTINGS_LISTS = ("sensors_allowed", *(f"required_sensors.{k}" for k in ("sensors", "hardware_required", "roles", "users", "exempt_users")))
 
 
-@router.patch("/presence/settings")
+@router.patch("/presence/settings", **wire(W.PresenceSettingsAnswer))
 def change_settings(request: Request, body: FormChange, caller: Caller = Depends(session_caller)) -> dict[str, Any]:
     """What one page of the form changed (LOST-EDITS-REST-B-2830): another administrator who has it open keeps what he saved. A field of the policy or of the
     thresholds is named with its group ("people.stale_minutes"); of the places, each one counts by its id."""

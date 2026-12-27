@@ -139,8 +139,65 @@ export interface DeliveryViewing {
   next_send: string | null;
 }
 
+/** A door: its sensor, its lock and its exit buttons. */
+export interface InsightDoorPair {
+  sensor_entity_id: string;
+  lock_entity_id: string | null;
+  rex_entity_ids: string[];
+  invert: boolean;
+}
+
+export interface InsightDoors {
+  before_s: number;
+  after_s: number;
+  min_open_s: number;
+  pairs: InsightDoorPair[];
+}
+
+export interface InsightGenerator {
+  min_run_s: number;
+}
+
+/** `known`: only while a save is on its way (services/insights_common.save takes it out). */
+export interface InsightReport {
+  sections: string[];
+  generator_runs: "generator_viewers" | "off" | "report_readers";
+  known?: string[];
+}
+
+/** PATCH /insights/settings: what is stored now. */
+export interface InsightSettingsAnswer {
+  settings: InsightSettingsDoc;
+  switches: Record<string, boolean>;
+  can_switch: boolean;
+  sections: string[];
+  domains: string[];
+}
+
+/** The thresholds, the door pairs and what is in the report (services/insights_common.load). */
+export interface InsightSettingsDoc {
+  doors: InsightDoors;
+  waste: InsightWaste;
+  generator: InsightGenerator;
+  report: InsightReport;
+}
+
+export interface InsightWaste {
+  empty_after_min: number;
+  min_waste_min: number;
+  night_min_min: number;
+  energy_factor: number;
+  energy_min_kwh: number;
+  baseline_weeks: number;
+  baseline_min_coverage: number;
+  domains: string[];
+  night_from: string;
+  night_to: string;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface InsightsRoutes {
+  "PATCH /api/v1/insights/settings": InsightSettingsAnswer;
   "GET /api/v1/reports/building/delivery": DeliveryView;
   "PUT /api/v1/reports/building/delivery": DeliveryView;
   "PATCH /api/v1/reports/building/delivery": DeliveryView;

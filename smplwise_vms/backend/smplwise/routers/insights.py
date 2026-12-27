@@ -129,7 +129,7 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(current_princi
 _SETTINGS_GROUPS = ("doors", "waste", "generator", "report")
 
 
-@router.patch("/insights/settings")
+@router.patch("/insights/settings", **wire(W.InsightSettingsAnswer))
 def change_settings(body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """What one form changed of the thresholds, each field named with its group ("doors.min_open_s"), and a door pair by its sensor (LOST-EDITS-REST-B-2830).
     The switches are saved one at a time, as before."""
