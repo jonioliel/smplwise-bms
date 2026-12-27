@@ -5,6 +5,7 @@ request; hostile text and pictures; the limits; a flood of stickers never closes
 address is invented; no WhatsApp, device or network is contacted."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import io
 import json
@@ -522,10 +523,42 @@ def test_the_codes_are_random_and_never_audited(s4):
 
 
 def test_stickers_travel_in_the_backup_and_reports_do_not():
-    from smplwise.services import backup
+    from smplwise.services import backup, backup_left_out
 
     assert "report_stickers" in backup.PROJECT_TABLES
     assert "report_sticker_reports" not in backup.PROJECT_TABLES and "ticket_intake_drafts" not in backup.PROJECT_TABLES
+    assert {"report_sticker_reports", "ticket_intake_drafts"} <= set(backup_left_out.LOST["tickets"]), "and somebody looks for them after a restore"
+
+
+def test_a_new_computer_has_the_stickers_and_not_what_was_reported(s4, settings, tmp_path, monkeypatch):
+    """The printed code works again once the modules and the switch are on; the reports are gone, and the backup said so. A department somebody made is not
+    carried, so its sticker is dead there until a new one is printed, and the manager's list shows it."""
+    from smplwise.services import backup
+
+    item, code, c = world(s4)
+    assert report(c, code).status_code == 200
+    r = s4.c.post(f"{API}/tickets/admin/departments", json={"key": "yard", "name": "חצר"})
+    assert r.status_code == 201, r.text
+    made = make(s4, "שער", "כניסה", "gate", department_id=r.json()["id"]).json()
+    assert card(c, code_of(made)).status_code == 200
+    kept = s4.c.post(f"{API}/backups", json={}).json()
+    assert "tickets" in kept["not_included"]
+    archive = (backup.backups_dir(settings) / kept["name"]).read_bytes()
+
+    new = build_s4(dataclasses.replace(settings, data_dir=tmp_path / "new"), monkeypatch)
+    up = new.c.post(f"{API}/backups/upload", files={"file": ("copy.zip", archive, "application/zip")}).json()["name"]
+    r = new.c.post(f"{API}/backups/{up}/restore", json={"mode": "replace", "scope": "project", "confirm": "RESTORE"})
+    assert r.status_code == 200 and "tickets" in r.json()["not_included"], r.text
+    c2, _app = new.public()
+    assert card(c2, code).status_code == 404, "the switches are of the installation"
+    assert new.c.patch(f"{API}/settings", json={"maintenance.enabled": "true"}).status_code == 200
+    on(new)
+    assert card(c2, code).status_code == 200
+    assert card(c2, code_of(made)).status_code == 404
+    listed = {x["id"]: x for x in new.c.get(ST).json()["items"]}
+    assert (listed[item["id"]]["department_active"], listed[made["id"]]["department_active"]) == (True, False)
+    assert listed[item["id"]]["reports_month"] == 0
+    assert rows(new, "SELECT id FROM report_sticker_reports") == [] and rows(new, "SELECT id FROM ticket_intake_drafts") == []
 
 
 def test_the_listener_restarts_with_the_routes(s4):
