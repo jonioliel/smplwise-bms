@@ -899,6 +899,11 @@ export const elecCss = css`
     font-weight: var(--sw-fw-bold);
     flex: none;
   }
+  /* METER-CATCH-UP-HOLD-2820: other bills and readings together before a bill is issued. The dialog has to hold both and the reason below them */
+  :is([data-same-days]:has(~ [data-odd-readings]), [data-same-days] ~ [data-odd-readings]) .alert {
+    padding-block: 8px;
+    font-size: var(--sw-fs-sm);
+  }
   .alert.err .x {
     color: var(--sw-danger-text);
   }
@@ -1279,10 +1284,25 @@ export const elecCss = css`
     :host([data-skin='bubble']) {
       --elec-touch: 44px;
     }
-    /* the reason of issuing anyway: one line, because the dialog needs its height for what it says */
-    textarea[data-issue-reason] {
+    /* the reason of issuing anyway, and of taking a jump off: one line, because the dialog needs its height for what it says */
+    textarea[data-issue-reason],
+    textarea[data-jump-reason] {
       block-size: var(--elec-touch);
       min-block-size: var(--elec-touch);
+    }
+    /* other bills and readings together: the key follows the last word of its line, or stands under it */
+    .kv:has(~ [data-same-days] ~ [data-odd-readings]) {
+      row-gap: 2px;
+    }
+    [data-same-days] ~ [data-odd-readings] .row:has(> [data-take-off]) {
+      display: block;
+    }
+    [data-same-days] ~ [data-odd-readings] .row:has(> [data-take-off]) > .grow {
+      display: inline;
+      margin-inline-end: 8px;
+    }
+    [data-same-days] ~ [data-odd-readings] .row > [data-take-off] {
+      vertical-align: middle;
     }
 
     .page {
