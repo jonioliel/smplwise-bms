@@ -58,6 +58,7 @@ Now the page asks "is a person in danger now?", and the answer decides.
 ## Verification
 
 Head: `local/STICKER-NEAR-2830` (local only), over TRAIN-2820 and REPORT-STICKER-2820 97d43c2d8c. `pilot/STICKER-DANGER-MANAGERS-2830` moves up to it.
-Passed: on fb17060a60 `test_sticker_flood_2820`, `test_intake_urgent_managers_2820`, `test_intake_urgent_rings_2811`; on a29096bf28 `test_sticker_near_2830`, `test_danger_words_2820`.
-Left: run again `test_sticker_rings_2820` (is WhatsApp held by a rate limit?), `test_sticker_danger_managers_2830`, `test_sticker_danger_ask_2830`, `test_report_sticker_2820`; merge INTAKE-KINDS-ACCEPTED-2830 when it is final.
-NOT_RUN on this head: all of these, `unit-i18n-pack-imports-2830.spec.ts` under Playwright, types, eslint, unit, screens.
+Passed: on 3e0d4268c9 `test_sticker_danger_managers_2830` (6); on a29096bf28 `test_sticker_near_2830`, `test_danger_words_2820`; on fb17060a60 `test_sticker_flood_2820`, `test_intake_urgent_managers_2820`, `test_intake_urgent_rings_2811`.
+Failed: on 3e0d4268c9 `test_sticker_rings_2820`, 5 passed, 1 failed: `test_a_danger_that_joins_rings_also_where_an_urgent_request_is_not_critical`, to be looked into.
+Left: that failure, `test_sticker_danger_ask_2830` and `test_report_sticker_2820` again, and the merge of INTAKE-KINDS-ACCEPTED-2830 when it is final.
+NOT_RUN: `unit-i18n-pack-imports-2830.spec.ts` under Playwright, types, eslint, unit, screens.
