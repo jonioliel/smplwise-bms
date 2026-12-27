@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import { NOW, installShiftArea, type AreaOpts } from './shift-area-mocks';
@@ -1256,6 +1257,39 @@ test.describe('an alert that goes on waking everybody', () => {
     await expect(box).toBeInViewport();
     await expect.poll(() => placed(page)).toEqual(['opening.left_open']);
     await shot(page, 'ring-alert');
+  });
+  /** The critical alerts that can go to a shift, as the server lists them: tests/test_shift_alerts_2820.py of the backend fails when this file is behind. */
+  const critical = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/shift-critical-alerts.json', import.meta.url)), 'utf8')) as NonNullable<AreaOpts['sources']>;
+  const bare = (page: Page) => page.locator('sw-app system-notifications [data-mark-row]');
+  for (const en of [false, true]) {
+    test(`every critical alert of a shift can be marked, and a row without controls has its name and its mark: ${en ? 'en' : 'he'}`, async ({ page }) => {
+      const st = await open(page, '/system/notifications', { sources: critical, en, dark: en });
+      await expect.poll(async () => [...new Set(await placed(page))].sort()).toEqual([...critical.map((s) => s.key), 'opening.left_open'].sort());
+      expect(await bare(page).count()).toBeGreaterThan(20);
+      await expect(bare(page).locator('sw-toggle, sw-segmented, sw-field, select, .ch')).toHaveCount(0);
+      const row = bare(page).filter({ has: page.locator('shift-ring-mark[key="door.emergency.started"]') });
+      await expect(row).toContainText('מצב חירום בדלתות');
+      const out = await bare(page).evaluateAll((all) => all.filter((el) => {
+        const box = el.getBoundingClientRect();
+        const name = el.querySelector('b')!;
+        const inside = (x: Element) => { const b = x.getBoundingClientRect(); return b.width > 0 && b.left >= Math.max(box.left, 0) - 1 && b.right <= Math.min(box.right, innerWidth) + 1 && b.top >= box.top - 1 && b.bottom <= box.bottom + 1; };
+        return name.scrollWidth > name.clientWidth + 1 || !inside(name) || !inside(el.querySelector('shift-ring-mark')!);
+      }).map((el) => el.getAttribute('data-mark-row')));
+      expect(out).toEqual([]);
+      await row.locator('sw-checkbox').click();
+      await expect.poll(() => st.settings.alerts.ring_everyone).toEqual(['door.emergency.started']);
+      await expect(row.locator('sw-checkbox')).toHaveJSProperty('checked', true);
+      await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await shot(page, `ring-critical-${en ? 'en' : 'he'}`);
+      await bare(page).filter({ has: page.locator('shift-ring-mark[key="generator.overspeed"]') }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await shot(page, `ring-generator-${en ? 'en' : 'he'}`);
+    });
+  }
+  test('without a team no row is added for a mark', async ({ page }) => {
+    await open(page, '/system/notifications', { sources: critical, teams: 0 });
+    await expect(page.locator('sw-app system-notifications [data-pol-row]').first()).toBeVisible();
+    await expect(bare(page).first()).toBeAttached();
+    await expect.poll(() => bare(page).evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);
   });
 });
 

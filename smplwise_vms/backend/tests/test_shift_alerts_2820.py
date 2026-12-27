@@ -4,7 +4,9 @@ The push service is a fake and nothing leaves the machine. WhatsApp stays off, e
 from __future__ import annotations
 
 import datetime as dt
+import json
 import threading
+from pathlib import Path
 
 import pytest
 from conftest import as_user, bind
@@ -12,7 +14,8 @@ from notify_world import fake_push  # noqa: F401 - the fixture
 from shift_world_2820 import API, NOW, World
 from test_push import Browser
 
-from smplwise.services import notify, notify_channels, notify_policy
+from smplwise.services import generator_alerts, notify, notify_channels, notify_policy, notify_visibility
+from smplwise.services.shifts import alerts as shift_alerts
 
 DOOR = "door.relock_unconfirmed"  # critical, the kind `doors`
 MIN = dt.timedelta(minutes=1)
@@ -268,6 +271,74 @@ def test_shift_and_backup_unreachable_everybody_is_told_as_today(w):
     w.flush()
     assert w.told(nid) == {"dana", "joni"}
     assert len(w.rows("SELECT * FROM notification_deliveries WHERE notification_id = ? AND user_id = ? AND status = 'sent'", nid, w.ids["dana"])) == 1
+
+
+CRITICAL = [s for s in notify_policy.SOURCES if s.severity == "critical" and shift_alerts.kind_of(s.key)]  # the server's own list: a new one is tested by itself
+
+
+NO_DEVICE_HERE = ("entity", "alarm_panel", "elevator", "temperature", "water", "incident")  # who may see such a device is tested with its own module
+
+
+def _as_stored(w, src, *who: str) -> tuple[str, str]:
+    """The source and the subject as the product stores them, and the people it goes to. Only a generator adds its device to the name (generator_alerts.source_of)."""
+    users = [w.ids[u] for u in who]
+    if src.who != "generator":
+        if who:
+            w.run("UPDATE notify_policies SET recipients_json = ?, channels_json = ? WHERE source = ?", json.dumps({"rule": "users", "user_ids": users}), json.dumps({"inbox": True, "webpush": True}), src.key)
+        return src.key, "x1"
+    key = src.key.split(".", 1)[1]
+    w.run("INSERT INTO generator_devices(id, name, source_kind, source_device_ref, detected_at) VALUES ('g1','גנרטור','generic','ref-1','2026-01-01T00:00:00Z')")
+    w.run("INSERT INTO generator_alert_policies(device_id, alert_key, severity, recipients_json, channels_json) VALUES ('g1',?,'critical',?,'[\"push\"]')", key,
+          json.dumps({"roles": [], "users": users or [w.ids["joni"]]}))
+    with w.db.connection() as conn:
+        generator_alerts._sync_source(conn, "g1", key)
+    return generator_alerts.source_of("g1", key), "g1"
+
+
+@pytest.mark.parametrize("backup", [True, False], ids=["backup", "no_backup"])
+@pytest.mark.parametrize("src", CRITICAL, ids=lambda s: s.key)
+def test_a_critical_alert_with_nobody_on_shift_wakes_somebody_at_once(w, monkeypatch, src, backup):
+    sees = notify_visibility.Reach.can_see
+    monkeypatch.setattr(notify_visibility.Reach, "can_see", lambda self, n: n["subject_kind"] in NO_DEVICE_HERE or sees(self, n))
+    w.run("UPDATE notify_policies SET enabled = 1 WHERE source = ?", src.key)  # the fire service of an elevator is off until somebody turns it on
+    w.run("UPDATE notify_policies SET recipients_json = ? WHERE source = ?", json.dumps({"rule": src.who}), src.key)
+    source, subject = _as_stored(w, src)
+    w.subscribe("joni", *(["tamar"] if backup else []))
+    w.join(w.crew(kinds=tuple(shift_alerts.KIND_SOURCES)), "omer")  # a member, and nobody is on now
+    nid = w.emit(source, src.subject, subject)
+    w.flush()
+    assert w.rows("SELECT 1 FROM shift_alerts WHERE notification_id = ?", nid), "the team did not take it"
+    assert w.told(nid), "nobody was woken"
+
+
+@pytest.mark.parametrize("marked", [False, True], ids=["plain", "marked"])
+@pytest.mark.parametrize("src", CRITICAL, ids=lambda s: s.key)
+def test_a_mark_wakes_a_person_who_is_not_on_shift_for_every_critical_alert(w, monkeypatch, src, marked):
+    monkeypatch.setattr(notify_visibility.Reach, "can_see", lambda self, n: True)  # the rights are tested elsewhere: here it is whom the mark wakes
+    w.run("UPDATE notify_policies SET enabled = 1 WHERE source = ?", src.key)
+    source, subject = _as_stored(w, src, "joni")
+    w.set(alerts={"ring_everyone": [src.key] if marked else []})  # the name that the screens send
+    w.subscribe("shay", "joni")
+    w.crew("shay", kinds=tuple(shift_alerts.KIND_SOURCES))
+    nid = w.emit(source, src.subject, subject)
+    w.flush()
+    assert w.told(nid) == ({"shay", "joni"} if marked else {"shay"})
+
+
+def test_the_alerts_of_a_generator_are_offered_only_where_there_is_one(w):
+    kinds = lambda: {c["kind"] for c in w.ok("GET", "/shift/settings")["alert_choices"]}  # noqa: E731
+    assert "generator" not in kinds() and "doors" in kinds()
+    _as_stored(w, notify_policy.BY_KEY["generator.overspeed"])
+    assert "generator" in kinds()
+    w.run("UPDATE generator_devices SET status = 'removed'")
+    assert "generator" not in kinds()
+
+
+def test_the_screens_are_tested_with_every_critical_alert_of_a_shift():
+    """The page of the notifications gives each of them a row with its mark (frontend/tests/evidence-shift-screens-2820.spec.ts reads this file)."""
+    file = Path(__file__).resolve().parents[3] / "frontend" / "tests" / "fixtures" / "shift-critical-alerts.json"
+    want = [{"key": s.key, "label": str.__str__(s.label), "category": s.category, "kind": shift_alerts.kind_of(s.key)} for s in CRITICAL]
+    assert json.loads(file.read_text(encoding="utf-8")) == want, "write the list of the server into the file"
 
 
 def test_nobody_at_all_can_be_reached_the_alert_is_still_in_every_inbox(w):
