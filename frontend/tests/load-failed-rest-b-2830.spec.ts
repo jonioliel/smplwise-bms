@@ -97,6 +97,16 @@ test.describe('the schedules of a device', () => {
     await expect(a.locator('[data-card-timers]')).toBeVisible();
     await expect(a.locator('[data-device-card]').locator(FAILED)).toHaveCount(0);
   });
+  test('schedules that are still on their way: the auto-off keys wait for them', async ({ page }) => {
+    await installDevhistMock(page);
+    let let_go = () => {};
+    const gate = new Promise<void>((done) => { let_go = done; });
+    await page.route(/\/api\/v1\/schedules\?/, async (r) => { await gate; await r.fallback(); });
+    const a = await boiler(page);
+    await expect(a.locator('[data-card-timer="30"]')).toBeDisabled();
+    let_go();
+    await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+  });
   test('an auto-off that was not cancelled is said, and stays', async ({ page }) => {
     await installDevhistMock(page);
     await page.route('**/api/v1/schedules/*/delete', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"code":"unavailable","user_message":"x"}' }));

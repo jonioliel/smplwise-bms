@@ -82,7 +82,7 @@ test('the events beside the large camera: a failed read is not an endless "loadi
   let down = true;
   await page.route('**/api/v1/**', (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
-    if (p === 'me') return json(r, { user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: ['video.live', 'events.read'], permissions_anywhere: ['video.live', 'events.read'] });
+    if (p === 'me') return json(r, { user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: ['video.live', 'events.read'], permissions_anywhere: ['video.live', 'events.read'], has_access: true, permission_revision: 1, bootstrap_state: 'done' });
     if (p === 'cameras') {
       const cam = (i: number) => ({ id: `c${i}`, recorder_id: 'r1', channel: i, name: `מצלמה ${i}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
         status: 'offline', last_seen_at: null, can_view_live: true, recorder_enabled: true, floor_ids: [] });
