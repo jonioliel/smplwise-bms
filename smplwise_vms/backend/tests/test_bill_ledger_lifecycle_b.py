@@ -78,6 +78,12 @@ def comp(total: str = "100.00", qty: str = "10.000", revision: int = 1) -> FakeC
     return FakeComputed(snap(revision), total=total, kwh=qty, m3=qty)
 
 
+def of_period(done: FakeComputed, p: per.Period) -> FakeComputed:
+    """As every snapshot, it says its period: an automatic bill is asked whether its meters were measured for all of it (ELEC-PART-MEASURED-HOLD-2830)."""
+    done.snapshot["period"] = {**p.as_api(), "timezone": "Asia/Jerusalem"}
+    return done
+
+
 @pytest.fixture(scope="module")
 def migrated(tmp_path_factory) -> Path:
     path = tmp_path_factory.mktemp("bill_ledger_b") / "template.db"
@@ -254,7 +260,7 @@ def _fake_compute(plan: dict[tuple[str, str], Any], c: sqlite3.Connection, kind:
         assert origin == "auto" and provider == "provider" and now is not None
         what = plan.get((acc["id"], p.start.isoformat()), "ok")
         if what == "ok":
-            return comp("1234.57", "36.125")
+            return of_period(comp("1234.57", "36.125"), p)
         if what == "vat":
             raise ApiError(422, "vat_missing", "אין שיעור מע״מ.", details={})
         if what == "boom":
@@ -405,9 +411,7 @@ def _fixed_compute(monkeypatch, kind: str, total: str, qty: str) -> None:
     m = KINDS[kind]
 
     def compute(rconn, provider, acc, p, *, origin="manual", now=None, **_k):
-        done = comp(total, qty)
-        done.snapshot["period"] = {**p.as_api(), "timezone": "Asia/Jerusalem"}  # as every snapshot; an automatic bill is asked whether its meters were measured for all of it
-        return done
+        return of_period(comp(total, qty), p)
     monkeypatch.setattr(m, "compute", compute)
     if kind == "energy":
         monkeypatch.setattr(eb, "get_provider", lambda conn, settings=None: "provider")
