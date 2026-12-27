@@ -277,6 +277,24 @@ def mark_fresh_install_onboarding(app: FastAPI, settings: Settings, applied: lis
 
 
 AfterMigrate = Callable[[FastAPI, Settings, "list[int] | None"], None]
+def tell_place_deny(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """PLACE-DENY-NOTICE-2830: the first start of this version tells the administrators, once, from how many people a denied place takes devices by
+    their area too (services/place_deny_notice.tell_after_upgrade); without any, nothing. Read only at every later start."""
+    try:
+        from .db import get_setting
+        from .services import place_deny_notice
+
+        with app.state.db.connection(mode="read", label="access.place_deny.check") as conn:
+            if get_setting(conn, place_deny_notice.TOLD):
+                return
+        with app.state.db.connection(label="access.place_deny.tell") as conn:
+            told = place_deny_notice.tell_after_upgrade(conn, place_deny_notice.FIRST_OF_2820 in (applied or []))
+        if told:
+            log.info("permissions: the administrators were told about %s person(s) with a denied place", told)
+    except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
+        log.exception("could not tell the administrators about the denied places")
+
+
 AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     keep_home_interface_defaults,
     move_classic_skin_once,
@@ -292,6 +310,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     ensure_notify_policies,
     tell_mail_people,
     tell_alarm_pages,
+    tell_place_deny,
     settle_bulk_device_actions,
     reconcile_switch_protection,
     backfill_ha_event_cameras,
