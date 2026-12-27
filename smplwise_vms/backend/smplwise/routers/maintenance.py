@@ -22,6 +22,7 @@ from ..rbac import Principal
 from ..services.maintenance import access, files as mfiles, model, service
 from ..services.maintenance.access import Viewer
 from ..services.tickets import report_stickers
+from ..wire import maintenance as W, wire
 from ._common import rid as _rid
 
 ID = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
@@ -354,31 +355,31 @@ class StickerState(_Body):
     on: StrictBool
 
 
-@router.get("/maintenance/stickers")
+@router.get("/maintenance/stickers", **wire(W.StickerList))
 def list_stickers(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The public stickers with what is missing for them to work (services/tickets/report_stickers.py)."""
     return report_stickers.overview(Viewer(conn, principal))
 
 
-@router.post("/maintenance/stickers", status_code=201)
+@router.post("/maintenance/stickers", status_code=201, **wire(W.PublicSticker))
 def create_sticker(body: StickerBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     return report_stickers.make(Viewer(conn, principal), body.model_dump(), _rid(request))
 
 
-@router.post("/maintenance/stickers/{sticker_id}/replace")
+@router.post("/maintenance/stickers/{sticker_id}/replace", **wire(W.PublicSticker))
 def replace_sticker(request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """A new code; the printed sticker stops working at once."""
     return report_stickers.replace(Viewer(conn, principal), sticker_id, _rid(request))
 
 
-@router.post("/maintenance/stickers/{sticker_id}/state")
+@router.post("/maintenance/stickers/{sticker_id}/state", **wire(W.PublicSticker))
 def switch_sticker(body: StickerState, request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     return report_stickers.switch(Viewer(conn, principal), sticker_id, body.on, _rid(request))
 
 
-@router.delete("/maintenance/stickers/{sticker_id}")
+@router.delete("/maintenance/stickers/{sticker_id}", **wire(W.StickerRemoved))
 def remove_sticker(request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     return report_stickers.remove(Viewer(conn, principal), sticker_id, _rid(request))
