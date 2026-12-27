@@ -209,3 +209,16 @@ def test_the_waiting_drafts_are_read_in_parts_and_go_on_waiting(real, kind, monk
             assert bill["state"] == "draft" and bill[QTY[kind]] == "1"
             assert before_issue.waits_for(KINDS[kind].KIND, c, bill) == "meter_reading"
     assert janitor(kind, real) is None and read == names + names[:2], "and then all of them again, from the first"
+
+@BOTH
+def test_the_days_without_a_bill_are_looked_for_by_a_round_that_ended(real, kind, monkeypatch, clock):  # noqa: F811
+    """DAYS-NOT-BILLED-ALERT-2830: once a day, and not by a round that was dropped in a pause: the bills it did not make yet are no days without a bill."""
+    db, _settings = real
+    m, looked = KINDS[kind], []
+    monkeypatch.setattr(m, "_bills_failed", lambda d: None)
+    monkeypatch.setattr(m, "_days_not_billed", lambda d, *a: looked.append(counts(d, kind)))
+    real_account(db, kind, "acc-1")
+    slow(monkeypatch, kind, clock, 6.0)
+    assert janitor(kind, real) is None and looked == [], "a part of the round"
+    clock.more += 3600
+    assert janitor(kind, real).created == 1 and looked == [(3, 3)], "the dropped round looked for nothing, the one after it did"
