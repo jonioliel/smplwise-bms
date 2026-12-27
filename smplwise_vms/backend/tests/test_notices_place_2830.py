@@ -138,7 +138,8 @@ def slides(w, boards):
 
 
 def test_every_route_of_a_board_or_a_slide_asks_the_building(w, boards, slides):
-    """A route that is added later is met here too: it answers 403, or it is given the body it needs in BODIES."""
+    """A route that is added later is met here too: it answers 403, or it is given the body it needs in BODIES. The routes of the TV know no person: they ask
+    for the token of the board (`services/notices/display.py`), and answer 404 to a request that does not carry it."""
     with w["app"].state.db.connection() as conn:
         conn.execute("UPDATE notice_slides SET image_b64 = 'YQ==', image_mime = 'image/png' WHERE id = ?", (slides["inside"],))
     open_, asked = [], set()
@@ -146,12 +147,12 @@ def test_every_route_of_a_board_or_a_slide_asks_the_building(w, boards, slides):
         path = path.removeprefix(API)
         if not path.startswith("/notices/") or not {"{board_id}", "{slide_id}"} & set(path.split("/")):
             continue
-        url = API + path.replace("{board_id}", boards["inside"]).replace("{slide_id}", slides["inside"])
+        url = API + path.replace("{board_id}", boards["inside"]).replace("{slide_id}", slides["inside"]).replace("{slug}", "inside")
         assert "{" not in url, f"{path}: say here what the route needs"
         body = {"json": BODIES[method, path]} if (method, path) in BODIES else {"files": PICTURE} if method == "PUT" and path.endswith("/image") else {}
         r = w["c"].request(method, url, headers=as_user("bina"), **body)
         asked.add((method, path))
-        if r.status_code != 403:
+        if r.status_code != (404 if path.startswith("/notices/display/") else 403):
             open_.append(f"{method} {path}: {r.status_code} {r.text[:80]}")
     assert open_ == [] and len(asked) >= 24 and set(BODIES) <= asked, (open_, len(asked))
     assert slides["on"]("inside") == [boards["inside"]]
