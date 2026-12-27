@@ -24,14 +24,14 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_catch_up, bill_neighbours, bill_part_measured, bill_readings, bill_removed, bill_unbilled, how_to_pay, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_part_measured, bill_readings, bill_removed, bill_rounds, bill_unbilled, how_to_pay, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
@@ -286,16 +286,22 @@ def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readi
 
 
 def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> None:
+    bill_rounds.whole(settling(kind, db, provider, log))
+
+
+def settling(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> Generator[None, None, None]:
     """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
     settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway.
     A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled. METER-REPLAY-2820: a draft that
     waits for a reading, and has one that this version asks about by itself, is not computed as in 2.81.0 as well: it would wait all the same.
-    Not when a meter that is taken off reports by now, or stopped: the draft then says something else."""
+    Not when a meter that is taken off reports by now, or stopped: the draft then says something else.
+    BILLS-TIME-BUDGET-2830: a pause before every draft (services/bill_rounds.py)."""
     with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
         waiting_now = [r["id"] for r in rconn.execute(
             f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
                   WHERE e.bill_id = b.id AND e.action = ? ORDER BY e.rowid DESC LIMIT 1), '$.why') > 0 ORDER BY b.created_at""", (WAITS,)).fetchall()]
     for bill_id in waiting_now:
+        yield
         try:
             with db.connection(mode="read", label=f"{kind.name}.waiting.read") as rconn:
                 bill = rconn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
