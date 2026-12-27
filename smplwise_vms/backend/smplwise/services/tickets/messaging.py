@@ -662,6 +662,10 @@ class MessagingRuntime:
                 self.watch_states()
             except Exception:  # noqa: BLE001
                 log.warning("ticket channel state watch failed", exc_info=True)
+            try:
+                self.ring_waiting(now)
+            except Exception:  # noqa: BLE001 - the next minute tries again
+                log.warning("the waiting rings of the stickers failed", exc_info=True)
         try:
             if not force:
                 due, open_rows = self._work(now)
@@ -688,6 +692,18 @@ class MessagingRuntime:
             return obs.due(conn, now, access.module_on(conn)), obs.any_open(conn)
 
     # ------------------------------------------------------------ account states -> CR-018 `ticket.channel_down` (slice 6)
+
+    def ring_waiting(self, now: dt.datetime) -> None:
+        """STICKER-RING-CAP-2830: a danger that came a moment after a ring of its sticker rings when the quarter of an hour is over."""
+        from . import report_stickers
+
+        if self.db is None:
+            return
+        with obs.Access(self.db).read("tickets.sticker.rings") as conn:
+            if not access.module_on(conn) or not report_stickers.rings_wait(conn):
+                return
+        with self.db.connection(label="tickets.sticker.rings") as conn:
+            report_stickers.ring_waiting(conn, now)
 
     def watch_states(self) -> None:
         if self.db is None:

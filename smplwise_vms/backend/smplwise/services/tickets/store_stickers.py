@@ -38,6 +38,10 @@ def open_draft(conn: sqlite3.Connection, sticker_id: str, problem: str) -> sqlit
                         (sticker_id, problem)).fetchone()
 
 
+def is_open(conn: sqlite3.Connection, draft_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM ticket_intake_drafts WHERE id = ? AND state = 'open'", (draft_id,)).fetchone() is not None
+
+
 def any_open_draft(conn: sqlite3.Connection, sticker_id: str) -> sqlite3.Row | None:
     """The most urgent, then the newest."""
     return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND state = 'open' ORDER BY urgency_key = 'urgent' DESC, received_at DESC LIMIT 1",
