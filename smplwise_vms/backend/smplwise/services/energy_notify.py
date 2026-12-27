@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..audit import audit
 from ..sysnote import note, notes_join
+from ..test_reset import register_reset
 from . import bills_not_made, how_to_pay, notify
 from . import energy_periods as per
 from .customer_span import among
@@ -151,6 +152,9 @@ _days_looked: dict[tuple[str, str], dt.date] = {}  # (the database, the source):
 
 def days_reset() -> None:
     _days_looked.clear()
+
+
+register_reset(__name__, ("_days_looked",), days_reset)  # a module-level table (tests/test_singletons_registered.py)
 
 
 def days_not_billed(db: Any, kind: BillKind, source: str, provider: Callable[[sqlite3.Connection], Any], now: dt.datetime) -> str | None:
