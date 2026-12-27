@@ -17,6 +17,7 @@ class Wall:
 
     def __init__(self, night: Night) -> None:  # noqa: F811
         self.n = night
+        night.ok(night.c.patch(f"{API}/settings", json={"maintenance.enabled": "true"}))
         night.intake(stickers=True)
         night.ok(night.c.post(f"{API}/maintenance/stickers", json={"name": "מעלית 2", "place": "קומה 3", "kind": "elevator", "department_id": MAINT}), 201)
         self.code = night.rows("SELECT code FROM report_stickers")[0]["code"]
