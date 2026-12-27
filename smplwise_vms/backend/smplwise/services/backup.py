@@ -697,7 +697,7 @@ def _whole(out: Path) -> Iterator[Path]:
 
 
 # ONCE-REST-2830: the archives being written now, in the order they came, each with what its files weigh. Two that run together (the daily one and a
-# manual one) never share a name, and each leaves room for what those before it have still to write.
+# manual one, or two uploads: BACKUP-UPLOAD-NAME-2850) never share a name, and each leaves room for what those before it have still to write.
 _WRITING: dict[Path, int] = {}
 _WRITING_LOCK = threading.Lock()
 register_reset(__name__, ("_WRITING",), _WRITING.clear)  # tests/test_singletons_registered.py
@@ -1802,23 +1802,12 @@ def _uploaded_manifest(f: Any) -> Any:
         return json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
 
 
-def upload_name(settings: Settings) -> Path:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    out = backups_dir(settings) / f"upload-{stamp}.zip"
-    n = 1
-    while out.exists():
-        n += 1
-        out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
-    return out
-
-
 def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
     if len(content) > MAX_UPLOAD:
         raise ValueError("backup file too large")
     check_upload(io.BytesIO(content))
-    out = upload_name(settings)
-    backup_space.require(out.parent, len(content))
-    with _whole(out) as tmp:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    with _named(settings, "upload", stamp, len(content), backup_space.RESERVE) as out, _whole(out) as tmp:
         tmp.write_bytes(content)
     return entry(out)
 
