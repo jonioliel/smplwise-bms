@@ -349,6 +349,7 @@ export const en = {
     loading: 'Loading the device state',
     readOnly: 'View only',
     stateUnknown: 'Unknown',
+    rowFailed: 'The state of the device did not load',
     since: 'since {t}',
     heaterOn: 'On',
     heaterOff: 'Off',

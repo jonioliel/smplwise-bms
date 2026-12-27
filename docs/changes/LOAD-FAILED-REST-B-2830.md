@@ -6,6 +6,8 @@ Target 2.83. Builds on LOAD-FAILED-2820 (`components/load-state.ts`), which this
 |---|---|---|
 | Edit of a booking (`calendars/event-drawer.ts`) | a day that was not read looked free, and a free time was suggested | no "free" and no suggestion; "did not load, try again", and the same day can be read again |
 | Card of a boiler or a tap (`components/device-activity.ts`) | with unread schedules a second auto-off could be set; a refused cancel or switch was silent | no auto-off is offered when the schedules were not read, and its keys wait while they are on their way; the refusal is said |
+| The same card, auto-off | a cancelled auto-off was still shown when the list after it did not come | it goes at once; "not cancelled" is said only when the list still has it or was not read; a lost answer to a new one reads the list again |
+| The same card, the device itself | a failed read took the keys away, also after each command | "unknown", a row with "try again", and the off key stays for who may control the device; no auto-off keys until the state is read |
 | Deployment plans (`components/wk-schedule-library.ts`) | unread owners looked like "nobody owns it", with "take ownership" | neither action until the owners are read |
 | Log of reminders (`maintenance/log-page.ts`) | a new filter over the list of the old one | the row, without the old list |
 | My own numbers (`tickets/my-numbers.ts`) | nothing | the row |

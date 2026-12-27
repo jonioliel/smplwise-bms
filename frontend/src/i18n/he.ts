@@ -836,6 +836,7 @@ export const he = {
     loading: 'טוענים את מצב ההתקן',
     readOnly: 'צפייה בלבד',
     stateUnknown: 'לא ידוע',
+    rowFailed: 'מצב ההתקן לא נטען',
     since: 'מאז {t}',
     // water heater
     heaterOn: 'דלוק',
