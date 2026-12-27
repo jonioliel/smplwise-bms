@@ -151,8 +151,8 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       }
       sw-table[data-meters-table][fit] {
         --sw-table-cell-pad: calc(var(--sw-s-1) * 3) var(--sw-s-2);
-        --sw-table-fit-min: 6.5rem;
-        --meters-place: 8.5rem;
+        --sw-table-fit-min: 7rem;
+        --meters-place: clamp(8.5rem, calc(100vw - var(--sw-s-10) * 27), calc(var(--sw-s-10) * 5));
       }
       @media (max-width: 1099px) {
         sw-table[data-meters-table][fit] {
