@@ -369,3 +369,33 @@ test('SHIFT-SCREENS-2820: a new page that the upgrade left closed is drawn close
   await expect(box).toHaveJSProperty('checked', false);
   await expect(screen(page).locator('[data-page="#/shift/now"]')).toContainText('חדש');
 });
+
+test('ALARM-PAGES-2830: with both alarm pages closed the screen says what that takes away, and the setting changes it for everybody', async ({ page }) => {
+  const mock = await installPageAccessMock(page);
+  const his = mock.docs['user/yossi'];
+  if (!his) throw new Error('no such person');
+  his.new_pages = [];
+  his.access.closed = [...his.access.closed, '#/security/alarm'];
+  const note = screen(page).locator('[data-note="alarm"]');
+  await gotoApp(page, at('/system/access/pages/user/yossi'));
+  await expect(screen(page).locator('[data-card]')).toBeVisible();
+  await expect(note).toHaveCount(0); // one of the two is open
+  mock.elsewhere('user/yossi', (d) => (d.access.closed = [...d.access.closed, '#/system/security/alarm']));
+  await page.reload();
+  await expect(note).toContainText('האזעקה לא תוצג בשום מסך');
+  await expect(note).toContainText('התראות אזעקה ימשיכו להגיע');
+  const over = () => page.evaluate(() => {
+    const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main') as HTMLElement;
+    return main.scrollHeight - main.clientHeight;
+  });
+  await expect.poll(over).toBeLessThanOrEqual(1);
+  const puts = () => mock.log.filter((l) => l === 'PUT access/page-access/settings').length;
+  await note.locator('sw-button').click();
+  await page.locator('sw-confirm-dialog [data-confirm-cancel]').click();
+  expect(puts()).toBe(0);
+  await note.locator('sw-button').click();
+  await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+  await expect(note).toContainText('עדיין מוצגת בדפים');
+  expect(puts()).toBe(1);
+  expect(mock.puts).toHaveLength(0); // the choice of the person was not saved with it
+});

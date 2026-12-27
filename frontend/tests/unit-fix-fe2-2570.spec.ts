@@ -199,7 +199,7 @@ test('FE2-16: A then B, B saved and A refused afterwards - the screen keeps B (t
  * src/tenants/committee-items-api.ts imports it. */
 const NOT_IMPORTED_BASELINE = [
   'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints',
-  'wire-backup', 'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',
+  'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',
   'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-quiet', 'wire-settings', 'wire-transit',
   'wire-wiskey-lineage',
 ];

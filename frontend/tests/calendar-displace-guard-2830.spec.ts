@@ -199,6 +199,26 @@ test.describe('the approvals', () => {
   });
 });
 
+test('the list follows the scheme of the page', async ({ page }) => {
+  await open(page, '/calendars/cal?view=week&date=2026-10-29', {});
+  const seen = await page.locator(P).evaluate(async (el) => {
+    const list = document.createElement('cal-displace-list');
+    (el as HTMLElement).shadowRoot!.append(list);
+    const root = document.documentElement;
+    const was = root.getAttribute('data-theme');
+    const read = async (theme: string) => {
+      root.setAttribute('data-theme', theme);
+      await new Promise((r) => setTimeout(r, 50));
+      return [list.getAttribute('data-page-theme'), getComputedStyle(list).getPropertyValue('--cal-blue').trim()];
+    };
+    const out = [await read('light'), await read('dark'), await read('light')];
+    if (was === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', was);
+    list.remove();
+    return out;
+  });
+  expect(seen).toEqual([['light', '#2563eb'], ['dark', '#5b8def'], ['light', '#2563eb']]);
+});
+
 test('the grid: an approval from the window of a booking names every booking that it displaces', async ({ page }) => {
   const V = `${P} cal-view-calendar`;
   const rows = [row('b1', 3, 'ישיבת צוות'), row('b2', 10, null), row('b3', 17, 'חוג'), row('b4', 24, 'חוג')];

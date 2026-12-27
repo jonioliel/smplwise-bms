@@ -1493,6 +1493,23 @@ class EnergyStore:
         gaps = sorted(int(b["ts"]) - int(a["ts"]) for a, b in zip(rows, rows[1:]))
         return step or None, gaps[len(gaps) // 2]
 
+    def usual_silence(self, ext_id: str, until: int, days: int = 30) -> int | None:
+        """WATER-PART-MEASURED-HOLD-2830: how long the source is quiet on an ordinary day, in seconds, from its own accepted readings in the `days` before
+        `until`: the longest wait that began on each day that had readings, and the median of those. A meter that is read once a day answers a day, one that is
+        quiet every night answers a night. None with fewer than three readings."""
+        with self.db.connection(mode="read", label="energy.usual_silence") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            at = [] if mid is None else [r[0] for r in conn.execute("SELECT ts FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? AND (flags & ?) = 0 ORDER BY ts",
+                                                                    (mid, until - days * 86400, until, NOT_ACCEPTED | ec.F_MANUAL | ec.F_MANUAL_READING)).fetchall()]
+        if len(at) < 3:
+            return None
+        longest: dict[int, int] = {}
+        for a, b in zip(at, at[1:]):
+            day = (until - a) // 86400
+            longest[day] = max(longest.get(day, 0), b - a)
+        waits = sorted(longest.values())
+        return waits[len(waits) // 2]
+
     def oldest_raw(self, ext_id: str) -> int | None:
         with self.db.connection(mode="read", label="energy.oldest_raw") as conn:
             mid = self._mid(conn, ext_id, create=False)

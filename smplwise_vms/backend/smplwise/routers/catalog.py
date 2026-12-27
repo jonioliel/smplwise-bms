@@ -447,10 +447,10 @@ def delete_floor(floor_id: str, request: Request, principal: Principal = Depends
     store.archive_floor_plans(conn, floor_id, now)
     store.soft_delete_floor(conn, floor_id, now)
     customer_places.floor_removed(conn, floor_id, activity.user(principal, _rid(request)))
-    guard.check()  # before any file is removed below
     from ..services import revocation, shared_spaces
 
     ended = shared_spaces.end_for_floor(conn, floor_id, principal.user_id, now)  # review L5: no live share or member row outlives the floor
+    guard.check()  # before any file is removed below
     if ended["shares"]:
         revocation.mark(store.user_ids(conn))  # reach through the room narrows now
         audit(conn, actor=principal, action="zone.unshare", decision="allowed", resource_type="floor", resource_id=floor_id, request_id=_rid(request),
@@ -510,7 +510,7 @@ class FloorMoveIn(BaseModel):
 @router.post("/floors/{floor_id}/move", **wire(W.FloorMoveResult))
 def floor_move(floor_id: str, body: FloorMoveIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Move the floor to another building of its site, confirmed with the preview's digest; plans, anchors, cameras and floor bindings go with it."""
-    from ..services import floor_move as fm, revocation
+    from ..services import floor_move as fm, place_guard, revocation
 
     f, target = _move_targets(conn, principal, floor_id, body.building_id)
     pv = fm.preview(conn, f, target)
@@ -519,7 +519,9 @@ def floor_move(floor_id: str, body: FloorMoveIn, request: Request, principal: Pr
                        blockers=[b["code"] for b in pv["blockers"]])
     if body.preview_digest != pv["digest"]:
         raise conflict("preview_stale", "משהו השתנה מאז התצוגה המקדימה. בדקו אותה שוב.", digest=pv["digest"])
+    guard = place_guard.PlaceGuard(conn, principal, floor_id)
     records = fm.apply(conn, floor_id, target["id"], now_iso())
+    guard.check()
     p = pv["people"]
     audit(conn, actor=principal, action="floor.move", decision="allowed", resource_type="floor", resource_id=floor_id, request_id=_rid(request),
           details={"from": pv["from_building"]["id"], "to": target["id"], "loses": p["loses"], "gains": p["gains"], "changes": p["changes"],

@@ -1,4 +1,13 @@
 {
+"יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.": "Enter an amount above zero, with up to two digits after the decimal point.",
+"בחשבון הזה כבר נרשם תשלום, ולכן צריך לכתוב גם כמה שולם עכשיו.": "A payment was already recorded on this bill, so the amount paid now is needed too.",
+"התשלום כבר נרשם בניסיון הקודם, עם הפרטים שנשלחו אז. יש לרענן את החשבון לפני רישום נוסף.": "The payment was already recorded on the previous attempt, with the details sent then. Refresh the bill before recording another one.",
+"התשלום הזה לא נמצא.": "This payment was not found.",
+"זו זכות מחשבון אחר, ולא תשלום. היא חוזרת לבד כשמבטלים את החשבון או את התשלום העודף.": "This is a credit from another bill, not a payment. It goes back by itself when the bill is voided or the overpayment is cancelled.",
+"התשלום הזה כבר בוטל.": "This payment was already cancelled.",
+"אין בחשבון הזה סימון תשלום בלי סכום.": "This bill has no payment mark without an amount.",
+"חובה לכתוב למה מבטלים את התשלום.": "A reason for cancelling the payment is required.",
+"הגיבוי עדיין נוצר. הוא יופיע ברשימה כשיסתיים.": "The backup is still being made. It will appear in the list when it is done.",
 "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
 "השחזור נעצר באמצע: אין מספיק מקום בדיסק. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: there is not enough space on the disk. Everything was put back as it was before the restore.",
 "השחזור נעצר באמצע: אי אפשר לכתוב אחד מהקבצים. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: one of the files cannot be written. Everything was put back as it was before the restore.",
@@ -533,6 +542,7 @@
 "הבקשה הזו כבר בטיפול.": "This request is already being handled.",
 "הבקשה הקודמת נכשלה; שלחו בקשה חדשה.": "The previous request failed; send a new request.",
 "הבקשה הקודמת עדיין מתבצעת.": "The previous request is still in progress.",
+"הבקשה השתנתה. יש לשלוח שוב.": "The request changed. Send it again.",
 "הבקשה חייבת להישלח כ־JSON (Content-Type: application/json).": "The request must be sent as JSON (Content-Type: application/json).",
 "הבקשה כבר הוכרעה.": "The request has already been decided.",
 "הבקשה כבר התקבלה.": "The request was already received.",
@@ -2229,6 +2239,7 @@
 "רשימת המשתמשים של העמדה ישנה או שהמשתמש כבר לא בה. רעננו את הרשימה ונסו שוב.": "The station's user list is out of date or the user is no longer in it. Refresh the list and try again.",
 "רשימת העמדות אינה תקינה.": "The station list is not valid.",
 "רשימת העצמים אינה תקינה.": "Invalid list of objects.",
+"רשימת המסכים לא תקינה.": "The list of screens is not valid.",
 "רשימת הקבצים בחבילה פגומה.": "The list of files in the package is corrupt.",
 "רשימת הרשתות אינה תקינה.": "The list of networks is invalid.",
 "רשימת מזהים אינה תקינה.": "The ID list is not valid.",
@@ -2593,5 +2604,10 @@
 "אין מספר טלפון רשום.": "No phone number is recorded.",
 "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.": "WhatsApp was not switched on in the system yet, so a number cannot be recorded.",
 "ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.": "The settings changed in the meantime. Refresh and try again.",
-"ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again."
+"ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again.",
+"השינוי הזה היה פותח לך משהו שהגישה אליו חסומה לך, ולכן לא נשמר. מי שיש לו גישה לשם יכול לעשות אותו.": "This change would have opened something to you that is blocked for you, so it was not saved. Someone who has access there can do it.",
+"אין הרשאה למדבקות.": "No permission for the stickers.",
+"המדבקה לא נמצאה.": "The sticker was not found.",
+"מדבקות לדיווח כבויות בהגדרות.": "Report stickers are turned off in the settings.",
+"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers."
 }

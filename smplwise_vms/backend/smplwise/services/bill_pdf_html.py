@@ -465,7 +465,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
                  f"{_moment(s.period_start, s.start_time, lang)} - {_moment(s.period_end, s.end_time, lang)} ({counted(s.days, w('ימים'))})"]
     if s.tariff_name:
         per_lines.append(w("תעריף: {}").format(own(s.tariff_name)))
-    if s.due_date and s.asks:  # what is left of a bill that was marked as paid is the difference alone
+    if s.due_date and s.due:  # what is left of a bill that was marked as paid is the difference alone
         per_lines.append(w("לתשלום עד: {}").format(num(dmy(s.due_date))))
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
     sum_name = w("סה״כ לתשלום" if s.asks else "סה״כ החשבון")
@@ -476,7 +476,11 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         settles = f'<div class="settles">{say(b.settles)}</div>' if b.settles else ""
         which = w("מספר {}").format(num(b.number)) + (f", {num(dmy(b.on))}" if b.on else "")
         result = f"{w(b.result)} <b>{with_shekel(abs(b.difference), lang)}</b>" if b.result else w("אין הפרש")
-        before = f'{settles}<div class="paidb"><span>{w("החשבון הקודם סומן כשולם:")} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
+        before = f'{settles}<div class="paidb"><span>{w(b.label)} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
+
+    if s.credit:
+        off = "".join(f'<div>{w("זכות מתשלום עודף בחשבון {}").format(num(no))} <b>{with_shekel(-amount, lang)}</b></div>' for no, amount in s.credit.items)
+        before += f'<div class="paidb"><span>{off}</span><span class="res">{w("לתשלום")} <b>{with_shekel(s.credit.to_pay, lang)}</b></span></div>'
 
     # --- how to pay, beside what is to pay: numbers and addresses from left to right
     pay = ""
@@ -569,5 +573,5 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
     body = "".join([runhash, wm, header, two, big, before, pay, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="{lang}" dir="{"ltr" if english else "rtl"}"><head><meta charset="utf-8"><title>{E(title)}</title>'
-            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent), lang)}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}{BEFORE_CSS if s.before else ""}{SETTLES_CSS if s.before and s.before.settles else ""}{ENGLISH_CSS if english else ""}</style></head>'
+            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent), lang)}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}{BEFORE_CSS if s.before or s.credit else ""}{SETTLES_CSS if s.before and s.before.settles else ""}{ENGLISH_CSS if english else ""}</style></head>'
             f"<body>{body}</body></html>")

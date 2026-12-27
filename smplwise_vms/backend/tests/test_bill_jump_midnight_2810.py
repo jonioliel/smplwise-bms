@@ -244,7 +244,7 @@ def test_an_issued_bill_says_nothing_but_that(place):
     c, _db, aid = place
     sept = made(c, aid, SEPT, None)
     t = told(c, sept)
-    assert t == {"billed": [], "readings": [], "small": [], "unchecked_until": None, "removed": [], "unbilled_hours": [], "revision": None, "reason_required": False, "also": []}
+    assert t == {"billed": [], "readings": [], "small": [], "unchecked_until": None, "removed": [], "unbilled_hours": [], "revision": None, "reason_required": False, "also": [], "pay_missing": False}
 
 
 def test_a_new_scale_of_the_meter_is_not_another_decision(place):

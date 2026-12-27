@@ -450,7 +450,7 @@ def upsert_state(conn: sqlite3.Connection, st: dict[str, Any], seen: str | None 
     return entity_row(conn.execute("SELECT * FROM ha_entities WHERE entity_id = ?", (eid,)).fetchone())
 
 
-def _reach_snapshot(conn: sqlite3.Connection) -> dict[str, str] | None:
+def _reach_snapshot(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]] | None:
     """services/building_scope.reach_snapshot, never costing the refresh (a mirror before the mapping tables answers None)."""
     from . import building_scope
 

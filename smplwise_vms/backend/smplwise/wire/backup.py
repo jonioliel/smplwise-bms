@@ -30,6 +30,7 @@ class BackupBackupsApiBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
@@ -84,6 +85,7 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
@@ -202,6 +204,12 @@ class BackupDrillSchedule(ExactModel):
 class BackupBackupManifestEnergy(ExactModel):
     daily: Num
     history: bool
+    measurements: bool = None
+    hours: Num = None
+    last_hour: Num = None
+    error: bool = None
+    lost_days: Num = None
+    lost_hours: Num = None
     split_days: Num = None  # TURNOVER-HOUR-AND-CARD-2800: the days that are split between two customers, with their quarter hours; absent = none
 
 
@@ -235,6 +243,9 @@ class BackupBackupManifest(ExactModel):
     files: Num
     missing_files: list[Any]
     not_included: list[str] = None  # absent in an archive that was made before it
+    missing_files_count: Num = None  # since 2.83
+    without_files: bool = None
+    measured_from: list[str] = None  # BACKUP-HONEST-REST-2830: only after a "start from here"; the newest first
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -251,6 +262,7 @@ class BackupBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
@@ -342,6 +354,18 @@ class BackupRestoreBackupShifts(ExactModel):
     left_out: list[str]
 
 
+class BackupPaymentsLost(ExactModel):
+    """BILL-RESTORE-COUNT-2830: payments and refunds of bills that a restore deletes. The sums are null to whoever may not see the bills."""
+    payments: int
+    amount: str | None
+    refunds: int
+    refunded: str | None
+
+
+class BackupRestoreCheck(ExactModel):
+    payments_lost: BackupPaymentsLost
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -367,6 +391,7 @@ class BackupRestoreBackup(ExactModel):
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
     mail_recipients: BackupRestoreMailRecipients
     shifts: BackupRestoreBackupShifts
+    payments_lost: BackupPaymentsLost
     settings_invalid: list[str]  # CORE-04 (SEC-FIX-2520): archive settings a settings write would refuse - skipped, current value kept
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None

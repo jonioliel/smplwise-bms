@@ -852,6 +852,10 @@ export const he = {
     autoOffLabel: 'כיבוי אוטומטי',
     autoOffScheduleName: 'כיבוי אוטומטי · {name}',
     autoOffFailed: 'הכיבוי האוטומטי לא נקבע',
+    autoOffWaiting: 'הכיבוי האוטומטי נשלח ועוד לא אושר',
+    autoCloseWaiting: 'הסגירה האוטומטית נשלחה ועוד לא אושרה',
+    autoOffNotFound: 'הכיבוי האוטומטי לא נמצא ברשימה. אפשר לקבוע שוב.',
+    autoCloseNotFound: 'הסגירה האוטומטית לא נמצאה ברשימה. אפשר לקבוע שוב.',
     autoOffKept: 'הכיבוי האוטומטי לא בוטל',
     // tap / valve
     valveOpen: 'פתוח',

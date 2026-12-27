@@ -5,8 +5,10 @@
  * (`backup_password`); without one they are left out (`sensitive.state = 'omitted'`).
  */
 import { apiUrl, del, get, patch, post, upload } from './client';
+import { askOnce } from './ask-once';
 import { oneOr } from '../i18n/core';
 import { tr } from '../i18n/msg/api-system';
+import type { BackupPaymentsLost, BackupRestoreCheck } from './generated/wire-backup';
 import type * as Wire from './generated/wire-consumption';
 
 type BackupKind = 'manual' | 'upload' | 'auto-pre-upgrade' | 'auto-daily' | 'auto-pre-restore' | string;
@@ -78,16 +80,21 @@ interface RestoreResult {
   not_included?: string[] | null;
   /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
   mail_recipients?: { left: number; waiting: number };
+  /** BILL-RESTORE-COUNT-2830: what was paid and did not come back. */
+  payments_lost?: PaymentsLost;
 }
 
-type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'contacts' | 'drafts' | 'accounts' | 'numbers' | 'residents' | 'marks' | 'given_up', number>>;
+/** Payments of bills and money that went back to customers; the sums are null to whoever may not see the bills. */
+export type PaymentsLost = BackupPaymentsLost;
+
+type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'contacts' | 'drafts' | 'accounts' | 'numbers' | 'residents' | 'marks' | 'given_up' | 'payments', number>>;
 
 /** The end of the restore's message: nothing when the merge added everything. */
 export function leftOutText(l: LeftOut = {}): string {
   const say = (n: number | undefined, one: string, many: string) => (n ? [oneOr(n, one, many)] : []);
   const list = [...say(l.turnovers, tr('החלפת לקוח אחת'), tr('החלפות לקוח')), ...say(l.customers, tr('לקוח אחד'), tr('לקוחות')),
     ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.contacts, tr('איש קשר אחד של לקוח'), tr('אנשי קשר של לקוח')),
-    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות')), ...say(l.given_up, tr('החלטה אחת שאין צורך בחשבון'), tr('החלטות שאין צורך בחשבון'))].join(', ');
+    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות')), ...say(l.given_up, tr('החלטה אחת שאין צורך בחשבון'), tr('החלטות שאין צורך בחשבון')), ...say(l.payments, tr('תשלום אחד'), tr('תשלומים'))].join(', ');
   const rest = [...say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים')),
     ...say(l.numbers, tr('לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר'), tr('לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר')),
     ...say(l.residents, tr('כרטיס אחד של דייר שנמחק נשאר בחוץ'), tr('כרטיסים של דיירים שנמחקו נשארו בחוץ')),
@@ -106,6 +113,26 @@ export function missingPartsText(b: Pick<BackupEntry, 'missing_parts'>): string 
   const no = (part: string) => b.missing_parts?.includes(part) === true;
   return no('energy') ? (no('water') ? tr('חסרות מדידות חשמל ומים') : tr('חסרות מדידות חשמל')) : no('water') ? tr('חסרות מדידות מים') : '';
 }
+
+/** "2 payments (₪120.00) and one refund (₪20.00)"; '' when nothing is lost. */
+function paymentsList(l: PaymentsLost | null | undefined): string {
+  const part = (n: number, one: string, many: string, sum: string | null) =>
+    n ? [oneOr(n, one, many) + (sum === null ? '' : ` (\u2066${Number(sum).toLocaleString('en-US', { minimumFractionDigits: 2 })}\u00a0₪\u2069)`)] : [];
+  return l ? [...part(l.payments, tr('תשלום אחד'), tr('תשלומים'), l.amount), ...part(l.refunds, tr('החזר אחד'), tr('החזרים'), l.refunded)].join(tr(' וגם ')) : '';
+}
+
+/** Before a restore: what it deletes, for good. `null`: it could not be counted; `undefined`: nothing is known to be lost. */
+export function paymentsWarning(l: PaymentsLost | null | undefined): string {
+  if (l === null) return tr('לא הצלחנו לבדוק אם השחזור ימחק תשלומים שנרשמו.');
+  const list = paymentsList(l);
+  return list && tr('השחזור ימחק {list}. זה נרשם אחרי הגיבוי, או שהחשבון עוד לא הופק בו. כדאי להעתיק את הפרטים לפני השחזור.', { list });
+}
+
+/** The end of the restore's message: nothing when every payment stayed. */
+export const paymentsLostText = (l?: PaymentsLost): string => {
+  const list = paymentsList(l);
+  return list && ` · ${tr('נמחקו בשחזור: {list}', { list })}`;
+};
 
 export const KIND_LABEL: Record<string, string> = {
   manual: tr('ידני'),
@@ -136,8 +163,11 @@ export const TABLE_LABEL: Record<string, string> = {
 export const listBackups = () =>
   get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
     restore_interrupted?: StoppedRestore | null; not_included?: string[] }>('backups');
-export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
+/** ONCE-REST-2830: pressed again after a lost answer, it returns the backup that was made. */
+export const createBackup = askOnce((body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string; request_id: string }) => post<BackupEntry>('backups', body));
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
+/** What a full restore of this backup deletes. Changes nothing. */
+export const checkRestore = (name: string) => get<BackupRestoreCheck>(`backups/${encodeURIComponent(name)}/restore-check`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
   safety_backup_password?: string }) =>
   post<RestoreResult>(`backups/${encodeURIComponent(name)}/restore`, body);

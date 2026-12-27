@@ -184,6 +184,10 @@ export const en = {
   '{n} מצלמות': '{n} cameras',
   'מצלמה נוספת שאינה פתוחה לך': 'One more camera that is not open to you',
   '{n} מצלמות נוספות שאינן פתוחות לך': '{n} more cameras that are not open to you',
+  '{n} התקנים': '{n} devices',
+  'התקן אחד': 'One device',
+  'התקן נוסף שאינו פתוח לך': 'One more device that is not open to you',
+  '{n} התקנים נוספים שאינם פתוחים לך': '{n} more devices that are not open to you',
   'שמירת החוק לא תשנה זאת': 'saving the rule does not change this',
   'כל המתקן': 'The whole facility',
   'כל יום': 'Every day',
@@ -925,4 +929,5 @@ export const en = {
   'הטווח מתחיל או מסתיים בשעה שחוזרת במעבר לשעון חורף: המקליט אינו מבחין בין שני המופעים שלה, ולכן אי אפשר לקבוע אם יש בה הקלטה.': 'The range starts or ends in the hour repeated by the change to winter time: the recorder cannot tell its two occurrences apart, so whether it holds a recording cannot be stated.',
   'האירועים לא נטענו': 'The events did not load',
   'לנסות שוב': 'Try again',
+  'הסימניות לא נטענו': 'The bookmarks did not load',
 };

@@ -8,11 +8,11 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
+import { askedOf, cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, moneyNotes, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, sumText, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
-import { MEANS, moneyOf, PAY_WORDS, type Means } from './section-payments';
+import { MEANS, PAY_WORDS, type Means } from './section-payments';
 import { fill, text, unitOf, type Words } from './text';
 
 const BILL_WORDS = {
@@ -200,7 +200,7 @@ const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = 
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
 /** The first and the last day of a period, each with its hour when somebody came or left inside it. */
 const edges = (ctx: SectionCtx, p: BillRow['period']) => ({ from: whenText(ctx.lang, p.start, p.start_time), to: whenText(ctx.lang, p.end, p.end_time) });
-const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : moneyOf(minorOf(total), 'ILS', ctx.lang));
+const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : sumText(ctx.lang, total));
 const unitsOf = (ctx: SectionCtx, places: BillPlace[]): string => placeNames(ctx.lang, places, (names, n) => say(ctx, 'andMore', { names, n }));
 /** The units beside a row, for a person of more than one: with one unit the page's own head says it on every screen. */
 const beside = (ctx: SectionCtx, places: BillPlace[]): string => (placesOf([...(s.data?.items ?? []), ...(s.use?.items ?? [])]).length > 1 ? unitsOf(ctx, places) : '');
@@ -347,7 +347,7 @@ function row(ctx: SectionCtx, b: BillRow, from: 'home' | 'tab' | 'list'): HTMLEl
   h('span', { class: 'bl-ic' }, icon(KIND_ICON[b.kind])),
   h('span', { class: 'grow' }, h('b', null, `${say(ctx, b.kind)} · ${periodText(ctx.lang, b.period)}`), beside(ctx, b.places) ? h('small', null, beside(ctx, b.places)) : null,
     h('small', { class: state.late ? 'late' : '' }, state.words)),
-  h('span', { class: 'bl-sum' }, h('bdi', null, money(ctx, b.total))), icon(NEXT, 'ic flip'));
+  h('span', { class: 'bl-sum' }, h('bdi', null, money(ctx, askedOf(b)))), icon(NEXT, 'ic flip'));
 }
 
 function unbilled(ctx: SectionCtx, d: Bills): HTMLElement[] {
@@ -449,7 +449,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
       h('div', { class: 'card-head bl-head' }, icon(KIND_ICON[b.kind]), h('h2', { class: 'grow', attrs: { tabindex: -1, 'data-bills-head': '' } }, `${say(ctx, b.kind)} · ${periodText(ctx.lang, b.period)}`),
         b.state === 'paid' ? h('span', { class: 'tag ok' }, ctx.t(PAY_WORDS.paid)) : isDue(b) ? h('span', { class: 'tag warn' }, state.late && b.due_on! < todayOf() ? ctx.t(PAY_WORDS.late) : say(ctx, 'toPay')) : null),
       h('p', null, unitsOf(ctx, b.places)),
-      h('p', { class: 'bl-big' }, h('bdi', null, money(ctx, b.total))),
+      h('p', { class: 'bl-big' }, h('bdi', null, money(ctx, askedOf(b)))),
       (isDue(b) && b.due_on) || isNil(b) ? h('p', { class: `bl-due${state.late ? ' late' : ''}` }, state.words) : null,
       ...becameOf(ctx, b),
       s.said ? h('p', { class: s.said.ok ? 'note bl-ok' : 'refusal', attrs: { role: s.said.ok ? 'status' : 'alert', 'data-said': '' } }, s.said.words) : null,
@@ -466,12 +466,13 @@ function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
   const settles = b.state === 'corrected_after_payment'; // else, by the setting of the office, it is a bill to pay and the difference stays beside it
   // `settles`: the server's sentence on a bill that is to pay; there it stands first, beside the sum
   const line = gap && h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, unitOf(ctx.lang, was!.settles, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))));
-  const beside = was && gap ? [
+  const beside = [...moneyNotes(b, { say: (words, vars) => fill(ctx.t(words), vars), money: (sum) => money(ctx, sum), day: (d) => day(ctx, d) }).map((n) => note(n.key === 'taken-back' ? ICONS.alert : ICONS.check, n.text, n.key)),
+    ...(was && gap ? [
     was.settles ? line : null,
     note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
     h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
     was.settles ? null : line,
-  ] : settles ? [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected')] : [];
+  ] : settles ? [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected')] : [])];
   if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null, ...beside];
   if (settles) return [...beside, h('p', null, say(ctx, gap?.way === 'none' ? 'nothingNow' : 'settle'))];
   if (!b.report || s.said?.ok) return beside;

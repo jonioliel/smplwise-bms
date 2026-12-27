@@ -1162,7 +1162,15 @@ def folder_in_use(conn: sqlite3.Connection, ticket_id: str) -> bool:
         and conn.execute("SELECT 1 FROM ticket_rfq_attachments WHERE folder = ? LIMIT 1", (ticket_id,)).fetchone() is not None) or (
         # RFQ-VENDOR-UPLOAD: a vendor's own files of a request live in the same `<rfq id>/rfq/` folder
         _has_table(conn, "ticket_rfq_vendor_files")
-        and conn.execute("SELECT 1 FROM ticket_rfq_vendor_files WHERE folder = ? LIMIT 1", (ticket_id,)).fetchone() is not None)
+        and conn.execute("SELECT 1 FROM ticket_rfq_vendor_files WHERE folder = ? LIMIT 1", (ticket_id,)).fetchone() is not None) or bool(
+        _sticker_paths(conn, ticket_id))
+
+
+def _sticker_paths(conn: sqlite3.Connection, folder: str) -> set[str]:
+    """REPORT-STICKER-2820: a waiting report's photo, in a folder of its own (never a ticket id)."""
+    if not _has_table(conn, "report_sticker_reports"):
+        return set()
+    return {r[0] for r in conn.execute("SELECT photo_path FROM report_sticker_reports WHERE photo_path >= ? AND photo_path < ?", (f"{folder}/", f"{folder}0"))}
 
 
 def stored_paths(conn: sqlite3.Connection, ticket_id: str) -> set[str]:
@@ -1175,7 +1183,7 @@ def stored_paths(conn: sqlite3.Connection, ticket_id: str) -> set[str]:
     if _has_table(conn, "ticket_rfq_vendor_files"):  # RFQ-VENDOR-UPLOAD: the vendors' files and thumbnails (same `<rfq id>/rfq/...`)
         for r in conn.execute("SELECT path, thumb_path FROM ticket_rfq_vendor_files WHERE folder = ?", (ticket_id,)).fetchall():
             out |= {p for p in (r[0], r[1]) if p}
-    return out
+    return out | _sticker_paths(conn, ticket_id)
 
 
 # test-only: no product caller; used by tests/test_tickets_delete.py, tests/test_tickets_detail.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).

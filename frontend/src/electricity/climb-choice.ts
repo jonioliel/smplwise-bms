@@ -40,13 +40,20 @@ export function silentCard(medium: Medium, o: { tell: boolean; edit: boolean; bu
     ${o.edit ? nothing : html`<div class="mut" style="margin-block-start:var(--sw-s-2)" data-silent-who>${medium === 'energy' ? tr('שינוי ההגדרה זמין למי שמנהל את תעריפי החשמל.') : tr('שינוי ההגדרה זמין למי שמנהל את תעריפי המים.')}</div>`}</div>`;
 }
 
-export function climbCard(medium: Medium, o: { hold: boolean; edit: boolean; busy: boolean; save: (hold: boolean) => void }): TemplateResult {
+/** `part`: WATER-PART-MEASURED-HOLD-2830, ELEC-PART-MEASURED-HOLD-2830 (absent from a server without it): the same choice for a bill with a meter that was measured for a part of the period. */
+export function climbCard(medium: Medium, o: { hold: boolean; edit: boolean; busy: boolean; save: (hold: boolean) => void; part?: { hold: boolean; save: (hold: boolean) => void } }): TemplateResult {
   const when = tr('כשמונה עלה בבת אחת וגם ירד, והעלייה היא יותר מעשירית מהחשבון');
+  const whenPart = tr('כשמונה נמדד רק בחלק מהתקופה');
+  const { part } = o;
   return html`<div class="card" data-card="climb"><div class="hd"><b class=${medium === 'energy' ? 'h3' : nothing}>${medium === 'energy' ? tr('חשבון חשמל שיוצא אוטומטית') : tr('חשבון שיוצא אוטומטית')}</b></div>
     <div class="fld"><span class="lbl">${when}</span>
       <sw-chip-choice label=${when} value=${o.hold ? 'draft' : 'send'} ?disabled=${!o.edit || o.busy}
         .options=${[{ value: 'draft', label: tr('להשאיר טיוטה לבדיקה'), attrs: { 'data-climb': 'draft' } }, { value: 'send', label: tr('לשלוח כרגיל'), attrs: { 'data-climb': 'send' } }]}
         @change=${(e: CustomEvent<ChipChoiceChange>) => o.save(e.detail.value === 'draft')}></sw-chip-choice></div>
+    ${part ? html`<div class="fld" style="margin-block-start:var(--sw-s-3)"><span class="lbl">${whenPart}</span>
+      <sw-chip-choice label=${whenPart} value=${part.hold ? 'draft' : 'send'} ?disabled=${!o.edit || o.busy}
+        .options=${[{ value: 'draft', label: tr('להשאיר טיוטה לבדיקה'), attrs: { 'data-part': 'draft' } }, { value: 'send', label: tr('לשלוח כרגיל'), attrs: { 'data-part': 'send' } }]}
+        @change=${(e: CustomEvent<ChipChoiceChange>) => part.save(e.detail.value === 'draft')}></sw-chip-choice></div>` : nothing}
     <div class="mut" style="margin-block-start:var(--sw-s-2)">${tr('הסכום לא משתנה, והמשרד רואה את האזהרה בשני המקרים. כל שינוי כאן נרשם ביומן.')}</div>
     ${o.edit ? nothing : html`<div class="mut" style="margin-block-start:var(--sw-s-2)" data-climb-who>${medium === 'energy' ? tr('שינוי ההגדרה זמין למי שמנהל את תעריפי החשמל.') : tr('שינוי ההגדרה זמין למי שמנהל את תעריפי המים.')}</div>`}</div>`;
 }

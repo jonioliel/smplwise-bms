@@ -9,6 +9,7 @@ import { paged } from './home-logic';
 import { registerMoreTile } from './more-registry';
 import { httpAutomations, type Item } from '../api/automations';
 import { ApiError } from '../api/client';
+import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
 import { physicalOutcome } from '../api/physical-outcome';
 import { newSceneSchedule, rid, sceneScheduleOp, sceneSchedules, type SceneSchedule } from './home-p2-api';
 import { DAY_KEY, DAY_LETTER, canManageSchedules, errText, has, plural, stepper, sw, warmFamily, seen, offScreen } from './home-p2-ui';
@@ -16,7 +17,7 @@ import { tr } from '../i18n/msg/home';
 
 /** `areas`: the scene's areas (MULTI-BUILDING-HOME-2500, Q67: a schedule shows under every building its scene serves) */
 interface Scene { entity: string; name: string; areas: string[] }
-const st: { items: SceneSchedule[]; scenes: Scene[]; canCreate: boolean; at: number; loading: boolean; error: string; busy: boolean; draft: { scene: string; at: number; days: number[]; crid: string } } =
+const st: { items: SceneSchedule[]; scenes: Scene[]; canCreate: boolean; at: number; loading: boolean; error: string; busy: boolean; draft: { scene: string; at: number; days: number[]; crid: string; unsure?: boolean } } =
   { items: [], scenes: [], canCreate: false, at: 0, loading: false, error: '', busy: false, draft: { scene: '', at: 420, days: [0, 1, 2, 3, 4], crid: '' } };
 
 function load(h: HomeHost, force = false) {
@@ -103,6 +104,7 @@ registerScreen((h: HomeHost) => ({
       <div class="setrow flat"><span class="sname">${tr('מה להפעיל')}</span><div class="chipset tight">${st.scenes.slice(0, 6).map((s) => html`<button class="chip2" data-act="p2SchScene" data-v=${s.entity} aria-pressed=${String(dr.scene === s.entity)}><span class="clamp1">${s.name}</span></button>`)}</div></div>
       <div class="setrow flat"><span class="sname">${tr('בשעה')}</span>${stepper('p2SchStp', 'at', dr.at, tr('שעה'))}</div>
       <div class="setrow flat"><span class="sname">${tr('באילו ימים')}</span><div class="week mini">${DAY_LETTER.map((l, i) => html`<button class="wd" data-act="p2SchDay" data-v=${String(i)} aria-pressed=${String(dr.days.includes(i))}><b>${l}</b></button>`)}</div></div>
+      ${dr.unsure ? html`<p role="alert" data-sch-unsure><b>${scheduleUnknownText()}</b></p>` : nothing}
       <div class="dlg-acts"><button class="hbtn strong" data-act="p2SchSave" ?disabled=${st.busy || !dr.scene || !dr.days.length}>${tr('שמור')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
   },
   acts: {
@@ -118,11 +120,14 @@ registerScreen((h: HomeHost) => ({
     p2SchSave: () => {
       const d = st.draft;
       const at = `${String(Math.floor(d.at / 60)).padStart(2, '0')}:${String(d.at % 60).padStart(2, '0')}`;
+      // not known whether it was made: the sheet stays and says so, and the next press is a new request
+      const unsure = () => { d.unsure = true; d.crid = rid(); load(h, true); };
       st.busy = true;
+      d.unsure = false;
       h.requestUpdate();
       void newSceneSchedule({ name: sceneName(d.scene), scene: d.scene, at, days: d.days.map((i) => DAY_KEY[i]), client_request_id: d.crid })
-        .then(() => { h.ovl = null; h.page = { ...h.page, sch: 0 }; h.toast(tr('התזמון נשמר')); load(h, true); })
-        .catch((e) => h.toast(errText(e)))
+        .then((r) => { if (isScheduleUnknown(r)) return unsure(); h.ovl = null; h.page = { ...h.page, sch: 0 }; h.toast(tr('התזמון נשמר')); load(h, true); })
+        .catch((e) => (isScheduleUnknown(e) ? unsure() : h.toast(errText(e))))
         .finally(() => { st.busy = false; h.requestUpdate(); });
     },
     p2SchTog: (el) => {

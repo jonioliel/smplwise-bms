@@ -40,3 +40,17 @@ test('SA4-07 item 6: "building permission by" changes only through a confirmatio
   await expect(row.locator('[data-mapping-option="map"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('system-mapping sw-dialog[data-mapping-reach-confirm]')).toHaveCount(0);
 });
+
+test('AREA-RULE-2830: what decides about a marked device whose area is denied changes only through a confirmation', async ({ page }) => {
+  await boot(page);
+  const row = page.locator('system-mapping [data-mapping-setting="area_rule"]');
+  const chosen = (key: string) => expect(row.locator(`[data-mapping-option="${key}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await chosen('map');
+  await row.locator('[data-mapping-option="area"]').click();
+  await page.locator('sw-confirm-dialog [data-confirm-cancel]').click();
+  await chosen('map');
+  await row.locator('[data-mapping-option="area"]').click();
+  await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+  await chosen('area');
+  await expect(row).toContainText('האזור קובע');
+});

@@ -3289,6 +3289,14 @@ export class SwApp extends LitElement {
     return this.session.mode === 'api' && !!r && !addressOpen(`#${r.path}${r.params.toString() ? `?${r.params.toString()}` : ''}`);
   }
 
+  /** CALL-ON-WALL-KIOSK-2830: this kiosk address draws <kiosk-wall>, which holds the call card itself (under its header). Every other thing a kiosk
+   * address can draw - the synoptic map, a closed page, a site without a recorder, the retry note - gets the card from here (the order of renderRoute). */
+  private get kioskWallDrawn(): boolean {
+    const r = this.route;
+    if (r?.segments[0] !== 'kiosk' || r.segments[1] === 'synoptic' || this.session.retrying || this.pageClosed(r)) return false;
+    return this.session.mode !== 'api' || !routeMissing(r).length;
+  }
+
   /** What a closed address answers: the words of the page access screen's own preview, and the way to the person's home page. */
   private renderClosed() {
     const home = this.session.me?.interface?.home_only ? null : homeTarget(true, canNav, this.navOrder);
@@ -3807,7 +3815,7 @@ export class SwApp extends LitElement {
     // PAGE-ACCESS-2770: the wall display belongs to the camera wall, the home interface to its own page; a person without them gets his open pages
     if (addressOpen('#/live/wall') && this.wallMode()) return html`${bar}<sw-wall></sw-wall>`;
     const waits = this.session.mode === 'loading' && !this.session.retrying; // who he is decides what may be drawn
-    if (this.route?.segments[0] === 'kiosk') return html`${bar}<main style="block-size:100dvh">${this.session.retrying ? this.renderRetry() : waits ? nothing : this.renderScreen()}</main>`;
+    if (this.route?.segments[0] === 'kiosk') return html`${bar}<main style="block-size:100dvh">${this.session.retrying ? this.renderRetry() : waits ? nothing : this.renderScreen()}</main>${waits || this.kioskWallDrawn ? nothing : html`<sw-incoming-call screen></sw-incoming-call>`}`; // CALL-ON-WALL-KIOSK-2830
     if (this.route?.segments[0] === 'home' && this.session.mode !== 'loading' && !this.pageClosed()) return this.renderHome(bar);
     if (this.embedded()) return html`${bar}<main class="embed" style="block-size:100dvh;overflow:auto">${this.session.retrying ? this.renderRetry() : waits ? nothing : this.renderScreen()}</main>`;
     return html`${bar}<sw-incoming-call></sw-incoming-call>${this.renderA()}`;

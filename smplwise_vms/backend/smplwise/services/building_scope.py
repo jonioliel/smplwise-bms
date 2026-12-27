@@ -99,6 +99,25 @@ def mapping_reach_on(conn: sqlite3.Connection) -> bool:
     return bool(row) and row[0] == "on" and reach_mode(conn) == "map_and_mapping"
 
 
+# AREA-RULE-2830 (owner decision 26.12): a device that is marked on the map of a floor a person may use, while its area belongs to a floor or a
+# building that is denied to him. "map" (the default) = the mark decides and the device is his; "area" = the area decides and it is not. A device
+# that is marked nowhere always follows its area.
+AREA_RULE_KEY = "security.area_rule"
+AREA_RULES: tuple[str, ...] = ("map", "area")
+
+
+def area_rule(conn: sqlite3.Connection) -> str:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (AREA_RULE_KEY,)).fetchone()
+    return row[0] if row and row[0] in AREA_RULES else AREA_RULES[0]
+
+
+def areas_matter(conn: sqlite3.Connection) -> bool:
+    """Whether moving an area can change what somebody reaches: the mapping gives reach, or a deny on a place is in force (what a deny takes
+    counts by the area too, whatever the two settings say - ha_scope._mapped_out)."""
+    return mapping_reach_on(conn) or conn.execute("SELECT 1 FROM bindings WHERE effect = 'deny' AND revoked_at IS NULL AND scope_type IN ('site', 'building', 'floor') "
+                                                  "LIMIT 1").fetchone() is not None
+
+
 def _light(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], list[sqlite3.Row]]:
     """The registry's areas plus any area an entity names that the mirror has not got yet, and the entity -> area rows: the light rows
     a permission check resolves from (it never loads the whole catalogue)."""
@@ -123,23 +142,30 @@ def entity_targets(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]
 def mapping_changed(conn: sqlite3.Connection) -> None:
     """A write to the mapping rows (or to the switch / the setting) can widen or narrow reach: every open socket re-scopes now (the REST
     routes need nothing - reach is worked out on every request, never cached across requests). The anchors precedent (routers/anchors.py).
-    Called only while the mapping counts for reach (or the switch / setting just stopped it counting): off = nothing moves, as before."""
+    Called only while `areas_matter` (or the switch / setting just stopped the mapping counting): otherwise nothing moves, as before."""
     from . import revocation
 
     revocation.mark([r[0] for r in conn.execute("SELECT id FROM users").fetchall()])
 
 
-def reach_snapshot(conn: sqlite3.Connection) -> dict[str, str] | None:
-    """MULTI-BUILDING-NEXT-2500 (T119 row MB-HA-AREA-SIGNAL, design gap G4): entity id -> the building its area resolves to, taken before
-    a registry refresh while the mapping counts for reach; None while it does not count (the switch off / "מיקום במפה")."""
-    if not mapping_reach_on(conn):
+def device_moved(conn: sqlite3.Connection, old_area: str | None, new_area: str | None) -> None:
+    """After a route put a device into another area: open sockets re-scope now, as after a write of the mapping. The refresh that follows finds the
+    mirror already written and has nothing to tell."""
+    if old_area != new_area and areas_matter(conn):
+        mapping_changed(conn)
+
+
+def reach_snapshot(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]] | None:
+    """MULTI-BUILDING-NEXT-2500 (T119 row MB-HA-AREA-SIGNAL, design gap G4): entity id -> the building and the floor its area resolves to, taken before
+    a registry refresh while an area counts for anybody (`areas_matter`); None while it does not."""
+    if not areas_matter(conn):
         return None
-    return {eid: t[0] for eid, t in entity_targets(conn).items()}
+    return entity_targets(conn)
 
 
-def registry_moved(conn: sqlite3.Connection, before: dict[str, str] | None) -> list[str]:
-    """After a registry refresh wrote the mirror: the entities whose building changed because the home system moved them (or their
-    area) to another area / floor. While the mapping counts for reach that moves building reach with them, so every open socket re-scopes
+def registry_moved(conn: sqlite3.Connection, before: dict[str, tuple[str, str | None]] | None) -> list[str]:
+    """After a registry refresh wrote the mirror: the entities whose building or floor changed because the home system moved them (or their
+    area) to another area / floor. While `areas_matter` that moves reach with them, so every open socket re-scopes
     now (before: within the next 60 s sweep) and one system audit row `home.mapping.area_moved` records it (counts, the buildings
     touched, up to 20 entity ids). Nothing is written to the home system and no binding changes. `before` None = nothing to compare
     (the mapping did not count when the refresh began): the rule before. Returns the moved entity ids (sorted)."""
@@ -152,7 +178,7 @@ def registry_moved(conn: sqlite3.Connection, before: dict[str, str] | None) -> l
     mapping_changed(conn)
     from ..audit import audit
 
-    touched = sorted({b for e in moved for b in (before.get(e), after.get(e)) if b})
+    touched = sorted({t[0] for e in moved for t in (before.get(e), after.get(e)) if t})
     audit(conn, actor=None, action="home.mapping.area_moved", decision="allowed", resource_type="installation", resource_id="*",
           details={"entities": len(moved), "buildings": touched, "sample": moved[:20], "reach_on": mapping_reach_on(conn)})
     return moved
@@ -166,19 +192,26 @@ class RemapGuard:
     resolved to no building INTO one needs the route's permission installation-wide. Otherwise a floor editor of building A could
     pull building B's areas - and with them B's devices - into the reach of A's holders. Usage: create it after the route's own permission
     check and before any write (it opens a savepoint), call `check()` after the writes and before the route's own audit row: a refused
-    move rolls the writes back and raises the audited 403 of `require`. While the mapping does not count (switch off / "מיקום במפה") it
-    does nothing at all - the route behaves exactly as before."""
+    move rolls the writes back and raises the audited 403 of `require`. While the mapping does not count (switch off / "מיקום במפה") this
+    rule asks nothing - the route behaves as before. PLACE-GUARD-2830: whatever the switch says, `check` also refuses a write that
+    hands the writer what a deny on a place keeps from him (services/place_guard)."""
 
     def __init__(self, conn: sqlite3.Connection, principal: Any, permission: str) -> None:
+        from .place_guard import PlaceGuard
+
         self.conn, self.principal, self.permission = conn, principal, permission
+        self.place = PlaceGuard(conn, principal)  # its savepoint is the outer one
         self.on = mapping_reach_on(conn)
-        self.before: dict[str, tuple[str, str | None]] = {}
+        self.follow = self.on or areas_matter(conn)
+        self.before: dict[str, tuple[str, str | None]] = area_targets(conn, _light(conn)[0]) if self.follow else {}
         if self.on:
-            self.before = area_targets(conn, _light(conn)[0])
             conn.execute("SAVEPOINT building_remap")
 
     def check(self) -> None:
         if not self.on:
+            self.place.check()
+            if self.follow and area_targets(self.conn, _light(self.conn)[0]) != self.before:
+                mapping_changed(self.conn)
             return
         from ..rbac import INSTALLATION, authorize, require
 
@@ -201,6 +234,7 @@ class RemapGuard:
                 self.conn.execute("RELEASE building_remap")
                 require(self.conn, self.principal, self.permission, INSTALLATION)  # the audited 403 (raises)
         self.conn.execute("RELEASE building_remap")
+        self.place.check()
         if after != self.before:
             mapping_changed(self.conn)
 

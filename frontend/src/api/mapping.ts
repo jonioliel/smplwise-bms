@@ -23,6 +23,8 @@ export interface MappingRead extends Pick<Wire.HomeMappingRead, 'site' | 'revisi
   /** Round 14 (owner 02.11): "הרשאת בניין לפי" - what a building-scoped role binding reaches while the multi-building switch is on;
    * only an administrator of roles (`can_set_reach`: rbac.roles.manage across the installation) changes it. */
   building_reach?: BuildingReach;
+  /** AREA-RULE-2830: what decides about a device marked on an allowed floor while its area belongs to a denied place; changed by the same administrators. */
+  area_rule?: AreaRule;
   versions: MappingVersion[];
   seen: string[] | null;
   items: {
@@ -84,6 +86,7 @@ function demoBuild(demoMapping: typeof import('./mapping-demo').demoMapping): De
     multi_building: !!p.get('mb') && p.get('mb') !== 'off',
     can_toggle: true,
     building_reach: 'map_and_mapping',
+    area_rule: 'map',
     can_set_reach: true,
     review_mode: 'required',
     can_set_review: true,
@@ -159,6 +162,17 @@ export async function saveSettings(siteId: string, change: Partial<MappingSettin
 export type BuildingReach = Wire.HomeMappingReach['mode'];
 export const BUILDING_REACH_CHOICES: readonly BuildingReach[] = ['map_and_mapping', 'map'];
 export const BUILDING_REACH_TEXT: Record<BuildingReach, string> = { map_and_mapping: tr('מפה + מיפוי אזורים'), map: tr('מיקום במפה') };
+
+export type AreaRule = Wire.HomeMappingAreaRule['mode'];
+export const AREA_RULES: readonly AreaRule[] = ['map', 'area'];
+
+export async function setAreaRule(mode: AreaRule): Promise<Wire.HomeMappingAreaRule> {
+  if (!isApi()) {
+    (await demoStore()).read.area_rule = mode;
+    return { mode };
+  }
+  return put<Wire.HomeMappingAreaRule>('home/area-rule', { mode });
+}
 
 export async function setBuildingReach(mode: BuildingReach): Promise<Wire.HomeMappingReach> {
   if (!isApi()) {

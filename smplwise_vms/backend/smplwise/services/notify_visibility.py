@@ -22,6 +22,9 @@ are the product's existing ones, not new ones:
 | water              | water.view on the meter (floor-scoped by its entity), only while the water module is on (CR-WATER78) |
 | session / security | the account's own user; a code lockout ONLY to system.configure holders (not the locked-out user)  |
 
+ALARM-PAGES-2830: what a person is told about the alarm follows his role and not the two alarm pages: closing them takes the alarm off his screens and
+leaves him its alerts, without a link to what he cannot open. A screen that reads by this rule (`screens=True`) shows him no alarm.
+
 A rule alert (`origin.events_scope`) keeps the rule it always had: a camera alert follows the camera scope for events.read, a
 camera-less one needs installation-wide events.read (GET /rules/alerts, T055 M3), and one about an alarm panel alarm.view as well.
 """
@@ -29,6 +32,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import replace
 from typing import Any
 
 from ..rbac import INSTALLATION, STATION, Principal, authorize
@@ -132,8 +136,9 @@ def note_recorder(conn: sqlite3.Connection, n: dict[str, Any]) -> str | None:
 class Reach:
     """One user's reach, with each scope computed lazily and once (an inbox read checks many rows)."""
 
-    def __init__(self, conn: sqlite3.Connection, principal: Principal) -> None:
+    def __init__(self, conn: sqlite3.Connection, principal: Principal, *, screens: bool = False) -> None:
         self.conn, self.principal = conn, principal
+        self._told = principal if screens else replace(principal, alerts=True)  # for the alarm alone
         self._cache: dict[str, Any] = {}
 
     # -- cached building blocks
@@ -163,7 +168,18 @@ class Reach:
         """The decoded row as this person reads it: the row itself, or - when it is about several cameras and some are closed to him - what it
         says about the others (services/notify_shared)."""
         n = note_dict(n) if not isinstance(n.get("origin"), dict) else n
+        if n.get("link") and self._link_closed(n):
+            n = {**n, "link": ""}
         return notify_shared.shown(self.conn, n, self._denied_of(n))
+
+    def _link_closed(self, n: dict[str, Any]) -> bool:
+        """The alert is about the alarm, and no screen shows this person the alarm."""
+        panel = n.get("subject_id") if n.get("subject_kind") == "alarm_panel" else n["origin"].get("entity_id") if n["origin"].get("events_scope") else None
+        if str(panel or "").split(".", 1)[0] not in ha_scope.ALARM_DOMAINS:
+            return False
+        if "alarm_screens" not in self._cache:
+            self._cache["alarm_screens"] = ha_scope.alarm_hidden(self.conn, self.principal)
+        return panel in self._cache["alarm_screens"]
 
     def _closed_incidents(self) -> set[str]:
         if "incidents" not in self._cache:
@@ -174,7 +190,7 @@ class Reach:
 
     def _alarm_hidden(self) -> frozenset[str]:
         if "alarm_hidden" not in self._cache:
-            self._cache["alarm_hidden"] = ha_scope.alarm_hidden(self.conn, self.principal)
+            self._cache["alarm_hidden"] = ha_scope.alarm_hidden(self.conn, self._told)
         return self._cache["alarm_hidden"]
 
     def _out_of_reach(self) -> frozenset[str]:
@@ -182,10 +198,13 @@ class Reach:
             self._cache["out_of_reach"] = ha_scope.out_of_reach(self.conn, self.principal, "events.read")
         return self._cache["out_of_reach"]
 
+    def _as(self, perm: str) -> Principal:
+        return self._told if perm == "alarm.view" else self.principal
+
     def _floors(self, perm: str):
         k = "floors:" + perm
         if k not in self._cache:
-            self._cache[k] = ha_scope.visible_floors(self.conn, self.principal, perm)
+            self._cache[k] = ha_scope.visible_floors(self.conn, self._as(perm), perm)
         return self._cache[k]
 
     def _placed(self, own: bool):
@@ -197,7 +216,7 @@ class Reach:
     def _allowed(self, perm: str, scope=INSTALLATION) -> bool:
         k = f"auth:{perm}:{scope}"
         if k not in self._cache:
-            self._cache[k] = authorize(self.conn, self.principal, perm, scope).allowed
+            self._cache[k] = authorize(self.conn, self._as(perm), perm, scope).allowed
         return self._cache[k]
 
     def _entity(self, perm: str, entity_id: str | None, *, own: bool = False) -> bool:

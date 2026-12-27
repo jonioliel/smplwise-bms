@@ -211,11 +211,11 @@ def spend_budget(request: Request) -> None:
     public_request(request).cost.effect()
 
 
-def begin_body(request: Request) -> None:
+def begin_body(request: Request, *, over: bool = False) -> None:
     """An upload route (photo, invoice file) is about to read its body: from here on the upload costs one unit of its budget
     whatever happens (code review V2; RequestCost.body_phase). Call it AFTER the slot / memory wait (a `busy` refusal costs
-    nothing) and BEFORE the first read."""
-    public_request(request).cost.body_phase()
+    nothing) and BEFORE the first read. `over`: see RequestCost.body_phase."""
+    public_request(request).cost.body_phase(over=over)
 
 
 def link_context(*, write: bool = False, need_code: bool = True, allow_claim: bool = False,

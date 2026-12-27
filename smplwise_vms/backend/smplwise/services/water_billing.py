@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -37,9 +37,13 @@ from ..sysnote import note
 from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_catch_up
+from . import bill_credit
 from . import bill_ledger as bl
+from . import bill_part_measured
 from . import bill_readings
+from . import bill_payments
 from . import bill_removed
+from . import bill_rounds
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
 from . import energy_counter as ec
@@ -127,6 +131,9 @@ class WaterReadings:
         if c is None:
             return None
         return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+
+    def usual_silence(self, meter_id: str, until: dt.datetime) -> int | None:
+        return self.store.usual_silence(meter_id, int(until.timestamp()))
 
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
@@ -290,11 +297,11 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        billed = conn.execute("SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND (b.state IN ('issued', 'sent') OR "
-                              f"(b.replaces_bill_id IS NOT NULL AND (b.state = 'paid' OR {bl.ended(KIND)}))){mine}", (row["id"], *args)).fetchall()
-        fixed = bl.corrections(KIND, conn, billed)
-        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] in ("issued", "sent")), Decimal("0.00"))))
-        out.update(bl.both_sides(c.difference for c in fixed.values()))
+        billed = conn.execute(f"SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND {bl.to_count(KIND)}{mine}",
+                              (row["id"], *args)).fetchall()
+        sums = bl.balances(KIND, conn, billed).values()
+        out["open_balance"] = str(px.r2(sum((b.left for b in sums if b.waits), Decimal("0.00"))))
+        out.update(bl.both_sides(b.difference for b in sums if b.difference is not None))
         out.update(bl.traces(bl.refunds_marked(KIND, conn, billed).values(), bl.paid_voided(KIND, conn, billed).values()))
     return out
 
@@ -800,6 +807,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
             notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
+            if coef >= 0 and bill_part_measured.left_off(provider, mid, known_to, w_end):
+                meters_out[-1]["stopped"] = True  # WATER-PART-MEASURED-HOLD-2830; one that is taken off waits for a reason of its own (`meter_silent`)
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))
@@ -819,9 +828,10 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
-    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
-    if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, eb.bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
+    said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if said:  # first, so that it is never the one that has no place left
+        notes.insert(0, eb.bill_note("paid_before", said[0], text_in=said[1]))
+    off = bill_credit.expected(KIND, conn, settings, customer["id"], totals["total"], replaces)
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -839,7 +849,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
+        **how_to_pay.for_paper(settings, off["credit"]["to_pay"] if off else totals["total"], bool(before) and not said), **before, **off,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken, first=first, hold_catch_up=catch_up.hold), removals)
 
@@ -964,7 +974,7 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
     started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
-    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else set()  # the payments behind the corrected bills once, not per period
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
@@ -988,7 +998,7 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
             "paid": ["correct"]}.get(row["state"], [])
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: set[str] | None = None) -> dict[str, Any]:
     """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM water_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
@@ -1017,7 +1027,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
                 "actions": bill_actions(row), "pdf": {"state": "ready", "error_code": None} if pdfseam.available() else {"state": "unavailable", "error_code": "pdf_unavailable"},
-                **bl.about_customer(KIND, conn, row)})
+                **bill_payments.of(KIND, conn, row, snapshot), **bl.about_customer(KIND, conn, row)})
     return out
 
 
@@ -1095,8 +1105,9 @@ def mark_sent(conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, 
     bl.mark_sent(KIND, conn, bid, at, how, note, actor, request_id, row_version)
 
 
-def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
-    bl.mark_paid(KIND, conn, bid, at, reference, actor, request_id, row_version)
+def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None,
+              amount: str | None = None, client_request_id: str | None = None) -> None:
+    bill_payments.pay(KIND, conn, bid, amount, at, reference, actor, request_id, row_version, client_request_id)
 
 
 def void_bill(conn: sqlite3.Connection, bid: str, reason: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
@@ -1113,10 +1124,15 @@ AutoOutcome = bl.AutoOutcome  # created / issued / failed / skipped of one pass 
 
 
 def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -> AutoOutcome:
-    """One pass (the electricity rule, services/bill_ledger.auto_generate): idempotent per (account, period); the computation before the
+    """`auto_round` without a pause."""
+    return bill_rounds.whole(auto_round(db, settings, now))
+
+
+def auto_round(db: Database, settings: Any, now: dt.datetime | None = None) -> Generator[None, None, AutoOutcome]:
+    """One pass (the electricity rule, services/bill_ledger.auto_round): idempotent per (account, period); the computation before the
     write lock; nothing while the module is off. The names below are looked up when the pass calls them (test seams)."""
     now = now or now_utc()
-    return bl.auto_generate(KIND, db, now, bl.AutoHooks(
+    return bl.auto_round(KIND, db, now, bl.AutoHooks(
         log=log,
         read_settings=lambda c: read_settings(c),
         provider=lambda c: provider_for(c, settings),
@@ -1128,8 +1144,10 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
         hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
+        hold_part=lambda c, snapshot: bool(ws.value(c, ws.HOLD_PART) and bill_part_measured.meters(snapshot)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
         bills_failed=lambda d: _bills_failed(d),
+        days_not_billed=lambda d: _days_not_billed(d, lambda c: provider_for(c, settings), now),
     ))
 
 
@@ -1137,6 +1155,12 @@ def _bills_failed(db: Database) -> None:
     from . import energy_notify
 
     energy_notify.bills_failed(db, KIND, energy_notify.WATER_FAILED_SOURCE)
+
+
+def _days_not_billed(db: Database, provider: Any, now: dt.datetime) -> None:
+    from . import energy_notify
+
+    energy_notify.days_not_billed(db, KIND, energy_notify.WATER_DAYS_SOURCE, provider, now)
 
 
 def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> Any:
@@ -1156,7 +1180,8 @@ RETENTION_EVERY_S = 3600
 
 
 def janitor(db: Database, settings: Any) -> AutoOutcome | None:
-    """main.janitor_tick: the automatic generation at most every 5 minutes, retention hourly; nothing while the module is off."""
+    """main.janitor_tick: the automatic generation at most every 5 minutes, retention hourly; nothing while the module is off.
+    A long round is done in parts, a part in every pass (services/bill_rounds.py)."""
     key = str(getattr(db, "path", ""))
     with db.connection(mode="read", label="water.billing.gate") as conn:
         try:
@@ -1168,10 +1193,12 @@ def janitor(db: Database, settings: Any) -> AutoOutcome | None:
     if mono - _LAST.get("ret:" + key, -1e9) >= RETENTION_EVERY_S:
         _LAST["ret:" + key] = mono
         retention(db)
-    if mono - _LAST.get("auto:" + key, -1e9) < AUTO_EVERY_S:
-        return None
-    _LAST["auto:" + key] = mono
-    return auto_generate(db, settings)
+    if not bill_rounds.running(KIND.name, key):
+        if mono - _LAST.get("auto:" + key, -1e9) < AUTO_EVERY_S:
+            return None
+        _LAST["auto:" + key] = mono
+        bill_rounds.begin(KIND.name, key, auto_round(db, settings))
+    return bill_rounds.turn(KIND.name, key)
 
 
 def reset() -> None:

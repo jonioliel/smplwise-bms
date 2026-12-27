@@ -37,6 +37,7 @@ HOW: dict[str, tuple[str, ...]] = {
     "POST /customers/{customer_id}/contacts": (THING, SENT), "DELETE /customers/{customer_id}/contacts/{card_id}": (THING, SENT),
     "GET /customers/{customer_id}/turnovers": (THING, PART), "POST /customers/{customer_id}/turnovers/preview": (THING, SENT),
     "POST /customers/{customer_id}/turnovers": (THING, SENT), "POST /customers/{customer_id}/turnovers/{turnover_id}/undo": (THING,),
+    "GET /customers/{customer_id}/resident-view": (THING, WHOLE), "GET /customers/{customer_id}/resident-view/{card_id}": (THING, WHOLE),
     # ---------------------------------------------------------------- the electricity
     "GET /energy/customers": (PART,), "GET /energy/customers/{cid}": (THING, PART), "GET /energy/customers/next-number": (ALL,),
     "POST /energy/customers": (SENT,), "PATCH /energy/customers/{cid}": (THING, WHOLE),

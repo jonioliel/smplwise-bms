@@ -232,7 +232,7 @@ test('the frame module keeps the public bundle\'s rules: text nodes only, no lin
   expect(src).not.toMatch(/\bstyle\s*[:=]|\.style\b|cssText/); // no inline style
   expect(src).not.toMatch(/createElement\(['"]a['"]\)|h\(['"]a['"]|\.href\s*=/);
   expect(src).not.toMatch(/localStorage|sessionStorage|document\.cookie|serviceWorker/);
-  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort()).toEqual(['./dom', './strings', './theme']);
+  expect([...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort()).toEqual(['./dom', './langs', './theme']);
   // the RFQ chunk reaches the frame through the entry chunk's module: the ticket page still never imports the RFQ folder
   expect(read('main.ts')).not.toMatch(/from '\.\/rfq\//);
 });

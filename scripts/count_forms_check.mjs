@@ -35,7 +35,7 @@ export const BARE_REVIEWED = join(ROOT, 'contracts', 'count_bare_reviewed.json')
 const JOINED = 'a joined prefix: the word belongs to the next part of the sentence';
 const VERB = 'a verb after a name, not a counted noun';
 const ALLOW_WORDS = {
-  בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, מהמקומות: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
+  בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, מהמקומות: JOINED, מהימים: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
   יסתיים: 'a singular verb after a name', תסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
   ends: VERB, returns: VERB, stays: VERB, overlaps: VERB, equals: VERB, decides: VERB, happens: VERB, chooses: VERB, opens: VERB, waits: VERB,
   fits: VERB, holds: VERB, מתאים: 'a singular verb after a name', פחות: 'a minus between two names',
@@ -60,6 +60,7 @@ const ALLOW_SOURCE = {
   // RELEASE-2780-TRAIN
   'meter-control/chart.ts: e.at': 'the height in pixels of the line to a name (an SVG path), not a word',
   'map/sw-plan-canvas.ts: arc.r': 'an arc radius in pixels beside another (an SVG path), not a word',
+  'screens/system-call-screens.ts: detail.dirty': 'true or false, in a key that tells whether the state changed; never shown',
   'tenants/tenants-structure.ts: x.label': 'the unit word before the unit\'s own label ("דירה 12"), not a count',
 };
 /** English words that end the noun phrase after a number: nothing past them is counted by it. */

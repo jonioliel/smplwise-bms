@@ -36,6 +36,7 @@ ALLOW: dict[str, str] = {
 }
 # an f-string whose number is never one, by its module, expression and word
 ALLOW_F: tuple[str, ...] = (
+    "services/bill_message.py: {said} הפרטים",  # a whole sentence, not a count
     "services/energy_billing.py: {n} טיוטות",  # its own text for one beside it
     "services/nvr_capacity.py: {value} זרמים",  # more than half of the recorder's channels
     "services/plan_geometry.py: {len(oid)} תווים",  # longer than the limit

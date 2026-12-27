@@ -169,12 +169,21 @@ def _check_link(conn: sqlite3.Connection, slide_id: str | None, board_ids: list[
 def _link(conn: sqlite3.Connection, slide_id: str, board_ids: list[str]) -> list[str]:
     """Replace the boards that show this slide. Each board keeps its other slides; a board over the limit refuses the whole change."""
     ids, before = _check_link(conn, slide_id, board_ids)
-    conn.execute("DELETE FROM notice_board_slides WHERE slide_id = ?", (slide_id,))
+    conn.executemany("DELETE FROM notice_board_slides WHERE slide_id = ? AND board_id = ?", [(slide_id, b) for b in sorted(before - set(ids))])
     for b in ids:
+        if b in before:  # it keeps its place there
+            continue
         pos = conn.execute("SELECT coalesce(max(position), -1) + 1 FROM notice_board_slides WHERE board_id = ?", (b,)).fetchone()[0]
         conn.execute("INSERT INTO notice_board_slides(board_id, slide_id, position) VALUES (?, ?, ?)", (b, slide_id, pos))
-    _touch_boards(conn, sorted(before | set(ids)))
+    _touch_boards(conn, sorted(before ^ set(ids)))
     return ids
+
+
+def says_other(conn: sqlite3.Connection, slide_id: str, data: dict[str, Any]) -> bool:
+    """NOTICES-PLACE-2830: the save changes what the slide says, and not only which boards show it."""
+    row = get(conn, slide_id)
+    return row is not None and any(k in data and (data[k].strip() if isinstance(data[k], str) else data[k] or None) != row[column]
+                                   for k, column in (("title", "title"), ("text", "body"), ("seconds", "seconds")))
 
 
 def create(conn: sqlite3.Connection, actor: str, data: dict[str, Any]) -> str:

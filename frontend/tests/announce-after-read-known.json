@@ -1,6 +1,7 @@
 {
  "after": {
   "components/media-player-panel.ts MediaPlayerPanel.confirmCmd": "reads the player itself until it shows the asked state, and says \"not confirmed\" when it does not",
+  "customer-card/new-number.ts NewNumberBills.answer": "says no \"done\": the event tells the card around the row to read again. It is sent only where the row does not read by itself, with the server's answer of the write, and a card that could not read says so with a key to try again",
   "generator/gen-alerts-page.ts GenAlertsPage.mute": "the message is built from the answer of the action itself (until when the alerts are muted), not from the list",
   "generator/gen-alerts-page.ts GenAlertsPage.unmute": "the message is built from the answer of the action itself, not from the list",
   "screens/access-external.ts AccessExternalScreen.readBack": "the state is said from the list or the grant that was read, and a failed read says so (SMALL-FINDINGS-2790); the read that is not looked at is the digest, which only follows",

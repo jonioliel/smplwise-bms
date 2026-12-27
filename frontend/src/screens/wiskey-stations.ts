@@ -78,6 +78,7 @@ import { loadStationCaps } from '../api/station-capabilities'; // STATION-CAPS-2
 import { can as capCan, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { timeText } from '../api/day-format';
 import { LongListsController } from '../api/long-lists';
+import { fitCards, pageAfter } from '../components/fit-rows';
 import { cardLive, chooseAll, chooseOne, currentPicture, generalToggle, LIVE_RETRY_MS, pictureOf, PICTURE_EVENT, savePicture, stationMediaFor, StillWatch, videoOf, type PictureChoice, type PictureMode } from '../wiskey/station-picture';
 
 type ViewMode = 'cards' | 'list' | 'table';
@@ -187,6 +188,11 @@ export class WiskeyStations extends LitElement {
   @state() private perPage = 0;
   private fitObserver: ResizeObserver | null = null;
   private fitGrid: Element | null = null;
+  /** LIST-FIT-REST-2830: the height of every card as it was last drawn, at this width of the grid */
+  private cardHeights = new Map<string, number>();
+  private cardsWidth = 0;
+  private cardsDrawn = '';
+  private shownIds: string[] = [];
   private mqd = typeof matchMedia === 'function' ? matchMedia('(min-width: 1101px)') : null;
   /** PAGING-SETTING-2439 (owner round 32, Q-SYS-5): the long lists scroll -> no pages; the cards scroll inside their own box. */
   private lists = new LongListsController(this, () => {
@@ -290,6 +296,10 @@ export class WiskeyStations extends LitElement {
     if (changed.has('selected') || changed.has('detailOpen')) this.maybeLoadDetail();
     if (changed.has('selected') || changed.has('mediaMode')) this.maybeLoadMedia();
     this.watchFit();
+    // another page: other cards than were measured. A card that grows in its place (a call, an answer) turns no page under the hand of the person
+    const drawn = [...(this.fitGrid?.children ?? [])].map((c) => (c as HTMLElement).dataset['wkStation']).join();
+    if (drawn && drawn !== this.cardsDrawn) requestAnimationFrame(() => this.measureFit());
+    this.cardsDrawn = drawn;
   }
 
   private onFitMedia = () => {
@@ -321,11 +331,13 @@ export class WiskeyStations extends LitElement {
     const cols = Math.max(1, cs.gridTemplateColumns.split(' ').filter(Boolean).length);
     const cards = [...grid.querySelectorAll<HTMLElement>(':scope > .card')];
     if (!cards.length) return;
-    const cardH = Math.max(...cards.map((c) => c.offsetHeight));
-    if (!cardH) return;
-    const rows = Math.max(1, Math.floor((grid.clientHeight - pad + gap) / (cardH + gap)));
-    const per = cols * rows;
-    if (per !== this.perPage) this.perPage = per;
+    if (grid.offsetWidth !== this.cardsWidth) this.cardHeights.clear(); // with a scroll bar or without one it is the same width
+    this.cardsWidth = grid.offsetWidth;
+    for (const c of cards) this.cardHeights.set(c.dataset['wkStation'] ?? '', c.offsetHeight);
+    const per = fitCards({ height: grid.clientHeight - pad, gap, cols }, this.shownIds.map((id) => this.cardHeights.get(id) ?? 0));
+    if (!per || per === this.perPage) return;
+    if (this.perPage) this.cardPage = pageAfter(this.cardPage - 1, this.perPage, per) + 1;
+    this.perPage = per;
   }
 
   private setPolling(on: boolean) {
@@ -828,6 +840,7 @@ export class WiskeyStations extends LitElement {
     const shown = visibleStations(all, this.filter, this.query, place, this.places);
     const tl = tally(all);
     const view = this.effectiveView();
+    this.shownIds = shown.map((s) => s.id);
     const active = all.filter(isActiveCall).length;
     const online = all.some((s) => s.online);
     const state = !all.length ? 'empty' : 'ready';

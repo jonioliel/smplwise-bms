@@ -198,6 +198,15 @@ def expand(rule: Rule | None, local_start: dt.datetime, local_end: dt.datetime, 
     return out
 
 
+def dates_before(rule: Rule, local_start: dt.datetime, until: dt.datetime) -> int:
+    """How many dates the rule makes before `until` (wall clock): what a COUNT has used by then. A date that was taken out counts, as in `expand`."""
+    n, day = 0, local_start.date()
+    while day < until.date():
+        n += _matches(rule, local_start.date(), day)
+        day += dt.timedelta(days=1)
+    return n
+
+
 def series_end(rule: Rule | None, local_start: dt.datetime, local_end: dt.datetime, tz: str | ZoneInfo, horizon_days: int) -> dt.datetime | None:
     """UTC end of the last occurrence of a closed series (COUNT or UNTIL); None for an open series (indexed by the horizon instead)."""
     if rule is None:

@@ -413,7 +413,9 @@ def get_schedule(schedule_id: str, request: Request, principal: Principal = Depe
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
     meta = store.meta_rows(conn).get(schedule_id)
     runs = view.last_runs(conn, [schedule_id])
-    return _out(conn, principal, view.build_schedule(ctx, row, meta, runs.get(schedule_id), detail=True))
+    out = view.build_schedule(ctx, row, meta, runs.get(schedule_id), detail=True)
+    out["warnings"] = out["warnings"] + view.not_disabled(ctx, view.Row(row, meta))
+    return _out(conn, principal, out)
 
 
 @router.put("/schedules/{schedule_id}")

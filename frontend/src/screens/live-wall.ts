@@ -18,6 +18,7 @@ import '../components/sw-card';
 import '../components/sw-chip';
 import '../components/sw-badge';
 import '../components/sw-table';
+import { fitRows, pageAfter, type FitCap } from '../components/fit-rows';
 import type { TableColumn } from '../components/sw-table';
 import '../components/sw-player-pop';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -1530,7 +1531,7 @@ export class LiveWall extends LitElement {
 
   updated() {
     this.measure();
-    this.measureList();
+    void this.measureList();
     this.observeTiles();
     this.reallocate();
   }
@@ -2015,9 +2016,10 @@ export class LiveWall extends LitElement {
   private orderIds: string[] = [];
   /** the cameras of the whole wall after the filter (the technical line's "of N") */
   private wallTotal = 0;
-  /** the list view's measured row and header heights (sw-table draws them); 0 = not measured yet */
-  private listRowPx = 0;
-  private listHeadPx = 0;
+  /** the rows a page of the list view holds, by the rows as sw-table draws them; 0 = not measured yet */
+  private listPer = 0;
+  private listCap: FitCap | undefined;
+  private listOf = '';
   private menuAnchor: HTMLElement | null = null;
 
   private renderApi() {
@@ -2320,7 +2322,10 @@ export class LiveWall extends LitElement {
 
   private renderList(pool: Camera[], marks: Map<string, VmsEvent>) {
     const phone = this.phone.matches;
-    const size = listRowsFit(this.box.h, this.listRowPx || (phone ? LIST_ROW_PHONE : LIST_ROW), phone ? 0 : this.listHeadPx || LIST_HEAD);
+    const size = this.listPer || listRowsFit(this.box.h, phone ? LIST_ROW_PHONE : LIST_ROW, phone ? 0 : LIST_HEAD);
+    const of = [this.box.w, ...pool.map((c) => `${c.id} ${c.name}`)].join('\n');
+    if (of !== this.listOf) this.listCap = undefined; // other rows, or rows of another width: what was too much for the old ones may fit now
+    this.listOf = of;
     const paged = pageSlice(pool, size, this.page);
     this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
     // the list streams nothing: a still of each camera
@@ -2350,21 +2355,25 @@ export class LiveWall extends LitElement {
     </div>`;
   }
 
-  /** The list's real row and header heights (the table draws them; a phone row is a card): the rows a page holds follow them. */
-  private measureList() {
+  /** The rows a page holds follow the rows as they are drawn (the table draws them after this element; a phone row is a card). LIST-FIT-REST-2830:
+   * floor names of several lines make rows of different heights, so a count that followed the first row alone could go up and down for ever. */
+  private async measureList() {
     if (!this.listView) return;
-    const table = this.renderRoot.querySelector('sw-table');
-    const root = table?.shadowRoot;
-    const row = root?.querySelector<HTMLElement>('tbody tr');
-    if (!row) return;
-    const rowPx = Math.ceil(row.getBoundingClientRect().height);
-    const head = root?.querySelector<HTMLElement>('thead');
-    const headPx = head ? Math.ceil(head.getBoundingClientRect().height) : 0;
-    if (rowPx > 20 && (Math.abs(rowPx - this.listRowPx) > 1 || Math.abs(headPx - this.listHeadPx) > 1)) {
-      this.listRowPx = rowPx;
-      this.listHeadPx = headPx;
-      this.requestUpdate();
-    }
+    const room = this.renderRoot.querySelector<HTMLElement>('[data-wall-list]');
+    const table = room?.querySelector('sw-table');
+    await table?.updateComplete;
+    const rows = [...(table?.shadowRoot?.querySelectorAll('tbody tr') ?? [])].map((r) => r.getBoundingClientRect());
+    const first = Math.ceil(rows[0]?.height ?? 0);
+    if (!room || first <= 20) return;
+    const height = room.clientHeight - Math.ceil(table?.shadowRoot?.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+    if (height <= 0) return;
+    const end = room.getBoundingClientRect().bottom + 1;
+    const fit = fitRows({ height, gap: 0, first, drawn: rows.length, whole: rows.filter((r) => r.bottom <= end).length }, this.listCap);
+    this.listCap = fit.cap;
+    if (fit.per === this.listPer) return;
+    if (this.listPer) this.page = pageAfter(this.pageInfo.page, this.listPer, fit.per);
+    this.listPer = fit.per;
+    this.requestUpdate();
   }
 
   // ---------- the area tree (owner decision 4) ----------

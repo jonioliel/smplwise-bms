@@ -71,6 +71,9 @@ export function warningsText(list: readonly PlanWarning[] | undefined): string {
   return parts.filter(Boolean).join(', ');
 }
 
+/** A slot more than a year ahead: most likely a wrong year. Said before the save and after it. */
+export const farText = (list: readonly PlanWarning[] | undefined): string => (list?.some((w) => w.code === 'far_ahead') ? tr('התאריך רחוק יותר משנה מהיום. כדאי לבדוק את השנה.') : '');
+
 const CONFLICT = ['shift_slot_changed', 'shift_team_changed', 'shift_event_changed', 'shift_alert_changed', 'settings_conflict'];
 /** What was saved, and how many people were told; nothing is said of people when nobody was. */
 export const toldText = (text: string, told = 0): string => (told ? `${text} ${told === 1 ? tr('עובד אחד קיבל הודעה.') : tr('{n} עובדים קיבלו הודעה.', { n: told })}` : text);
@@ -79,7 +82,7 @@ export const isConflict = (e: unknown): boolean => e instanceof ApiError && CONF
 export function failText(e: unknown): string {
   if (isConflict(e)) return tr('מישהו שינה את זה בינתיים. הנתונים נטענו מחדש, אפשר לשמור שוב.');
   if (e instanceof ApiError) {
-    const own: Readonly<Record<string, string>> = { shift_slot_past: tr('המשמרת כבר נגמרה.'), shift_phone_exists: tr('כבר רשום לאדם הזה מספר אחר. רק מנהל המערכת משנה אותו.'), shift_event_closed: tr('האירוע כבר טופל. כדי לשנות אותו, פותחים אותו מחדש.'), shift_whatsapp_off: tr('וואטסאפ עוד לא הופעל במערכת.'), shift_swap_closed: tr('הבקשה כבר לא פתוחה.'), shift_name_taken: tr('יש כבר צוות בשם הזה.'), no_address: tr('לא רשום לו מספר טלפון.') };
+    const own: Readonly<Record<string, string>> = { shift_slot_past: tr('המשמרת כבר נגמרה.'), shift_phone_exists: tr('כבר רשום לאדם הזה מספר אחר. רק מנהל המערכת משנה אותו.'), shift_event_closed: tr('האירוע כבר טופל. כדי לשנות אותו, פותחים אותו מחדש.'), shift_whatsapp_off: tr('וואטסאפ עוד לא הופעל במערכת.'), shift_swap_closed: tr('הבקשה כבר לא פתוחה.'), shift_swap_limit: tr('יש לך כבר המספר המרבי של בקשות החלפה פתוחות. אפשר לבטל בקשה או לחכות לתשובה.'), shift_name_taken: tr('יש כבר צוות בשם הזה.'), no_address: tr('לא רשום לו מספר טלפון.') };
     const text = own[e.body.code];
     if (text) return text;
   }

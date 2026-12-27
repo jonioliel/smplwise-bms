@@ -91,8 +91,14 @@ class PageAccessDocument(WireModel):
     revision: int
     updated_at: str | None
     updated_by: str | None
+    alarm_pages: Literal["everywhere", "pages"]  # ALARM-PAGES-2830: what closing the two alarm pages takes away, for the whole installation
+    alarm_elsewhere: list[str]  # the other pages that show the alarm
     can_edit: bool
     can_add_permission: bool
+
+
+class PageAccessSettings(WireModel):
+    alarm_pages: Literal["everywhere", "pages"]
 
 
 class PageAccessAdded(WireModel):

@@ -181,7 +181,10 @@ STEPS: tuple[Step, ...] = (
     Step("media", "services.media_store:janitor", ("db",), "media janitor failed"),
     # MU2: announcement log rows older than 90 days; ANNOUNCE-295: held announcements released after the quiet hours
     Step("announcements", _announcements, (), "announcements janitor failed"),
-    # CR-023 P2: automatic electricity bills at the end of each period (throttled to every 5 minutes; idempotent)
+    # CR-WATER78 slice 2: the leak evaluator, once per closed 15-minute bucket (water.db read-only; nothing while the module is off; never a device action).
+    # BILLS-TIME-BUDGET-2830: before the bills, which can take long
+    Step("water alerts", "services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed", idle=True),
+    # CR-023 P2: automatic electricity bills at the end of each period (throttled to every 5 minutes; idempotent), a part in every pass
     Step("energy billing", "services.energy_billing:janitor", ("db", "settings"), "energy billing janitor failed", idle=True),
     # CR-QUIET103: stamp quiet windows whose end instant has passed (the dispatch decides by the clock, not by this sweep; no device call)
     Step("quiet windows", "services.quiet_windows:janitor", ("db",), "quiet windows janitor failed"),
@@ -203,8 +206,6 @@ STEPS: tuple[Step, ...] = (
     Step("energy", "services.energy_sampler:janitor", ("db", "settings"), "energy janitor failed", idle=True),
     # CR-WATER78: water retention (hourly inside; water.db only, its own gate; nothing while the module is off)
     Step("water", "services.water_sampler:janitor", ("db", "settings"), "water janitor failed", idle=True),
-    # CR-WATER78 slice 2: the leak evaluator, once per closed 15-minute bucket (water.db read-only; nothing while the module is off; never a device action)
-    Step("water alerts", "services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed", idle=True),
     # CR-WATER78 slice 3: automatic water bills at the end of each period (every 5 min inside) and bill retention (the shared keys)
     Step("water billing", "services.water_billing:janitor", ("db", "settings"), "water billing janitor failed", idle=True),
     # CR-031: generator history and closed alerts past their retention (hourly inside; no Home Assistant call)

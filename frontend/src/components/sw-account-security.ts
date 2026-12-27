@@ -5,32 +5,36 @@ import './sw-second-factor';
 import './sw-passkeys';
 import './sw-device-keys';
 import './sw-access-tokens';
+import { ApiError } from '../api/client';
 import { ownPasskeys } from '../api/passkeys';
-import { recoveryStatus, secondFactorStatus } from '../api/second-factor';
+import { recoveryStatus, secondFactorStatus, type RecoveryStatus, type SecondFactorStatus } from '../api/second-factor';
 import { listDeviceKeys } from '../api/factor-screens';
 import { listAccessTokens } from '../api/access-tokens';
 import { STEP_UP_VERIFIED } from '../shell/step-up';
+import { LOADING, loadFailed, readLoad, valueOf, type Load } from './load-state';
 import { t } from '../i18n/he';
 import { tr } from '../i18n/msg/mfa';
 
-/** One line of the overview; `null` = not known (the read failed or the feature is off): the line is left out. */
-interface Overview {
-  totp: boolean | null;
-  passkeys: number | null;
-  deviceKeys: number | null;
-  recovery: { remaining: number; total: number; low: boolean } | null;
-  longLived: number | null;
-}
-
-const EMPTY: Overview = { totp: null, passkeys: null, deviceKeys: null, recovery: null, longLived: null };
-
-const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
+/** LOAD-FAILED-REST-A-2830: one read of the overview. `null` = this server or this person does not have it: the line is left out. A read that
+ * failed is told by name - it used to look like "not there", and for the recovery codes like "none left". */
+type Part<T> = Load<T | null>;
+const read = <T,>(run: () => Promise<T>, before: Part<T>): Promise<Part<T>> => readLoad(async () => {
   try {
-    return await p;
-  } catch {
-    return null;
+    return await run();
+  } catch (err) {
+    if (err instanceof ApiError && [403, 404, 501].includes(err.status)) return null;
+    throw err;
   }
-};
+}, before);
+
+interface Parts {
+  totp: Part<SecondFactorStatus>;
+  passkeys: Part<Awaited<ReturnType<typeof ownPasskeys>>>;
+  deviceKeys: Part<Awaited<ReturnType<typeof listDeviceKeys>>>;
+  tokens: Part<Awaited<ReturnType<typeof listAccessTokens>>>;
+  recovery: Part<RecoveryStatus>;
+}
+const NONE: Parts = { totp: LOADING, passkeys: LOADING, deviceKeys: LOADING, tokens: LOADING, recovery: LOADING };
 
 /**
  * MFA-SCREENS-2510 (slice 11 of the second-factor train): החשבון שלי › אבטחה - the signed-in user's factors in one place. An overview
@@ -43,7 +47,7 @@ const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
  */
 @customElement('sw-account-security')
 export class SwAccountSecurity extends LitElement {
-  @state() private ov: Overview | null = null;
+  @state() private ov: Parts | null = null;
 
   private onChanged = () => void this.load();
 
@@ -64,17 +68,19 @@ export class SwAccountSecurity extends LitElement {
 
   async load() {
     const mine = ++this.seq;
-    const [sf, pk, dk, tokens] = await Promise.all([settle(secondFactorStatus()), settle(ownPasskeys()), settle(listDeviceKeys()), settle(listAccessTokens())]);
-    const rc = sf?.enabled ? await settle(recoveryStatus()) : null;
-    if (mine !== this.seq) return;
-    this.ov = {
-      ...EMPTY,
-      totp: sf ? sf.enabled : null,
-      passkeys: pk && pk.available ? pk.credentials.length : null,
-      deviceKeys: dk ? dk.keys.length : null,
-      recovery: rc && rc.total > 0 ? { remaining: rc.remaining, total: rc.total, low: rc.low } : sf?.enabled ? { remaining: 0, total: 0, low: true } : null,
-      longLived: tokens ? tokens.tokens.filter((x) => x.kind === 'long_lived').length : null,
-    };
+    const was = this.ov ?? NONE;
+    const [totp, passkeys, deviceKeys, tokens] = await Promise.all([read(secondFactorStatus, was.totp), read(ownPasskeys, was.passkeys), read(listDeviceKeys, was.deviceKeys), read(listAccessTokens, was.tokens)]);
+    const recovery: Part<RecoveryStatus> = valueOf(totp)?.enabled ? await read(recoveryStatus, was.recovery) : { at: 'ready', value: null };
+    if (mine === this.seq) this.ov = { totp, passkeys, deviceKeys, tokens, recovery };
+  }
+
+  /** The parts that did not load, by the names of their lines. */
+  private failed(o: Parts) {
+    const names: Record<keyof Parts, string> = { totp: tr('אפליקציית אימות'), passkeys: tr('מפתחות גישה'), deviceKeys: tr('מפתחות טלפון'), recovery: t('secondFactor.recoveryTitle'), tokens: tr('אסימונים ארוכי טווח') };
+    const keys = (Object.keys(names) as (keyof Parts)[]).filter((k) => o[k].at === 'failed');
+    if (!keys.length) return nothing;
+    const first = o[keys[0]];
+    return html`<div data-sec-failed>${loadFailed({ heading: tr('לא נטען: {list}', { list: keys.map((k) => names[k]).join(', ') }), error: first.at === 'failed' ? first.error : undefined, retry: () => this.load() })}</div>`;
   }
 
   private line(key: string, icon: string, label: string, value: string, tone: 'on' | 'off' | 'warn' = 'on') {
@@ -85,15 +91,17 @@ export class SwAccountSecurity extends LitElement {
     const o = this.ov;
     if (!o) return html`<div class="muted" data-sec-loading>${tr('טוען…')}</div>`;
     const n = (v: number) => (v === 0 ? tr('אין') : String(v));
-    return html`<ul class="ov" aria-label=${tr('סיכום האבטחה')} data-sec-overview>
-      ${o.totp !== null ? this.line('totp', 'shield', tr('אפליקציית אימות'), o.totp ? t('secondFactor.on') : t('secondFactor.off'), o.totp ? 'on' : 'off') : nothing}
-      ${o.passkeys !== null ? this.line('passkeys', 'lock', tr('מפתחות גישה'), n(o.passkeys), o.passkeys ? 'on' : 'off') : nothing}
-      ${o.deviceKeys !== null ? this.line('device-keys', 'sensor', tr('מפתחות טלפון'), n(o.deviceKeys), o.deviceKeys ? 'on' : 'off') : nothing}
-      ${o.recovery !== null
-        ? this.line('recovery', 'list', t('secondFactor.recoveryTitle'), o.recovery.total ? tr('{n} מתוך {total}', { n: o.recovery.remaining, total: o.recovery.total }) : tr('אין'), o.recovery.low ? 'warn' : 'on')
-        : nothing}
-      ${o.longLived !== null ? this.line('long-lived', 'link', tr('אסימונים ארוכי טווח'), n(o.longLived), o.longLived ? 'warn' : 'off') : nothing}
-    </ul>`;
+    const [totp, pk, dk, rc, tokens] = [valueOf(o.totp), valueOf(o.passkeys), valueOf(o.deviceKeys), valueOf(o.recovery), valueOf(o.tokens)];
+    const passkeys = pk?.available ? pk.credentials.length : null;
+    const longLived = tokens ? tokens.tokens.filter((x) => x.kind === 'long_lived').length : null;
+    const lines = [
+      totp ? this.line('totp', 'shield', tr('אפליקציית אימות'), totp.enabled ? t('secondFactor.on') : t('secondFactor.off'), totp.enabled ? 'on' : 'off') : null,
+      passkeys !== null ? this.line('passkeys', 'lock', tr('מפתחות גישה'), n(passkeys), passkeys ? 'on' : 'off') : null,
+      dk ? this.line('device-keys', 'sensor', tr('מפתחות טלפון'), n(dk.keys.length), dk.keys.length ? 'on' : 'off') : null,
+      rc ? this.line('recovery', 'list', t('secondFactor.recoveryTitle'), rc.total ? tr('{n} מתוך {total}', { n: rc.remaining, total: rc.total }) : tr('אין'), rc.low || !rc.total ? 'warn' : 'on') : null,
+      longLived !== null ? this.line('long-lived', 'link', tr('אסימונים ארוכי טווח'), n(longLived), longLived ? 'warn' : 'off') : null,
+    ].filter((l) => l !== null);
+    return html`${this.failed(o)}${lines.length ? html`<ul class="ov" aria-label=${tr('סיכום האבטחה')} data-sec-overview>${lines}</ul>` : nothing}`;
   }
 
   render() {

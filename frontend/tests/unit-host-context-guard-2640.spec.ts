@@ -130,5 +130,5 @@ test('the theme / skin rules key on the mirrored host attributes, and every host
     hosts += uses;
     expect(count(t, ctl), path.relative(SRC, f)).toBe(uses);
   }
-  expect(hosts).toBe(17);
+  expect(hosts).toBe(18);
 });

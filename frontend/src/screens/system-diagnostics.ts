@@ -26,7 +26,7 @@ import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';
 import { isLongLists, setLongListsMode } from '../api/long-lists';
-import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting } from '../api/backup';
+import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting, type PaymentsLost } from '../api/backup';
 import { STATUS_LABEL, healthReport, healthSummary, type HealthReport, type HealthSummary } from '../api/health';
 import { applyWiskeyUi, applyWiskeyHidden, applySnapshotHidden } from '../shell/nav';
 import { setInstallWiskeyView } from '../wiskey/wiskey-prefs';
@@ -52,6 +52,7 @@ import {
   type AccessCardId,
   type AccessLayout,
   type FoldSummaryDetail,
+  type CallScreensState,
 } from '../access-control/settings-cards-logic';
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
@@ -252,6 +253,9 @@ export class SystemDiagnostics extends LitElement {
   @state() skinsBusy = false;
   @state() skinsError = '';
   @state() restoreTarget: BackupEntry | null = null;
+  /** BILL-RESTORE-COUNT-2830: what a full restore deletes; null: it could not be counted. The restore waits while it is counted. */
+  @state() restoreLoss: PaymentsLost | null | undefined;
+  @state() restoreChecking = false;
   @state() removeTarget: BackupEntry | null = null;
   @state() restoreMode: 'replace' | 'merge' = 'replace';
   @state() restoreAccess = false;
@@ -264,6 +268,7 @@ export class SystemDiagnostics extends LitElement {
   @state() accessWide = true;
   @state() foldSummary: Partial<Record<AccessCardId, string>> = {};
   @state() foldPresent: Partial<Record<AccessCardId, boolean>> = {};
+  @state() callScreens: CallScreensState = { on: null, dirty: false }; // CALL-ON-WALL-KIOSK-2830: the second setting of the calls card
   private accessLink: AccessCardId | null = null;
   @state() health: { discovery?: Record<string, unknown>; video_codecs?: VideoCodecs; remote?: { live_streams?: number } } | null = null;
 

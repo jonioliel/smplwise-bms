@@ -58,6 +58,7 @@ export function pageDoc(kind: 'user' | 'role', id: string, role: string, permiss
     views: VIEWS.map((v) => ({ ...v, name: word(v.id, lang), shared: true })),
     // the installation's permission revision of the save: it never repeats, 0 = no choice
     revision: own ? 41 : 0, updated_at: own ? '2026-12-21T08:30:00Z' : null, updated_by: own ? word('uri', lang) : null,
+    alarm_pages: 'everywhere', alarm_elsewhere: ['#/home', '#/investigate/floors/f0/history', '#/shift/now', '#/system/security/manage', '#/system/security/shift'],
     can_edit: !admin, can_add_permission: !admin && (kind === 'user' ? !id.startsWith('l_') : !['viewer', 'operator'].includes(id)),
     ...rest,
   };

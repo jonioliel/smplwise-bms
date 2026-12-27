@@ -18,7 +18,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { ToastController } from '../components/toast-controller';
 import { listRoles, listUsers } from '../api/access';
 import { ApiError, describeError } from '../api/client';
-import { addPagePermissions, clearPageAccess, getPageAccess, putPageAccess, type PageAccessDocument, type SubjectKind } from '../api/page-access';
+import { addPagePermissions, clearPageAccess, getPageAccess, putPageAccess, putPageAccessSettings, type PageAccessDocument, type SubjectKind } from '../api/page-access';
 import { navigate, parseRoute, replaceRoute } from '../router';
 import { pageSwitchedOff } from '../shell/nav';
 import { pt, type PageAccessKey } from '../i18n/page-access';
@@ -30,7 +30,7 @@ import type { FrameView } from './user-frame';
 import type { PagesToggle, RowState } from './page-tree';
 import { bodyOf, canOf, draftOf, fromRoles, limiting, sourceName, unsaved, type PageDraft } from './draft';
 import {
-  RECORDING_PAGES, allPages, applyTemplate, chosen, grantsAccess, pageAreas, pagesOf, permitted, recordingsClosed, rightsOf, templateOf, withPages,
+  ALARM_PAGES, RECORDING_PAGES, allPages, applyTemplate, chosen, grantsAccess, pageAreas, pagesOf, permitted, recordingsClosed, rightsOf, templateOf, withPages,
   type AccessMode, type PageAccess, type PageArea, type RecorderAccess, type Template,
 } from './model';
 
@@ -75,7 +75,7 @@ export class PageAccessScreen extends LitElement {
   @state() private roleDocs: PageAccessDocument[] = [];
   @state() private failed: { state: 'error' | 'forbidden' | 'missing'; text: string } | null = null;
   @state() private refusal = '';
-  @state() private busy: '' | 'save' | 'clear' | 'add' = '';
+  @state() private busy: '' | 'save' | 'clear' | 'add' | 'alarm' = '';
   /** Somebody saved in between: `other` is the version that is not on the screen now. */
   @state() private conflict: { showing: 'saved' | 'mine'; other: PageDraft; by: string } | null = null;
   @state() private users: Named[] = [];
@@ -669,6 +669,38 @@ export class PageAccessScreen extends LitElement {
     }
   }
 
+  /** ALARM-PAGES-2830: the other pages of the choice that show the alarm, once both alarm pages are closed; null: not both, or it is not his by role. */
+  private alarmElsewhere(): string[] | null {
+    const { doc } = this;
+    const a = this.shown.access;
+    if (!doc || doc.subject.admin || a.mode === 'perm' || !doc.permissions_any.includes('alarm.view') || ALARM_PAGES.some((h) => chosen(a, h))) return null;
+    return doc.alarm_elsewhere.filter((h) => chosen(a, h) && !pageSwitchedOff(h));
+  }
+
+  /** The setting is of the whole installation, so it is confirmed and saved by itself; the choice on the screen stays as it is. */
+  private async changeAlarmRule(): Promise<void> {
+    const { doc } = this;
+    if (!doc || this.busy) return;
+    const keep = doc.alarm_pages === 'everywhere';
+    const ok = await confirmDialog({
+      heading: pt(keep ? 'alKeepAsk' : 'alGoneAsk'), body: pt(keep ? 'alKeepText' : 'alGoneText'), confirmLabel: pt(keep ? 'alKeepGo' : 'alGoneGo'), cancelLabel: pt('cancel'), danger: !keep,
+    });
+    if (!ok || this.doc !== doc) return;
+    const turn = this.turn;
+    this.busy = 'alarm';
+    this.refusal = '';
+    try {
+      const next = await putPageAccessSettings({ alarm_pages: keep ? 'pages' : 'everywhere' });
+      if (turn !== this.turn) return;
+      this.doc = { ...doc, ...next };
+      this.toaster.show(pt('saved'));
+    } catch (e) {
+      if (turn === this.turn) this.refusal = describeError(e);
+    } finally {
+      if (turn === this.turn) this.busy = '';
+    }
+  }
+
   /** "Add permission": what is on the screen is saved first (the server adds only to a saved choice), then the missing ones are asked for. */
   private async addPermissions(): Promise<void> {
     const pages = this.missing();
@@ -888,6 +920,12 @@ export class PageAccessScreen extends LitElement {
         });
       const barred = d.access.mode === 'only' ? allPages(this.areas).find((p) => d.access.open.has(p.href) && !pageSwitchedOff(p.href) && this.barred(p.href)) : undefined;
       if (barred) out.push({ id: 'grant', tone: 'info', icon: 'lock', text: pt('grantNote', { name: barred.label }) });
+      const alarm = this.alarmElsewhere();
+      if (alarm?.length)
+        out.push({
+          id: 'alarm', tone: 'info', icon: 'info', text: doc.alarm_pages === 'everywhere' ? pt('alGone') : pt('alKept', { names: alarm.map((h) => this.label(h)).join(', ') }),
+          actions: doc.can_edit ? act(pt('alChange'), () => void this.changeAlarmRule()) : undefined,
+        });
       const page = d.access.mode === 'perm' || !edit ? undefined : doc.new_pages.find((h) => !d.decided.has(h) && !pageSwitchedOff(h) && !this.barred(h) && permitted(h, canOf(doc)));
       if (page) {
         const decide = (open: boolean) => this.setDraft({ access: withPages(d.access, [page], open), decided: new Set([...d.decided, page]) });

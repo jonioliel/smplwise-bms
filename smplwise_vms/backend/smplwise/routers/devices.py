@@ -40,7 +40,7 @@ from ..services import device_bulk as bulk
 from ..services import device_types
 from ..services import devices as svc
 from ..services import devices_store as store
-from ..services import building_scope, door_authority, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, switch_protection, user_prefs
+from ..services import building_scope, door_authority, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, switch_protection, user_prefs
 from ..services import service_identity
 from ..services.timeutil import parse_utc
 from ..wire import devices as W
@@ -742,6 +742,7 @@ def assign_area(entity_id: str, request: Request, principal: Principal = Depends
     secret = ha_bridge.signing_key(conn)
     if not secret or not get_setting(conn, "bridge.paired_at"):
         raise ApiError(503, "bridge_not_paired", "שיוך אזור דורש את הגשר מותקן ומצומד.")
+    place_guard.would_free(conn, principal, lambda: store.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], None, now_iso()))
     bridge_rid = uuid.uuid4().hex[:12]
     payload = ha_bridge.sign(secret, {"user_id": principal.user_id, "entity_id": entity_id, "area_id": body.area_id, "request_id": bridge_rid})
     # two-phase: the attempt row is committed (by unlocked) before Home Assistant is asked, so an area change is never
@@ -764,6 +765,7 @@ def assign_area(entity_id: str, request: Request, principal: Principal = Depends
         raise ApiError(status, "bridge_error", "תשתית המערכת דחתה את שיוך האזור.", details={"error": error})
     frow = store.floor_name(conn, arow["floor_id"]) if arow["floor_id"] else None
     store.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], frow["name"] if frow else None, now_iso())
+    building_scope.device_moved(conn, erow["area_id"], arow["area_id"])
     return {"entity_id": entity_id, "area_id": arow["area_id"], "area_name": arow["name"]}
 
 
