@@ -138,16 +138,19 @@ test.describe('what stays as it was', () => {
       await scrollTo(field, true);
       const tops = await form.evaluate((sheet) => new Promise<number[]>((done) => {
         const input = sheet.querySelector('#wa-name') as HTMLElement;
-        const seen: number[] = [];
-        const from = performance.now();
-        (sheet.querySelector('[data-save]')?.shadowRoot?.querySelector('button') as HTMLElement).click();
+        const top = () => Math.round(input.getBoundingClientRect().top);
+        const seen = [top()];
+        let still = 0;
+        // every frame of the way, until the field has the focus, is on the screen and stands still: a slow computer has more time, not a cut way
         const step = () => {
-          const top = Math.round(input.getBoundingClientRect().top);
-          if (seen.at(-1) !== top) seen.push(top);
-          if (performance.now() - from < 1500) requestAnimationFrame(step);
-          else done(seen);
+          const now = top();
+          still = seen.at(-1) === now ? still + 1 : 0;
+          if (!still) seen.push(now);
+          if (input.matches(':focus') && now >= 0 && now < innerHeight && still >= 10) done(seen);
+          else requestAnimationFrame(step);
         };
-        step();
+        (sheet.querySelector('[data-save]')?.shadowRoot?.querySelector('button') as HTMLElement).click();
+        requestAnimationFrame(step);
       }));
       console.log(`[motion] ${reducedMotion} ${JSON.stringify(tops)}`);
       expect(await focused(field)).toBe(true);
