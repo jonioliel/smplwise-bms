@@ -229,3 +229,145 @@ test.describe('a new booking', () => {
     await expect(page.locator(D).locator(FAILED)).toHaveCount(0);
   });
 });
+
+test.describe('the rooms by hour', () => {
+  const V = `${P} cal-view-rooms`;
+  const rows = `${V} [data-cal-room]`;
+  test('a day that was not read does not show the day before under its date, and is read again', async ({ page }) => {
+    await open(page, '/calendars/rooms?date=2026-10-29');
+    await expect(page.locator(rows).first()).toBeVisible();
+    await set(page, { down: ['roomsDay'] });
+    await page.locator(`${V} [data-cal-next]`).click();
+    await expect(page.locator(V).locator(FAILED)).toContainText('ההזמנות של היום הזה לא נטענו');
+    await expect(page.locator(rows)).toHaveCount(0);
+    await expect(page.locator(`${V} [data-cal-find]`)).toBeDisabled();
+    await noScroll(page);
+    await set(page, { down: [] });
+    await page.locator(V).locator(FAILED).getByRole('button').click();
+    await expect(page.locator(V).locator(FAILED)).toHaveCount(0);
+    await expect(page.locator(rows).first()).toBeVisible();
+    await expect(page.locator(`${V} [data-cal-find]`)).toBeEnabled();
+  });
+  test('while the next day is read the day before is not under its date, and a late failure of a day that was left is dropped', async ({ page }) => {
+    await open(page, '/calendars/rooms?date=2026-10-29');
+    await expect(page.locator(rows).first()).toBeVisible();
+    await set(page, { hold: ['roomsDay'] });
+    await page.locator(`${V} [data-cal-next]`).click();
+    await expect.poll(() => held(page)).toBe(1);
+    await expect(page.locator(rows)).toHaveCount(0);
+    await page.locator(`${V} [data-cal-next]`).click();
+    await expect.poll(() => held(page)).toBe(2);
+    await release(page, 1);
+    await expect(page.locator(rows).first()).toBeVisible();
+    await set(page, { down: ['roomsDay'] });
+    await release(page, 0);
+    await page.waitForTimeout(400);
+    await expect(page.locator(V).locator(FAILED)).toHaveCount(0);
+    await expect(page.locator(`${V} [role="alert"]`)).toHaveCount(0);
+    await expect(page.locator(rows).first()).toBeVisible();
+  });
+  test('a refresh that failed keeps the rooms and says that new bookings may be missing', async ({ page }) => {
+    await open(page, '/calendars/rooms?date=2026-10-29');
+    const before = await page.locator(rows).count();
+    expect(before).toBeGreaterThan(0);
+    await set(page, { down: ['roomsDay'] });
+    await page.locator(V).evaluate((el) => (el as unknown as { onChanged(): void }).onChanged());
+    await expect(page.locator(V).locator(FAILED)).toContainText('לא התעדכנו');
+    await expect(page.locator(rows)).toHaveCount(before);
+    await noScroll(page);
+  });
+  test('"no free room" of another day does not stay after a jump to today', async ({ page }) => {
+    desktopOnly();
+    await open(page, '/calendars/rooms?date=2026-10-30');
+    await expect(page.locator(rows).first()).toBeVisible();
+    await page.locator(V).evaluate((el) => { (el as unknown as { free: null }).free = null; });
+    await expect(page.locator(`${V} [data-cal-free-none]`)).toBeVisible();
+    await page.locator(`${V} [data-cal-today]`).click();
+    await expect(page.locator(`${V} [data-cal-free-none]`)).toHaveCount(0);
+  });
+});
+
+test.describe('a new maintenance window', () => {
+  const D = `${P} cal-maint-drawer`;
+  test('what the window overlaps goes at once when its hours change, and only the last answer is shown', async ({ page }) => {
+    desktopOnly();
+    await open(page, '/calendars/maint');
+    await page.locator(P).evaluate((el) => {
+      (el as HTMLElement & { drawer: unknown }).drawer = { kind: 'maint', d: { rooms: ['alon'], start: '2026-10-29T02:00:00+02:00', end: '2026-10-29T03:00:00+02:00' } };
+    });
+    const free = page.locator(`${D} [data-no-overlap]`);
+    const over = page.locator(`${D} [data-overlaps]`);
+    await expect(free).toBeVisible();
+    await set(page, { hold: ['maintPreview'] });
+    await page.locator(`${D} [data-maint-to]`).fill('04:00');
+    await page.locator(`${D} [data-maint-to]`).dispatchEvent('change');
+    await expect(free).toHaveCount(0);
+    await expect.poll(() => held(page)).toBe(1);
+    await page.locator(`${D} [data-maint-to]`).fill('23:00');
+    await page.locator(`${D} [data-maint-to]`).dispatchEvent('change');
+    await expect.poll(() => held(page)).toBe(2);
+    await release(page, 1);
+    await expect(over).toBeVisible();
+    await release(page, 0);
+    await page.waitForTimeout(400);
+    await expect(over).toBeVisible();
+    await expect(free).toHaveCount(0);
+  });
+});
+
+test.describe('the resident on a phone', () => {
+  test.beforeEach(() => test.skip(test.info().project.name !== 'mobile', 'the page of a resident is the phone\'s'));
+  const R = `${P} cal-resident`;
+  async function mine(page: Page) {
+    await open(page, '/calendars?role=resident');
+    await page.locator(`${R} [data-res-tab="mine"]`).click();
+    await expect(page.locator(`${R} [data-res-booking]`).first()).toBeVisible();
+  }
+  test('other times that were not read are not "there is no other time", and can be read again', async ({ page }) => {
+    await mine(page);
+    await set(page, { down: ['roomsDay'] });
+    await page.locator(`${R} [data-res-alts]`).first().click();
+    const sheet = page.locator(`${R} [data-res-sheet="displaced"]`);
+    await expect(sheet.locator(FAILED)).toBeVisible();
+    await expect(sheet).not.toContainText('אין כרגע זמן חלופי');
+    await set(page, { down: [] });
+    await sheet.locator(FAILED).getByRole('button').click();
+    await expect(sheet.locator('[data-res-alt]').first()).toBeVisible();
+    await expect(sheet.locator(FAILED)).toHaveCount(0);
+  });
+  test('a late answer of a sheet that was closed does not replace the times of the one that is open', async ({ page }) => {
+    await mine(page);
+    const sheet = page.locator(`${R} [data-res-sheet="displaced"]`);
+    await set(page, { hold: ['roomsDay'] });
+    await page.locator(`${R} [data-res-alts]`).first().click();
+    await expect.poll(() => held(page)).toBe(2);
+    await sheet.locator('.x').click();
+    await page.locator(`${R} [data-res-alts]`).first().click();
+    await expect.poll(() => held(page)).toBe(4);
+    await release(page, 2);
+    await release(page, 3);
+    await expect(sheet.locator('[data-res-alt]').first()).toBeVisible();
+    await set(page, { down: ['roomsDay'] });
+    await release(page, 0);
+    await release(page, 1);
+    await page.waitForTimeout(400);
+    await expect(sheet.locator('[data-res-alt]').first()).toBeVisible();
+    await expect(sheet.locator(FAILED)).toHaveCount(0);
+    await expect(sheet.locator('[data-res-error]')).toHaveCount(0);
+  });
+  test('a late answer of the ended bookings does not replace the coming ones', async ({ page }) => {
+    await mine(page);
+    await set(page, { hold: ['mine'] });
+    await page.locator(`${R} [data-res-past]`).click();
+    await expect.poll(() => held(page)).toBe(1);
+    await page.locator(`${R} [data-res-upcoming]`).click();
+    await expect.poll(() => held(page)).toBe(2);
+    await release(page, 1);
+    await expect(page.locator(`${R} [data-res-booking]`).first()).toBeVisible();
+    await set(page, { down: ['mine'] });
+    await release(page, 0);
+    await page.waitForTimeout(400);
+    await expect(page.locator(`${R} [data-res-booking]`).first()).toBeVisible();
+    await expect(page.locator(`${R} [data-res-state="mine-error"]`)).toHaveCount(0);
+  });
+});

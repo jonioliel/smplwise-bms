@@ -4,7 +4,8 @@ import '../components/sw-icon';
 import '../components/sw-state-panel';
 import '../components/sw-building-filter';
 import { keepBuilding, pickChosen, readChosen, type BuildingFilterMeta } from '../components/building-filter-logic';
-import { describeError } from '../api/client';
+import { Latest } from '../api/latest';
+import { loadFailed } from '../components/load-state';
 import type { Calendar, Equipment, RoomDay } from '../api/calendars';
 import { CAL_EVENTS, emit, visibleCals, type CalCtx } from './ctx';
 import { DAY_LONG, MONTHS, addDays, axisHours, colorVar, hm, isoDate, markOf, missingBands, pad, pageOf, roomsTapStart, sameDay, span, startOfDay, timelineWindow, wallRange } from './model';
@@ -76,7 +77,6 @@ export class CalViewRooms extends LitElement {
     @media (hover: hover) and (pointer: fine) { .pop label:hover { background: var(--sw-hover-wash); } }
     @media (pointer: coarse) { .pop label { min-block-size: 44px; } }
     .btn[aria-pressed='true'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); border-color: transparent; }
-    .fail { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .found { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     @media (max-width: 1179px) { .tl-row { grid-template-columns: 200px minmax(0, 1fr); } }
     @media (max-width: 699px) {
@@ -96,7 +96,10 @@ export class CalViewRooms extends LitElement {
   /** MULTI-BUILDING-NEXT-2500: the rooms' building filter (null = none drawn) and the chosen building ('' = the whole site). */
   @state() private buildingMeta: BuildingFilterMeta | null = null;
   @state() private building = '';
-  @state() private error = '';
+  /** CALENDAR-LOAD-FAILED-2830: the day `rooms` were read for, and the last read that failed (of which day). */
+  @state() private readDay = '';
+  @state() private failed: { e: unknown; day: string } | null = null;
+  private reads = new Latest();
   @state() private capacity = 0;
   @state() private equipment = new Set<Equipment>();
   @state() private eqOpen = false;
@@ -154,6 +157,7 @@ export class CalViewRooms extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues): void {
+    if (changed.has('day')) this.free = undefined; // a free room (or none) was found for the day that was left
     if (changed.has('ctx') || changed.has('day')) void this.load();
   }
 
@@ -173,21 +177,30 @@ export class CalViewRooms extends LitElement {
     const key = `${isoDate(this.day)}|${ctx.cals.map((c) => c.id).join(',')}`;
     if (key === this.loadedKey) return;
     this.loadedKey = key;
+    const day = isoDate(this.day);
+    const current = this.reads.begin();
     try {
-      const r = await ctx.api.roomsDay(isoDate(this.day));
-      if (key !== this.loadedKey) return;
+      const r = await ctx.api.roomsDay(day);
+      if (!current()) return;
       this.rooms = r.rooms;
+      this.readDay = day;
       this.buildingMeta = r.building_filter ?? null;
       this.building = pickChosen(this.buildingMeta, this.building || readChosen());
-      this.error = '';
+      this.failed = null;
     } catch (e) {
-      this.error = describeError(e);
+      if (!current()) return;
+      this.failed = { e, day };
+      this.loadedKey = ''; // the same day may be asked for again
     }
+  }
+
+  /** The shown day was read (once at least): the rooms and their bookings are of this day. */
+  private get known(): boolean {
+    return !!this.rooms && this.readDay === isoDate(this.day);
   }
 
   private go(step: number): void {
     this.day = addDays(this.day, step);
-    this.free = undefined;
     writeHashParams({ date: isoDate(this.day) });
   }
 
@@ -198,7 +211,7 @@ export class CalViewRooms extends LitElement {
   private filtered(): RoomDay[] {
     const ctx = this.ctx as CalCtx;
     const allowed = new Set(visibleCals(ctx).map((c) => c.id));
-    return keepBuilding(this.rooms ?? [], this.building).filter((r) => allowed.has(r.calendar_id) && (!this.capacity || (r.capacity ?? 0) >= this.capacity) && [...this.equipment].every((e) => r.equipment.includes(e)));
+    return keepBuilding((this.known ? this.rooms : null) ?? [], this.building).filter((r) => allowed.has(r.calendar_id) && (!this.capacity || (r.capacity ?? 0) >= this.capacity) && [...this.equipment].every((e) => r.equipment.includes(e)));
   }
 
   private findFree(): void {
@@ -227,6 +240,7 @@ export class CalViewRooms extends LitElement {
     const rooms = this.filtered();
     const pg = pageOf(rooms, this.page, perPageFor(this.lists.paged, this.per, rooms.length));
     const today = sameDay(this.day, ctx.now);
+    const failed = this.failed?.day === isoDate(this.day) ? this.failed : null;
     const title = phone ? `${DAY_LONG[this.day.getDay()]}, ${this.day.getDate()}.${pad(this.day.getMonth() + 1)}` : `${DAY_LONG[this.day.getDay()]}, `;
     return html`<section class="panel main" data-cal-rooms>
       <div class="ph">
@@ -240,16 +254,16 @@ export class CalViewRooms extends LitElement {
         ${phone ? nothing : html`
           <button type="button" class="btn sm" data-cal-capacity aria-pressed=${String(this.capacity > 0)} @click=${() => this.nextCapacity()}><sw-icon name="users" size="16"></sw-icon>${this.capacity ? html`<span class="num">${this.capacity}+</span> ${tr('מקומות')}` : tr('כל הקיבולות')}</button>
           <button type="button" class="btn sm" data-cal-equipment aria-pressed=${String(this.equipment.size > 0)} aria-expanded=${String(this.eqOpen)} @click=${() => (this.eqOpen = !this.eqOpen)}><sw-icon name="filter" size="16"></sw-icon>${tr('ציוד')}${this.equipment.size ? html` <span class="num">${this.equipment.size}</span>` : nothing}</button>`}
-        <button type="button" class="btn sm" data-cal-find @click=${() => this.findFree()}><sw-icon name="search" size="16"></sw-icon>${phone ? tr('חדר פנוי') : tr('מצא חדר פנוי')}</button>
+        <button type="button" class="btn sm" data-cal-find ?disabled=${!this.known} @click=${() => this.findFree()}><sw-icon name="search" size="16"></sw-icon>${phone ? tr('חדר פנוי') : tr('מצא חדר פנוי')}</button>
       </div>
       ${this.buildingMeta ? html`<sw-building-filter class="bf" data-cal-building .filter=${this.buildingMeta} value=${this.building}
         @building-change=${(e: CustomEvent<{ value: string }>) => { this.building = e.detail.value; this.page = 1; this.free = undefined; }}></sw-building-filter>` : nothing}
       ${this.eqOpen ? this.equipmentPop() : nothing}
-      ${this.error ? html`<div class="fail" role="alert">${this.error}</div>` : nothing}
+      ${failed ? html`<div data-cal-error>${loadFailed({ error: failed.e, heading: this.known ? tr('ההזמנות לא התעדכנו. ייתכן שחסרות הזמנות חדשות.') : tr('ההזמנות של היום הזה לא נטענו'), retry: () => this.load() })}</div>` : nothing}
       ${this.free === null ? html`<div class="found" role="status" data-cal-free-none>${tr('אין היום חדר פנוי לשעה אחת שמתאים לסינון.')}</div>` : nothing}
-      ${this.rooms && !rooms.length
-        ? html`<sw-state-panel icon="calendar" state="empty" data-cal-rooms-empty heading=${this.rooms.length ? tr('אין חדר שמתאים לסינון') : tr('אין חדרים להזמנה')}
-            hint=${this.rooms.length ? tr('אפשר לשנות את הקיבולת או את הציוד.') : tr('חדר הוא יומן מסוג "חדר": קיבולת, ציוד, שעות פתיחה ואישור.')}></sw-state-panel>`
+      ${failed && !this.known ? nothing : this.known && !rooms.length
+        ? html`<sw-state-panel icon="calendar" state="empty" data-cal-rooms-empty heading=${this.rooms?.length ? tr('אין חדר שמתאים לסינון') : tr('אין חדרים להזמנה')}
+            hint=${this.rooms?.length ? tr('אפשר לשנות את הקיבולת או את הציוד.') : tr('חדר הוא יומן מסוג "חדר": קיבולת, ציוד, שעות פתיחה ואישור.')}></sw-state-panel>`
         : this.timeline(pg.items, win, today)}
       ${pg.pages > 1 ? html`<div class="pager" data-cal-pager><button type="button" class="btn sm" aria-label=${tr('חדרים קודמים')} ?disabled=${pg.page <= 1} @click=${() => (this.page = pg.page - 1)}><sw-icon name="chevronBack" size="16"></sw-icon></button>
         <span class="num">${pg.page} / ${pg.pages}</span><button type="button" class="btn sm" aria-label=${tr('חדרים הבאים')} ?disabled=${pg.page >= pg.pages} @click=${() => (this.page = pg.page + 1)}><sw-icon name="chevron" size="16"></sw-icon></button></div>` : nothing}

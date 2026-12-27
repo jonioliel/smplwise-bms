@@ -7,6 +7,9 @@ Target 2.83. Screens only. Builds on LOAD-FAILED-REST-B-2830, which did the edit
 | The grid (`calendars/view-calendar.ts`) | an empty grid and one line of error; the hints read "free" from the week before; the same range was never read again | "did not load, try again"; a selection, a drag and the quick create say "whether the time is free was not checked"; a refresh that failed keeps the bookings and says they may be old; a copy is not placed among entries that were not read |
 | The approvals (`calendars/view-approvals.ts`) | the booking that holds the window was left out without a word, and "approve" still sent `displace_existing` when the server had counted a conflict | the failure is said, with "try again"; a booking is displaced only after the window was read; a late answer of another request is dropped |
 | A new booking (`calendars/event-drawer.ts`) | "free" of the time before stayed until the next answer, and answers could land in the wrong order | it goes at once, only the last answer counts, and a check that failed is said |
+| The rooms by hour (`calendars/view-rooms.ts`) | the rooms of the day before stayed under the new date, when it did not load and also while it was read, so taken hours read as free; the same day was never read again; a late failure was said on another day | only the rooms of the shown day are drawn; "the bookings of this day did not load, try again", and "find a free room" is off until they did; a refresh that failed keeps the rooms and says that new bookings may be missing |
+| A new maintenance window (`calendars/maint-drawer.ts`) | "no overlap" of the hours before stayed until the next answer, and answers could land in the wrong order | it goes at once, and only the last answer counts |
+| The resident's bookings (`calendars/resident.ts`) | other times that could not be read were shown as "there is no other time"; a late answer of a sheet that was closed, or of the ended bookings, replaced what was open | the failure is said, with "try again"; a late answer is dropped |
 
 A booking is displaced only when it stands in the lanes on the screen. When the server refuses the approval (409 `slot_held`) the bookings it names are
 added to the lanes, and "approve and displace" is then an own decision. This also covers a booking that holds only the window of another request in the
@@ -15,6 +18,10 @@ how to go on).
 
 Not covered by the screen: another date of a series, a second booking of the window, and a booking that was made meanwhile. The protection of the server
 is CALENDAR-DISPLACE-GUARD-2830.
+
+All of these are so in 2.81.2 too. Every calendar screen that reads by date was gone over. Without a change: the day of the resident's page
+(`resident.ts` clears the rooms on a change of day and drops late answers), the list of maintenance windows (one fixed range, read when it opens), and
+the calendar on the home screen, which is LOAD-FAILED-REST-A-2830.
 
 Tests, written before the code: `tests/calendar-load-failed-2830.spec.ts`.
 
@@ -29,5 +36,5 @@ Status, run on the PC at 07bc048f32:
   not run again.
 - Types of the changed files and what they import, eslint and 76 unit tests pass.
 - Pictures were looked at in Hebrew, light, desktop and phone.
-- NOT_RUN: the key under the mouse, which came after this run; the build, the types of the whole project, the pixel comparison, English and dark pictures,
+- NOT_RUN: the key under the mouse, the rooms by hour, the maintenance window and the resident, which came after this run; the build, the types of the whole project, the pixel comparison, English and dark pictures,
   a live server.
