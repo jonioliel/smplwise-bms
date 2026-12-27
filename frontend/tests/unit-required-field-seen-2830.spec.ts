@@ -244,6 +244,35 @@ test.describe('what stays as it was', () => {
     });
   }
 
+  // what a card says about itself stands there before the press, and the save may well succeed
+  for (const note of ['<div class="pad ferr">z</div>', '<div class="ferr" role="alert">z</div>', '<p class="msg" role="alert">z</p>']) {
+    test(`${note} stood in the card before the press: the focus stays on the key`, async ({ page }) => {
+      await open(page);
+      await page.evaluate((said) => {
+        document.body.innerHTML = `<div class="card">${said}<div class="fld"><input id="other"></div><button class="btn primary" id="save">x</button></div>`;
+      }, note);
+      await page.locator('#save').click();
+      await page.waitForTimeout(700);
+      expect(await focused(page.locator('#save'))).toBe(true);
+    });
+  }
+
+  test('a field that the key of one card marked does not draw the key of another', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      document.body.innerHTML = '<div class="fld"><input id="field"></div><button class="btn primary" id="one">x</button><div class="card"><button class="btn primary" id="two">y</button></div>';
+      document.getElementById('one')?.addEventListener('click', () => document.getElementById('field')?.setAttribute('aria-invalid', 'true'));
+    });
+    await page.locator('#one').click();
+    await expect.poll(() => focused(page.locator('#field'))).toBe(true);
+    // the same key again: its field is still wrong
+    await page.locator('#one').click();
+    await expect.poll(() => focused(page.locator('#field'))).toBe(true);
+    await page.locator('#two').click();
+    await page.waitForTimeout(700);
+    expect(await focused(page.locator('#two'))).toBe(true);
+  });
+
   test('the application loads it once, for every form', () => {
     expect(readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')).toMatch(/^import '\.\/components\/first-fault';/m);
   });
