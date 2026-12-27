@@ -38,3 +38,9 @@ Status, run on the PC at 07bc048f32:
 - Pictures were looked at in Hebrew, light, desktop and phone.
 - NOT_RUN: the key under the mouse, the rooms by hour, the maintenance window and the resident, which came after this run; the build, the types of the whole project, the pixel comparison, English and dark pictures,
   a live server.
+
+Paused 2026-12-27, local branch, code at b7761c4789 (tests 89c01e66de):
+
+- Review of fb27fcb6a2: the rooms by hour are fixed here, not run and not read again. The dates of a series after a refusal are solved only in
+  CALENDAR-DISPLACE-GUARD-2830, so the two rows go in together.
+- NOT_RUN: every test and every fix after 07bc048f32, also that the new tests fail on the older code; types and eslint of them.

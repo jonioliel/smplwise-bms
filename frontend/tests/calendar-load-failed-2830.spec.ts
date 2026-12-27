@@ -268,12 +268,12 @@ test.describe('the rooms by hour', () => {
   });
   test('a refresh that failed keeps the rooms and says that new bookings may be missing', async ({ page }) => {
     await open(page, '/calendars/rooms?date=2026-10-29');
-    const before = await page.locator(rows).count();
-    expect(before).toBeGreaterThan(0);
+    await expect(page.locator(rows).first()).toBeVisible();
+    const first = await page.locator(rows).first().getAttribute('data-cal-room');
     await set(page, { down: ['roomsDay'] });
     await page.locator(V).evaluate((el) => (el as unknown as { onChanged(): void }).onChanged());
     await expect(page.locator(V).locator(FAILED)).toContainText('לא התעדכנו');
-    await expect(page.locator(rows)).toHaveCount(before);
+    await expect(page.locator(rows).first()).toHaveAttribute('data-cal-room', first!); // the line takes the place of a room or two: the rest are on the next page
     await noScroll(page);
   });
   test('"no free room" of another day does not stay after a jump to today', async ({ page }) => {
@@ -360,7 +360,8 @@ test.describe('the resident on a phone', () => {
     await set(page, { hold: ['mine'] });
     await page.locator(`${R} [data-res-past]`).click();
     await expect.poll(() => held(page)).toBe(1);
-    await page.locator(`${R} [data-res-upcoming]`).click();
+    // the keys are not drawn while a list is read; a booking that is made meanwhile opens the coming ones, in these two steps
+    await page.locator(R).evaluate((el) => { const x = el as unknown as { past: boolean; loadMine(): Promise<void> }; x.past = false; void x.loadMine(); });
     await expect.poll(() => held(page)).toBe(2);
     await release(page, 1);
     await expect(page.locator(`${R} [data-res-booking]`).first()).toBeVisible();
