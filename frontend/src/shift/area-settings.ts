@@ -159,7 +159,7 @@ export class ShiftAreaSettingsCards extends LitElement {
         <h2 data-of="events">${tr('מי רושם וסוגר אירועים')}</h2>
         <div class="may" data-of="events"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
           ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div>
-        ${d.end_by ? html`<div class="srow wrap" data-of="team"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
+        ${d.end_by ? html`<div class="srow wrap" data-of="events"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => this.set({ end_by: e.detail.value as EndBy })}></sw-segmented></div>` : nothing}
         ${d.swaps ? html`<div class="srow" data-of="team"><div class="tx"><b>${tr('בקשות החלפה פתוחות לעובד')}</b></div>
           <need-stepper .value=${d.swaps.max_open} .min=${d.ranges.swaps_open?.[0] ?? 1} .max=${d.ranges.swaps_open?.[1] ?? 100} label=${tr('בקשות החלפה פתוחות לעובד')} data-setting="swaps_open" @value=${(e: CustomEvent<number>) => this.set({ swaps: { max_open: e.detail } })}></need-stepper></div>` : nothing}</section>

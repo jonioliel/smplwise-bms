@@ -1360,13 +1360,14 @@ test.describe('settings', () => {
         const bar = phone() ? await page.evaluate(() => parseFloat(document.querySelector('sw-app')?.style.getPropertyValue('--sw-bottomnav-h') ?? '') || 0) : 0;
         expect((save?.y ?? 1e6) + (save?.height ?? 0), 'the save button stands above the bottom bar').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) - bar);
       };
-      await expect(cards.locator('[data-setting="end_by"]')).toBeVisible();
+      await expect(cards.locator('[data-setting="remind_workers"]')).toBeVisible();
       await whole();
       await shot(page, `settings-${v.name}`);
-      await cards.locator('[data-setting="end_by"]').getByRole('button').last().click();
-      await pane(1);
+      await pane(1); // who ends a shift stands with who writes and closes events (SHIFT-FOLLOWUPS-2850)
+      await expect(cards.locator('[data-setting="end_by"]')).toBeVisible();
       await whole();
       if (!wide()) await shot(page, `settings-events-${v.name}`);
+      await cards.locator('[data-setting="end_by"]').getByRole('button').last().click();
       await cards.locator('[data-may="backup.record"]').click();
       await pane(2);
       await whole();
