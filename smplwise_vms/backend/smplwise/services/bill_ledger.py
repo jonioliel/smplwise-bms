@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import pairwise
@@ -34,6 +34,7 @@ from ..errors import ApiError, conflict, not_found
 from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_removed
+from . import bill_rounds
 from . import energy_periods as per
 from . import energy_pricing as px
 from .energy_consumption import QUARTER_S, data_until, quarter
@@ -856,12 +857,18 @@ def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: p
 
 
 def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> AutoOutcome:
+    """`auto_round` without a pause."""
+    return bill_rounds.whole(auto_round(kind, db, now, hooks))
+
+
+def auto_round(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> Generator[None, None, AutoOutcome]:
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
     runs before the write lock, on a read connection; an account changed meanwhile is left for the next pass. Something unexpected in one bill
     is the end of that bill only: a draft that a person issues. When even the draft could not be stored nothing of it is left but that it failed
     (`_not_stored`), and the pass fails after the other bills, so that it is known and the next one tries again. However the pass ends, the bills
-    that failed are told."""
+    that failed are told. BILLS-TIME-BUDGET-2830: a pause before every bill (services/bill_rounds.py); a round that was dropped in a pause tells
+    nothing, and the next one does."""
     out = AutoOutcome()
     with db.connection(mode="read", label=f"{kind.name}.auto.scan") as rconn:
         if hooks.enabled is not None and not hooks.enabled(rconn):
@@ -869,20 +876,25 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         delay = dt.timedelta(hours=int(hooks.read_settings(rconn)["auto"]["delay_hours"]))
         accounts = rconn.execute(f"SELECT * FROM {kind.accounts_table} WHERE deleted_at IS NULL AND status = 'active' AND auto_mode != 'off' ORDER BY created_at").fetchall()
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
+    dropped = False
     try:
-        _auto_pass(kind, db, now, hooks, work, out)
+        yield from _auto_pass(kind, db, now, hooks, work, out)
+    except GeneratorExit:
+        dropped = True
+        raise
     finally:
-        if hooks.bills_failed is not None:
+        if hooks.bills_failed is not None and not dropped:
             hooks.bills_failed(db)
     return out
 
 
-def _auto_pass(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks, work: list[tuple[sqlite3.Row, list[per.Period]]], out: AutoOutcome) -> None:
-    """The bills of `auto_generate`, one after the other, each in a transaction of its own."""
-    before_issue.settle(kind, db, hooks.provider, hooks.log)
+def _auto_pass(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks, work: list[tuple[sqlite3.Row, list[per.Period]]], out: AutoOutcome) -> Generator[None, None, None]:
+    """The bills of `auto_round`, one after the other, each in a transaction of its own."""
+    yield from before_issue.settling(kind, db, hooks.provider, hooks.log)
     broken: Exception | None = None
     for acc, periods in work:
         for p in periods:
+            yield
             try:
                 with db.connection(mode="read", label=f"{kind.name}.auto.compute") as rconn:
                     if rconn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND period_end > ? AND state != 'void' LIMIT 1",

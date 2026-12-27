@@ -80,6 +80,7 @@ GOLDEN = [
     ("services.automations:janitor", ("db", "values"), "automations janitor failed", False),
     ("services.media_store:janitor", ("db",), "media janitor failed", False),
     ("_announcements", (), "announcements janitor failed", False),
+    ("services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed", False),  # BILLS-TIME-BUDGET-2830: before the bills
     ("services.energy_billing:janitor", ("db", "settings"), "energy billing janitor failed", False),
     ("services.quiet_windows:janitor", ("db",), "quiet windows janitor failed", False),
     ("services.needs_review:janitor", ("db",), "needs-review janitor failed", False),
@@ -91,7 +92,6 @@ GOLDEN = [
     ("services.camera_sources:reconcile", ("db", "settings"), "camera sources reconcile failed", False),
     ("services.energy_sampler:janitor", ("db", "settings"), "energy janitor failed", False),
     ("services.water_sampler:janitor", ("db", "settings"), "water janitor failed", False),
-    ("services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed", False),
     ("services.water_billing:janitor", ("db", "settings"), "water billing janitor failed", False),
     ("services.generator_runtime:janitor", ("db",), "generator janitor failed", False),
     ("services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed", False),

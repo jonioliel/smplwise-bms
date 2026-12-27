@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -39,6 +39,7 @@ from . import bill_catch_up
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_removed
+from . import bill_rounds
 from . import how_to_pay
 from . import energy_calendar as ecal
 from . import energy_calibration as ecb
@@ -1974,12 +1975,17 @@ def _bills_failed(db: Database) -> None:
 
 
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
-    """One pass of the automatic generation (services/bill_ledger.auto_generate). Idempotent: the (account, period) run row is written in
+    """`auto_round` without a pause."""
+    return bill_rounds.whole(auto_round(db, provider, now, settings))
+
+
+def auto_round(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> Generator[None, None, AutoOutcome]:
+    """One pass of the automatic generation (services/bill_ledger.auto_round). Idempotent: the (account, period) run row is written in
     the same transaction as the draft, and the write re-checks it, so a second process, a double tick or a restart in the middle never
     makes a second bill. The computation runs before the write lock. The names below are looked up when the pass calls them (test seams)."""
     fixed = provider
     now = now or now_utc()
-    return bl.auto_generate(KIND, db, now, bl.AutoHooks(
+    return bl.auto_round(KIND, db, now, bl.AutoHooks(
         log=log,
         read_settings=lambda c: read_settings(c),
         provider=lambda c: fixed or get_provider(c, settings),
@@ -2021,17 +2027,20 @@ def retention(db: Database, data_dir: Path | None, now: dt.datetime | None = Non
 
 
 def janitor(db: Database, settings: Any = None) -> AutoOutcome | None:
-    """The janitor step (main.janitor_tick, every 30 s): the automatic generation at most every 5 minutes, retention hourly."""
+    """The janitor step (main.janitor_tick, every 30 s): the automatic generation at most every 5 minutes, retention hourly.
+    A long round is done in parts, a part in every pass (services/bill_rounds.py)."""
     import time
 
     key = str(getattr(db, "path", ""))
     if time.monotonic() - _LAST_RETENTION.get(key, -1e9) >= RETENTION_EVERY_S:
         _LAST_RETENTION[key] = time.monotonic()
         retention(db, getattr(settings, "data_dir", None))
-    if time.monotonic() - _LAST_AUTO.get(key, -1e9) < AUTO_EVERY_S:
-        return None
-    _LAST_AUTO[key] = time.monotonic()
-    return auto_generate(db, settings=settings)
+    if not bill_rounds.running(KIND.name, key):
+        if time.monotonic() - _LAST_AUTO.get(key, -1e9) < AUTO_EVERY_S:
+            return None
+        _LAST_AUTO[key] = time.monotonic()
+        bill_rounds.begin(KIND.name, key, auto_round(db, settings=settings))
+    return bill_rounds.turn(KIND.name, key)
 
 
 # ====================================================================== PDF storage
