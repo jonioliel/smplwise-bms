@@ -36,6 +36,8 @@ export interface Ctl {
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
   /** WATER-BILLS-200-2820: this many older bills, a month each */
   history?: number;
+  /** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay */
+  payMissing?: boolean;
 }
 export interface Opts {
   skin?: SkinId;

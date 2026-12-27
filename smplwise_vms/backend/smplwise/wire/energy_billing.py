@@ -891,6 +891,8 @@ class EnergyBeforeIssue(WireModel):
     that no bill in force remembers once this bill is voided."""
     also_unchecked: Literal[True] = None
     """Only of an issued bill, and only when the bills beside it could not be compared: `also` is empty because nobody knows. `payments` was checked."""
+    pay_missing: bool
+    """The draft asks for money and nobody wrote how to pay (`how_to_pay` of the billing settings), so the tenant will not see it. Told, and not asked about."""
 
 
 class EnergyAutoRun(WireModel):

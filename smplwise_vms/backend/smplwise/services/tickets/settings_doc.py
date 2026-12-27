@@ -257,6 +257,16 @@ def _dept_id(v: Any) -> str:
     return v
 
 
+_CALL = re.compile(r"[+*]?[0-9](?:[0-9 -]{0,18}[0-9])?")
+
+
+def _call_number(v: Any) -> str:
+    """REPORT-STICKER-2820: a number a phone can dial (a desk, `*1234`), or "" (no button)."""
+    if not isinstance(v, str) or (v and not _CALL.fullmatch(v)):
+        raise ValueError("invalid")
+    return v
+
+
 def _ids(v: Any) -> list[str]:
     if not isinstance(v, list) or len(v) > NOTIFY_PICK_MAX or not all(isinstance(x, str) and _PRINCIPAL_ID.match(x) for x in v):
         raise ValueError("invalid")
@@ -596,6 +606,16 @@ SCHEMA: dict[tuple[str, ...], tuple[Any, Callable[[Any], Any]]] = {
     ("intake", "draft_ttl_days"): (14, int_range(1, 60)),
     ("intake", "rejected_keep_days"): (7, int_range(1, 30)),
     ("intake", "block_days"): (30, int_range(1, 90)),
+    # REPORT-STICKER-2820: stickers anybody may scan to report a fault (each report waits for a person). OFF by default: not to be turned on
+    # at a site before the separate security review of the public page
+    ("intake", "stickers"): (False, boolean),
+    ("intake", "sticker_emergency_phone"): ("", _call_number),  # the "call the desk" button of the report page
+    # who gets the one message after an approval: the first 3 numbers of a draft in the send hours | every number left, at any hour (the owner,
+    # 24.12). The numbers were typed by strangers and never verified; the cap of a day stays in both
+    ("intake", "sticker_reply_to"): ("first3", _choice("first3", "all")),
+    # STICKER-DANGER-ASK-2830: when a serious problem without words of danger rings in the quiet hours: after a yes to "is a person in danger now?" |
+    # every one, without a question | none, without a question. Words of danger ring in all three
+    ("intake", "sticker_night_ring"): ("ask", _choice("ask", "always", "never")),
 }
 
 STAT_NUMBERS: tuple[str, ...] = ("response", "arrival", "repeat", "quote", "returned", "volume")
