@@ -379,6 +379,17 @@ export const elecCss = css`
   .row:has(> [data-take-off], > [data-put-back]) + .row {
     margin-block-start: 0.5em;
   }
+  /* BILL-NO-PAY-DETAILS-2830: one short sentence, so its key stays beside it on a phone too. Under it, the dialog of the issue scrolled */
+  .row:has(> [data-pay-missing-go]) {
+    flex-wrap: nowrap;
+  }
+  .row:has(> [data-pay-missing-go]) > .grow {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .row > [data-pay-missing-go] {
+    flex: none;
+  }
   input:focus,
   select:focus,
   textarea:focus {
@@ -903,6 +914,9 @@ export const elecCss = css`
   :is([data-same-days]:has(~ [data-odd-readings]), [data-same-days] ~ [data-odd-readings]) .alert {
     padding-block: var(--sw-s-2);
     font-size: var(--sw-fs-sm);
+  }
+  [data-same-days] ~ [data-odd-readings] ~ [data-pay-missing] .alert {
+    padding-block: var(--sw-s-2);
   }
   .alert.err .x {
     color: var(--sw-danger-text);
