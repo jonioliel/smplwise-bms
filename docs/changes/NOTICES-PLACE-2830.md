@@ -59,6 +59,9 @@ Results on a local trial merge of this branch with the 2.82 train (f3f1d15f65) a
 | `test_routers_table_2440` | 10 passed |
 | `test_page_routes_2770`, with the two lines below | 28 passed |
 
+Beside them, on the same merge, 27 files of the map, the areas, the buildings, page access, the permissions, the alerts and the source scans: 402 passed, 1 skipped,
+none failed.
+
 The two words of the residents' vocabulary that failed on the base of this branch are in 2.82. NOT_RUN: the rest of the server suite.
 
 ## At the merge with 2.82

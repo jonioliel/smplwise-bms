@@ -38,4 +38,4 @@ Run 27.12 on a trial merge of this branch (53249bb260) with the 2.82 train (57f6
 
 Again on a trial merge of d5900e4c89 with f3f1d15f65: 9, 4 and 36 passed; `test_page_routes_2770` 28 passed with the two lines that `NOTICES-PLACE-2830.md` gives.
 The screen spec on this branch alone: two cases fail on each size, on the number of pages of an area and on a part that is off; both expectations were corrected in
-2.82 (a0e0db25b6), which this branch does not have.
+2.82 (a0e0db25b6), which this branch does not have. On the trial merge the whole spec passed on desktop, tablet and phone.

@@ -40,5 +40,5 @@ typed stays there.
 | Types of the application and of the tests, eslint of the two files, build | clean |
 
 On a local trial merge with the 2.82 train (f3f1d15f65): `test_rules_devices_2830` 11 passed, `test_camera_deny_reports_2780` 22 passed and 1 skipped (a PDF library
-this PC lacks), `test_rules` 3 passed. The two lines that `test_page_routes_2770.py` needs at the merge are in `NOTICES-PLACE-2830.md`.
+this PC lacks), `test_rules` 3 passed, the screen spec passed on three sizes. The two lines that `test_page_routes_2770.py` needs at the merge are in `NOTICES-PLACE-2830.md`.
 NOT_RUN: the rest of the server suite and of the screens.
