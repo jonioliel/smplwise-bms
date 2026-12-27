@@ -1,0 +1,79 @@
+"""AREA-RULE-NOTICE-2830: the one notice to the administrators after the upgrade - to how many people the mark on the map opens a device whose area
+belongs to a place that is denied to them (services/building_scope.area_rule), and how many devices these are."""
+from __future__ import annotations
+
+import sqlite3
+from copy import copy
+from dataclasses import replace
+
+from ..db import get_setting, set_setting
+from ..rbac import Principal, authorize
+from . import building_scope, door_authority, ha_scope, intercom_doors
+from .place_guard import Reach
+
+TOLD = "access.area_rule_told"  # settings: the administrators were told after the upgrade, or there was nothing to tell
+SOURCE = "access.area_rule"
+
+
+def opened(conn: sqlite3.Connection, older: bool = False, *, dev_mode: bool = False) -> tuple[set[str], set[str]]:
+    """(the people, the devices): what the upgrade adds. Only while the mapping counts and the mark decides: before, the area of a marked device
+    kept it from a holder of the whole installation, and an intercom door from every kind of holder. An earlier release than 2.82 (`older`)
+    judged the doors alone by the area."""
+    from .notify_visibility import active_principals
+
+    people: set[str] = set()
+    devices: set[str] = set()
+    if not building_scope.mapping_reach_on(conn) or building_scope.area_rule(conn) != "map":
+        return people, devices
+    live = {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE removed_at IS NULL AND disabled = 0")}
+    source = {r["id"]: r["source"] for r in conn.execute("SELECT id, source FROM users")}
+    for who in active_principals(conn):
+        reach = Reach(conn, who)
+        hit = set() if older else _devices(conn, reach) & live
+        if door_authority.UNLOCK in reach.floors:
+            hit |= _doors(conn, replace(who, source=source.get(who.user_id) or "ingress"), dev_mode) & live
+        if hit:
+            people.add(who.user_id)
+            devices |= hit
+    return people, devices
+
+
+def _devices(conn: sqlite3.Connection, reach: Reach) -> set[str]:
+    out: set[str] = set()
+    for permission, (_wide, floors) in reach.floors.items():
+        if not floors.everywhere or not floors.mapped_out:
+            continue  # whoever holds single places had these devices by the mark before
+        was = copy(floors)
+        was.area_out = floors.mapped_out
+        was.through = {}  # empty first: a group that is out is not asked about its members
+        if permission in ha_scope.OPERATE:
+            was.through = ha_scope._groups_out(conn, was)
+        placed = reach.placed(permission)
+        out |= {e for e in {*was.mapped_out, *was.through} if reach.concerns(permission, e) and ha_scope.entity_visible(False, floors, placed, e)
+                and not ha_scope.entity_visible(False, was, placed, e)}
+    return out
+
+
+def _doors(conn: sqlite3.Connection, who: Principal, dev_mode: bool) -> set[str]:
+    """The intercom doors he may open now although their area belongs to a denied place."""
+    out: set[str] = set()
+    for row in intercom_doors.map_rows(conn):
+        eid = row["entity_id"]
+        _targets, _shared, by_area = door_authority._entity_targets(conn, eid, True)
+        if any(authorize(conn, who, door_authority.UNLOCK, t).reason == "explicit_deny" for t in by_area) and door_authority.check(
+                conn, who, row["config_entry_id"], int(row["physical_index"]), entity_id=eid, dev_mode=dev_mode).allowed:
+            out.add(eid)
+    return out
+
+
+def tell_after_upgrade(conn: sqlite3.Connection, older: bool = False, *, dev_mode: bool = False) -> int:
+    """Once in an installation. It says how many, never who or which."""
+    from . import notify
+
+    if get_setting(conn, TOLD):
+        return 0
+    people, devices = opened(conn, older, dev_mode=dev_mode)
+    if people:
+        notify.emit(conn, notify.Signal(SOURCE, "system", "area_rule", params={"number": len(people), "devices": len(devices)}, link="#/system/diagnostics?tab=buildings"))
+    set_setting(conn, TOLD, "1")
+    return len(people)
