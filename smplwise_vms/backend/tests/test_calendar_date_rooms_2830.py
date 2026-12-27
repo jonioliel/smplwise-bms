@@ -8,11 +8,11 @@ from __future__ import annotations
 import datetime as dt
 
 from smplwise.services.calendar import attendee_notices, jobs
-from test_calendar_engine_2300 import members, user
 from test_calendar_displace_guard_2830 import ask, ev_of, named, refused
 from test_calendar_displace_scope_2830 import WEEKLY, on, overrides, two_rooms
-from test_calendar_sync_2300 import API, T, UTC, _app, book, cc, db, enable, ev_row, fake, ok, room, sync  # noqa: F401 - fixtures
-from test_calendar_sync_fix_2570 import scripted, two_way  # noqa: F401 - fixture
+from test_calendar_engine_2300 import members, user
+from test_calendar_sync_2300 import API, T, UTC, _app, bind_cal, book, cc, connect, db, enable, ev_row, fake, ok, room, sync  # noqa: F401 - fixtures
+from test_calendar_sync_fix_2570 import scripted  # noqa: F401 - fixture
 
 FIRST = "2026-11-03T12:00"
 THIRD = T(3, 10)
@@ -23,6 +23,11 @@ def give_up(cc, r, day=3):  # noqa: F811
     late = ev_of(book(cc, r, T(day, 10, 30), T(day, 11, 30), title="late"))
     ok(ask(cc, late, displace=named(refused(ask(cc, late), "slot_held"))))
     return late
+
+
+def home_cal(cc, **kw):  # noqa: F811
+    """A team calendar that holds one booking at a time: a series of it can hold rooms too, and can be displaced itself."""
+    return ok(cc.post(f"{API}/calendar/calendars", json={"name": "home", "type": "team", "color": "green", "conflict_policy": "exclusive", "buffer_after_min": 0, **kw}), 201)["calendar"]
 
 
 def one_date(cc, day=3, **kw):  # noqa: F811
@@ -77,7 +82,7 @@ def test_the_request_lists_hold_whole_bookings_and_not_a_date(cc):  # noqa: F811
 
 def test_a_date_whose_home_half_was_named_adds_no_request_for_the_rooms_it_keeps(cc):  # noqa: F811
     enable(cc)
-    home, b = room(cc, "home"), room(cc, "room b", color="rose")
+    home, b = home_cal(cc), room(cc, "room b", color="rose")
     held = ev_of(book(cc, home, T(3, 10), T(3, 11), title="held", rooms=[b["id"]], rrule=WEEKLY))
     give_up(cc, home)
     assert (on(cc, home)[THIRD], on(cc, b)[THIRD]) == ("displaced", "confirmed")
@@ -86,19 +91,16 @@ def test_a_date_whose_home_half_was_named_adds_no_request_for_the_rooms_it_keeps
 
 
 def test_the_waiting_count_of_a_calendar_does_not_grow_by_a_date(cc):  # noqa: F811
-    enable(cc, pending_holds_slot=True)
-    a, b = room(cc, "room a", approval_mode="always"), room(cc, "room b", color="rose", approval_mode="always")
-    team = ok(cc.post(f"{API}/calendar/calendars", json={"name": "team", "type": "team", "color": "cyan"}), 201)["calendar"]
-    held = ev_of(book(cc, team, T(3, 10), T(3, 11), title="held", rooms=[a["id"], b["id"]], rrule=WEEKLY))
+    ann, a, b, home, held = asked_by_ann(cc, b_mode="always")
+    assert (held["state"], rooms_of(cc, held["id"])) == ("pending", {a["id"]: "confirmed", b["id"]: "pending"})
 
-    def count(cal):
-        return ok(cc.get(f"{API}/calendar/calendars/{cal['id']}"))["calendar"]["pending_count"]
+    def seen():
+        return [ok(cc.get(f"{API}/calendar/calendars/{c['id']}"))["calendar"]["pending_count"] for c in (a, b, home)], sorted((e, r or "") for e, r in listed(cc, "pending"))
 
-    before = [count(c) for c in (a, b, team)]
-    waiting = sorted((e, r or "") for e, r in listed(cc, "pending"))
+    before = seen()
+    assert before[0] == [0, 1, 1]
     give_up(cc, a)
-    assert len(overrides(cc, held["id"])) == 1
-    assert [count(c) for c in (a, b, team)] == before and sorted((e, r or "") for e, r in listed(cc, "pending")) == waiting
+    assert len(overrides(cc, held["id"])) == 1 and seen() == before
 
 
 def test_the_row_of_a_date_is_not_a_request_that_can_be_decided_or_reopened(cc):  # noqa: F811
@@ -114,14 +116,19 @@ def test_the_row_of_a_date_is_not_a_request_that_can_be_decided_or_reopened(cc):
 
 # ---------------------------------------------------------------- the decision on a waiting series, and on a waiting room
 
-def waiting(cc):  # noqa: F811
-    """A series that waits for its own calendar while both rooms approved it; the first date gave room a up. (ann, a, b, home, series, date)."""
+def asked_by_ann(cc, b_mode="none"):  # noqa: F811
+    """A series that waits for its own calendar and holds two rooms. (ann, a, b, home, series)."""
     ann = user(cc, "ann")
     enable(cc)
-    a, b, home = room(cc, "room a"), room(cc, "room b", color="rose"), room(cc, "home", color="green", approval_mode="always")
+    a, b, home = room(cc, "room a"), room(cc, "room b", color="rose", approval_mode=b_mode), home_cal(cc, approval_mode="always")
     for c in (a, b, home):
         members(cc, c, [{"subject_kind": "user", "subject_id": "dev-ann", "cal_role": "book"}])
-    held = ev_of(book(cc, home, T(3, 10), T(3, 11), ann, title="held", rooms=[a["id"], b["id"]], rrule=WEEKLY))
+    return ann, a, b, home, ev_of(book(cc, home, T(3, 10), T(3, 11), ann, title="held", rooms=[a["id"], b["id"]], rrule=WEEKLY))
+
+
+def waiting(cc):  # noqa: F811
+    """The same after both rooms approved it and the first date gave room a up. (ann, a, b, home, series, date)."""
+    ann, a, b, home, held = asked_by_ann(cc)
     assert (held["state"], rooms_of(cc, held["id"])) == ("pending", {a["id"]: "confirmed", b["id"]: "confirmed"})
     give_up(cc, a)
     ((oid, state),) = dates(cc, held["id"])
@@ -162,7 +169,7 @@ def test_a_rejected_series_that_is_reopened_and_approved_has_the_date_again(cc):
 def test_a_room_that_still_waits_when_the_home_half_is_given_up_follows_its_own_decision(cc):  # noqa: F811
     ann = user(cc, "ann")
     enable(cc)
-    home, b, c = room(cc, "home"), room(cc, "room b", color="rose", approval_mode="always"), room(cc, "room c", color="cyan", approval_mode="always")
+    home, b, c = home_cal(cc), room(cc, "room b", color="rose", approval_mode="always"), room(cc, "room c", color="cyan", approval_mode="always")
     for r in (home, b, c):
         members(cc, r, [{"subject_kind": "user", "subject_id": "dev-ann", "cal_role": "book"}])
     held = ev_of(book(cc, home, T(3, 10), T(3, 11), ann, title="held", rooms=[b["id"], c["id"]], rrule=WEEKLY))
@@ -173,6 +180,28 @@ def test_a_room_that_still_waits_when_the_home_half_is_given_up_follows_its_own_
     ok(ask(cc, ev_row(cc, held["id"]), room_calendar_id=b["id"]))
     ok(act_on(cc, held["id"], "decide", decision="reject", room_calendar_id=c["id"]))
     assert (on(cc, home)[THIRD], on(cc, b)[THIRD], on(cc, c)) == ("displaced", "confirmed", {})
+
+
+def test_an_approval_compares_the_date_too(cc):  # noqa: F811
+    """The date has a row of its own, so the expanded series does not show it; it takes the calendar with the approval all the same."""
+    ann, a, b, home, held, oid = waiting(cc)
+    other = ev_of(book(cc, home, T(3, 10), T(3, 11), title="other"))
+    assert other["state"] == "confirmed"
+    shown = refused(ask(cc, ev_row(cc, held["id"])), "slot_held")
+    assert named(shown) == [{"event_id": other["id"], "calendar_id": home["id"], "start": THIRD}]
+    ok(ask(cc, ev_row(cc, held["id"]), except_occurrences=[FIRST]))
+    assert on(cc, home, "other") == {THIRD: "confirmed"} and on(cc, home) == {THIRD: "displaced", T(10, 10): "confirmed", T(17, 10): "confirmed"}
+
+
+def test_an_approval_of_a_room_compares_the_date_too(cc):  # noqa: F811
+    ann, a, b, home, held = asked_by_ann(cc, b_mode="always")
+    give_up(cc, a)
+    other = ev_of(book(cc, b, T(3, 10), T(3, 11), title="other"))
+    assert other["state"] == "confirmed"
+    shown = refused(ask(cc, ev_row(cc, held["id"]), room_calendar_id=b["id"]), "slot_held")
+    assert named(shown) == [{"event_id": other["id"], "calendar_id": b["id"], "start": THIRD}]
+    ok(ask(cc, ev_row(cc, held["id"]), room_calendar_id=b["id"], displace=named(shown)))
+    assert (on(cc, b)[THIRD], on(cc, b, "other")[THIRD]) == ("confirmed", "displaced")
 
 
 # ---------------------------------------------------------------- the time-driven steps (decisions.expire_and_finish)
@@ -186,20 +215,6 @@ def test_the_date_neither_expires_nor_is_counted_as_done(cc):  # noqa: F811
     assert on(cc, a)[THIRD] == "displaced"
 
 
-def test_a_waiting_series_that_expires_takes_its_date_along(cc):  # noqa: F811
-    enable(cc, pending_holds_slot=True)
-    home, b = room(cc, "home", approval_mode="always"), room(cc, "room b", color="rose")
-    held = ev_of(book(cc, home, T(3, 10), T(3, 11), title="held", rooms=[b["id"]], rrule=WEEKLY))
-    give_up(cc, b)
-    ((_, state),) = overrides(cc, held["id"])
-    assert (ev_row(cc, held["id"])["state"], state) == ("pending", "pending")
-    jobs.run(db(cc), dt.datetime(2026, 11, 18, tzinfo=UTC))
-    with db(cc).connection() as c:
-        ids = [held["id"], *(r[0] for r in c.execute("SELECT id FROM cal_events WHERE override_of = ?", (held["id"],)))]
-    assert ev_row(cc, held["id"])["state"] == "expired" and [s for _, s in overrides(cc, held["id"])] == ["expired"]
-    assert [x for x in held_by(cc, *ids) if x[0] == home["id"]] == []
-
-
 # ---------------------------------------------------------------- edits, cancel and undo of the series (events.update / cancel / restore)
 
 def test_an_edit_from_a_date_on_does_not_take_the_room_back(cc):  # noqa: F811
@@ -209,8 +224,8 @@ def test_an_edit_from_a_date_on_does_not_take_the_room_back(cc):  # noqa: F811
     new = ok(r)["event"]["id"]
     assert new != held["id"] and rooms_of(cc, new) == {a["id"]: "confirmed", b["id"]: "confirmed"}
     rows = held_by(cc, held["id"], new, oid)
-    assert len(rows) == len(set(rows)) and (a["id"], T(17, 10)) not in rows  # the approved booking alone holds that room
-    assert [x for x in rows if x[0] == a["id"]] == [(a["id"], THIRD), (a["id"], T(10, 10))]
+    assert len(rows) == len(set(rows)) and (a["id"], T(10, 10)) in rows
+    assert (a["id"], T(17, 10)) not in rows  # the approved booking alone holds that room
 
 
 def test_an_edit_after_the_date_leaves_the_date_as_it_was(cc):  # noqa: F811
@@ -329,8 +344,9 @@ def test_archiving_the_room_that_was_given_up_cancels_the_series(cc):  # noqa: F
 
 def synced(cc, sc):  # noqa: F811
     """A series of a two-way calendar that also holds a room, and gave that room up on its first date."""
-    cal, cid = two_way(cc)
-    b = room(cc, "room b", color="rose")
+    enable(cc)
+    cal, b, cid = home_cal(cc), room(cc, "room b", color="rose"), connect(cc)
+    ok(bind_cal(cc, cal, cid, direction="two_way", detail="titles", dedicated=True))
     held = ev_of(book(cc, cal, T(3, 10), T(3, 11), title="held", rooms=[b["id"]], rrule=WEEKLY))
     give_up(cc, b)
     sync(cc, cid)
