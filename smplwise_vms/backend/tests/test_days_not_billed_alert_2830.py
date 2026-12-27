@@ -14,6 +14,8 @@ from smplwise.services import energy_notify
 from smplwise.services import energy_periods as per
 from smplwise.services import notify_policy as pol
 
+MEASURED = 31 * 24 + 100  # hours from 1 October, to the first days of November: days of a meter that never reported are no days without a bill
+
 
 @pytest.fixture(autouse=True)
 def _a_new_day():
@@ -30,6 +32,7 @@ def notices(w) -> list:
 def test_the_rest_of_a_month_is_told_once_after_it_ended(world, clock):  # noqa: F811
     w = world
     group(w)
+    feed(w, 1, MEASURED)
     clock(10, 16)
     w.draft(HALF)
     run(w, clock(10, 20))
@@ -66,7 +69,8 @@ def test_a_period_that_joined_is_told_too(world, clock):  # noqa: F811
     clock(11, 16)
     world.draft({"from": "2026-11-01", "to": "2026-11-15"})
     run(world, clock(12, 2))
-    assert [[d[1:] for d in json.loads(n["origin_json"])["days"]] for n in notices(world)] == [[["2026-10-01", "2026-11-01"]], [["2026-11-16", "2026-12-01"]]]
+    said = [[d[1:] for d in json.loads(n["origin_json"])["days"]] for n in notices(world)]
+    assert sorted(said) == [[["2026-10-01", "2026-11-01"]], [["2026-11-16", "2026-12-01"]]], "each once; both notices are written in the same second here"
 
 
 def test_it_is_looked_for_once_a_day_from_the_morning(world, clock, monkeypatch):  # noqa: F811
@@ -88,6 +92,7 @@ def test_it_is_looked_for_once_a_day_from_the_morning(world, clock, monkeypatch)
 def test_days_that_were_settled_are_not_told(world, clock, how):  # noqa: F811
     w = world
     group(w)
+    feed(w, 1, MEASURED)
     clock(10, 16)
     w.draft(HALF)
     clock(11, 1)
@@ -103,6 +108,7 @@ def test_days_that_were_settled_are_not_told(world, clock, how):  # noqa: F811
 def test_a_notice_that_nobody_could_get_is_told_when_somebody_can(world, clock, monkeypatch):  # noqa: F811
     w = world
     group(w)
+    feed(w, 1, MEASURED)
     clock(10, 16)
     w.draft(HALF)
     emit = energy_notify.notify.emit
@@ -116,6 +122,7 @@ def test_a_notice_that_nobody_could_get_is_told_when_somebody_can(world, clock, 
 def test_a_fault_costs_no_bill_and_is_tried_again(world, clock, monkeypatch):  # noqa: F811
     w = world
     group(w)
+    feed(w, 1, MEASURED)
     clock(10, 16)
     w.draft(HALF)
     real = energy_notify.bills_not_made.days_left
