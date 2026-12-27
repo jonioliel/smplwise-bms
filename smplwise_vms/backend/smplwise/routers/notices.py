@@ -93,12 +93,14 @@ def _need_reader(conn: sqlite3.Connection, principal: Principal) -> None:
 
 
 def _may_manage(conn: sqlite3.Connection, principal: Principal, audience: dict[str, Any]) -> bool:
-    """Section 5.2: installation-wide manage writes any audience; a scoped manager only floors (and areas on them) inside his scope."""
-    if authorize(conn, principal, PERM_MANAGE, INSTALLATION).allowed:
-        return True
-    if audience.get("everyone") or audience.get("groups") or audience.get("roles"):
-        return False
+    """Section 5.2: installation-wide manage writes any audience; a scoped manager only floors (and areas on them) inside his scope.
+    NOTICES-PLACE-2830: a floor that is named is asked for both; everybody, a group and a role are people and name no floor."""
+    wide = authorize(conn, principal, PERM_MANAGE, INSTALLATION).allowed
+    if audience.get("everyone") or (not wide and (audience.get("groups") or audience.get("roles"))):
+        return wide
     floors = list(audience.get("floors") or []) + aud._area_floors(conn, list(audience.get("areas") or []))
+    if wide:
+        return not any(authorize(conn, principal, PERM_MANAGE, ("floor", f)).reason == "explicit_deny" for f in floors)
     return bool(floors) and all(authorize(conn, principal, PERM_MANAGE, ("floor", f)).allowed for f in floors)
 
 
