@@ -80,6 +80,11 @@ def book(c, cal, start, end, who=None, **kw):
     return c.post(f"{API}/calendar/events", json=body, headers=who or {})
 
 
+def _named(cal, ev):
+    """CALENDAR-DISPLACE-GUARD-2830: a booking is displaced only when the request names it."""
+    return [{"event_id": ev["id"], "calendar_id": cal["id"], "start": ev["start"]}]
+
+
 def ok(r, code=200):
     assert r.status_code == code, r.text
     return r.json()
@@ -218,7 +223,7 @@ def test_later_overlapping_request_waits_for_the_manager_and_the_first_one_keeps
     sec = second["event"]
     r = cc.post(f"{API}/calendar/requests/{sec['id']}/decide", json={"decision": "approve", "revision": sec["revision"]})
     assert r.status_code == 409 and r.json()["code"] == "slot_held"
-    r = ok(cc.post(f"{API}/calendar/requests/{sec['id']}/decide", json={"decision": "approve", "displace_existing": True, "revision": sec["revision"]}))
+    r = ok(cc.post(f"{API}/calendar/requests/{sec['id']}/decide", json={"decision": "approve", "displace": _named(a, first["event"]), "revision": sec["revision"]}))
     assert r["state"] == "confirmed"
     assert ok(cc.get(f"{API}/calendar/events/{first['event']['id']}"))["event"]["state"] == "displaced"  # kept, never deleted
     # a displaced entry no longer holds anything: its old window is free again up to the approved one
@@ -450,13 +455,13 @@ def test_maintenance_modes_block_ask_and_override(cc):
     r = maint(cc, m, a)
     assert r.status_code == 422 and r.json()["code"] == "overlap_decision_required"
     assert maint(cc, m, a, overlap_decision="block").status_code == 409
-    r = ok(maint(cc, m, a, overlap_decision="override_notify"), 201)
+    r = ok(maint(cc, m, a, overlap_decision="override_notify", displace=_named(a, ev)), 201)
     assert r["event"]["state"] == "confirmed" and r["displaced"] == [ev["id"]]
     assert ok(cc.get(f"{API}/calendar/events/{ev['id']}"))["event"]["state"] == "displaced"
     enable(cc, maintenance_overlap="override_notify")
     a2 = room(cc, "חדר ב", color="rose")
     e2 = ok(book(cc, a2, T(4, 10), T(4, 11)), 201)["event"]
-    ok(cc.post(f"{API}/calendar/maintenance", json={"calendar_id": m["id"], "title": "תיקון", "rooms": [a2["id"]], "start": T(4, 10), "end": T(4, 11)}), 201)
+    ok(cc.post(f"{API}/calendar/maintenance", json={"calendar_id": m["id"], "title": "תיקון", "rooms": [a2["id"]], "start": T(4, 10), "end": T(4, 11), "displace": _named(a2, e2)}), 201)
     assert ok(cc.get(f"{API}/calendar/events/{e2['id']}"))["event"]["state"] == "displaced"
 
 
@@ -769,7 +774,7 @@ def test_allow_displace_off_refuses_a_displacing_approval(cc):
     enable(cc, allow_displace=False)
     a, first, late1, _ = _contest(cc)
     ev = late1["event"]
-    r = cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace_existing": True, "revision": ev["revision"]})
+    r = cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace": _named(a, first["event"]), "revision": ev["revision"]})
     assert r.status_code == 409 and r.json()["code"] == "displace_disabled"
     assert ok(cc.get(f"{API}/calendar/events/{first['event']['id']}"))["event"]["state"] == "confirmed"
     assert ok(cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "reject", "revision": ev["revision"]}))["state"] == "rejected"
@@ -783,18 +788,18 @@ def test_displacing_needs_the_calendar_manager_not_only_a_system_manager(cc):
         c.execute("UPDATE cal_calendars SET owner_user_id = 'dev-dana' WHERE id = ?", (a["id"],))
         c.execute("UPDATE cal_members SET subject_id = 'dev-dana' WHERE calendar_id = ? AND cal_role = 'manage'", (a["id"],))
     ev = late1["event"]
-    r = cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace_existing": True, "revision": ev["revision"]})
+    r = cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace": _named(a, first["event"]), "revision": ev["revision"]})
     assert r.status_code == 403, r.text
     assert ok(cc.get(f"{API}/calendar/events/{first['event']['id']}"))["event"]["state"] == "confirmed"
     enable(cc, displace_approver="any_manager")
-    assert ok(cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace_existing": True, "revision": ev["revision"]}))["state"] == "confirmed"
+    assert ok(cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace": _named(a, first["event"]), "revision": ev["revision"]}))["state"] == "confirmed"
 
 
 def test_displacing_by_the_calendar_owner_is_allowed(cc):
     enable(cc)
     a, first, late1, _ = _contest(cc)  # owned by joni, the caller
     ev = late1["event"]
-    assert ok(cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace_existing": True, "revision": ev["revision"]}))["state"] == "confirmed"
+    assert ok(cc.post(f"{API}/calendar/requests/{ev['id']}/decide", json={"decision": "approve", "displace": _named(a, first["event"]), "revision": ev["revision"]}))["state"] == "confirmed"
 
 
 def test_override_scope_limits_what_a_calendar_may_choose(cc):

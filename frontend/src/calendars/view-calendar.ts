@@ -6,12 +6,13 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ToastController } from '../components/toast-controller';
 import { ApiError, describeError } from '../api/client';
-import { calErrorText } from './conflict-hint';
+import { calErrorText, displaceAsked } from './conflict-hint';
 import type { Calendar, NewEvent, Occurrence } from '../api/calendars';
 import { CAL_EVENTS, emit, visibleCals, type CalCtx } from './ctx';
 import {
   DAY_LONG, DAY_SHORT, MONTHS, TYPE_GROUP, addDays, colorVar, grouped, hm, isoDate, markOf, minutesOf, monthGrid, onDay, pad, pageOf, placeDay, sameDay, startOfDay, weekStart,
 } from './model';
+import { namedRows, type DisplaceRow } from './displace-list';
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
@@ -218,7 +219,7 @@ export class CalViewCalendar extends LitElement {
   @state() private ovError = '';
   @state() private seriesClash: number | null = null;
   @state() private peek: Occurrence | null = null;
-  @state() private displaceAsk: { title: string | null; start: string; end: string } | null = null;
+  @state() private displaceAsk: DisplaceRow[] | null = null;
   @state() private drag: Drag | null = null;
   @state() private lifted = '';
   @state() private hover: { col: number; m: number } | null = null;
@@ -1288,18 +1289,20 @@ export class CalViewCalendar extends LitElement {
     this.ovError = '';
     try {
       const room = o.room_calendar_ids.includes(o.calendar_id) && o.room_calendar_ids.length ? o.calendar_id : null;
-      const r = await api.decide(o.event_id, { decision, revision: o.revision ?? 1, room_calendar_id: room, ...(displace ? { displace_existing: true } : {}) });
+      const r = await api.decide(o.event_id, { decision, revision: o.revision ?? 1, room_calendar_id: room, ...(displace && this.displaceAsk ? { displace: namedRows(this.displaceAsk) } : {}) });
+      const n = displace ? (this.displaceAsk ?? []).length : 0;
       this.closeOverlay();
       const changeRejected = (r as { change_rejected?: boolean }).change_rejected;
-      this.showToast(decision === 'reject' ? (changeRejected ? tr('בקשת השינוי נדחתה · ההזמנה נשארה במועד הקודם') : tr('הבקשה נדחתה · המארגן יקבל הודעה')) : displace ? tr('אושר · ההזמנה הקודמת נדחקה, המארגן יבחר מועד אחר') : tr('הבקשה אושרה'), false);
+      this.showToast(decision === 'reject' ? (changeRejected ? tr('בקשת השינוי נדחתה · ההזמנה נשארה במועד הקודם') : tr('הבקשה נדחתה · המארגן יקבל הודעה')) : displace ? (n > 1 ? tr('אושר · {n} הזמנות נדחקו, המארגנים יבחרו מועד אחר', { n }) : tr('אושר · ההזמנה הקודמת נדחקה, המארגן יבחר מועד אחר')) : tr('הבקשה אושרה'), false);
       this.changed();
     } catch (e) {
-      if (e instanceof ApiError && e.body.code === 'slot_held' && this.ctx?.access.ui.allow_displace) {
-        const c = ((e.body.details as { conflicts?: { event_id: string; start: string; end: string; title?: string | null }[] }).conflicts ?? [])[0];
-        const other = c ? this.occ.find((x) => x.event_id === c.event_id) : undefined;
-        // RESPONSE-HINTS-2480: the server names the entry (null where this viewer may not read it); the grid's copy is the fallback
-        this.displaceAsk = c ? { title: c.title ?? other?.title ?? null, start: c.start, end: c.end } : null;
-        if (!c) this.ovError = describeError(e);
+      const rows = displaceAsked(e);
+      if (rows && this.ctx?.access.ui.allow_displace) {
+        // CALENDAR-DISPLACE-GUARD-2830: every booking the server found, on every date (RESPONSE-HINTS-2480: `title` is null where this viewer may not read it)
+        const again = !!this.displaceAsk;
+        this.displaceAsk = rows.length ? rows : null;
+        if (!rows.length) this.ovError = tr('ההזמנות שהוצגו כבר לא מחזיקות את החלון. אפשר לאשר.');
+        else if (again) this.ovError = describeError(e);
       } else this.ovError = calErrorText(e);
     } finally {
       this.ovBusy = false;

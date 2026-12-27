@@ -8,9 +8,10 @@ import { ApiError, describeError } from '../api/client';
 import { tr } from '../i18n/msg/calendars';
 import { ddmm, hm } from './model';
 import { ltrIsolate } from '../i18n/bidi';
+import type { DisplaceRow } from './displace-list';
 
 /** The refusals whose `details.conflicts` lists the entries that hold the slot. */
-const CONFLICT_CODES: readonly string[] = ['conflict', 'maintenance_window', 'slot_held', 'displace_disabled'];
+const CONFLICT_CODES: readonly string[] = ['conflict', 'maintenance_window', 'slot_held', 'displace_disabled', 'displace_changed'];
 
 export interface ConflictRow {
   start: string;
@@ -25,6 +26,13 @@ export function conflictsOf(e: unknown): ConflictRow[] {
   const raw = (e.body.details as { conflicts?: unknown } | undefined)?.conflicts;
   if (!Array.isArray(raw)) return [];
   return raw.filter((c): c is ConflictRow => !!c && typeof c === 'object' && typeof (c as ConflictRow).start === 'string' && typeof (c as ConflictRow).end === 'string');
+}
+
+/** The refusals that answer with every booking an approval would displace (409; `displace_changed`: not exactly the ones that were sent), or null. */
+export function displaceAsked(e: unknown): DisplaceRow[] | null {
+  if (!(e instanceof ApiError) || (e.code !== 'slot_held' && e.code !== 'displace_changed')) return null;
+  const raw = (e.body.details as { conflicts?: unknown } | undefined)?.conflicts;
+  return Array.isArray(raw) ? (raw as DisplaceRow[]) : [];
 }
 
 /** The entry's name for the hint: its title in quotes, "another booking" when hidden, '' when the server did not say. */

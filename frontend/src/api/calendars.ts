@@ -266,9 +266,10 @@ export interface CalendarsApi {
   restoreEvent(id: string, revision: number): Promise<{ event: CalEvent; state: EntryState }>;
   mine(from?: string, to?: string): Promise<{ occurrences: Occurrence[] }>;
   requests(): Promise<{ requests: CalRequest[] }>;
-  decide(id: string, body: { decision: 'approve' | 'reject'; revision: number; room_calendar_id?: string | null; note?: string; displace_existing?: boolean; except_occurrences?: string[] }): Promise<{ state: EntryState }>;
+  /** `displace` names the bookings that were shown and may be displaced; anything else is refused (CALENDAR-DISPLACE-GUARD-2830) */
+  decide(id: string, body: { decision: 'approve' | 'reject'; revision: number; room_calendar_id?: string | null; note?: string; displace?: { event_id: string; calendar_id: string; start: string }[]; except_occurrences?: string[] }): Promise<{ state: EntryState }>;
   maintPreview(body: { calendar_id: string; rooms: string[]; start: string; end: string }): Promise<MaintPreview>;
-  maintPlace(body: { calendar_id: string; title: string; rooms: string[]; start: string; end: string; notes?: string; overlap_decision?: 'override_notify' | 'block' }): Promise<{ event: CalEvent; displaced: string[] }>;
+  maintPlace(body: { calendar_id: string; title: string; rooms: string[]; start: string; end: string; notes?: string; overlap_decision?: 'override_notify' | 'block'; displace?: { event_id: string; calendar_id: string; start: string }[] }): Promise<{ event: CalEvent; displaced: string[] }>;
   /** The server also answers the providers, the setup steps and the Google loopback address (the demo store does not). */
   connections(): Promise<{ connections: Connection[] } & Partial<Omit<SyncWire.CalSyncConnections, 'connections'>>>;
   syncNow(id: string): Promise<unknown>;

@@ -16,8 +16,8 @@ added to the lanes, and "approve and displace" is then an own decision. This als
 same queue (its count of conflicts displaced it before, without a word), and a neighbour inside the buffer (it was refused before too, but nothing said
 how to go on).
 
-Not covered by the screen: another date of a series, a second booking of the window, and a booking that was made meanwhile. The server displaces whatever
-it finds once `displace_existing` is sent; its protection is a separate row.
+Not covered by the screen: another date of a series, a second booking of the window, and a booking that was made meanwhile. The protection of the server
+is CALENDAR-DISPLACE-GUARD-2830.
 
 All of these are so in 2.81.2 too. Every calendar screen that reads by date was gone over. Without a change: the day of the resident's page
 (`resident.ts` clears the rooms on a change of day and drops late answers), the list of maintenance windows (one fixed range, read when it opens), and

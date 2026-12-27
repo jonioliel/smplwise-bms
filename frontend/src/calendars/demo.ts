@@ -36,7 +36,7 @@ const OPEN = (start: string, end: string) => ({ weekdays: [1, 2, 3, 4, 5, 6, 7],
 /** CALCONNECT-2330: the credential flags of a demo connection (the server never answers a value either). */
 const SETUP = (o: Partial<ConnSetup>): ConnSetup => ({ client_id_set: false, client_secret_set: false, authorized: false, feed_url_set: false, tenant: null, ready: false,
   pending_flow: null, ...o, ...(o.ready === undefined ? { ready: !!(o.authorized || o.feed_url_set) } : {}) });
-const demoErr = (status: number, code: string, msg: string) => new ApiError(status, { code, user_message: msg, retryable: false, correlation_id: 'demo', details: {} });
+const demoErr = (status: number, code: string, msg: string, details: Record<string, unknown> = {}) => new ApiError(status, { code, user_message: msg, retryable: false, correlation_id: 'demo', details });
 const ME = P('u-me', 'יוני');
 
 interface Seed { id: string; name: string; type: CalType; color: CalColor; mgr: string; floor: string; cap: number | null; equip: string[]; approval: Calendar['approval_mode']; my: Calendar['my_role']; sync: Calendar['sync']; override?: Calendar['overlap_override'] }
@@ -290,6 +290,11 @@ function eventOf(o: Occurrence): CalEvent {
   };
 }
 
+const DISPLACE_CHANGED = 'ההזמנות שיידחקו אינן בדיוק אלה שהוצגו. יש לבדוק את הרשימה המעודכנת ולאשר שוב.';
+/** The request names exactly these bookings, each with its own date. */
+const sameNamed = (named: { event_id: string; calendar_id: string; start: string }[], rows: Occurrence[]) =>
+  named.length === rows.length && rows.every((o) => named.some((n) => n.event_id === o.event_id && n.calendar_id === o.calendar_id && n.start === o.start));
+
 function overlaps(s: Store, cal: string, start: string, end: string) {
   return s.occ.filter((o) => (o.calendar_id === cal || o.room_calendar_ids.includes(cal)) && ['confirmed', 'pending'].includes(o.state) && o.start < end && o.end > start);
 }
@@ -480,16 +485,16 @@ export const demoCalendars: CalendarsApi = {
       return { state: grid.state };
     }
     const r = s.requests.find((x) => x.event_id === id);
-    if (r && body.decision === 'approve' && r.conflicts_now && !body.displace_existing) {
-      const conflicts = overlaps(s, r.room_calendar_id ?? r.calendar.id, r.start, r.end).filter((o) => o.state === 'confirmed').map((o) => ({ event_id: o.event_id, calendar_id: o.calendar_id, start: o.start, end: o.end, title: o.title, state: o.state }));
-      throw new ApiError(409, { code: 'slot_held', user_message: 'החלון כבר תפוס על ידי אירוע שאושר קודם.', retryable: false, correlation_id: 'demo', details: { conflicts } });
-    }
-    if (r && body.decision === 'approve' && body.displace_existing && !s.settings.allow_displace) {
-      throw new ApiError(409, { code: 'displace_disabled', user_message: 'בהתקנה הזאת אי אפשר לדחוק הזמנה שאושרה. אפשר לדחות את הבקשה.', retryable: false, correlation_id: 'demo', details: {} });
-    }
-    if (r && body.decision === 'approve' && body.displace_existing) {
-      // slice B: the confirmed holder of the window becomes "displaced" (never deleted), as on the server
-      for (const o of s.occ) if (o.calendar_id === (r.room_calendar_id ?? r.calendar.id) && o.state === 'confirmed' && o.kind !== 'maintenance' && o.start < r.end && o.end > r.start) o.state = 'displaced';
+    if (r && body.decision === 'approve') {
+      // CALENDAR-DISPLACE-GUARD-2830: as on the server - a confirmed holder becomes "displaced" (never deleted) only when the request names it, and exactly it
+      const holders = overlaps(s, r.room_calendar_id ?? r.calendar.id, r.start, r.end).filter((o) => o.state === 'confirmed' && o.event_id !== id);
+      if (holders.length || body.displace?.length) {
+        const conflicts = holders.map((o) => ({ event_id: o.event_id, calendar_id: o.calendar_id, start: o.start, end: o.end, title: o.title, state: o.state }));
+        if (!body.displace) throw demoErr(409, 'slot_held', 'החלון כבר תפוס על ידי אירוע שאושר קודם.', { conflicts });
+        if (holders.length && !s.settings.allow_displace) throw demoErr(409, 'displace_disabled', 'בהתקנה הזאת אי אפשר לדחוק הזמנה שאושרה. אפשר לדחות את הבקשה.');
+        if (!sameNamed(body.displace, holders)) throw demoErr(409, 'displace_changed', DISPLACE_CHANGED, { conflicts });
+        for (const o of holders) o.state = 'displaced';
+      }
     }
     s.requests = s.requests.filter((x) => x.event_id !== id);
     return { state: body.decision === 'approve' ? 'confirmed' : 'rejected' };
@@ -506,8 +511,12 @@ export const demoCalendars: CalendarsApi = {
     s.seq += 1;
     const o: Occurrence = { occurrence_id: `m${s.seq}`, event_id: `m${s.seq}`, calendar_id: body.calendar_id, room_calendar_ids: body.rooms, start: body.start, end: body.end, title: body.title,
       state: s.settings.maintenance_overlap === 'first_holds' ? 'pending' : 'confirmed', kind: 'maintenance', on_behalf_label: null, organizer: ME, recurring: false };
+    const wins = body.overlap_decision === 'override_notify' || s.settings.maintenance_overlap === 'override_notify';
+    const held = wins ? body.rooms.flatMap((x) => overlaps(s, x, body.start, body.end)).filter((x) => x.kind !== 'maintenance' && x.state === 'confirmed') : [];
+    if (held.length && !sameNamed(body.displace ?? [], held)) throw demoErr(409, 'displace_changed', DISPLACE_CHANGED);
+    for (const x of held) x.state = 'displaced';
     s.occ.push(o);
-    return { event: eventOf(o), displaced: [] };
+    return { event: eventOf(o), displaced: held.map((x) => x.event_id) };
   },
   connections: () => read((s) => ({ connections: clone(s.connections) })),
   syncNow: async () => ({ ok: true }),

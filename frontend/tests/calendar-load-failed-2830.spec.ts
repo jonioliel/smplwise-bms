@@ -99,7 +99,7 @@ test.describe('the approvals', () => {
     await expect(page.locator(`${V} [data-lane="request"]`).first()).toBeVisible();
     await page.locator(`${V} [data-apply]`).click();
     await expect(page.locator(`${V} [data-act-error]`)).toBeVisible();
-    const sent = await page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.filter((x) => x.name === 'decide').map((x) => (x.args[1] as { displace_existing?: boolean }).displace_existing ?? false));
+    const sent = await page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.filter((x) => x.name === 'decide').map((x) => !!(x.args[1] as { displace?: unknown[] }).displace?.length));
     expect(sent).toEqual([false]);
     await set(page, { down: [] });
     await page.locator(V).locator(`[data-detail] ${FAILED}`).getByRole('button').click();

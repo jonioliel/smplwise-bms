@@ -396,10 +396,12 @@ class CalRequests(WireModel):
 
 
 class CalDecided(WireModel):
-    """`change_rejected` when a change of an approved booking was rejected (the booking keeps its approved slot)."""
+    """`change_rejected` when a change of an approved booking was rejected (the booking keeps its approved slot). `displaced`: on an approval,
+    the ids of the entries it displaced (CALENDAR-DISPLACE-GUARD-2830)."""
     event: CalEvent
     state: str
     change_rejected: bool = None
+    displaced: list[str] = None
 
 
 class CalOverlap(WireModel):
