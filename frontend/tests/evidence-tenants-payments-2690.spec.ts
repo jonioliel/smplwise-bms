@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import path from 'node:path';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { english, inLang } from './helpers/page-lang';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { named, unitTypes } from './helpers/unit-types';
@@ -521,8 +522,9 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
 
   test('in English and dark: the same demand is said in English and the dialog keeps its buttons in the page', async ({ page }) => {
     await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', recurrence: 'once', created_at: '2027-03-02T08:00:00Z' }] });
-    await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    await english(page);
     await gotoApp(page, screenUrl().replace('scheme=light', 'scheme=dark'));
+    await inLang(page, 'en');
     await expect(scr(page)).toBeVisible({ timeout: 30_000 });
     const s = await filled(page);
     await expect(s.locator('[data-preview-same]')).toContainText('already has a request');

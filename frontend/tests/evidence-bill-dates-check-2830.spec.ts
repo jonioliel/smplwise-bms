@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { EL, open, screen } from './electricity-ui';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-DATES-CHECK-2830: the day of a payment and of "sent": one that has not come is refused by the field, one before the issue is confirmed (all is invented).
@@ -30,9 +31,10 @@ async function water(page: Page, lang: 'he' | 'en', theme: 'light' | 'dark') {
     const got = await page.evaluate(async (u) => (await fetch(u)).json() as Promise<unknown>, route.request().url().replace(/\/b3\/.*$/, '/b3'));
     return route.fulfill({ json: got });
   });
-  if (lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+  if (lang === 'en') await english(page);
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b3', 'classic', theme));
+  await inLang(page, lang);
   await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 20_000 });
   return sent;
 }

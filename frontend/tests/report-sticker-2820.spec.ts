@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
+import { inLang, knowsEnglish } from './helpers/page-lang';
 import { settle } from './helpers/settle';
 import { CODE, CODE_2, installIntake, installIntakeSettings, installSticker, installStickers } from './report-sticker-mocks';
 
@@ -408,7 +409,9 @@ const TAGS = '/tickets/maintenance/tags';
 const app = async (page: Page, lang: string, hash: string, scheme = 'light') => {
   test.setTimeout(240_000); // the dev server compiles the whole application for the first page of each worker
   await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ prefs: lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: lang === 'en' ? ['ui.lang'] : [] }) }));
+  if (lang === 'en') await knowsEnglish(page);
   await gotoApp(page, `/?design=a&skin=classic&scheme=${scheme}#${hash}`);
+  await inLang(page, lang);
 };
 const PAGE = 'maint-stickers-page';
 

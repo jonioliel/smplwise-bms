@@ -2,6 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { noOverflow } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server. Every project: desktop, tablet, mobile.
@@ -15,13 +16,6 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 };
 const line = (o: object = {}) => ({ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'climbed', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '21.932', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
 const none = { billed: [], readings: [], small: [] as object[], removed: [], unbilled_hours: [], also: [], unchecked_until: null, revision: null, reason_required: false };
-
-/** This browser knows the language too, as after the first visit: without it the page opens in Hebrew and loads a second time, and `goto` waits for the first alone. */
-const english = async (page: Page) => {
-  await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
-  await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
-};
-const inLang = (page: Page, lang: string) => expect(page.locator('html')).toHaveAttribute('lang', lang);
 
 async function dialog(page: Page, small: object[], lang?: 'en') {
   const sent: Record<string, unknown>[] = [];

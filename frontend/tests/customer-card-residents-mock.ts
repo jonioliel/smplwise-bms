@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { FLOORS, BUILDING, peopleOf, reachOf } from '../src/customer-card/fixtures';
 import { previewWire, rowsWire, unitWire } from './customer-card-wire';
 import { installGeneratorMock } from './generator-mocks';
+import { english } from './helpers/page-lang';
 
 // CUSTOMER-CARD-2780: the residents screen of the real app on the invented customers, with the customer card's switch off or on.
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -16,7 +17,7 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
 export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], only?: readonly string[], now: () => Record<string, unknown> = () => ({})) {
   const keeps = !only || only.includes('tenants.manage');
   await installGeneratorMock(page, { perms: only ? [...only] : ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
-  if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
+  if (lang === 'en') await english(page);
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
   await page.route('**/api/v1/customers/overview', (route) => json(route, rowsWire()));
   await page.route('**/api/v1/customers/preview', (route) => {

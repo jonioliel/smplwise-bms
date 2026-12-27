@@ -2,6 +2,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { PageAccessBody, PageAccessDocument } from '../src/api/page-access';
 import type { PageLimits } from '../src/shell/page-gate';
 import { ADMIN, markOf, sampleDocs, word, type Lang } from './page-access-fixtures';
+import { knowsEnglish } from './helpers/page-lang';
 import { permissionLabels } from './helpers/permission-labels';
 
 /**
@@ -56,6 +57,7 @@ export const VIEWS = (lang: Lang = 'he') =>
 
 export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown>; modules?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
   const lang = opts.lang ?? 'he';
+  if (lang === 'en') await knowsEnglish(page);
   const docs = sampleDocs(lang);
   const sockets: WebSocketRoute[] = [];
   const st: PageAccessMock = {

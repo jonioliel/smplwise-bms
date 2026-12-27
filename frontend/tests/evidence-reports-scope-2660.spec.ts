@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { inLang, knowsEnglish } from './helpers/page-lang';
 
 // REPORTS-SCOPE-2660 (docs/changes/REPORTS-SCOPE-2660.md), a mocked backend (page.route on api/v1), desktop / tablet / phone, Hebrew and English.
 // A reader from whom a deny takes cameras away gets the recording lists without them; the server counts every total over the cameras shown
@@ -71,9 +72,11 @@ class Mock {
   }
 }
 
-async function open(page: Page, hash: string) {
+async function open(page: Page, hash: string, lang: 'he' | 'en' = 'he') {
+  if (lang === 'en') await knowsEnglish(page);
   await page.goto('about:blank');
   await page.goto(`/?design=a#${hash}`);
+  await inLang(page, lang);
 }
 
 test.describe('REPORTS-SCOPE-2660 the storage card without the cameras taken away', () => {
@@ -88,7 +91,7 @@ test.describe('REPORTS-SCOPE-2660 the storage card without the cameras taken awa
     const lang = en ? 'en' : 'he';
     test(`the storage card says how many cameras are not shown (${lang})`, async ({ page }) => {
       mock.en = en;
-      await open(page, '/system/storage');
+      await open(page, '/system/storage', lang);
       const card = page.locator('recording-proof-card');
       await expect(card.locator('[data-rp-table]')).toBeVisible({ timeout: 20000 });
       await expect(card.locator('[data-rp-camera]')).toHaveCount(2);
@@ -104,7 +107,7 @@ test.describe('REPORTS-SCOPE-2660 the storage card without the cameras taken awa
       mock.en = en;
       mock.none = true;
       mock.hidden = 3;
-      await open(page, '/system/storage');
+      await open(page, '/system/storage', lang);
       const card = page.locator('recording-proof-card');
       await expect(card.locator('[data-rp-hidden]')).toContainText(en ? 'Cameras not shown here (no permission): 3.' : 'מצלמות שלא מוצגות כאן (אין הרשאה): 3.', { timeout: 20000 });
       await expect(card.locator('[data-rp-empty], [data-rp-table]')).toHaveCount(0);

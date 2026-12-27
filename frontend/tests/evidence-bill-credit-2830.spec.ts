@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { EL, open, screen } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
@@ -13,7 +14,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: path.join(DIR, `after-${name}-${info.project.name}.png`), fullPage: true });
 }
 const inside = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-const english = (page: Page) => page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
 
 // 424.80 less 10.00 = 414.80, by hand
 const CREDIT = { items: [{ bill_id: 'b1', number: '2026-10-1007', amount: '10.00' }], total: '10.00', to_pay: '414.80' };
@@ -30,6 +30,7 @@ const water = async (page: Page, o: { lang?: 'he' | 'en'; theme?: 'light' | 'dar
   if (o.lang === 'en') await english(page);
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b3', 'classic', o.theme ?? 'light'));
+  await inLang(page, o.lang ?? 'he');
   await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 20_000 });
 };
 test.describe.configure({ timeout: 180_000 });

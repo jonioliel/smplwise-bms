@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // WATER-BILL-WORDS-2800: the page of a water bill says what the bill is now - a draft, a bill, a cancelled one - in the language of the interface.
@@ -21,9 +22,10 @@ for (const lang of ['he', 'en'] as const) {
   test(`the page and the paper say the state of the bill, ${lang}`, async ({ page }, info) => {
     const say = SAID[lang];
     await installWaterMock(page);
-    if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    if (lang === 'en') await english(page);
     for (const [id, state, number] of BILLS) {
       await open(page, id);
+      await inLang(page, lang);
       const lines = (await page.locator(head).innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
       expect(lines, state).toEqual([say.title, say.note, state === 'draft' ? say.draft : state === 'void' ? `${number} · ${say.cancelled}` : number]);
       const heading = page.locator('[data-bill-number]');
@@ -40,8 +42,9 @@ for (const lang of ['he', 'en'] as const) {
     const say = SAID[lang];
     const keep = async (name: string) => { if (process.env.SW_BILLS_OUT) await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `water-${name}-${lang}-${info.project.name}.png`) }); };
     await installWaterMock(page, { lastDraft: true });
-    if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    if (lang === 'en') await english(page);
     await page.goto(waterUrl('/infra/water/bills'));
+    await inLang(page, lang);
     const draft = page.locator('[data-bill-row="b4"]:visible');
     await expect(draft).toContainText(say.heading, { timeout: 25_000 });
     await expect(draft).not.toContainText(say.many);

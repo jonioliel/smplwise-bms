@@ -2,6 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { noOverflow } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server. Every project: desktop, tablet, mobile.
@@ -15,12 +16,6 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 };
 const CLIMB = 'water.auto_bill_hold_climb';
 const PART = 'water.auto_bill_hold_part_measured';
-/** This browser knows the language too, as after the first visit: without it the page opens in Hebrew and loads a second time, and `goto` waits for the first alone. */
-const english = async (page: Page) => {
-  await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
-  await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
-};
-const inLang = (page: Page, lang: string) => expect(page.locator('html')).toHaveAttribute('lang', lang);
 
 /** `part` null: a server without the choice. */
 async function settingsPage(page: Page, part: boolean | null, o: { lang?: 'en'; manage?: boolean } = {}) {

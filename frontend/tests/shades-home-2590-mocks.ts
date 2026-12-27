@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { mockHome, overview, type HomeMock } from './home-simple-mocks';
 
 // SHADES-HOME-2590: the mocked backend of the shades screen - the mockup's eight shades (mockup_player_shades_2026-12-08) placed in the
@@ -35,7 +36,7 @@ export async function openShades(page: Page, o: { can?: boolean; scheme?: 'light
   const ov = shadesOverview(o.can ?? true);
   const favs: { id: string; body: unknown }[] = [];
   await page.route('**/api/v1/home/overview', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ov) }));
-  if (o.lang) await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prefs: { 'ui.lang': o.lang }, stored: ['ui.lang'], updated_at: null }) }));
+  if (o.lang) await english(page);
   await page.route('**/api/v1/home/shades/*/favourites', (r) => {
     const id = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(-2)[0]);
     const body = r.request().postDataJSON() as { favourites: Fav[] };
@@ -44,6 +45,7 @@ export async function openShades(page: Page, o: { can?: boolean; scheme?: 'light
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entity_id: id, favourites: body.favourites }) });
   });
   await page.goto(`/#/home/${o.route ?? 'shades'}`);
+  await inLang(page, o.lang ?? 'he');
   await page.locator('sw-home').waitFor();
   const ready = o.before ? '.hs.v2' : o.ready ?? '.hs.v2 .lcard.shd';
   await expect.poll(() => page.evaluate((sel) => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector(sel), ready)).toBe(true);

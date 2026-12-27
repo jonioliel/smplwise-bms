@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inLang, knowsEnglish } from './helpers/page-lang';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md): הגדרות › וידאו ומדיה › "החלפת עמוד אוטומטית בקיוסק". The kiosk starts a page's
 // streams one after another, so a page of many live tiles may leave before its pictures appeared and before anybody could tell that the
@@ -39,7 +40,9 @@ async function open(page: Page, settings: Record<string, unknown>, lang: 'he' | 
     if (p === 'cameras') return json({ cameras: [], recorder: null, can_sync: false });
     return json({ code: 'not_found', user_message: 'לא נמצא (בדיקה)', retryable: false, correlation_id: '', details: {} }, 404);
   });
+  if (lang === 'en') await knowsEnglish(page);
   await page.goto('/?design=a#/system/diagnostics?tab=media');
+  await inLang(page, lang);
   await expect(rotate(page)).toBeVisible({ timeout: 20_000 });
   return puts;
 }

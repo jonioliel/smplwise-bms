@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-PAID-AMOUNT-2830: how much was paid of a bill, on its page: a part, more than the sum, a refund, and taking a payment back (all is invented).
@@ -30,9 +31,10 @@ async function bill(page: Page, now: State, after: State = now, o: { lang?: 'he'
     const got = await page.evaluate(async (u) => (await fetch(u)).json() as Promise<unknown>, route.request().url().replace(/\/b3\/.*$/, '/b3'));
     return route.fulfill({ json: got });
   });
-  if (o.lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+  if (o.lang === 'en') await english(page);
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b3', 'classic', o.theme ?? 'light'));
+  await inLang(page, o.lang ?? 'he');
   await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 20_000 });
   return sent;
 }
