@@ -54,6 +54,10 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 39 | CALL-ON-WALL-KIOSK-2830 | `3950216d25`, `7f9c171b70` | `cdebef0994`, `2dd27d9ec5` |
 | 40 | RESULTS-FIT-2830 | `16d3e61d78` | `71457e21a8` |
 | 41 | LIST-FIT-REST-2830 | `a9381468bb` | `0f5a1dd7c0` |
+| 42 | BILLS-REDS-N2-2830 | `4c4c9ff73b` | `831e08f06c` |
+| 43 | FIX-UNITS-SHIFT-2830 | `79666863dd` | `0222394160` |
+| 44 | FIX-UNITS-CALENDAR-2830 | `c8c3c779dc` | `81776fe1be` |
+| 45 | FIX-UNITS-STICKERS-2830 | `f5b2a61d30` | `71297d6bec` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -86,7 +90,7 @@ What each one is:
 - BILL-MARK-CUSTOMER-2830: a payment that is taken back leaves the mark of another customer
 - BILLS-TIME-BUDGET-2830: leak alerts do not wait for the bills
 - CUSTOMER-RESIDENT-VIEW-2830: what the residents' app shows the people of a customer, on the customer's card
-- BACKUP-HONEST-REST-2830: "it is meant, start from here" after a backup that misses something
+- BACKUP-HONEST-REST-2830: the health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and no screen asks for it yet
 - ONCE-REST-2830: a backup and a temperature report that are asked for again happen once
 - LOAD-FAILED-REST-A-2830, LOAD-FAILED-REST-B-2830: a read that failed is said, not shown as "none"
 - CALENDAR-LOAD-FAILED-2830: what the calendar did not read is not shown as free
@@ -97,8 +101,11 @@ What each one is:
 - CALL-ON-WALL-KIOSK-2830: a call from a door station on a wall display and on the kiosk page, off at first
 - RESULTS-FIT-2830: a page of a list is what its panel holds
 - LIST-FIT-REST-2830: the list of the camera wall and the cards of the stations hold whole rows
+- BILLS-REDS-N2-2830, FIX-UNITS-SHIFT-2830: tests of the merged tree
+- FIX-UNITS-CALENDAR-2830: the list of the bookings that give way has the colours of its page, and two tests
+- FIX-UNITS-STICKERS-2830: a sticker action is said to be done once the list shows it
 
-Not in the tree yet, and not rows until their heads are read: `local/FIX-UNITS-SHIFT-2830`, `local/FIX-UNITS-CALENDAR-2830`, `local/FIX-UNITS-STICKERS-2830`, `local/RESIDENT-VIEW-SUMS-2830`.
+Not in the tree yet, and not a row until its checks are green: `local/RESIDENT-VIEW-SUMS-2830`.
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -114,7 +121,7 @@ alone, and the other rooms went along as approved:
 
 Rows: CALENDAR-ROOM-MOVE-2830 and CALENDAR-DISPLACE-GUARD-2830. The upgrade does not look for rooms that were already booked twice and does not change them.
 
-Left, in 2.82 too, each a row of its own: "from a date on" with a change of the title alone brings back the dates that were taken out, and a change of the holiday rule or of the time zone, are not compared (no
+Left for CALENDAR-REST-2850, in 2.82 too: "from a date on" with a change of the title alone brings back the dates that were taken out, and a change of the holiday rule or of the time zone, are not compared (no
 screen sends them); repeating maintenance that expired and is reopened by one room brings its approved room back without a comparison.
 
 ## 2. Migrations
@@ -151,9 +158,12 @@ itself; this is about development databases alone, no release had them.
 
 | Row | Head | Goes to | Why |
 |---|---|---|---|
-| BILLS-MEASURED-2830 | `bd47ec61d8` | 2.84 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
+| BILLS-MEASURED-2830 | `bd47ec61d8` | 2.85 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
+| Another department for a sticker that exists | - | 2.85 | Not built |
 | INTAKE-KINDS-ACCEPTED-2830 | `cc563a240f` | open | A decision of the owner is waited for |
 | AUTOMATIONS-WRITE-UNKNOWN-2830 | `f611531156` | open | An analysis and a failing test only; not approved |
+
+2.84 is the infrastructure alone, so nothing that is left out of 2.83 goes there.
 
 ## 5. What a person sees
 
@@ -165,7 +175,7 @@ itself; this is about development databases alone, no release had them.
 - **Shift:** "due soon" reaches the shift that will do the task; a date more than a year ahead is said; a limit of open requests to swap.
 - **Wall display and kiosk (off at first, for each screen):** a call from an entrance is shown, with nothing to press.
 - **Alarm and maps:** two settings: what closing the alarm pages means, and whether a device follows its mark on the map or its area.
-- **Backups and reports:** a second press after a lost answer does not make a second backup or send a second report; a backup that misses something on purpose can start a new count; a restore says how many payments it deletes.
+- **Backups and reports:** a second press after a lost answer does not make a second backup or send a second report; the health and the readiness pages say when files or measurements are missing from a backup; a restore says how many payments it deletes.
 - **Everywhere:** a form that is not saved goes to the field that is missing; a list that did not load says so and offers to try again; rows are not cut at the foot of a panel.
 
 ## 6. Before the cut
@@ -177,7 +187,7 @@ An open line stops the publish.
 - [ ] the short checks on the test server: `ca126f4c05`, `9c1e58e3c2`, and what changed after it
 - [ ] an upgrade of a database of 2.82.0 with rows
 - [ ] every unit spec that opens a page has its marker
-- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830, PEOPLE-WRITES-OPEN-2830 and "start from here"
+- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830, PEOPLE-WRITES-OPEN-2830 and BACKUP-HONEST-REST-2830 (one line of the health page, three answers of the readiness page)
 - [ ] the version, the changelog and the build
 
 ## 7. Checks so far
@@ -185,6 +195,6 @@ An open line stops the publish.
 On the workstation, on the merged tree: the three type checks at `ca126f4c05`, and the application's own at `b91f6d4ee9`; the numbers of the migrations; `test_bill_no_pay_details_2830`, `test_backup_left_out_2820`
 and `test_bill_payments_backup_2830`; the counts of the texts, the missing translations and the texts of the errors at `9c1e58e3c2`; `test_place_deny_2830` and `test_gate_always_run` on the correction `69442bf90c`. All passed.
 
-On the test server at `ca126f4c05`: unit tests 8,012 passed, 8 failed. One was corrected in the tree; the others are in the three `FIX-UNITS` branches. The rest of that run, and the run at `9c1e58e3c2`: no result yet.
+On the test server at `ca126f4c05`: unit tests 8,012 passed, 8 failed. All were corrected since, and the corrected tests are NOT_RUN on this tree. The rest of that run, and the run at `9c1e58e3c2`: no result yet.
 
 NOT_RUN: the full gate. Nothing was installed at a site.
