@@ -222,6 +222,51 @@ def test_permission_matrix(world):
         assert c.put(f"{API}/presence/building/settings", json={"empty_minutes": 5}, headers=as_user(user)).status_code == 403, user
 
 
+def test_one_sensor_is_changed_by_who_may_save_the_whole_list_and_by_nobody_else(world, settings):
+    """LOST-EDITS-REST-B-2830: the PATCH of the named sensors asks what the PUT of the whole list asks, whoever the person is and wherever he holds a role."""
+    _, c, db, ids = world
+    lobby, hall, url = "binary_sensor.shelly_presence_lobby", "binary_sensor.shelly_motion_hall", f"{API}/presence/building/sensors"
+    put_sensor(db, lobby, "on", iso(1))
+    put_sensor(db, hall, "off", iso(1), "motion", area=("a_hall", "אולם"))
+    bind(c, settings, "bob", "system_admin", "building", ids["building"])  # a role in one building only
+    bind(c, settings, "flo", "system_admin", "floor", ids["floor2"])
+    bind(c, settings, "ada", "system_admin", "installation", "*")
+    bind(c, settings, "max", "system_admin", "installation", "*")
+    bind(c, settings, "max", "operator", "installation", "*")
+    with db.connection() as conn:  # both roles at the installation, and the second one is the refusal of the first
+        conn.execute("UPDATE bindings SET role_id = 'system_admin', effect = 'deny' WHERE subject_id = 'dev-max' AND role_id = 'operator'")
+
+    def tagged() -> list[str]:
+        with db.connection(mode="read") as conn:
+            return bp.tagged_ids(conn)
+
+    for user in ("vera", "dana", "sam", "nobody", "bob", "flo", "max", "ada"):
+        assert tag(c, lobby).status_code == 200
+        whole = tag(c, lobby, user=user).status_code
+        for body in ({"add": [hall]}, {"remove": [lobby]}, {"add": [hall], "remove": [lobby]}, {}):
+            assert tag(c, lobby).status_code == 200
+            r = c.patch(url, json=body, headers=as_user(user))
+            assert r.status_code == whole == (200 if user == "ada" else 403), (user, body, whole, r.text[:120])
+            if user != "ada":
+                assert tagged() == [lobby] and "sensors" not in r.json(), (user, body)
+
+
+def test_a_change_of_one_sensor_touches_no_other_and_reaches_nothing_that_the_whole_list_does_not(world):
+    _, c, db, _ = world
+    lobby, hall, url = "binary_sensor.shelly_presence_lobby", "binary_sensor.shelly_motion_hall", f"{API}/presence/building/sensors"
+    put_sensor(db, lobby, "on", iso(1))
+    put_sensor(db, hall, "off", iso(1), "motion")
+    put_sensor(db, "sensor.temp_lobby", "21", iso(1), "temperature", domain="sensor")
+    assert tag(c, lobby).status_code == 200
+    for bad in ("binary_sensor.nope", "sensor.temp_lobby"):
+        assert c.patch(url, json={"add": [hall, bad]}).status_code == tag(c, lobby, hall, bad).status_code == 422
+        assert [s["entity_id"] for s in c.get(url).json()["sensors"] if s["tagged"]] == [lobby], "nothing of a refused change is kept"
+    assert c.patch(url, json={"add": [hall]}).status_code == 200
+    with db.connection(mode="read") as conn:
+        row = conn.execute("SELECT actor_user_id, details_json FROM audit_log WHERE action = 'presence.building.tag' ORDER BY id DESC LIMIT 1").fetchone()
+    assert json.loads(row["details_json"]) == {"added": [hall], "removed": [], "total": 2} and row["actor_user_id"]
+
+
 def test_tagging_validates_audits_and_replaces_as_a_whole(world):
     _, c, db, _ = world
     put_sensor(db, "binary_sensor.shelly_presence_lobby", "on", iso(1))

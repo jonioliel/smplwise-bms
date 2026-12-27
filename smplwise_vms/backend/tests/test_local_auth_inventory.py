@@ -202,4 +202,6 @@ def test_identity_dependencies_outside_principal_are_listed(sweep):
     bare = set(seen.pop("-", [])) - set(PUBLIC_ON_LOCAL)
     assert set(seen) == OUTSIDE_PRINCIPAL, sorted(set(seen) ^ OUTSIDE_PRINCIPAL)
     assert bare == IN_HANDLER, sorted(bare ^ IN_HANDLER)
-    assert len(seen["smplwise.auth.principal_light"]) == 8  # routers/building_presence.py, all of it
+    # routers/building_presence.py, all of it; the ninth is PATCH /presence/building/sensors (LOST-EDITS-REST-B-2830): the same shared steps and the
+    # same permission as the PUT beside it (test_building_presence_2271.py)
+    assert len(seen["smplwise.auth.principal_light"]) == 9
