@@ -366,6 +366,8 @@ export const en = {
     autoOffFailed: 'The auto-off was not set',
     autoOffWaiting: 'The auto-off was sent and is not confirmed yet',
     autoCloseWaiting: 'The auto-close was sent and is not confirmed yet',
+    autoOffNotFound: 'The auto-off is not in the list. You can set it again.',
+    autoCloseNotFound: 'The auto-close is not in the list. You can set it again.',
     autoOffKept: 'The auto-off was not cancelled',
     valveOpen: 'Open',
     valveClosed: 'Closed',

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  AUTO_CLOSE_MINUTES, BOOST_MINUTES, CARD_KINDS, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, autoOffTime, cardKindOf, domainOf, fanSpeedKey, findAutoOff, isOnState, lastCleaningAt,
+  AUTO_CLOSE_MINUTES, BOOST_MINUTES, CARD_KINDS, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, autoOffTime, cardKindOf, domainOf, fanSpeedKey, findAutoOff, findAutoOffs, isOnState, lastCleaningAt,
   powerActions, stateKey, surelyNotMade,
 } from '../src/components/device-card-logic';
 import type { Schedule } from '../src/api/schedules';
@@ -110,6 +110,7 @@ test.describe('device card logic', () => {
       }) as Schedule;
     const ok = base({});
     expect(findAutoOff([ok], 'switch.boiler', 'switch.turn_off')).toBe(ok);
+    expect(findAutoOffs([ok, base({ enabled: false }), ok], 'switch.boiler', 'switch.turn_off')).toEqual([ok, ok]);
     expect(findAutoOff([base({ repeat: 'repeat' })], 'switch.boiler', 'switch.turn_off')).toBeNull(); // a real recurring schedule is not a timer
     expect(findAutoOff([base({ enabled: false })], 'switch.boiler', 'switch.turn_off')).toBeNull();
     expect(findAutoOff([base({ next_run: null })], 'switch.boiler', 'switch.turn_off')).toBeNull();

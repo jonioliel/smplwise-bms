@@ -155,11 +155,14 @@ export function surelyNotMade(status: number, code: string, details: Record<stri
 
 /** The pending auto-off of this device among its schedules: enabled, runs once, its only action turns THIS device off, and a next run exists. */
 export function findAutoOff(schedules: readonly Schedule[], entityId: string, offService: string | null): Schedule | null {
-  if (!offService) return null;
-  return (
-    schedules.find(
-      (s) =>
-        s.enabled && s.repeat === 'single' && !!s.next_run && s.slots.length === 1 && s.slots[0].actions.length === 1 && s.slots[0].actions[0].service === offService && s.slots[0].actions[0].entity_id === entityId,
-    ) ?? null
+  return findAutoOffs(schedules, entityId, offService)[0] ?? null;
+}
+
+/** All of them: two when one that was given up came after all, beside the one that was set instead. */
+export function findAutoOffs(schedules: readonly Schedule[], entityId: string, offService: string | null): Schedule[] {
+  if (!offService) return [];
+  return schedules.filter(
+    (s) =>
+      s.enabled && s.repeat === 'single' && !!s.next_run && s.slots.length === 1 && s.slots[0].actions.length === 1 && s.slots[0].actions[0].service === offService && s.slots[0].actions[0].entity_id === entityId,
   );
 }

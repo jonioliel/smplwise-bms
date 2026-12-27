@@ -33,7 +33,7 @@ import {
   groupByDay, isFiltered, parseView, queryOf, trackedSince, type ActivityView, type Filters, type Period,
 } from './device-activity-logic';
 import {
-  AUTO_CLOSE_MINUTES, BOOST_MINUTES, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, cardKindOf, domainOf, fanSpeedKey, findAutoOff, isMovingState, isOnState, lastCleaningAt,
+  AUTO_CLOSE_MINUTES, BOOST_MINUTES, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, cardKindOf, domainOf, fanSpeedKey, findAutoOff, findAutoOffs, isMovingState, isOnState, lastCleaningAt,
   powerActions, stateKey, surelyNotMade, type CardAction, type CardKind,
 } from './device-card-logic';
 
@@ -79,6 +79,11 @@ function saveView(v: ActivityView) {
 }
 /** The first read of a device is "slow" after this long; the same pause protects the key that replaces the off key. */
 const SLOW_ROW_MS = 700;
+/** An auto-off that was not confirmed is given up after this many good reads of the list, one every 5 s: a minute and a half. A new schedule is in the list a
+ * second or two after it was made (the scheduler's event and the server's 1 s pause); the rest is for a scheduler that is slow to make it. */
+const GIVE_UP_READS = 18;
+/** An auto-off that was sent and not confirmed: until when it matters, the good reads without it, whether it was given up, and whether an earlier one was. */
+interface Sent { until: number; reads: number; missed: boolean; again: boolean }
 type FeedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
 type SchedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
 /** CARD1: the equipment card's own row - loading, the server's row, or none (missing: no API / not visible - state from the tile only, no
@@ -149,9 +154,8 @@ export class DeviceActivity extends LitElement {
    * place is not pressed by mistake. */
   @state() private rowSlow = false;
   private slowTimer: number | undefined;
-  /** Auto-offs that were sent and that the server has not confirmed: the device, and the time after which they no longer matter. Kept over a
-   * closed card, so that a second one is not offered. */
-  private unconfirmed = new Map<string, number>();
+  /** Auto-offs that were sent and that the server has not confirmed, by device. Kept over a closed card, so that a second one is not offered. */
+  private unconfirmed = new Map<string, Sent>();
   private recheckTimer: number | undefined;
   private rechecks = 0;
   /** The same command envelope as the area tiles (optimistic, confirmed, rolled back); a settled command refetches the row. */
@@ -360,37 +364,56 @@ export class DeviceActivity extends LitElement {
   }
 
   private awaitsAutoOff(id: string): boolean {
-    return (this.unconfirmed.get(id) ?? 0) > Date.now();
+    const s = this.unconfirmed.get(id);
+    return !!s && !s.missed && s.until > Date.now();
   }
 
-  /** An auto-off that was not confirmed is looked for until it is in the list, or until its time passed. */
-  private recheckAutoOff(id: string) {
+  /** An auto-off that was not confirmed is looked for until it is in the list. After enough good reads without it the card says so and offers the minutes
+   * again; it is still looked for, slowly, until its time passed: one that comes late is shown and can be cancelled. `live`: the list came, and the server
+   * is in touch with the scheduler (false: it answered from what it kept; null: no answer). Only a live list tells that an auto-off is not there. */
+  private recheckAutoOff(id: string, live: boolean | null, quiet: boolean) {
     window.clearTimeout(this.recheckTimer);
-    if (!this.open || !this.unconfirmed.has(id)) return;
-    const pa = powerActions(cardKindOf(this.target!.kind)!, id);
-    if (!this.awaitsAutoOff(id) || (this.schedStatus === 'ready' && findAutoOff(this.sched, id, pa?.schedulableOff ?? null))) {
+    const s = this.unconfirmed.get(id);
+    if (!this.open || !s) return;
+    const card = cardKindOf(this.target!.kind)!;
+    const found = live !== null && !!findAutoOff(this.sched, id, powerActions(card, id)?.schedulableOff ?? null);
+    const notFound = t(card === 'water_heater' ? 'deviceCard.autoOffNotFound' : 'deviceCard.autoCloseNotFound');
+    this.requestUpdate();
+    if (s.until <= Date.now() || (found && !s.missed && !s.again)) {
       this.unconfirmed.delete(id);
-      this.requestUpdate();
       return;
     }
-    this.recheckTimer = window.setTimeout(() => void this.loadSched(true), this.rechecks++ < 12 ? 5_000 : 30_000);
+    if (found) {
+      s.missed = true; // which of the two it is cannot be told: the other one is still looked for
+      if (this.timerNote === notFound) this.timerNote = '';
+    } else if (!s.missed) {
+      if (live === false) s.reads = 0;
+      else if (live && quiet) s.reads += 1;
+      if (s.reads >= GIVE_UP_READS) {
+        s.missed = true;
+        this.timerNote = notFound;
+      }
+    }
+    this.recheckTimer = window.setTimeout(() => void this.loadSched(true), !s.missed && (live || this.rechecks++ < 12) ? 5_000 : 30_000);
   }
 
   private async loadSched(quiet = false) {
     const target = this.target;
     if (!target) return;
     const mine = ++this.schedToken;
+    let live: boolean | null = null;
     if (!quiet) this.schedStatus = 'loading'; // a quiet read leaves what is shown, a failure too, until its answer
     try {
       const r = await listSchedules({ entity: target.id, limit: 50, sort: 'next_run' });
       if (mine !== this.schedToken) return;
       this.sched = r.items;
       this.schedStatus = 'ready';
+      live = r.status?.available === 'ok' && !r.status.stale;
     } catch (e) {
       if (mine !== this.schedToken) return;
       this.schedStatus = e instanceof ApiError && e.status === 403 ? 'forbidden' : 'unavailable';
     }
-    this.recheckAutoOff(target.id);
+    this.recheckAutoOff(target.id, live, quiet);
   }
 
   /** CARD1: the device's own card row (state, can_control, battery ...). No API session / not visible: the card shows the tile's state only. */
@@ -657,12 +680,12 @@ export class DeviceActivity extends LitElement {
     if (!pa) return nothing;
     const on = isOnState(card, this.ctl.live<string>(row.entity_id, 'power') ?? state); // LAT1: the buttons follow the tap at once
     const pending = this.ctl.rowPendingVisible(row.entity_id);
-    const autoOff = findAutoOff(this.sched, row.entity_id, pa.schedulableOff);
+    const autoOffs = findAutoOffs(this.sched, row.entity_id, pa.schedulableOff);
     const minutes = card === 'water_heater' ? BOOST_MINUTES : AUTO_CLOSE_MINUTES;
     // the time-boxed run: a heater offers it off (turn on + auto-off) and on (auto-off only); a tap only while open (auto-close) - opening
     // water stays behind the hold, never behind a chip
-    const waiting = !autoOff && this.awaitsAutoOff(row.entity_id);
-    const timers = !unknown && can('schedule.manage') && pa.schedulableOff && !autoOff && !waiting && this.schedStatus !== 'unavailable' && (card === 'water_heater' || on); // schedules that were not read: an auto-off may be set already
+    const waiting = !autoOffs.length && this.awaitsAutoOff(row.entity_id);
+    const timers = !unknown && can('schedule.manage') && pa.schedulableOff && !autoOffs.length && !waiting && this.schedStatus !== 'unavailable' && (card === 'water_heater' || on); // schedules that were not read: an auto-off may be set already
     const timersLabel = card === 'valve' ? 'deviceCard.autoClose' : on ? 'deviceCard.autoOffLabel' : 'deviceCard.boost';
     return html`<div class="acts" data-card-actions>
         ${on || unknown ? html`<sw-button size="lg" icon="power" data-card-off ?disabled=${pending} @click=${() => this.send(row, pa.off, 'power')}>${t(pa.off.label)}</sw-button>` : nothing}
@@ -678,14 +701,14 @@ export class DeviceActivity extends LitElement {
             </span>`
           : nothing}
       </div>
-      ${autoOff
-        ? html`<div class="auto" data-card-auto-off>
+      ${autoOffs.length
+        ? autoOffs.map((autoOff) => html`<div class="auto" data-card-auto-off>
             <sw-icon name="clock" size=${14}></sw-icon>
             <span>${tf(card === 'water_heater' ? 'deviceCard.autoOffAt' : 'deviceCard.autoCloseAt', { t: whenLabel(autoOff.next_run!.at) })}</span>
             ${autoOff.can.delete
               ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${t(card === 'water_heater' ? 'deviceCard.autoOffCancel' : 'deviceCard.autoCloseCancel')} data-card-auto-off-cancel ?disabled=${this.timerBusy} @click=${() => void this.cancelTimed(autoOff)}></sw-button>`
               : nothing}
-          </div>`
+          </div>`)
         : waiting
           ? html`<div class="auto" role="status" data-card-auto-off-waiting><sw-icon name="clock" size=${14}></sw-icon><span>${t(card === 'water_heater' ? 'deviceCard.autoOffWaiting' : 'deviceCard.autoCloseWaiting')}</span></div>`
           : nothing}
@@ -777,7 +800,8 @@ export class DeviceActivity extends LitElement {
       sent = !(e instanceof ApiError && surelyNotMade(e.status, e.code, e.body.details as Record<string, unknown> | undefined));
     }
     if (sent) {
-      this.unconfirmed.set(row.entity_id, Date.now() + minutes * 60_000);
+      const before = this.unconfirmed.get(row.entity_id);
+      this.unconfirmed.set(row.entity_id, { until: Math.max(before?.until ?? 0, Date.now() + minutes * 60_000), reads: 0, missed: false, again: !!before });
       this.rechecks = 0;
     }
     await this.loadSched();

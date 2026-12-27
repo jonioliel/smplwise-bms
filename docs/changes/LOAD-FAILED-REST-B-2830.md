@@ -57,7 +57,11 @@ Added on top, after the reading of cc6c7a44e3:
 
 - "Not set" is said, and the minutes come back, only when the auto-off was surely not made: a refusal (4xx, or the scheduler's own no), or an error that comes
   before anything is sent. Every other failure waits like an unconfirmed one: a connection that was cut, an error of a proxy, a scheduler that broke off.
-  If the request never left, the card waits until the chosen time passes; the device can be turned off meanwhile, and a reload of the page ends the wait.
+- The wait is bounded. After 18 good reads of the list, one every 5 s (a minute and a half), without the auto-off, the card says that it is not in the list and
+  offers the minutes again. A good read is one where the server is in touch with the scheduler (`status.available` "ok" and not `stale`); a list that does not
+  load is not counted, and a list that the server kept from before starts the count again. By the code a new schedule is in the list a second or two after it
+  was made; this was not measured on a live system. After that the list is read every 30 s until the chosen time passes, and an auto-off that comes late is
+  shown, beside the second one if there is one, and each can be cancelled.
 - The start key of a vacuum that takes the place of the pause key waits 0.7 s, like the on key.
 - While an auto-off is looked for, schedules that still do not load keep their failure line; it does not blink with every try.
 - Not covered: the server records a lost link while creating as "failed" (`schedule_ops.py`, a separate row). An auto-off that somebody else set for the same
