@@ -308,8 +308,11 @@ export class ShiftNowScreen extends ControlScreen {
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;
     if (!h || !this.cur) return nothing;
-    return html`<section class="card hand" data-hand><h2>${sh('handoverTitle')}</h2>${handoverView(h, this.cur.zone, { maxItems: 2 })}
-      ${h.can_read ? html`<sw-button block variant="primary" icon="check" ?disabled=${this.busy} data-shift-ack @click=${() => void this.act(async () => { await acknowledgeHandover(h.id); void refreshShift(); await this.loadHandover(false); }, sh('acked'))}>${sh('ack')}</sw-button>` : nothing}</section>`;
+    // on a tablet it stands over the list of who is on shift: while it waits its key is in its head, and who read it already waits for the next drawing
+    const tight = this.layout === 'mid' && h.can_read;
+    const ack = h.can_read ? html`<sw-button ?block=${!tight} variant="primary" icon="check" ?disabled=${this.busy} data-shift-ack @click=${() => void this.act(async () => { await acknowledgeHandover(h.id); void refreshShift(); await this.loadHandover(false); }, sh('acked'))}>${sh('ack')}</sw-button>` : nothing;
+    return html`<section class="card hand" data-hand><h2>${sh('handoverTitle')}${tight ? html`<small></small>${ack}` : nothing}</h2>${handoverView(h, this.cur.zone, { maxItems: 2, brief: tight })}
+      ${tight ? nothing : ack}</section>`;
   }
   /** Every handover of the team's last two shifts. The one that is drawn above as the handover of the whole site is not said twice. */
   private teamHand(d: ShiftNow) {
