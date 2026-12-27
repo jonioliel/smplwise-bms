@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-27T04:49:38.663936+00:00
+Generated: 2026-12-27T17:53:36.567918+00:00
 
 Tasks: 1380 | Requirements: 1496 | Tests: 1513 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 37
 - BLOCKED: 27
-- DONE: 565
+- DONE: 566
 - IN_PROGRESS: 3
-- REVIEW: 748
+- REVIEW: 747
 
 ## Release scope counts
 - BETA: 20
@@ -1366,7 +1366,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [STRUCTURE-SAVE-LOST-2820](tasks/STRUCTURE-SAVE-LOST-2820.md) | V2 | REVIEW | A change of a unit is not lost while another one is saved | SMALL-FINDINGS-2810 |
 | [TEST-LOAD-SENSITIVE-2820](tasks/TEST-LOAD-SENSITIVE-2820.md) | V2 | REVIEW | Six tests that failed only under load wait for the event and not for the time | FLAKY-WAITS-2810 |
 | [UNIT-STRIP-ONE-FRAME-2820](tasks/UNIT-STRIP-ONE-FRAME-2820.md) | V2 | REVIEW | The line of the customer is measured before it is painted, and the unit of a link opens alone | UNIT-STRIP-RESTLESS-2810 |
-| [RELEASE-2820-TRAIN](tasks/RELEASE-2820-TRAIN.md) | V2 | REVIEW | Release 2.82.0: the train, its full gate and its publish | RELEASE-2810-TRAIN |
+| [RELEASE-2820-TRAIN](tasks/RELEASE-2820-TRAIN.md) | V2 | DONE | Release 2.82.0: the train, its full gate and its publish | RELEASE-2810-TRAIN |
 | [ALERTS-REACH-2820](tasks/ALERTS-REACH-2820.md) | V2 | REVIEW | An alert about a danger reaches somebody, or says that it did not | — |
 | [BACKUP-HONEST-2820](tasks/BACKUP-HONEST-2820.md) | V2 | REVIEW | Nobody is told that there is a good backup when there is none (server) | — |
 | [BACKUP-SIZE-SMALL-2820](tasks/BACKUP-SIZE-SMALL-2820.md) | V2 | REVIEW | The backup page tells the size, the limit, and when there is no room | — |

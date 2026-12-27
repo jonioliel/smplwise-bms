@@ -37087,12 +37087,14 @@
       "npm run build:resident && npx playwright test -c playwright.resident-documents.config.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-24 for 2.82.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
   },
   {
     "id": "AT-TENANT-DOCUMENTS-2820-1",
@@ -37112,12 +37114,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_tenant_documents_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-24 for 2.82.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
   },
   {
     "id": "AT-DOCUMENTS-OFFICE-2820-1",
@@ -37137,12 +37141,14 @@
       "npx playwright test tests/evidence-tenants-documents-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-24 for 2.82.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
   },
   {
     "id": "AT-BACKUP-SIZE-2820-1",
@@ -37161,12 +37167,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_size_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-25 for 2.82.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-25 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
   },
   {
     "id": "AT-BACKUP-NOT-INCLUDED-2820-1",
@@ -37186,12 +37194,14 @@
       "npx playwright test tests/backup-left-out-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-25 for 2.82.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-25 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
   },
   {
     "id": "AT-BACKUP-SHARED-FILES-2830-1",
@@ -37258,12 +37268,14 @@
       "cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py tests/test_meter_replay_alerts_2820.py tests/test_stops_as_2810_2820.py tests/test_auto_as_2810_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-DIRTY-DATA-2820-1",
@@ -37282,12 +37294,14 @@
       "cd smplwise_vms/backend && python -m pytest -q tests/test_meters_dirty_data_2820.py tests/test_elec_climb_hold_2810.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-LIST-SLOW-2820-1",
@@ -37307,12 +37321,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_totals_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-TABLE-FIT-2820-1",
@@ -37332,12 +37348,14 @@
       "npx playwright test --project=desktop tests/water-meters-table-fit-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-RESIDENT-ROWS-2820-1",
@@ -37356,12 +37374,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-resident-rows-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-STRUCTURE-SAVE-LOST-2820-1",
@@ -37380,12 +37400,14 @@
       "cd frontend && npx playwright test tests/evidence-tenants-structure-2690.spec.ts -g STRUCTURE-SAVE-LOST-2820"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-TEST-LOAD-SENSITIVE-2820-1",
@@ -37407,12 +37429,14 @@
       "cd frontend && npx playwright test tests/pixel-access-status.spec.ts --project=desktop --project=mobile"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-UNIT-STRIP-ONE-FRAME-2820-1",
@@ -37431,12 +37455,14 @@
       "cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-RELEASE-2820-TRAIN-1",
@@ -37455,12 +37481,14 @@
       "bash scripts/gate/release_gate2.sh pilot/TRAIN-2820 --full"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-ALERTS-REACH-2820-1",
@@ -37480,12 +37508,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alerts-reach-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BACKUP-HONEST-2820-1",
@@ -37504,12 +37534,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_honest_2820.py smplwise_vms/backend/tests/test_notify_sources.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BACKUP-SIZE-SMALL-2820-1",
@@ -37529,12 +37561,14 @@
       "cd frontend && npx playwright test tests/backup-restore-stopped-2820.spec.ts tests/backup-size-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-ASK-ONCE-2820-1",
@@ -37553,12 +37587,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_ask_once_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-CORRECTED-LIST-2820-1",
@@ -37577,12 +37613,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_corrected_list_2820.py smplwise_vms/backend/tests/test_water_billing_s3.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-CORRECTION-PAID-2820-1",
@@ -37601,12 +37639,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_sentence_page_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-DAYS-NOT-BILLED-2820-1",
@@ -37626,12 +37666,14 @@
       "cd frontend && npx playwright test tests/bill-days-not-billed-2820.spec.ts tests/bill-fail-shown-2820.spec.ts tests/bill-gaps-2800.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-FAIL-SHOWN-2820-1",
@@ -37650,12 +37692,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_fail_shown_2820.py smplwise_vms/backend/tests/test_bill_ledger_lifecycle_b.py smplwise_vms/backend/tests/test_energy_billing_api.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-PAID-DIFFERENCE-2820-1",
@@ -37674,12 +37718,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_paid_difference_2820.py smplwise_vms/backend/tests/test_bill_correction_paid_2810.py smplwise_vms/backend/tests/test_elec_climb_hold_2810.py smplwise_vms/backend/tests/test_energy_billing_api.py smplwise_vms/backend/tests/test_water_billing_s3.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-REMOVED-CHAIN-2820-1",
@@ -37698,12 +37744,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_removed_twice_2820.py smplwise_vms/backend/tests/test_bills_together_2810.py smplwise_vms/backend/tests/test_late_bill_words_2810.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-REMOVED-NEIGHBOUR-2820-1",
@@ -37722,12 +37770,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_removed_neighbour_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-REMOVED-TWICE-2820-1",
@@ -37746,12 +37796,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_removed_twice_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-SUBTRACTED-SILENT-2820-1",
@@ -37770,12 +37822,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_two_readings_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-BILL-VOID-AFTER-PAID-2820-1",
@@ -37794,12 +37848,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_void_after_paid_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-COMMITTEE-ROLE-NOTE-2820-1",
@@ -37818,12 +37874,14 @@
       "cd frontend && npx playwright test tests/evidence-tenants-committee-2740.spec.ts tests/evidence-tenants-residents-2690.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-COMMITTEE-WORDS-2820-1",
@@ -37842,12 +37900,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_committee_words_2820.py smplwise_vms/backend/tests/test_page_routes_2770.py smplwise_vms/backend/tests/test_residents_page_2811.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-CONTRACT-EXAMPLES-2820-1",
@@ -37866,12 +37926,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_contract_examples_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-CONTRACT-SCHEMAS-CATCH-UP-2820-1",
@@ -37890,12 +37952,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_contract_schemas_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-DANGER-SETTINGS-2820-1",
@@ -37916,12 +37980,14 @@
       "cd frontend && npx playwright test tests/urgent-types-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-DANGER-WORDS-2820-1",
@@ -37940,12 +38006,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_danger_words_2820.py smplwise_vms/backend/tests/test_intake_rules_098.py smplwise_vms/backend/tests/test_intake_service_098.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-EXPORTS-CUT-SILENT-2820-1",
@@ -37965,12 +38033,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-exports-whole-2820.spec.ts tests/unit-lows-frontend-2550-settings.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-GUEST-UNTIL-HOUR-2820-1",
@@ -37989,12 +38059,14 @@
       "cd frontend && npx playwright test tests/guest-until-hour-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-GUIDE-BACKUP-2820-1",
@@ -38014,12 +38086,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_role_name_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-HOME-SECOND-CALL-2820-1",
@@ -38038,12 +38112,14 @@
       "cd frontend && npx playwright test tests/evidence-home-second-call-2820.spec.ts tests/evidence-second-call-spoken-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-INCIDENT-SENSOR-2820-1",
@@ -38062,12 +38138,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_incident_from_sensor_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-INTAKE-URGENT-MANAGERS-2820-1",
@@ -38086,12 +38164,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_intake_urgent_managers_2820.py smplwise_vms/backend/tests/test_bill_ledger_lifecycle_b.py smplwise_vms/backend/tests/test_i18n_backend_2490b.py smplwise_vms/backend/tests/test_i18n_backend_2490c.py smplwise_vms/backend/tests/test_intake_urgent_rings_2811.py smplwise_vms/backend/tests/test_notify_core.py smplwise_vms/backend/tests/test_notify_recipients.py smplwise_vms/backend/tests/test_tickets_rfq_notify.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-JOBS-FAIL-SILENT-2820-1",
@@ -38110,12 +38190,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_jobs_fail_silent_2820.py smplwise_vms/backend/tests/test_one_item_alone_2820.py smplwise_vms/backend/tests/test_water_one_meter_2811.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-LAYOUT-BOOT-LIMIT-2820-1",
@@ -38134,12 +38216,14 @@
       "cd frontend && npx playwright test tests/layout-update-screens.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-LINK-OPENS-ITS-UNIT-2820-1",
@@ -38158,12 +38242,14 @@
       "cd frontend && npx playwright test tests/link-opens-its-unit-2820.spec.ts tests/bills-new-number-2800.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-LOAD-FAILED-2820-1",
@@ -38182,12 +38268,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-failed-2820.spec.ts tests/unit-load-state-2820.spec.ts tests/unit-tickets-prefs-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-LOST-EDITS-2820-1",
@@ -38207,12 +38295,14 @@
       "cd frontend && npx playwright test tests/lost-edits-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-LOST-EDITS-METERS-CONTACTS-2820-1",
@@ -38232,12 +38322,14 @@
       "cd frontend && npx playwright test tests/lost-edits-meters-contacts-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-MAP-LIVE-STATE-2820-1",
@@ -38258,12 +38350,14 @@
       "cd frontend && npx playwright test tests/evidence-map-live-2820.spec.ts tests/evidence-plan-studio-4.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METER-CATCH-UP-HOLD-2820-1",
@@ -38283,12 +38377,14 @@
       "cd frontend && npx playwright test tests/bill-catch-up-hold-2820.spec.ts tests/bill-catch-up-setting-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METER-GAP-CAUGHT-UP-2820-1",
@@ -38308,12 +38404,14 @@
       "cd frontend && npx playwright test tests/meter-gap-note-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-TILE-UNIT-LINE-2820-1",
@@ -38332,12 +38430,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-diagram-tile-line-2820.spec.ts tests/unit-diagram-all-pages-2830.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-WIDTH-2820-1",
@@ -38356,12 +38456,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-width-pages-2820.spec.ts tests/unit-money-together-2820.spec.ts tests/unit-home-v3-p3-logic.spec.ts tests/unit-response-models-followup-2450.spec.ts tests/unit-water-billing.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-OFFBOX-OWN-COPIES-2820-1",
@@ -38381,12 +38483,14 @@
       "cd frontend && npx playwright test tests/offbox-own-copies-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-OPERATOR-CUSTOMER-NAMES-2820-1",
@@ -38406,12 +38510,14 @@
       "cd frontend && npx playwright test tests/meter-sum-settings-2800.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-PAYMENT-ASK-ONCE-2820-1",
@@ -38430,12 +38536,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_payment_ask_once_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-PLACE-DENY-2830-1",
@@ -38454,12 +38562,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_place_deny_2830.py smplwise_vms/backend/tests/test_place_grant_2830.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-RESTORE-SAFE-2820-1",
@@ -38478,12 +38588,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_restore_safe_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-ROLE-NAME-2820-1",
@@ -38502,12 +38614,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_role_name_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SCOPE-LISTS-2820-1",
@@ -38527,12 +38641,14 @@
       "cd frontend && npx playwright test tests/evidence-alarm-on-map-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SHIFT-AREA-2820-1",
@@ -38551,12 +38667,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_shift_alerts_2820.py smplwise_vms/backend/tests/test_shift_backup_2820.py smplwise_vms/backend/tests/test_shift_end_2820.py smplwise_vms/backend/tests/test_shift_events_2820.py smplwise_vms/backend/tests/test_shift_review_2820.py smplwise_vms/backend/tests/test_shift_roster_2820.py smplwise_vms/backend/tests/test_shift_rotation_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SHIFT-MAINTENANCE-2820-1",
@@ -38577,12 +38695,14 @@
       "cd frontend && npx playwright test tests/evidence-shift-maintenance-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SHIFT-NAV-2820-1",
@@ -38603,12 +38723,14 @@
       "cd frontend && npx playwright test tests/evidence-shift-nav-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SHIFT-SCREENS-2820-1",
@@ -38628,12 +38750,14 @@
       "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-nvr-cameras.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-STREAM-HEARTBEAT-2820-1",
@@ -38654,12 +38778,14 @@
       "cd frontend && npx playwright test tests/evidence-events-reconnect-2820.spec.ts tests/evidence-ring-during-read-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-TALK-OUT-THEN-RING-2820-1",
@@ -38678,12 +38804,14 @@
       "cd frontend && npx playwright test tests/evidence-talk-out-then-ring-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-TURNOVER-WAITING-DRAFT-2820-1",
@@ -38702,12 +38830,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_turnover_waiting_draft_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WA-DANGER-LIMIT-2820-1",
@@ -38727,12 +38857,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-messaging-accounts.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WATER-BILLS-200-2820-1",
@@ -38753,12 +38885,14 @@
       "cd frontend && npx playwright test tests/bills-pages-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WATER-METER-MID-MONTH-2820-1",
@@ -38778,12 +38912,14 @@
       "cd frontend && npx playwright test tests/water-meter-mid-month-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-26 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-CALL-OVER-DRAWER-2820-1",
@@ -38802,12 +38938,14 @@
       "cd frontend && npx playwright test tests/evidence-call-over-windows-2820.spec.ts tests/evidence-talk-out-then-ring-2820.spec.ts tests/pixel-incoming-call.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WINDOW-OVER-CALL-2820-1",
@@ -38826,12 +38964,14 @@
       "cd frontend && npx playwright test tests/evidence-window-over-call-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-PERMISSION-CHECKS-2820-1",
@@ -38850,12 +38990,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_permission_checks_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-MONEY-REDS-2820-1",
@@ -38874,12 +39016,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_unbilled_change_2820.py smplwise_vms/backend/tests/test_contract_examples_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-METERS-ROUND-2820-1",
@@ -38898,12 +39042,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_meter_control_server_2780.py smplwise_vms/backend/tests/test_meter_sum_settings_2800.py smplwise_vms/backend/tests/test_meter_totals_2790.py smplwise_vms/backend/tests/test_wire_ratchet_2480.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WA-LEDGER-KEYS-2820-1",
@@ -38922,12 +39068,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_send_ledger_contract_2820.py smplwise_vms/backend/tests/test_vendorq_294_reports.py smplwise_vms/backend/tests/test_tickets_s5b_channel.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-SHIFT-FIXES-2820-1",
@@ -38946,12 +39094,14 @@
       "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-shift-maintenance-2820.spec.ts tests/evidence-shift-nav-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WATER-TABLES-FIT-2830-1",
@@ -39018,12 +39168,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_shift_rise_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-WA-RISE-2820-1",
@@ -39042,12 +39194,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_notify_whatsapp.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   },
   {
     "id": "AT-RESIDENT-CARD-LOW-PHONE-2830-1",
@@ -39114,11 +39268,13 @@
       "python -m pytest smplwise_vms/backend/tests/test_shift_ring_whatsapp_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-27 for 2.82."
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   }
 ]
