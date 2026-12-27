@@ -517,6 +517,13 @@ def balances(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[s
     return out
 
 
+def paid_over(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> set[str]:
+    """Those of these bills with more received than they are for (`Balance.over`), without a query for each correction."""
+    bills = [b for b in bills if b["state"] in ("issued", "sent", "paid")]
+    lines = _marks(kind, conn, [b["id"] for b in bills])
+    return {b["id"] for b in bills for last in lines.get(b["id"], [])[-1:] if last.written and last.total > Decimal(b["total"] or "0")}
+
+
 def balance(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> Balance:
     return balances(kind, conn, [bill])[bill["id"]]
 
@@ -1107,8 +1114,8 @@ def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: st
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:
     """Drafts not changed for `energy.draft_retention_days` (30) and documents whose period ended before the first of the month
     `energy.bill_retention_years` (7) back are deleted with their events (and, for a kind with stored PDFs, the files after the commit).
-    A document inside the retention years is never deleted, whatever its state or last change. The ledger of used numbers and the
-    automatic-run rows stay, so a number is never reused and an old period is never generated again.
+    A document inside the retention years is never deleted, whatever its state or last change, and an older one stays while a credit of the
+    customer hangs on it (bill_credit.held). The ledger of used numbers and the automatic-run rows stay, so a number is never reused and an old period is never generated again.
 
     DATA-RULES-2540 (review D-05): an AUTOMATIC draft (origin `auto`) is not a draft somebody left: its run row settles the period for good,
     so deleting it would leave the period unbilled for ever, silently. It waits for review instead - it is kept until a person issues or
@@ -1137,6 +1144,8 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
         drafts = [r["id"] for r in rows]
         cols = f"id, {kind.pdf_column}" if kind.pdf_column else "id"
         old = conn.execute(f"SELECT {cols} FROM {kind.table} WHERE state != 'draft' AND period_end < ?", (bill_cut,)).fetchall()
+        held = _credit().held(kind, conn, bill_cut) if old else ()  # BILL-CREDIT-KEPT-2830: money of the customer that can still be asked for
+        old = [r for r in old if r["id"] not in held]
         ids = drafts + [r["id"] for r in old]
         for bid in ids:
             conn.execute(f"DELETE FROM {kind.events_table} WHERE bill_id = ?", (bid,))
