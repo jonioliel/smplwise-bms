@@ -52,3 +52,15 @@ Status of this part, run on the PC at 4f87ecb979:
 - Neighbours, desktop only: device activity (1 skipped), device cards and their verification, tickets of a device: passed.
 - Pictures of the unconfirmed auto-off were looked at in Hebrew, light, in the three sizes.
 - NOT_RUN: the build, the types of the whole project, the pixel comparison, English and dark pictures, a live server.
+
+Added on top, after the reading of cc6c7a44e3:
+
+- "Not set" is said, and the minutes come back, only when the auto-off was surely not made: a refusal (4xx, or the scheduler's own no), or an error that comes
+  before anything is sent. Every other failure waits like an unconfirmed one: a connection that was cut, an error of a proxy, a scheduler that broke off.
+  If the request never left, the card waits until the chosen time passes; the device can be turned off meanwhile, and a reload of the page ends the wait.
+- The start key of a vacuum that takes the place of the pause key waits 0.7 s, like the on key.
+- While an auto-off is looked for, schedules that still do not load keep their failure line; it does not blink with every try.
+- Not covered: the server records a lost link while creating as "failed" (`schedule_ops.py`, a separate row). An auto-off that somebody else set for the same
+  device ends the wait.
+
+Status of this part: NOT_RUN.

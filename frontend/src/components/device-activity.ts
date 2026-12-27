@@ -34,7 +34,7 @@ import {
 } from './device-activity-logic';
 import {
   AUTO_CLOSE_MINUTES, BOOST_MINUTES, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, cardKindOf, domainOf, fanSpeedKey, findAutoOff, isMovingState, isOnState, lastCleaningAt,
-  powerActions, stateKey, type CardAction, type CardKind,
+  powerActions, stateKey, surelyNotMade, type CardAction, type CardKind,
 } from './device-card-logic';
 
 type Tab = ActivityTab;
@@ -380,7 +380,7 @@ export class DeviceActivity extends LitElement {
     const target = this.target;
     if (!target) return;
     const mine = ++this.schedToken;
-    if (!quiet || this.schedStatus !== 'ready') this.schedStatus = 'loading';
+    if (!quiet) this.schedStatus = 'loading'; // a quiet read leaves what is shown, a failure too, until its answer
     try {
       const r = await listSchedules({ entity: target.id, limit: 50, sort: 'next_run' });
       if (mine !== this.schedToken) return;
@@ -701,7 +701,7 @@ export class DeviceActivity extends LitElement {
       ${cleaning || unknown ? html`<sw-button size="lg" icon="pause" data-card-vac-pause ?disabled=${pending} @click=${() => this.send(row, VACUUM_ACTIONS.pause, 'vacuum')}>${t('deviceCard.vacPause')}</sw-button>` : nothing}
       ${cleaning
         ? nothing
-        : html`<sw-button size="lg" variant="primary" icon="play" data-card-vac-start ?disabled=${pending} @click=${() => this.send(row, VACUUM_ACTIONS.start, 'vacuum')}>${t('deviceCard.vacStart')}</sw-button>`}
+        : html`<sw-button size="lg" variant="primary" icon="play" data-card-vac-start ?disabled=${pending || this.rowSlow} @click=${() => this.send(row, VACUUM_ACTIONS.start, 'vacuum')}>${t('deviceCard.vacStart')}</sw-button>`}
       ${away || unknown ? html`<sw-button size="lg" icon="home" data-card-vac-dock ?disabled=${pending || state === 'returning'} @click=${() => this.send(row, VACUUM_ACTIONS.dock, 'vacuum')}>${t('deviceCard.vacDock')}</sw-button>` : nothing}
     </div>`;
   }
@@ -764,7 +764,7 @@ export class DeviceActivity extends LitElement {
     this.timerBusy = true;
     this.timerNote = '';
     let made = false;
-    let sent = false; // the server passed it on, and does not know yet whether it was made
+    let sent = false; // it may have been made: the server does not know yet, or its answer was lost
     const wasOn = isOnState(card, this.cardState(card, this.target!).state); // an auto-off for a device that is on turns nothing on, whatever is read meanwhile
     try {
       const name = tf(card === 'water_heater' ? 'deviceCard.autoOffScheduleName' : 'deviceCard.autoCloseScheduleName', { name: row.name });
@@ -774,7 +774,7 @@ export class DeviceActivity extends LitElement {
       made = !sent;
       if (made && !wasOn) this.send(row, pa.on, 'power'); // only after the auto-off exists: never an unbounded run by accident
     } catch (e) {
-      sent = e instanceof ApiError && e.body.code === 'scheduler_timeout'; // of any other lost answer the list tells
+      sent = !(e instanceof ApiError && surelyNotMade(e.status, e.code, e.body.details as Record<string, unknown> | undefined));
     }
     if (sent) {
       this.unconfirmed.set(row.entity_id, Date.now() + minutes * 60_000);
