@@ -84,6 +84,16 @@ test('beside other bills of the same days nothing scrolls', async ({ page }, inf
   expect(await scrolls(page, 'issue')).toEqual([]);
 });
 
+// The longer language: before the fix the reason, without which the bill is not issued, was under the edge of the window on a tablet and a phone.
+test('beside other bills of the same days nothing scrolls in English', async ({ page }, info) => {
+  await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('sw.ui.lang', 'en'); }); // an empty page keeps nothing
+  const d = await issueDialog(page, 'caughtUpBoth');
+  await expect(d.locator('[data-odd-row]').first()).toContainText(SAID.en.text);
+  await expect(d.locator('[data-issue-reason]')).toBeInViewport({ ratio: 1 });
+  await shot(page, info, 'elec-both-en');
+  expect(await scrolls(page, 'issue')).toEqual([]);
+});
+
 test('water: whoever came in the middle is told what is not his, and there is no key when the server does not take it off', async ({ page }, info) => {
   const told = {
     revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], unbilled_hours: [], reason_required: true, also: [],

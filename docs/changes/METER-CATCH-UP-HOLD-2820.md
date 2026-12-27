@@ -90,6 +90,10 @@ two choices, one pair for electricity and one for water (`services/bill_catch_up
 | `tests/bill-catch-up-setting-2820.spec.ts` | the card in both media, Hebrew and English, the page of a bill with the note on the paper and beside it, the dialog |
 | `tests/bill-catch-up-hold-2820.spec.ts` | the dialog and the window, every project, Hebrew and English, a completion and a number that does not fit, beside other bills, and water without the key |
 
+The dialog of the issue holds other bills and readings together without scrolling: in that case alone its two warnings are in the small text size with less padding, and on a tablet and a phone the key that takes a
+completion off follows the last word of its line. The reason of taking a jump off is one line there, as the reason of the issue is. No sentence and no number changed. With the names of the demo the English
+dialog has 6 or 7 pixels left on a phone and a tablet: with longer names it can scroll again. The keys at the bottom are outside the part that scrolls, and are always seen.
+
 ## 7. What ran
 
 State of 2026-12-25, 09:00. The runs on the test server wait for the release of 2.81. `pilot/METER-CATCH-UP-HOLD-2820-ON-TRIAL` is this branch with the tree of 2.82, for its merge.
@@ -101,10 +105,12 @@ State of 2026-12-25, 09:00. The runs on the test server wait for the release of 
 | The same: the one condition with both values, the two jumps of a day, whoever came in the middle (PC, 25.12 08:25) | `42b5cefd94` | 14 passed |
 | The other 14 tests of the file, and the new tests on the code before each change | | NOT_RUN |
 | The bills with jumps, removals, neighbours, chains, doubts and midnights, and `test_meter_pace_2800` | | NOT_RUN |
-| `bill-catch-up-hold-2820`, `bill-jump-remove-2800`, `bill-same-days-2800`, the unit tests of the texts | | NOT_RUN |
+| `bill-catch-up-hold-2820` (test server, 27.12) | `57f6a9dee4` | 12 passed, 3 failed: a window scrolled, twice on a tablet and once on a phone. In the dialog of the issue the reason, without which the bill is not issued, was cut by the edge or under it. In English, which no test looked at, it was wholly under it |
+| `bill-catch-up-hold-2820`, `bill-jump-remove-2800`, `bill-same-days-2800`, `bill-subtracted-silent-2820`, `bill-void-after-paid-2820` (PC, 27.12), every project; ESLint of the three changed files | `57f6a9dee4` with the fix of the windows | 252 passed; ESLint clean |
+| The unit tests of the texts | | NOT_RUN |
 | Types of the product and of the tests, ESLint, `gen_wire_types.py --check` | | NOT_RUN; the generated file was written by the script |
 | The two choices: `test_meter_catch_up_setting_2820`, `bill-catch-up-setting-2820`, and both red on the code before | | NOT_RUN; the syntax of the changed files of the screens was checked with esbuild |
-| Pictures | | NOT_RUN |
+| Pictures of the two windows (PC, 27.12) | `57f6a9dee4` with the fix of the windows | made in every project, Hebrew and English; not kept in the repository |
 | The third case of section 4, a small jump beside a completion (2026-12-26) | | NOT_RUN |
 
 ## 8. Release notes
