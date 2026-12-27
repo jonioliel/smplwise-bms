@@ -672,6 +672,8 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | customers | POST | `/api/v1/customers/{customer_id}/holdings` |  |
 | customers | PATCH | `/api/v1/customers/{customer_id}/holdings/{holding_id}` | The days of a stay that were typed wrong (services/customer_corrections.py). |
 | customers | GET | `/api/v1/customers/{customer_id}/parts` |  |
+| customers | GET | `/api/v1/customers/{customer_id}/resident-view` |  |
+| customers | GET | `/api/v1/customers/{customer_id}/resident-view/{card_id}` |  |
 | customers | POST | `/api/v1/customers/{customer_id}/separate` | It was not the same customer after all. |
 | customers | GET | `/api/v1/customers/{customer_id}/turnovers` | The turnovers this customer left or entered by, the newest first, and whether each can still be undone. |
 | customers | POST | `/api/v1/customers/{customer_id}/turnovers` | All of it, or nothing. The same `client_request_id` again answers with what the first one did. |

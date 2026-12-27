@@ -31,6 +31,7 @@ OPENS: dict[str, set[str]] = {
     # ---------------------------------------------------------------- the customers
     "GET /customers": BOTH, "POST /customers": {MANAGE}, "GET /customers/{customer_id}": BOTH, "PATCH /customers/{customer_id}": {MANAGE},
     "GET /customers/overview": BOTH, "GET /customers/units/{unit_id}": BOTH, "GET /customers/{customer_id}/parts": BOTH,
+    "GET /customers/{customer_id}/resident-view": {BILLS}, "GET /customers/{customer_id}/resident-view/{card_id}": {BILLS},
     "GET /customers/account-choices": {MANAGE}, "POST /customers/preview": {MANAGE},
     "GET /customers/suggestions": {MANAGE}, "POST /customers/suggestions": {MANAGE},
     "POST /customers/{customer_id}/billing": {MANAGE}, "POST /customers/{customer_id}/separate": {MANAGE},

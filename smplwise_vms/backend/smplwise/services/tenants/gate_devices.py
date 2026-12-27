@@ -95,11 +95,10 @@ def today(conn: Any) -> str:
 
 # ---------------------------------------------------------------- cards of a number
 
-_CARDS_SQL = ("SELECT c.id, c.name, c.role, c.lang, c.wa_consent, c.unit_id, c.lives_from, u.label AS unit_label, f.building_id, b.name AS building_name "
-              "FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
-              "JOIN buildings b ON b.id = f.building_id "
-              "WHERE c.phone_key = ? AND c.phone_key != '' AND c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL "
-              "AND b.deleted_at IS NULL AND COALESCE(c.lives_from, '') <= ?")
+_CARD = "c.id, c.name, c.role, c.lang, c.wa_consent, c.unit_id, c.lives_from, u.label AS unit_label, f.building_id, b.name AS building_name"
+_LIVE = ("FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
+         "WHERE c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL AND COALESCE(c.lives_from, '') <= ?")
+_CARDS_SQL = f"SELECT {_CARD} {_LIVE} AND c.phone_key = ? AND c.phone_key != ''"
 
 
 def cards_of_number(conn: sqlite3.Connection, phone_key: str, building_id: str | None = None, *, waiting: bool = False) -> list[dict[str, Any]]:
@@ -108,10 +107,34 @@ def cards_of_number(conn: sqlite3.Connection, phone_key: str, building_id: str |
     management and for whether a phone stays paired. The day is read for every number (T1)."""
     until = ALWAYS if waiting else today(conn)
     if building_id is None:
-        rows = conn.execute(f"{_CARDS_SQL} ORDER BY b.name, u.label, c.id", (phone_key, until)).fetchall()
+        rows = conn.execute(f"{_CARDS_SQL} ORDER BY b.name, u.label, c.id", (until, phone_key)).fetchall()
     else:
-        rows = conn.execute(f"{_CARDS_SQL} AND f.building_id = ? ORDER BY u.label, c.id", (phone_key, until, building_id)).fetchall()
+        rows = conn.execute(f"{_CARDS_SQL} AND f.building_id = ? ORDER BY u.label, c.id", (until, phone_key, building_id)).fetchall()
     return [dict(r) for r in rows]
+
+
+def cards_of_numbers(conn: sqlite3.Connection, phone_keys: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
+    """{number: `cards_of_number` of it}, for many numbers at once; a number that reaches no card today is absent."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    until = today(conn)
+    for chunk in _chunks(phone_keys):
+        for r in conn.execute(f"SELECT c.phone_key AS of_number, {_CARD} {_LIVE} AND c.phone_key IN ({','.join('?' * len(chunk))}) ORDER BY b.name, u.label, c.id",
+                              (until, *chunk)).fetchall():
+            card = dict(r)
+            out.setdefault(card.pop("of_number"), []).append(card)
+    return out
+
+
+def live_cards(conn: sqlite3.Connection, card_ids: Iterable[str], *, waiting: bool = False) -> dict[str, dict[str, Any]]:
+    """{card: as `cards_of_number` tells it} of those of these cards that are live, with a number or without; `waiting` as there."""
+    until = ALWAYS if waiting else today(conn)
+    return {r["id"]: dict(r) for chunk in _chunks(card_ids)
+            for r in conn.execute(f"SELECT {_CARD} {_LIVE} AND c.id IN ({','.join('?' * len(chunk))})", (until, *chunk)).fetchall()}
+
+
+def _chunks(keys: Iterable[str], size: int = 400) -> list[list[str]]:
+    ids = sorted({k for k in keys if k})
+    return [ids[i:i + size] for i in range(0, len(ids), size)]
 
 
 # ---------------------------------------------------------------- ending a device
