@@ -105,6 +105,14 @@ def _may_manage(conn: sqlite3.Connection, principal: Principal, audience: dict[s
     return bool(floors) and all(authorize(conn, principal, PERM_MANAGE, ("floor", f)).allowed for f in floors)
 
 
+def _manages(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any]) -> bool:
+    """`_may_manage` of a stored notice. NOTICES-PLACE-2830: one that is addressed to nobody lives on its boards alone, so it is decided at their buildings."""
+    audience = aud.parse(n["audience_json"])
+    if not _may_manage(conn, principal, audience):
+        return False
+    return bool(audience) or not any(_kept_from(conn, principal, PERM_MANAGE, store.get_board(conn, b)) for b in store.boards_of(conn, [n["id"]])[n["id"]])
+
+
 def _require_manage(conn: sqlite3.Connection, principal: Principal, audience: dict[str, Any], notice_id: str = "*") -> None:
     if _may_manage(conn, principal, audience):
         return
@@ -767,7 +775,7 @@ def _notice_out(n: dict[str, Any], now: dt.datetime, boards: list[str], *, manag
 
 
 def _visible(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any], can: dict[str, bool], now: dt.datetime, cache: dict[str, Any]) -> bool:
-    if can["manage"] and _may_manage(conn, principal, aud.parse(n["audience_json"])):
+    if can["manage"] and _manages(conn, principal, n):
         return True
     return model.effective_state(n, now) == "active" and aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"]), cache=cache)
 
@@ -788,7 +796,7 @@ def list_notices(scope: Literal["mine", "all"] = "mine", building: str | None = 
     rows = store.list_notices(conn)
     cache: dict[str, Any] = {}
     if scope == "all":
-        rows = [n for n in rows if _may_manage(conn, principal, aud.parse(n["audience_json"]))]
+        rows = [n for n in rows if _manages(conn, principal, n)]
     else:
         rows = [n for n in rows if model.effective_state(n, now) == "active" and aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"]), cache=cache)]
     rows.sort(key=store.sort_key)
@@ -849,7 +857,7 @@ def _get_visible(conn: sqlite3.Connection, principal: Principal, notice_id: str)
 def get_notice(notice_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _need_reader(conn, principal)
     n, can = _get_visible(conn, principal, notice_id)
-    manager = can["manage"] and _may_manage(conn, principal, aud.parse(n["audience_json"]))
+    manager = can["manage"] and _manages(conn, principal, n)
     return {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=manager)}
 
 
@@ -902,7 +910,7 @@ def _managed(conn: sqlite3.Connection, principal: Principal, notice_id: str) -> 
     n = store.get_notice(conn, notice_id)
     if n is None:
         raise ApiError(404, "not_found", "ההודעה לא נמצאה.")
-    if not _may_manage(conn, principal, aud.parse(n["audience_json"])):
+    if not _manages(conn, principal, n):
         if not aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"])):
             raise ApiError(404, "not_found", "ההודעה לא נמצאה.")
         _require_manage(conn, principal, aud.parse(n["audience_json"]), notice_id)

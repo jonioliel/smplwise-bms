@@ -210,3 +210,20 @@ def test_a_notice_keeps_its_place_on_a_board_that_does_not_change(w, boards):
     for n in before:
         assert c.patch(f"{API}/notices/{n}", json={"boards": [inside, boards["site"]]}).status_code == 200
         assert order() == before
+
+
+def test_a_notice_of_a_board_alone_is_managed_where_the_board_is(w, boards):
+    """Addressed to nobody, as a message to the residents is: it lives on its boards."""
+    c, h = w["c"], as_user("bina")
+    ids = {name: _write(w, "free", {}, title=name, boards=[boards[b] for b in on]).json()["notice"]["id"] for name, on in
+           (("inside", ["inside"]), ("both", ["inside", "site"]), ("site", ["site"]), ("loose", []))}
+    assert _titles(w, "free") == set(ids) and _titles(w, "bina") == {"site", "loose"}
+    for name in ("inside", "both"):
+        url = f"{API}/notices/{ids[name]}"
+        for r in (c.get(url, headers=h), c.patch(url, json={"title": "אחר"}, headers=h), c.patch(url, json={"audience": {"everyone": True}}, headers=h),
+                  c.post(f"{url}/publish", headers=h), c.post(f"{url}/archive", headers=h), c.get(f"{url}/reads", headers=h), c.delete(url, headers=h)):
+            assert r.status_code == 404, (r.request.method, r.request.url, r.text)
+        kept = c.get(url).json()["notice"]
+        assert (kept["title"], kept["state"]) == (name, "draft")
+    assert c.patch(f"{API}/notices/{ids['site']}", json={"title": "שלה"}, headers=h).status_code == 200
+    assert c.delete(f"{API}/notices/{ids['both']}", headers=as_user("free")).status_code == 200
