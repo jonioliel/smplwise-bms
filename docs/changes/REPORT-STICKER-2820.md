@@ -201,6 +201,11 @@ Reports are outside the project backup, like all drafts. The stickers are inside
 A restore only **adds** stickers that are missing today. One that exists stays as it is, so an old archive never revives a code that was
 replaced, turned off or removed. (Putting back a copy of the whole machine or database file is outside this rule.)
 
+On a new computer the printed codes work again once an administrator has turned the modules and the stickers on and set the same public address:
+those settings are the installation's own and are not carried. The departments are not carried either. A sticker of the department every
+installation starts with works; one of a department somebody made stays dead, the manager's page says its department is off, and a new one has to be
+printed. The reports are named with the service requests in what a backup leaves out (`services/backup_left_out.py`, `tickets`).
+
 ## 10. When a module is off
 
 | Off | Result |
