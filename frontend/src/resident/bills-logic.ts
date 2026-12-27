@@ -98,7 +98,7 @@ const MONEY_WORDS = {
 } satisfies Record<string, Words>;
 
 export interface MoneyNote { key: 'taken-back' | 'credit' | 'part'; text: string }
-/** The one rule of these lines, for the resident's page and for the office that looks at what he sees (customer-card/resident-view-words.ts). */
+/** The rule of these lines. The office's view of what he sees says the same (customer-card/resident-view-words.ts, held to this one by its test). */
 export function moneyNotes(b: BillRow, as: { say: (words: Words, vars?: Record<string, string>) => string; money: (sum: string) => string; day: (day: string) => string }): MoneyNote[] {
   const out: MoneyNote[] = [];
   if (b.payment_cancelled) out.push({ key: 'taken-back', text: as.say(MONEY_WORDS.takenBack) });

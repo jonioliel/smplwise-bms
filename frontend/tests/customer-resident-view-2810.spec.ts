@@ -283,8 +283,8 @@ for (const lang of ['he', 'en'] as const) {
     const panel = await watch(page, 'c2-p8');
     const he = lang === 'he';
     const said: Record<string, [sum: string, note: string | null]> = {
-      q1: ['414.80 ₪', he ? 'סכום החשבון 424.80 ₪. ירדו ממנו 10.00 ₪ ששולמו בעודף על חשבון קודם.' : 'The bill is ₪424.80. ₪10.00 that was overpaid on an earlier bill was taken off it.'],
-      q2: ['60.00 ₪', he ? 'התקבלו 40.00 ₪ ב־09.12.2026, מתוך 100.00 ₪.' : '₪40.00 of ₪100.00 was received on 09.12.2026.'],
+      q1: ['414.80 ₪', he ? 'סכום החשבון 424.80 ₪. ירדו ממנו 10.00 ₪ ששולמו בעודף על חשבון קודם.' : 'The bill is 424.80 ₪. 10.00 ₪ that was overpaid on an earlier bill was taken off it.'],
+      q2: ['60.00 ₪', he ? 'התקבלו 40.00 ₪ ב־09.12.2026, מתוך 100.00 ₪.' : '40.00 ₪ of 100.00 ₪ was received on 09.12.2026.'],
       q3: ['100.00 ₪', he ? 'אישור התשלום בוטל.' : 'The payment confirmation was cancelled.'],
       q4: ['90.00 ₪', null],
       q5: ['100.00 ₪', null],

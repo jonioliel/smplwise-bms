@@ -33,7 +33,7 @@ const KIND_ICON: Record<ResidentBillRow['kind'], IconName> = { electricity: 'bol
 /**
  * CUSTOMER-CARD-RESIDENT-VIEW-2810 `<customer-resident-view>`: what one of the customer's people sees in the residents' app - what stands between him
  * and the bills, each reason with the way to put it right, and then his bills and his consumption as the app answers him. The server's answer is
- * drawn as it is. Of the residents' page only its rules and words about the sum of a bill are here (resident/bills-logic.ts), so the two say the same.
+ * drawn as it is; nothing of the residents' page itself is loaded into the product.
  */
 @customElement('customer-resident-view')
 export class CustomerResidentViewPanel extends CustomerScreen {

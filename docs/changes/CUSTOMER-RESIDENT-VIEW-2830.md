@@ -44,8 +44,9 @@ says what changed when they met 2.81, and what was added.
    app. A kind that nothing was read of is there too, and says that the app writes "no data".
 
 10. **The sum of a bill** (RESIDENT-VIEW-SUMS-2830). The panel showed the total of a bill, and the app what is left to pay of it. The panel now shows the
-   sum that the app shows, and under the bill the app's own lines about a credit, a part that was received and a payment that was taken back. The rule and the
-   words of those lines are in one place for both screens (`moneyNotes` in `frontend/src/resident/bills-logic.ts`). The server's answer and who gets it did
+   sum that the app shows, and under the bill the app's own lines about a credit, a part that was received and a payment that was taken back. The two
+   screens are two bundles that share no module, so the rule is written on each side, and `unit-resident-view-2810.spec.ts` holds the office's to the page's
+   (`moneyNotes` in `frontend/src/resident/bills-logic.ts`), sums, lines and words. The server's answer and who gets it did
    not change: it had these fields already.
 
 ## Limits

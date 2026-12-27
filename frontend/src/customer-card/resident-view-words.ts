@@ -4,11 +4,8 @@
  */
 import type { BillsHidden } from '../api/generated/wire-resident-bills';
 import type { ResidentBillRow, ResidentPeriod } from '../api/generated/wire-tenants-resident';
-import { docLang } from '../i18n/core';
 import { tr } from '../i18n/msg/customer-card';
 import { inLang } from '../i18n/unit-name';
-import { askedOf, dayText, isNil, moneyNotes, sumText, type MoneyNote } from '../resident/bills-logic';
-import { fill, pick } from '../resident/text';
 import type { CustomerResidentView, ResidentViewOne, ResidentViewPerson } from './resident-view';
 import { day, money, monthText, spanText } from './words';
 
@@ -134,17 +131,22 @@ export const settlesText = (b: Pick<ResidentBillRow, 'corrected'>): string => in
 /** The days without a bill that have no line of their own here; the app has a line for each. */
 export const moreUnbilledText = (n: number): string => (n < 1 ? '' : n === 1 ? tr('ועוד תקופה אחת בלי חשבון.') : tr('ועוד {n} תקופות בלי חשבון.', { n }));
 
-/** RESIDENT-VIEW-SUMS-2830: the sum that the app asks for: less a credit and what was received. */
-export const askedText = (b: ResidentBillRow): string => money(askedOf(b));
-/** What the app says beside that sum of a credit, a part that was received and a payment that was taken back: its own rule, words and sums. */
-export function moneyTexts(b: ResidentBillRow, lang = docLang(['en'])): MoneyNote[] {
-  return moneyNotes(b, { say: (words, vars) => fill(pick(lang, words), vars), money: (sum) => sumText(lang, sum), day: (d) => dayText(lang, d) });
+/** RESIDENT-VIEW-SUMS-2830: the sum that the app asks for: of a bill to pay, less a credit and what was received. The residents' page is a bundle of its own
+ * and shares no module with the product, so its rule is written here again; tests/unit-resident-view-2810.spec.ts holds the two together. */
+const asked = (b: ResidentBillRow): string => (b.state === 'to_pay' ? b.left ?? b.total : b.total);
+export const askedText = (b: ResidentBillRow): string => money(asked(b));
+/** What the app says beside that sum of a payment that was taken back, a credit and a part that was received, in its order and its words. */
+export function moneyTexts(b: ResidentBillRow): { key: 'taken-back' | 'credit' | 'part'; text: string }[] {
+  const part = b.state === 'to_pay' && b.received_on && asked(b) !== b.total;
+  return [...(b.payment_cancelled ? [{ key: 'taken-back' as const, text: tr('אישור התשלום בוטל.') }] : []),
+    ...(b.credit ? [{ key: 'credit' as const, text: tr('סכום החשבון {total}. ירדו ממנו {sum} ששולמו בעודף על חשבון קודם.', { sum: money(b.credit), total: money(b.total) }) }] : []),
+    ...(part ? [{ key: 'part' as const, text: tr('התקבלו {sum} ב־{date}, מתוך {total}.', { sum: money(b.received ?? '0'), date: day(b.received_on!), total: money(b.total) }) }] : [])];
 }
 /** What the app says of the bill itself. */
 export function billState(b: ResidentBillRow, today: string): { text: string; tone: '' | 'ok' | 'warn' | 'bad' } {
   if (b.state === 'paid') return { text: tr('שולם'), tone: 'ok' };
   if (b.state === 'corrected_after_payment') return { text: tr('תוקן אחרי שסומן כשולם'), tone: '' };
-  if (isNil(b)) return { text: tr('אין מה לשלם'), tone: '' };
+  if (Number(asked(b)) <= 0) return { text: tr('אין מה לשלם'), tone: '' };
   if (b.report?.state === 'waiting') return { text: tr('דיווח ששילם'), tone: '' };
   return b.due_on && b.due_on < today ? { text: tr('באיחור'), tone: 'bad' } : { text: tr('לתשלום'), tone: 'warn' };
 }

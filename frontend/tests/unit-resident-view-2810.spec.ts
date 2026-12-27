@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
+import { en as english } from '../src/i18n/lang/en/i18n/msg/customer-card';
+import type { BillRow } from '../src/resident/api';
 import { askedText, billState, differenceText, hiddenText, moneyTexts, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
-import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
+import { askedOf, dayText, isNil, moneyNotes, sumText } from '../src/resident/bills-logic';
+import { fill } from '../src/resident/text';
+import { FAMILY, SUMS, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
 const some = (count: number) => ({ count, first: '2026-10-01', last: '2026-11-30' });
@@ -54,6 +58,21 @@ test('RESIDENT-VIEW-SUMS-2830: the sum is what the app asks for, with the lines 
   expect(keys({ received: '0.00', payment_cancelled: true })).toEqual(['taken-back']);
   expect([sum({ ...part, state: 'paid', left: null }), keys({ ...part, state: 'paid', left: null })], 'a paid bill says its own sum').toEqual(['100.00 ₪', []]);
   expect(billState(b({ left: '0.00' }), '2026-12-22').text, 'nothing is left of it').toBe('אין מה לשלם');
+});
+
+test('RESIDENT-VIEW-SUMS-2830: the office and the residents\' page, two bundles, say the same sum and the same lines', () => {
+  const plain = (t: string) => t.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s/g, ' ');
+  const page = (b: BillRow) => ({ sum: plain(sumText('he', askedOf(b))), nil: isNil(b), notes: moneyNotes(b, { say: (w, vars) => fill(w.he, vars), money: (s) => sumText('he', s), day: (d) => dayText('he', d) }).map((n) => ({ ...n, text: plain(n.text) })) });
+  const office = (b: BillRow) => ({ sum: plain(askedText(b)), nil: billState(b, '2026-12-22').text === 'אין מה לשלם', notes: moneyTexts(b).map((n) => ({ ...n, text: plain(n.text) })) });
+  const more = [{ total: '1234.5', left: '1234.5' }, { credit: '100.00', left: '0.00' }, { credit: '10.00', received: '30.00', received_on: '2026-12-09', left: '60.00', payment_cancelled: true },
+    { credit: '10.00', received: '0.00', left: '90.00' }, { state: 'paid' as const, left: null, received: '100.00', received_on: '2026-12-09', credit: '10.00' }, { total: '-12.40', left: null }];
+  const all = [...SUMS.one!.bills!.items, ...more.map((o, i) => appBill({ id: `x${i}`, month: '2026-11', total: '100.00', ...o }))];
+  for (const b of all) expect(office(b), b.id).toEqual(page(b));
+  // the English of the lines is the page's English
+  const en: Record<string, string> = {};
+  for (const b of all) moneyNotes(b, { say: (w) => { en[w.he] = w.en; return w.he; }, money: (s) => s, day: (d) => d });
+  expect(Object.keys(en)).toHaveLength(3);
+  for (const [he, words] of Object.entries(en)) expect(english[he]).toBe(words);
 });
 
 test('the periods without a bill that have no line here are counted', () => {
