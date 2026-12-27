@@ -34,22 +34,31 @@ a note at its foot said so, and nobody in the office was told.
 
 ## 5. Tests
 
-| Check | Result |
+| Check (workstation, 27.12, `a13d4b0692` with the corrected harness of `d62aafed63`) | Result |
 | --- | --- |
-| `test_elec_part_measured_hold_2830.py` before the code (`f977c0373d`) and after it | NOT_RUN |
-| `test_water_part_measured_hold_2830.py` (its rule moved into `left_off`), `test_elec_climb_hold_2810.py`, `test_water_climb_hold_2810.py`, `test_bill_same_days_2800.py` | NOT_RUN |
-| The files that run the automatic electricity bills (`eb.auto_generate`) | NOT_RUN |
-| `elec-part-measured-hold-2830.spec.ts`, `elec-climb-warn-2810.spec.ts`, `unit-bill-same-days-2800.spec.ts` | NOT_RUN |
-| Types, eslint, units | NOT_RUN |
+| `test_elec_part_measured_hold_2830.py` | 18 passed |
+| `test_water_part_measured_hold_2830.py` | 27 passed, 1 skipped on purpose |
+| `test_bill_ledger_lifecycle_b.py` | 21 passed, 4 failed: the recorded statements (a new draft, an automatic run; electricity and water). Every difference is the one look for `auto_held` that says why a draft waits, the setting of this row, and the shift notices of 2.82 that the record of this branch does not have. It is renewed on the assembled version |
+| `test_elec_climb_hold_2810.py` | 19 passed |
+| `test_bill_subtracted_silent_2820.py`, `test_meter_catch_up_setting_2820.py`, `test_customer_turnover_2780.py` | 245 passed, 3 failed, all in the last file. One looked for a document that was not in the copy the tests ran on. One is a fixed day of January that 2.82 corrected in `2020a73297`. The third is of this row: see under the table |
+| The other files of the bills, screens, types, eslint, units | NOT_RUN. They run on the assembled version |
+
+**Waits for a decision: `regular_bill_2780_golden.json`.** `test_a_regular_bill_is_the_same_to_the_letter` compares the stored computation of a bill, and a bill in which a meter went
+silent has one more line for that meter now, `"stopped": true` (section 2). The words, the lines, the quantities and the sums are the same. The record was not renewed: that is a change of an
+expected value of a bill, and it needs a yes.
 
 ## 6. Release notes
 
 - **עברית:** חשבון חשמל אוטומטי שמונה בו נמדד רק בחלק מהתקופה, או לא דיווח בכלל, נשאר טיוטה ומחכה לעובד, והמשרד מקבל התראה. אפשר לבחור בהגדרות שיצא כרגיל.
 - **English:** An automatic electricity bill with a meter that was measured for only a part of the period, or did not report at all, stays a draft and waits for a person, and the office gets a notice. The settings can let it go out as usual.
 
+## 7. The harness
+
+The pretended computation of `test_bill_ledger_lifecycle_b.py` had no period in its snapshot. The automatic run asks for it now, so a bill of that run was held for an unexpected error and not for a reason,
+and a renewed record would have kept that. Every pretended computation says its period now. No expectation changed.
+
 ## Waiting (27.12, until 2.82.0 is published)
 
 - Head: the commit that adds these lines. LOCAL ONLY until 2.82.0 is published: it holds the shared 2.82 tree.
-- Left: two conflicts between the water hold and `f0daf5c31c`, four SQL traces of `test_bill_ledger_lifecycle_b.py` to regenerate on the assembled version, pictures.
-- NOT_RUN on this head: `test_bill_ledger_lifecycle_b.py` since its five other failures were corrected, the file of the water hold; not finished (time limit): `test_bill_subtracted_silent_2820.py`, `test_meter_catch_up_setting_2820.py`, `test_customer_turnover_2780.py`.
-- NOT_RUN: types, eslint, units, screens, API inventory.
+- Left: pictures. The conflicts over `f3f1d15f65` are in the list of reasons a draft waits for (both sides, in the order of `before_issue.py`), the hooks of the automatic run (both), the demo and
+  the page of the water bills.

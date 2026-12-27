@@ -38,9 +38,7 @@ water, and only a note at its foot said so.
 | Check | Result |
 | --- | --- |
 | `test_water_part_measured_hold_2830.py` (the pace of a meter: every hour, once a day, quiet at night) | 27 passed, 1 skipped on purpose (workstation, 27.12). The first run had 4 failures, all of the test: a sum of 369 hours in place of 373, and the first life of the meter began at the time of the run |
-| `test_water_climb_hold_2810.py`, `test_elec_climb_hold_2810.py`, `test_bill_same_days_2800.py`, `test_meter_catch_up_setting_2820.py`, `test_water_billing_s3.py` | NOT_RUN |
-| `water-part-measured-hold-2830.spec.ts`, `water-climb-warn-2810.spec.ts` | NOT_RUN |
-| Types, eslint, units | NOT_RUN |
+| Everything else | `ELEC-PART-MEASURED-HOLD-2830.md`, section 5: the two rows are tested together on their top |
 
 ## 6. Release notes
 
