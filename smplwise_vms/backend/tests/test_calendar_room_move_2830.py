@@ -172,6 +172,15 @@ def test_an_earlier_end_from_a_date_on_does_not_bring_back_a_date_that_was_taken
     assert on(cc, a) == was
 
 
+def test_a_series_that_stops_repeating_does_not_bring_back_its_first_date(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-03T12:00"))
+    assert ev_of(book(cc, a, T(3, 10), T(3, 11), title="other"))["state"] == "confirmed"
+    was = on(cc, a)
+    refused_as_new(move(cc, held["id"], T(3, 10), T(3, 11), rrule=None))
+    assert on(cc, a) == was and len(was) == 2
+
+
 def test_a_series_can_end_earlier_and_keeps_out_the_date_that_was_taken_out(cc, without_a_date):  # noqa: F811
     a, held, was = without_a_date
     assert ok(move(cc, held["id"], T(3, 10), T(3, 10, 45)))["event"]["end"] == T(3, 10, 45)
