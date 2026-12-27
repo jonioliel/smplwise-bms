@@ -446,7 +446,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -533,7 +533,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -584,6 +584,7 @@ export interface EnergyBillingSettings {
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
   catch_up: EnergyCatchUpSettings;
+  part_measured: EnergyPartMeasuredSettings;
   silent: EnergySilentSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
@@ -1119,6 +1120,14 @@ export interface EnergyOtherBill {
   id: string;
   number: string;
   period: EnergyPeriod;
+}
+
+/**
+ * ELEC-PART-MEASURED-HOLD-2830, electricity bills (water has its own): an automatic bill stays a draft when a meter was measured for only a part of the period or
+ * did not report (false: it is issued).
+ */
+export interface EnergyPartMeasuredSettings {
+  hold: boolean;
 }
 
 export interface EnergyPaymentTerms {
@@ -2365,7 +2374,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -2432,7 +2441,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }

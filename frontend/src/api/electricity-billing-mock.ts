@@ -403,6 +403,7 @@ let settings: BillingSettings = {
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6, hold_climb: true },
   catch_up: { hold: false, tell: true },
+  part_measured: { hold: true },
   silent: { tell: false },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
@@ -651,6 +652,7 @@ const fullCust = (c: MCust, deep = false): Customer => {
 };
 const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
+  if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'part') return 'part_measured';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
   if (t?.readings.some((s) => s.kind === 'subtracted_silent' || s.kind === 'subtracted_opening')) return 'meter_silent';
@@ -710,7 +712,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
   if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
-  if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'part' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
   if (ctl === 'payment') return { ...NOTHING_TOLD, revision: 'demo-payment', payments: [{ number: '2026-09-0004', total: '743.40', on: '2026-10-02', from: '2026-09-01', to: '2026-09-30' }] };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;

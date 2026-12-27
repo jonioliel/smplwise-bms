@@ -33,7 +33,7 @@ export interface Ctl {
   /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment' | 'part';
   /** WATER-BILLS-200-2820: this many older bills, a month each */
   history?: number;
 }

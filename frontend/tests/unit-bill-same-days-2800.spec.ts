@@ -236,6 +236,7 @@ test('what a draft waits for: the bill before it, by its month or by its days', 
   expect(waitsText({ waits_for: 'meter_reading' }, 'energy')).toContain('קריאה חריגה של מונה');
   expect(waitsText({ waits_for: 'meter_silent' }, 'energy')).toBe('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי'); // BILL-SUBTRACTED-SILENT-2820
   expect(waitsText({ waits_for: 'auto_failed' }, 'energy')).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
+  for (const medium of ['energy', 'water'] as const) expect(waitsText({ waits_for: 'part_measured' }, medium)).toBe('מחכה לאישור: מונה אחד או יותר נמדד רק בחלק מהתקופה'); // ELEC-PART-MEASURED-HOLD-2830
   expect(waitsText({ waits_for: 'meter_climb' }, 'energy')).toBe('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה');
   expect(waitsText({ waits_for: 'meter_climb' }, 'water')).toBe('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
 });

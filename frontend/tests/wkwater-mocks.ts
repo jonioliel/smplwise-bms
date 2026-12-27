@@ -347,7 +347,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
-      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true, 'water.auto_bill_hold_catch_up': false, 'water.bill_tell_catch_up': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage, 'water.auto_bill_hold_catch_up': rights.can_manage, 'water.bill_tell_catch_up': rights.can_manage },
+      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true, 'water.auto_bill_hold_part_measured': true, 'water.auto_bill_hold_catch_up': false, 'water.bill_tell_catch_up': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage, 'water.auto_bill_hold_catch_up': rights.can_manage, 'water.bill_tell_catch_up': rights.can_manage },
         ranges: { [key]: { min: 30, max: 3650, kind: 'int', label_he: 'יומן התראות המים (ימים)', permission: 'system.configure' } }, sampler_running: true });
     }
     if (w === 'alerts') return rights.can_manage || rights.can_configure ? json(route, { rules: RULES, snooze: SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 3, can_edit: rights.can_configure }) : err(route, 403, 'forbidden', 'אין הרשאה');

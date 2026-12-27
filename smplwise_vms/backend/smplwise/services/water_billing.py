@@ -38,6 +38,7 @@ from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_catch_up
 from . import bill_ledger as bl
+from . import bill_part_measured
 from . import bill_readings
 from . import bill_removed
 from . import bill_rounds
@@ -128,6 +129,9 @@ class WaterReadings:
         if c is None:
             return None
         return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+
+    def usual_silence(self, meter_id: str, until: dt.datetime) -> int | None:
+        return self.store.usual_silence(meter_id, int(until.timestamp()))
 
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
@@ -801,6 +805,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
             notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
+            if coef >= 0 and bill_part_measured.left_off(provider, mid, known_to, w_end):
+                meters_out[-1]["stopped"] = True  # WATER-PART-MEASURED-HOLD-2830; one that is taken off waits for a reason of its own (`meter_silent`)
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))
@@ -1134,6 +1140,7 @@ def auto_round(db: Database, settings: Any, now: dt.datetime | None = None) -> G
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
         hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
+        hold_part=lambda c, snapshot: bool(ws.value(c, ws.HOLD_PART) and bill_part_measured.meters(snapshot)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
         bills_failed=lambda d: _bills_failed(d),
         days_not_billed=lambda d: _days_not_billed(d, lambda c: provider_for(c, settings), now),
