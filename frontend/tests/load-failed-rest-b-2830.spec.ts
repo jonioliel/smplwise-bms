@@ -246,7 +246,7 @@ test.describe('the schedules of a device', () => {
       await expect(a.locator('[data-card-timers]')).toHaveCount(0);
       await expect(a.locator('[data-timer-note]')).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await expect(waiting).toHaveCount(0);
+      await expect(waiting).toBeHidden(); // a closed sheet keeps its content in the page
       await boiler(page);
       await expect(waiting).toBeVisible();
       await expect(a.locator('[data-card-timers]')).toHaveCount(0);
