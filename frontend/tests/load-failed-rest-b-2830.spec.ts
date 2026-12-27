@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import { installAccessMock, NOW, url } from './access-control-mocks';
 import { installSchedWritesMock, newSchedMock } from './schedule-writes-mocks';
 import { installDevhistMock, DH_NOW } from './devhist-mocks';
@@ -70,8 +70,9 @@ test('a plan whose claims were not read offers neither to claim nor to release',
 
 test.describe('the schedules of a device', () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== 'desktop', 'the behaviour runs once'); });
+  const moved = new WeakSet<Page>(); // the pages whose clock the test moves by hand (`movedClock`)
   async function boiler(page: Page, ready = '[data-card-big]', entity = 'switch.boiler') {
-    await page.clock.setFixedTime(new Date(DH_NOW));
+    if (!moved.has(page)) await page.clock.setFixedTime(new Date(DH_NOW));
     await page.goto('/?design=a&skin=classic#/devices/areas/living');
     const t = page.locator('sw-app devices-area').locator(`.tile[data-entity="${entity}"], .row[data-entity="${entity}"]`).first();
     await expect(t).toBeVisible({ timeout: 30_000 });
@@ -166,7 +167,12 @@ test.describe('the schedules of a device', () => {
   test('a boiler that was turned on and not read again: the state is not known, and it can still be turned off', async ({ page }) => {
     const st = await installDevhistMock(page, { rows: { 'switch.boiler': { state: 'off', active: false } } });
     let down = false;
-    await page.route(ROWS, (r) => (down ? refuse(r) : r.fallback()));
+    let refused = 0;
+    await page.route(ROWS, async (r) => {
+      if (!down) return r.fallback();
+      await refuse(r);
+      refused += 1;
+    });
     const a = await boiler(page);
     const card = a.locator('[data-device-card]');
     await expect(card.locator('[data-card-on]')).toBeVisible();
@@ -177,8 +183,10 @@ test.describe('the schedules of a device', () => {
     await expect(card.locator('[data-card-big]')).toHaveText('לא ידוע');
     await expect(card.locator('[data-card-off]')).toBeEnabled();
     await expect(card.locator('[data-card-since]')).toHaveCount(0);
+    const before = refused;
     await card.locator('[data-card-off]').click();
     await expect.poll(() => st.actions.length).toBe(2);
+    await expect.poll(() => refused).toBeGreaterThan(before); // the read after the command: were it to succeed, the row would go by itself
     down = false;
     await card.locator('[data-row-failed]').getByRole('button').click();
     await expect(card.locator('[data-row-failed]')).toHaveCount(0);
@@ -275,21 +283,30 @@ test.describe('the schedules of a device', () => {
       await expect(a.locator('[data-card-auto-off-waiting]')).toHaveCount(0);
     });
   }
-  /** The tries that look for a sent auto-off come one after the other, and are counted; every other timer keeps its time. */
-  const fastTries = (page: Page) => page.addInitScript(() => {
-    const real = window.setTimeout.bind(window);
-    const w = window as unknown as { tries: number[] };
-    w.tries = [];
-    window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => {
-      if (!String(f).includes('loadSched(true)')) return real(f, ms, ...rest);
-      w.tries.push(ms ?? 0);
-      return real(f, 60, ...rest);
-    }) as typeof window.setTimeout;
-  });
-  const tries = (page: Page) => page.evaluate(() => (window as unknown as { tries: number[] }).tries);
+  /** A page whose time the test moves, 5 s at a time; each step waits for the read of the list that it started. The answer: how many seconds passed until
+   * `done`, `Infinity` when it did not come within `most`. It knows nothing of how the card waits, so it holds for the built page as well. */
+  async function movedClock(page: Page) {
+    moved.add(page);
+    await page.clock.install({ time: new Date(DH_NOW) });
+    const open = new Set<Request>();
+    page.on('request', (q) => { if (LISTS.test(q.url())) open.add(q); });
+    page.on('requestfinished', (q) => open.delete(q));
+    page.on('requestfailed', (q) => open.delete(q));
+    return async (done: () => Promise<boolean>, most: number): Promise<number> => {
+      for (let s = 0; s <= most; s += 5) {
+        if (await done()) return s;
+        await page.clock.runFor(5_000);
+        await page.waitForTimeout(40);
+        await expect.poll(() => open.size).toBe(0);
+        await page.waitForTimeout(40); // the card takes the answer
+      }
+      return Infinity;
+    };
+  }
+  const shown = (a: Locator, sel: string, n = 1) => async () => (await a.locator(sel).count()) === n;
   const NOT_FOUND = 'הכיבוי האוטומטי לא נמצא ברשימה. אפשר לקבוע שוב.';
   test('an auto-off that never reached the list: it is said after a minute and a half, the minutes come back, and a late one is shown beside the second', async ({ page }) => {
-    await fastTries(page);
+    const pass = await movedClock(page);
     const st = await installDevhistMock(page);
     let cut = false;
     await page.route(/\/api\/v1\/schedules$/, (r) => (cut && r.request().method() === 'POST' ? r.abort() : r.fallback()));
@@ -301,10 +318,11 @@ test.describe('the schedules of a device', () => {
     await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
     cut = true;
     await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-card-auto-off-waiting]')).toBeVisible();
+    const waited = await pass(shown(a, '[data-timer-note]'), 150);
     await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
     await expect(a.locator('[data-card-auto-off-waiting]')).toHaveCount(0);
     await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
-    const waited = (await tries(page)).filter((ms) => ms === 5000).length * 5;
     expect(waited).toBeGreaterThanOrEqual(60);
     expect(waited).toBeLessThanOrEqual(120);
     cut = false;
@@ -312,6 +330,7 @@ test.describe('the schedules of a device', () => {
     await expect(a.locator('[data-card-auto-off]')).toHaveCount(1);
     await expect(a.locator('[data-timer-note]')).toHaveCount(0);
     st.created.push(kept); // the first one was made after all
+    await pass(shown(a, '[data-card-auto-off]', 2), 60);
     await expect(a.locator('[data-card-auto-off]')).toHaveCount(2);
     await expect(a.locator('[data-card-timers]')).toHaveCount(0);
     await a.locator('[data-card-auto-off-cancel]').last().click();
@@ -319,7 +338,7 @@ test.describe('the schedules of a device', () => {
     expect(st.deleted).toHaveLength(2);
   });
   test('an auto-off that comes after it was given up is shown, and the line about it goes', async ({ page }) => {
-    await fastTries(page);
+    const pass = await movedClock(page);
     const st = await installDevhistMock(page);
     let cut = false;
     await page.route(/\/api\/v1\/schedules$/, (r) => (cut && r.request().method() === 'POST' ? r.abort() : r.fallback()));
@@ -331,8 +350,11 @@ test.describe('the schedules of a device', () => {
     await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
     cut = true;
     await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-card-auto-off-waiting]')).toBeVisible();
+    await pass(shown(a, '[data-timer-note]'), 150);
     await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
     st.created.push(kept);
+    await pass(shown(a, '[data-card-auto-off]'), 60);
     await expect(a.locator('[data-card-auto-off]')).toHaveCount(1);
     await expect(a.locator('[data-timer-note]')).toHaveCount(0);
     await expect(a.locator('[data-card-timers]')).toHaveCount(0);
@@ -342,18 +364,20 @@ test.describe('the schedules of a device', () => {
     ['the server could not refresh', (r: Route) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[],"total":0,"offset":0,"limit":50,"status":{"available":"ha_unavailable","stale":true,"last_sync_at":null}}' })],
   ] as const) {
     test(`an auto-off that is looked for in a list that ${how}: it stays unconfirmed, and is given up only after the list is read again`, async ({ page }) => {
-      await fastTries(page);
+      const pass = await movedClock(page);
       await installDevhistMock(page);
       let down = false;
       await page.route(LISTS, (r) => (down ? answer(r) : r.fallback()));
       await page.route(/\/api\/v1\/schedules$/, (r) => { down = true; return r.abort(); });
       const a = await boiler(page);
       await a.locator('[data-card-timer="30"]').click();
-      await expect.poll(async () => (await tries(page)).length).toBeGreaterThan(40);
+      await expect(a.locator('[data-card-auto-off-waiting]')).toBeVisible();
+      expect(await pass(shown(a, '[data-card-auto-off-waiting]', 0), 300)).toBe(Infinity);
       await expect(a.locator('[data-card-auto-off-waiting]')).toBeVisible();
       await expect(a.locator('[data-card-timers]')).toHaveCount(0);
       await expect(a.locator('[data-timer-note]')).toHaveCount(0);
       down = false;
+      await pass(shown(a, '[data-timer-note]'), 180);
       await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
       await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
     });

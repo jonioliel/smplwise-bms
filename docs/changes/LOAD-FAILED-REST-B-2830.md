@@ -67,11 +67,13 @@ Added on top, after the reading of cc6c7a44e3:
 - Not covered: the server records a lost link while creating as "failed" (`schedule_ops.py`, a separate row). An auto-off that somebody else set for the same
   device ends the wait.
 
-Status of this part: FAILED, see the end.
+Status of this part: see the end.
 
-Paused 2026-12-27, local branch, code at b9b1ceb212:
+Status at a832df8911, run on the PC on 27.12 against a production build:
 
-- Open from the review: the answer to its finding on a link that broke while the auto-off was sent is written here and was not read again.
-- Run at b9b1ceb212, desktop: FAILED, 25 passed and 5 failed (the four of the wait that gives up, and "a boiler that was turned on and not read again");
-  the cause was not looked for. The new tests fail on the older code as expected; neighbours, types, eslint and 64 units pass.
-- NOT_RUN: phone and tablet (only 4 picture tests each: 3 passed, 1 of the same failed), build. The 90 s also need SCHEDULE-CREATE-UNKNOWN-2830.
+- The five failures at b9b1ceb212 were faults of the tests, the code did not change. Four sped the wait up by the source text of a timer, which a
+  minified build does not keep; the tests now move the clock of the page. The fifth pressed "try again" while the card had already read the device by
+  itself.
+- Both files, desktop, tablet and phone: 40 passed, 0 failed, 68 skipped (most tests run on desktop only; two run on the phone and the tablet).
+- The code of a832df8911, the answer to the finding on a link that broke while the auto-off was sent, was not read again.
+- NOT_RUN: the pixel comparison, English and dark pictures, a live server. The 90 s also need SCHEDULE-CREATE-UNKNOWN-2830.
