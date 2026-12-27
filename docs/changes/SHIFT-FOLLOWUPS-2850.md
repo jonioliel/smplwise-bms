@@ -12,6 +12,8 @@ Version 2.83, together with its server (`SHIFT-FOLLOWUPS-2830`). Branch `local/S
 
 - Below 1200 px "Who can end a shift" moved from the tab of the teams to the tab of the events, beside who writes and who closes them. With the two new rows the tab of the teams scrolled on a
   phone (2 px in Hebrew, 66 px in English). On a wide screen nothing moved.
+- With the two new rows the cards of a wide screen fill 900 px. What somebody else saved meanwhile stood above them, and the page scrolled (932 px, and 1000 px with a choice). On a
+  window up to 1088 px high it now stands in place of the cards, as it already did below 1200 px of width; they are back after the last choice or after "continue".
 - Each setting is saved alone: only what was changed on the page is sent (LOST-EDITS-2820). A server without the two fields shows no row for them.
 - The line "somebody without permission for the maintenance sees the task and gets no reminder" stays as it is. It is now shown only when that is so: the setting is off, or the person was
   denied the maintenance on purpose.
@@ -29,15 +31,17 @@ Not done: a mark for the 37 alerts that are not critical. It needs a picture and
 
 ## Checks
 
-On the workstation, 2026-12-27, one worker.
+2026-12-27. On the workstation with one worker, and on the test server at `9cbcb894c8` where it says so.
 
 | Check | Result |
 | --- | --- |
 | `test_shift_followups_2830.py`, `test_shift_remind_worker_2830.py`, `test_shift_reminder_hour_2830.py`, `test_shift_maintenance_2820.py` | 8, 18, 14 and 40 passed |
-| The other server tests of the shift and of the maintenance (ten files) | NOT_RUN |
+| The other server tests of the shift and of the maintenance, on the workstation | `task_nobody` 29, `planned` 5, `roster` 66, `tasks` 27, `maintenance_215` 39, `maintenance_215b` 20 passed |
+| `test_shift_alerts_2820.py`, `test_shift_review_2820.py`, `test_shift_steps_2820.py`, `test_shift_worker_2820.py`, on the server | 163, 45, 59 and 17 passed |
 | `shift-followups-2850.spec.ts`, three sizes, before "Who can end a shift" moved | 30 passed, 3 failed: the settings of the teams scrolled on a phone |
-| The same after it moved | NOT_RUN |
+| The same after it moved, on the server | 33 passed |
 | "Now on shift" on a tablet while a handover waits, measured in Hebrew, in English and with an open alert | three whole workers, nothing scrolls |
-| `evidence-shift-screens-2820.spec.ts`, `evidence-shift-maintenance-2820.spec.ts`, the unit specs of the shift | NOT_RUN |
+| `evidence-shift-screens-2820.spec.ts`, on the server | 384 passed, 19 skipped, 2 failed: the scroll on a wide screen above. After its fix: NOT_RUN |
+| `evidence-shift-maintenance-2820.spec.ts`, `-handover-2640`, `-auto-2670`, `-nav-2820` and the unit specs of the shift, on the server | 60, 52, 18, 21 and 56 passed |
 | Build | exit 0 |
-| Types, eslint, pixel baselines | NOT_RUN |
+| Types, eslint, `pixel-shift-auto-2670.spec.ts`, on the server | clean, clean, 4 passed |
