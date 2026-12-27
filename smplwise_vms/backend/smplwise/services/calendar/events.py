@@ -483,6 +483,10 @@ def cancel(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     _guard_edit(ctx, ev, cal, role)
     _check_rev(ev, body)
     scope, ostart = _scope(body, ev)
+    if ev["override_of"] and body.get("scope") == "series":  # named: the whole series, from a date with an entry of its own; without a scope that date alone
+        ev, cal, role = get_row(ctx, ev["override_of"])
+        _guard_edit(ctx, ev, cal, role)
+        eid = ev["id"]
     stamp = model.iso(now)
     if ev["state"] not in ("pending", "confirmed", "displaced"):
         raise ApiError(409, "bad_state", "אי אפשר לבטל אירוע במצב הזה.", details={"state": ev["state"]})
@@ -642,7 +646,8 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             d.local_start, d.local_end = ls, ls + dur
             d.starts, d.ends = _parse_start_utc(ev, ostart), _local_instant((ls + dur).date(), (ls + dur).time(), ZoneInfo(ev["tz"]))
         d.rrule = None
-    changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]))
+    changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]
+                                                         or ev["rrule"] and (d.tz != ev["tz"] or ev["holiday_skip"] and not d.holiday_skip)))  # other dates, or another time
     exclude = occ.family(conn, eid)
     rooms = _rooms_held(conn, ev) if changed_time else {}
     was = _parse_start_utc(ev, ostart) if scope == "occurrence" and ev["rrule"] else model.parse_utc(ev["starts_at"], "s")
@@ -713,12 +718,14 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
                 d.local_start, d.local_end = ls, ls + dur
                 d.starts, d.ends = _parse_start_utc(ev, ls.strftime(LOCAL_FMT)), _local_instant((ls + dur).date(), (ls + dur).time(), ZoneInfo(ev["tz"]))
             _cut_before(conn, ev, ostart, p.user_id, stamp)
+            by = d.local_start - dt.datetime.strptime(ostart, LOCAL_FMT)  # a date that was taken out stays out, also at the new hours
+            out = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in json.loads(ev["exdates_json"] or "[]") if x >= ostart)
             cols = _cols(d, new_state, p.user_id, stamp)
             cols["rrule"] = d.rrule if "rrule" in body else ev["rrule"]
             sup = series_end(parse_rule(cols["rrule"]), d.local_start, d.local_end, d.tz, 400) if cols["rrule"] else None
             cols["series_until"] = model.iso(sup) if sup else None
             row = {"id": target, "calendar_id": ev["calendar_id"], "kind": ev["kind"], "organizer_user_id": ev["organizer_user_id"], "source": "arx", "created_by": p.user_id,
-                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": "[]", **cols}
+                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": json.dumps(out), **cols}
             _insert_event(conn, row)
             moved = {pl.cal["id"]: (pl.state, int(pl.contested)) for pl in plans[1:]}
             for r in conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (eid,)).fetchall():
