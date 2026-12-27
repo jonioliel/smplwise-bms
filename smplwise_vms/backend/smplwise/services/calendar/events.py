@@ -172,9 +172,11 @@ def name_conflicts(ctx: Ctx, conflicts: list[dict[str, Any]]) -> list[dict[str, 
     return conflicts
 
 
-def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, exclude: set[str] = frozenset(), skip_rule_checks: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
+def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, exclude: set[str] = frozenset(), skip_rule_checks: bool = False,
+             kept_start: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
     """Applies hours, holidays, duration, step, lead, horizon, capacity, conflicts and approval. Raises 422 for a hard rule; returns the
-    per-holder plan and the soft findings (outside_hours, holiday_hits, capacity_ok)."""
+    per-holder plan and the soft findings (outside_hours, holiday_hits, capacity_ok). `kept_start`: a booking whose start did not change - how long
+    ahead a room must be booked was settled when it was."""
     conn = ctx.conn
     ev_like = {"id": "", "local_start": d.local_start.strftime(LOCAL_FMT), "local_end": d.local_end.strftime(LOCAL_FMT), "tz": d.tz, "rrule": d.rrule,
                "exdates_json": "[]", "holiday_skip": int(d.holiday_skip)}
@@ -194,7 +196,7 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
             if not strong:
                 if cal["min_minutes"] and minutes < cal["min_minutes"] or cal["max_minutes"] and minutes > cal["max_minutes"]:
                     raise _422("duration_out_of_bounds", "משך האירוע מחוץ למותר ביומן.", calendar_id=cal["id"], min=cal["min_minutes"], max=cal["max_minutes"])
-                if now + dt.timedelta(minutes=cal["lead_min"]) > d.starts or d.starts > now + dt.timedelta(days=cal["horizon_days"]):
+                if not (kept_start and cal["id"] != d.cal["id"]) and (now + dt.timedelta(minutes=cal["lead_min"]) > d.starts or d.starts > now + dt.timedelta(days=cal["horizon_days"])):
                     raise _422("outside_booking_window", "ההזמנה מחוץ לחלון ההזמנה של היומן.", calendar_id=cal["id"])
             if d.local_start.minute % cal["slot_step_min"] or d.local_end.minute % cal["slot_step_min"]:
                 raise _422("slot_step", "שעות ההזמנה חייבות להיות בקפיצות של הצעד שהוגדר ליומן.", calendar_id=cal["id"], step=cal["slot_step_min"])
@@ -643,8 +645,11 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]))
     exclude = occ.family(conn, eid)
     rooms = _rooms_held(conn, ev) if changed_time else {}
+    was = _parse_start_utc(ev, ostart) if scope == "occurrence" and ev["rrule"] else model.parse_utc(ev["starts_at"], "s")
+    if _inside(ev, d, was):  # nothing is asked for beyond what the room already gave
+        rooms = {k: v for k, v in rooms.items() if v[1] != "confirmed"}
     d.rooms = [r for r, _ in rooms.values()]
-    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time)
+    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time, kept_start=d.starts == was)
     # a room that was approved and would have to wait at the new time; one that still waited goes on waiting
     lost_room = any(pl.state == "pending" and rooms[pl.cal["id"]][1] == "confirmed" for pl in plans[1:])
     new_held: dict[str, Any] | None = held if ev["state"] == "pending" else None
@@ -752,6 +757,13 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         _rooms_back(ctx, settings, d, ev, now, exclude)
     occ.rebuild(conn, target, settings, now)
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
+
+
+def _inside(ev: sqlite3.Row, d: Draft, was: dt.datetime) -> bool:
+    """Whether the new time lies inside the one the booking (or the date that starts at `was`) already has; for a whole series, on each of its dates."""
+    if d.rrule and (d.rrule != ev["rrule"] or d.tz != ev["tz"] or int(d.holiday_skip) != ev["holiday_skip"] or d.local_start.strftime("%Y-%m-%d") != ev["local_start"][:10]):
+        return False
+    return d.starts >= was and d.ends <= was + (model.parse_utc(ev["ends_at"], "e") - model.parse_utc(ev["starts_at"], "s"))
 
 
 def _rooms_held(conn: sqlite3.Connection, ev: sqlite3.Row) -> dict[str, tuple[sqlite3.Row, str]]:
