@@ -38,8 +38,11 @@ What the test guards is that no file of the operator app leads to a file of `src
 - A package has no path to our source, so nothing that was left out could have led there.
 - If one day files of ours were left out as packages, the graph would shrink, and the check of 500 files is there for that.
 
-This is from reading. The proof is planned with the other runs (`tl-guard`): a copy with a static import of a resident file in the operator app, and one with a dynamic import. The test must
-fail on both. **The longer time and the smaller build stand only if it does.**
+Proved on the night's tree of 2.82 (d885474f58, PC, 27.12): with a static import of a resident file in `components/sw-pager.ts` the test fails, and with a dynamic one too.
+
+The graph has one gap, and it was there before this row: the 18 page and settings files of the electricity and the water are collected by `import.meta.glob`, which only Vite knows, so esbuild does not
+reach them. An import of a resident file in `screens/electricity/page-meters.ts` passes this test. The test before it in the file ("imports nothing outside src/resident") reads the text of every file
+of the source, and fails on it, static and dynamic. The two guards stand together; neither may be taken away because of the other.
 
 ### "Try now" (`unit-arx-resilience-2540`)
 
@@ -74,12 +77,14 @@ does not do. It does not prove that this was the cause.
 
 | What | Result |
 |---|---|
-| All of the changed tests, their types and eslint, and the proof of the smaller build | NOT_RUN: the queue of the test server is closed until 2.81 is published |
+| The changed tests again and again beside other jobs | NOT_RUN: no result was handed to this row |
+| The proof of the smaller build: the two guards of `unit-resident-2690` on d885474f58 (PC, 27.12), as it is and with four imports of a resident file | as it is: 2 passed. In a shared component, static and dynamic: both fail. In a page that Vite collects, static and dynamic: the guard of the text fails, the graph does not see it |
+| Types, and eslint on the two tests of 27.12 | PASS on 63c06c497a (PC, 27.12) |
 | The two of 27.12 with their new waits, six times each (three sizes; desktop), PC, built app | 18 passed; 6 passed |
 
 Planned: each changed test again and again beside other jobs, the whole of every changed file, and the types.
 
-**Not ready to merge** until then.
+Merged into the tree of 2.82. What did not run is marked above.
 
 No check was removed and nothing was put in quarantine. Four limits are longer: the bundles and the picture, for the work of the machine, and the two waits of 27.12.
 

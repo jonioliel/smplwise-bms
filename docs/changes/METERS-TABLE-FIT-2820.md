@@ -59,7 +59,7 @@ of the merged tree.
 | The same on 413961d9f0, with the places and the mark of a new meter in the test (PC, 27.12) | 6 of 6 passed: 0 px too wide at every width, not less than 105 px for the name |
 | The same on the merged tree with 413961d9f0 (test server, 27.12, reported by the agent of the merge) | 6 of 6 passed; on the code of 2.81.2 the same file fails 6 of 6 |
 | Types, and eslint on the changed files, 413961d9f0 (PC, 27.12) | PASS |
-| `elec-existing-abilities-2780`, `electricity-meters`, `water-meters-table-fit-2820`, desktop and tablet, 413961d9f0 (PC, 27.12) | 95 passed, 5 skipped |
+| `elec-existing-abilities-2780`, `electricity-meters`, `water-meters-table-fit-2820`, desktop and tablet, only the tests whose name has "table", "EM-", "electricity" or "meters", 413961d9f0 (PC, 27.12) | 95 passed, 5 skipped |
 | `unit-meters-rows-tall-2820.spec.ts` before the change, one row made 88 px high: first, middle and last on the second page, three sizes | 8 of 9 fell, the browser did not answer |
 | The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
 | The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
@@ -75,7 +75,9 @@ of the merged tree.
 
 ## 4. What is left
 
-* With alerts that failed to load, the table of the water meters was not measured at 900 px. There the name has 124 px (English), and the sign beside the chip takes some of them.
+* When the alerts failed to load, a sign stands beside each state, and the table of the water meters is a little too wide in English (PC, 27.12, six widths from 900 to 1366 px): 4 px at 900 with
+  usual names; 39 px at 900 and 35 px at 1366 with the longest names and large numbers. There the end of "Not reporting since 04:40" is cut. No number of a meter is cut, and Hebrew fits at each of
+  the six. For 2.83.
 
 ## 5. Release notes
 

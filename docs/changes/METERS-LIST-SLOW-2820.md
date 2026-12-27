@@ -76,7 +76,8 @@ On a tablet the marks beside the chips make the water table a little wider while
 
 | What | Result |
 |---|---|
-| The new tests on the old code, and the server's sums | NOT_RUN |
+| The new tests on the old code, and the server's sums | NOT_RUN: not run on the PC, and no result of the test server was handed to this row |
+| The tests nearby, types and eslint, 413961d9f0 (PC, 27.12) | see METERS-TABLE-FIT-2820, section 3 |
 | Python syntax of the two changed files | PASS (compiled only) |
 | The new file in the round of the merged tree (7689dbf6c6), desktop and tablet | five cases failed on both sizes, explained below |
 | The file with 7ba64b58e7, in the night's tree 57f6a9dee4 | 23 passed, 12 skipped, 1 failed: on the tablet the rows under w4 moved up by 4 or 5 px when the alerts came |
@@ -105,7 +106,7 @@ Planned, in the new file: 10 cases on a desktop and on a tablet. On the old code
 
 The demo server of the electricity tests did not answer the floor and the month with a meter, though the real one does. It does now, and so do two tests that have a list of their own.
 
-**Not ready to merge** until then.
+Merged into the tree of 2.82. What did not run is marked above.
 
 ## 5. Registry lines
 

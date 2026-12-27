@@ -80,9 +80,9 @@ The round of 2.82 found 11 rows of 12 on the tablet: `elec-existing-abilities-27
 | Before the change, by the round: water at 1366x768, the pager is 47px under the window | failed, desktop. 8 rows; now 6 |
 | `bills-pages-2820.spec.ts` without the electricity, three sizes (9c087311fb, PC, built app, 27.12) | 32 passed |
 | Its electricity cases, three sizes, development server (413961d9f0, PC, 27.12) | 8 passed, 10 skipped, 3 failed: the way back to all the bills. The page of the tests did not hand a changed query to the screen, as the application does |
-| The same file on the merged tree, after the page of the tests was mended there (85b56baeb3, test server, reported by the agent of the merge) | 38 passed |
+| The same file on the merged tree, after the page of the tests was mended there (85b56baeb3, test server, reported by the agent of the merge) | 38 passed, 22 skipped |
 | `electricity-bills.spec.ts`, development server | 66 passed |
 | `elec-existing-abilities-2780.spec.ts` with EB-01, desktop and tablet, development server | passed |
-| Types and eslint | PASS |
+| Types, and eslint on the changed files, 413961d9f0 (PC, 27.12) | PASS |
 
 The two electricity tests of `bills-pages-2820.spec.ts` need the development server; the round ran them on the built interface. The head of the file says so now.
