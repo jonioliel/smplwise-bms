@@ -1,4 +1,12 @@
 {
+"יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.": "Enter an amount above zero, with up to two digits after the decimal point.",
+"בחשבון הזה כבר נרשם תשלום, ולכן צריך לכתוב גם כמה שולם עכשיו.": "A payment was already recorded on this bill, so the amount paid now is needed too.",
+"התשלום כבר נרשם בניסיון הקודם, עם הפרטים שנשלחו אז. יש לרענן את החשבון לפני רישום נוסף.": "The payment was already recorded on the previous attempt, with the details sent then. Refresh the bill before recording another one.",
+"התשלום הזה לא נמצא.": "This payment was not found.",
+"זו זכות מחשבון אחר, ולא תשלום. היא חוזרת לבד כשמבטלים את החשבון או את התשלום העודף.": "This is a credit from another bill, not a payment. It goes back by itself when the bill is voided or the overpayment is cancelled.",
+"התשלום הזה כבר בוטל.": "This payment was already cancelled.",
+"אין בחשבון הזה סימון תשלום בלי סכום.": "This bill has no payment mark without an amount.",
+"חובה לכתוב למה מבטלים את התשלום.": "A reason for cancelling the payment is required.",
 "הגיבוי עדיין נוצר. הוא יופיע ברשימה כשיסתיים.": "The backup is still being made. It will appear in the list when it is done.",
 "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
 "השחזור נעצר באמצע: אין מספיק מקום בדיסק. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: there is not enough space on the disk. Everything was put back as it was before the restore.",
