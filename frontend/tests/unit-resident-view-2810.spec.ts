@@ -39,7 +39,7 @@ test('a bill says its days and its difference as the app does', () => {
   expect(periodText({ start: '2026-11-12', end: '2026-11-30', start_time: '14:30' })).toBe('12.11.2026 בשעה 14:30 עד 30.11.2026');
   expect(periodText({ start: '2026-11-01', end: '2026-11-30', end_time: '14:30' })).toBe('01.11.2026 עד 30.11.2026 בשעה 14:30');
   expect(periodText({ start: '2026-11-12', end: '2026-11-12' })).toBe('12.11.2026');
-  const gap = (difference: string) => differenceText({ corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference, settles: null } });
+  const gap = (difference: string) => differenceText({ corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference, settles: null } }).replace(/\u00a0/g, ' '); // METERS-WIDTH-2820: the shekel sign stays beside its amount, as in the app
   expect([gap('-12.40'), gap('7.00'), gap('0.00'), differenceText({ corrected: null })]).toEqual(['להחזר 12.40 ₪', 'להשלמה 7.00 ₪', 'אין הפרש', '']);
   const settles = { he: 'מסדירים רק את ההפרש', en: 'only the difference', ar: '', ru: '' };
   const to_pay = { corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference: '-12.40', settles } };
