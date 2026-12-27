@@ -25,9 +25,9 @@ export function wayOf(difference: unknown): { way: Way; sum: string } | null {
 }
 
 /** What was sealed; null: a bill that corrects no marked bill, or one that was issued before this was written on it. */
-export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (PaidBefore & { way: Way; sum: string; asks: boolean; part: boolean }) | null {
+export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (PaidBefore & { way: Way; sum: string; asks: boolean }) | null {
   const w = wayOf(sealed?.difference);
-  return w && sealed && typeof sealed.number === 'string' && typeof sealed.total === 'string' ? { number: sealed.number, total: sealed.total, on: sealed.on ?? '', difference: sealed.difference!, ...w, asks: sealed.to_pay === true, part: sealed.part === true } : null;
+  return w && sealed && typeof sealed.number === 'string' && typeof sealed.total === 'string' ? { number: sealed.number, total: sealed.total, on: sealed.on ?? '', difference: sealed.difference!, ...w, asks: sealed.to_pay === true, ...(sealed.part === true && { part: true }) } : null;
 }
 
 /** The server's sentence that only the difference is settled; it stands beside the sum and not among the notes at the foot. */
@@ -47,5 +47,5 @@ export const asksToPay = (sealed: Partial<PaidBefore> | null | undefined, credit
 export const hasDay = (sealed: Partial<PaidBefore> | null | undefined, credit?: BillCredit | null): boolean => {
   if (credit) return Number(credit.to_pay) > 0;
   const p = paidBefore(sealed);
-  return !p || p.asks || (p.part && p.way === 'add');
+  return !p || p.asks || (p.part === true && p.way === 'add');
 };
