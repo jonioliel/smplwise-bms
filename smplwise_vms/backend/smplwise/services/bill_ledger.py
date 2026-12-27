@@ -709,6 +709,7 @@ class AutoHooks:
     hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
     bills_failed: Callable[[Any], None] | None = None  # BILL-FAIL-SHOWN-2820: told of the failed bills at the end of every pass; finds by itself what was not told; never raises
+    days_not_billed: Callable[[Any], None] | None = None  # DAYS-NOT-BILLED-ALERT-2830: and of the days that no bill will have; the same
 
 
 AUTO_RETRY_CAP = dt.timedelta(hours=24)  # LOWS-BACKEND-2550 (D-08): the longest wait between two attempts of a failing (account, period)
@@ -885,6 +886,8 @@ def auto_round(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> G
     finally:
         if hooks.bills_failed is not None and not dropped:
             hooks.bills_failed(db)
+        if hooks.days_not_billed is not None and not dropped:
+            hooks.days_not_billed(db)
     return out
 
 
