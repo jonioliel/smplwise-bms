@@ -67,6 +67,9 @@ day is written.
 | Types of the tests, `fa5405977b` | One error, an example without four new fields. Corrected in `1af0d06344` |
 | `test_bill_credit_2830.py` with BILL-CREDIT-ONCE-2830 (`9d360f7fdd`) | 75 passed, in three runs. The first form of the 22 new cases on the code before it: 14 failed, 8 passed |
 | 4,000 random lines of bills on the services (new, paid, taken back, voided, corrected), `9d360f7fdd` | No money was lost or counted twice |
+| `test_bill_credit_2830.py` with BILL-CREDIT-MARK-2830 | 97 passed, in three runs. Six of its cases on `48a9a11799`, electricity and water: 12 of 12 failed |
+| 3,000 random lines with marks without a sum | `48a9a11799`: the money was not kept in 3. With the change: in none |
+| Unit tests of the residents' languages and of a paid correction, `b021ce6eef` | 26 passed. ESLint on the files of the stack, `1af0d06344`: clean |
 | `test_bill_restore_count_2830.py`, the copy from outside takes its name from the destination (2.82 gives such a copy another name) | NOT_RUN after the change |
 | `test_bill_paid_amount_2830.py`, `test_bill_payments_backup_2830.py`, the corrections of 2.81 and 2.82, types of the corrected head, eslint, screens | NOT_RUN |
 ## 7. The merge over 2.82
@@ -82,3 +85,4 @@ Tried on `f3f1d15f65` with the other rows of the bills. 26 files are in conflict
 
 - Head: the commit that adds these lines, on the payments stack (amount paid, credit, message, restore count, dates). Merge this top head only: the fixes are not in the lower branches. Pushed so far: `cc68a4f52d`.
 - NOT_RUN: screens, pictures, size of the resident bundle.
+- Over 2.82 two unit tests of `unit-bill-paid-amount-2830.spec.ts` fail: they expect a plain space before the shekel sign, and 2.82 writes one that does not break (METERS-WIDTH-2820). The sums are the same. The expected values wait for a yes.
