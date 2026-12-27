@@ -215,12 +215,94 @@ def _late_payload(name):
     return model.to_component_payload(model.canonical_draft(draft_of(name)), None)
 
 
-def test_a_disabled_create_ends_disabled(sched_app, monkeypatch):
+def _warned(r):
+    return [w["code"] for w in r.json()["schedule"]["warnings"] if w["code"] == "not_disabled"]
+
+
+def _review(c, name):
+    return [i for x in c.get(f"{API}/schedules/review").json()["items"] if x["schedule"]["name"] == name for i in x["issues"]]
+
+
+def test_a_disabled_create_that_was_only_found_is_not_switched_off_but_said(sched_app, monkeypatch):
+    """Its name and content are the same, but it may be somebody else's: the person is told that it is on, and the review lists it."""
     app, s, c, fake, tr = sched_app
     _lose(monkeypatch, tr, "add", made=True)
-    r = _create(c, "Off from the start", enabled=False)
-    assert r.status_code == 201 and r.json()["schedule"]["enabled"] is False
-    assert _named(fake, "Off from the start")[0]["enabled"] is False and len(_sent(fake, "disable")) == 1
+    key = rid()
+    r = _create(c, "Off from the start", enabled=False, key=key)
+    assert r.status_code == 201 and r.json()["schedule"]["enabled"] is True and _warned(r) == ["not_disabled"]
+    assert not _sent(fake, "disable") and "requested_disabled" in _review(c, "Off from the start")
+    shown = c.get(f"{API}/schedules/{r.json()['schedule']['id']}").json()
+    assert [w["code"] for w in shown["warnings"] if w["code"] == "not_disabled"] == ["not_disabled"]  # and on the schedule itself
+    assert _warned(_create(c, "Off from the start", enabled=False, key=key)) == ["not_disabled"]  # the same request again says it too
+
+
+def test_a_schedule_with_another_name_is_not_taken_for_the_lost_one(sched_app, monkeypatch):
+    app, s, c, fake, tr = sched_app
+    real = tr.bridge
+
+    def bridge(payload):
+        if payload.get("op") != "add":
+            return real(payload)
+        fake.call_service("scheduler", "add", _late_payload("Somebody else's"))  # made elsewhere in that moment, with the same hours
+        raise LOST["read_error"]()
+
+    monkeypatch.setattr(tr, "bridge", bridge)
+    _is_unknown(_create(c, "Mine", enabled=False))
+    assert _by_name(c, "Somebody else's")["source"] == "external" and not _sent(fake, "disable")
+
+
+# ---------------------------------------------------------------- the state that was asked for (enabled / disabled)
+
+def _found_later(sched_app, monkeypatch, name, enabled):
+    """A create whose answer was lost, made, and found by a read later."""
+    app, s, c, fake, tr = sched_app
+    back = _no_reads(monkeypatch, tr)
+    _lose(monkeypatch, tr, "add", made=True)
+    _is_unknown(_create(c, name, enabled=enabled))
+    back()
+    return _named(fake, name)[0]
+
+
+def test_an_active_schedule_that_was_switched_off_since_is_not_the_answer_to_a_new_active_one(sched_app, monkeypatch):
+    app, s, c, fake, tr = sched_app
+    item = _found_later(sched_app, monkeypatch, "Active again", True)
+    schedules.MIRROR.pull(None, "t")
+    assert post_json(c, f"/schedules/{item['schedule_id']}/disable", {"client_request_id": rid()}).status_code == 200
+    r = _create(c, "Active again")
+    assert r.status_code == 201 and r.json()["schedule"]["enabled"] is True and r.json()["schedule"]["id"] != item["schedule_id"]
+
+
+def test_a_second_press_for_a_disabled_one_that_is_still_on_says_so(sched_app, monkeypatch):
+    app, s, c, fake, tr = sched_app
+    item = _found_later(sched_app, monkeypatch, "Should be off", False)
+    fake.fail_next["disable"] = "unauthorized"  # what the adoption owes fails
+    schedules.MIRROR.pull(None, "t")
+    assert item["enabled"] is True
+    r = _create(c, "Should be off", enabled=False)
+    assert r.status_code == 201 and r.json()["schedule"]["id"] == item["schedule_id"] and _warned(r) == ["not_disabled"]
+    assert len(_named(fake, "Should be off")) == 1
+
+
+def test_an_older_lost_request_does_not_take_and_switch_off_the_schedule_that_is_made_now(sched_app, monkeypatch):
+    app, s, c, fake, tr = sched_app
+    _lose(monkeypatch, tr, "add", made=False)
+    _is_unknown(_create(c, "Same hours", enabled=False))
+    r = _create(c, "Same hours", enabled=True)
+    schedules.MIRROR.pull(None, "t")
+    assert r.status_code == 201 and _named(fake, "Same hours")[0]["enabled"] is True and not _sent(fake, "disable")
+    assert [o["status"] for o in _ops(app, "create")] == ["unknown", "ok"]
+
+
+def test_two_lost_requests_for_the_same_schedule_leave_nothing_on_in_silence(sched_app, monkeypatch):
+    app, s, c, fake, tr = sched_app
+    back = _no_reads(monkeypatch, tr)
+    for enabled in (True, False):
+        _lose(monkeypatch, tr, "add", made=True)
+        _is_unknown(_create(c, "Twins", enabled=enabled))
+    back()
+    schedules.MIRROR.pull(None, "t")
+    assert len(_named(fake, "Twins")) == 2 and not _sent(fake, "disable")  # which of them was asked for as disabled is not known
+    assert "requested_disabled" in _review(c, "Twins")
 
 
 @pytest.mark.parametrize("made", [True, False])
