@@ -1,6 +1,6 @@
 # STICKER-RING-CAP-2830 - the ring limit of the report stickers
 
-For 2.83, over FIX-STICKER-LIMIT-TEXT-2830 (634eb00f86). The server, and one sentence of the public report page; no setting is new.
+For 2.83, over FIX-STICKER-LIMIT-TEXT-2830 (634eb00f86). The server, one sentence of the public report page, and what the approval queue does when a request changed; no setting is new.
 
 A report of danger from a sticker raises a critical alert, which rings in the quiet hours too. This change says how often. **The limit holds back a
 ring and nothing else:** every report goes to the approval queue as before, a danger is marked urgent there, and its alert is an ordinary one.
@@ -25,7 +25,7 @@ for a report from a network that did not ring at that sticker.
   within the same limits. The worker looks once a minute, with or without a WhatsApp account, and the waiting is in the database, so a restart does not lose it. A request that
   was decided meanwhile does not ring; nor does a sticker, or a module, that was turned off.
 - A danger that joins a request and rings, or is the first to wait there, moves the revision of the request. Whoever decides from a page that does not show it yet is
-  asked to load it again. The ring limit keeps this rare, so many reports do not hold a decision back.
+  asked to look again: the queue reads the request again and keeps it open, says "הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה." and shows the report that joined. The ring limit keeps this rare, so many reports do not hold a decision back.
 - **The first danger of a sticker rings at once**, in every setting and whatever ordinary reports came before it. A sticker at its limit takes nothing from another one.
 - The phone is told apart by its network and browser string, so two alike phones on one Wi-Fi are one phone, and two people on one Wi-Fi are one network. The report of the second enters the
   queue at once, urgent, and one ring goes out at the end of the quarter.
@@ -82,5 +82,8 @@ The first head of this change, 55b30ab5c3: 32 of 32 of `test_sticker_ring_limit_
 `test_report_sticker_2820` and `test_sticker_flood_2820`, asked for a ring at once after every danger; they now ask for it at once from another network, and at the end of the
 quarter from the same phone.
 
-This head (the ring that waits, the places for somebody else, the limit of a network, the page's sentence): NOT_RUN as it is. A version on the way ran on the PC with 7 failures:
-one was a rule that was replaced, the others were in the new tests, and they are corrected here. The same 26 files, the queue tests, the page's specs and the language checks go to the runner.
+The ring that waits, the places for somebody else, the limit of a network and the page's sentence, d624113a5c, on the runner: 38 rows passed, 1 failed and 3 had not ended when
+this was written. The one, `test_sticker_danger_ask_2830`, approved with the revision from before the danger joined; it now asks for the refusal, and for the approval after the
+request is read again.
+
+The queue screen that reads the request again: NOT_RUN. `report-sticker-2820.spec.ts` has three new cases for it.

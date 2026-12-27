@@ -593,6 +593,55 @@ for (const lang of ['he', 'en']) {
   });
 }
 
+for (const act of ['approve', 'reject']) {
+  test(`a danger that joined while the request was open is read before the ${act}`, async ({ page }, info) => {
+    const lang = act === 'approve' ? 'he' : 'en';
+    await installIntake(page);
+    let first: { reports: unknown[] } | null = null;
+    const sent: number[] = [];
+    await page.route('**/api/v1/tickets/intake/drafts/i1**', (r) => {
+      if (r.request().method() === 'POST') {
+        sent.push((r.request().postDataJSON() as { revision: number }).revision);
+        return sent.length === 1 ? r.fulfill({ status: 409, json: { code: 'draft_changed', user_message: '', retryable: false } }) : r.fulfill({ json: act === 'approve' ? { ticket_id: 't1', number: 77, reply_queued: false } : { ok: true, blocked: false } });
+      }
+      if (!sent.length) return r.fallback();
+      const joined = { id: 'r9', at: '2026-12-22T11:58:00Z', details: 'יש אדם לכוד', lang: 'he', phone_masked: null, has_photo: false, danger: true, problem: 'between' };
+      return r.fulfill({ json: { ...first, revision: 2, urgency: 'urgent', flags: ['safety'], report_count: 4, reports: [...(first?.reports ?? []), joined] } });
+    });
+    await app(page, lang, '/tickets');
+    await page.locator('[data-intake-chip]').click();
+    const read = page.waitForResponse('**/tickets/intake/drafts/i1');
+    await page.locator('[data-intake-row="i1"]').click();
+    first = (await (await read).json()) as { reports: unknown[] };
+    const decide = async () => {
+      if (act === 'reject') await page.locator('[data-intake-reject]').click();
+      await page.locator(act === 'reject' ? '[data-intake-reason="spam"]' : '[data-intake-approve]').click();
+    };
+    await decide();
+    await expect(page.locator('[data-intake-error]')).toHaveText(lang === 'en' ? 'A report of danger joined. Read it before you decide.' : 'הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה.');
+    await expect(page.locator('[data-sticker-one="r9"][data-danger]')).toContainText('יש אדם לכוד'); // the new one, although another danger came before it
+    await expect(page.locator('[data-intake-reason]')).toHaveCount(0);
+    await save(page, info, `queue-joined-${lang}`);
+    await decide();
+    await expect(page.locator('[data-intake-ok]')).toBeVisible();
+    await expect(page.locator('[data-intake-error]')).toHaveCount(0);
+    expect(sent).toEqual([1, 2]);
+  });
+}
+
+test('the queue: a request that somebody else decided meanwhile goes back to the list', async ({ page }) => {
+  await installIntake(page);
+  await page.route('**/api/v1/tickets/intake/drafts/i1/approve', (r) => r.fulfill({ status: 409, json: { code: 'draft_changed', user_message: '', retryable: false } }));
+  await app(page, 'he', '/tickets');
+  await page.locator('[data-intake-chip]').click();
+  await page.locator('[data-intake-row="i1"]').click();
+  await page.locator('[data-intake-detail]').waitFor();
+  await page.route('**/api/v1/tickets/intake/drafts/i1', (r) => r.fulfill({ status: 404, json: { code: 'not_found', user_message: '', retryable: false } }));
+  await page.locator('[data-intake-approve]').click();
+  await expect(page.locator('[data-intake-error]')).toHaveText('הפנייה השתנתה. נטען מחדש.');
+  await expect(page.locator('[data-intake-list]')).toBeVisible();
+});
+
 test('the queue: "not asked" and an older server say nothing about danger; one answer is said once', async ({ page }) => {
   await installIntake(page, { all: null });
   await app(page, 'he', '/tickets');

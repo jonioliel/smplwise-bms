@@ -15,7 +15,7 @@ import { errLineStyles } from '../styles/fragments';
 import './sticker-report';
 import '../components/sw-icon';
 import { tr as st } from '../i18n/msg/stickers';
-import { dangerAnswer } from './sticker-words';
+import { dangerAnswer, moreDanger } from './sticker-words';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -138,13 +138,21 @@ export class TicketsIntakeChip extends LitElement {
       this.dispatchEvent(new CustomEvent('ticket-changed', { bubbles: true, composed: true }));
     } catch (e) {
       this.error = e instanceof ApiError && e.status === 409 ? itx('changed') : describeError(e);
-      if (e instanceof ApiError && e.status === 409) {
-        this.draft = null;
-        await this.loadPage();
-      }
+      if (e instanceof ApiError && e.status === 409) await this.reread();
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The request changed under the decision: it is read again and stays open, unless somebody decided it. STICKER-RING-CAP-2830: a report of danger that
+   * joined meanwhile is said in words, and is the one that is shown. */
+  private async reread(): Promise<void> {
+    const was = this.draft;
+    await this.loadPage();
+    const now = was ? await intakeApi.draft(was.id).catch(() => null) : null;
+    this.draft = now?.state === 'open' ? now : null;
+    this.rejectOpen = false;
+    this.error = was && this.draft && moreDanger(was, this.draft) ? st('הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה.') : itx('changed');
   }
 
   private async saveEdit(key: IntakeEditKey, value: string): Promise<void> {
@@ -157,8 +165,11 @@ export class TicketsIntakeChip extends LitElement {
       if (key === 'department_id') values.category_id = null; // a category belongs to one department
       this.draft = await intakeApi.edit(d, values);
     } catch (e) {
-      this.error = describeError(e);
-      await this.openDraft(d.id);
+      if (e instanceof ApiError && e.status === 409) await this.reread();
+      else {
+        await this.openDraft(d.id);
+        this.error = describeError(e);
+      }
     } finally {
       this.busy = false;
     }

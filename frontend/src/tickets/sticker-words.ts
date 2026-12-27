@@ -1,6 +1,6 @@
 /** REPORT-STICKER-2820: how the app words a sticker's report - the server sends keys (services/tickets/report_stickers.py PROBLEMS, WORDS_HE). */
 import { STICKER_PROBLEMS, tr } from '../i18n/msg/stickers';
-import type { InDanger } from '../api/tickets-intake';
+import type { InDanger, IntakeDraft } from '../api/tickets-intake';
 
 /** A problem in the interface's language; '' for a key of a newer server. */
 export function stickerProblem(key: string): string {
@@ -14,6 +14,12 @@ export const inDanger = (r: { danger?: boolean; in_danger?: InDanger | null }): 
 /** The reports as they are read: those that speak of danger first, each group in the order it came. */
 export function byDanger<T extends { danger?: boolean; in_danger?: InDanger | null }>(reports: readonly T[]): T[] {
   return [...reports.filter(inDanger), ...reports.filter((r) => !inDanger(r))];
+}
+
+/** Did a report of danger join between two readings of one draft? By its row, by the number of those without words, or by a "yes". */
+export function moreDanger(was: IntakeDraft, now: IntakeDraft): boolean {
+  const count = (d: IntakeDraft) => (d.reports ?? []).filter(inDanger).length + (d.danger_more ?? 0);
+  return count(now) > count(was) || (now.danger_answers?.yes ?? 0) > (was.danger_answers?.yes ?? 0) || (now.flags.includes('safety') && !was.flags.includes('safety'));
 }
 
 /** STICKER-DANGER-ASK-2830: the answer in words; '' when it was not asked, or the server does not say. */

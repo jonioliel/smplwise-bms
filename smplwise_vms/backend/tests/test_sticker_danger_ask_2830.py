@@ -139,6 +139,11 @@ def test_a_yes_that_joins_makes_the_approved_request_urgent_unless_a_handler_cho
         rev += 1
     report(c, code, "between", in_danger="yes", ua="b")
     r = s4.c.post(f"{url}/approve", json={"revision": rev})
+    assert r.status_code == 409 and r.json()["code"] == "draft_changed", "the danger joined after the handler read it"
+    assert rows(s4, "SELECT COUNT(*) AS n FROM tickets") == [{"n": 0}]
+    now = opened(s4)
+    assert now["revision"] == rev + 1 and now["danger_answers"]["yes"] == 1
+    r = s4.c.post(f"{url}/approve", json={"revision": now["revision"]})
     assert r.status_code == 200, r.text
     assert rows(s4, "SELECT p.key FROM tickets t JOIN ticket_priorities p ON p.id = t.priority_id WHERE t.id = ?", r.json()["ticket_id"]) == [{"key": priority}]
 

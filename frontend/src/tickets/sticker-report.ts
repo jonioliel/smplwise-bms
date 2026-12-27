@@ -60,7 +60,12 @@ export class TicketsStickerReport extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues<this>) {
-    if (changed.has('draft') && changed.get('draft')?.id !== this.draft.id) this.at = 1;
+    const was = changed.get('draft');
+    if (changed.has('draft') && was?.id !== this.draft.id) this.at = 1;
+    else if (was) { // read again: a danger that joined meanwhile is the one that is shown
+      const i = this.reports.findIndex((r) => inDanger(r) && !was.reports?.some((x) => x.id === r.id));
+      if (i >= 0) this.at = i + 1;
+    }
     const r = this.report;
     if (this.photo && this.photo.id !== r?.id) this.drop();
   }
