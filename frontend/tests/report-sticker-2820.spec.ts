@@ -118,7 +118,8 @@ test('already reported: "same for me" joins, "a different fault" goes back and t
   await problem(page, 'between').click();
   await send(page).click();
   await view(page, 'known').waitFor();
-  await expect(page.locator('.msg-body').first()).toContainText('13:40');
+  await expect(page.locator('.msg-body').first()).toHaveText('הדיווח הראשון הגיע היום ב־13:40.');
+  await expect(page.locator('main [data-urgent]'), 'whoever is in danger is told whom to call here too').toContainText('כפתור הפעמון');
   await save(page, info, 'report-known');
   await page.locator('[data-k="different"]').click();
   await problem(page, 'between').click();
