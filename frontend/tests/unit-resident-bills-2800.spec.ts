@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Bills, HowToPay, Usage } from '../src/resident/api';
 import * as L from '../src/resident/bills-logic';
 import type { HomePart, Section, SectionCtx } from '../src/resident/registry';
+import { loadPack } from '../src/resident/text';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
 import { billOf, bills, corrected, correctedToPay, HOW, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
 import { leavesNoGlobals } from './helpers/page-globals';
@@ -148,7 +149,8 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
     expect(L.minorOf('1234567.89')).toBe(123456789);
   });
 
-  test('a sum of a bill has its agorot also when it is whole, in every language', () => {
+  test('a sum of a bill has its agorot also when it is whole, in every language', async () => {
+    for (const lang of ['ar', 'ru'] as const) expect(await loadPack(lang), lang).toBe(true); // until its words are here a page speaks, and counts, as English
     for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
       const point = lang === 'ru' ? ',' : '.';
       for (const [sum, whole] of [['10.00', '10'], ['60', '60'], ['0.00', '0']]) expect(L.sumText(lang, sum), lang).toContain(`${whole}${point}00`);
