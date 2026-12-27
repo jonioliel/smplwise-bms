@@ -40,9 +40,10 @@ async function onlyShows(page: Page, words = 'מצלצלים בשער ראשי')
   await expect(card.locator('[data-call-station]')).toHaveText(words);
   await expect(card.locator('[data-call-clock]')).toHaveText(/^00:\d\d$/);
   await expect(card.locator('button, a, wk-action-button')).toHaveCount(0);
+  await settle(page); // the card drops in for 220 ms from 8 px above its place and at 98 %: its place is read at rest
   const box = (await card.boundingBox())!;
   const size = page.viewportSize()!;
-  expect(box.x >= -1 && box.y >= -1 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1, JSON.stringify(box)).toBe(true);
+  expect(box.x >= -0.5 && box.y >= -0.5 && box.x + box.width <= size.width + 0.5 && box.y + box.height <= size.height + 0.5, JSON.stringify(box)).toBe(true);
   return card;
 }
 
