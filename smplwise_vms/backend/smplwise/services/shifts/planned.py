@@ -20,6 +20,7 @@ from ..maintenance.duty import KINDS, Duty, covers, moment
 from ..notify_visibility import principals_of
 from ..timeutil import iso_utc, parse_utc
 from .board import Board, Slot
+from .reminded import lent
 from .rights import Rights
 
 LIMIT = 50
@@ -99,8 +100,9 @@ class Reader:
             return False
         key = (team, access.target_of(task))
         if key not in self.untold:
-            people = principals_of(self.viewer.conn, self.board.members[team])
-            self.untold[key] = any(not access.visible(access.Viewer(self.viewer.conn, p), task) for p in people.values())
+            conn, people = self.viewer.conn, principals_of(self.viewer.conn, self.board.members[team])
+            told = self.board.settings["tasks"]["remind_workers"] and covers(self.board.teams[team], task)
+            self.untold[key] = any(not access.visible(access.Viewer(conn, p), task) and not (told and lent(conn, p, task)) for p in people.values())
         return self.untold[key]
 
     def row(self, task: sqlite3.Row, state: str, full: bool, first: str) -> dict[str, Any]:

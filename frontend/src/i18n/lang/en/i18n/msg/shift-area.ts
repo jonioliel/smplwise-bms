@@ -521,4 +521,9 @@ export const en = {
   'עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.': 'Someone without permission for the maintenance sees the task on the shift page and gets no reminder about it.',
   'הודעה למנהל הצוות כשאין מי שיבצע משימה': 'Tell the manager of the team when nobody can do a task',
   'משימת תחזוקה בשעה שאין בה איש במשמרת': 'A task of the maintenance at an hour when nobody is on shift',
+  'תזכורת גם לעובדים בלי הרשאת תחזוקה': 'Remind workers without permission for the maintenance too',
+  'עובד במשמרת יקבל הודעה על משימה של הצוות שלו. ההודעה לא פותחת לו גישה לתחזוקה. פועל רק כשתזכורות התחזוקה דלוקות.': 'A worker on shift is told about a task of their own team. It does not open the maintenance to them. Works only while the reminders of the maintenance are on.',
+  'בקשות החלפה פתוחות לעובד': 'Open swap requests for a worker',
+  'התאריך רחוק יותר משנה מהיום. כדאי לבדוק את השנה.': 'The date is more than a year from today. It is worth checking the year.',
+  'יש לך כבר המספר המרבי של בקשות החלפה פתוחות. אפשר לבטל בקשה או לחכות לתשובה.': 'You already have the most open swap requests allowed. You can cancel one or wait for an answer.',
 };

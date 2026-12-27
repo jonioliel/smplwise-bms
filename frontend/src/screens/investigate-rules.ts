@@ -19,7 +19,7 @@ import '../components/sw-card';
 import '../components/sw-badge';
 import '../components/sw-button';
 import { toggled } from '../components/sw-toggle';
-import '../shift/ring-mark'; // SHIFT-SCREENS-2820
+import { rereadMarks } from '../shift/ring-mark'; // SHIFT-SCREENS-2820
 import '../components/sw-field';
 import '../components/sw-steps';
 import '../components/sw-tabs';
@@ -195,6 +195,7 @@ export class InvestigateRules extends LitElement {
     void this.run(async () => {
       if (e.id) await updateRule(e.id, { ...e.body, revision: e.revision, shown: e.shown });
       else await createRule(e.body);
+      rereadMarks(); // a new rule, or one that begins to alert, can be marked at once
       this.editing = null;
       this.dry = null;
     });

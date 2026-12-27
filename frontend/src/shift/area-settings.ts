@@ -23,14 +23,14 @@ const WHO: readonly { id: keyof WhoMay; name: string; hint: string }[] = [
 ];
 
 /** What is written on this page, one thing to a person each. */
-interface Form { enabled: boolean; tell_changes: boolean; tell_nobody: boolean | undefined; end_by: EndBy | undefined; record: WhoMay; close: WhoMay; warn: boolean; hours: number }
-const FIELDS: EditFields<Form, keyof Form> = { enabled: { of: ['enabled'] }, tell_changes: { of: ['tell_changes'] }, tell_nobody: { of: ['tell_nobody'] }, end_by: { of: ['end_by'] }, record: { of: ['record'] }, close: { of: ['close'] }, warn: { of: ['warn'] }, hours: { of: ['hours'] } };
-const LABELS: Readonly<Record<keyof Form, string>> = { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), tell_nobody: tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), end_by: tr('מי יכול לסיים משמרת'), record: tr('מי רושם אירועים'), close: tr('מי סוגר אירועים'), warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה לפחות') };
-const formOf = (d: ShiftAreaSettings): Form => ({ enabled: d.enabled, tell_changes: d.tell_changes, tell_nobody: d.tasks?.tell_nobody, end_by: d.end_by, record: d.events.record, close: d.events.close, warn: d.rest.warn, hours: d.rest.hours });
+interface Form { enabled: boolean; tell_changes: boolean; tell_nobody: boolean | undefined; remind_workers: boolean | undefined; max_open: number | undefined; end_by: EndBy | undefined; record: WhoMay; close: WhoMay; warn: boolean; hours: number }
+const FIELDS: EditFields<Form, keyof Form> = { enabled: { of: ['enabled'] }, tell_changes: { of: ['tell_changes'] }, tell_nobody: { of: ['tell_nobody'] }, remind_workers: { of: ['remind_workers'] }, max_open: { of: ['max_open'] }, end_by: { of: ['end_by'] }, record: { of: ['record'] }, close: { of: ['close'] }, warn: { of: ['warn'] }, hours: { of: ['hours'] } };
+const LABELS: Readonly<Record<keyof Form, string>> = { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), tell_nobody: tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), remind_workers: tr('תזכורת גם לעובדים בלי הרשאת תחזוקה'), max_open: tr('בקשות החלפה פתוחות לעובד'), end_by: tr('מי יכול לסיים משמרת'), record: tr('מי רושם אירועים'), close: tr('מי סוגר אירועים'), warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה לפחות') };
+const formOf = (d: ShiftAreaSettings): Form => ({ enabled: d.enabled, tell_changes: d.tell_changes, tell_nobody: d.tasks?.tell_nobody, remind_workers: d.tasks?.remind_workers, max_open: d.swaps?.max_open, end_by: d.end_by, record: d.events.record, close: d.events.close, warn: d.rest.warn, hours: d.rest.hours });
 function say(k: keyof Form, f: Form): string {
   if (k === 'record' || k === 'close') return WHO.filter((w) => f[k][w.id]).map((w) => w.name).join(', ');
   if (k === 'end_by') return f.end_by === 'manager' ? tr('רק מנהל הצוות') : tr('כל מי שבמשמרת');
-  return k === 'hours' ? String(f.hours) : f[k] ? tr('פועל') : tr('כבוי');
+  return k === 'hours' || k === 'max_open' ? String(f[k]) : f[k] ? tr('פועל') : tr('כבוי');
 }
 
 /**
@@ -96,8 +96,8 @@ export class ShiftAreaSettingsCards extends LitElement {
   private get draft(): ShiftAreaSettings | null {
     const { data: d, edit } = this;
     if (!d || !edit) return null;
-    const { enabled, tell_changes, tell_nobody, end_by, record, close, warn, hours } = edit.draft;
-    return { ...d, enabled, tell_changes, ...(tell_nobody === undefined ? {} : { tasks: { tell_nobody } }), ...(end_by ? { end_by } : {}), events: { record, close }, rest: { ...d.rest, warn, hours } };
+    const { enabled, tell_changes, tell_nobody, remind_workers, max_open, end_by, record, close, warn, hours } = edit.draft;
+    return { ...d, enabled, tell_changes, ...(tell_nobody === undefined ? {} : { tasks: { tell_nobody, remind_workers } }), ...(max_open === undefined ? {} : { swaps: { max_open } }), ...(end_by ? { end_by } : {}), events: { record, close }, rest: { ...d.rest, warn, hours } };
   }
   private set(next: Partial<ShiftAreaSettings>) {
     if (this.draft) this.edit?.set(formOf({ ...this.draft, ...next }));
@@ -112,7 +112,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     const sent = edit.draft;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, ...(is('enabled') ? { enabled: d.enabled } : {}), ...(is('tell_changes') ? { tell_changes: d.tell_changes } : {}), ...(is('tell_nobody') && d.tasks ? { tasks: d.tasks } : {}), ...(is('end_by') && d.end_by ? { end_by: d.end_by } : {}),
+      this.data = await shiftArea.saveSettings({ revision: d.revision, ...(is('enabled') ? { enabled: d.enabled } : {}), ...(is('tell_changes') ? { tell_changes: d.tell_changes } : {}), ...(is('tell_nobody', 'remind_workers') && d.tasks ? { tasks: { ...(is('tell_nobody') ? { tell_nobody: d.tasks.tell_nobody } : {}), ...(is('remind_workers') ? { remind_workers: d.tasks.remind_workers } : {}) } } : {}), ...(is('max_open') && d.swaps ? { swaps: d.swaps } : {}), ...(is('end_by') && d.end_by ? { end_by: d.end_by } : {}),
         ...(is('record', 'close') ? { events: d.events } : {}), ...(is('warn', 'hours') ? { rest: d.rest } : {}) }); // only what was changed here
       edit.saved(sent, formOf(this.data));
       this.message = tr('נשמר');
@@ -154,12 +154,15 @@ export class ShiftAreaSettingsCards extends LitElement {
       <section class="card" data-card="team">
         <div class="srow" data-of="team"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
         <div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>
-        ${d.tasks ? html`<div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה למנהל הצוות כשאין מי שיבצע משימה')}</b><span>${tr('משימת תחזוקה בשעה שאין בה איש במשמרת')}</span></div>${toggle('tell_nobody', tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), d.tasks.tell_nobody, (tell_nobody) => this.set({ tasks: { tell_nobody } }))}</div>` : nothing}
+        ${d.tasks ? html`<div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה למנהל הצוות כשאין מי שיבצע משימה')}</b><span>${tr('משימת תחזוקה בשעה שאין בה איש במשמרת')}</span></div>${toggle('tell_nobody', tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), d.tasks.tell_nobody, (tell_nobody) => this.set({ tasks: { ...d.tasks, tell_nobody } }))}</div>` : nothing}
+        ${d.tasks?.remind_workers === undefined ? nothing : html`<div class="srow" data-of="team"><div class="tx"><b>${tr('תזכורת גם לעובדים בלי הרשאת תחזוקה')}</b><span>${tr('עובד במשמרת יקבל הודעה על משימה של הצוות שלו. ההודעה לא פותחת לו גישה לתחזוקה. פועל רק כשתזכורות התחזוקה דלוקות.')}</span></div>${toggle('remind_workers', tr('תזכורת גם לעובדים בלי הרשאת תחזוקה'), d.tasks.remind_workers, (remind_workers) => this.set({ tasks: { ...d.tasks!, remind_workers } }))}</div>`}
         <h2 data-of="events">${tr('מי רושם וסוגר אירועים')}</h2>
         <div class="may" data-of="events"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
           ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div>
-        ${d.end_by ? html`<div class="srow wrap" data-of="team"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
-          @change=${(e: CustomEvent<SegmentedChange>) => this.set({ end_by: e.detail.value as EndBy })}></sw-segmented></div>` : nothing}</section>
+        ${d.end_by ? html`<div class="srow wrap" data-of="events"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.set({ end_by: e.detail.value as EndBy })}></sw-segmented></div>` : nothing}
+        ${d.swaps ? html`<div class="srow" data-of="team"><div class="tx"><b>${tr('בקשות החלפה פתוחות לעובד')}</b></div>
+          <need-stepper .value=${d.swaps.max_open} .min=${d.ranges.swaps_open?.[0] ?? 1} .max=${d.ranges.swaps_open?.[1] ?? 100} label=${tr('בקשות החלפה פתוחות לעובד')} data-setting="swaps_open" @value=${(e: CustomEvent<number>) => this.set({ swaps: { max_open: e.detail } })}></need-stepper></div>` : nothing}</section>
       <section class="card" data-card="alerts">
         <div class="srow"><div class="tx"><b>${tr('אזהרה כשאין מספיק מנוחה')}</b><span>${tr('המשבץ רואה אזהרה ויכול לשמור בכל זאת')}</span></div>${toggle('rest', tr('אזהרה כשאין מספיק מנוחה'), d.rest.warn, (warn) => this.set({ rest: { ...d.rest, warn } }))}</div>
         <div class="srow ${d.rest.warn ? '' : 'off'}"><div class="tx"><b>${tr('שעות מנוחה לפחות')}</b><span>${tr('מסוף משמרת אחת עד תחילת הבאה')}</span></div>
