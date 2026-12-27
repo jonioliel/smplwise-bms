@@ -108,6 +108,7 @@ class W:
         self.request = request  # SCHED-NESTED-2580: the HTTP request (the step-up of a run-now); None = the request `conn` serves, if any
         self.ctx = view.Ctx(conn, principal)
         self.details: dict[str, Any] = {}
+        self.guessed: str | None = None  # a schedule taken for this request's own by its name and content alone (the answer was lost)
         self.settles = True  # a lost answer is settled here by a read; False = the caller has its own rule (services/committee_schedules.py)
 
     # -- audit
@@ -437,16 +438,19 @@ def learn(w: W, resp: dict[str, Any], expected: dict[str, Any], before: set[str]
     return sid, entity
 
 
-def _learn_by_diff(w: W, expected: dict[str, Any], before: set[str]) -> tuple[str, str | None] | None:
+def _learn_by_diff(w: W, expected: dict[str, Any], before: set[str], lost: str | None = None) -> tuple[str, str | None] | None:
     """The component's add / copy return nothing (no `return_response`, verified), so a new id is learned by DIFF: the
     component's own list (WS `scheduler`) shows the new item immediately, faster than the registry. The ONE new item whose
-    content is what Arx sent is that schedule; none or several is `id_unknown`."""
+    content is what Arx sent is that schedule; none or several is `id_unknown`. `lost`: the op whose answer did not come - then no
+    other request of Arx may be waiting for the same schedule (the fingerprint holds the name too)."""
     try:
         store.MIRROR.pull(w.conn, "learn")
     except ApiError:
         return None
     fp = model.fingerprint(expected)
     found = [r for r in store.cache_rows(w.conn) if r["schedule_id"] not in before and model.fingerprint(store.item_of(r)) == fp]
+    if lost is not None and store.waiting_for(w.conn, expected.get("name") or "", fp, besides=lost):
+        return None
     if len(found) != 1:
         return None
     return found[0]["schedule_id"], found[0]["entity_id"]
@@ -461,10 +465,11 @@ def _make(w: W, op: str, op_id: str, expected: dict[str, Any], before: set[str],
         if not outcome_unknown(exc):
             raise
         store.finish_op(w.conn, op_id, "pending")  # the caller is still here: the pull inside must not adopt it as an abandoned one
-        learned = _learn_by_diff(w, expected, before)
+        learned = _learn_by_diff(w, expected, before, op_id)
         if learned is None:
             store.finish_op(w.conn, op_id, "unknown")
             raise
+        w.guessed = learned[0]
         return learned
     return learn(w, resp, expected, before)
 
@@ -507,14 +512,23 @@ def _edited(old: dict[str, Any], payload: dict[str, Any]) -> Any:
     return done
 
 
+def _left_enabled(w: W, schedule_id: str | None) -> list[dict[str, str]]:
+    """The warning of a schedule that was asked for disabled and is enabled now (the review names it as `requested_disabled`)."""
+    row = store.cache_row(w.conn, schedule_id) if schedule_id else None
+    return [dict(view.NOT_DISABLED)] if row is not None and model.normalize(store.item_of(row))["enabled"] else []
+
+
 def _disable_made(w: W, op_id: str, schedule_id: str, entity_id: str | None, sensitive: bool) -> list[dict[str, str]]:
-    """A new schedule that was asked for disabled: a failure is never silent (CD2-11) - audited, and a warning in the answer."""
+    """A new schedule that was asked for disabled: a failure is never silent (CD2-11) - audited, and a warning in the answer. One that was only
+    taken for this request's own is not switched off: it may be somebody else's, so the person is told and decides."""
+    if schedule_id == w.guessed:
+        return _left_enabled(w, schedule_id)
     try:
         _change(w, "disable", op_id, _is(False), schedule_id=schedule_id, schedule_entity_id=entity_id, sensitive=sensitive)
         return []
     except ApiError as exc:
         _audit_disable(w, schedule_id, exc)
-        return [{"path": "enabled", "code": "not_disabled", "message": "התזמון נוצר אך לא הושבת; השביתו אותו ידנית."}]
+        return [dict(view.NOT_DISABLED)]
 
 
 def _audit_disable(w: W, schedule_id: str, exc: ApiError) -> None:
@@ -544,8 +558,10 @@ def _same_create(w: W, meta: dict[str, Any]) -> tuple[int, dict[str, Any]] | Non
         row = store.cache_row(w.conn, op["schedule_id"])
         if row is None or model.fingerprint(store.item_of(row)) != meta["fp"]:
             return None  # deleted or changed since: this is a new schedule
+        if meta["enabled"] and not model.normalize(store.item_of(row))["enabled"]:
+            return None  # switched off since: an active one is asked for, and is made
         w.audit("schedule.create", "allowed", op["schedule_id"], "already_made", op_id=op["id"])
-        return _created(w, row, op["id"])
+        return _created(w, row, op["id"], [] if meta["enabled"] else _left_enabled(w, op["schedule_id"]))
     asked = store._parse(op["requested_at"])
     if read and asked is not None and (now - asked).total_seconds() >= CREATE_HOLD_S:
         store.finish_op(w.conn, op["id"], "failed", error="not_made")
@@ -570,6 +586,8 @@ def keep_disabled(w: W, op_id: str, schedule_id: str, entity_id: str | None, sen
     row = store.cache_row(w.conn, schedule_id)
     if row is None or not model.normalize(store.item_of(row))["enabled"]:
         return []
+    if schedule_id == w.guessed:
+        return _left_enabled(w, schedule_id)
     sub_id, _ = store.begin_op(w.conn, w.principal, f"{op_id}:keep-disabled", "keep_disabled", schedule_id)  # its own record: a refusal must not overwrite the parent op
     try:
         _change(w, "disable", sub_id, _is(False), schedule_id=schedule_id, schedule_entity_id=entity_id, sensitive=sensitive)
@@ -703,6 +721,8 @@ def replay(w: W, prev: sqlite3.Row, shape: str, op: str, schedule_id: str | None
     sched = visible_view(w, row)
     if shape == "enable":
         return 200, {"schedule": sched, "changed": True}
+    if shape == "create" and store._op_field(prev, "enabled") is False:
+        sched["warnings"] = sched["warnings"] + _left_enabled(w, prev["schedule_id"])
     return (201 if shape == "create" else 200), {"schedule": sched, "op_id": prev["id"]}
 
 
@@ -1177,6 +1197,9 @@ def split(w: W, schedule_id: str, base_revision: str, days: list[str], name: str
             if outcome_unknown(exc):  # the original may have lost the moved days: the new schedule stays (removing it would lose them for good)
                 raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.",
                                details={"original_id": schedule_id, "created_id": new_id, "outcome": "unknown"}) from None
+            if new_id == w.guessed:  # it may be somebody else's: never removed on a guess
+                store.finish_op(w.conn, op_id, "failed", error="split_incomplete")
+                raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.", details={"original_id": schedule_id, "created_id": new_id}) from None
             try:
                 bridge_call(w, "remove", op_id, schedule_id=new_id, schedule_entity_id=new_entity, sensitive=cls["sensitive"])
                 store.finish_op(w.conn, op_id, "failed", error=exc.code)

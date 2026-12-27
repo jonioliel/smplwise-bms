@@ -479,4 +479,5 @@ export const en = {
   'שמאל': 'Left',
   'שני הכפתורים': 'Both buttons',
   'תחילת לחיצה': 'Press start',
+  'לא ידוע אם התזמון נקבע. כדאי לבדוק ברשימה.': 'It is not known whether the schedule was set. Check the list.',
 };

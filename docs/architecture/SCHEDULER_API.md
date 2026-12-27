@@ -446,8 +446,12 @@ Body `{ "draft": ScheduleDraft, "enabled": true, "client_request_id": "…", "co
   adopted by the next pull (name + content hash); never re-sent.
 - The answer is lost → §3.19. The same person asking again for the same schedule (a new key, within an hour) is answered from a fresh read
   of the list: it is there → **201** with that schedule; not there or not readable → **202** `unknown`; not there in a read that worked at
-  least 90 s after the first request → it was not made, and this request makes it.
-- `enabled: false` → created then disabled (two bridge calls, one op).
+  least 90 s after the first request → it was not made, and this request makes it. The state is part of the question: asked enabled and
+  that schedule was switched off since → a new one is made; asked disabled and it is on → **201** with the warning `not_disabled`.
+- `enabled: false` → created then disabled (two bridge calls, one op). A schedule that was only found after a lost answer (the same name and
+  content) is not switched off, as it may be somebody else's: the answer and `GET /schedules/{id}` carry the warning `not_disabled`, and the
+  review lists it as `requested_disabled`. The same when several lost requests ask for the same schedule and none can be told to be its maker.
+- **202** or `outcome: "unknown"`: a screen stays open and says that it is not known; it never says "saved". The next press is a new request.
 
 ### 3.7 `PUT /schedules/{id}`
 

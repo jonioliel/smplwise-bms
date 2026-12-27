@@ -445,7 +445,7 @@ class Mirror:
         cutoff = _iso(self.now() - dt.timedelta(hours=1))
         candidates = [r for r in conn.execute("SELECT * FROM schedule_ops WHERE status = 'unknown' AND op IN ('create', 'copy', 'restore', 'split') AND (schedule_id IS NULL OR op = 'split') AND requested_at >= ?", (cutoff,)).fetchall()
                       if _op_name(r) == name and _op_field(r, "fp") == fp]
-        if len(candidates) != 1:
+        if len(candidates) != 1 or waiting_for(conn, name, fp, besides=candidates[0]["id"]):  # a request that is being made now takes what it made
             return
         op = candidates[0]
         try:
@@ -744,6 +744,14 @@ def _op_field(row: sqlite3.Row, key: str) -> Any:
 
 def _op_name(row: sqlite3.Row) -> str:
     return str(_op_field(row, "name") or "")
+
+
+def waiting_for(conn: sqlite3.Connection, name: str, fp: str, besides: str) -> bool:
+    """SCHEDULE-CREATE-UNKNOWN-2830: another request of Arx that has no schedule yet asked for the same name and content, so a new schedule like
+    that cannot be told to be the one of `besides`."""
+    rows = conn.execute("SELECT * FROM schedule_ops WHERE status IN ('pending', 'unknown') AND op IN ('create', 'copy', 'restore', 'split') AND (schedule_id IS NULL OR op = 'split') "
+                        "AND id <> ? AND requested_at >= ?", (besides, _iso(MIRROR.now() - dt.timedelta(hours=1)))).fetchall()
+    return any(_op_name(r) == name and _op_field(r, "fp") == fp for r in rows)
 
 
 MIRROR = Mirror()

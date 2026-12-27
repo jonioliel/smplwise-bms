@@ -6,6 +6,7 @@ import type { IconName } from '../components/sw-icon';
 import '../components/sw-dialog';
 import { ApiError } from '../api/client';
 import { createSchedule, getScheduleCatalog, getScheduleStatus, type CatalogEntity, type ConditionPreset, type ScheduleStatus } from '../api/schedules';
+import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
 import { navigate } from '../router';
 import { metaFromCatalog, type EntityMeta } from './schedule-edit-logic';
 import { PRESET_CHOICES, QUICK_DAYS, QUICK_TIMES, TEMPLATES, quickActions, quickDraft, quickReady, quickSentence, type QuickAction, type QuickDays, type QuickTime, type ScheduleTemplate } from './schedule-templates';
@@ -246,6 +247,10 @@ export class ScheduleCreateDialog extends LitElement {
       background: var(--sw-success-soft);
       color: var(--sw-success-text);
     }
+    .banner.warn {
+      background: var(--sw-warning-soft);
+      color: var(--sw-warning-text);
+    }
     .banner.err {
       background: var(--sw-danger-soft);
       color: var(--sw-danger-text);
@@ -406,19 +411,25 @@ export class ScheduleCreateDialog extends LitElement {
     const draft = quickDraft(this.choice(), this.status?.settings.default_repeat ?? 'repeat', new Date(), this.preset, this.sensor);
     if (!draft) return;
     this.busy = true;
-    this.error = '';
+    this.error = this.note = '';
     try {
       const r = await createSchedule(draft, { enabled: true });
-      if ('schedule' in r) this.dispatchEvent(new CustomEvent('created', { detail: { id: r.schedule.id }, bubbles: true, composed: true }));
+      if (isScheduleUnknown(r)) this.unsure();
       else {
-        this.note = r.message;
-        this.dispatchEvent(new CustomEvent('created', { detail: { id: '' }, bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent('created', { detail: { id: r.schedule.id }, bubbles: true, composed: true }));
+        this.close();
       }
-      if ('schedule' in r) this.close();
     } catch (e) {
-      this.error = e instanceof ApiError ? e.message : tr('היצירה נכשלה. אפשר לנסות שוב.');
+      if (isScheduleUnknown(e)) this.unsure();
+      else this.error = e instanceof ApiError ? e.message : tr('היצירה נכשלה. אפשר לנסות שוב.');
     }
     this.busy = false;
+  }
+
+  /** Not known whether it was made: the dialog stays open and says so, and the list behind it is read again (`unsure`). */
+  private unsure() {
+    this.note = scheduleUnknownText();
+    this.dispatchEvent(new CustomEvent('unsure', { bubbles: true, composed: true }));
   }
 
   private quickEdit() {
@@ -497,7 +508,7 @@ export class ScheduleCreateDialog extends LitElement {
     return html`<div class="foot" slot="footer">
       <div class="banner full ${ready ? 'ok' : ''}" data-quick-sentence aria-live="polite"><sw-icon name=${ready ? 'check' : 'info'} size="16"></sw-icon><span>${quickSentence(q)}</span></div>
       ${this.error ? html`<div class="banner err full" role="alert" data-create-error><sw-icon name="warning" size="16"></sw-icon>${this.error}</div>` : nothing}
-      ${this.note ? html`<div class="banner full" data-create-note>${this.note}</div>` : nothing}
+      ${this.note ? html`<div class="banner warn full" role="alert" data-create-note><sw-icon name="warning" size="16"></sw-icon>${this.note}</div>` : nothing}
       <sw-button variant="primary" icon="plus" data-quick-go ?disabled=${!ready || this.busy} @click=${() => this.quickCreate()}>${this.busy ? tr('יוצר…') : tr('יצירת התזמון')}</sw-button>
       <sw-button data-quick-edit ?disabled=${!ready || this.busy} @click=${() => this.quickEdit()}>${tr('פתיחה בעורך')}</sw-button>
       <span class="sp"></span>

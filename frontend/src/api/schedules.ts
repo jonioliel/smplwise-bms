@@ -20,6 +20,7 @@ import { commandId } from './request-id';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { isApi } from './session';
 import { lazy } from './demo-load';
+import type { ScheduleUnknown } from './schedule-unknown';
 import { CONFIRM_WORDS } from '../i18n/confirm-words';
 import { tr } from '../i18n/msg/api-automation';
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-DATES-2442: the relative-time and weekday words
@@ -460,7 +461,7 @@ interface WriteOptions {
   client_request_id?: string;
 }
 
-export type CreateResult = { schedule: Schedule; op_id: string } | { status: 'unknown'; op_id: string; message: string };
+export type CreateResult = { schedule: Schedule; op_id: string } | ScheduleUnknown;
 
 export interface TrashItem {
   trash_id: string;
@@ -597,7 +598,7 @@ export function runSchedule(id: string, slotIndex: number | null, opts: WriteOpt
   return isApi() ? post(`schedules/${enc(id)}/run`, body) : demoStore().then((s) => s.run(id, slotIndex, body.confirm));
 }
 
-export function splitSchedule(id: string, baseRevision: string, days: DayId[], name: string | null = null, opts: WriteOptions = {}): Promise<{ original: Schedule; created: Schedule }> {
+export function splitSchedule(id: string, baseRevision: string, days: DayId[], name: string | null = null, opts: WriteOptions = {}): Promise<{ original: Schedule; created: Schedule } | ScheduleUnknown> {
   const body = { base_revision: baseRevision, days, name, confirm: true, client_request_id: rid(opts) };
   return isApi() ? post(`schedules/${enc(id)}/split`, body) : demoStore().then((s) => s.split(id, baseRevision, days, name));
 }
@@ -607,7 +608,7 @@ export function deleteSchedule(id: string, baseRevision: string, opts: WriteOpti
   return isApi() ? post(`schedules/${enc(id)}/delete`, body) : demoStore().then((s) => s.remove(id, baseRevision));
 }
 
-export function copySchedule(id: string, name: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule }> {
+export function copySchedule(id: string, name: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule } | ScheduleUnknown> {
   return isApi() ? post(`schedules/${enc(id)}/copy`, { name, client_request_id: rid(opts) }) : demoStore().then((s) => s.copy(id, name));
 }
 
@@ -615,7 +616,7 @@ export function listTrash(): Promise<{ items: TrashItem[] }> {
   return isApi() ? get('schedules/trash') : demoStore().then((s) => s.trash());
 }
 
-export function restoreFromTrash(trashId: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule }> {
+export function restoreFromTrash(trashId: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule } | ScheduleUnknown> {
   const body = { client_request_id: rid(opts), confirm_lowering: opts.confirm_lowering ?? false, alarm_code: opts.alarm_code ?? null };
   return isApi() ? post(`schedules/trash/${enc(trashId)}/restore`, body) : demoStore().then((s) => s.restore(trashId));
 }
