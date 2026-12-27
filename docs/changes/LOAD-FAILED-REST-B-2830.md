@@ -16,4 +16,10 @@ Target 2.83. Builds on LOAD-FAILED-2820 (`components/load-state.ts`), which this
 
 Tests, written before the code: `tests/load-failed-rest-b-2830.spec.ts`, `tests/load-failed-rest-b2-2830.spec.ts`.
 
-Status: NOT_RUN - neither the red run, the green run, types, eslint, build nor pictures. Only a syntax pass was done.
+Status, run on the PC at 6fb7cc39a6 (over TRAIN-2820 at f61778741c):
+
+- Each of the 12 tests failed on the old code for its own reason, and passes with the change (desktop; two of them on the phone too).
+- Types of the changed files and what they import, eslint, and 82 unit tests in 7 files: passed.
+- Neighbours, desktop only: device activity, device cards, reminder log layout, calendar views, camera wall, tickets overview, WisKey schedule writes, home, maintenance: passed (3 skipped).
+- Pictures were looked at in Hebrew, desktop and phone. The phone has no events panel beside the large camera.
+- NOT_RUN: the build, the types of the whole project, the pixel comparison, the tablet, English pictures, a live server.
