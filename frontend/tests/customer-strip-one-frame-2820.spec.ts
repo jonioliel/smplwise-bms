@@ -92,7 +92,7 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         for (const t0 = performance.now(); (still < 45 || busy()) && performance.now() - t0 < 15_000;) {
           await strip.painted();
           frames.push(strip.look());
-          still = JSON.stringify(frames.at(-1)) === JSON.stringify(frames.at(-2)) ? still + 1 : 0;
+          still = !busy() && JSON.stringify(frames.at(-1)) === JSON.stringify(frames.at(-2)) ? still + 1 : 0;
         }
         const end = frames.at(-1)!;
         if (still < 45 || busy()) {
