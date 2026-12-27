@@ -8,7 +8,7 @@ Two screens turn pages in place of scrolling and count what fits from what is dr
 
 | Screen | What happened | When |
 |---|---|---|
-| Camera wall, list view | The count followed the height of the first row alone. Which row is the first follows from the count, so it could go up and down for ever and hold the browser; when it stayed, higher rows below a short first one were cut. | 600 to 767 px wide, where a row is a stack of lines and a long name takes several of them; from the second page on |
+| Camera wall, list view | The count followed the height of the first row alone. Which row is the first follows from the count, so it could go up and down for ever and hold the browser; when it stayed, higher rows below a short first one were cut. | 600 to 767 px wide, where a row is a stack of lines and a long floor name takes several of them (the name of a camera is always one line); from the second page on |
 | Camera wall, list view | At least three rows were drawn, also in a room of one or two. The box does not scroll, so the rows without room were cut on every page. | A low window: a phone on its side |
 | Stations, cards | After the window changed its size only the cards of the open page were measured. A page of higher cards (more doors) scrolled. | Wider than 1100 px, stations with different numbers of doors |
 
@@ -24,7 +24,7 @@ Two screens turn pages in place of scrolling and count what fits from what is dr
 
 Rows of one height are counted as before, so the screens of a desktop, a tablet at 1024 x 768 and an upright phone should look the same.
 
-A window lower than one row still cuts that row in the wall list.
+A window lower than one row still cuts that row in the wall list, and the cards of the stations still scroll when one card alone is higher than its box (six doors at 1280 x 720).
 
 ## 3. Tests
 
@@ -33,4 +33,11 @@ A window lower than one row still cuts that row in the wall list.
   `desktop` project only.
 - `tests/unit-camwall-redesign-2630.spec.ts` expected three rows in a room of one. It is now one.
 
-Status: NOT_RUN.
+Status on the workstation, 27.12:
+
+- `unit-list-fit-2830`, `unit-camwall-redesign-2630` and the other unit files of the two screens: 406 passed. Types and lint of the source: clean. The code did not change after that (one comment).
+- By calculation the old rule never settled in 21 of 505 combinations of a room and a page.
+- `list-cards-fit-2830` ran once on the new code: 16 passed, 17 failed. In all 17 the test asked for something that was not so: the long names it gave were names of
+  cameras, which are one line, so the rows had one height (8); the cards of one row are as high as its highest (5); one card alone was higher than its box (4).
+  No page changed its number of rows, and nothing froze. The test now gives long floor names, and it was NOT_RUN since.
+- NOT_RUN: the drawn screens on the code before the fix, so the endless count was not seen in a browser; every picture and layout test.

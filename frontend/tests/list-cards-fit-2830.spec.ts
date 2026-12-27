@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { installStationsMock, newMock, openStations, STATIONS, type MockStation } from './wiskey-stations-mocks';
 
 // LIST-FIT-REST-2830: two screens that turn pages in place of scrolling count what fits from what is drawn: the list of the camera wall and the
-// cards of the stations. Names of two lengths and stations with one door or six make rows of different heights, and which of them stand on a page
-// follows from how many a page holds. The number of rows settles, and every row of every page is whole. A mocked server; no camera and no station.
+// cards of the stations. Floor names of two lengths (the name of a camera is always one line) and stations with one door or six make rows of
+// different heights, and which of them stand on a page follows from how many a page holds. The number of rows settles, and every row of every page is
+// whole, but for one row alone that is higher than its box. A mocked server; no camera and no station.
 // It sets its own sizes, so one project runs it:
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/list-cards-fit-2830.spec.ts --project=desktop --workers=1
 test.beforeEach(({ page }, info) => {
@@ -11,13 +12,12 @@ test.beforeEach(({ page }, info) => {
 });
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
-const LONG = 'מצלמת הכניסה הראשית של חנות התכשיטים והשעונים של משפחת אבולעפיה ובניו בקומת הקרקע ליד המעלית המהירה והכניסה לחניון הצפוני';
-const FLOOR = { id: 'f1', name: 'קומת כניסה' };
+const FLOORS = [{ id: 'f1', name: 'קומת כניסה' }, { id: 'f2', name: 'קומת הקרקע של הבניין הצפוני, מהכניסה הראשית ליד חנות התכשיטים והשעונים ועד המעלית המהירה, המעבר לחניון והכניסה האחורית לספקים' }];
 
 /** The answer of the page, or `FROZE` when the browser does not answer any more. */
 const orFroze = <T>(work: Promise<T>, ms = 12_000): Promise<T | 'FROZE'> => Promise.race([work, new Promise<'FROZE'>((r) => setTimeout(() => r('FROZE'), ms))]);
 
-interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; scroll: number; heights: number[]; ids: string[] }
+interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; bands: number; scroll: number; heights: number[]; ids: string[] }
 /** The rows (`what`) of the page that is open, a moment after it was opened; `changes` counts how often their number changed after that, `scroll` how far the box scrolls. */
 const look = (page: Page, screen: string, room: string, what: string) => orFroze(page.evaluate(async ([host, box, rows]) => {
   const all = (root: ParentNode, sel: string): Element[] => [...root.querySelectorAll(sel), ...[...root.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? all(e.shadowRoot, sel) : []))];
@@ -40,11 +40,12 @@ const look = (page: Page, screen: string, room: string, what: string) => orFroze
   return {
     page: `${n} / ${of}`, last: n === of, rows: rects.length, changes,
     over: Math.round(Math.max(...rects.map((r) => r.bottom)) - room.getBoundingClientRect().bottom), scroll: /auto|scroll/.test(getComputedStyle(room).overflowY) ? room.scrollHeight - room.clientHeight : 0, heights: [...new Set(rects.map((r) => Math.round(r.height)))],
+    bands: new Set(rects.map((r) => Math.round(r.top))).size,
     ids: drawn().map((r) => r.getAttribute('data-wall-list-row') || r.getAttribute('data-wk-station') || ''),
   } as Seen;
 }, [screen, room, what] as const));
 
-/** Every page from the first to the last: what is wrong with it. */
+/** Every page from the first to the last: what is wrong with it. One row alone may be higher than the box: there is no smaller page. */
 async function walk(page: Page, name: string, screen: string, room: string, what: string, all: number): Promise<{ wrong: string[]; heights: Set<number>; pages: number }> {
   const wrong: string[] = [];
   const met = new Set<string>();
@@ -58,8 +59,9 @@ async function walk(page: Page, name: string, screen: string, room: string, what
     if (!seen.rows) wrong.push(`${seen.page}: an empty page`);
     seen.ids.forEach((id) => met.add(id));
     if (seen.changes) wrong.push(`${seen.page}: the number of rows changed ${seen.changes} times`);
-    if (seen.over > 1) wrong.push(`${seen.page}: ${seen.over}px under the edge`);
-    if (seen.scroll > 1) wrong.push(`${seen.page}: scrolls by ${seen.scroll}px`);
+    const least = seen.bands === 1;
+    if (!least && seen.over > 1) wrong.push(`${seen.page}: ${seen.over}px under the edge`);
+    if (!least && seen.scroll > 1) wrong.push(`${seen.page}: scrolls by ${seen.scroll}px`);
     if (seen.last) break;
     if ((await orFroze(page.locator(`${screen} [data-pager-next]:visible, ${screen} [data-wall-page-next]:visible`).first().click())) === 'FROZE') { wrong.push(`${seen.page}: froze`); break; }
   }
@@ -80,10 +82,10 @@ async function openWallList(page: Page, long: (i: number) => boolean): Promise<v
     if (p === 'me') return json({ user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done' });
     if (p === 'cameras') {
       const cameras = Array.from({ length: 40 }, (_, i) => ({
-        id: `c${i + 1}`, recorder_id: 'r1', channel: i + 1, name: long(i) ? `${i + 1} ${LONG}` : `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1,
-        main_track: 1, sub_track: 2, status: 'offline', last_seen_at: null, can_view_live: true, recorder_enabled: true, floor_ids: [FLOOR.id],
+        id: `c${i + 1}`, recorder_id: 'r1', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1,
+        main_track: 1, sub_track: 2, status: 'offline', last_seen_at: null, can_view_live: true, recorder_enabled: true, floor_ids: [long(i) ? 'f2' : 'f1'],
       }));
-      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'מקליט ראשי' }], floors: [FLOOR], can_sync: false, media: {} });
+      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'מקליט ראשי' }], floors: FLOORS, can_sync: false, media: {} });
     }
     if (p === 'events') return json({ events: [], types: [], ingest: {}, next_cursor: null });
     if (p === 'settings') return json({ settings: { 'media.transport_default': 'auto', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60 }, can_edit: false });
@@ -97,7 +99,7 @@ async function openWallList(page: Page, long: (i: number) => boolean): Promise<v
 
 for (const [size, width, height, uneven] of [['tablet', 1024, 768, false], ['upright tablet', 700, 1000, true], ['a phone on its side', 740, 460, true], ['a wide phone on its side', 844, 390, false], ['phone', 390, 844, false]] as const) {
   for (const [pattern, long] of Object.entries(PATTERNS)) {
-    test(`the list of the camera wall, long names ${pattern}: ${size}`, async ({ page }) => {
+    test(`the list of the camera wall, long floor names ${pattern}: ${size}`, async ({ page }) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height });
       await openWallList(page, long);
@@ -126,7 +128,8 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['laptop', 1280, 72
       const { wrong, heights, pages } = await walk(page, `stations ${size}, ${pattern}`, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card', 34);
       expect(wrong).toEqual([]);
       expect(pages, 'more than one page').toBeGreaterThan(1);
-      expect(heights.size, 'cards of more than one height').toBeGreaterThan(1);
+      // the cards of one row are as high as its highest, so the other patterns may give one height
+      if (tall === PATTERNS['all but the first ones']) expect(heights.size, 'cards of more than one height').toBeGreaterThan(1);
     });
   }
 }

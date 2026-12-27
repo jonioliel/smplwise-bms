@@ -2349,7 +2349,7 @@ export class LiveWall extends LitElement {
   }
 
   /** The rows a page holds follow the rows as they are drawn (the table draws them after this element; a phone row is a card). LIST-FIT-REST-2830:
-   * names of several lines make rows of different heights, so a count that followed the first row alone could go up and down for ever. */
+   * floor names of several lines make rows of different heights, so a count that followed the first row alone could go up and down for ever. */
   private async measureList() {
     if (!this.listView) return;
     const room = this.renderRoot.querySelector<HTMLElement>('[data-wall-list]');
