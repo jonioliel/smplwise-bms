@@ -59,8 +59,7 @@ Now the page asks "is a person in danger now?", and the answer decides.
 
 ## Verification
 
-Head: `local/STICKER-NEAR-2830` (local only), over TRAIN-2820 and REPORT-STICKER-2820 97d43c2d8c. `pilot/STICKER-DANGER-MANAGERS-2830` moves up to it.
-Passed: on 3e0d4268c9 `test_sticker_danger_managers_2830` (6); on a29096bf28 `test_sticker_near_2830`, `test_danger_words_2820`; on fb17060a60 `test_sticker_flood_2820`, `test_intake_urgent_managers_2820`, `test_intake_urgent_rings_2811`.
-Failed: on 3e0d4268c9 `test_sticker_rings_2820`, 5 passed, 1 failed: `test_a_danger_that_joins_rings_also_where_an_urgent_request_is_not_critical`, to be looked into.
-Left: that failure, `test_sticker_danger_ask_2830` and `test_report_sticker_2820` again, and the merge of INTAKE-KINDS-ACCEPTED-2830 when it is final.
-NOT_RUN: `unit-i18n-pack-imports-2830.spec.ts` under Playwright, types, eslint, unit, screens.
+Head: `local/STICKER-NEAR-2830` (local only), over TRAIN-2820, REPORT-STICKER-2820 97d43c2d8c and QUOTE-SAFE-2820 16d4454edd. `pilot/STICKER-DANGER-MANAGERS-2830` moves up to it.
+Passed on `b66d84b5de`, on the PC: `test_sticker_near_2830` (144), `test_sticker_unread_2830` (8), `test_sticker_danger_ask_2830` (68), `test_sticker_danger_managers_2830` (6), `test_sticker_rings_2820` (6).
+The failure of `test_sticker_rings_2820` on 3e0d4268c9 was the test: two WhatsApp messages of one number are 5 to 6 seconds apart (WA-DANGER-LIMIT-2820), and it did not wait for the second one.
+NOT_RUN on this head: `test_report_sticker_2820`, `test_report_sticker_erase_2820`, `test_sticker_flood_2820`, `test_danger_quote_2820`, `test_intake_unread_2820`, `test_danger_words_2820`, `test_danger_settings_2820`, `test_danger_negation_2812`, `test_intake_service_098`, `test_intake_urgent_managers_2820`, `test_intake_urgent_rings_2811`, `test_intake_cap_urgent_2812`, `test_wa_danger_limit_2820`, `unit-i18n-pack-imports-2830.spec.ts` under Playwright, types, eslint, unit, screens.
