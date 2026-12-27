@@ -444,6 +444,9 @@ Body `{ "draft": ScheduleDraft, "enabled": true, "client_request_id": "…", "co
   `{ "schedule": Schedule, "op_id": "…" }`.
 - Bridge ok but `id_unknown` → **202** `{ "status": "unknown", "op_id": "…", "message": "התזמון נשלח; יופיע ברשימה לאחר אישור." }`;
   adopted by the next pull (name + content hash); never re-sent.
+- The answer is lost → §3.19. The same person asking again for the same schedule (a new key, within an hour) is answered from a fresh read
+  of the list: it is there → **201** with that schedule; not there or not readable → **202** `unknown`; not there in a read that worked at
+  least 90 s after the first request → it was not made, and this request makes it.
 - `enabled: false` → created then disabled (two bridge calls, one op).
 
 ### 3.7 `PUT /schedules/{id}`
@@ -533,7 +536,11 @@ Installation-wide `schedule.manage`. `{ "items": [ { "schedule": Schedule, "issu
 - Writes 30/min/user → 429 `rate_limited`; preview 60/min/user; run §3.9.
 - Body: product default 1 MiB (`body_limit.py` unchanged). Draft caps: name ≤ 80 chars (no control chars); ≤ 48 slots;
   ≤ 20 actions per slot; ≤ 10 conditions; ≤ 50 distinct action entities; ≤ 10 tags of 1–40 chars; `data` ≤ 8 keys.
-- Bridge calls: 15 s timeout, never retried → 504 `scheduler_timeout`, op `unknown`.
+- Bridge calls: 15 s timeout, never retried. A request that may have reached the component (a time-out, a link that dropped after the
+  send, a 5xx status, an answer that cannot be read) leaves the op `unknown`. The schedule, or the list for a new one, is read once: the
+  change is there → the usual answer; otherwise 504 `scheduler_timeout`, `retryable: false`, `details.outcome: "unknown"`, audited as
+  `outcome: unknown` and not as a refusal. A request that surely did not leave (`ConnectError`, `ConnectTimeout`, `PoolTimeout`), a 4xx
+  and `ok: false` stay failures. While an op is `unknown`, for 10 minutes, `GET /schedules` reads the component again, at most every 30 s.
 
 ### 3.20 Error codes (Hebrew user messages, verbatim)
 

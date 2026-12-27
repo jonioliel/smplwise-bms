@@ -40,6 +40,7 @@ TRASH_DAYS = 30
 COMPONENT_MISSING_CONFIRM_S = 300  # two `unknown_command` answers at least this far apart before the cache is hidden (§6.3)
 FETCH_DEBOUNCE_S = 1.0
 ENSURE_RETRY_S = 30.0
+AWAIT_ANSWER_S = 600  # SCHEDULE-CREATE-UNKNOWN-2830: a write without an answer is looked for this long by the reads, then by the periodic pull
 RUN_SETTLE_S = 20.0  # a run is settled this long after its switch entered `triggered` (§6.6)
 STALE_AFTER_S = 25 * 60  # a mirror not refreshed for this long is stale even while the socket is up (the periodic pull is 10 minutes)
 OP_KEEP_DAYS = 30
@@ -243,17 +244,22 @@ class Mirror:
         """A request found the mirror never synced (a fresh start, or the feature was just switched on), last failed, or not
         refreshed for STALE_AFTER_S (the periodic pull died or its failure was never cleared): pull now, at most once per
         RETRY_S (`force` = the person's retry button skips that wait). Reads never wait for the periodic pull to have
-        something to show, and a connected system never stays "stale" for lack of a re-check."""
+        something to show, and a connected system never stays "stale" for lack of a re-check. While a write waits for its outcome
+        (AWAIT_ANSWER_S) a read pulls too: the component's event may have been lost with the answer."""
         if not feature_on(conn) or not get_transport().connected():
             return
         st = self.state(conn)
         synced = _parse(st.get("last_sync_at"))
-        if not force and st.get("last_sync_at") is not None and not st.get("last_error") and synced is not None                 and (self.now() - synced).total_seconds() <= STALE_AFTER_S:
+        if not force and st.get("last_sync_at") is not None and not st.get("last_error") and synced is not None                 and (self.now() - synced).total_seconds() <= STALE_AFTER_S and not self._awaits_answer(conn):
             return
         last = _parse(st.get("last_attempt_at"))
         if not force and last is not None and (self.now() - last).total_seconds() < ENSURE_RETRY_S:
             return
         self.pull(conn, "first" if st.get("last_sync_at") is None else "recheck")
+
+    def _awaits_answer(self, conn: sqlite3.Connection) -> bool:
+        return conn.execute("SELECT 1 FROM schedule_ops WHERE status = 'unknown' AND op != 'run' AND requested_at >= ? LIMIT 1",
+                            (_iso(self.now() - dt.timedelta(seconds=AWAIT_ANSWER_S)),)).fetchone() is not None
 
     def pull(self, conn: sqlite3.Connection | None = None, reason: str = "") -> dict[str, Any]:
         """Full pull of every item (`scheduler`), then the cache is made equal to it. Failures keep the cache and are
@@ -401,6 +407,7 @@ class Mirror:
             for sid in list(existing):
                 if sid not in seen:
                     changed = self.drop(conn, sid, now) or changed
+            self._adopt_seen(conn, now)
         return changed
 
     def drop(self, conn: sqlite3.Connection, schedule_id: str, now: str | None = None) -> bool:
@@ -413,6 +420,19 @@ class Mirror:
 
     def _new_meta(self, conn: sqlite3.Connection, sid: str, now: str) -> None:
         conn.execute("INSERT OR IGNORE INTO schedule_meta(schedule_id, created_via, first_seen_at, last_seen_at) VALUES (?, 'external', ?, ?)", (sid, now, now))
+
+    def _adopt_seen(self, conn: sqlite3.Connection, now: str) -> None:
+        """SCHEDULE-CREATE-UNKNOWN-2830: a schedule the component's event brought in while its call was still waiting is not new any more when
+        the answer is lost. One nobody owns yet, first seen after the op was asked for, with its name and content, is offered to `_maybe_adopt`."""
+        ops = conn.execute("SELECT * FROM schedule_ops WHERE status = 'unknown' AND op IN ('create', 'copy', 'restore', 'split') AND (schedule_id IS NULL OR op = 'split') "
+                           "AND requested_at >= ?", (_iso(self.now() - dt.timedelta(hours=1)),)).fetchall()
+        for op in ops:
+            rows = conn.execute("SELECT c.schedule_id, c.item_json FROM schedule_cache c JOIN schedule_meta m ON m.schedule_id = c.schedule_id "
+                                "WHERE m.created_via = 'external' AND m.first_seen_at >= ?", (op["requested_at"],)).fetchall()
+            items = [(r["schedule_id"], json.loads(r["item_json"])) for r in rows]
+            same = [(sid, i) for sid, i in items if (i.get("name") or "") == _op_name(op) and model.fingerprint(i) == _op_field(op, "fp")]
+            if len(same) == 1:
+                self._maybe_adopt(conn, same[0][0], same[0][1], now)
 
     def _maybe_adopt(self, conn: sqlite3.Connection, sid: str, item: dict[str, Any], now: str) -> None:
         """A create / copy / split / restore the bridge could not name (`id_unknown`, or a timeout, §3.6): the ONE new
@@ -435,7 +455,8 @@ class Mirror:
         if op["op"] == "split":
             conn.execute("UPDATE schedule_ops SET status = 'ok', error = ?, responded_at = ? WHERE id = ?", (json.dumps({**meta_json, "created": sid}, ensure_ascii=False), now, op["id"]))
         else:
-            conn.execute("UPDATE schedule_ops SET status = 'ok', schedule_id = ?, responded_at = ? WHERE id = ?", (sid, now, op["id"]))
+            conn.execute("UPDATE schedule_ops SET status = 'ok', schedule_id = ?, error = ?, responded_at = ? WHERE id = ?",
+                         (sid, json.dumps({**meta_json, "adopted": True}, ensure_ascii=False), now, op["id"]))
         conn.execute("UPDATE schedule_meta SET created_via = 'arx', created_by = ?, created_by_username = ?, created_at = ?, updated_by = ?, updated_by_username = ?, updated_at = ? WHERE schedule_id = ?",
                      (op["principal_user_id"], op["principal_username"], now, op["principal_user_id"], op["principal_username"], now, sid))
         if op["op"] == "restore" and meta_json.get("trash"):  # the claim on the trash item is finalised
@@ -872,6 +893,7 @@ def owner_of(meta: sqlite3.Row | None) -> dict[str, Any] | None:
 def trash_put(conn: sqlite3.Connection, item: dict[str, Any], meta: sqlite3.Row | None, entities: list[dict[str, Any]], sensitive: bool, principal: Any, now: dt.datetime | None = None) -> tuple[str, str]:
     now = now or MIRROR.now()
     item = model.mask_codes(item)
+    conn.execute("DELETE FROM schedule_trash WHERE schedule_id = ? AND restored_at IS NULL", (item["schedule_id"],))  # of a delete that did not happen
     trash_id = "tr" + uuid.uuid4().hex[:12]
     expires = _iso(now + dt.timedelta(days=TRASH_DAYS))
     meta_json = json.dumps({k: meta[k] for k in meta.keys()}, ensure_ascii=False) if meta is not None else None
@@ -883,9 +905,10 @@ def trash_put(conn: sqlite3.Connection, item: dict[str, Any], meta: sqlite3.Row 
 
 
 def trash_rows(conn: sqlite3.Connection, now: dt.datetime | None = None) -> list[sqlite3.Row]:
-    """The live trash: not expired, not restored."""
+    """The live trash: not expired, not restored, and gone from the component (a delete without an answer may not have happened)."""
     now_s = _iso(now or MIRROR.now())
-    return conn.execute("SELECT * FROM schedule_trash WHERE restored_at IS NULL AND expires_at > ? ORDER BY deleted_at DESC", (now_s,)).fetchall()
+    return conn.execute("SELECT * FROM schedule_trash WHERE restored_at IS NULL AND expires_at > ? AND schedule_id NOT IN (SELECT schedule_id FROM schedule_cache) "
+                        "ORDER BY deleted_at DESC", (now_s,)).fetchall()
 
 
 # ---------------------------------------------------------------- housekeeping
