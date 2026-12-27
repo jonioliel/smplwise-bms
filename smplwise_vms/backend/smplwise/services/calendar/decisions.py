@@ -1,9 +1,9 @@
 """CALENDARS-298 sections 7, 8, 13.3, 13.4 (+ owner answers C1-C3, C12) - approvals, maintenance windows over existing entries, expiry.
 
 Priority (owner, 2026-10-29): the FIRST confirmed entry holds a window; a later request - an ordinary booking or a maintenance window -
-waits for the manager, who sees how many requesters compete for the window and decides. Nothing is displaced unless the manager approves
-with `displace_existing` (or the installation / calendar chose `override_notify`). A displaced entry is never deleted: its organizer is told
-(notifications are a later slice) and picks an alternative himself."""
+waits for the manager, who sees how many requesters compete for the window and decides. Nothing is displaced unless the request names it
+(`displace`, CALENDAR-DISPLACE-GUARD-2830), also when the installation / calendar chose `override_notify`. A displaced entry is never deleted;
+its organizer sees it in the calendar (nobody is told yet: notifications are a later slice) and picks an alternative himself."""
 from __future__ import annotations
 
 import datetime as dt
@@ -25,6 +25,32 @@ STRICTNESS = ("block", "ask", "first_holds", "override_notify")  # strictest fir
 
 
 # ---------------------------------------------------------------- displacing
+
+CHANGED = "ההזמנות שיידחקו אינן בדיוק אלה שהוצגו. יש לבדוק את הרשימה המעודכנת ולאשר שוב."
+
+
+def _named(body: dict[str, Any]) -> set[tuple[str, str, str]] | None:
+    """CALENDAR-DISPLACE-GUARD-2830: the bookings the caller was shown and agrees to displace, or None when he named none.
+    `displace: [{event_id, calendar_id, start}]` - the start because one date of a series is displaced, not the series."""
+    rows = body.get("displace")
+    if rows is None:
+        return None
+    if not isinstance(rows, list) or any(not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in ("event_id", "calendar_id", "start")) for r in rows):
+        raise model.Invalid("displace: a list of {event_id, calendar_id, start}", "displace")
+    return {(r["event_id"], r["calendar_id"], model.iso(model.parse_utc(r["start"], "displace"))) for r in rows}
+
+
+def _found(rows: list[dict[str, Any]]) -> set[tuple[str, str, str]]:
+    return {(r["event_id"], r["calendar_id"], r["start"]) for r in rows}
+
+
+def _mark_buffer(rows: list[dict[str, Any]], spans: list[tuple[dt.datetime, dt.datetime]]) -> list[dict[str, Any]]:
+    """`buffer_only`: the row does not overlap the asked time itself, only the calendar's buffer around it."""
+    for r in rows:
+        a, b = model.parse_utc(r["start"], "start"), model.parse_utc(r["end"], "end")
+        r["buffer_only"] = not any(a < e and b > s for s, e in spans)
+    return rows
+
 
 def displace(conn: sqlite3.Connection, settings: dict[str, Any], blocks: list[dict[str, Any]], actor: str, now: dt.datetime, note: str = "") -> list[str]:
     """Marks each blocking occurrence `displaced`. A single entry changes its state (the room half when the blocked time is a held room); one
@@ -213,15 +239,21 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         raise model.Invalid("except_occurrences: local starts of a series", "except_occurrences")
     # nothing is written before every refusal (ApiError commits the transaction): the exdates are stored after the conflict check
     spans = [(o.start_utc, o.end_utc) for o in occ.event_occurrences(conn, ev, settings, now) if o.key not in set(excepts)]
-    held = events.name_conflicts(ctx, occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",)))
+    held = _mark_buffer(events.name_conflicts(ctx, occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now)), spans)
+    named = _named(body)
+    displaced: list[str] = []
+    if named and not held:
+        raise ApiError(409, "displace_changed", CHANGED, details={"conflicts": []})
     if held:
-        if body.get("displace_existing") is not True:
+        if named is None and (settings["allow_displace"] or body.get("displace_existing") is not True):  # `displace_existing` alone names nothing
             raise ApiError(409, "slot_held", "החלון כבר תפוס על ידי אירוע שאושר קודם.", details={"conflicts": held})
         if not settings["allow_displace"]:  # owner answer 12 as a setting: "do not displace a confirmed entry, only reject the requests"
             raise ApiError(409, "displace_disabled", "בהתקנה הזאת אי אפשר לדחוק הזמנה שאושרה. אפשר לדחות את הבקשה.", details={"conflicts": held})
         if settings["displace_approver"] == "calendar_manager" and not calendar_manager(ctx, holder):
             raise Denied("calendar.role", holder["id"], "calendar_manager")
-        displaced = displace(conn, settings, _with_local(conn, held, holder["id"], spans), p.user_id, now, "displaced_by_decision")
+        if named != _found(held):
+            raise ApiError(409, "displace_changed", CHANGED, details={"conflicts": held})
+        displaced = displace(conn, settings, _with_local(conn, held), p.user_id, now, "displaced_by_decision")
         for d_id in displaced:
             occ.rebuild(conn, d_id, settings, now)
     if excepts:
@@ -234,15 +266,21 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if excepts:
         _log(conn, eid, "approve", p.user_id, f"except:{len(excepts)}", None, stamp)
     occ.rebuild(conn, eid, settings, now)
-    return {"event": _out(ctx, eid, holder), "state": "confirmed"}
+    return {"event": _out(ctx, eid, holder), "state": "confirmed", "displaced": displaced}
 
 
-def _with_local(conn: sqlite3.Connection, held: list[dict[str, Any]], holder_id: str, spans: Any) -> list[dict[str, Any]]:
-    """`blockers` rows carry start/end; `displace` needs the local start of the exact cached occurrence."""
+def _with_local(conn: sqlite3.Connection, held: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`blockers` rows carry start/end; `displace` needs the local start of the exact occurrence. A date of an open series past the cache edge
+    has no cached row: its local start is the start on the clock of the series."""
     out = []
     for b in held:
-        r = conn.execute("SELECT local_start FROM cal_occurrences WHERE event_id = ? AND holder_calendar_id = ? AND occ_start = ?", (b["event_id"], holder_id, b["start"])).fetchone()
-        out.append({**b, "local_start": r["local_start"] if r else ""})
+        r = conn.execute("SELECT local_start FROM cal_occurrences WHERE event_id = ? AND holder_calendar_id = ? AND occ_start = ?", (b["event_id"], b["calendar_id"], b["start"])).fetchone()
+        if r is None:
+            tz = conn.execute("SELECT tz FROM cal_events WHERE id = ?", (b["event_id"],)).fetchone()
+            local = model.parse_utc(b["start"], "start").astimezone(ZoneInfo(tz["tz"])).strftime(LOCAL_FMT) if tz else ""
+        else:
+            local = r["local_start"]
+        out.append({**b, "local_start": local})
     return out
 
 
@@ -295,7 +333,7 @@ def _maint_input(ctx: Ctx, settings: dict[str, Any], body: dict[str, Any], now: 
     mode = min(modes, key=STRICTNESS.index)
     overlaps: list[dict[str, Any]] = []
     for r in rooms:
-        overlaps += occ.blockers(ctx.conn, r, [(o.start_utc, o.end_utc) for o in occs], settings, states=("confirmed",))
+        overlaps += occ.blockers(ctx.conn, r, [(o.start_utc, o.end_utc) for o in occs], settings, states=("confirmed",), now=now)
     return {"cal": cal, "rooms": rooms, "start": s, "end": e, "ls": ls, "le": le, "rrule": rr, "occs": occs, "mode": mode, "overlaps": overlaps}
 
 
@@ -330,6 +368,9 @@ def maintenance_place(ctx: Ctx, settings: dict[str, Any], body: dict[str, Any], 
         if mode == "block":
             raise ApiError(409, "maintenance_overlap", "אי אפשר להציב תחזוקה מעל הזמנה קיימת.",
                            details={"overlaps": _overlap_view(ctx, overlaps), "alternatives": _alternatives(conn, settings, rooms, m["start"], m["end"])})
+    named = _named(body)
+    if (mode == "override_notify" and overlaps or named) and (named or set()) != _found(overlaps):
+        raise ApiError(409, "displace_changed", CHANGED, details={"overlaps": _overlap_view(ctx, overlaps)})
     own = occ.blockers(conn, cal, [(o.start_utc, o.end_utc) for o in m["occs"]], settings)
     if own:
         raise ApiError(409, "conflict", "כבר יש חלון תחזוקה באותו זמן ביומן הזה.", details={"conflicts": events.name_conflicts(ctx, own)})
@@ -354,19 +395,11 @@ def maintenance_place(ctx: Ctx, settings: dict[str, Any], body: dict[str, Any], 
         _log(conn, eid, "request", p.user_id, "contested", None, stamp)
     displaced: list[str] = []
     if overlaps and mode == "override_notify":
-        displaced = displace(conn, settings, _with_local_multi(conn, overlaps), p.user_id, now, "displaced_by_maintenance")
+        displaced = displace(conn, settings, _with_local(conn, overlaps), p.user_id, now, "displaced_by_maintenance")
         for d_id in displaced:
             occ.rebuild(conn, d_id, settings, now)
     occ.rebuild(conn, eid, settings, now)
     return {"event": events.get(ctx, eid), "displaced": displaced}
-
-
-def _with_local_multi(conn: sqlite3.Connection, held: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    out = []
-    for b in held:
-        r = conn.execute("SELECT local_start FROM cal_occurrences WHERE event_id = ? AND holder_calendar_id = ? AND occ_start = ?", (b["event_id"], b["calendar_id"], b["start"])).fetchone()
-        out.append({**b, "local_start": r["local_start"] if r else ""})
-    return out
 
 
 # ---------------------------------------------------------------- time-driven transitions

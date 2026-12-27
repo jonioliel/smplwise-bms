@@ -86,11 +86,15 @@ export interface CalConflict {
   title?: string | null;
 }
 
-/** `change_rejected` when a change of an approved booking was rejected (the booking keeps its approved slot). */
+/**
+ * `change_rejected` when a change of an approved booking was rejected (the booking keeps its approved slot). `displaced`: on an approval,
+ * the ids of the entries it displaced (CALENDAR-DISPLACE-GUARD-2830).
+ */
 export interface CalDecided {
   event: CalEvent;
   state: string;
   change_rejected?: boolean;
+  displaced?: string[];
 }
 
 /**

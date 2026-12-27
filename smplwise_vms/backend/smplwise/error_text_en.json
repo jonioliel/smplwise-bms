@@ -645,6 +645,7 @@
 "ההזמנה מחוץ לחלון ההזמנה של היומן.": "The booking is outside the calendar's booking window.",
 "ההזמנה מחוץ לשעות הפתיחה של היומן.": "The booking is outside the calendar's opening hours.",
 "ההזמנה עדיין לא אושרה ב-Arx או שהמבקר עוד לא נוצר במערכת בקרת הכניסה. נסו שוב אחרי שההזמנה פעילה.": "The invitation has not been approved in Arx yet, or the visitor has not been created in the access control system yet. Try again once the invitation is active.",
+"ההזמנות שיידחקו אינן בדיוק אלה שהוצגו. יש לבדוק את הרשימה המעודכנת ולאשר שוב.": "The bookings to be displaced are not exactly the ones that were shown. Check the updated list and approve again.",
 "ההחזרה לא אומתה: המסכה במצלמה אינה זהה למקור.": "The restore was not verified: the mask on the camera differs from the original.",
 "ההחלטה נשלחה, אך לא התקבלה תשובה ברורה. ייתכן שנשמרה - טענו מחדש את הסקירה ובדקו לפני ששולחים שוב.": "The decision was sent, but no clear response was received. It may have been saved - reload the review and check before sending again.",
 "ההיקף (אתר / מבנה / קומה / מצלמה) לא נמצא.": "The scope (site / building / floor / camera) was not found.",
