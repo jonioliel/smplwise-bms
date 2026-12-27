@@ -4,7 +4,7 @@
  * sensors the installation allows, the employee notice with its version, the required-sensors policy, retention, and
  * everyone's registered devices. A device token never reaches the page.
  */
-import { get, patch, post } from './client';
+import { get, patch, post, put } from './client';
 import { tr } from '../i18n/msg/api-home';
 
 export type SensorKey = 'location' | 'activity' | 'steps' | 'altitude' | 'battery' | 'network' | 'beacon' | 'app_state';

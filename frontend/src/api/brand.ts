@@ -19,7 +19,7 @@ export interface BrandFull extends BrandView {
 }
 
 /** PUT /brand body: every field optional (the server changes only what is sent). */
-interface BrandPatch {
+export interface BrandPatch {
   company_name?: string;
   company_kind?: string;
   logo_size?: string;
