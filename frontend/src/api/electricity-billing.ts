@@ -330,6 +330,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_on_paper?: boolean;
   /** BILL-CORRECTION-PAID-2810: absent from an older server */
   paid_correction_to_pay?: boolean;
+  /** ELEC-PART-MEASURED-HOLD-2830: absent from an older server */
+  part_measured?: Wire.EnergyPartMeasuredSettings;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
