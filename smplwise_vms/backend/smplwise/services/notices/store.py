@@ -179,8 +179,10 @@ def set_notice_boards(conn: sqlite3.Connection, notice_id: str, board_ids: list[
     if unknown:
         raise Invalid("boards", "לוח תצוגה לא נמצא.")
     before = {r[0] for r in conn.execute("SELECT board_id FROM notice_board_items WHERE notice_id = ?", (notice_id,)).fetchall()}
-    conn.execute("DELETE FROM notice_board_items WHERE notice_id = ?", (notice_id,))
+    conn.executemany("DELETE FROM notice_board_items WHERE notice_id = ? AND board_id = ?", [(notice_id, b) for b in sorted(before - set(board_ids))])
     for b in dict.fromkeys(board_ids):
+        if b in before:  # it keeps its place there
+            continue
         pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM notice_board_items WHERE board_id = ?", (b,)).fetchone()[0]
         conn.execute("INSERT INTO notice_board_items(board_id, notice_id, position) VALUES (?, ?, ?)", (b, notice_id, pos))
     for b in before | set(board_ids):

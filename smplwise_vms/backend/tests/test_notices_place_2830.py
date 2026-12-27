@@ -185,3 +185,28 @@ def test_a_slide_keeps_its_place_on_a_board_that_does_not_change(w, boards, slid
     assert order() == [slides["inside"], slides["both"]]
     assert c.patch(f"{API}/notices/promo-slides/{slides['inside']}", json={"board_ids": [boards["inside"], boards["site"]]}).status_code == 200
     assert order() == [slides["inside"], slides["both"]]
+
+
+# ---------------------------------------------------------------- the boards of a notice
+
+def test_a_notice_is_put_on_and_taken_off_a_board_by_who_may_there(w, boards):
+    c, h, inside, site = w["c"], as_user("bina"), boards["inside"], boards["site"]
+    make = lambda user, on: _write(w, user, {"everyone": True}, boards=on)  # noqa: E731
+    assert make("bina", [site, inside]).status_code == 403 and make("bina", [site]).status_code == 200
+    n = make("free", [inside]).json()["notice"]["id"]
+    save = lambda **body: c.patch(f"{API}/notices/{n}", json=body, headers=h).status_code  # noqa: E731
+    on = lambda: set(c.get(f"{API}/notices/{n}").json()["notice"]["boards"])  # noqa: E731
+    assert (save(boards=[]), save(boards=[site])) == (403, 403) and on() == {inside}
+    assert save(title="אחר", boards=[inside]) == 200, "an ordinary save is not refused for a board that stays"
+    assert save(boards=[inside, site]) == 200 and on() == {inside, site}, "her own board, beside it"
+
+
+def test_a_notice_keeps_its_place_on_a_board_that_does_not_change(w, boards):
+    c, inside = w["c"], boards["inside"]
+    first, second = (_write(w, "free", {"everyone": True}, boards=[inside]).json()["notice"]["id"] for _ in range(2))
+    order = lambda: [n["id"] for n in c.get(f"{API}/notices/boards/{inside}").json()["notices"]]  # noqa: E731
+    before = order()
+    assert set(before) == {first, second}
+    for n in before:
+        assert c.patch(f"{API}/notices/{n}", json={"boards": [inside, boards["site"]]}).status_code == 200
+        assert order() == before

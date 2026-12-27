@@ -878,6 +878,7 @@ def create_notice(body: NoticeIn, request: Request, principal: Principal = Depen
     except Invalid as exc:
         raise _invalid(exc)
     _require_manage(conn, principal, audience)  # tagging a notice to a TV board is part of notices.manage (section 6)
+    _need_at(conn, principal, PERM_MANAGE, body.boards or [])
     _need_push(conn, principal, body.push)
     data["push_requested"] = body.push is True
     try:
@@ -951,6 +952,8 @@ def patch_notice(notice_id: str, body: NoticePatch, request: Request, principal:
         raise _invalid(exc)
     if "audience" in data:
         _require_manage(conn, principal, data["audience"], notice_id)
+    if "boards" in data:  # NOTICES-PLACE-2830: a board that is put on or taken off; one that stays as it was is not asked
+        _need_at(conn, principal, PERM_MANAGE, sorted({*store.boards_of(conn, [notice_id])[notice_id]} ^ {*data["boards"]}))
     if body.push is not None and n["status"] == "draft":  # a published notice never pushes again: its tick is no longer editable
         _need_push(conn, principal, body.push, notice_id)
         data["push_requested"] = body.push
