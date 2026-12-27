@@ -901,7 +901,7 @@ export const elecCss = css`
   }
   /* METER-CATCH-UP-HOLD-2820: other bills and readings together before a bill is issued. The dialog has to hold both and the reason below them */
   :is([data-same-days]:has(~ [data-odd-readings]), [data-same-days] ~ [data-odd-readings]) .alert {
-    padding-block: 8px;
+    padding-block: var(--sw-s-2);
     font-size: var(--sw-fs-sm);
   }
   .alert.err .x {
@@ -1299,7 +1299,7 @@ export const elecCss = css`
     }
     [data-same-days] ~ [data-odd-readings] .row:has(> [data-take-off]) > .grow {
       display: inline;
-      margin-inline-end: 8px;
+      margin-inline-end: var(--sw-s-2);
     }
     [data-same-days] ~ [data-odd-readings] .row > [data-take-off] {
       vertical-align: middle;
