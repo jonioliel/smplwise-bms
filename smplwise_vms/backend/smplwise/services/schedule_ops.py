@@ -150,7 +150,9 @@ class W:
         if self.ctx.cfg["schedules.enabled"] != "true":
             raise ApiError(409, "feature_disabled", "התזמונים כבויים בהגדרות המערכת.")
 
-    def writable(self) -> None:
+    def writable(self, again: bool = False) -> None:
+        if again:  # the schedules were read since the first look
+            self.ctx._write = None
         ok, block = self.ctx.write_state()
         if not ok:
             raise BRIDGE_UNAVAILABLE[block or "ha_unavailable"]
@@ -522,14 +524,18 @@ def _audit_disable(w: W, schedule_id: str, exc: ApiError) -> None:
         w.audit("schedule.disable", "denied", schedule_id, exc.code)
 
 
+def _lost_create(w: W, meta: dict[str, Any]) -> sqlite3.Row | None:
+    """The last create of this person within the adoption hour whose answer was lost (still `unknown`, or found later) and that has `meta`."""
+    rows = w.conn.execute("SELECT * FROM schedule_ops WHERE principal_user_id = ? AND op = 'create' AND status IN ('unknown', 'ok') AND requested_at >= ? "
+                          "ORDER BY requested_at DESC, rowid DESC", (w.principal.user_id, store._iso(store.MIRROR.now() - dt.timedelta(hours=1)))).fetchall()
+    return next((r for r in rows if (r["status"] == "unknown" or store._op_field(r, "adopted")) and all(store._op_field(r, k) == v for k, v in meta.items())), None)
+
+
 def _same_create(w: W, meta: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
     """Another press (a new key) for a create of this person whose answer was lost, within the adoption hour: never a second schedule. The list
     is read first. The schedule is there = that one is the answer. Not there, or not readable, and it may still arrive = `unknown` again.
     A read that worked CREATE_HOLD_S after it was asked for and does not show it = it was not made: None, and this request makes it."""
-    now = store.MIRROR.now()
-    rows = w.conn.execute("SELECT * FROM schedule_ops WHERE principal_user_id = ? AND op = 'create' AND status IN ('unknown', 'ok') AND requested_at >= ? "
-                          "ORDER BY requested_at DESC, rowid DESC", (w.principal.user_id, store._iso(now - dt.timedelta(hours=1)))).fetchall()
-    op = next((r for r in rows if (r["status"] == "unknown" or store._op_field(r, "adopted")) and all(store._op_field(r, k) == v for k, v in meta.items())), None)
+    now, op = store.MIRROR.now(), _lost_create(w, meta)
     if op is None:
         return None
     read = "error" not in store.MIRROR.pull(w.conn, "retry")
@@ -738,7 +744,8 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         if prev is not None:
             return replay(w, prev, "create", "create")
         w.rate()
-        w.writable()
+        if _lost_create(w, {"name": draft.get("name") or ""}) is None:
+            w.writable()  # a failed read blocks every write; a second press for a lost create is answered by `_same_create`, which reads again
         ev = evaluate(w, draft, None, creating=True)
         if ev.errors:
             raise problem_error(ev.errors)
@@ -757,6 +764,7 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         same = _same_create(w, meta)
         if same is not None:
             return same
+        w.writable(again=True)
         op_id, again = _begin(w, client_request_id, "create", None, "create", meta)
         if again:
             return again
