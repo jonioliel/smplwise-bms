@@ -7,6 +7,7 @@ Target 2.83. Server only, no database change, no new text. Builds on CALENDAR-DI
   with rooms already had for its own calendar). Nothing is written.
 - A booking that keeps its start is not held to the lead time of its rooms, so a meeting that already runs can end earlier or later. A later end compares
   the rooms as above; a change that stays inside the time an approved room already gave asks that room for nothing.
+  A series is inside that time only when it keeps its rule and local start and does not end later; "this and following" always compares its rooms.
 - A room that still waits goes on waiting. A request that itself waits may move; its room waits too when it is taken.
 - One date of a series cannot wait for a room by itself, so it is refused also while the series waits.
 - The undo of a delete compares the rooms too: 409 `conflict` when an approved room was booked meanwhile. A room that was not approved yet comes back

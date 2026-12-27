@@ -646,7 +646,7 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     exclude = occ.family(conn, eid)
     rooms = _rooms_held(conn, ev) if changed_time else {}
     was = _parse_start_utc(ev, ostart) if scope == "occurrence" and ev["rrule"] else model.parse_utc(ev["starts_at"], "s")
-    if _inside(ev, d, was):  # nothing is asked for beyond what the room already gave
+    if _inside(ev, d, was, scope):  # nothing is asked for beyond what the room already gave
         rooms = {k: v for k, v in rooms.items() if v[1] != "confirmed"}
     d.rooms = [r for r, _ in rooms.values()]
     plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time, kept_start=d.starts == was)
@@ -759,10 +759,15 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
 
 
-def _inside(ev: sqlite3.Row, d: Draft, was: dt.datetime) -> bool:
-    """Whether the new time lies inside the one the booking (or the date that starts at `was`) already has; for a whole series, on each of its dates."""
-    if d.rrule and (d.rrule != ev["rrule"] or d.tz != ev["tz"] or int(d.holiday_skip) != ev["holiday_skip"] or d.local_start.strftime("%Y-%m-%d") != ev["local_start"][:10]):
+def _inside(ev: sqlite3.Row, d: Draft, was: dt.datetime, scope: str) -> bool:
+    """Whether the new time lies inside the one the booking (or the date that starts at `was`) already has.
+    A series also stays the same series with the same local start: the dates that were taken out of it are known by their start, and a series that
+    is split or stops repeating forgets them."""
+    if scope == "following":
         return False
+    if d.rrule or scope == "series" and ev["rrule"]:
+        return (d.rrule, d.tz, int(d.holiday_skip), d.local_start.strftime(LOCAL_FMT)) == (ev["rrule"], ev["tz"], ev["holiday_skip"], ev["local_start"]) \
+            and d.local_end.strftime(LOCAL_FMT) <= ev["local_end"]
     return d.starts >= was and d.ends <= was + (model.parse_utc(ev["ends_at"], "e") - model.parse_utc(ev["starts_at"], "s"))
 
 
