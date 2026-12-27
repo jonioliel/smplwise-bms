@@ -281,6 +281,7 @@ export interface BackupRestoreBackup {
   customers_left_out: Record<string, number>;
   mail_recipients: BackupRestoreMailRecipients;
   shifts: BackupRestoreBackupShifts;
+  payments_lost: BackupPaymentsLost;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
