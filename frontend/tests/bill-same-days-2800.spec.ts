@@ -246,7 +246,6 @@ test.describe('water', () => {
     await installWaterMock(page, { waits: true });
     await page.goto('about:blank');
     await page.goto(waterUrl('/infra/water/bills'));
-    await page.locator('[data-filter="draft"]').click(); // on a low window it is on the second page of all the bills (BILLS-MEASURED-2830)
     await expect(page.locator('[data-bill-row="b4"]:visible [data-waits]')).toHaveText('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
     await shot(page, info, 'water-list-waits');
     await page.goto(waterUrl('/infra/water/bills/b4'));

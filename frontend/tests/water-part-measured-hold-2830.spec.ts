@@ -70,7 +70,6 @@ for (const [lang, words] of [['he', 'מונה אחד או יותר נמדד רק
       events: { b4: [{ at: '2026-11-01T06:05:00Z', action: 'auto_held', actor: { kind: 'system', display_name: null }, details: { why: ['part_measured'] } }] } });
     if (lang === 'en') await english(page);
     await page.goto(waterUrl('/infra/water/bills'));
-    await page.locator('[data-filter="draft"]').click(); // on a low window it is on the second page of all the bills (BILLS-MEASURED-2830)
     await expect(page.locator('[data-waits]').first()).toContainText(words);
     await shot(page, info, `list-${lang}`);
     await noOverflow(page);

@@ -1,13 +1,10 @@
 import { html, nothing } from 'lit';
-import type { LitElement, ReactiveController } from 'lit';
+import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { everyPage } from '../api/every-page';
 import { LongListsController } from '../api/long-lists';
 import { pageCount } from '../api/screen-display';
-import { fitRows, type FitCap } from '../components/fit-rows';
 import { FIT_MQ } from '../components/page-fit';
-import { scrollParentOf } from '../components/scroll-parent';
 import '../components/sw-pager';
-import { billRoom } from './bill-room';
 
 /** The bills that a list is about. */
 interface BillsFilter<S extends string> {
@@ -24,9 +21,8 @@ interface Answer<B> {
   counts: object;
 }
 
-/** no row is lower than this, so the first answer always has enough of them for the window */
-const ROW_PX = 40;
-const LEAST = 3;
+/** A row as it was measured in a wide window (57), and the lower guess that a narrow one keeps until its rows are measured (BILLS-MEASURED-2830). */
+const rowPx = (): number => (window.innerWidth >= 1280 ? 57 : 45);
 const TYPING_MS = 250;
 
 /**
@@ -42,24 +38,16 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   whole: R | null = null;
   /** another page or another filter is on its way; the rows on the screen are still those before it */
   busy = false;
-  /** of the rows that are on the screen: it changes together with them, so a list that is not whole never stands without its pager */
-  pages = 1;
   private rows = 0;
-  /** how many bills fit when all of them are on one page, with no pager under them */
-  private most = 0;
-  private cap?: FitCap;
-  private capMost?: FitCap;
-  /** the answer of the first page, which has more bills than were drawn */
-  private got: R | null = null;
   private turn = 0;
   private typing = 0;
   private readonly lists: LongListsController;
-  private readonly sizes = new ResizeObserver(() => void this.measure());
-  private seen: (Element | null)[] = [];
 
+  /** `beside`: how many pixels of the window are not rows of the list. */
   constructor(
-    private host: LitElement,
+    private host: ReactiveControllerHost & HTMLElement,
     private ask: (o: Partial<BillsFilter<S>> & { limit: number; offset?: number; after?: string }) => Promise<R>,
+    private beside: number,
   ) {
     this.lists = new LongListsController(host, () => this.shown && this.set({}));
     host.addController(this);
@@ -67,21 +55,10 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
 
   hostDisconnected() {
     window.clearTimeout(this.typing);
-    this.sizes.disconnect();
-    this.seen = [];
-  }
-  hostUpdated() {
-    const seen = [this.host.renderRoot.querySelector('.page'), scrollParentOf(this.host)];
-    if (seen.some((e, i) => e !== this.seen[i])) {
-      this.sizes.disconnect();
-      for (const e of (this.seen = seen)) if (e) this.sizes.observe(e);
-    }
-    void this.measure();
   }
 
-  private get sheets(): number {
-    const total = this.shown?.total ?? 0;
-    return total <= this.most ? 1 : pageCount(total, this.rows);
+  get pages(): number {
+    return pageCount(this.shown?.total ?? 0, this.rows);
   }
   /** Of all the bills, whatever the filter is. */
   count(state?: S): number {
@@ -110,21 +87,20 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     if (!again) this.st = 'loading';
     this.busy = true;
     this.host.requestUpdate();
-    if (!this.measured) this.rows = this.most = this.lists.paged ? 25 : 200;
-    else if (!this.rows) this.rows = this.most = this.first();
-    const { filter, rows, most } = this;
-    const at = (page: number): Promise<R> => this.ask({ ...filter, limit: page === 1 ? this.first() : rows, offset: (page - 1) * rows });
+    const { filter } = this;
+    let rows = this.page === 1 ? this.fits() : this.rows; // taken over with the answer: until then the pager is of the rows on the screen
+    // one more than a page holds: a last bill that is alone stands where the pager would, and is not a page of its own
+    const at = (page: number): Promise<R> => this.ask({ ...filter, limit: page === 1 ? rows + 1 : rows, offset: (page - 1) * rows });
     try {
       const others = filter.q || filter.month || (filter.customer_id && filter.state);
       const [first, all]: [R, R | null] = await Promise.all([at(this.page), others ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
       let shown: R = first;
       let page = this.page;
-      // there are fewer bills than before
-      if (turn === this.turn && page > 1 && shown.total && (!shown.items.length || shown.total <= most)) shown = await at((page = shown.total <= most ? 1 : pageCount(shown.total, rows)));
+      if (turn === this.turn && !shown.items.length && shown.total) shown = await at((page = pageCount(shown.total, rows))); // there are fewer bills than before
       if (turn !== this.turn) return; // another answer is on its way
-      this.got = page === 1 ? shown : null;
-      Object.assign(this, { shown, page, whole: all ?? shown, st: 'ready' });
-      this.cut();
+      if (page === 1 && shown.total === rows + 1) rows += 1;
+      else if (page === 1) shown = { ...shown, items: shown.items.slice(0, rows) };
+      Object.assign(this, { shown, page, rows, whole: all ?? shown, st: 'ready' });
     } catch {
       if (turn !== this.turn) return;
       this.st = 'error';
@@ -136,7 +112,6 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   set(change: Partial<BillsFilter<S>>) {
     this.filter = { ...this.filter, ...change };
     this.page = 1;
-    this.cap = this.capMost = undefined; // these are other rows
     void this.load(true);
   }
   /** The search, once the person stopped typing. */
@@ -156,41 +131,10 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     return everyPage((o) => this.ask({ ...filter, ...o }));
   }
 
-  /** On a desktop a page is the rows that are drawn whole in the page area, so that nothing scrolls. */
-  private get measured(): boolean {
-    return this.lists.paged && window.matchMedia(FIT_MQ).matches;
-  }
-  /** How many bills the first page asks for: more than fit, so that the measure needs no second answer. */
-  private first(): number {
-    return this.measured ? Math.min(100, Math.max(LEAST, Math.ceil(window.innerHeight / ROW_PX))) : this.rows;
-  }
-  private cut() {
-    const { got } = this;
-    this.pages = this.sheets;
-    if (!got || !this.rows) return;
-    const n = this.pages === 1 ? this.most : this.rows;
-    this.shown = got.items.length > n ? { ...got, items: got.items.slice(0, n) } : got;
-  }
-  private async measure(): Promise<void> {
-    if (!this.measured || this.busy || this.st !== 'ready' || !this.shown?.items.length) return;
-    const { turn } = this;
-    const room = await billRoom(this.host);
-    if (!room || turn !== this.turn || this.busy) return;
-    const { height, pager, first, drawn, whole, turns } = room;
-    // rows that were cut say how many fit in the place they are in now, with a pager or without
-    const alone = fitRows({ height, gap: 0, first, drawn, whole: turns ? drawn : whole }, this.capMost);
-    const paged = fitRows({ height: height - pager, gap: 0, first, drawn, whole: turns ? whole : drawn }, this.cap);
-    this.capMost = alone.cap;
-    this.cap = paged.cap;
-    const most = Math.max(LEAST, alone.per), rows = Math.max(LEAST, paged.per);
-    if (most === this.most && rows === this.rows) return;
-    const at = (this.page - 1) * this.rows; // the bill that is first on the screen stays on it
-    Object.assign(this, { most, rows });
-    const { sheets } = this;
-    this.page = sheets === 1 ? 1 : Math.floor(at / rows) + 1;
-    if (this.page > 1 || !this.got || this.got.items.length < Math.min(this.got.total, sheets === 1 ? most : rows)) return this.load(true);
-    this.cut();
-    this.host.requestUpdate();
+  /** On a desktop the rows that the window has room for, so that the page does not scroll. */
+  private fits(): number {
+    if (!this.lists.paged) return 200;
+    return window.matchMedia(FIT_MQ).matches ? Math.min(100, Math.max(5, Math.floor((window.innerHeight - this.beside) / rowPx()))) : 25;
   }
 }
 
