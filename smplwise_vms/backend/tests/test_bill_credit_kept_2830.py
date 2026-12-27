@@ -80,6 +80,19 @@ def test_a_bill_that_a_credit_came_off_is_as_it_was_after_the_first_is_gone(w, b
 
 
 @BOTH
+def test_a_bill_can_be_voided_when_the_one_its_credit_came_off_is_gone(w, base, monkeypatch):
+    """The clean-up holds the first as long as this one is inside the years, so here it is told to hold nothing: a void does not count on the first being there."""
+    first, second = over(w, base), issue(w, base)
+    with monkeypatch.context() as m:
+        m.setattr(bill_credit, "held", lambda *_: set(), raising=False)
+        assert sweep(w, base) == 1 and there(w, base) == {second["id"]}
+    assert money(w, base, second) == [("in", 1000)]
+    w.api("POST", f"{base}/bills/{second['id']}/void", {"reason": "טעות"})
+    assert now(w, base, second)["state"] == "void" and money(w, base, second) == [] and money(w, base, first) == []
+    assert issue(w, base)["payments"]["left"] == NEXT[base], "there is no credit to come off the bill that is made instead"
+
+
+@BOTH
 def test_a_bill_inside_the_years_gives_its_credit_back(w, base):
     first, second = over(w, base), issue(w, base)
     assert sweep(w, base) == 0
