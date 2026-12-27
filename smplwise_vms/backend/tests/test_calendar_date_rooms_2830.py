@@ -8,7 +8,9 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-from smplwise.services.calendar import attendee_notices, jobs
+from smplwise.rbac import Principal
+from smplwise.services.calendar import attendee_notices, decisions, jobs
+from smplwise.services.calendar.access import Ctx
 from test_calendar_displace_guard_2830 import ask, ev_of, named, refused
 from test_calendar_displace_scope_2830 import WEEKLY, on, overrides, two_rooms
 from test_calendar_engine_2300 import members, user
@@ -28,7 +30,7 @@ def give_up(cc, r, day=3):  # noqa: F811
 
 def home_cal(cc, **kw):  # noqa: F811
     """A team calendar that holds one booking at a time: a series of it can hold rooms too, and can be displaced itself."""
-    return ok(cc.post(f"{API}/calendar/calendars", json={"name": "home", "type": "team", "color": "green", "conflict_policy": "exclusive", "buffer_after_min": 0, **kw}), 201)["calendar"]
+    return ok(cc.post(f"{API}/calendar/calendars", json={"name": "home", "type": "team", "color": "slate", "conflict_policy": "exclusive", "buffer_after_min": 0, **kw}), 201)["calendar"]
 
 
 def one_date(cc, day=3, **kw):  # noqa: F811
@@ -68,7 +70,14 @@ def rooms_of(cc, eid):  # noqa: F811
 
 
 def listed(cc, state):  # noqa: F811
-    return [(r["event_id"], r["room_calendar_id"]) for r in ok(cc.get(f"{API}/calendar/requests", params={"state": state}))["requests"]]
+    """The request list of the installation's administrator. The API opens the lists of four states; the same reader is asked directly for the others."""
+    if state in ("pending", "rejected", "expired", "withdrawn"):
+        rows = ok(cc.get(f"{API}/calendar/requests", params={"state": state}))["requests"]
+    else:
+        me = ok(cc.get(f"{API}/me"))["user"]["id"]
+        with db(cc).connection() as c:
+            rows = decisions.requests(Ctx(c, Principal(user_id=me, username=me, display_name=me, source="dev")), state=state)
+    return [(r["event_id"], r["room_calendar_id"]) for r in rows]
 
 
 # ---------------------------------------------------------------- the request lists and their counts (decisions.requests, calendars.serialize)

@@ -255,6 +255,7 @@ def test_a_planner_who_may_not_read_the_booking_gets_the_time_and_the_room_only(
     dana = user(cc, "dana")  # an operator who plans maintenance; a site manager edits every calendar, and so reads every title
     user(cc, "dana", "calendar_maintenance")
     members(cc, m, [{"subject_kind": "user", "subject_id": "dev-dana", "cal_role": "manage"}])
+    members(cc, gym, [{"subject_kind": "user", "subject_id": "dev-dana", "cal_role": "view"}])  # who plans maintenance sees the room itself
     body = {"calendar_id": m["id"], "title": "paint", "rooms": [gym["id"]], "start": T(3, 10, 30), "end": T(3, 11, 30)}
     team_seen = dana and cc.get(f"{API}/calendar/calendars/{team['id']}", headers=dana)
     r = cc.post(f"{API}/calendar/maintenance", json=body, headers=dana)

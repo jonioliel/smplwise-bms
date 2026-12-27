@@ -349,7 +349,7 @@ def _rooms_again(conn: sqlite3.Connection, settings: dict[str, Any], ev: sqlite3
     """A booking that is reopened holds its approved rooms again. One that was booked meanwhile, on any date, waits for a decision like a new request."""
     for room in conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? AND r.state = 'confirmed'", (ev["id"],)).fetchall():
         try:
-            spans = _spans(conn, room, ev, occ.event_occurrences(conn, ev, settings, now), settings, now) + occ.date_spans(occ.waiting_dates(conn, ev, room["id"]))
+            spans = _spans(conn, room, dict(ev), occ.event_occurrences(conn, ev, settings, now), settings, now) + occ.date_spans(occ.waiting_dates(conn, ev, room["id"]))
             taken = bool(occ.blockers(conn, room, spans, settings, exclude=occ.family(conn, ev["id"]), states=("confirmed",), now=now, strict=True))
         except occ.CheckIncomplete:  # CU-04: too long to compare is not "free"
             taken = True
