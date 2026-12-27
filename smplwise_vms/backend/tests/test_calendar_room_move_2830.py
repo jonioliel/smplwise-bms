@@ -148,6 +148,36 @@ def test_a_date_of_a_waiting_series_does_not_move_onto_a_taken_room(cc):  # noqa
     assert on(cc, a)[T(3, 10)] == "confirmed"
 
 
+@pytest.fixture()
+def without_a_date(cc):  # noqa: F811
+    """(room, series, what it holds in the room): the third date was taken out of the series and somebody else has the room then."""
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-17T12:00"))
+    assert ev_of(book(cc, a, T(17, 10), T(17, 11), title="other"))["state"] == "confirmed"
+    was = {T(3, 10): "confirmed", T(10, 10): "confirmed"}
+    assert on(cc, a) == was
+    return a, held, was
+
+
+def test_a_later_start_does_not_bring_back_a_date_that_was_taken_out(cc, without_a_date):  # noqa: F811
+    a, held, was = without_a_date
+    refused_as_new(move(cc, held["id"], T(3, 10, 15), T(3, 11)))
+    assert on(cc, a) == was
+
+
+def test_an_earlier_end_from_a_date_on_does_not_bring_back_a_date_that_was_taken_out(cc, without_a_date):  # noqa: F811
+    a, held, was = without_a_date
+    refused_as_new(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following",
+                                                                         "occurrence_start": "2026-11-10T12:00", "end": T(3, 10, 45)}))
+    assert on(cc, a) == was
+
+
+def test_a_series_can_end_earlier_and_keeps_out_the_date_that_was_taken_out(cc, without_a_date):  # noqa: F811
+    a, held, was = without_a_date
+    assert ok(move(cc, held["id"], T(3, 10), T(3, 10, 45)))["event"]["end"] == T(3, 10, 45)
+    assert on(cc, a) == was and rooms_of(cc, held["id"]) == {a["id"]: "confirmed"}
+
+
 # ---------------------------------------------------------------- the undo of a delete
 
 def undo(cc, eid):  # noqa: F811
