@@ -52,3 +52,29 @@ test('RULES-DEVICES-2830: a rule says that it covers a device that is not open t
   await expect(dialog.locator('[data-rule-name]')).toBeVisible();
   await expect(dialog.locator('[data-rule-hidden-devices]')).toHaveCount(0);
 });
+
+test('RULES-DEVICES-2830: a save that is refused because the rule changed meanwhile is said in the open editor', async ({ page }) => {
+  await installMaintenanceMock(page, { extraPerms: ['rules.manage', 'events.read', 'events.ack', 'map.read', 'video.live'] });
+  let reads = 0;
+  await page.route('**/api/v1/cameras', (r) => json(r, { cameras: [] }));
+  await page.route('**/api/v1/sites?tree=true', (r) => json(r, { sites: [], can_create_site: false }));
+  await page.route('**/api/v1/rules**', (r) => {
+    const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
+    if (r.request().method() !== 'GET')
+      return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'stale_revision', user_message: 'החוק השתנה בינתיים; טען מחדש.', retryable: false, correlation_id: 'x', details: {} }) });
+    if (p === 'rules/alerts') return json(r, { alerts: [], unacked: 0 });
+    reads += 1;
+    return json(r, { rules: [rule('r-one', 'דלת בלילה', ['binary_sensor.a'])], types: ['person'], sources: ['ha'], action_kinds: ['notify'], days: ['sun'] });
+  });
+  await page.goto('about:blank');
+  await page.goto(url('/investigate/rules'));
+  await page.locator('investigate-rules [data-rule-edit]').click({ timeout: 30_000 });
+  const dialog = page.locator('investigate-rules [data-rule-dialog]');
+  await dialog.locator('[data-rule-name]').fill('דלת בלילה, שם חדש');
+  const before = reads;
+  await dialog.locator('[data-rule-save]').click();
+  await expect.poll(() => reads, { message: 'the list is read again' }).toBeGreaterThan(before);
+  await expect(dialog.locator('[data-rule-save]')).toBeEnabled();
+  await expect(dialog.locator('.err')).toContainText('החוק השתנה בינתיים');
+  await expect(dialog.locator('[data-rule-name]')).toHaveValue('דלת בלילה, שם חדש');
+});

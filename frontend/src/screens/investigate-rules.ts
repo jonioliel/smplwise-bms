@@ -135,8 +135,8 @@ export class InvestigateRules extends LitElement {
       await action();
       await this.load();
     } catch (err) {
-      this.error = describeError(err);
       if (err instanceof ApiError && err.status === 409) await this.load();
+      this.error = describeError(err); // after `load`, which starts with no error: the person is told why nothing was saved
     } finally {
       this.busy = false;
     }
