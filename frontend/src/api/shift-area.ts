@@ -127,7 +127,7 @@ export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
   /** the steps themselves are read and changed through `steps` / `saveSteps` */
   /** `tell_nobody`: the manager of a team is told when nobody is on shift at the hour of a task of the maintenance. `remind_workers`: a worker without a right to the
-   * maintenance hears the reminders of the own team (a server before 2.85 has neither it nor `swaps`) */
+   * maintenance hears the reminders of the own team (a server before 2.83 has neither it nor `swaps`) */
   tasks?: Pick<ShiftTaskRules, 'tell_nobody'> & Partial<ShiftTaskRules>;
   /** `max_open`: how many requests to swap of one worker may wait for an answer at the same time */
   swaps?: ShiftSwapRules;
