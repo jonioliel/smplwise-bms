@@ -39,7 +39,7 @@ On the test server.
 
 - The list of results holds seven rows whatever its height. On a tablet and a phone the pager lies on the sixth row and the seventh is cut off; it did so before this change. The first form of the new test failed on it, on the code before
   and after alike, so the test now measures the badge only.
-- A search text typed before the building was chosen (a slow connection) is cleared by that choice. The new test failed on it once in a busy run, and now waits for the building.
+- The new test failed once in a busy run, with its search text gone. The cause was not found (RESULTS-FIT-2830); the test now waits for the building.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
