@@ -35,4 +35,10 @@ The approved words are of several groups. The form for one group, the same sente
 
 ## 4. What ran
 
-NOT_RUN yet.
+Test server, `823b9c711c`, 27.12: `test_days_not_billed_alert_2830.py`, `test_bill_days_not_billed_2820.py`, `test_bill_fail_shown_2820.py`, `test_i18n_sysnotes_2630.py` and `test_notify*.py`: 507 passed, 1 skipped.
+
+## Waiting (27.12, until 2.82.0 is published)
+
+- Head: the commit that adds these lines. Pushed so far: `823b9c711c`.
+- Left: merge above 2.82 (one conflict in the imports of `bill_ledger.py`: keep this side, without the unused `field`), regenerate the SQL traces and wire types, pictures.
+- NOT_RUN: types, eslint, units, screens, API inventory, the SQL traces.
