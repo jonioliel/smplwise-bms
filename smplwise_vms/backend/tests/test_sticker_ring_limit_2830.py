@@ -403,9 +403,13 @@ def test_a_new_start_of_the_server_does_not_start_the_count_again(settings):
         kept = rows_of(c.app)
     with TestClient(create_app(settings)) as c:
         assert rows_of(c.app) == kept and len(kept) == 3
-        assert verdicts(c.app, 40, 48, 64, 80) == ["wait", "ring", "many", "over"]
+        assert verdicts(c.app, 40, 48, 64, 80) == ["wait", "ring", "many", "wait"]
     with TestClient(create_app(settings)) as c:
-        assert verdicts(c.app, 96) == ["over"]
+        assert verdicts(c.app, 96) == ["waiting"]
+        with c.app.state.db.connection() as conn:
+            row, = conn.execute("SELECT id FROM report_sticker_rings WHERE kind = 'wait' AND at > ?", (rs.iso_s(START + dt.timedelta(minutes=64)),)).fetchall()
+            again = [rs._ring_verdict(conn, {"id": "s1"}, "d1", ("p", "n"), START + dt.timedelta(minutes=m), row["id"]) for m in (243, 245, 246)]
+        assert again == ["waiting", "many", "told"], "three hours after the first alert, which the run before counted"
 
 
 def test_one_phone_has_a_limit_over_all_the_stickers(h):
@@ -512,7 +516,8 @@ def test_what_waits_still_rings_after_a_new_start_of_the_server(settings):
             rs.submit(conn, "h1", rs.Report(problem, "join", TRAPPED, None, "he", str(uuid.uuid4())), None, START + dt.timedelta(minutes=at), who=(net, net))
 
     def told(conn) -> int:
-        return conn.execute("SELECT COUNT(*) FROM report_sticker_rings WHERE kind = 'many'").fetchone()[0]
+        """The alerts about many reports that the staff really got."""
+        return conn.execute("SELECT COUNT(*) FROM notifications WHERE dedupe_key = 'ticket-intake-stickers:s1'").fetchone()[0]
 
     with TestClient(create_app(settings)) as c:
         c.patch(f"{API}/settings", json={"maintenance.enabled": "true"})
@@ -530,5 +535,6 @@ def test_what_waits_still_rings_after_a_new_start_of_the_server(settings):
         for at, net in ((32, "n"), (48, "n"), (64, "n"), (65, "m"), (66, "k"), (90, "j")):
             put(c.app, at, "door", net)
     with TestClient(create_app(settings)) as c, c.app.state.db.connection() as conn:
-        assert told(conn) == 1 and rs.ring_waiting(conn, START + dt.timedelta(minutes=100)) == 0 and told(conn) == 1
-        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=126)) == 0 and told(conn) == 2, "and so does an alert about many reports"
+        assert told(conn) == 1 and rs.ring_waiting(conn, START + dt.timedelta(minutes=123)) == 0 and told(conn) == 1
+        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=125)) == 0 and told(conn) == 2, "the request that waited brings the next alert, an hour after the first"
+        assert conn.execute("SELECT 1 FROM report_sticker_rings WHERE kind = 'wait'").fetchone() is None

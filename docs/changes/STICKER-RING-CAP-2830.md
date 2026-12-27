@@ -90,5 +90,5 @@ request is read again.
 
 b89db3152e, on the runner: 18 of 19 rows passed, with the types, and the last had not ended when this was written.
 
-What waits after an alert, and the field that is saved again: NOT_RUN. `test_sticker_ring_limit_2830.py` has four new cases for the first and one that grew,
-`report-sticker-2820.spec.ts` three for the second.
+4429b6dc77 (what waits after an alert, and the field that is saved again), on the runner: 12 files passed, 3 had not ended when this was written, and one case of 57 failed in
+`test_sticker_ring_limit_2830.py`: it still asked for an answer that is now a waiting row. The case is corrected and follows that row to the next alert; NOT_RUN after it.
