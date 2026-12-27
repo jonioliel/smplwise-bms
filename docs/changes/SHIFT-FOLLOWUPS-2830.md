@@ -40,6 +40,23 @@ Owner, 2026-12-25: yes, only for the tasks of the own team, and it can be change
 - `no_reminder` on the page of the shift is now true only when somebody of the team really hears nothing: denied on purpose, or the setting is off.
 - One reminder for a due date, as in the maintenance: whoever joins the shift after it went out is not told again.
 
+## 5. WhatsApp of a repeated ring (open, not written yet)
+
+Found by reading `services/shifts/alerts.py` and `services/notify_whatsapp.py` at `3dfac44537`; neither case was reproduced yet. Both are older than SHIFT-RISE-2820. To be done
+on the final tree of 2.82, with tests that fail first.
+
+`_ring` numbers its dispatch with `sends`, the count of rings of the whole alert, and `_replayed` takes a person as already served when they have at least that many escalation
+rows. The two numbers count different things.
+
+1. **Twice.** The server stops between the planning of a ring and the removal of its outbox row. Whoever was rung for the first time by the second ring or a later one has one row and
+   the step is 2 or more, so the same dispatch, run again, sends a second WhatsApp.
+2. **Not at all.** The reminders of the ordinary escalation write escalation rows too, and do not raise `sends`. They run after the last step of the shift (`_repeat`), and also
+   when a step fails again and again and the alert goes back to the ordinary pipeline (`_without_team`). When the shift then rings one of these people again, they can have as many
+   rows as the step, and WhatsApp is skipped as `deduped`. Example with the default settings: nobody is on shift and there is no backup, the managers are rung (ring 1) and reminded
+   once (two rows), one of them takes the alert and passes it to another manager (ring 2). Push is not affected; a person who has only WhatsApp is not woken.
+
+Proposed: every ring carries as `after` the newest delivery row of the alert at that moment and counts as one step, as the ordinary escalation does since WA-RISE-2820.
+
 ## Rollback
 
 Code only. 2.82 does not know `swaps` and `tasks.remind_workers` in the row `shift.settings` and ignores them; the first save there drops them, and 2.83 then starts again from the defaults. Open notices of the two new sources stay in the list
