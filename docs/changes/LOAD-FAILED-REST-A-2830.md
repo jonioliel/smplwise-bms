@@ -16,5 +16,8 @@ A server that does not know the address (404) or a person it is closed to (403) 
 
 ## What ran
 
-NOT_RUN yet: `unit-load-failed-rest-a-2830.spec.ts`, `load-failed-rest-a-2830.spec.ts` (red run on the first commit of the branch, then green),
+On the workstation, 2026-12-27, at `850fc2f972`: the unit spec 3 passed; the page spec 26 passed, 2 skipped, 2 failed. The two waited for an answer that had already come; since `dcc204c066` the wait starts
+before the reload, and what is expected did not change. After that, and merged onto 2.82 (`local/LOAD-FAILED-REST-A-2830`): NOT_RUN.
+
+Before that: NOT_RUN yet: `unit-load-failed-rest-a-2830.spec.ts`, `load-failed-rest-a-2830.spec.ts` (red run on the first commit of the branch, then green),
 the types and the lint, and the existing specs of the four places.
