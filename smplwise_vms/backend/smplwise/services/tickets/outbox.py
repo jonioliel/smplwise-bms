@@ -24,6 +24,11 @@ still go by WhatsApp; a code goes by e-mail only if its link did NOT go by e-mai
 manager (`send_failed`), whose "copy link" is the last resort. The managers are told in-app whenever WhatsApp could not carry a
 message to a contact (`Hooks.send_failed` -> CR-018 `ticket.send_failed`).
 
+One message never holds the others (TICKET-QUEUE-ALONE-2830): an unexpected error in one row takes back what that row had written and the pass
+goes on. Before the send nothing has left, so the row ends its try as `not_sent` / `internal_error` and follows the same retries and fallback.
+After the send the provider's answer stands: it is kept until it is written, the row is never open again, and each thing that is told about it
+(the timeline, the managers, the e-mail) fails on its own. An error of the whole queue (the database is held or full) still ends the pass.
+
 Secrets: a verification code and a test target number are held IN MEMORY only (`TransientSecrets`) between the request and the
 send - never in the row. After a restart such a row ends `not_sent` (`code_lost` / `target_lost`); the vendor asks for a new code.
 """
@@ -35,6 +40,7 @@ import logging
 import secrets as _secrets
 import threading
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Protocol
 from zoneinfo import ZoneInfo
 
@@ -71,6 +77,8 @@ CODE_HOLD_MIN = 2  # a code expires in 10 minutes: it never waits 15 for a down 
 # (ar / ru: developer translations, native review pending)
 REPORT_CHANNELS = ("whatsapp", "email")
 REPORT_SUBJECT = {"he": "דוח", "en": "Report", "ar": "تقرير", "ru": "Отчёт"}
+FAULT = "internal_error"  # TICKET-QUEUE-ALONE-2830: an unexpected error here, before anything left
+UNRECORDED_MAX = 200
 USE_MESSAGES, USE_CODES, USE_EMAIL = "tickets.messages", "tickets.codes", "email"
 
 
@@ -146,6 +154,9 @@ class OutboxStore(Protocol):
     # CR-TK-OUTBOX-FILTER (01:F-16): the rows of open_rows(), in its order, that match EVERY filter given (None = not filtered)
 
     def in_state(self, state: str) -> list[OutboxRow]: ...
+
+    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> bool: ...
+    # TICKET-QUEUE-ALONE-2830: the final state alone, for a row whose `save` fails. False: the row is gone or final already, and stays as it is
 
     def by_idempotency_key(self, key: str) -> OutboxRow | None: ...
 
@@ -309,6 +320,15 @@ class MemoryOutboxStore:
     def in_state(self, state: str) -> list[OutboxRow]:
         return [r for r in self.rows.values() if r.state == state]
 
+    def end(self, row_id: str, *, state: str, outcome_code: str | None, now: dt.datetime) -> bool:
+        with self._lock:
+            cur = self.rows.get(row_id)
+            if cur is None or cur.state in TERMINAL_STATES:
+                return False
+            self.rows[row_id] = replace(cur, state=state, outcome_code=outcome_code, held_reason=None, held_since=None, updated_at=now,
+                                        sent_at=now if state == SENT else cur.sent_at)
+            return True
+
     def by_idempotency_key(self, key: str) -> OutboxRow | None:
         return next((r for r in self.rows.values() if r.idempotency_key == key), None)
 
@@ -404,9 +424,25 @@ class Ports:
     pacer: Any = None
 
 
+@dataclass
+class _Flight:
+    """A row that is claimed and about to leave, or that left and whose answer is not written yet."""
+
+    row: OutboxRow
+    message: OutboundMessage | None = field(repr=False)  # dropped once the call was made
+    account: AccountRef | None = None
+    held: Any = None  # the slot in the send ledger
+    recipient_key: str = field(default="", repr=False)
+    klass: Any = None
+    result: SendResult | None = None  # None: the call did not come back
+
+
 class Outbox:
     def __init__(self, ports: Ports) -> None:
         self.p = ports
+        self._flying: dict[str, _Flight] = {}  # until a later pass sees that the answer was kept: one that broke off writes it again, and nothing is sent again
+        self._refused: dict[str, dt.datetime] = {}  # rows the store would not even end: not before this time
+        self.unrecorded: dict[str, dt.datetime] = {}  # final rows whose outcome was not told in full (the health page counts them)
         self._lock = threading.RLock()  # row state: enqueue / cancel / release / the decisions of a tick
         self._tick_lock = threading.Lock()  # one tick at a time: with the provider call outside `_lock`, this keeps one in flight per account
 
@@ -544,11 +580,16 @@ class Outbox:
             for row in self.p.store.in_state("sending"):
                 result = SendResult(UNKNOWN, "interrupted")
                 if row.channel == "whatsapp" and row.account_key:
-                    self.p.gate.record(account_key=row.account_key, use_key=row.use_key, recipient_key=self._recipient_key(row) or "unknown",
-                                       kind=ledger_kind(row.purpose), now=now)
-                done = self._set(row, state=UNKNOWN, now=now, outcome_code="interrupted")
+                    key = self._effect(row, "recipient", lambda row=row: self._recipient_key(row)) or "unknown"
+                    self._effect(row, "ledger", lambda row=row, key=key: self.p.gate.record(
+                        account_key=row.account_key, use_key=row.use_key, recipient_key=key, kind=ledger_kind(row.purpose), now=now))
+                done = self._end(row, UNKNOWN, "interrupted", now)
                 self.p.secrets.drop(row.id)
-                self.p.hooks.outcome(done, result, None)
+                if done is None:
+                    if row.id in self._refused:  # the store would not write it: the passes try again
+                        self._flying[row.id] = _Flight(row, None, result=result)
+                    continue
+                self._tell(done, result, None, now)
                 out.append(done)
         return out
 
@@ -559,40 +600,211 @@ class Outbox:
         now = now.astimezone(UTC)
         calls = 0
         with self._tick_lock, self._lock:
+            for row_id, flight in list(self._flying.items()):  # a pass that broke off after the call: its answer first
+                kept = self.p.store.get(row_id)
+                if kept is None or kept.state != "sending":
+                    del self._flying[row_id]
+                elif self._refused.get(row_id, now) <= now:
+                    self._land(flight, now)
             if not self.p.context.module_on():
                 for row in self.p.store.open_rows():
-                    if not (row.state == "held" and row.held_reason == "module_off"):
-                        self._hold(row, "module_off", now)
+                    if (row.state == "held" and row.held_reason == "module_off") or self._refused.get(row.id, now) > now:
+                        continue
+                    if self._effect(row, "module_off", lambda row=row: self._hold(row, "module_off", now)) is None:
+                        self._refused[row.id] = now + RETRY_DELAYS[0]
                 return 0
             busy: set[str] = set()
             for row in self.p.store.open_rows():
-                try:
-                    calls += self._step(row, now, busy)
-                except OutboxError:
-                    log.warning("outbox step refused id=%s", row.id)
+                if self._refused.get(row.id, now) > now:
+                    continue
+                flight = self._prepare(row, now, busy)
+                if flight is not None:
+                    calls += 1
+                    self._send(flight)
+                    self._land(flight, now)
         return calls
 
-    def _step(self, row: OutboxRow, now: dt.datetime, busy: set[str]) -> int:
+    # ------------------------------------------------------------ one row on its own (TICKET-QUEUE-ALONE-2830)
+
+    @contextlib.contextmanager
+    def _part(self):
+        """What is written inside is kept whole or not at all. The store of the product does it (`messaging.DbOutbox`)."""
+        yield
+
+    def _everybody(self, exc: BaseException) -> bool:
+        """An error that is not of one row: the pass ends, and no row's try is used up."""
+        return False
+
+    def _effect(self, row: OutboxRow, step: str, fn: Callable[[], Any]) -> Any:
+        """One thing that is done for a row. When it fails, nothing of it is kept, it is in the log, and None is the answer."""
+        try:
+            with self._part():
+                return fn()
+        except OutboxError as exc:
+            if exc.code != "stale_row":  # a person cancelled or released it in between: no fault
+                self._note(row, step, exc)
+        except Exception as exc:  # noqa: BLE001 - one row never stops the others
+            if self._everybody(exc):
+                raise
+            self._note(row, step, exc)
+        return None
+
+    @staticmethod
+    def _note(row: OutboxRow, step: str, exc: BaseException) -> None:
+        """Which message, where, and the kind of the error. Never the words of the error: they may carry a name, a number or the text."""
+        tb, where = exc.__traceback__, "?"
+        while tb is not None:  # the last line of this product: a library's own line says little
+            path = Path(tb.tb_frame.f_code.co_filename)
+            if "smplwise" in path.parts:
+                where = f"{path.name}:{tb.tb_lineno}"
+            tb = tb.tb_next
+        log.warning("outbox row failed id=%s purpose=%s step=%s error=%s at=%s", row.id, row.purpose, step, type(exc).__name__, where)
+
+    def _prepare(self, row: OutboxRow, now: dt.datetime, busy: set[str]) -> _Flight | None:
+        """Everything up to the claim. An unexpected error ends this try only: nothing has left."""
+        try:
+            with self._part():
+                return self._step(row, now, busy)
+        except OutboxError as exc:
+            if exc.code == "stale_row":
+                log.warning("outbox step refused id=%s", row.id)
+                return None
+            error: Exception = exc
+        except Exception as exc:  # noqa: BLE001 - one row never stops the others
+            if self._everybody(exc):
+                raise
+            error = exc
+        self._note(row, "prepare", error)
+        tried = replace(row, attempts=row.attempts + 1, first_attempt_at=row.first_attempt_at or now)
+        try:
+            with self._part():
+                self._not_sent(tried, SendResult(NOT_SENT, FAULT), now, None)
+        except Exception as exc:  # noqa: BLE001 - the row cannot even be written: it ends here, and the others go on
+            if self._everybody(exc):
+                raise
+            if isinstance(exc, OutboxError) and exc.code == "stale_row":
+                return None  # it changed meanwhile: the next pass reads it again
+            self._note(row, "write", exc)
+            ended = self._end(tried, NOT_SENT, FAULT, now)
+            if ended is not None:
+                self._final(ended, SendResult(NOT_SENT, FAULT), None, now, fallback=True)
+        return None
+
+    def _end(self, row: OutboxRow, state: str, code: str | None, now: dt.datetime) -> OutboxRow | None:
+        """The final state of a row, by the plain write of the store when the usual one fails. None: nothing was written, so nothing is told. The row
+        is gone or final already, or the store refuses it (then the health page counts it)."""
+        done = replace(row, state=state, outcome_code=code, held_reason=None, held_since=None, updated_at=now, sent_at=now if state == SENT else row.sent_at)
+        try:
+            with self._part():
+                if not self.p.store.save(done, expect_state=row.state):
+                    raise OutboxError("stale_row")
+            self._refused.pop(row.id, None)
+            return done
+        except Exception as exc:  # noqa: BLE001
+            if self._everybody(exc):
+                raise
+            self._note(row, "write", exc)
+        try:
+            with self._part():
+                written = self.p.store.end(row.id, state=state, outcome_code=code, now=now)
+            self._refused.pop(row.id, None)
+            return done if written else None
+        except Exception as exc:  # noqa: BLE001
+            if self._everybody(exc):
+                raise
+            self._note(row, "end", exc)
+            self._refused[row.id] = now + RETRY_DELAYS[-1]
+            self._unrecorded(row, now)
+        return None
+
+    def _send(self, flight: _Flight) -> None:
+        """The call to the provider, outside the lock. What did not begin has not left; what began and gave no answer may have."""
+        self._flying[flight.row.id] = flight
+        called = False
+        try:
+            channel = self.p.channels[flight.row.channel]
+            with self._outside_lock():  # the row is claimed (`sending`): enqueue / cancel need not wait for the provider
+                called = True
+                flight.result = channel.send(flight.message)  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001 - the adapter never raises for an outcome; an answer that came stands
+            self._note(flight.row, "send", exc)
+            if flight.result is None:
+                flight.result = SendResult(UNKNOWN, "adapter_error") if called else SendResult(NOT_SENT, FAULT)
+            if not called and self._everybody(exc):
+                raise  # the claim was not kept: the row is open again, and its try is not used up
+        flight.message = None
+
+    def _land(self, flight: _Flight, now: dt.datetime) -> None:
+        """The answer of the provider, written. The row is `sending` until then, so no pass takes it again."""
+        row, result = flight.row, flight.result or SendResult(UNKNOWN, "interrupted")
+        if not result.may_have_left:
+            self._effect(row, "ledger", lambda: self.p.gate.release(flight.held))  # CU4-16: provably not sent - the reserved row no longer counts
+        if flight.account is not None and self._landed_deferred(flight, result, now):
+            return
+        try:
+            with self._part():
+                self._finish(row, result, now, flight.account)
+        except Exception as exc:  # noqa: BLE001 - the answer is known: it is written in the plainest way, and the row is never open again
+            if self._everybody(exc):
+                raise
+            if isinstance(exc, OutboxError) and exc.code == "stale_row":
+                log.warning("outbox outcome refused id=%s", row.id)  # deleted or ended during the call: there is nobody to tell, and no other channel
+                return
+            self._note(row, "outcome", exc)
+            ended = self._end(replace(row, provider_message_id=result.provider_message_id), result.outcome, None if result.outcome == SENT else result.outcome_code, now)
+            if ended is not None:
+                self._told_after(ended, result, flight.account, now)
+
+    def _landed_deferred(self, flight: _Flight, result: SendResult, now: dt.datetime) -> bool:
+        """What the account and the shared budget learn from the answer. True: the platform asked to slow down, and the message waits."""
+        row, account = flight.row, flight.account
+        assert account is not None
+        self._effect(row, "account", lambda: self.p.accounts.note_result(account.key, result))
+        pacer = self.p.pacer
+        if pacer is None:
+            return False
+
+        def learn() -> bool:
+            until = pacer.on_result(account_key=account.key, recipient_key=flight.recipient_key, klass=flight.klass, outcome=result.outcome,
+                                    outcome_code=result.outcome_code, now=now)
+            if result.outcome != NOT_SENT or result.outcome_code not in wa_pacing.RATE_CODES:
+                return False
+            # the platform asked us to slow down and the message did not leave: it waits out the backoff WITHOUT using a retry attempt;
+            # only the class age limit ends it (visibly)
+            pacer.note_deferred(account_key=account.key, klass=flight.klass, ref=row.id, now=now)
+            if pacer.aged_out(ref=row.id, now=now, klass=flight.klass):
+                done = self._set(row, state=NOT_SENT, now=now, outcome_code="pacing_expired")
+                self._final(done, SendResult(NOT_SENT, "pacing_expired"), account, now, fallback=True)
+            else:
+                self._set(row, state="queued", now=now, outcome_code=result.outcome_code, attempts=max(0, row.attempts - 1),
+                          not_before=until or now + dt.timedelta(seconds=wa_pacing.ACCOUNT_BACKOFF_S[0]))
+            return True
+
+        return bool(self._effect(row, "pacing", learn))
+
+    def _step(self, row: OutboxRow, now: dt.datetime, busy: set[str]) -> _Flight | None:
         if row.state == "held" and row.held_reason == "module_off":
+            if row.outcome_code == FAULT and row.not_before > now:
+                return None  # a try that failed here: it waits its time, and is asked again whether it is still relevant
             if not self.p.hooks.still_relevant(row):
                 self._cancel(row, "stale", now)
-                return 0
+                return None
             row = self._set(row, state="queued", now=now, held_reason=None, held_since=None, not_before=now)
         if row.not_before > now and not (row.state == "held" and row.held_reason in ("channel_down", "account_unmapped")):
-            return 0
+            return None
         if row.link_id and (row.purpose in LINK_PURPOSES or row.purpose == "code") and self.p.links.url(row.link_id) is None:
             self._cancel(row, "link_not_live", now)
-            return 0
+            return None
         if row.purpose in CLAIM_LINK_PURPOSES and (not row.link_id or self.p.links.url(row.link_id, claim=True) is None):
             self._cancel(row, "link_not_live", now)  # TK251: a cost message never goes out with a link that opens nothing
-            return 0
+            return None
         if row.recipient_kind == "contact":
             tz = self.p.context.time_zone()
             decision = hours.decide(row.purpose, now, self.p.context.send_window(row.department_id), tz, send_now=row.send_now)
             if not decision.send:
                 if not (row.state == "held" and row.held_reason == "send_hours" and row.not_before == decision.not_before):
                     self._hold(row, "send_hours", now, not_before=decision.not_before)
-                return 0
+                return None
         recipient, missing = self._recipient(row)
         if recipient is None:
             return self._fail_before_claim(row, missing, now)
@@ -606,7 +818,7 @@ class Outbox:
             return self._fail_before_claim(row, "number_unverified", now)
         return self._send_whatsapp(row, recipient, now, busy)
 
-    def _send_whatsapp(self, row: OutboxRow, recipient: Recipient, now: dt.datetime, busy: set[str]) -> int:
+    def _send_whatsapp(self, row: OutboxRow, recipient: Recipient, now: dt.datetime, busy: set[str]) -> _Flight | None:
         if row.purpose == "test":
             account = self.p.accounts.ref(row.account_key or "")
             if account is None or not account.value or not self.p.accounts.status(account.key).sendable:
@@ -620,7 +832,7 @@ class Outbox:
             hold = min(pacing.hold_when_down_min, CODE_HOLD_MIN) if row.purpose in CODE_PURPOSES else pacing.hold_when_down_min
             return self._hold_down(row, "channel_down", hold, now)
         if account.key in busy:
-            return 0
+            return None
         digits = phone_digits(recipient.phone or "")
         if digits is None:
             return self._fail_before_claim(row, "no_phone", now)
@@ -636,44 +848,24 @@ class Outbox:
             until = max(d.not_before for d in (decision, pace) if d is not None and not d.allowed)
             if row.state == "held" or row.not_before != until:
                 self._set(row, state="queued", now=now, held_reason=None, held_since=None, not_before=until)
-            return 0
+            return None
         msg, problem = self._message(row, recipient, account, now)
         if msg is None:
             return self._fail_before_claim(row, problem or "render_too_long", now)
         # CAL-BILL-2580 (CU4-16): the slot is reserved in the same write transaction as the check and the claim, BEFORE the provider call
         # (the lock is released around it): another sender of the account sees this row and waits its gap; removed if nothing left
         held = self.p.gate.hold(account_key=account.key, use_key=row.use_key, recipient_key=rkey, kind=ledger_kind(row.purpose), now=now)
-        claimed = self._claim(row, now, account.key)
-        busy.add(account.key)
-        channel = self.p.channels["whatsapp"]
         try:
-            with self._outside_lock():  # the row is claimed (`sending`): enqueue / cancel need not wait for the provider
-                result = channel.send(msg)
-        except Exception:  # noqa: BLE001 - the adapter never raises for an outcome; anything else may have left
-            result = SendResult(UNKNOWN, "adapter_error")
-        if not result.may_have_left:
-            self.p.gate.release(held)  # CU4-16: provably not sent - the reserved row no longer counts
-        self.p.accounts.note_result(account.key, result)
-        if self.p.pacer is not None:
-            until = self.p.pacer.on_result(account_key=account.key, recipient_key=rkey, klass=klass, outcome=result.outcome,
-                                           outcome_code=result.outcome_code, now=now)
-            if result.outcome == NOT_SENT and result.outcome_code in wa_pacing.RATE_CODES:
-                # the platform asked us to slow down and the message did not leave: it waits out the backoff WITHOUT using a retry attempt;
-                # only the class age limit ends it (visibly)
-                self.p.pacer.note_deferred(account_key=account.key, klass=klass, ref=row.id, now=now)
-                if self.p.pacer.aged_out(ref=row.id, now=now, klass=klass):
-                    done = self._set(claimed, state=NOT_SENT, now=now, outcome_code="pacing_expired")
-                    self._final(done, SendResult(NOT_SENT, "pacing_expired"), account, now, fallback=True)
-                else:
-                    self._set(claimed, state="queued", now=now, outcome_code=result.outcome_code, attempts=max(0, claimed.attempts - 1),
-                              not_before=until or now + dt.timedelta(seconds=wa_pacing.ACCOUNT_BACKOFF_S[0]))
-                return 1
-        self._finish(claimed, result, now, account)
-        return 1
+            claimed = self._claim(row, now, account.key)
+        except Exception:
+            self.p.gate.release(held)  # not claimed: nothing leaves, and the slot is free
+            raise
+        busy.add(account.key)
+        return _Flight(claimed, msg, account, held, rkey, klass)
 
-    def _send_email(self, row: OutboxRow, recipient: Recipient, now: dt.datetime, busy: set[str]) -> int:
+    def _send_email(self, row: OutboxRow, recipient: Recipient, now: dt.datetime, busy: set[str]) -> _Flight | None:
         if "email" in busy:
-            return 0
+            return None
         if not recipient.email:
             return self._fail_before_claim(row, "no_address", now)
         sent = self.p.store.sent_times("email", now - dt.timedelta(hours=1))
@@ -681,19 +873,13 @@ class Outbox:
             until = sent[len(sent) - EMAIL_PER_HOUR] + dt.timedelta(hours=1)
             if row.not_before != until:
                 self._set(row, state="queued", now=now, held_reason=None, held_since=None, not_before=until)
-            return 0
+            return None
         msg, problem = self._message(row, recipient, None, now)
         if msg is None:
             return self._fail_before_claim(row, problem or "render_too_long", now)
         claimed = self._claim(row, now, None)
         busy.add("email")
-        try:
-            with self._outside_lock():
-                result = self.p.channels["email"].send(msg)
-        except Exception:  # noqa: BLE001
-            result = SendResult(UNKNOWN, "adapter_error")
-        self._finish(claimed, result, now, None)
-        return 1
+        return _Flight(claimed, msg)
 
     # ------------------------------------------------------------ helpers
 
@@ -795,13 +981,12 @@ class Outbox:
             self.p.hooks.held(held)
         return held
 
-    def _hold_down(self, row: OutboxRow, reason: str, hold_min: int, now: dt.datetime) -> int:
+    def _hold_down(self, row: OutboxRow, reason: str, hold_min: int, now: dt.datetime) -> None:
         """channel_down / account_unmapped: held up to `hold_when_down_min`, then not_sent + fallback (no automatic switch)."""
         held = self._hold(row, reason, now) if not (row.state == "held" and row.held_reason == reason) else row
         if held.held_since is not None and now - held.held_since >= dt.timedelta(minutes=hold_min):
             final = self._set(held, state="not_sent", now=now, outcome_code=reason)
             self._final(final, SendResult(NOT_SENT, reason), None, now, fallback=True)
-        return 0
 
     def _pacing_release(self, row: OutboxRow) -> None:
         if self.p.pacer is None:
@@ -811,58 +996,100 @@ class Outbox:
         except Exception:  # noqa: BLE001 - a stale wait row is pruned by the janitor and ignored by the counters (they join the outbox)
             log.debug("pacing release skipped id=%s", row.id)
 
-    def _fail_before_claim(self, row: OutboxRow, code: str, now: dt.datetime) -> int:
+    def _fail_before_claim(self, row: OutboxRow, code: str, now: dt.datetime) -> None:
         final = self._set(row, state="not_sent", now=now, outcome_code=code, held_reason=None, held_since=None)
         self._final(final, SendResult(NOT_SENT, code), None, now, fallback=code not in ("target_lost",))
-        return 0
 
     def _cancel(self, row: OutboxRow, reason: str, now: dt.datetime) -> OutboxRow:
         done = self._set(row, state="cancelled", now=now, outcome_code=reason)
         self._pacing_release(row)
         self.p.secrets.drop(row.id)
-        self.p.hooks.cancelled(done, reason)
+        self._effect(done, "cancelled", lambda: self.p.hooks.cancelled(done, reason))
         return done
 
     def _finish(self, row: OutboxRow, result: SendResult, now: dt.datetime, account: AccountRef | None) -> None:
         if result.outcome == SENT:
             done = self._set(row, state=SENT, now=now, sent_at=now, outcome_code=None, provider_message_id=result.provider_message_id)
             if row.link_id:
-                self.p.links.note_sent(row.link_id, row.channel, row.purpose, now)
+                self._effect(row, "link", lambda: self.p.links.note_sent(row.link_id or "", row.channel, row.purpose, now))
             self._final(done, result, account, now, fallback=False)
         elif result.outcome == UNKNOWN:
             done = self._set(row, state=UNKNOWN, now=now, outcome_code=result.outcome_code)
             if row.link_id:  # it may have arrived: the D6 rule must assume it did
-                self.p.links.note_sent(row.link_id, row.channel, row.purpose, now)
+                self._effect(row, "link", lambda: self.p.links.note_sent(row.link_id or "", row.channel, row.purpose, now))
             self._final(done, result, account, now, fallback=False)
         elif result.outcome == REFUSED:
             done = self._set(row, state=REFUSED, now=now, outcome_code=result.outcome_code)
             self._final(done, result, account, now, fallback=True)
         else:
-            retry = (result.outcome_code not in NON_RETRYABLE and row.attempts < MAX_ATTEMPTS and row.first_attempt_at is not None
-                     and now - row.first_attempt_at < RETRY_SPAN)
-            if retry:
-                self._set(row, state="queued", now=now, outcome_code=result.outcome_code,
-                          not_before=now + RETRY_DELAYS[min(row.attempts, len(RETRY_DELAYS)) - 1])
-                return
-            done = self._set(row, state=NOT_SENT, now=now, outcome_code=result.outcome_code)
-            self._final(done, result, account, now, fallback=True)
+            self._not_sent(row, result, now, account)
+
+    def _not_sent(self, row: OutboxRow, result: SendResult, now: dt.datetime, account: AccountRef | None) -> None:
+        """It provably did not leave: tried again up to 3 times within 30 minutes, then it ends and falls back."""
+        retry = (result.outcome_code not in NON_RETRYABLE and row.attempts < MAX_ATTEMPTS and row.first_attempt_at is not None
+                 and now - row.first_attempt_at < RETRY_SPAN)
+        if retry:
+            # a row the module held stays held: only `_step` lets it go, after it asked whether the message is still relevant
+            still = row.state == "held" and row.held_reason == "module_off"
+            self._set(row, state="held" if still else "queued", now=now, outcome_code=result.outcome_code,
+                      held_reason=row.held_reason if still else None, held_since=row.held_since if still else None,
+                      not_before=now + RETRY_DELAYS[min(row.attempts, len(RETRY_DELAYS)) - 1])
+            return
+        done = self._set(row, state=NOT_SENT, now=now, outcome_code=result.outcome_code, held_reason=None, held_since=None)
+        self._final(done, result, account, now, fallback=True)
+
+    def _told_after(self, row: OutboxRow, result: SendResult, account: AccountRef | None, now: dt.datetime) -> None:
+        """`_finish` failed and the plain state is written: what it would have told."""
+        if result.may_have_left and row.link_id:
+            self._effect(row, "link", lambda: self.p.links.note_sent(row.link_id or "", row.channel, row.purpose, now))
+        self._final(row, result, account, now, fallback=not result.may_have_left)
+
+    def _tell(self, row: OutboxRow, result: SendResult, account: AccountRef | None, now: dt.datetime) -> None:
+        """The outcome in the timeline and in the log of actions. When its line cannot be written, the log of actions has it all the same, and the
+        health page counts it."""
+        told: list[bool] = []
+        self._effect(row, "outcome", lambda: (self.p.hooks.outcome(row, result, account), told.append(True)))
+        if told:
+            self.unrecorded.pop(row.id, None)  # one the store had refused before, written now
+            return
+        only_audit = getattr(self.p.hooks, "audit_outcome", None)
+        if only_audit is not None:
+            self._effect(row, "audit", lambda: only_audit(row, result, account))
+        self._unrecorded(row, now)
+
+    def _unrecorded(self, row: OutboxRow, now: dt.datetime) -> None:
+        self.unrecorded[row.id] = now
+        while len(self.unrecorded) > UNRECORDED_MAX:
+            self.unrecorded.pop(next(iter(self.unrecorded)))
 
     def _final(self, row: OutboxRow, result: SendResult, account: AccountRef | None, now: dt.datetime, *, fallback: bool) -> None:
         self._pacing_release(row)
-        self.p.hooks.outcome(row, result, account)
+        self._tell(row, result, account, now)
         log.info("outbox final id=%s purpose=%s channel=%s state=%s code=%s", row.id, row.purpose, row.channel, row.state, row.outcome_code)
         if fallback:
             self._fallback(row, now)
         self.p.secrets.drop(row.id)
 
     def _fallback(self, row: OutboxRow, now: dt.datetime) -> None:
-        """9.5. Called only for not_sent / refused (never for unknown)."""
+        """9.5. Called only for not_sent / refused (never for unknown). Each step stands on its own: the managers are told also when the e-mail
+        cannot be decided, and the e-mail leaves also when they could not be told."""
         if row.purpose in ("test", "phone_verify", "intake_reply") or row.purpose in REPORT_PURPOSES:
             # TKNOTIFOTP: a number check proves the NUMBER - it never takes another channel (the person asks again).
             # CR-VENDORQ-294: a report has no e-mail fallback in this slice; its module learns the outcome through the hooks.
             return
         if row.channel == "whatsapp":
-            self.p.hooks.send_failed(row)
+            self._effect(row, "managers", lambda: self.p.hooks.send_failed(row))
+        new = self._effect(row, "email", lambda: self._email_instead(row, now))
+        step = "email" if new is not None else "code_unavailable" if row.purpose == "code" else "nobody"
+        told: list[bool] = []
+        self._effect(row, "fallback", lambda: (self.p.hooks.fallback(row, step, new), told.append(True)))
+        if not told:
+            self._unrecorded(row, now)
+
+    def _email_instead(self, row: OutboxRow, now: dt.datetime) -> OutboxRow | None:
+        """The same message by e-mail, when the contact, the settings and the D6 rule allow it."""
+        if row.outcome_code == FAULT and not self.p.hooks.still_relevant(row):
+            return None  # the fault may be in that very question: without a yes nothing leaves, and the managers have it
         recipient, _ = self._recipient(row) if row.recipient_kind == "contact" else (None, "")
         ctx = self.p.context
         email_ok = bool(row.channel == "whatsapp" and recipient is not None and recipient.email and ctx.email_fallback()
@@ -883,9 +1110,8 @@ class Outbox:
                           created_at=now, not_before=now, updated_at=now)
             self.p.store.insert(new)
             self.p.secrets.move(row.id, new.id)
-            self.p.hooks.fallback(row, "email", new)
-            return
-        self.p.hooks.fallback(row, "code_unavailable" if row.purpose == "code" else "nobody", None)
+            return new
+        return None
 
 
 class OutboxThread:

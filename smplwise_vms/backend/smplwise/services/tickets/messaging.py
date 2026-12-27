@@ -34,6 +34,7 @@ import difflib
 import json
 import logging
 import os
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -41,10 +42,11 @@ from typing import Any, Callable, Iterator, Mapping
 from zoneinfo import ZoneInfo
 
 from ...audit import audit
-from ...db import Database, unlocked
+from ...db import Database, is_storage_full, unlocked
 from .. import messaging_accounts as ma
 from .. import messaging_runtime as mr
-from .. import wa_pacing
+from .. import savepoints, wa_pacing
+from ..background_jobs import JOBS, everybody
 from . import access, handler_links, hours, model, naming, notify_bridge, outbox_store as obs, settings_doc, sla, store, store_links
 from . import org_locations  # CR-ORG-LOCATIONS: the {location} value
 from . import rfq_links, store_rfq  # TKRFQ1: request-for-quotation vendor links and their outbox rows
@@ -68,6 +70,8 @@ INBOUND_KEEP = dt.timedelta(days=30)  # 15.1
 JANITOR_EVERY_S = 3600.0
 STATE_WATCH_EVERY_S = 60.0
 FULL_TICK_EVERY_S = 60.0
+FAILED_EVERY_S = 60.0
+JOB = "ticket messages"  # its name in services/background_jobs.py
 DEFAULT_TZ = DEFAULT_ZONE  # CR-TK-TIMEUTIL-2436: the one default zone (services/timeutil.py)
 REPLY_WINDOW_RANGE = (1, 336)
 NOTICE_PURPOSES = ("closed", "reassigned")
@@ -273,15 +277,17 @@ class DbContext:
             return email_configured(conn, self._data_dir())
 
 
-def _notify(name: str, conn, *args: Any, **kw: Any) -> None:
-    """A CR-018 signal of slice 6's notify bridge when that slice is present (a no-op before it lands)."""
+def _notify(name: str, conn, *args: Any, **kw: Any) -> bool:
+    """A CR-018 signal of slice 6's notify bridge when that slice is present (a no-op before it lands). False: it failed."""
     fn = getattr(notify_bridge, name, None)
     if fn is None:
-        return
+        return True
     try:
         fn(conn, *args, **kw)
-    except Exception:  # noqa: BLE001 - a notification never fails a send or an inbound reply
-        log.warning("tickets notify %s failed", name, exc_info=True)
+    except Exception as exc:  # noqa: BLE001 - a notification never fails a send or an inbound reply
+        log.warning("tickets notify %s failed (%s)", name, type(exc).__name__)  # never the error's words: they may carry a name or a number
+        return False
+    return True
 
 
 class DbHooks:
@@ -330,13 +336,7 @@ class DbHooks:
             from . import contact_reports
 
             contact_reports.on_outcome(conn, row)
-        audit(conn, actor=None, action="ticket.message.send", decision="allowed",
-              resource_type="ticket" if row.ticket_id else "ticket_rfq" if row.rfq_id else "contact_report" if row.source_module else "installation",
-              resource_id=row.ticket_id or row.rfq_id or row.source_id or "tickets",
-              details={"outbox_id": row.id, "channel": row.channel, "purpose": row.purpose, "outcome": result.outcome,
-                       "code": result.outcome_code, "account": account.key if account else row.account_key,
-                       **({"number": ticket["number"]} if ticket else {}),
-                       **({"module": row.source_module, "document": bool(row.document_id)} if row.source_module else {})})
+        self.audit_outcome(row, result, account)
         if result.outcome == SENT and ticket is not None and row.purpose in LINK_PURPOSES:
             if ticket.get("waiting_reason") == "send_failed" and ticket.get("current_assignment_id") == row.assignment_id \
                     and ticket["status"] not in model.FINAL:
@@ -344,10 +344,24 @@ class DbHooks:
                 store.update_ticket(conn, ticket["id"], {"waiting_on": waiting_on, "waiting_reason": reason}, bump=False)
             _notify("send_failed", conn, ticket["id"], resolved=True)
 
+    def audit_outcome(self, row: OutboxRow, result: SendResult, account: AccountRef | None) -> None:
+        """The message in the log of actions. On its own too (TICKET-QUEUE-ALONE-2830): when the rest of `outcome` fails, what left is still in it."""
+        conn = self._conn()
+        if conn is None:
+            return
+        ticket = obs.ticket_for_worker(conn, row.ticket_id) if row.ticket_id else None
+        audit(conn, actor=None, action="ticket.message.send", decision="allowed",
+              resource_type="ticket" if row.ticket_id else "ticket_rfq" if row.rfq_id else "contact_report" if row.source_module else "installation",
+              resource_id=row.ticket_id or row.rfq_id or row.source_id or "tickets",
+              details={"outbox_id": row.id, "channel": row.channel, "purpose": row.purpose, "outcome": result.outcome,
+                       "code": result.outcome_code, "account": account.key if account else row.account_key,
+                       **({"number": ticket["number"]} if ticket else {}),
+                       **({"module": row.source_module, "document": bool(row.document_id)} if row.source_module else {})})
+
     def send_failed(self, row: OutboxRow) -> None:
         conn = self._conn()
-        if conn is not None and row.ticket_id:
-            _notify("send_failed", conn, row.ticket_id)
+        if conn is not None and row.ticket_id and not _notify("send_failed", conn, row.ticket_id) and self.rt.outbox is not None:
+            self.rt.outbox.unrecorded[row.id] = self.rt.clock()  # the managers were not told: the health page says so
 
     def fallback(self, row: OutboxRow, step: str, new_row: OutboxRow | None) -> None:
         conn = self._conn()
@@ -370,7 +384,8 @@ class DbHooks:
         if step in ("nobody", "code_unavailable") and ticket["status"] not in model.FINAL and not staff \
                 and (row.assignment_id is None or ticket.get("current_assignment_id") == row.assignment_id):
             store.update_ticket(conn, ticket["id"], {"waiting_on": "manager", "waiting_reason": "send_failed"}, bump=False)
-            _notify("send_failed", conn, ticket["id"])
+            if not _notify("send_failed", conn, ticket["id"]) and self.rt.outbox is not None:
+                self.rt.outbox.unrecorded[row.id] = self.rt.clock()
 
     def still_relevant(self, row: OutboxRow) -> bool:
         """After the module was off: a reminder or a link for a ticket that was closed, or an assignment that ended, is not sent."""
@@ -397,6 +412,10 @@ class DbHooks:
         return True
 
 
+class QueueStopped(RuntimeError):
+    """The database took the whole transaction back, so no single row can go on."""
+
+
 class DbOutbox(Outbox):
     """The message core's Outbox with the database's lock order (outbox_store's module note): `tick` and `recover_after_restart`
     take ONE write connection first (the gate) and bind it; the provider call commits the claim and runs with neither the gate nor
@@ -413,6 +432,29 @@ class DbOutbox(Outbox):
     def recover_after_restart(self, now: dt.datetime) -> list[OutboxRow]:
         with self._db.connection(label="tickets.outbox.recover") as conn, obs.bound(conn):
             return super().recover_after_restart(now)
+
+    @contextlib.contextmanager
+    def _part(self) -> Iterator[None]:
+        """TICKET-QUEUE-ALONE-2830: a savepoint. It never spans the provider call (`_outside_lock` commits)."""
+        conn = obs.current()
+        if conn is None:
+            yield
+            return
+        savepoints.savepoint(conn, "ticket_message")
+        try:
+            yield
+        except Exception as exc:
+            try:
+                savepoints.rollback_savepoint(conn, "ticket_message")
+            except sqlite3.Error:  # the database ended the transaction itself (a full disk): that is not this row's error
+                log.warning("the database ended the transaction of the queue error=%s", type(exc).__name__)
+                raise QueueStopped from None  # not the first error's words: they may carry a name or a number
+            raise
+        savepoints.release_savepoint(conn, "ticket_message")
+
+    def _everybody(self, exc: BaseException) -> bool:
+        return isinstance(exc, (QueueStopped, obs.Unbound)) or everybody(exc) or is_storage_full(exc) \
+            or (isinstance(exc, sqlite3.OperationalError) and any(w in str(exc) for w in ("disk I/O", "readonly", "unable to open")))
 
     @contextlib.contextmanager
     def _outside_lock(self) -> Iterator[None]:
@@ -445,6 +487,7 @@ class MessagingRuntime:
         self._whatsapp: WhatsAppChannel | None = None
         self._last_full = 0.0
         self._last_watch = 0.0
+        self._failed_at: float | None = None
         self._janitor_at = 0.0
         self._states: dict[str, ma.AccountStatus] = {}
         self._lock = threading.Lock()
@@ -619,14 +662,25 @@ class MessagingRuntime:
                 self.watch_states()
             except Exception:  # noqa: BLE001
                 log.warning("ticket channel state watch failed", exc_info=True)
-        if not force:
-            due, open_rows = self._work(now)
-            if not open_rows:
-                return 0  # an idle installation never takes the write lock
-            if not due and mono - self._last_full < FULL_TICK_EVERY_S:
-                return 0
-        self._last_full = mono
-        return self.outbox.tick(now)
+        try:
+            if not force:
+                due, open_rows = self._work(now)
+                if not open_rows:
+                    JOBS.done(JOB)
+                    return 0  # an idle installation never takes the write lock
+                if not due and mono - self._last_full < FULL_TICK_EVERY_S:
+                    return 0
+            self._last_full = mono
+            calls = self.outbox.tick(now)
+        except Exception:
+            # TICKET-QUEUE-ALONE-2830: no message leaves at all. The worker is back in two seconds: one failure of the job in a minute
+            if self._failed_at is None or mono - self._failed_at >= FAILED_EVERY_S:
+                self._failed_at = mono
+                JOBS.failed(JOB)
+            raise
+        self._failed_at = None
+        JOBS.done(JOB)
+        return calls
 
     def _work(self, now: dt.datetime) -> tuple[bool, bool]:
         """(something is due now, any row is still open) - one short read."""
@@ -862,6 +916,13 @@ class MessagingRuntime:
         return n
 
     # ------------------------------------------------------------ health (spec 17)
+
+    def faults(self, conn) -> dict[str, int]:
+        """TICKET-QUEUE-ALONE-2830: messages that an unexpected error stopped, delayed, or left without their line in the request. Numbers only."""
+        now = self.clock()
+        since = now - dt.timedelta(days=obs.FAULT_DAYS)
+        unrecorded = sum(1 for at in list(self.outbox.unrecorded.values()) if at > since) if self.outbox is not None else 0
+        return {**obs.fault_counts(conn, now), "unrecorded": unrecorded}
 
     def health(self, conn) -> dict[str, Any]:
         now = self.clock()
