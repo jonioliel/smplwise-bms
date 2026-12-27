@@ -39048,5 +39048,53 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-RESIDENT-CARD-LOW-PHONE-2830-1",
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2830-1"
+    ],
+    "task_ids": [
+      "RESIDENT-CARD-LOW-PHONE-2830"
+    ],
+    "title": "The resident's card of a unit is whole on a low phone screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-FOLLOWUPS-SCREENS-2830-1",
+    "requirement_ids": [
+      "R-SHIFT-FOLLOWUPS-SCREENS-2830-1"
+    ],
+    "task_ids": [
+      "SHIFT-FOLLOWUPS-SCREENS-2830"
+    ],
+    "title": "The screens of the shift follow-ups, and a row for every kind of alert that is not critical",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

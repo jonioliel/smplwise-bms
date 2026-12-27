@@ -84,7 +84,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
 | 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
 | 74 | SHIFT-FIXES-2820 | `c192156989` | `bdc48460ba` |
-| 75 | SHIFT-RISE-2820 | `d931670c17` | `14077ca848` |
+| 75 | SHIFT-RISE-2820 | `d931670c17`, `3dfac44537` | `14077ca848`, `0b12c1327d` |
 | 76 | WA-RISE-2820 | `30f5732f4f` | `14077ca848` |
 <!-- end of the rows in the train -->
 

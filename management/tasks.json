@@ -57834,5 +57834,78 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-CARD-LOW-PHONE-2830",
+    "title": "The resident's card of a unit is whole on a low phone screen",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "At 390x620, and with the keyboard open, the end of the resident's card is not cut; the exemption for a card at rest on a low phone leaves customer-strip-one-frame-2820"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2830-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-CARD-LOW-PHONE-2830-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/tenants"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-FOLLOWUPS-SCREENS-2830",
+    "title": "The screens of the shift follow-ups, and a row for every kind of alert that is not critical",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every kind of alert that the shift can take has a row on the notifications page, so it can be marked to ring also for those who are not on shift; the settings and messages of SHIFT-FOLLOWUPS-2830 have their controls, in Hebrew and in English, in the three sizes"
+    ],
+    "requirement_ids": [
+      "R-SHIFT-FOLLOWUPS-SCREENS-2830-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-FOLLOWUPS-SCREENS-2830-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/shift",
+      "frontend/src/screens/system-notifications.ts"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

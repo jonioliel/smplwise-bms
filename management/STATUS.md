@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-27T03:19:40.604124+00:00
+Generated: 2026-12-27T03:43:25.720037+00:00
 
-Tasks: 1377 | Requirements: 1493 | Tests: 1510 | Screens: 32
+Tasks: 1379 | Requirements: 1495 | Tests: 1512 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 35
+- BACKLOG: 37
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 408
+- V2: 410
 - V3: 3
 
 ## Blockers
@@ -1432,3 +1432,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PAGE-SPECS-IN-GATE-2830](tasks/PAGE-SPECS-IN-GATE-2830.md) | V2 | BACKLOG | The unit specs that open a page run with every release | — |
 | [SHIFT-RISE-2820](tasks/SHIFT-RISE-2820.md) | V2 | REVIEW | Whoever got the warning gets the danger when the shift cannot be reached | — |
 | [WA-RISE-2820](tasks/WA-RISE-2820.md) | V2 | REVIEW | A warning that becomes critical is sent by WhatsApp inside the de-duplication window | — |
+| [RESIDENT-CARD-LOW-PHONE-2830](tasks/RESIDENT-CARD-LOW-PHONE-2830.md) | V2 | BACKLOG | The resident's card of a unit is whole on a low phone screen | — |
+| [SHIFT-FOLLOWUPS-SCREENS-2830](tasks/SHIFT-FOLLOWUPS-SCREENS-2830.md) | V2 | BACKLOG | The screens of the shift follow-ups, and a row for every kind of alert that is not critical | — |
