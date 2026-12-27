@@ -129,7 +129,7 @@ const CASES: Case[] = [
     name: 'the home interface: a person\'s switch saved', tag: 'sw-home-admin', read: 'home/policies',
     answer: (on) => ({ users: [PERSON(on)], modules: ['lights'], buildings: [], seed: {}, kiosk_code_set: false }),
     others: { 'home/overview': { rooms: [] }, 'home/settings': { settings: {}, values: {}, gallery: [] } },
-    write: 'PUT home/policies/u-dan',
+    write: 'PATCH home/policies/u-dan',
     press: async (page) => page.locator('sw-toggle[data-home-guests]').click(),
     done: '.msg.ok', words: 'נשמר.', proves: false,
   },

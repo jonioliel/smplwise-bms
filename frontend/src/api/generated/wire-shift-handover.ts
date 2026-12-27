@@ -229,6 +229,7 @@ export interface ShiftHandoverRoutes {
   "PUT /api/v1/shift-handovers/settings": ShiftHandoverSettings;
   "GET /api/v1/shift-handovers/delivery": ShiftDeliveryView;
   "PUT /api/v1/shift-handovers/delivery": ShiftDeliveryView;
+  "PATCH /api/v1/shift-handovers/delivery": ShiftDeliveryView;
   "POST /api/v1/shift-handovers/delivery/test": ShiftDeliveryTestAnswer;
   "GET /api/v1/shift-handovers/{hid}": ShiftHandoverDetail;
   "POST /api/v1/shift-handovers": ShiftHandoverDetail;

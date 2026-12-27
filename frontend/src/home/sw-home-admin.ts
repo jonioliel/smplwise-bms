@@ -17,13 +17,14 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { fill } from '../i18n/core';
 import { live } from 'lit/directives/live.js';
-import { api, apiUrl, describeError, get, post, put } from '../api/client';
+import { ApiError, api, apiUrl, describeError, get, patch, post, put } from '../api/client';
 import type * as V3Wire from '../api/generated/wire-home-v3';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { session } from '../api/session';
 import { dateInputLang } from '../api/day-format';
 import { GALLERY, galleryCss } from './home-wall';
 import { getHomePrefs, getOverview, type HomeModule, type Overview } from './home-api';
+import { policyChange, type PolicyEdit } from './policy-change';
 import '../components/sw-button';
 import '../components/sw-toggle';
 import '../components/sw-view-switch';
@@ -211,16 +212,28 @@ export class SwHomeAdmin extends LitElement {
 
   // FIX-FE-2570 (deep review FE-02): every switch on this page saves at once, so each is `controlled`: a press only asks (the handlers read
   // `detail.checked`) and the switch moves when the saved answer re-renders it; a refused or failed save leaves it on the server's state.
-  private async save(u: PolicyRow, body: Record<string, unknown>) {
+  // LOST-EDITS-REST-2830: only what the press changed goes out, with the value it was pressed on. When somebody else changed the same thing
+  // meanwhile nothing is saved, the card shows what is saved now, and the message asks to look and press again.
+  private async save(u: PolicyRow, press: PolicyEdit) {
+    const body = policyChange(u, press);
+    if (!body) return this.requestUpdate();
+    // what is pressed is off while it is saved, and loses the keyboard; in a switch or a list it is the button inside
+    const at = (this.renderRoot as ShadowRoot).activeElement;
+    const key = (at?.shadowRoot?.activeElement ?? at) as HTMLElement | null;
     this.busy = true;
     this.message = '';
     try {
-      await put(`home/policies/${encodeURIComponent(u.user_id)}`, body);
+      await patch(`home/policies/${encodeURIComponent(u.user_id)}`, body);
       await this.back.confirm(() => (this.message = tr('נשמר.')));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'changed_meanwhile') await this.load();
       this.error = describeError(err);
     } finally {
       this.busy = false;
+      await this.updateComplete;
+      await (at as Partial<LitElement> | null)?.updateComplete;
+      // the choice of a list is gone with the list: its button then. Nowhere when the person went on to another place
+      if (document.activeElement === document.body) (key?.isConnected ? key : at?.shadowRoot?.querySelector('button'))?.focus();
     }
   }
 
@@ -504,17 +517,17 @@ export class SwHomeAdmin extends LitElement {
     return html`<section class="card" aria-label=${u.display_name} data-home-detail>
       <h3>${u.display_name}</h3>
       <div class="srow"><div><b>${tr('ממשק ברירת מחדל')}</b><div class="note">${tr('הממשק שנפתח בכניסה')}</div></div>
-        <sw-view-switch label="${tr('ממשק ברירת מחדל')}" .options=${[{ id: 'home', label: tr('ביתי') }, { id: 'full', label: tr('מלא') }]} value=${u.home_only ? 'home' : u.default_interface} ?disabled=${u.home_only} @change=${(e: CustomEvent<string>) => this.save(u, { default_interface: e.detail })}></sw-view-switch></div>
+        <sw-view-switch label="${tr('ממשק ברירת מחדל')}" .options=${[{ id: 'home', label: tr('ביתי') }, { id: 'full', label: tr('מלא') }]} value=${u.home_only ? 'home' : u.default_interface} ?disabled=${u.home_only || this.busy} @change=${(e: CustomEvent<string>) => this.save(u, { default_interface: e.detail })}></sw-view-switch></div>
       <div class="srow"><div><b>${tr('רשאי להחליף ממשק')}</b><div class="note">${tr('מציג את הבחירה בתפריט האישי')}</div></div><sw-toggle controlled label="${tr('רשאי להחליף ממשק')}" labelHidden ?checked=${u.may_switch} ?disabled=${u.home_only || this.busy} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { may_switch: e.detail.checked })}></sw-toggle></div>
       <div class="srow"><div><b>${tr('ממשק ביתי בלבד')}</b><div class="note">${u.system_admin ? tr('מנהל מערכת תמיד רשאי לממשק המלא.') : tr('לא יכול לפתוח את הממשק המלא. השרת מסרב גם לבקשות שלו לאזורים של הממשק המלא.')}</div></div><sw-toggle controlled label="${tr('ממשק ביתי בלבד')}" labelHidden ?checked=${u.home_only} ?disabled=${u.system_admin || this.busy} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { home_only: e.detail.checked, ...(e.detail.checked ? {} : { kiosk: false }) })}></sw-toggle></div>
       <div class="srow"><div><b>${tr('מצב מסך קיר')}</b><div class="note">${tr('נשאר תמיד בממשק הביתי ובחדר שלו, בלי תפריט אישי. יוצאים עם קוד המנהל.')}</div></div>
-        <div class="inline">${u.kiosk || rooms.length ? html`<select aria-label="${tr('החדר של מסך הקיר')}" ?disabled=${u.system_admin} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) void this.save(u, { kiosk: true, kiosk_area_id: v }); }}><option value="">${u.kiosk ? tr('חדר') : tr('בחרו חדר')}</option>${rooms.map((r) => html`<option value=${r.id} ?selected=${u.kiosk_area_id === r.id}>${r.name}</option>`)}</select>` : nothing}<sw-toggle controlled label="${tr('מצב מסך קיר')}" labelHidden ?checked=${u.kiosk} ?disabled=${u.system_admin || this.busy || (!u.kiosk && !u.kiosk_area_id)} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { kiosk: e.detail.checked, kiosk_area_id: u.kiosk_area_id })}></sw-toggle></div></div>
+        <div class="inline">${u.kiosk || rooms.length ? html`<select aria-label="${tr('החדר של מסך הקיר')}" ?disabled=${u.system_admin || this.busy} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) void this.save(u, { kiosk: true, kiosk_area_id: v }); }}><option value="">${u.kiosk ? tr('חדר') : tr('בחרו חדר')}</option>${rooms.map((r) => html`<option value=${r.id} ?selected=${u.kiosk_area_id === r.id}>${r.name}</option>`)}</select>` : nothing}<sw-toggle controlled label="${tr('מצב מסך קיר')}" labelHidden ?checked=${u.kiosk} ?disabled=${u.system_admin || this.busy || (!u.kiosk && !u.kiosk_area_id)} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { kiosk: e.detail.checked, kiosk_area_id: u.kiosk_area_id })}></sw-toggle></div></div>
       ${this.data?.buildings?.length ? html`<div class="srow" data-home-building><div><b>${tr('הבניין שנפתח')}</b><div class="note">${tr('הבניין שהממשק הביתי מציג בכניסה. בלי בחירה: הבניין שנבחר לאחרונה במכשיר. לא משנה הרשאות.')}</div></div>
         <sw-dropdown label="${tr('הבניין שנפתח')}" .items=${[{ id: '', label: tr('האחרון שנבחר במכשיר') }, ...this.data.buildings.map((b) => ({ id: b.id, label: b.name }))]} .value=${u.building_id ?? ''} ?disabled=${this.busy} @change=${(e: CustomEvent<{ id: string }>) => this.save(u, { building_id: e.detail.id })}></sw-dropdown></div>` : nothing}
       <div class="srow"><div><b>${tr('רשאי להזמין אורחים')}</b><div class="note">${u.can_invite ? tr('מופיע בממשק הביתי תחת אינטרקום: אורח מקבל קוד זמני לדלת. דורש שהזמנת מבקרים מופעלת בהתקנה.') : tr('הסימון לבדו לא מספיק: צריך גם הרשאה להזמנת מבקרים (משתמשים והרשאות), והזמנת מבקרים מופעלת בהתקנה.')}</div></div><sw-toggle controlled label="${tr('רשאי להזמין אורחים')}" labelHidden data-home-guests ?checked=${!!u.guests} ?disabled=${this.busy} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { guests: e.detail.checked })}></sw-toggle></div>
       <div class="cols">
-        <div><b>${tr('מה מופיע בממשק הביתי')}</b>${this.data!.modules.map((m) => html`<label class="chk"><input type="checkbox" .checked=${modOn(m)} @change=${(e: Event) => { const next = toggleList(u.modules, this.data!.modules, m, (e.target as HTMLInputElement).checked); void this.save(u, next == null ? { all_modules: true } : { modules: next }); }}><span>${MODULE_LABEL[m]}</span></label>`)}</div>
-        <div><b>${tr('חדרים שהמשתמש רואה')}</b><div class="note" data-home-rooms-note>${tr('הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.')}</div>${rooms.length ? rooms.map((r) => html`<label class="chk"><input type="checkbox" .checked=${roomOn(r.id)} @change=${(e: Event) => { const next = toggleList(u.rooms, rooms.map((x) => x.id), r.id, (e.target as HTMLInputElement).checked); void this.save(u, next == null ? { all_rooms: true } : { rooms: next }); }}><span>${r.name}</span></label>`) : html`<p class="note">${tr('עוד אין חדרים.')}</p>`}</div>
+        <div><b>${tr('מה מופיע בממשק הביתי')}</b>${this.data!.modules.map((m) => html`<label class="chk"><input type="checkbox" .checked=${live(modOn(m))} ?disabled=${this.busy} @change=${(e: Event) => { const next = toggleList(u.modules, this.data!.modules, m, (e.target as HTMLInputElement).checked); void this.save(u, { modules: next }); }}><span>${MODULE_LABEL[m]}</span></label>`)}</div>
+        <div><b>${tr('חדרים שהמשתמש רואה')}</b><div class="note" data-home-rooms-note>${tr('הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.')}</div>${rooms.length ? rooms.map((r) => html`<label class="chk"><input type="checkbox" .checked=${live(roomOn(r.id))} ?disabled=${this.busy} @change=${(e: Event) => { const next = toggleList(u.rooms, rooms.map((x) => x.id), r.id, (e.target as HTMLInputElement).checked); void this.save(u, { rooms: next }); }}><span>${r.name}</span></label>`) : html`<p class="note">${tr('עוד אין חדרים.')}</p>`}</div>
       </div>
       ${this.siteWideWarning(u, modOn)}
     </section>`;

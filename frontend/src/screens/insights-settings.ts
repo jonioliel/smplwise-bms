@@ -9,13 +9,17 @@ import '../components/sw-icon';
 import '../components/sw-state-panel';
 import '../components/sw-table';
 import '../insights/viewing-delivery';
+import { SharedEdit, part } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
+import { yesNo } from '../components/edit-words';
+import { DELIVERY_FIELDS, deliveryForm, type DeliveryForm, type DeliveryKey } from '../insights/delivery-edit';
 import type { TableColumn } from '../components/sw-table';
 import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { listEntities, type HaEntity } from '../api/ha';
 import {
-  fieldErrors, getDelivery, getSettings, isOff, isSetupIncomplete, putDelivery, putSettings, retryDelivery, RUNS_MODES, SECTION_IDS, sendDeliveryTest, SWITCH_KEYS,
-  type DeliveryAnswer, type DeliveryEdit, type DeliveryLogRow, type DeliveryRecipient, type DeliveryTestResult, type DoorPair, type RunsMode, type SectionId,
+  fieldErrors, getDelivery, getSettings, changeDelivery, isOff, isSetupIncomplete, putSettings, retryDelivery, RUNS_MODES, SECTION_IDS, sendDeliveryTest, switchDelivery, SWITCH_KEYS,
+  type DeliveryAnswer, type DeliveryLogRow, type DeliveryRecipient, type DeliveryTestResult, type DoorPair, type RunsMode, type SectionId,
   type SettingsAnswer, type SwitchKey,
 } from '../api/insights';
 import { refreshInsightsVisibility } from '../insights/access';
@@ -62,7 +66,10 @@ export class InsightsSettings extends LitElement {
   @state() private editing: { index: number; pair: DoorPair } | null = null;
   @state() private runsMode: RunsMode = 'report_readers';
   @state() private del: DeliveryAnswer | null = null;
-  @state() private delEdit: DeliveryEdit = {};
+  /** LOST-EDITS-REST-2830: the delivery's open form; it stands on `del` as it was last read */
+  private delForm: SharedEdit<DeliveryForm, DeliveryKey> | null = null;
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private delStale = false;
   @state() private delBusy = false;
   @state() private delBad: string[] = [];
   @state() private delNote: { tone: 'ok' | 'bad'; text: string } | null = null;
@@ -99,8 +106,8 @@ export class InsightsSettings extends LitElement {
   /** The delivery card exists only while the report is switched on (a switched-off part answers the uniform 404). */
   private async loadDelivery() {
     try {
-      this.del = await getDelivery();
-      this.delEdit = {};
+      this.delForm = null;
+      this.showDelivery(await getDelivery());
     } catch (e) {
       this.del = null;
       if (!isOff(e)) this.delNote = { tone: 'bad', text: ix('errorTitle') };
@@ -253,28 +260,44 @@ export class InsightsSettings extends LitElement {
 
   // ---------------------------------------------------------------- the scheduled monthly delivery
 
-  private dv<K extends Exclude<keyof DeliveryEdit, 'viewing' | 'viewing_users'>>(k: K): NonNullable<DeliveryEdit[K]> {
-    return (this.delEdit[k] ?? this.del!.config[k]) as NonNullable<DeliveryEdit[K]>;
+  private dv<K extends DeliveryKey>(k: K): DeliveryForm[K] {
+    return this.delForm!.draft[k];
   }
-  private setDel(patch: DeliveryEdit) {
-    this.delEdit = { ...this.delEdit, ...patch };
+  private setDel(change: Partial<DeliveryForm>) {
+    this.delForm?.set(change);
+    this.delStale = false;
     this.delNote = null;
+    this.requestUpdate();
   }
-  /** MONTHLY-REPORT-EMAIL-2650: WhatsApp is on exactly when someone is picked for it (no separate channel switch to forget). */
-  private setWhatsapp(users: string[]) {
-    this.setDel({ users, whatsapp: users.length > 0 });
+  /** What is saved now, whenever it is read: with something unsaved on the screen it comes in under it (LOST-EDITS-REST-2830). */
+  private showDelivery(d: DeliveryAnswer) {
+    this.del = d;
+    if (this.delForm && (this.delForm.changed.length || this.delForm.both.length)) this.delForm.moved(deliveryForm(d));
+    else this.delForm = new SharedEdit(DELIVERY_FIELDS, deliveryForm(d));
   }
 
+  /** `enabled` = the switch, which is locked while something is unsaved; otherwise only what the form changed is sent. */
   private async saveDelivery(enabled?: boolean) {
-    if (!this.del || this.delBusy) return;
+    const form = this.delForm;
+    if (!this.del || !form || this.delBusy || (enabled === undefined && !form.ready)) return;
     this.delBusy = true;
     this.delNote = null;
+    this.delStale = false;
     this.delBad = [];
     try {
-      this.del = await putDelivery({ config: this.delEdit, ...(enabled === undefined ? {} : { enabled }) });
-      this.delEdit = {};
+      if (enabled === undefined) {
+        const [sent, which] = [form.draft, form.changed];
+        this.del = await changeDelivery(part(DELIVERY_FIELDS, which, sent), part(DELIVERY_FIELDS, which, form.base));
+        form.saved(sent, deliveryForm(this.del));
+      } else this.showDelivery(await switchDelivery(enabled));
       this.delNote = { tone: 'ok', text: ix(enabled === true ? 'deliveryTurnedOn' : enabled === false ? 'deliveryTurnedOff' : 'deliverySaved') };
     } catch (e) {
+      const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getDelivery().catch(() => null) : null;
+      if (now) {
+        this.showDelivery(now);
+        this.delStale = true; // the form says what was changed and what to choose
+        return;
+      }
       this.delBad = fieldErrors(e);
       this.delNote = { tone: 'bad', text: ix(isSetupIncomplete(e) ? 'deliverySetupMissing' : 'deliveryFailed') };
     } finally {
@@ -288,15 +311,29 @@ export class InsightsSettings extends LitElement {
     this.setDel({ viewing: on });
     await this.saveDelivery();
     if (this.delNote?.tone === 'ok') this.delNote = { tone: 'ok', text: ix(on ? 'viewingTurnedOn' : 'viewingTurnedOff') };
-    else this.delEdit = {};
+    else this.delForm?.set({ viewing: this.delForm.base.viewing });
+  }
+
+  private deliveryMeanwhile(d: DeliveryAnswer) {
+    const label: Record<DeliveryKey, string> = {
+      dom: ix('deliveryDom'), at: ix('deliveryAt'), lang: ix('deliveryLang'), email: ix('deliveryNotifyAddresses'), attach_pdf: ix('deliveryAttach'), attach_certificate: ix('deliveryCertificate'),
+      users: ix('chWhatsapp'), email_users: ix('colOwnMail'), viewing: ix('viewingTitle'), viewing_users: `${ix('viewingTitle')} · ${ix('deliveryRecipients')}`,
+    };
+    const names = new Map([...d.recipients, ...(d.viewing?.recipients ?? [])].map((u) => [u.id, u.name]));
+    const value = (f: DeliveryKey, v: DeliveryForm): string => {
+      const x = v[f];
+      if (f === 'lang') return x === 'recipient' ? ix('deliveryLangRecipient') : x === 'he' ? 'עברית' /* i18n-keep: the Hebrew language's own name */ : 'English';
+      return Array.isArray(x) ? x.map((id) => names.get(id) ?? id).join(', ') : typeof x === 'boolean' ? yesNo(x) : String(x);
+    };
+    return conflictBox(this.delForm!, { label: (f) => label[f], value, disabled: this.delBusy, refused: this.delStale, chosen: () => this.requestUpdate() });
   }
 
   private viewingPart(d: DeliveryAnswer, dirty: boolean) {
     if (!d.viewing) return nothing;
-    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.delEdit.viewing_users ?? d.viewing.users} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
+    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.dv('viewing_users')} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
       .meEmail=${d.me_email} @viewing-users=${(e: CustomEvent<{ users: string[] }>) => this.setDel({ viewing_users: e.detail.users })}
       @viewing-switch=${(e: CustomEvent<{ on: boolean }>) => void this.saveViewing(e.detail.on)}
-      @viewing-tested=${() => void getDelivery().then((x) => (this.del = x), () => undefined)}></viewing-delivery>`;
+      @viewing-tested=${() => void getDelivery().then((x) => this.showDelivery(x), () => undefined)}></viewing-delivery>`;
   }
 
   private async sendTest() {
@@ -305,7 +342,8 @@ export class InsightsSettings extends LitElement {
     this.testResult = null;
     try {
       this.testResult = await sendDeliveryTest(this.testTo);
-      this.del = await getDelivery().catch(() => this.del);
+      const now = await getDelivery().catch(() => null);
+      if (now) this.showDelivery(now);
     } catch (e) {
       const code = e instanceof ApiError ? String(e.body.code ?? '') : '';
       this.testResult = { error: code === 'rate_limited' || code === 'no_address' || code === 'email_not_configured' || code === 'not_permitted' ? code : 'failed' };
@@ -322,7 +360,7 @@ export class InsightsSettings extends LitElement {
     try {
       const ans = await retryDelivery(month, includeUnknown);
       const { queued, ...view } = ans;
-      this.del = view;
+      this.showDelivery(view);
       this.delNote = { tone: 'ok', text: ix('logRetried', { n: queued }) };
     } catch {
       this.delNote = { tone: 'bad', text: ix('logRetryFailed') };
@@ -360,7 +398,7 @@ export class InsightsSettings extends LitElement {
         render: (u) => {
           const picked = this.dv('users').includes(u.id);
           return html`<sw-checkbox data-delivery-user=${u.id} .checked=${picked} ?disabled=${u.reach === 'no_permission' && !picked} label=${ix('chWhatsappOf', { name: u.name })} labelHidden
-              @change=${(e: Event) => this.setWhatsapp(checkedOf(e) ? [...new Set([...this.dv('users'), u.id])] : this.dv('users').filter((x) => x !== u.id))}></sw-checkbox>
+              @change=${(e: Event) => this.setDel({ users: checkedOf(e) ? [...new Set([...this.dv('users'), u.id])] : this.dv('users').filter((x) => x !== u.id) })}></sw-checkbox>
             ${u.reach === 'ok' ? nothing : html`<span class="mut">${ix(`reach_${u.reach}` as IxKey)}</span>`}`;
         },
       },
@@ -426,8 +464,9 @@ export class InsightsSettings extends LitElement {
 
   private deliveryCard() {
     const d = this.del;
-    if (!d) return nothing;
-    const dirty = Object.keys(this.delEdit).length > 0;
+    const form = this.delForm;
+    if (!d || !form) return nothing;
+    const dirty = form.changed.length > 0 || form.both.length > 0;
     const on = d.config.enabled;
     const last = d.last
       ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) + (d.last.unknown ? ix('deliveryUnknown', { n: d.last.unknown }) : '') // CU3-09
@@ -441,6 +480,7 @@ export class InsightsSettings extends LitElement {
         <span class="sw" style="padding:0"><span class="muted" data-delivery-state>${on ? ix('deliveryOn', { day: d.config.dom, time: d.config.at }) : ix('deliveryOff')}</span>
           <sw-toggle controlled data-delivery-switch .checked=${on} ?disabled=${!d.can_enable || this.delBusy || dirty || (!on && d.problems.length > 0)} label=${ix('deliveryEnable')} labelHidden
             @change=${(e: CustomEvent<{ checked: boolean }>) => void this.saveDelivery(e.detail.checked)}></sw-toggle></span></div>
+      ${form.theirs.length || form.both.length || this.delStale ? html`<div class="pad">${this.deliveryMeanwhile(d)}</div>` : nothing}
       <div class="pad muted" data-delivery-what>${ix(attach ? 'deliveryMonthlyPdf' : 'deliveryMonthly')}${on && d.next_send ? html` <span class="num" data-delivery-next>${ix('deliveryNext', { t: fmtWhen(d.next_send) })}</span>` : nothing}</div>
       ${this.delNote ? html`<div class="banner ${this.delNote.tone}" data-delivery-note role=${this.delNote.tone === 'bad' ? 'alert' : 'status'} style="margin:0 14px 10px">${this.delNote.text}${this.delNote.tone === 'bad' && this.delBad.length ? ` ${this.delBad.map((p) => this.problemText(p)).join(' · ')}` : ''}</div>` : nothing}
       ${!on && d.problems.length ? html`<div class="pad ferr" data-delivery-problems>${ix('deliverySetupMissing')} ${d.problems.map((p) => this.problemText(p)).join(' · ')}</div>` : nothing}
@@ -469,7 +509,7 @@ export class InsightsSettings extends LitElement {
       <div class="ch-h sub"><h3>${ix('logTitle')}</h3></div>
       ${this.logTable(d)}
       <div class="pad set-foot"><span class="muted" data-delivery-last>${last}</span>
-        <button class="btn pri" data-delivery-save ?disabled=${!dirty || this.delBusy} @click=${() => void this.saveDelivery()}>${ix('deliverySave')}</button></div></div>`;
+        <button class="btn pri" data-delivery-save ?disabled=${!form.ready || this.delBusy} @click=${() => void this.saveDelivery()}>${ix('deliverySave')}</button></div></div>`;
   }
 
   render() {

@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
+import { MOVED, sharedSave } from './shared-edit-mock';
 import type { DeliveryAnswer, DeliveryRecipient } from '../src/api/insights';
 import type { ShiftDeliveryRecipient, ShiftDeliveryView } from '../src/api/shift-handover';
 
@@ -69,8 +70,9 @@ export async function installShift(page: Page, o: ShiftOpts = {}): Promise<Call[
     if (p === 'shift-handovers/delivery') {
       if (req.method() === 'GET') return o.fail === 'load' ? err(route, 500, 'internal', 'שגיאה פנימית') : json(route, view);
       if (o.fail === 'save') return err(route, 422, 'setup_incomplete', 'ההגדרה לא הושלמה.', { fields: ['email_not_configured'] });
-      const b = body as { config: Partial<ShiftDeliveryView['config']>; enabled?: boolean };
-      view = { ...view, problems: [], config: { ...view.config, ...b.config, ...(b.enabled === undefined ? {} : { enabled: b.enabled }) } };
+      const r = sharedSave({ ...view.config }, body as Parameters<typeof sharedSave>[1], ['email_users', 'whatsapp_users']);
+      if (r.refused.length) return json(route, { ...MOVED, details: { fields: r.refused } }, 409);
+      view = { ...view, problems: [], config: { ...view.config, ...r.save } };
       return json(route, view);
     }
     return err(route, 404, 'not_found', 'הפריט לא נמצא.');
@@ -125,8 +127,12 @@ export async function installViewing(page: Page, o: ViewingOpts = {}): Promise<C
       view = { ...view, viewing: { ...view.viewing!, last_test: { ...ans, by: 'דנה כהן' } } };
       return json(route, ans);
     }
-    if (req.method() === 'PUT') {
-      const c = (body as { config?: { viewing?: boolean; viewing_users?: string[] } }).config ?? {};
+    if (req.method() === 'PATCH') {
+      const r = sharedSave({ ...view.config, viewing: view.viewing!.enabled, viewing_users: view.viewing!.users }, body as Parameters<typeof sharedSave>[1], ['users', 'email_users', 'viewing_users']);
+      if (r.refused.length) return json(route, { ...MOVED, details: { fields: r.refused } }, 409);
+      const { viewing, viewing_users, ...config } = r.save as { viewing?: boolean; viewing_users?: string[] };
+      const c = { viewing, viewing_users };
+      view = { ...view, config: { ...view.config, ...config } };
       const v = { ...view.viewing! };
       if (c.viewing_users) Object.assign(v, { users: c.viewing_users, problems: c.viewing_users.length ? [] : ['viewing_no_recipients'] });
       if (c.viewing === true && v.problems.length) return err(route, 422, 'setup_incomplete', 'ההגדרה לא הושלמה.', { fields: v.problems });

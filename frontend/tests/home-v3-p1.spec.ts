@@ -323,7 +323,7 @@ test.describe('HOME-V3-P1-2430 administrator page', () => {
     const sent: Sent = [];
     let walls: Record<string, string> = {};
     await page.route('**/api/v1/home/policies', (r) => ok(r, { users, modules: ['lights'], seed: {}, kiosk_code_set: false }));
-    await page.route('**/api/v1/home/policies/*', (r) => { sent.push({ method: 'PUT', path: 'home/policies', body: r.request().postDataJSON() }); return ok(r, { ...users[0], guests: true }); });
+    await page.route('**/api/v1/home/policies/*', (r) => { sent.push({ method: 'PATCH', path: 'home/policies', body: r.request().postDataJSON() }); return ok(r, { ...users[0], guests: true }); });
     await page.route('**/api/v1/home/settings', (r) => ok(r, { settings: { default_mode: 'full_all', kiosk_exit: 'code', wallpaper: 'gallery' }, values: {}, gallery: [] }));
     await page.route('**/api/v1/home/room-wallpapers', (r) => ok(r, { walls, mode: 'gallery', gallery: [] }));
     await page.route('**/api/v1/home/room-wallpapers/*', (r) => { const b = r.request().postDataJSON() as { value: string }; sent.push({ method: 'PUT', path: new URL(r.request().url()).pathname.replace(/^.*api\/v1\//, ''), body: b }); walls = b.value ? { living: b.value } : {}; return ok(r, { walls }); });
@@ -336,7 +336,7 @@ test.describe('HOME-V3-P1-2430 administrator page', () => {
     await expect(admin.locator('[data-home-detail] h3')).toHaveText('נועה לביא', { timeout: 30_000 }); // the access page's chunk loads first
     await expect(admin.locator('[data-home-detail]')).toContainText('הסימון לבדו לא מספיק');
     await admin.locator('sw-toggle[data-home-guests]').click();
-    await expect.poll(() => sent.filter((s) => s.path === 'home/policies').map((s) => JSON.stringify(s.body))).toEqual(['{"guests":true}']);
+    await expect.poll(() => sent.filter((s) => s.path === 'home/policies').map((s) => JSON.stringify(s.body))).toEqual(['{"changes":{"guests":true},"was":{"guests":false}}']);
     await admin.locator('[data-home-subtabs] [role="tab"]', { hasText: 'הגדרות התקנה' }).click();
     await admin.locator('[data-home-room-wall="g:dusk"]').click();
     await expect.poll(() => sent.filter((s) => s.path.startsWith('home/room-wallpapers/')).map((s) => `${s.path} ${JSON.stringify(s.body)}`)).toEqual(['home/room-wallpapers/living {"value":"g:dusk"}']);
