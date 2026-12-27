@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -372,13 +373,19 @@ def _kept_from(conn: sqlite3.Connection, principal: Principal, permission: str, 
     return bool(building) and authorize(conn, principal, permission, ("building", building)).reason == "explicit_deny"
 
 
+def _need_at(conn: sqlite3.Connection, principal: Principal, permission: str, board_ids: Iterable[str]) -> None:
+    """The audited 403 of the first of these boards that belongs to a building where `permission` is refused to him."""
+    for board_id in board_ids:
+        board = store.get_board(conn, board_id)
+        if board is not None and _kept_from(conn, principal, permission, board):
+            require(conn, principal, permission, ("building", board["building_id"]))
+
+
 def _need_boards(conn: sqlite3.Connection, principal: Principal, request: Request) -> Principal:
     """The boards permission, asked at the building too when the route names a board of one."""
     require(conn, principal, PERM_BOARDS, INSTALLATION)
-    board_id = request.path_params.get("board_id")
-    board = store.get_board(conn, board_id) if board_id else None
-    if board is not None and _kept_from(conn, principal, PERM_BOARDS, board):
-        require(conn, principal, PERM_BOARDS, ("building", board["building_id"]))
+    if "board_id" in request.path_params:
+        _need_at(conn, principal, PERM_BOARDS, [request.path_params["board_id"]])
     return principal
 
 
@@ -609,8 +616,7 @@ def delete_board(board_id: str, request: Request, principal: Principal = Depends
 def put_items(board_id: str, body: ItemsIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _need_anywhere(conn, principal, PERM_MANAGE)
     b = _board_or_404(conn, board_id)
-    if _kept_from(conn, principal, PERM_MANAGE, b):
-        require(conn, principal, PERM_MANAGE, ("building", b["building_id"]))
+    _need_at(conn, principal, PERM_MANAGE, [b["id"]])
     try:
         store.set_board_items(conn, b["id"], body.notice_ids)
     except Invalid as exc:
@@ -1169,8 +1175,20 @@ def _slide_or_404(conn: sqlite3.Connection, slide_id: str) -> None:
         raise ApiError(404, "not_found", "השקופית לא נמצאה.")
 
 
-def _slides_out(conn: sqlite3.Connection, board_id: str | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"slides": sl.list_all(conn, board_id), "limit": sl.SLIDES_PER_BOARD,
+def _elsewhere(conn: sqlite3.Connection, principal: Principal, board_ids: list[str]) -> bool:
+    """The slide is shown, and only on boards of buildings where the boards are refused to him."""
+    return bool(board_ids) and all(_kept_from(conn, principal, PERM_BOARDS, store.get_board(conn, b)) for b in board_ids)
+
+
+def _need_slide(conn: sqlite3.Connection, principal: Principal, slide_id: str) -> None:
+    """A slide is changed by who may run every board that shows it."""
+    _slide_or_404(conn, slide_id)
+    _need_at(conn, principal, PERM_BOARDS, sl.boards_of(conn).get(slide_id, []))
+
+
+def _slides_out(conn: sqlite3.Connection, principal: Principal, board_id: str | None = None) -> dict[str, Any]:
+    slides = sl.list_all(conn, board_id)
+    out: dict[str, Any] = {"slides": slides if board_id else [s for s in slides if not _elsewhere(conn, principal, s["boards"])], "limit": sl.SLIDES_PER_BOARD,
                            "seconds": {"min": sl.SECONDS_MIN, "max": sl.SECONDS_MAX}}
     if board_id:
         p = sl.photo_row(conn, board_id)
@@ -1182,62 +1200,67 @@ def _slides_out(conn: sqlite3.Connection, board_id: str | None = None) -> dict[s
 
 @router.get("/notices/promo-slides/all", **wire(W.NoticeSlides))  # a one-segment GET would be taken by /notices/{notice_id}
 def list_slides(principal: Principal = Depends(_boards_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.get("/notices/boards/{board_id}/slides", **wire(W.NoticeSlides))
 def board_slides(board_id: str, principal: Principal = Depends(_boards_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _board_or_404(conn, board_id)
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.post("/notices/promo-slides", **wire(W.NoticeSlideCreated))
 def create_slide(body: SlideIn, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    _need_at(conn, principal, PERM_BOARDS, body.board_ids)
     try:
         sid = sl.create(conn, principal.user_id, body.model_dump())
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.create", decision="allowed", resource_type="notice_slide", resource_id=sid, request_id=_rid(request))
-    return {"id": sid, **_slides_out(conn)}
+    return {"id": sid, **_slides_out(conn, principal)}
 
 
 @router.patch("/notices/promo-slides/{slide_id}", **wire(W.NoticeSlides))
 def patch_slide(slide_id: str, body: SlidePatch, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _slide_or_404(conn, slide_id)
+    data = body.model_dump(exclude_unset=True)
+    before = set(sl.boards_of(conn).get(slide_id, []))
+    after = set(data["board_ids"] or []) if "board_ids" in data else before
+    _need_at(conn, principal, PERM_BOARDS, sorted(before | after if sl.says_other(conn, slide_id, data) else before ^ after))
     try:
-        sl.update(conn, principal.user_id, slide_id, body.model_dump(exclude_unset=True))
+        sl.update(conn, principal.user_id, slide_id, data)
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.update", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.delete("/notices/promo-slides/{slide_id}", **wire(W.NoticeSlides))
 def delete_slide(slide_id: str, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     sl.delete(conn, slide_id)
     audit(conn, actor=principal, action="notices.slide.delete", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.put("/notices/promo-slides/{slide_id}/image", **wire(W.NoticeSlides))
 def put_slide_image(slide_id: str, request: Request, file: UploadFile = File(...), principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     data = file.file.read(sl.SLIDE_IMAGE_BYTES + 1)
     try:
         sl.put_image(conn, principal.user_id, slide_id, data)
     except LogoError as exc:
         raise ApiError(422, "image_refused", IMAGE_REFUSED.get(str(exc), "התמונה נדחתה."), details={"reason": str(exc)})
     audit(conn, actor=principal, action="notices.slide.image", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.delete("/notices/promo-slides/{slide_id}/image", **wire(W.NoticeSlides))
 def delete_slide_image(slide_id: str, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     sl.remove_image(conn, principal.user_id, slide_id)
     audit(conn, actor=principal, action="notices.slide.image_delete", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.get("/notices/promo-slides/{slide_id}/image")
@@ -1245,6 +1268,9 @@ def get_slide_image(slide_id: str, principal: Principal = Depends(_boards_ro), c
     r = sl.get(conn, slide_id)
     if r is None or not r["image_b64"]:
         raise ApiError(404, "not_found", "אין תמונה.")
+    boards = sl.boards_of(conn).get(slide_id, [])
+    if _elsewhere(conn, principal, boards):
+        _need_at(conn, principal, PERM_BOARDS, boards)
     import base64
 
     return Response(base64.b64decode(r["image_b64"]), media_type=r["image_mime"] or "image/png", headers={"Cache-Control": "private, max-age=60"})
@@ -1258,7 +1284,7 @@ def put_board_slides(board_id: str, body: SlideOrderIn, request: Request, princi
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.order", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.put("/notices/boards/{board_id}/photo", **wire(W.NoticeSlides))
@@ -1272,7 +1298,7 @@ def put_board_photo(board_id: str, request: Request, file: UploadFile = File(...
     except LogoError as exc:
         raise ApiError(422, "image_refused", IMAGE_REFUSED.get(str(exc), "התמונה נדחתה."), details={"reason": str(exc)})
     audit(conn, actor=principal, action="notices.photo.update", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.delete("/notices/boards/{board_id}/photo", **wire(W.NoticeSlides))
@@ -1281,7 +1307,7 @@ def delete_board_photo(board_id: str, request: Request, principal: Principal = D
     _board_or_404(conn, board_id)
     sl.drop_photo(conn, board_id, request.url.path.endswith("/photo-night"))
     audit(conn, actor=principal, action="notices.photo.delete", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.get("/notices/boards/{board_id}/photo")

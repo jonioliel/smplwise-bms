@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from conftest import as_user, bind, seed_tree
 from test_notices_106 import API, _iso, _on
+from test_page_routes_2770 import app_routes
 from test_place_deny_2830 import _deny
 
 
@@ -120,3 +121,67 @@ def test_a_board_of_a_building_is_run_by_who_may_there(w, boards):
     assert c.patch(site, json={"name": "כל האתר"}, headers=h).status_code == 200
     assert c.patch(site, json={"building_id": boards["building"]}, headers=h).status_code == 403, "a board is not moved into the building either"
     assert c.get(inside, headers=as_user("free")).status_code == 200
+
+
+# ---------------------------------------------------------------- the slides, and every route of a board
+
+PICTURE = {"file": ("a.png", b"not a picture", "image/png")}
+BODIES = {("PUT", "/notices/boards/{board_id}/items"): {"notice_ids": []}, ("PATCH", "/notices/promo-slides/{slide_id}"): {"title": "אחר"}}
+
+
+@pytest.fixture()
+def slides(w, boards):
+    """One slide of the building's board, one of the whole site's, one of both."""
+    ids = {name: w["c"].post(f"{API}/notices/promo-slides", json={"title": name, "board_ids": [boards[b] for b in on]}).json()["id"]
+           for name, on in (("inside", ["inside"]), ("site", ["site"]), ("both", ["inside", "site"]))}
+    return {**ids, "on": lambda name: {s["id"]: s for s in w["c"].get(f"{API}/notices/promo-slides/all").json()["slides"]}[ids[name]]["boards"]}
+
+
+def test_every_route_of_a_board_or_a_slide_asks_the_building(w, boards, slides):
+    """A route that is added later is met here too: it answers 403, or it is given the body it needs in BODIES."""
+    with w["app"].state.db.connection() as conn:
+        conn.execute("UPDATE notice_slides SET image_b64 = 'YQ==', image_mime = 'image/png' WHERE id = ?", (slides["inside"],))
+    open_, asked = [], set()
+    for method, path in app_routes(w["app"]):
+        path = path.removeprefix(API)
+        if not path.startswith("/notices/") or not {"{board_id}", "{slide_id}"} & set(path.split("/")):
+            continue
+        url = API + path.replace("{board_id}", boards["inside"]).replace("{slide_id}", slides["inside"])
+        assert "{" not in url, f"{path}: say here what the route needs"
+        body = {"json": BODIES[method, path]} if (method, path) in BODIES else {"files": PICTURE} if method == "PUT" and path.endswith("/image") else {}
+        r = w["c"].request(method, url, headers=as_user("bina"), **body)
+        asked.add((method, path))
+        if r.status_code != 403:
+            open_.append(f"{method} {path}: {r.status_code} {r.text[:80]}")
+    assert open_ == [] and len(asked) >= 24 and set(BODIES) <= asked, (open_, len(asked))
+    assert slides["on"]("inside") == [boards["inside"]]
+
+
+def test_a_slide_is_put_on_and_taken_off_by_who_may_run_the_board(w, boards, slides):
+    c, h, url = w["c"], as_user("bina"), f"{API}/notices/promo-slides"
+    inside, site = boards["inside"], boards["site"]
+    patch = lambda name, user="bina", **body: c.patch(f"{url}/{slides[name]}", json=body, headers=as_user(user)).status_code  # noqa: E731
+    assert c.post(url, json={"title": "חדשה", "board_ids": [site, inside]}, headers=h).status_code == 403
+    assert (patch("site", board_ids=[site, inside]), patch("both", board_ids=[site]), patch("both", title="אחר")) == (403, 403, 403)
+    assert set(slides["on"]("both")) == {inside, site} and slides["on"]("site") == [site]
+    assert patch("both", title="both", text="", seconds=None, board_ids=[inside]) == 200, "her own board, and what the slide says stays"
+    assert slides["on"]("both") == [inside]
+    assert (patch("site", title="שלה", board_ids=[site]), patch("inside", "free", title="אחר", board_ids=[inside, site])) == (200, 200)
+    assert c.post(url, json={"title": "חדשה", "board_ids": [site]}, headers=h).status_code == 200
+
+
+def test_the_list_of_the_slides_leaves_out_those_of_the_building_alone(w, boards, slides):
+    c, url = w["c"], f"{API}/notices/promo-slides"
+    loose = c.post(url, json={"title": "בלי לוח", "board_ids": []}).json()["id"]
+    seen = lambda r: {s["id"] for s in r.json()["slides"]}  # noqa: E731
+    assert seen(c.get(f"{url}/all", headers=as_user("free"))) == {slides["inside"], slides["site"], slides["both"], loose}
+    assert seen(c.get(f"{url}/all", headers=as_user("bina"))) == {slides["site"], slides["both"], loose}
+    assert seen(c.delete(f"{url}/{loose}", headers=as_user("bina"))) == {slides["site"], slides["both"]}, "the answer of a change says the same"
+
+
+def test_a_slide_keeps_its_place_on_a_board_that_does_not_change(w, boards, slides):
+    c, url = w["c"], f"{API}/notices/boards/{boards['inside']}/slides"
+    order = lambda: [s["id"] for s in c.get(url).json()["slides"]]  # noqa: E731
+    assert order() == [slides["inside"], slides["both"]]
+    assert c.patch(f"{API}/notices/promo-slides/{slides['inside']}", json={"board_ids": [boards["inside"], boards["site"]]}).status_code == 200
+    assert order() == [slides["inside"], slides["both"]]
