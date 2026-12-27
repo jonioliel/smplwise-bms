@@ -3,17 +3,10 @@
 Version 2.82. Branch `pilot/METERS-TILE-UNIT-LINE-2820`, on `METERS-DIAGRAM-ALL-2830` (e535de39bd).
 
 A tile of the whole tree of meters shows "kW" beside the load when the tile is wide enough for it in the ordinary letters. In larger letters a long load
-("12,345 kW" in a tile of 84 px) broke into two lines and pushed the name of the meter up.
+("12,345 kW" in a tile of 84 px, letters of 20 px) had no room for its unit, and the unit ran over the edge of the tile.
 
 Now the load takes one line. When there is no room for the unit it is not shown, and the number stays whole. The unit is still in the name a screen reader
-says, and in the tooltip. `white-space: nowrap` alone would have kept both on the line and let them run over the edge of the tile.
-
-| Test | State |
-| --- | --- |
-| `frontend/tests/unit-diagram-tile-line-2820.spec.ts` on the code before | NOT_RUN |
-| The same on this code | NOT_RUN |
-| `frontend/tests/unit-diagram-all-pages-2830.spec.ts` (the sweep), and the accessible names of the diagram | NOT_RUN |
-| Types, eslint, `design_ratchet` | NOT_RUN |
+says, and in the tooltip. The results are at the end.
 
 ## The test runs on the build (26.12)
 
@@ -37,13 +30,17 @@ of the product by itself. They need a device or a browser that enlarges the lett
 a real device. The row is a safeguard for that case, not a repair of something an ordinary screen shows. The test measures 13 px (the product), 17 and 20 px.
 
 **The third run (687f3ff2e9) found a fault in the CSS of this row.** In letters of 20 px, "12,345 kW" in tiles of 84 to 92 px kept the unit on the line and showed a part of it.
-The digits were whole. The unit could not go to a second line, because `.num` of the meter pages has `white-space: nowrap`. So the description above, "broke into two
-lines", was wrong too: before this row the unit ran over the edge of the tile. Now the load of a tile may break at the space before its unit. The test holds the number and the unit against
+The digits were whole. The unit could not go to a second line, because `.num` of the meter pages has `white-space: nowrap`. So the first description of this row, "broke into two
+lines", was wrong too. Now the load of a tile may break at the space before its unit. The test holds the number and the unit against
 the line that hides what is outside it, and not against the tile, which is wider: that is how it missed the cut "W" of "123.4 kW", which an enlarged picture shows.
+
+The fourth run (f09210971c, a new build of the product, a PC, 2026-12-27) passed. In enlarged pictures of the three sizes "kW" is whole or is not there, and every digit is whole.
 
 | Test | State |
 | --- | --- |
-| Every load is on the diagram, on the build, three sizes | PASS 3/3 (687f3ff2e9, before the change of the CSS) |
-| One line at every width, on the build, three sizes, letters of 13, 17 and 20 px | FAIL 3/3 on 687f3ff2e9; after the change NOT_RUN |
-| The same with `nowrap` again, and without the limit of one line: each must fail | NOT_RUN |
-| Types and eslint of the spec | PASS (687f3ff2e9) |
+| `frontend/tests/unit-diagram-tile-line-2820.spec.ts`, on the build, three sizes: every load is on the diagram; one line at every width, letters of 13, 17 and 20 px | PASS 6/6 (f09210971c) |
+| The same with `nowrap` again, three sizes: it must fail | Fails 3/3 as expected: a part of the unit is seen, for "12,345" and for "123.4" |
+| The same without the limit of one line, desktop: it must fail | Fails as expected: "two lines" |
+| eslint of the spec and of `whole-leaf.ts` | PASS (f09210971c) |
+| Types of the tests | PASS on 687f3ff2e9; the change after it was not checked again |
+| `frontend/tests/unit-diagram-all-pages-2830.spec.ts` (the sweep) after the change of the CSS | NOT_RUN |
