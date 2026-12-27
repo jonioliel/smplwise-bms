@@ -9,7 +9,7 @@ import { REPORT_TEXT, type ReportKey } from '../src/public-ticket/report/report-
 // REPORT-STICKER-2820: the stickers page's rules, the printed sheet and the words of the approval queue.
 
 const S = (id: string, p: Partial<PublicSticker> = {}): PublicSticker => ({ id, name: `n${id}`, place: 'p', kind: 'elevator', url: `https://arx.example.test/t#s.${'x'.repeat(32)}`, on: true, department_id: 'd', department: 'D',
-  department_active: true, entity_id: null, created_at: '', replaced_at: null, last_scan_at: null, reports_month: 0, refused: 0, ...p });
+  department_active: true, category_id: null, entity_id: null, location_id: null, created_at: '', replaced_at: null, last_scan_at: null, reports_month: 0, refused: 0, ...p });
 const T = (id: string, p: Partial<Tag> = {}): Tag => ({ id, token: 'tok', path: '', target_kind: 'task', target_id: 't', label: '', medium: 'qr', created_at: '', revoked_at: null, last_scan_at: null, ...p });
 const list = (missing: string[]): StickerList => ({ available: !missing.length, missing, items: [], departments: [], kinds: [] });
 const rows = (n: number): Row[] => rowsOf(Array.from({ length: n }, (_, i) => S(String(i))), [], () => '', () => '');

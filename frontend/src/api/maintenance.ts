@@ -5,6 +5,7 @@
  */
 import { apiBlob, del, get, patch, post, put, upload } from './client';
 import { saveBlob } from './download';
+import type { MaintenanceRoutes } from './generated/wire-maintenance';
 
 export type TaskKind = 'certificate' | 'preventive' | 'round' | 'vendor_document';
 export const TASK_KINDS: readonly TaskKind[] = ['certificate', 'preventive', 'round', 'vendor_document'];
@@ -184,27 +185,10 @@ export interface Tag {
   target_task_kind?: TaskKind | null;
 }
 
-/** REPORT-STICKER-2820: a sticker anybody may scan - it only reports a fault. `url` is the printed address (null: no public address yet). */
-export type StickerKind = 'elevator' | 'gate' | 'light' | 'power' | 'water' | 'waste' | 'climate' | 'other';
-export interface PublicSticker {
-  id: string;
-  name: string;
-  place: string;
-  kind: StickerKind;
-  url: string | null;
-  on: boolean;
-  department_id: string;
-  department: string;
-  department_active: boolean;
-  entity_id: string | null;
-  created_at: string;
-  replaced_at: string | null;
-  last_scan_at: string | null;
-  reports_month: number;
-  /** refused today (the limits) */
-  refused: number;
-}
-export interface StickerList { available: boolean; missing: string[]; items: PublicSticker[]; departments: { id: string; name: string }[]; kinds: StickerKind[] }
+// REPORT-STICKER-2820: the public stickers, as the backend's models say
+export type StickerList = MaintenanceRoutes['GET /api/v1/maintenance/stickers'];
+export type PublicSticker = MaintenanceRoutes['POST /api/v1/maintenance/stickers'];
+export type StickerKind = PublicSticker['kind'];
 
 export type ScanAnswer =
   | { kind: 'task'; label: string; task: TaskDetail; route: string }

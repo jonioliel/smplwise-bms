@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { CODE, CODE_2, installIntake, installIntakeSettings, installSticker, installStickers } from './report-sticker-mocks';
 
 // REPORT-STICKER-2820: the sticker screens in a browser, against the contract's answers. The public page is a source page, so the run needs the
@@ -147,6 +148,8 @@ for (const lang of ['he', 'en', 'ar', 'ru']) {
     await problem(page, 'door').click();
     await expect(page.locator('[data-ask-danger]')).toHaveCount(0);
     await problem(page, 'between').click();
+    await danger(page, 'yes').waitFor();
+    await settle(page);
     const box = await danger(page, 'yes').boundingBox();
     const bar = await page.locator('.bar').boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);

@@ -37,5 +37,15 @@ not checked by a native speaker; the page says so already.
 - `unit-sticker-danger-2830.spec.ts`: the decisions, node only.
 - `report-sticker-2820.spec.ts`: the question in four languages, the queue and the setting, in a browser over a mocked wire.
 
-The types of the app and of the specs passed on `709fe39926`, before STICKER-NEAR-2830 was merged in.
-NOT_RUN on this head: both specs, the types, eslint, the unused exports and the other unit specs. They run on the server. The server side: `STICKER-DANGER-ASK-2830.md`.
+On the server, on `711be370c4`: the types, eslint, the unused exports, 42 of the 43 unit spec files, and `report-sticker-2820.spec.ts` (85 passed; 59
+skipped, the phone-only and paper-only cases on the other sizes). Two files failed there, both changed since:
+
+- `unit-public-ticket.spec.ts`: the sticker's page was 12,421 B over a limit of 12 KB. The question is the growth; the limit is 12.5 KB.
+- `urgent-types-2820.spec.ts`, phone: the spec stood the card in a fixed box over the page. With the ninth kind it was taller than the phone and could
+  not scroll. The spec now uses the card in its place on the settings page.
+
+The five `maintenance/stickers` routes answer through models (`wire/maintenance.py`), and the photo of a report is listed as a route without JSON. The
+count of routes without a model is back at 891; the baseline file was not touched.
+
+Checked on `1a7bf0e35e`, on the PC: `gen_wire_types.py --check`, `wire_ratchet.py` (891, equal to the baseline) and `lint_spec_waits.py` on both specs. The
+two specs and the backend tests of the routes run again on the server for this head.
