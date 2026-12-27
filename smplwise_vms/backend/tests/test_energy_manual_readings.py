@@ -332,7 +332,8 @@ def test_calibration_api_rules_anchor_and_undo(app):
         assert r.status_code == 422, factor
     r = c.post(curl, json={"effective_date": "2019-12-31", "factor": "1"})
     assert r.status_code == 422 and r.json()["code"] == "calibration_before_counter"
-    assert c.post(curl, json={"effective_date": "2028-01-01", "factor": "1"}).status_code == 422
+    later = (dt.datetime.now(TZ).date() + dt.timedelta(days=368)).isoformat()  # more than a year from today, whatever the year is
+    assert c.post(curl, json={"effective_date": later, "factor": "1"}).status_code == 422
     # a reading compared with a measured counter value: recorded only, 5 kWh above the system
     reading = post_reading(c, mid, local(2026, 9, 2, 0, 5), 1015.05).json()["reading"]
     assert (reading["effect"], reading["effect_reason"], reading["deviation_kwh"], reading["system_exact"]) == ("record", "reported", 5.0, True)
