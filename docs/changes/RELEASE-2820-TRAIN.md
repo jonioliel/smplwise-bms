@@ -98,7 +98,7 @@ What each one is:
 - DOCUMENTS-APP-2820: the building's documents in the residents' app (version 2.82)
 - BILL-REMOVED-TWICE-2820: two bills do not take off more than false numbers added
 - BILL-REMOVED-NEIGHBOUR-2820: what a neighbour on the same meter took off is not off my bills
-- BILL-ASK-ONCE-2820: a step of a meter is asked in one bill
+- BILL-ASK-ONCE-2820: taken back in the product (`b5ac624209`): whatever waited for a person in 2.81.0 waits. Its tests stay and ask for that
 - GUEST-UNTIL-HOUR-2820: in the invitation of a guest, each title stays beside its own hour
 - SHIFT-MAINTENANCE-2820: an hour and a team for the tasks of the maintenance
 - BILL-REMOVED-CHAIN-2820: each hour of false numbers is counted once, whoever had the meter then

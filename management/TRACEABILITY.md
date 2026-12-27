@@ -1472,7 +1472,7 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-OFFBOX-OWN-COPIES-2820-1 | V2 | OFFBOX-OWN-COPIES-2820 | AT-OFFBOX-OWN-COPIES-2820-1 | Each installation now removes only the off-box copies it sent. After the upgrade, older copies stay at the target until someone deletes them there: their names do not say which installation sent them, and deleting them automatically could remove another site's copies. The target's card shows how many there are. |
 | R-OPERATOR-CUSTOMER-NAMES-2820-1 | V2 | OPERATOR-CUSTOMER-NAMES-2820 | AT-OPERATOR-CUSTOMER-NAMES-2820-1 | An operator sees whose a meter is |
 | R-PAYMENT-ASK-ONCE-2820-1 | V2 | PAYMENT-ASK-ONCE-2820 | AT-PAYMENT-ASK-ONCE-2820-1 | A demand for payment is opened once |
-| R-PLACE-DENY-2830-1 | V2 | PLACE-DENY-2830 | AT-PLACE-DENY-2830-1 | The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A device whose location is not recorded in the system is not blocked. |
+| R-PLACE-DENY-2830-1 | V2 | PLACE-DENY-2830 | AT-PLACE-DENY-2830-1 | The rules of a block by floor, building and site apply to viewing devices, and to operating devices, the alarm and screens. A device whose location is not recorded in the system is not blocked. |
 | R-RESTORE-SAFE-2820-1 | V2 | RESTORE-SAFE-2820 | AT-RESTORE-SAFE-2820-1 | A restore happens whole or not at all (server) |
 | R-ROLE-NAME-2820-1 | V2 | ROLE-NAME-2820 | AT-ROLE-NAME-2820-1 | One name for the system administrator (version 2.82) |
 | R-SCOPE-LISTS-2820-1 | V2 | SCOPE-LISTS-2820 | AT-SCOPE-LISTS-2820-1 | Lists, counts and open pages follow one scope |

@@ -24523,7 +24523,7 @@
   {
     "id": "R-PLACE-DENY-2830-1",
     "title": "A deny on a place, for a holder of the whole installation",
-    "statement": "The rules of a block by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A device whose location is not recorded in the system is not blocked.",
+    "statement": "The rules of a block by floor, building and site apply to viewing devices, and to operating devices, the alarm and screens. A device whose location is not recorded in the system is not blocked.",
     "task_ids": [
       "PLACE-DENY-2830"
     ],

@@ -59,11 +59,8 @@ A panel and a zone's bypass control are shown to holders of `alarm.view` where t
 
 ### Release note
 
-- האזעקה מוצגת רק למי שיש לו הרשאה לצפות בה: במפה, במרכז האירועים, בתוכנית הקומה ובהתראות של חוקים. במפה רואים את המצב שלה בלבד. בתפקידים המובנים אף אחד
-  לא מפסיק לקבל התראות. מי שהוגדר לו תפקיד מיוחד בלי הרשאה לאזעקה לא יקבל התראה של חוק על האזעקה. - The alarm is shown only
-  to whoever may see it: on the map, in the events centre, in the plan of the floor and in the alerts of rules. On the map it is its state alone. With the
-  built-in roles nobody stops being told. A person with a role made by hand without the alarm is not told of a rule's alert
-  about it.
+- כדי לקבל במערכת ובאפליקציה התראה של חוק על מצב האזעקה, צריך את ההרשאה "צפייה באזעקה ובחיישניה". אם יצרתם תפקיד משלכם, כדאי לבדוק שההרשאה הזאת כלולה בו.
+- To receive in the system and in the app an alert of a rule about the state of the alarm, a person needs the permission "View the alarm and its sensors". If you made a role of your own, check that it includes this permission.
 
 ## 3. A page that stays open
 
