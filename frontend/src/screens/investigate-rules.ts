@@ -68,7 +68,7 @@ export class InvestigateRules extends LitElement {
   @state() private error = '';
   @state() private busy = false;
   @state() private loading = false;
-  @state() private editing: { id: string | null; revision: number; hidden: number; body: RuleBody } | null = null;
+  @state() private editing: { id: string | null; revision: number; hidden: number; hiddenDevices: number; body: RuleBody } | null = null;
   @state() private dry: DryRunResult | null = null;
   @state() private dryBusy = false;
   @state() private tree: CatalogTree | null = null;
@@ -147,10 +147,10 @@ export class InvestigateRules extends LitElement {
     this.dry = null;
     this.zones = [];
     if (r) {
-      this.editing = { id: r.id, revision: r.revision, hidden: r.hidden_cameras ?? 0, body: ruleBody(r) };
+      this.editing = { id: r.id, revision: r.revision, hidden: r.hidden_cameras ?? 0, hiddenDevices: r.hidden_entities ?? 0, body: ruleBody(r) };
       if (r.scope.floor_ids.length === 1) void this.loadZones(r.scope.floor_ids[0]);
     } else {
-      this.editing = { id: null, revision: 0, hidden: 0, body: emptyRule() };
+      this.editing = { id: null, revision: 0, hidden: 0, hiddenDevices: 0, body: emptyRule() };
     }
   }
 
@@ -204,11 +204,18 @@ export class InvestigateRules extends LitElement {
     return n === 1 ? tr('מצלמה נוספת שאינה פתוחה לך') : tr('{n} מצלמות נוספות שאינן פתוחות לך', { n });
   }
 
+  /** RULES-DEVICES-2830: the same for the devices of the scope. */
+  private hiddenDevicesText(n: number): string {
+    return n === 1 ? tr('התקן נוסף שאינו פתוח לך') : tr('{n} התקנים נוספים שאינם פתוחים לך', { n });
+  }
+
   private summary(r: Rule) {
     const hidden = r.hidden_cameras ?? 0;
+    const hiddenDevices = r.hidden_entities ?? 0;
+    const devices = r.scope.entity_ids?.length ?? 0;
     const t = r.trigger.types.length ? r.trigger.types.map((x) => EVENT_LABEL[x as EventKind] ?? x).join(', ') : tr('כל הסוגים');
-    const scope = r.scope.floor_ids.length || r.scope.zone_ids.length || r.scope.camera_ids.length || r.scope.building_ids.length || r.scope.site_ids.length || hidden
-      ? [r.scope.floor_ids.length ? tr('{n} קומות', { n: r.scope.floor_ids.length }) : '', r.scope.zone_ids.length ? tr('{n} אזורים', { n: r.scope.zone_ids.length }) : '', r.scope.camera_ids.length ? tr('{n} מצלמות', { n: r.scope.camera_ids.length }) : '', hidden ? this.hiddenText(hidden) : ''].filter(Boolean).join(' · ')
+    const scope = r.scope.floor_ids.length || r.scope.zone_ids.length || r.scope.camera_ids.length || r.scope.building_ids.length || r.scope.site_ids.length || hidden || devices || hiddenDevices
+      ? [r.scope.floor_ids.length ? tr('{n} קומות', { n: r.scope.floor_ids.length }) : '', r.scope.zone_ids.length ? tr('{n} אזורים', { n: r.scope.zone_ids.length }) : '', r.scope.camera_ids.length ? tr('{n} מצלמות', { n: r.scope.camera_ids.length }) : '', hidden ? this.hiddenText(hidden) : '', devices ? (devices === 1 ? tr('התקן אחד') : tr('{n} התקנים', { n: devices })) : '', hiddenDevices ? this.hiddenDevicesText(hiddenDevices) : ''].filter(Boolean).join(' · ')
       : tr('כל המתקן');
     const win = r.window.from || r.window.to || r.window.days.length ? `${r.window.days.map((d) => DAY_LABEL[d] ?? d).join('') || tr('כל יום')} ${r.window.from ?? '00:00'}–${r.window.to ?? '24:00'}` : tr('תמיד');
     return `${t} · ${scope} · ${win} · ${tr('השהיה {n} שנ׳', { n: r.cooldown_s })} · ${r.owner === 'ha' ? tr('בבעלות תשתית המערכת ({id})', { id: r.ha_automation_id ?? '' }) : tr('התראה במערכת')}`;
@@ -233,6 +240,8 @@ export class InvestigateRules extends LitElement {
       ${this.zones.length ? html`<sw-field label=${tr('חדרים / אזורים בקומה שנבחרה')}><div class="chips">${this.zones.map((z) => html`<sw-chip ?selected=${b.scope.zone_ids.includes(z.id)} @click=${() => this.edit((x) => this.toggleIn(x.scope.zone_ids, z.id))}>${z.name}</sw-chip>`)}</div></sw-field>` : nothing}
       <sw-field label=${tr('מצלמות ספציפיות (לא חובה)')}><div class="chips">${this.cams.map((c) => html`<sw-chip ?selected=${b.scope.camera_ids.includes(c.id)} @click=${() => this.edit((x) => this.toggleIn(x.scope.camera_ids, c.id))}>${c.name}</sw-chip>`)}</div>${e.hidden
         ? html`<div class="hint" data-rule-hidden-cameras>${this.hiddenText(e.hidden)} · ${tr('שמירת החוק לא תשנה זאת')}</div>`
+        : nothing}${e.hiddenDevices
+        ? html`<div class="hint" data-rule-hidden-devices>${this.hiddenDevicesText(e.hiddenDevices)} · ${tr('שמירת החוק לא תשנה זאת')}</div>`
         : nothing}</sw-field>
       <sw-field label=${tr('ימים (ריק = כל יום)')}><div class="chips">${this.meta.days.map((d) => html`<sw-chip ?selected=${b.window.days.includes(d)} @click=${() => this.edit((x) => this.toggleIn(x.window.days, d))}>${DAY_LABEL[d] ?? d}</sw-chip>`)}</div></sw-field>
       <div class="two">

@@ -386,6 +386,19 @@ def out_of_reach(conn: sqlite3.Connection, principal: Principal, permission: str
     return frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if not entity_visible(False, floors, placed, e))
 
 
+def keeps_from(conn: sqlite3.Connection, principal: Principal, *permissions: str) -> frozenset[str]:
+    """RULES-DEVICES-2830: the entities a list that names devices leaves out for this person: those a deny on their place keeps from him for one
+    of the permissions (`barred`), however he holds it. A device that merely stands outside what he was given stays named."""
+    out: frozenset[str] = frozenset()
+    for permission in permissions:
+        wide, floors = visible_floors(conn, principal, permission)
+        if wide or not (floors.denied or floors.mapped_out or floors.through):
+            continue
+        placed = placements(conn)
+        out |= frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if barred(floors, placed, e))
+    return out
+
+
 def map_hidden(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
     """What a plan does not show this person, now or in the past, whichever floor it is read on: the alarm's own rows, and what stands in a
     denied place. One rule for the map, its editor, the time scrub, the structure and a request that was opened on the map."""
