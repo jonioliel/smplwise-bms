@@ -457,15 +457,18 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   });
 }
 
+/** A sum as the page writes it: Russian has a comma before the agorot. */
+const sumIn = (lang: Lang, sum: string): string => (lang === 'ru' ? sum.replace('.', ',') : sum);
+
 // BILL-CREDIT-NEXT-2830: what was overpaid on the bill before it came off this one; the bill is whole, and the rest is asked for
 for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   test(`${lang}: a bill that a credit came off asks for the rest and says why`, async ({ page }, info) => {
     const b = toPay('electricity', '2026-12', '2027-01-20', { total: '424.80', credit: '10.00', received: '0.00', left: '414.80' });
     await open(page, newGate({ lang, bills: bills([b]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
     await tap(page, `[data-bill="${b.id}"]`);
-    await expect(page.locator('.bl-big')).toContainText('414.80');
-    await expect(page.locator('[data-note="credit"]')).toContainText('424.80');
-    await expect(page.locator('[data-note="credit"]')).toContainText('10.00');
+    await expect(page.locator('.bl-big')).toContainText(sumIn(lang, '414.80'));
+    await expect(page.locator('[data-note="credit"]')).toContainText(sumIn(lang, '424.80'));
+    await expect(page.locator('[data-note="credit"]')).toContainText(sumIn(lang, '10.00'));
     await expect(page.locator('[data-note="part"]')).toHaveCount(0);
     await shot(page, info, `${lang}-7e-credit`);
   });
@@ -477,11 +480,11 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
     const part = toPay('electricity', '2026-12', '2027-01-20', { total: '100.00', received: '40.00', received_on: '2027-01-08', left: '60.00' });
     const back = toPay('water', '2026-12', '2027-01-20', { total: '80.00', received: '0.00', left: '80.00', payment_cancelled: true });
     await open(page, newGate({ lang, bills: bills([part, back]), lines: { [part.id]: billOf(part, { how_to_pay: HOW }), [back.id]: billOf(back, { how_to_pay: HOW }) } }));
-    await expect(page.locator(`[data-bill="${part.id}"] .bl-sum`)).toContainText('60.00');
+    await expect(page.locator(`[data-bill="${part.id}"] .bl-sum`)).toContainText(sumIn(lang, '60.00'));
     await tap(page, `[data-bill="${part.id}"]`);
-    await expect(page.locator('.bl-big')).toContainText('60.00');
-    await expect(page.locator('[data-note="part"]')).toContainText('40.00');
-    await expect(page.locator('[data-note="part"]')).toContainText('100.00');
+    await expect(page.locator('.bl-big')).toContainText(sumIn(lang, '60.00'));
+    await expect(page.locator('[data-note="part"]')).toContainText(sumIn(lang, '40.00'));
+    await expect(page.locator('[data-note="part"]')).toContainText(sumIn(lang, '100.00'));
     await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
     await shot(page, info, `${lang}-7c-part`);
     await tap(page, '[data-action="bills-back"]');
