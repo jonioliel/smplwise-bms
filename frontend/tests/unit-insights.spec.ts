@@ -7,6 +7,7 @@ import {
   logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, splitOmitted, storedPicks, timelineSpan, toForm,
   wasteCounts, wasteLines,
 } from '../src/insights/model';
+import { pairTaken, withPair } from '../src/insights/settings-edit';
 import { IX_KEYS, IX_TABLES, ix } from '../src/i18n/insights';
 import { LEGACY_SECTION_IDS, SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
 import { ApiError } from '../src/api/client';
@@ -28,6 +29,20 @@ test('months: previous by default, shifting over a year, never past the current 
   expect(canGoNext('2026-10', now, 'Asia/Jerusalem')).toBe(false);
   expect(monthLabel('2026-09', 'he')).toContain('2026');
   expect(monthLabel('2026-09', 'en')).toContain('September');
+});
+
+test('LOST-EDITS-REST-B-2830: a door has one pair, and an edited pair is found by the door it had when its window was opened', () => {
+  const pair = (door: string, lock: string | null = null) => ({ sensor_entity_id: door, lock_entity_id: lock, rex_entity_ids: [], invert: false });
+  const list = [pair('front', 'lock.front'), pair('back')];
+  expect(pairTaken(list, { door: '', pair: pair('back') })).toBe(true);
+  expect(pairTaken(list, { door: 'front', pair: pair('back') })).toBe(true);
+  expect(pairTaken(list, { door: 'back', pair: pair('back', 'lock.back') })).toBe(false);
+  expect(pairTaken(list, { door: '', pair: pair('side') })).toBe(false);
+  expect(withPair(list, { door: '', pair: pair('side') })).toEqual([...list, pair('side')]);
+  expect(withPair(list, { door: 'back', pair: pair('side') })).toEqual([list[0], pair('side')]);
+  // the list was read again meanwhile: the order is another one, or the pair is gone
+  expect(withPair([list[1]!, list[0]!], { door: 'back', pair: pair('back', 'lock.back') })).toEqual([pair('back', 'lock.back'), list[0]]);
+  expect(withPair([list[0]!], { door: 'back', pair: pair('back', 'lock.back') })).toEqual([list[0], pair('back', 'lock.back')]);
 });
 
 test('durations and the change sign', () => {

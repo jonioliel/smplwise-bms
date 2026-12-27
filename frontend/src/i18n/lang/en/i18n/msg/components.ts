@@ -10,6 +10,8 @@ export const en = {
   'להציג הכול': 'Show all',
   'השינויים שלכם עוד לא נשמרו. לחצו שוב על שמירה.': 'Your changes are not saved yet. Press save again.',
   'כן': 'Yes',
+  'לא ברשימה': 'Not in the list',
+  'הסדר': 'The order',
   'לא': 'No',
   'לקצר': 'Show less',
   'ריק': 'Empty',

@@ -1,4 +1,4 @@
-import { apiResponse, del, get, path, put, upload } from './client';
+import { apiResponse, del, get, patch, path, put, upload } from './client';
 import { saveBlob } from './download';
 import type { BrandView, InstallerPlacement, InstallerScreens, LogoVariant } from '../design/brand-logo';
 
@@ -32,7 +32,8 @@ interface BrandPatch {
 }
 
 export const getBrand = () => get<BrandFull>('brand');
-export const putBrand = (body: BrandPatch) => put<BrandFull>('brand', body);
+/** Only what the page changed, each field with what it was when the page was opened (LOST-EDITS-REST-B-2830). */
+export const changeBrand = (changes: BrandPatch, was: BrandPatch) => patch<BrandFull>('brand', { changes, was });
 export function uploadLogo(variant: LogoVariant, file: File): Promise<{ stamp: string; warnings: { code: string; message: string }[]; view: BrandView; files: BrandFull['files'] }> {
   const form = new FormData();
   form.append('file', file, file.name);
