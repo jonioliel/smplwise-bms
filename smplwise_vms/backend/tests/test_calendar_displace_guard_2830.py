@@ -265,3 +265,6 @@ def test_a_planner_who_may_not_read_the_booking_gets_the_time_and_the_room_only(
         assert row["title"] is None and row["organizer"] is None and "team only" not in r.text
     else:  # pragma: no cover - the premise of this test: see the assertion
         raise AssertionError("the planner can open the team's calendar; the test needs one that cannot")
+    r = cc.post(f"{API}/calendar/maintenance", json=body)  # the other side: a site manager reads every calendar, and so the title
+    assert r.status_code == 409 and r.json()["code"] == "displace_changed", r.text
+    assert [(o["event_id"], o["title"]) for o in r.json()["details"]["overlaps"]] == [(held["id"], "team only")]
