@@ -10,7 +10,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // may write it. It stops nothing.
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'BILL-NO-PAY-DETAILS-2830');
 const SAYS = 'הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.';
-const SAYS_EN = 'The tenant will not see how to pay, because the payment details are not filled in yet.';
+const SAYS_EN = 'The tenant will not see how to pay: details not filled in yet.';
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
@@ -94,8 +94,17 @@ test.describe('electricity', () => {
     await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
     const d = await elecDialog(page, { payMissing: true }, 'dark');
     await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
-    await expect(d.locator('[data-pay-missing-go]')).toHaveText('To the payment details');
+    await expect(d.locator('[data-pay-missing-go]')).toHaveText('Payment details');
     await shot(page, info, 'elec-en-dark');
+    await fits(page);
+  });
+
+  test('English, beside the longest list of other bills and readings it still fits', async ({ page }, info) => {
+    await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+    const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
+    await expect(d.locator('[data-same-days]')).toBeVisible();
+    await shot(page, info, 'elec-en-both');
     await fits(page);
   });
 });

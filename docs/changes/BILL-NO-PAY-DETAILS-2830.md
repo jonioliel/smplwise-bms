@@ -10,7 +10,7 @@ neither the printed bill nor the residents' app says where to pay. Until now nob
 The issue dialog of a draft now has one more line:
 
 - Hebrew: "הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו." and the key "לפרטי התשלום"
-- English: "The tenant will not see how to pay, because the payment details are not filled in yet." and the key "To the payment details"
+- English: "The tenant will not see how to pay: details not filled in yet." and the key "Payment details" (shorter since ISSUE-DIALOG-EN-2850)
 
 The key opens Settings, Infrastructure, Business details, where the details are written. Only whoever may change them has the key; everybody else reads the sentence alone. Nothing is
 stopped and nothing is asked: the button "Issue" stays as it was. The owner approved the wording on 2026-12-26.
@@ -32,8 +32,8 @@ and the dialog keeps what it was told.
 - When the details were written and the setting `pay_on_paper` is off, nothing is said: it was somebody's decision, and the app shows them.
 - A bill that is issued automatically has no dialog, so nobody is told there.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
-- In English the dialog of the issue still scrolls when this line stands beside other bills and readings of the same days: by 28 pixels on a tablet and 49 on a phone (65 and 65 before
-  FIX-ISSUE-DIALOG-FIT-2830). In Hebrew it does not.
+- In English the dialog of the issue still scrolls when this line stands beside other bills and readings of the same days: by 9 pixels on a tablet and on a phone, with the
+  shorter English of ISSUE-DIALOG-EN-2850 (28 and 49 before it). The line is as low as its key, so no shorter text can give these 9. In Hebrew it does not scroll.
 
 ## 4. For whoever merges
 
@@ -60,6 +60,9 @@ FIX-ISSUE-DIALOG-FIT-2830: the line itself, with its key under the sentence, was
 stands beside the sentence in every size, and in that dialog the line has the smaller padding of the two warnings above it. No text size and no sentence changed.
 
 `bill-no-pay-details-2830.spec.ts` on that fix, a workstation, 2026-12-27: 27 passed in three sizes. NOT_RUN on it: types, lint and the other specs of the dialog.
+
+ISSUE-DIALOG-EN-2850, a workstation, 2026-12-28: 28 passed, 2 failed. The two are the new case, English beside the longest list, on a tablet and on a phone (9 pixels each). Measured in the page
+only: with 8 pixels between the parts of this dialog in place of 10, English fits in every size, with about a pixel to spare.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
