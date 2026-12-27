@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fitCards, fitRows, type FitCap } from '../src/components/fit-rows';
+import { fitCards, fitRows, pageAfter, type FitCap } from '../src/components/fit-rows';
 import { listRowsFit } from '../src/screens/wall-layout';
 import { pageSlice } from '../src/screens/wall-paging';
 
@@ -27,6 +27,7 @@ function wallPage(rows: number[], room: number, pager: number, page: number, per
     const fit = fitRows({ height, gap: 0, first: shown.items[0]?.h ?? 0, drawn: shown.items.length, whole }, cap);
     cap = fit.cap;
     if (fit.per === per) return { times, per, cap, pages: shown.pages, page: shown.page, ids: shown.items.map((r) => r.i), cut: whole < shown.items.length && shown.items.length > 1 };
+    page = pageAfter(shown.page, per, fit.per);
     per = fit.per;
   }
   return { times: -1, per, cap, pages: 1, page: 0, ids: [] as number[], cut: false };
@@ -55,6 +56,7 @@ test('the wall list: any names settle on every page, no row is cut, and none is 
       if (at.times < 0 || at.cut || !at.ids.length) wrong.push(`${rows.join(',')} in ${room}, page ${page}: ${at.times < 0 ? 'never stays' : at.cut ? 'cut' : 'empty'}`);
       ({ per, cap } = at);
       if (at.times < 0 || at.page >= at.pages - 1) break;
+      page = at.page; // the page moves with its first row when a page holds fewer
     }
     if (met.size !== rows.length) wrong.push(`${rows.join(',')} in ${room}: ${met.size} of ${rows.length} met`);
   }
@@ -90,6 +92,7 @@ test('the stations: any cards settle on every page, also after the window change
           shown.items.forEach((i) => known.set(i, rowOf(i)));
           const next = fitCards({ height, gap, cols }, known.values());
           settled = next === per;
+          if (!settled && per) page = pageAfter(shown.page, per, next);
           per = next;
         }
         shown.items.forEach((i) => met.add(i));
