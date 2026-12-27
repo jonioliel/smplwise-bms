@@ -5,6 +5,7 @@ import { countHtml } from '../i18n/count-html';
 import { tr } from '../i18n/msg/calendars';
 import type { CalCtx } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { DAY_SHORT, ddmm, hm, pageOf, STATE_LABEL } from './model';
 
 /** A booking that stands in the way, as the server names it (a refusal's `conflicts`, a maintenance preview's `overlaps`). `title` is null where this
@@ -47,6 +48,7 @@ export class CalDisplaceList extends LitElement {
     @media (pointer: fine) { .ft .btn { min-block-size: var(--sw-ctl-h-sm); } }
   `];
 
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   @property({ attribute: false }) ctx: CalCtx | null = null;
   @property({ attribute: false }) rows: DisplaceRow[] = [];
   /** rows shown while closed, and per page while open */
