@@ -126,6 +126,53 @@ test.describe('the approvals', () => {
   });
 });
 
+test.describe('an approval, on a computer and on a phone', () => {
+  const V = `${P} cal-view-approvals`;
+  for (const [how, seen] of [['could not be read', 'down'], ['is only inside the buffer beside the window', 'beside']] as const) {
+    test(`an approval does not displace a booking that the approver was not shown: it ${how}`, async ({ page }) => {
+      await open(page, '/calendars/approvals');
+      await expect(page.locator(`${V} [data-req]`).first()).toBeVisible();
+      // the demo's own data: one request alone in its window, over one approved booking
+      const id = await page.locator(P).evaluate(async (el, mode) => {
+        const w = window as unknown as { cal: Calls; states: () => Promise<string[]> };
+        const host = el as HTMLElement & { api: Record<string, (...a: unknown[]) => Promise<never>>; requestUpdate(): void };
+        const api = host.api;
+        type Row = { event_id: string; start: string; end: string; state: string; kind: string; calendar_id: string };
+        const { requests } = (await api['requests']!()) as unknown as { requests: (Row & { conflicts_now: number; competing_count: number; room_calendar_id: string | null; calendar: { id: string } })[] };
+        const r = requests.find((q) => q.conflicts_now === 1 && q.competing_count === 1)!;
+        const day = [new Date(new Date(r.start).getTime() - 864e5).toISOString(), new Date(new Date(r.end).getTime() + 864e5).toISOString()];
+        const read = async () => ((await api['occurrences']!(day[0], day[1], [r.room_calendar_id ?? r.calendar.id])) as unknown as { occurrences: Row[] }).occurrences;
+        const over = (o: Row) => o.state === 'confirmed' && o.start < r.end && o.end > r.start;
+        const holders = (await read()).filter(over).map((o) => o.event_id);
+        w.states = async () => { w.cal.down = []; return (await read()).filter((o) => holders.includes(o.event_id)).map((o) => o.state); };
+        if (mode === 'down') w.cal.down = ['occurrences'];
+        else {
+          host.api = new Proxy(api, { get: (t, k: string) => (k !== 'occurrences' ? t[k] : async (...a: unknown[]) => {
+            const out = (await t['occurrences']!(...a)) as unknown as { occurrences: Row[] };
+            return { ...out, occurrences: out.occurrences.map((o) => (over(o) ? { ...o, end: r.start } : o)) };
+          }) });
+          host.requestUpdate();
+        }
+        return r.event_id;
+      }, seen);
+      expect(await page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.length)).toBeGreaterThan(0);
+      await page.locator(`${V} [data-req="${id}"]`).click();
+      await expect(page.locator(`${V} [data-lane-id="${id}"]`)).toBeVisible();
+      await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(0);
+      await expect(page.locator(`${V} [data-apply]`)).toHaveText('אישור'); // not "אישור ודחיקה"
+      await page.locator(`${V} [data-apply]`).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.filter((x) => x.name === 'decide').length)).toBe(1);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => (window as unknown as { states: () => Promise<string[]> }).states())).toEqual(['confirmed']);
+      // the refusal names the booking: now the approver sees it, and may displace it knowingly
+      await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
+      await expect(page.locator(`${V} [data-apply]`)).toHaveText('אישור ודחיקה');
+      await page.locator(`${V} [data-apply]`).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { states: () => Promise<string[]> }).states())).toEqual(['displaced']);
+    });
+  }
+});
+
 test.describe('a new booking', () => {
   const D = `${P} cal-event-drawer`;
   async function fresh(page: Page) {
