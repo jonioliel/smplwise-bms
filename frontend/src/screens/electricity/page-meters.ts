@@ -150,13 +150,14 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         }
       }
       sw-table[data-meters-table][fit] {
-        --sw-table-cell-pad: calc(var(--sw-s-1) * 3) var(--sw-s-2);
+        --sw-table-cell-pad: calc(var(--sw-s-1) * 3) calc(var(--sw-s-1) * 1.75);
         --sw-table-fit-min: 7rem;
-        --meters-place: clamp(8.5rem, calc(100vw - var(--sw-s-10) * 27), calc(var(--sw-s-10) * 5));
+        --meters-place: clamp(5.75rem, calc(100vw - var(--sw-s-10) * 25.75), calc(var(--sw-s-10) * 5));
+        --meters-place-is: var(--meters-place);
       }
       @media (max-width: 1099px) {
         sw-table[data-meters-table][fit] {
-          --meters-place: 6.5rem;
+          --meters-place: clamp(5rem, calc(100vw - var(--sw-s-10) * 24), 8.5rem);
         }
       }
     `,
@@ -371,9 +372,13 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     return s ? html`<div class="${cls} ent" data-meter-entity title=${tr('שם הישות')}>${s}</div>` : nothing;
   }
 
-  /** METERS-TABLE-FIT-2820: the place is as wide as its words up to `--meters-place`, and is cut there; the title says the whole of it. */
+  /** METERS-TABLE-FIT-2820: the place takes up to two lines in `--meters-place` and is cut there; the title says the whole of it. In a table that fits its card
+   * the column has that width, whatever it says: the name would leave it no more than its longest word. */
   private placeCell(whole: string, shown: TemplateResult | string) {
-    return html`<span data-meter-place title=${whole} style="display:block;max-inline-size:var(--meters-place);overflow:hidden;text-overflow:ellipsis">${shown}</span>`;
+    return html`<span data-meter-place title=${whole} style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;inline-size:var(--meters-place-is,auto);max-inline-size:var(--meters-place)">${shown}</span>`;
+  }
+  private placeWords(m: Meter): string {
+    return [spotOf(m).name, m.floor_name, alsoNote(m.buildings, this.building, this.buildingMeta)].filter(Boolean).join(' · ');
   }
 
   /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the meters table is the shared sw-table - the name (+ the sensor's name; each line cut
@@ -387,10 +392,10 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         key: 'name',
         label: tr('שם'),
         kind: 'truncate',
-        cellTitle: (m) => [meterNames(m).primary, meterNames(m).secondary].filter(Boolean).join(' - '),
-        render: (m) => html`<span class="t1">${meterNames(m).primary}${this.mainTag(m)}</span>${this.entityLine(m, 't2')}`,
+        cellTitle: (m) => [[meterNames(m).primary, meterNames(m).secondary].filter(Boolean).join(' - '), this.tight ? this.placeWords(m) : ''].filter(Boolean).join(' · '),
+        render: (m) => html`<span class="t1">${meterNames(m).primary}${this.mainTag(m)}</span>${this.tight ? html`<span class="t2" data-meter-place>${this.placeWords(m) || '-'}</span>` : nothing}${this.entityLine(m, 't2')}`,
       },
-      { key: 'area', label: tr('אזור'), render: (m) => this.placeCell([spotOf(m).name, m.floor_name, alsoNote(m.buildings, this.building, this.buildingMeta)].filter(Boolean).join(' · '), html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}`) },
+      { key: 'area', label: tr('אזור'), render: (m) => this.placeCell(this.placeWords(m), html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}`) },
       { key: 'reading', label: tr('קריאה נוכחית (קוט״ש)'), kind: 'num', render: (m) => fmtKwh(m.reading_kwh) },
       { key: 'today', label: tr('היום'), kind: 'num', render: (m) => fmtKwh(m.today_kwh) },
       { key: 'month', label: tr('מתחילת החודש'), kind: 'num', render: (m) => fmtKwh(m.month_kwh) },
@@ -399,15 +404,16 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     if (showAcc && !this.narrow) meters.push({ key: 'accounts', label: tr('בקבוצות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
     // a virtual meter has a place, two numbers and a mark; it has no counter, no sensor and no account
     const virtual: Record<string, (v: VirtualItem) => unknown> = {
-      name: (v) => (this.compact ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
+      name: (v) => (this.compact ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.tight ? html` <span data-meter-place>${this.placeOf(v)}</span>` : nothing}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
       area: (v) => this.placeCell(this.placeOf(v), this.placeOf(v)),
       today: (v) => fmtKwh(v.today.value),
       month: (v) => fmtKwh(v.month.value),
       status: (v) => countedMark(v.today, { table: true, short: this.compact }),
     };
-    return meters.map((c): TableColumn<Meter> => ({
+    // in the least room the place stands under the name
+    return meters.filter((c) => !(this.tight && c.key === 'area')).map((c): TableColumn<Meter> => ({
       ...c,
-      ...(c.cellTitle ? { cellTitle: (r: Meter) => (virtualOf(r) ? r.name : (c.cellTitle?.(r) ?? '')) } : {}),
+      ...(c.cellTitle ? { cellTitle: (r: Meter) => ((v) => (v ? [v.name, this.tight ? this.placeOf(v) : ''].filter(Boolean).join(' · ') : (c.cellTitle?.(r) ?? '')))(virtualOf(r)) } : {}),
       render: (r: Meter) => {
         const v = virtualOf(r);
         return (v ? (virtual[c.key]?.(v) ?? html`<span class="mut">-</span>`) : c.render?.(r)) as TemplateResult | string;

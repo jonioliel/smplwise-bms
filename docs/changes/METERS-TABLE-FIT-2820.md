@@ -32,9 +32,11 @@ stands in one line, and there the name and the place were not cut at any length,
 * With the longest names it was too wide from 1280 px as well: 192 px (English 233) at 1280, 106 (147) at 1366 and 32 (73) at 1440. From 1366 px, where the name and the place have a column each,
   both are now cut at half of what is left, and not at 260 px each.
 * The table of the electricity meters ran for the first time on 27.12, on the merged tree, and was too wide as well. Usual names, Hebrew: 80 px at 900, 20 at 960, 82 at 1100, 2 at 1180; English: 121,
-  61, 181, 101. The longest names: up to 228 px in Hebrew and 321 in English, and up to 1366 px (55, English). Below 1366 px it now sets `fit` too, with less space at the sides of the cells, the
-  marks in their short form and the narrower tree. The place keeps its column, because the name already has a second line (the sensor), and is cut at a width of its own with the whole of it in
-  the title. From 1366 to 1439 px the name is cut at 240 px and not at 320. From 1440 px only a place longer than 240 px looks different.
+  61, 181, 101. The longest names: up to 228 px in Hebrew and 321 in English, and up to 1366 px (55, English). Below 1366 px it now sets `fit` too, with less space at the sides of the cells and the
+  marks in their short form. The first form of this (da40034eb5) fitted from 1100 px and not at 900 (up to 68 px, English, the longest names), 960 (8) and 1024 (4); there the name took all that the
+  place did not need for its longest word, and a place of three words stood in three lines. Now the place has a width of its own that grows with the screen, takes up to two lines and is cut there,
+  with the whole of it in the title. Below 1024 px it stands under the name, with the floor, and the tree is narrower. From 1366 to 1439 px the name is cut at 240 px and not at 320. From 1440 px
+  only a place longer than two lines of 240 px looks different.
 
 ### The list of meter control (`#/infra/electricity/control`)
 
@@ -53,7 +55,9 @@ of the merged tree.
 | What | Result |
 |---|---|
 | `unit-meters-table-fit-2820.spec.ts` on the merged tree (7689dbf6c6, test server, 27.12): nine widths from 900 to 1440 px, Hebrew and English, usual and longest names | 4 of 4 failed: the widths of section 2 |
+| The same on da40034eb5 (PC, 27.12) | 1 of 4 passed (Hebrew, usual names); the other three were too wide at 900, and English with the longest names at 960 and 1024 too |
 | The same after the last change of the electricity table | NOT_RUN |
+| Types and eslint on the changed files, da40034eb5 (PC, 27.12) | PASS |
 | `water-meters-table-fit-2820.spec.ts`, the same widths on the water page, before the change and after it | NOT_RUN |
 | `unit-meters-rows-tall-2820.spec.ts` before the change, one row made 88 px high: first, middle and last on the second page, three sizes | 8 of 9 fell, the browser did not answer |
 | The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
