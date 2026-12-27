@@ -80,3 +80,9 @@ Changed expectations of this row's own file, by the decision that the difference
 The trial round of the assembled version (`7689dbf6c6`) ran `evidence-bill-corrected-list-2820.spec.ts` on the preview server. Both kinds of failure were in the test, not in the product:
 the electricity page of the test exists only on the Vite DEV server and the header did not say so, and on a tablet the bills of the card are behind its second tab. The header now asks for that server and
 names the three sizes; the test opens the second tab. No sum and no wording that it expects changed. NOT_RUN since this correction.
+
+## On the assembled version of 2.82
+
+- The full trial round of the assembled version (`7689dbf6c6`, 26.12) ran every backend file: no failure in `test_bill_corrected_list_2820.py` and `test_bill_corrected_building_2820.py`.
+- `evidence-bill-corrected-list-2820.spec.ts` with the correction above (`57f6a9dee`, dev server): 54 passed, in three sizes.
+- ruff, eslint and the types of the tests on the assembled version (`57f6a9dee`): no finding.

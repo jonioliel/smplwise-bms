@@ -6,7 +6,7 @@ import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-moc
 import { settle } from './helpers/settle';
 
 // BILL-FAIL-SHOWN-2820: the automatic bills that were not made, over the list of the bills, and a read that failed is never said to be an empty list.
-// Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
+// Needs the Vite DEV server, as electricity-accounts.spec.ts, in all the sizes: --project=desktop --project=tablet --project=mobile. Invented data only.
 test.describe.configure({ timeout: 300_000 });
 const box = '[data-bills-not-made]';
 const OUT = process.env.SW_BILLS_OUT;
