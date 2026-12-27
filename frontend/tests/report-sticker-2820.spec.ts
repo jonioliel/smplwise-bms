@@ -629,6 +629,70 @@ for (const act of ['approve', 'reject']) {
   });
 }
 
+for (const other of [false, true]) {
+  test(`the queue: what an approval opens is what the fields show, ${other ? 'the title of somebody else' : 'the title that was typed'}`, async ({ page }) => {
+    await installIntake(page);
+    const MINE = 'תקיעה בקומה 3';
+    const HIS = 'המעלית תקועה';
+    let first: Record<string, unknown> = {};
+    let saved: Record<string, unknown> = {};
+    const sent: string[] = [];
+    await page.route('**/api/v1/tickets/intake/drafts/i1**', (r) => {
+      const how = r.request().method();
+      if (how === 'GET') return sent.length ? r.fulfill({ json: saved }) : r.fallback();
+      const b = r.request().postDataJSON() as { revision: number; values?: { title: string } };
+      sent.push(`${how} ${b.revision}`);
+      if (how === 'POST') return r.fulfill({ json: { ticket_id: 't1', number: 77, reply_queued: false } });
+      if (sent.length === 1) {
+        saved = { ...first, revision: 2, edited: other ? { title: HIS } : {} };
+        return r.fulfill({ status: 409, json: { code: 'draft_changed', user_message: '', retryable: false } });
+      }
+      saved = { ...saved, revision: b.revision + 1, edited: b.values };
+      return r.fulfill({ json: saved });
+    });
+    await app(page, 'he', '/tickets');
+    await page.locator('[data-intake-chip]').click();
+    const read = page.waitForResponse('**/tickets/intake/drafts/i1');
+    await page.locator('[data-intake-row="i1"]').click();
+    first = (await (await read).json()) as Record<string, unknown>;
+    const title = page.locator('[data-intake-field="title"]');
+    await title.fill(MINE);
+    await title.blur();
+    await expect(page.locator('[data-intake-error]')).toHaveText('הפנייה השתנתה. נטען מחדש.');
+    await expect(title).toHaveValue(other ? HIS : MINE);
+    await expect(page.locator('[data-intake-approve]')).toBeEnabled();
+    await page.locator('[data-intake-approve]').click();
+    await expect(page.locator('[data-intake-ok]')).toBeVisible();
+    expect(sent).toEqual(other ? ['PUT 1', 'POST 2'] : ['PUT 1', 'PUT 2', 'POST 3']);
+    expect((saved.edited as { title?: string }).title).toBe(other ? HIS : MINE);
+  });
+}
+
+test('the queue: a field that is left while another is being saved is saved too', async ({ page }) => {
+  await installIntake(page);
+  const sent: unknown[] = [];
+  let first: Record<string, unknown> = {};
+  let edited: Record<string, unknown> = {};
+  await page.route('**/api/v1/tickets/intake/drafts/i1', async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    const b = r.request().postDataJSON() as { revision: number; values: Record<string, unknown> };
+    sent.push(b);
+    edited = { ...edited, ...b.values };
+    await new Promise((done) => setTimeout(done, 300));
+    return r.fulfill({ json: { ...first, revision: b.revision + 1, edited } });
+  });
+  await app(page, 'he', '/tickets');
+  await page.locator('[data-intake-chip]').click();
+  const read = page.waitForResponse('**/tickets/intake/drafts/i1');
+  await page.locator('[data-intake-row="i1"]').click();
+  first = (await (await read).json()) as Record<string, unknown>;
+  await page.locator('[data-intake-field="title"]').fill('תקיעה בקומה 3');
+  await page.locator('[data-intake-field="priority_key"]').selectOption('low');
+  await expect.poll(() => sent).toEqual([{ revision: 1, values: { title: 'תקיעה בקומה 3' } }, { revision: 2, values: { priority_key: 'low' } }]);
+  await expect(page.locator('[data-intake-field="title"]')).toHaveValue('תקיעה בקומה 3');
+  await expect(page.locator('[data-intake-field="priority_key"]')).toHaveValue('low');
+});
+
 test('the queue: a request that somebody else decided meanwhile goes back to the list', async ({ page }) => {
   await installIntake(page);
   await page.route('**/api/v1/tickets/intake/drafts/i1/approve', (r) => r.fulfill({ status: 409, json: { code: 'draft_changed', user_message: '', retryable: false } }));

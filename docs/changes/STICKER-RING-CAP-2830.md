@@ -25,7 +25,7 @@ for a report from a network that did not ring at that sticker.
   within the same limits. The worker looks once a minute, with or without a WhatsApp account, and the waiting is in the database, so a restart does not lose it. A request that
   was decided meanwhile does not ring; nor does a sticker, or a module, that was turned off.
 - A danger that joins a request and rings, or is the first to wait there, moves the revision of the request. Whoever decides from a page that does not show it yet is
-  asked to look again: the queue reads the request again and keeps it open, says "הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה." and shows the report that joined. The ring limit keeps this rare, so many reports do not hold a decision back.
+  asked to look again: the queue reads the request again and keeps it open, says "הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה." and shows the report that joined. The fields then show what the server has, and what was typed in a field is saved again unless somebody else changed that field, so an approval opens what is on the screen. The ring limit keeps this rare, so many reports do not hold a decision back.
 - **The first danger of a sticker rings at once**, in every setting and whatever ordinary reports came before it. A sticker at its limit takes nothing from another one.
 - The phone is told apart by its network and browser string, so two alike phones on one Wi-Fi are one phone, and two people on one Wi-Fi are one network. The report of the second enters the
   queue at once, urgent, and one ring goes out at the end of the quarter.
@@ -38,6 +38,8 @@ for a report from a network that did not ring at that sticker.
 - **The phone, the network, or all the stickers together:** one critical alert for all of them, "ריבוי דיווחי סכנה ממדבקות". While dangers go on coming from stickers, or networks, that
   did not ring in the window, it rings again at most once an hour. So also over the limit of the installation the staff hears within the hour that a danger waits.
 - Of all these alerts together two may come at any time, and the next ones once an hour: 14 at the most in 12 hours, beside the 24 rings.
+- A danger that comes while neither a ring nor such an alert may go out waits, and is judged again every minute: it rings when there is room, or the next alert is for it, without
+  another report. It stops waiting only then, or when its request is decided. So no danger ends in silence.
 - **What is seen then:** the staff gets that critical alert, and beside it the ordinary alert of the request ("פנייה דחופה ממתינה לאישור"), which the quiet hours hold back.
   In the queue the request is urgent and marked as a danger. The reporter reads the same as after every report: it was received, and the staff will look at it.
   Nothing on the page says that somebody was alerted: "already reported" gives only the time of the first report (until now it went on "and the team knows"),
@@ -86,4 +88,7 @@ The ring that waits, the places for somebody else, the limit of a network and th
 this was written. The one, `test_sticker_danger_ask_2830`, approved with the revision from before the danger joined; it now asks for the refusal, and for the approval after the
 request is read again.
 
-The queue screen that reads the request again: NOT_RUN. `report-sticker-2820.spec.ts` has three new cases for it.
+b89db3152e, on the runner: 18 of 19 rows passed, with the types, and the last had not ended when this was written.
+
+What waits after an alert, and the field that is saved again: NOT_RUN. `test_sticker_ring_limit_2830.py` has four new cases for the first and one that grew,
+`report-sticker-2820.spec.ts` three for the second.

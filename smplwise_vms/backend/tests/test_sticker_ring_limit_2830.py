@@ -228,6 +228,51 @@ def test_somebody_else_rings_at_a_sticker_that_is_over_its_limit_and_then_the_st
     assert seen == [2, 2, 2, 3, 3, 3, 3, 4], "not silence, and not more than once an hour, or in three hours for the same network"
 
 
+def used_up(h) -> None:
+    """The 4 rings, what the staff was told at the 64th minute, and the 2 rings for others."""
+    for i in range(5):
+        h.report(h.a, i * 16, phone="p", net="n")
+    assert h.report(h.a, 70, phone="q", net="m") and h.report(h.a, 71, phone="r", net="k") and len(h.notes(h.a)) == 1
+
+
+def test_somebody_new_just_after_the_staff_was_told_is_told_of_too_without_another_report(h):
+    used_up(h)
+    assert not h.report(h.a, 90, "noise", words=TRAPPED, phone="s", net="j")
+    assert not h.minute(120) and len(h.notes(h.a)) == 1
+    h.minute(126)
+    assert len(h.notes(h.a)) == 2 and len(h.rings()) == 6
+    for m in range(127, 400, 7):
+        h.minute(m)
+    assert len(h.notes(h.a)) == 2, "once for him"
+
+
+def test_a_request_that_was_decided_before_the_staff_was_told_is_not_told_of(h):
+    used_up(h)
+    assert not h.report(h.a, 90, "noise", words=TRAPPED, phone="s", net="j")
+    h.decide("reject")
+    h.minute(126)
+    assert len(h.notes(h.a)) == 1 and h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'") == []
+
+
+def test_a_new_sticker_while_all_of_them_are_over_the_limit_waits_for_the_next_alert(h):
+    lifts = [h.a, *(h.sticker(f"מעלית {i}") for i in range(2, rs.RINGS_IN_ALL[1] + 4))]
+    assert sum(h.report(s, i, phone=f"p{i}", net=f"n{i}") for i, s in enumerate(lifts)) == rs.RINGS_IN_ALL[1]
+    assert len(h.notes()) == 1 and len(h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'")) == 2
+    h.minute(60)
+    assert len(h.notes()) == 1
+    h.minute(90)
+    h.minute(91)
+    assert len(h.notes()) == 2, "one for all that waited"
+    assert h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'") == []
+
+
+def test_what_waits_is_not_forgotten_by_the_hourly_step(h):
+    used_up(h)
+    assert not h.report(h.a, 90, "noise", words=TRAPPED, phone="s", net="j")
+    h.step(90 + 13 * 60)
+    assert h.minute(90 + 13 * 60), "the server slept all night: he rings now"
+
+
 def test_changing_the_network_has_an_end(h):
     for i in range(700):
         h.report(h.a, i, phone=f"p{i}", net=f"n{i}")
@@ -462,9 +507,12 @@ def test_what_waits_still_rings_after_a_new_start_of_the_server(settings):
     from fastapi.testclient import TestClient
     from smplwise.main import create_app
 
-    def put(app, at: float, problem: str) -> None:
+    def put(app, at: float, problem: str, net: str = "n") -> None:
         with app.state.db.connection() as conn:
-            rs.submit(conn, "h1", rs.Report(problem, "join", TRAPPED, None, "he", str(uuid.uuid4())), None, START + dt.timedelta(minutes=at), who=("p", "n"))
+            rs.submit(conn, "h1", rs.Report(problem, "join", TRAPPED, None, "he", str(uuid.uuid4())), None, START + dt.timedelta(minutes=at), who=(net, net))
+
+    def told(conn) -> int:
+        return conn.execute("SELECT COUNT(*) FROM report_sticker_rings WHERE kind = 'many'").fetchone()[0]
 
     with TestClient(create_app(settings)) as c:
         c.patch(f"{API}/settings", json={"maintenance.enabled": "true"})
@@ -475,6 +523,12 @@ def test_what_waits_still_rings_after_a_new_start_of_the_server(settings):
         assert c.put(f"{API}/tickets/settings", json={"revision": rev, "intake": {"enabled": True, "stickers": True, "default_department": MAINT}}).status_code == 200
         put(c.app, 0, "between")
         put(c.app, 5, "noise")
+    with TestClient(create_app(settings)) as c:
+        with c.app.state.db.connection() as conn:
+            assert rs.ring_waiting(conn, START + dt.timedelta(minutes=10)) == 0
+            assert rs.ring_waiting(conn, START + dt.timedelta(minutes=16)) == 1
+        for at, net in ((32, "n"), (48, "n"), (64, "n"), (65, "m"), (66, "k"), (90, "j")):
+            put(c.app, at, "door", net)
     with TestClient(create_app(settings)) as c, c.app.state.db.connection() as conn:
-        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=10)) == 0
-        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=16)) == 1
+        assert told(conn) == 1 and rs.ring_waiting(conn, START + dt.timedelta(minutes=100)) == 0 and told(conn) == 1
+        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=126)) == 0 and told(conn) == 2, "and so does an alert about many reports"
