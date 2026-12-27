@@ -21,7 +21,7 @@ from ..i18n import localize_for
 from ..rbac import Principal, authorize, require
 from ..services import geometry_store as store
 from ..services import default_names as dn
-from ..services import plan_geometry_store
+from ..services import place_guard, plan_geometry_store
 from ..services import plan_anchor_scope as anchor_scope
 from ..services import plan_catalog
 from ..services import plan_detect
@@ -320,12 +320,13 @@ def put_geometry(version_id: str, body: GeometryPut, request: Request, principal
     try:
         from ..services import alarm, circuit_placement, ha_scope
 
+        reach = place_guard.Reach(conn, principal)
         # review L1: what the alarm section owns is never a circuit's switch from the other floor, whoever holds ha.entity.control
         planned = shared_spaces.plan_edits(conn, v["floor_id"], shared_items, echoed, deleted, can_write=can_write,
                                            can_control=lambda eid: ha_scope.entity_allowed(conn, principal, eid, "ha.entity.control") and not alarm.is_managed_control(conn, eid)
                                            # FIX-MH5-2573: the pin's placement rule too - judged for the home floor the circuit lands on (a switch already
                                            # placed there adds no reach)
-                                           and any(circuit_placement.refusal(conn, principal, home, eid) is None for home in (shared_items or {None: None})),
+                                           and any(circuit_placement.refusal(conn, principal, home, eid, reach=reach) is None for home in (shared_items or {None: None})),
                                            fix=_shared_fix(conn, principal, v))
     except shared_spaces.SharedEditError as exc:
         raise ApiError(exc.status, exc.code, exc.message, details=exc.details)
@@ -380,6 +381,7 @@ def publish_geometry(version_id: str, request: Request, body: GeomPublishIn | No
                                                    skip=(body.shared_skip if body is not None else ())) if _is_editor_version(conn, v) else []
     except shared_spaces.SharedEditError as exc:
         raise ApiError(exc.status, exc.code, exc.message, details=exc.details)
+    guard = place_guard.PlaceGuard(conn, principal)
     result = store.publish(conn, v, principal.user_id)
     pub_row = store.published_row(conn, v["id"])
     if result.get("published") is not None and pub_row is not None and result["published"].get("id") == pub_row["id"]:
@@ -393,6 +395,7 @@ def publish_geometry(version_id: str, request: Request, body: GeomPublishIn | No
     except ApiError:
         rollback_and_restart(conn)
         raise
+    guard.check()  # takes the audit row above back as well
     for rec in done:  # owner answer 1: audited on both floors
         audit(conn, actor=principal, action="geometry.shared.publish", decision="allowed", resource_type="floor", resource_id=rec["home_floor_id"], request_id=_rid(request),
               details={"from_floor_id": v["floor_id"], "version_id": v["id"], "zone_ids": rec["zone_ids"], "changes": rec["changes"], "geometry_id": rec["geometry_id"]})
@@ -460,7 +463,9 @@ def rollback_geometry(version_id: str, body: GeometryRollbackIn, request: Reques
     if v["status"] != "published":
         raise conflict("not_published", "שחזור מבנה אפשרי בגרסת התוכנית המפורסמת.")
     discarded = body.discard_draft and store.draft_unpublished(conn, v)
+    guard = place_guard.PlaceGuard(conn, principal)
     row = store.rollback(conn, v, body.geometry_id, principal.user_id, discard_draft=body.discard_draft)
+    guard.check()
     audit(conn, actor=principal, action="geometry.rollback", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
           details={"version_id": v["id"], "restored_from": body.geometry_id, "geometry_id": row["id"], "draft_discarded": discarded})
     return {"published": _row_out(conn, principal, v["floor_id"], row)}

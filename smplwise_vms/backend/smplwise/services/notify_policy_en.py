@@ -75,6 +75,11 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'backup.stale': ('Backup out of date', '{name}.', 'Backup succeeded'),
     'backup.offbox_failed': ('Off-machine copy failed', '{name}: {detail}.', 'The next copy succeeded'),
     'update.available': ('Update available', 'Version {version} is ready to install.', 'Version installed'),
+    'access.alarm_pages': ('The alarm left the screens of some users',
+                           'No screen shows the alarm to users whose two alarm pages are closed. Alarm alerts still arrive. Users: {number}. See: Settings › Users and permissions.', 'Ended'),
+    'access.place_deny': ('A blocked place counts by the area too',
+                          'A block on a floor or a building now also applies to devices that belong there by their area, not only to devices marked on the map. '
+                          'Users: {number}. See: Settings › Users and permissions.', 'Ended'),
     'notify.mail_people': ('Check the mail addresses of the notifications', '{name} See: Settings › Notifications › Outgoing mail.', 'Ended'),
     'notify.channel': ('Notification channel not working', '{name}.', 'Channel is back'),
     'partner.token_expiring': ('Partner token about to expire', '{name}: valid until {detail}.', 'Ended'),

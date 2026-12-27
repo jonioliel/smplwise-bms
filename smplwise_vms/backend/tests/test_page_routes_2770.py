@@ -278,6 +278,7 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.rules._closed", "entity.state.read"): "the devices a rule names: only what a denied place keeps from the reader is counted instead",
     ("routers.energy_billing._formed_of", "energy.view"): "the names of all the meters, beside the check of a formula; without it the meters of the caller's own buildings",
     ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",

@@ -41,6 +41,8 @@ class AlarmRule(WireModel):
     last_fired_at: str | None
     hidden_cameras: int = 0
     """How many cameras of the scope are closed to the reader (left out of `scope.camera_ids`; a save keeps them). Absent: none."""
+    hidden_entities: int = 0
+    """The same for the devices of `scope.entity_ids` that are out of the reader's reach. Absent: none."""
     alerts: RuleAlertCounts
 
 

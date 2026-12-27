@@ -19,6 +19,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import default_names as dn
 from ..services import plan_area_links
 from ..services import plan_geometry as pg
+from ..services import place_guard
 from ..services import plan_zones
 from ..services import recent_requests
 from ..services import shared_spaces
@@ -321,7 +322,9 @@ def share_zone(zone_id: str, body: ShareIn, request: Request, principal: Princip
     plan = _plan(conn, z, body)
     _share_rights(conn, principal, floors, apply=True, cameras=shared_spaces.member_cameras(plan))  # review M3a
     now = now_iso()
+    guard = place_guard.PlaceGuard(conn, principal)
     result = shared_spaces.apply_conversion(conn, z, plan, principal.user_id, now)
+    guard.check()
     rid = _rid(request)
     audit(conn, actor=principal, action="zone.share", decision="allowed", resource_type="zone", resource_id=zone_id, request_id=rid,
           details={"home_floor_id": z["floor_id"], "floor_id": body.floor_id, "share_id": result["share_id"], "placement": plan["placement"]["mode"],
@@ -344,8 +347,10 @@ def unshare_zone(zone_id: str, floor_id: str, request: Request, background: Back
     L4, like removing a member); a deny on either floor refuses."""
     z = _get_zone(conn, zone_id)
     _share_rights(conn, principal, (z["floor_id"], floor_id), apply=True)
+    guard = place_guard.PlaceGuard(conn, principal)
     if not shared_spaces.unshare(conn, zone_id, floor_id, principal.user_id, now_iso()):
         raise not_found("החדר לא משותף עם הקומה הזו.")
+    guard.check()
     audit(conn, actor=principal, action="zone.unshare", decision="allowed", resource_type="zone", resource_id=zone_id, request_id=_rid(request),
           details={"home_floor_id": z["floor_id"], "floor_id": floor_id})
     _revoke(background, _all_users(conn))
@@ -471,7 +476,9 @@ def add_member(zone_id: str, body: MemberIn, request: Request, principal: Princi
             raise ApiError(409, "alarm_managed", shared_spaces.ALARM_MEMBER_MESSAGE, details={"entity_ids": [body.resource_id]})
         if not zones_store.placed_on_any(conn, body.resource_type, body.resource_id, group.floors):
             raise ApiError(422, "not_placed", "הפריט לא מוצב באף אחת מהקומות של החלל המשותף.")
+    guard = place_guard.PlaceGuard(conn, principal)
     added = shared_spaces.add_member(conn, zone_id, body.resource_type, body.resource_id, principal.user_id, now_iso())
+    guard.check()
     if added:
         from ..services import revocation
 
@@ -494,8 +501,10 @@ def remove_member(zone_id: str, resource_type: str, resource_id: str, request: R
         # CR-009 §13 (Opus review): a station member is not the caller's to probe or remove without seeing it - the audited
         # 403 comes BEFORE the lookup, so 404 vs 204 cannot be used to test station ids
         require(conn, principal, "access.read", INSTALLATION)
+    guard = place_guard.PlaceGuard(conn, principal)
     if not shared_spaces.remove_member(conn, zone_id, resource_type, resource_id, principal.user_id, now_iso()):
         raise not_found("הפריט אינו חלק מהחלל המשותף.")
+    guard.check()
     audit(conn, actor=principal, action="zone.share.member_remove", decision="allowed", resource_type="zone", resource_id=zone_id, request_id=_rid(request),
           details={"resource": f"{resource_type}:{resource_id}"})
     _revoke(background, _all_users(conn))

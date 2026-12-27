@@ -173,7 +173,7 @@ def search(
         if not (_contains(e["name"], needle) or _contains(e["original_name"], needle) or _contains(e["entity_id"], needle) or _contains(e["area_name"], needle)
                 or _contains(e["friendly_name"] if isinstance(e["friendly_name"], str) else None, needle)):
             continue
-        if e["entity_id"] in alarm_hidden:
+        if e["entity_id"] in alarm_hidden or e["entity_id"] in ent_reach.area_out:  # AREA-RULE-2830: the area decides, wherever it is marked
             continue
         fid = ent_placed.get(e["entity_id"])
         if ent_out is not None:

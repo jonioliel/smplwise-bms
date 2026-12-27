@@ -4,7 +4,7 @@
  * server renames or drops is a compile error here.
  */
 import { api, get, path, post, put } from './client';
-import type { PageAccessAdded, PageAccessChoice, PageAccessDocument, PageAccessList, PageAccessMark, RecorderChoice } from './generated/wire-page-access';
+import type { PageAccessAdded, PageAccessChoice, PageAccessDocument, PageAccessList, PageAccessMark, PageAccessSettings, RecorderChoice } from './generated/wire-page-access';
 
 export type { PageAccessDocument, PageAccessMark, RecorderSource } from './generated/wire-page-access';
 export type SubjectKind = PageAccessMark['kind'];
@@ -18,6 +18,8 @@ export interface PageAccessBody {
 export const listPageAccess = () => get<PageAccessList>('access/page-access');
 export const getPageAccess = (kind: SubjectKind, id: string) => get<PageAccessDocument>(path`access/page-access/${kind}/${id}`);
 export const putPageAccess = (kind: SubjectKind, id: string, body: PageAccessBody) => put<PageAccessDocument>(path`access/page-access/${kind}/${id}`, body);
+/** ALARM-PAGES-2830: what closing the two alarm pages takes away, for everybody whose pages are chosen. */
+export const putPageAccessSettings = (body: PageAccessSettings) => put<PageAccessSettings>('access/page-access/settings', body);
 /** Back to what the roles decide, or to the permissions alone. */
 export const clearPageAccess = (kind: SubjectKind, id: string) => api<PageAccessDocument>(path`access/page-access/${kind}/${id}`, { method: 'DELETE' });
 export const addPagePermissions = (kind: SubjectKind, id: string, pages: string[]) =>

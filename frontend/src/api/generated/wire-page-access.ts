@@ -37,6 +37,8 @@ export interface PageAccessDocument {
   revision: number;
   updated_at: string | null;
   updated_by: string | null;
+  alarm_pages: "everywhere" | "pages";
+  alarm_elsewhere: string[];
   can_edit: boolean;
   can_add_permission: boolean;
 }
@@ -63,6 +65,10 @@ export interface PageAccessRole {
   name: string;
   scope_name: string;
   choice: boolean;
+}
+
+export interface PageAccessSettings {
+  alarm_pages: "everywhere" | "pages";
 }
 
 export interface PageAccessSubject {
@@ -97,6 +103,7 @@ export interface RecorderSource {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface PageAccessRoutes {
   "GET /api/v1/access/page-access": PageAccessList;
+  "PUT /api/v1/access/page-access/settings": PageAccessSettings;
   "GET /api/v1/access/page-access/{kind}/{subject_id}": PageAccessDocument;
   "PUT /api/v1/access/page-access/{kind}/{subject_id}": PageAccessDocument;
   "DELETE /api/v1/access/page-access/{kind}/{subject_id}": PageAccessDocument;

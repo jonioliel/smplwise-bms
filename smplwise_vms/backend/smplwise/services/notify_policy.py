@@ -192,6 +192,14 @@ SOURCES: tuple[Source, ...] = (
     # and how many are nobody's and get everything (`name` is one of the notes mail.*)
     _s("notify.mail_people", "כתובות המייל של ההתראות", "system", "info", "כדאי לבדוק את כתובות המייל של ההתראות",
        "{name} לצפייה ולשינוי: הגדרות › התראות › דואר יוצא.", who="managers", push=False, subject="system", resolves=False),
+    # ALARM-PAGES-2830 (services/page_access_alarm): once, after the upgrade - from how many people the alarm is gone because its pages are closed to them
+    _s("access.alarm_pages", "עמודי האזעקה סגורים למשתמשים", "system", "info", "האזעקה ירדה מהמסכים של חלק מהמשתמשים",
+       "האזעקה לא מוצגת בשום מסך למי ששני עמודי האזעקה סגורים לו. התראות אזעקה ממשיכות להגיע. מספר המשתמשים: {number}. לשינוי: הגדרות › משתמשים והרשאות.",
+       who="managers", push=False, subject="system", resolves=False),
+    # PLACE-DENY-NOTICE-2830 (services/place_deny_notice): once, after the upgrade - from how many people a denied place takes devices by their area too
+    _s("access.place_deny", "חסימה על מקום, לפי האזור", "system", "info", "חסימה על מקום חלה גם לפי האזור",
+       "חסימה על קומה או על בניין חלה עכשיו גם על התקנים ששייכים לשם לפי האזור, ולא רק על התקנים שמסומנים במפה. מספר המשתמשים: {number}. לצפייה: הגדרות › משתמשים והרשאות.",
+       who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.
     _s("partner.token_expiring", "ממשק שותפים: אסימון עומד לפוג", "system", "info", "אסימון שותף עומד לפוג", "{name}: בתוקף עד {detail}.", who="managers",

@@ -6,7 +6,10 @@ structure (T085). HA areas and floors are the owner's naming, not a scope - with
 on a multi-building site, under the installation setting "הרשאת בניין לפי" = "מפה + מיפוי אזורים" (the default), a holder bound to a
 BUILDING (or above it) also reaches the entities whose area the home mapping puts in that building (services/building_scope) - a union
 with the placement rule, decided here only (`FloorSet.mapped`, `mapping_decision`), so every caller of this module follows it. A floor
-binding never gains anything from the mapping, an unmapped area adds nothing, and an explicit deny on the floor the area maps to wins."""
+binding never gains anything from the mapping, an unmapped area adds nothing, and an explicit deny on the floor the area maps to wins,
+whether the mapping gives anything or not (a single building, or "מיקום במפה": what is denied stays denied) -
+except over a mark on the map of a floor the caller may use, where the setting `security.area_rule` says which of the two decides (AREA-RULE-2830;
+by default the mark)."""
 from __future__ import annotations
 
 import json
@@ -91,9 +94,13 @@ class FloorSet(set):
     # round 14: the entities this caller reaches through the home mapping (a building binding, the setting on); empty = the rule before
     mapped: frozenset[str] = frozenset()
     # PLACE-DENY-2830: held on the whole installation except the places a deny takes away: an entity is in reach unless it stands in one of
-    # them (`denied`, or `mapped_out`: its area belongs to one through the home mapping). An entity that stands nowhere stays in reach.
+    # them (`denied`), or its area belongs to one through the home mapping (`mapped_out`) and it is marked on no floor of his. An entity that
+    # stands nowhere stays in reach.
     everywhere: bool = False
     mapped_out: frozenset[str] = frozenset()
+    # AREA-RULE-2830: `mapped_out` again while the setting says that the area decides also over a mark on a floor of his, for every kind of
+    # holder; empty = the mark decides
+    area_out: frozenset[str] = frozenset()
     # for an operating permission, held in any way: a group that is out because of a member that stands in a denied place -> that member
     through: dict[str, str] = {}
 
@@ -107,7 +114,7 @@ OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bu
 _PLACES = ("floor", "building", "site")
 
 
-def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, set[str]]:
+def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, FloorSet]:
     """(installation-wide, floor ids): wide callers get an empty set, everyone else the floors where they hold it
     (a FloorSet carrying the explicitly denied floors too). A holder of the whole installation with a deny on a place is not wide: his
     FloorSet is `everywhere` but there."""
@@ -129,11 +136,11 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
         floors.mapped = mapped_entities(conn, principal, permission, floors.denied)
     if everywhere or _denied_somewhere(who, permission):
         floors.mapped_out = _mapped_out(conn, who, permission, floors.denied)
+        floors.area_out = _area_out(conn, floors.mapped_out)
         if permission in OPERATE:
             floors.through = _groups_out(conn, floors)
     if everywhere:
-        floors.mapped_out |= floors.through.keys()
-        if not floors.denied and not floors.mapped_out and not _denied_somewhere(who, permission, live=True):
+        if not floors.denied and not floors.mapped_out and not floors.through and not _denied_somewhere(who, permission, live=True):
             return True, FloorSet()  # every place of the deny was deleted: nothing stands there
     return False, floors
 
@@ -147,16 +154,21 @@ def _denied_somewhere(who: Evaluator, permission: str, *, live: bool = False) ->
 
 
 def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denied: frozenset[str]) -> frozenset[str]:
-    """The entities whose area the home mapping puts on a denied floor or in a denied building; empty while the mapping does not count."""
+    """The entities whose area the home mapping puts on a denied floor or in a denied building. The two settings of the mapping say what an area
+    gives; they never say what a deny takes. Asked only about a person with a deny."""
     from . import building_scope
 
-    if not building_scope.mapping_reach_on(conn):
-        return frozenset()
     gone = {r[0] for r in conn.execute("SELECT id FROM buildings WHERE deleted_at IS NULL").fetchall()
             if who.authorize(permission, ("building", r[0])).reason == "explicit_deny"}
     if not gone and not denied:
         return frozenset()
     return frozenset(eid for eid, (b, f) in building_scope.entity_targets(conn).items() if b in gone or f in denied)
+
+
+def _area_out(conn: sqlite3.Connection, mapped_out: frozenset[str]) -> frozenset[str]:
+    from . import building_scope
+
+    return mapped_out if mapped_out and building_scope.area_rule(conn) == "area" else frozenset()
 
 
 def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
@@ -192,10 +204,10 @@ def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
 
 
 def denied_place(conn: sqlite3.Connection, principal: Principal, permission: str, entity_id: str, placed: Placements | None = None) -> tuple[str, str] | None:
-    """The place whose deny keeps a holder of the whole installation from `entity_id`, and every other holder from a group of devices; None =
-    nothing does (or he is not such a holder)."""
+    """The place whose deny keeps a holder of the whole installation from `entity_id`, and every other holder from a group of devices or from a
+    device whose area decides (AREA-RULE-2830); None = nothing does (or he is not such a holder)."""
     _wide, floors = visible_floors(conn, principal, permission)
-    if not getattr(floors, "everywhere", False) and entity_id not in getattr(floors, "through", ()):
+    if not getattr(floors, "everywhere", False) and entity_id not in getattr(floors, "through", ()) and entity_id not in getattr(floors, "area_out", ()):
         return None
     placed = placements(conn) if placed is None else placed
     if entity_visible(False, floors, placed, entity_id):
@@ -314,6 +326,8 @@ def entity_visible(wide: bool, floors: set[str], placed: Placements, entity_id: 
         return not _in_denied_place(floors, places, entity_id)
     if not wide and entity_id in getattr(floors, "through", ()):  # a group with a member there, wherever the group itself stands
         return False
+    if not wide and entity_id in getattr(floors, "area_out", ()):  # AREA-RULE-2830: the area decides, whatever the map says
+        return False
     if not wide and denied and any(denied & set(p.get("share_floors") or ()) for p in places):
         return False
     return wide or any(p["floor_id"] in floors for p in places) or entity_id in getattr(floors, "mapped", ())
@@ -325,7 +339,10 @@ def _floors_of(places: list[dict[str, Any]]) -> set[str]:
 
 
 def _in_denied_place(floors: FloorSet, places: list[dict[str, Any]], entity_id: str) -> bool:
-    return entity_id in floors.mapped_out or bool(floors.denied & _floors_of(places))
+    """A deny on a place keeps the entity from him: it stands there, or its area belongs there and no mark puts it on a floor of his."""
+    if entity_id in floors.area_out or entity_id in floors.through or floors.denied & _floors_of(places):
+        return True
+    return entity_id in floors.mapped_out and not any(p["floor_id"] in floors for p in places)
 
 
 def barred(floors: set[str], placed: Placements, entity_id: str) -> bool:
@@ -333,7 +350,7 @@ def barred(floors: set[str], placed: Placements, entity_id: str) -> bool:
     else puts it in his reach. A device that is merely outside what he was given, or that stands nowhere, is not barred."""
     if not isinstance(floors, FloorSet):
         return False
-    return entity_id in floors.through or (_in_denied_place(floors, placed.get(entity_id, []), entity_id) and not entity_visible(False, floors, placed, entity_id))
+    return _in_denied_place(floors, placed.get(entity_id, []), entity_id) and not entity_visible(False, floors, placed, entity_id)
 
 
 # SCOPE-LISTS-2820: the alarm's own rows - each panel and each zone's bypass control (alarm.managed_controls) - are of these domains
@@ -360,12 +377,26 @@ def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[st
 
 
 def out_of_reach(conn: sqlite3.Connection, principal: Principal, permission: str) -> frozenset[str]:
-    """PLACE-DENY-2830: the entities a deny on their place keeps from a holder of the whole installation; empty for everybody else."""
+    """PLACE-DENY-2830: the entities a deny on their place keeps from a holder of the whole installation; for everybody else those whose area
+    decides (AREA-RULE-2830) and, for an operating permission, the groups with a member there; as a rule empty."""
     _wide, floors = visible_floors(conn, principal, permission)
     if not getattr(floors, "everywhere", False):
-        return frozenset()
+        return getattr(floors, "area_out", frozenset()) | frozenset(getattr(floors, "through", ()))
     placed = placements(conn)
-    return floors.mapped_out | {e for e in placed if not entity_visible(False, floors, placed, e)}
+    return frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if not entity_visible(False, floors, placed, e))
+
+
+def keeps_from(conn: sqlite3.Connection, principal: Principal, *permissions: str) -> frozenset[str]:
+    """RULES-DEVICES-2830: the entities a list that names devices leaves out for this person: those a deny on their place keeps from him for one
+    of the permissions (`barred`), however he holds it. A device that merely stands outside what he was given stays named."""
+    out: frozenset[str] = frozenset()
+    for permission in permissions:
+        wide, floors = visible_floors(conn, principal, permission)
+        if wide or not (floors.denied or floors.mapped_out or floors.through):
+            continue
+        placed = placements(conn)
+        out |= frozenset(e for e in {*placed, *floors.mapped_out, *floors.through} if barred(floors, placed, e))
+    return out
 
 
 def map_hidden(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
