@@ -51,7 +51,7 @@ export async function installSticker(page: Page, o: Partial<PublicSite> & { kind
 }
 
 const S = (id: string, name: string, place: string, kind: PublicSticker['kind'], last: string | null, reports = 0, more: Partial<PublicSticker> = {}): PublicSticker => ({ id, name, place, kind, url: `https://arx.example.test/t/#s.${`${id}Q7mZr2LkT9vXc4NbW8sHd3FjQ7mZr2Lk`.slice(0, 32)}`, on: true,
-  department_id: 'dept-maint', department: 'אחזקה', department_active: true, entity_id: null, created_at: '2026-12-01T08:00:00Z', replaced_at: null, last_scan_at: last, reports_month: reports, refused: 0, ...more });
+  department_id: 'dept-maint', department: 'אחזקה', department_active: true, category_id: null, entity_id: null, location_id: null, created_at: '2026-12-01T08:00:00Z', replaced_at: null, last_scan_at: last, reports_month: reports, refused: 0, ...more });
 
 export interface StickerSite { calls: { method: string; path: string; body: unknown }[] }
 /** The management side over the maintenance mock. `mode`: demo | worst | empty | off (the setting is off) | stopped (no public page yet). */

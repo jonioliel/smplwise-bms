@@ -70,6 +70,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
     # DANGER-SETTINGS-2820: only `tickets/intake/urgent-types`; the other routes stay on the ratchet
     "TicketsIntake": ("wire-tickets-intake.ts", ("tickets_intake",)),
+    # REPORT-STICKER-2820: only `maintenance/stickers`; the other routes stay on the ratchet
+    "Maintenance": ("wire-maintenance.ts", ("maintenance",)),
     # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
     "Insights": ("wire-insights.ts", ("insights",)),
 }
