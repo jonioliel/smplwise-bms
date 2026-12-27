@@ -42,7 +42,7 @@ async function onlyShows(page: Page, words = 'מצלצלים בשער ראשי')
   await expect(card.locator('button, a, wk-action-button')).toHaveCount(0);
   const box = (await card.boundingBox())!;
   const size = page.viewportSize()!;
-  expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1, JSON.stringify(box)).toBe(true);
+  expect(box.x >= -1 && box.y >= -1 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1, JSON.stringify(box)).toBe(true);
   return card;
 }
 

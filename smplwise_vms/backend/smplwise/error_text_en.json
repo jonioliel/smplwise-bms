@@ -2230,6 +2230,7 @@
 "רשימת המשתמשים של העמדה ישנה או שהמשתמש כבר לא בה. רעננו את הרשימה ונסו שוב.": "The station's user list is out of date or the user is no longer in it. Refresh the list and try again.",
 "רשימת העמדות אינה תקינה.": "The station list is not valid.",
 "רשימת העצמים אינה תקינה.": "Invalid list of objects.",
+"רשימת המסכים לא תקינה.": "The list of screens is not valid.",
 "רשימת הקבצים בחבילה פגומה.": "The list of files in the package is corrupt.",
 "רשימת הרשתות אינה תקינה.": "The list of networks is invalid.",
 "רשימת מזהים אינה תקינה.": "The ID list is not valid.",
