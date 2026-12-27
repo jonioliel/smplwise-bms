@@ -481,7 +481,8 @@ export const demoCalendars: CalendarsApi = {
     }
     const r = s.requests.find((x) => x.event_id === id);
     if (r && body.decision === 'approve' && r.conflicts_now && !body.displace_existing) {
-      throw new ApiError(409, { code: 'slot_held', user_message: 'החלון כבר תפוס על ידי אירוע שאושר קודם.', retryable: false, correlation_id: 'demo', details: {} });
+      const conflicts = overlaps(s, r.room_calendar_id ?? r.calendar.id, r.start, r.end).filter((o) => o.state === 'confirmed').map((o) => ({ event_id: o.event_id, calendar_id: o.calendar_id, start: o.start, end: o.end, title: o.title, state: o.state }));
+      throw new ApiError(409, { code: 'slot_held', user_message: 'החלון כבר תפוס על ידי אירוע שאושר קודם.', retryable: false, correlation_id: 'demo', details: { conflicts } });
     }
     if (r && body.decision === 'approve' && body.displace_existing && !s.settings.allow_displace) {
       throw new ApiError(409, { code: 'displace_disabled', user_message: 'בהתקנה הזאת אי אפשר לדחוק הזמנה שאושרה. אפשר לדחות את הבקשה.', retryable: false, correlation_id: 'demo', details: {} });
