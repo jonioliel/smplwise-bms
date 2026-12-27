@@ -403,7 +403,7 @@ def mail_of(model: dict[str, Any], link_base: str = "", *, test: bool = False) -
     intro = f'{_period(model)} ({w["duration_text"]})' + (f' · {model["site"]}' if model["site"] else "")
     quiet = [L["quiet"]] if model["quiet"] else []
     footer = word(ne.FOOTER, lang)
-    link = f"{link_base}/#/live/shift" if link_base else ""
+    link = f"{link_base}/#/shift/now" if link_base else ""
     text = "\n".join([ne._rtl(L["title"], lang), ne._rtl(intro, lang), "", *[ne._rtl(q, lang) for q in quiet], *[ne._rtl(f"{k}: {v}", lang) for k, v in rows], "",
                       *([link, ""] if link else []), ne._rtl(footer, lang)])
     subject = ne.oneline(f'{L["test"] if test else ""}Arx · {L["title"]} · {_period(model)}' + (f' · {model["site"]}' if model["site"] else ""), ne.MAX_SUBJECT)

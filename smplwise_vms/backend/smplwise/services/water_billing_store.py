@@ -3,10 +3,13 @@ events and the tariff rename; moved here by CR-RESPONSE-MODELS-CONSUMPTION-2450,
 are unchanged. The customer card's queries are the electricity ones (services/energy_billing_store.py; `only` as there)."""
 from __future__ import annotations
 
+import datetime as dt
 import sqlite3
 from decimal import Decimal
+from typing import Any
 
-from .customer_span import among
+from .bill_ledger import BillKind, both_sides, corrections, ended, left_to_pay, paid_voided, refunds_marked, traces
+from .customer_span import BILL_TEXTS, NEWEST, among, one_answer, typed
 from .natural_name import by_name
 
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
@@ -26,16 +29,16 @@ def rename_tariff(conn: sqlite3.Connection, tid: str, name: str, now: str) -> No
     conn.execute("UPDATE water_tariffs SET name = ?, updated_at = ? WHERE id = ?", (name, now, tid))
 
 
-def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
-    """Live water accounts, filtered by customer, a fragment of the account's or the customer's name and the status, by name."""
+def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None, named: bool = True) -> list[sqlite3.Row]:
+    """Live water accounts, filtered by customer, a fragment of the account's or (`named`) the customer's name and the status, by name."""
     mine, args = among("id", only)
     sql = "SELECT * FROM water_accounts WHERE deleted_at IS NULL" + mine
     if customer_id:
         sql += " AND customer_id = ?"
         args.append(customer_id)
     if q:
-        sql += " AND (name LIKE ? OR customer_id IN (SELECT id FROM energy_customers WHERE name LIKE ?))"
-        args += [f"%{q}%", f"%{q}%"]
+        sql += " AND (name LIKE ? OR customer_id IN (SELECT id FROM energy_customers WHERE name LIKE ?))" if named else " AND name LIKE ?"
+        args += [f"%{q}%"] * (2 if named else 1)
     if status:
         sql += " AND status = ?"
         args.append(status)
@@ -51,10 +54,10 @@ def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC", (aid,)).fetchall()
 
 
-def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
-               offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Decimal]]:
-    """(one page of bills newest period first, the number matching every filter, the counts by state and the open / paid sums - both
-    before the state filter)."""
+def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
+               offset: int, today: dt.date, only: frozenset[str] | None = None, after: str | None = None) -> tuple[list[sqlite3.Row], str | None, int, dict[str, int], dict[str, Any], int]:
+    """(one page of bills newest period first, where the next one begins (customer_span.one_answer), the number matching every filter, the counts by state, the open / paid sums and how
+    many are late on `today` - these three before the state filter)."""
     mine, args = among("b.account_id", only)
     where = ["1=1" + mine]
     if account_id:
@@ -64,21 +67,33 @@ def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id:
         where.append("b.customer_id = ?")
         args.append(customer_id)
     if q:
-        where.append("(b.number LIKE ? OR a.name LIKE ? OR c.name LIKE ? OR c.customer_number LIKE ?)")
-        args += [f"%{q}%"] * 4
+        found, texts = typed(q, BILL_TEXTS)
+        where.append(found)
+        args += texts
     base = f"FROM water_bills b LEFT JOIN water_accounts a ON a.id = b.account_id LEFT JOIN energy_customers c ON c.id = b.customer_id WHERE {' AND '.join(where)}"
     counts = {s: 0 for s in BILL_STATES}
     sums = {"open": Decimal("0.00"), "paid": Decimal("0.00")}
     for r in conn.execute(f"SELECT b.state, COUNT(*) {base} GROUP BY b.state", args).fetchall():
         counts[r[0]] = r[1]
-    for r in conn.execute(f"SELECT b.state, b.total {base} AND b.state IN ('issued','sent','paid')", args).fetchall():
-        sums["paid" if r[0] == "paid" else "open"] += Decimal(r[1] or "0")
+    billed = conn.execute(f"SELECT b.id, b.state, b.total, b.due_date, b.replaces_bill_id {base} AND b.state IN ('issued','sent','paid')", args).fetchall()
+    fixed = corrections(kind, conn, billed)
+    for r in billed:
+        c = fixed.get(r["id"])
+        sums["paid" if r["state"] == "paid" else "open"] += left_to_pay(r, c)
+        sums["paid"] += c.paid if c else 0  # the bill that was paid is replaced, and its money was paid all the same
+    late = sum(1 for r in billed if r["state"] != "paid" and r["due_date"] and r["due_date"] < today.isoformat() and ((c := fixed.get(r["id"])) is None or c.as_usual))
+    differences = [c.difference for c in fixed.values()]
+    said: dict[str, Any] = {k: str(v) for k, v in sums.items()}
+    if any(differences):
+        said["corrected"] = {"paid": str(sums["paid"] + sum(differences)), **both_sides(differences)}
+    over = conn.execute(f"SELECT b.id, b.state, b.replaces_bill_id {base} AND b.replaces_bill_id IS NOT NULL AND {ended(kind)}", args).fetchall()
+    said.update(traces(refunds_marked(kind, conn, [*billed, *over]).values(), paid_voided(kind, conn, over).values()))
     if state:
         base += " AND b.state = ?"
         args.append(state)
     total = conn.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
-    rows = conn.execute(f"SELECT b.* {base} ORDER BY b.period_end DESC, b.created_at DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
-    return rows, total, counts, sums
+    rows, more = one_answer(conn, f"SELECT b.* {base}", args, NEWEST, after, limit, offset)
+    return rows, more, total, counts, said, late
 
 
 def bill_events(conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:

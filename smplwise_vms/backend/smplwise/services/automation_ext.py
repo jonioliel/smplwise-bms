@@ -422,7 +422,8 @@ def device_reachable(ctx: Any, device_id: str) -> bool:
     a = ctx.access
     if a.wide(scope.MANAGE):
         return True
-    return any(a.allowed(scope.MANAGE, e) for e in _device_entities(ctx.conn, device_id))
+    ents = _device_entities(ctx.conn, device_id)
+    return any(a.allowed(scope.MANAGE, e) for e in ents) if ents else a.whole(scope.MANAGE)
 
 
 SAFETY_TRIGGER_TEXT = _t("ext.critical_safety_only")  # I18N-BACKEND-2490: a `Msg`, its string value the Hebrew as before

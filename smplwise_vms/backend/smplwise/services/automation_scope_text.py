@@ -27,6 +27,11 @@ AUTOMATION: dict[str, tuple[str, str]] = {
     # sentences with a permission label / a device name
     "no_grant_at": ("אין לך הרשאה ל{perm} ב־{name}.", "You do not have the permission \"{perm}\" for {name}."),
     "no_control_of": ("אין לך הרשאת שליטה ב־{name}.", "You do not have permission to control {name}."),
+    # PLACE-DENY-2830: a scene, a script or an automation that also drives a device in a place denied to the caller; it names no device
+    "denied_inside": ("הפעולה מפעילה גם התקן שאין לך הרשאה אליו, ולכן לא הופעל דבר.",
+                      "This also operates a device you have no permission for, so nothing was started."),
+    "denied_unknown": ("לא ידוע אילו התקנים הפעולה מפעילה, ויש מקום שאין לך הרשאה להפעיל בו התקנים. לכן לא הופעל דבר.",
+                       "It is not known which devices this operates, and there is a place where you may not operate devices, so nothing was started."),
     # AKUVOX-READONLY-2610 review round 2 (M7): a door of a station Arx connects read only
     "station_read_only": ("{name} שייך לעמדה שמחוברת לקריאה בלבד בגרסה הזו, ולכן אי אפשר לפתוח אותו מאוטומציה או מסצנה.",
                           "{name} belongs to a station connected read only in this version, so an automation or a scene cannot open it."),

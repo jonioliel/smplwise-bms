@@ -3,6 +3,7 @@ which is not configured and which is failing — never one green light for every
 cached for a short while so the settings page cannot hammer the NVR."""
 from __future__ import annotations
 
+import datetime as dt
 import os
 import shutil
 import sqlite3
@@ -21,14 +22,17 @@ from ..i18n import Lit, cat, join, t
 from . import health_report_text  # noqa: F401 - registers the `health.*` texts (I18N-BACKEND-2490)
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
+from . import restore_files
 from . import health_levels
 from . import public_origin
+from .timeutil import site_zone
 from .ttl_cache import TtlCache
 from ..mode import installation_mode, is_ha_only
 from ..test_reset import register_reset
 
 PROBE_TTL_S = 20
 HA_GRACE_S = 60  # NVR-less mode: a Home Assistant disconnection longer than this is an error
+STORAGE_WARN_FREE = 2 * 1024**3  # less than this is a warning, while there is still time
 STORAGE_ERROR_FREE = 512 * 1024**2  # less free space than this on /data is an error (the report's storage check and the top-bar summary)
 STARTED = time.time()
 # CR-HEALTH-POLLERS (03:F21, F14): the shared TTL cache; one probe per key at a time, so two report builds probe once
@@ -200,7 +204,7 @@ def _storage_check(settings: Settings) -> dict[str, Any]:
         du = shutil.disk_usage(settings.data_dir)
         sizes = {"plans": _dir_size(settings.plans_dir), "thumbs": _dir_size(settings.data_dir / "thumbs"), "backups": _dir_size(settings.data_dir / "backups"), "exports": _dir_size(settings.data_dir / "exports"), "imported": _dir_size(settings.data_dir / "imported")}
         free_ratio = du.free / du.total if du.total else 1
-        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < 2 * 1024**3 or free_ratio < 0.10) else "ok"
+        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < STORAGE_WARN_FREE or free_ratio < 0.10) else "ok"
         refused = recent_storage_refusal_age()  # T068-EDGE-2450: a write was refused for lack of space although `free` looks fine (quota)
         if refused is not None:
             st = "error"
@@ -465,21 +469,34 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     pb_n = len(PB.active())
     checks.append(_check("sessions", t("health.sessions.label"), "ok", t("health.sessions.detail", live=live_n, playback=pb_n), live=live_n, playback=pb_n))
     backups = backup_svc.list_backups(settings)
-    last = backups[0] if backups else None
+    last = next(iter(backup_svc.own(backups)), None)
     bage = _age_s(last["created_at"]) if last else None
-    detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
+    detail = t("health.backups.detail", count=len(backup_svc.complete(backups)), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
+    if last and last.get("missing_parts"):
+        detail = join(" · ", [_left_out(last), detail])
+    cut = restore_files.last_outcome(settings)  # RESTORE-SAFE-2820
+    if cut is not None:
+        said = t("health.restore.undone", archive=cut["archive"]) if cut["undone"] else t("health.restore.left", archive=cut["archive"], n=cut["left_count"])
+        detail = join(" · ", [said, detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or cut is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
+
+
+def _left_out(backup: dict[str, Any]) -> Any:
+    """BACKUP-HONEST-2820: the sentence about a backup that was made without the measurements of a meter kind (`missing_parts`)."""
+    return t("health.backups.without_" + "_".join(backup["missing_parts"]))
 
 
 def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
     """PRE-UPGRADE-COPY-2800: the sentence about an upgrade that went on without its safety copy, or None."""
     r = backup_svc.no_pre_upgrade_copy(conn, backups)
+    if r and r["reason"] == "without_files":  # BACKUP-SIZE-2820
+        return t("health.pre_upgrade.without_files", version=r["to"])
     return t("health.pre_upgrade.none", version=r["to"], reason=t(f"health.pre_upgrade.{r['reason']}")) if r else None
 
 
@@ -705,11 +722,83 @@ def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
 
 
+def critical_reach_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """ALERTS-REACH-2820: critical notifications of the last week that no channel brought to anybody and that nobody has seen (services/notify_reach).
+    Like `critical_mail`: an orange line of the report, a count, never the top banner."""
+    try:
+        from . import notify_reach
+
+        n = notify_reach.count(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not n:
+        return None
+    return _check("critical_reach", t("health.critical_reach.label"), "warn", t("health.critical_reach.one") if n == 1 else t("health.critical_reach.many", n=n), unreached=n)
+
+
+def offbox_key_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """OFFBOX-OWN-COPIES-2820: the key of the encrypted copies outside the computer was never exported (offbox_keys.not_exported), also after
+    the key was replaced. An orange warning in the report, never the top banner (owner rule 10.12), until the key in use is exported. The card's
+    key opens Backup and restore (screens/system-diagnostics-health-view.ts)."""
+    from . import offbox_keys
+
+    try:
+        if offbox_keys.not_exported(conn, settings.data_dir) is None:
+            return None
+        detail = t("health.offbox_key.detail")
+    except offbox_keys.OffboxError:
+        detail = t("health.offbox_key.unreadable")
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    return _check("offbox_key", t("health.offbox_key.label"), "warn", detail)
+
+
+# what does not happen while a job fails, in the order it is said; every other job is said with one sentence, by their number
+TOLD_JOBS = ("water alerts", "water sampler", "energy sampler", "meter alerts", "water billing", "energy billing", "maintenance")
+# the jobs that go over things one by one, and where their names are
+TOLD_ITEMS = {"water alerts": ("water_meters", "display_name"), "water sampler": ("water_meters", "display_name"), "energy sampler": ("energy_meters", "display_name"),
+              "meter alerts": ("energy_meters", "display_name"), "generator alerts": ("generator_devices", "name"), "elevator alerts": ("infra_elevators", "name")}
+
+
+def background_jobs_check(conn: sqlite3.Connection, *, names: bool = False) -> dict[str, Any] | None:
+    """JOBS-FAIL-SILENT-2820: work in the background that failed `background_jobs.MANY` times in a row (services/background_jobs.py). An orange
+    warning in the report, never the top banner (owner rule 10.12). It says what does not happen, never the name of a job; the names of the meters,
+    generators and elevators for a system administrator only (`names`)."""
+    from .background_jobs import JOBS
+
+    try:
+        failing = JOBS.failing()
+        jobs = {job: r for (job, item), r in failing.items() if not item}
+        items = {job: {item: r for (j, item), r in failing.items() if j == job and item} for job in TOLD_ITEMS if job not in jobs}
+        items = {job: of for job, of in items.items() if of}
+        if not jobs and not items:
+            return None
+        tz = site_zone(conn)
+
+        def since(records: Any) -> str:
+            return dt.datetime.fromtimestamp(min(r.since for r in records), tz).strftime("%d.%m, %H:%M")
+
+        parts: list[Any] = [t(f"health.background_jobs.{job.replace(' ', '_')}", since=since([jobs[job]])) for job in TOLD_JOBS if job in jobs]
+        for job, of in items.items():
+            parts.append(t(f"health.background_jobs.some_{job.replace(' ', '_')}", n=len(of), since=since(of.values())))
+            if names:
+                table, name = TOLD_ITEMS[job]
+                called = [r[0] for r in conn.execute(f"SELECT {name} FROM {table} WHERE id IN ({','.join('?' * len(of))}) ORDER BY {name}", list(of))]
+                if called:
+                    parts.append(t("health.background_jobs.names", names=", ".join(called[:5]) + (" …" if len(called) > 5 else "")))
+        if others := [r for job, r in jobs.items() if job not in TOLD_JOBS]:
+            parts.append(t("health.background_jobs.others", n=len(others), since=since(others)))
+        parts.append(t("health.background_jobs.what_now"))
+        return _check("background_jobs", t("health.background_jobs.label"), "warn", join(" ", parts), jobs=len(jobs), items=sum(len(of) for of in items.values()))
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach", "offbox_key", "background_jobs"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -939,7 +1028,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn)):
+                  critical_mail_check(conn), critical_reach_check(conn), offbox_key_check(settings, conn), background_jobs_check(conn, names=names)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -1029,21 +1118,27 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     if thumbnails.STATE.get("last_error") == "ffmpeg_missing":
         items.append({"id": "thumbnails", "status": "warn", "label": t("health.sum.ffmpeg")})
     try:  # T035 (outage run): a full data disk reaches every operator, not only the administrator's health report (same threshold)
-        if shutil.disk_usage(settings.data_dir).free < STORAGE_ERROR_FREE:
+        free = shutil.disk_usage(settings.data_dir).free
+        if free < STORAGE_ERROR_FREE:
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage")})
         elif recent_storage_refusal_age() is not None:  # T068-EDGE-2450: writes are being refused although the volume reports free space
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage_refused")})
+        elif free < STORAGE_WARN_FREE:  # ALERTS-REACH-2820: said before it is full
+            items.append({"id": "storage", "status": "warn", "label": t("health.sum.storage_low")})
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)
-    last_age = _age_s(backups[0]["created_at"]) if backups else None
+    whole = backup_svc.own(backups)
+    last_age = _age_s(whole[0]["created_at"]) if whole else None
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         items.append({"id": "backups", "status": "warn", "label": uncopied})
-    elif not backups:
+    elif not whole:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})
+    elif whole[0].get("missing_parts"):
+        items.append({"id": "backups", "status": "warn", "label": _left_out(whole[0])})
     from .tickets import public_portal
 
     dropped_1h = public_portal.worker_stats()["dropped_1h"]

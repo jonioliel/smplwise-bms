@@ -55,13 +55,26 @@ def test_writers_queued_longer_than_a_second_keep_their_order(db):
 
 
 def test_a_holder_still_inside_begin_is_not_reported_as_a_stray(db, monkeypatch, caplog):
-    """Re-review: the gate's holder may still be in BEGIN IMMEDIATE, waiting for another process - not a manual COMMIT."""
+    """Re-review: the gate's holder may still be in BEGIN IMMEDIATE, waiting for another process - not a manual COMMIT.
+
+    TEST-LOAD-SENSITIVE-2820: the other process lets go when the check has looked, not after 1.6 s of a 3 s limit. A loaded machine
+    could use up the holder's 3 s; and had the check come late, the test would have passed without ever seeing a holder inside BEGIN."""
     import logging
 
-    monkeypatch.setattr(db_mod, "BUSY_TIMEOUT_S", 3.0)
+    limit = 60.0  # how long a test that hangs may hang; nothing here waits for it to pass
+    monkeypatch.setattr(db_mod, "BUSY_TIMEOUT_S", limit)
+    look = db_mod._report_stray_holders
+    looked = threading.Event()
+    beginning: list[bool] = []
+
+    def looks(gate: WriteGate, waiter: str) -> None:
+        beginning.append(bool(set(db_mod._gate_tokens) & set(db_mod._beginning)))
+        look(gate, waiter)
+        looked.set()
+
+    monkeypatch.setattr(db_mod, "_report_stray_holders", looks)
     outside = sqlite3.connect(db.path, isolation_level=None, check_same_thread=False)
     outside.execute("BEGIN IMMEDIATE")
-    threading.Timer(1.6, lambda: outside.execute("ROLLBACK")).start()
     results: list[str] = []
 
     def writer(name: str) -> None:
@@ -69,17 +82,23 @@ def test_a_holder_still_inside_begin_is_not_reported_as_a_stray(db, monkeypatch,
             set_setting(conn, name, "1")
             results.append(name)
 
+    a = threading.Thread(target=writer, args=("beginning holder",), daemon=True)
+    b = threading.Thread(target=writer, args=("second",), daemon=True)
     with caplog.at_level(logging.ERROR, logger="smplwise.db"):
-        a = threading.Thread(target=writer, args=("beginning holder",))
-        a.start()
-        deadline = time.monotonic() + 2
-        while not db.gate.state()["held"] and time.monotonic() < deadline:
-            time.sleep(0.005)
-        b = threading.Thread(target=writer, args=("second",))
-        b.start()
-        a.join(10)
-        b.join(10)
-    outside.close()
+        try:
+            a.start()
+            deadline = time.monotonic() + limit
+            while not db.gate.state()["held"] and time.monotonic() < deadline:
+                time.sleep(0.005)
+            assert db.gate.state()["held"]
+            b.start()
+            assert looked.wait(limit), "the second writer never looked at the holder"
+        finally:
+            outside.execute("ROLLBACK")
+            outside.close()
+        a.join(limit)
+        b.join(limit)
+    assert beginning and all(beginning), "the check looked while the holder was inside BEGIN"
     assert results == ["beginning holder", "second"]
     assert not any("outside a transaction" in r.getMessage() for r in caplog.records)
 

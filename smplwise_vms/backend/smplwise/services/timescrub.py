@@ -137,6 +137,15 @@ def layer_permissions(conn: sqlite3.Connection, principal: Principal, floor_id: 
     return out
 
 
+def _shown(conn: sqlite3.Connection, principal: Principal, per_layer: dict[str, list[str]]) -> dict[str, list[str]]:
+    """SCOPE-LISTS-2820: the alarm's own rows (a zone's bypass control is a switch of another layer) need alarm.view, as on the live map, and
+    what stands in a denied place is not shown on any floor (PLACE-DENY-2830)."""
+    from . import ha_scope
+
+    hidden = ha_scope.map_hidden(conn, principal)
+    return {layer: [e for e in ids if e not in hidden] for layer, ids in per_layer.items()} if hidden else per_layer
+
+
 def _locked(extra: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"status": "not_permitted", "retention_days": None, "from": None, **(extra or {})}
 
@@ -174,7 +183,7 @@ def snapshot(conn: sqlite3.Connection, principal: Principal, floor_id: str, at_i
     t = parse_utc(at_iso)
     cov = coverage(conn, iso_utc(t - dt.timedelta(days=1)), iso_utc(t + dt.timedelta(days=1)))
     presence_days = ha_history.presence_retention_days(conn)
-    per_layer = floor_entities(conn, floor_id, at_iso)
+    per_layer = _shown(conn, principal, floor_entities(conn, floor_id, at_iso))
     layers: dict[str, Any] = {}
     # every gap the history may still span (a state known from a change days ago must not cross a gap older than the window)
     all_gaps = ha_history.gaps(conn, iso_utc(t - dt.timedelta(days=ha_history.RETENTION_DAYS)), at_iso)
@@ -254,7 +263,7 @@ def history_range(conn: sqlite3.Connection, principal: Principal, floor_id: str,
     cov = coverage(conn, lo, hi)
     before_gaps = ha_history.gaps(conn, iso_utc(parse_utc(lo) - dt.timedelta(days=ha_history.RETENTION_DAYS)), lo)  # for the initial states
     presence_days = ha_history.presence_retention_days(conn)
-    per_layer = floor_entities(conn, floor_id, None)
+    per_layer = _shown(conn, principal, floor_entities(conn, floor_id, None))
     wanted = [layer for layer in RANGE_LAYERS if layer in layers]
     ids = sorted({e for layer in wanted if layer in ENTITY_LAYERS and perms[layer] for e in per_layer[layer]})
     native = 0

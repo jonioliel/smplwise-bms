@@ -1,7 +1,7 @@
 """Response models of routers/backup.py (RESPONSE-MODELS-E-2480, code review 07:F8 step 2)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -25,12 +25,35 @@ class BackupBackupsApiBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
-    sensitive: BackupBackupsApiBackupSensitive
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
+    sensitive: BackupBackupsApiBackupSensitive | None
+
+
+class BackupBackupsApiFailed(ExactModel):
+    at: str
+    kind: str
+    reason: str
+    needed_bytes: Num | None
+    free_bytes: Num | None
+    without_files: bool
+
+
+class BackupBackupsApiRestoreInterrupted(ExactModel):
+    at: str
+    archive: str
+    safety: str | None
+    reason: str
+    undone: bool
+    left: list[str]
+    left_count: Num
+    retry: bool
 
 
 class BackupBackupsApi(ExactModel):
@@ -38,6 +61,11 @@ class BackupBackupsApi(ExactModel):
     policy: dict[str, Num]
     bytes: Num
     schema_version: Num
+    max_upload_bytes: Num
+    free_bytes: Num | None
+    failed: BackupBackupsApiFailed | None
+    restore_interrupted: BackupBackupsApiRestoreInterrupted | None
+    not_included: list[str]  # what is on this installation and a backup made now would leave out
 
 
 class BackupCreateBackupSensitive(ExactModel):
@@ -56,6 +84,9 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
     sensitive: BackupCreateBackupSensitive
 
 
@@ -203,6 +234,7 @@ class BackupBackupManifest(ExactModel):
     tables: dict[str, Num]
     files: Num
     missing_files: list[Any]
+    not_included: list[str] = None  # absent in an archive that was made before it
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -214,13 +246,17 @@ class BackupBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
-    sensitive: BackupCreateBackupSensitive
-    manifest: BackupBackupManifest
+    without_files: bool
+    missing_parts: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
+    sensitive: BackupCreateBackupSensitive | None
+    manifest: BackupBackupManifest | None
+    error: str = None
 
 
 class BackupRestoreBackupDoorAutomations(ExactModel):
@@ -284,6 +320,28 @@ class BackupRestoreMailRecipients(ExactModel):
     waiting: int
 
 
+class BackupRestoreShiftPerson(ExactModel):
+    team_id: str
+    team_name: str
+    name: str
+    role: Literal["member", "manager", "backup"]
+
+
+class BackupRestoreShiftTeam(ExactModel):
+    id: str
+    name: str
+
+
+class BackupRestoreBackupShifts(ExactModel):
+    """SHIFT-ROSTER-2820: the open teams after the restore. `unlinked`: people of a team who have no account here; they keep their place and their name until
+    a manager puts somebody there. `uncovered`: teams without one active member - their alerts go to whoever receives them without a team. `left_out`: teams
+    of a merge that were not added, because a team with that name is here."""
+    teams: int
+    unlinked: list[BackupRestoreShiftPerson]
+    uncovered: list[BackupRestoreShiftTeam]
+    left_out: list[str]
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -295,11 +353,12 @@ class BackupRestoreBackup(ExactModel):
     bakes_swept: Num
     skipped_unsafe: dict[str, Any]
     kept_current: list[str]
+    not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: what the archive says it does not have; null = it does not say
     roles_pruned: list[Any]
     door_automations: BackupRestoreBackupDoorAutomations
     energy: BackupRestoreBackupEnergy
     water: BackupRestoreBackupEnergy
-    app_version: str
+    app_version: str | None
     created_at: str
     update_apply_enabled: BackupRestoreBackupUpdateApplyEnabled
     backgrounds_rejected: list[Any]
@@ -307,6 +366,7 @@ class BackupRestoreBackup(ExactModel):
     dependents_dropped: dict[str, Num]  # CORE-01 (SEC-FIX-2520): rows outside the archive's tables whose parent did not come back
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
     mail_recipients: BackupRestoreMailRecipients
+    shifts: BackupRestoreBackupShifts
     settings_invalid: list[str]  # CORE-04 (SEC-FIX-2520): archive settings a settings write would refuse - skipped, current value kept
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None

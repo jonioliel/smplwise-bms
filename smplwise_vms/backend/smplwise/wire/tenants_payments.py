@@ -181,6 +181,16 @@ class TenantChargePreviewUnit(ExactModel):
     problem: PriceProblem | None
 
 
+class TenantChargeSame(ExactModel):
+    """PAYMENT-ASK-ONCE-2820: a demand of the building that is there already and asks some of the same units for the same: title, prices and
+    due date, or a monthly one that is open."""
+    id: str
+    title: str
+    state: Literal["open", "closed"]
+    recurrence: Literal["once", "monthly"]
+    created_at: str
+
+
 class TenantChargePreview(ExactModel):
     """POST /tenants/charges/preview (TENANTS-PAY-BY-SIZE-2730): every unit a new demand would charge, in the screen's order, how many it
     charges and the total; `problems` units cannot be priced (the demand is refused until they can). Nothing was written."""
@@ -189,4 +199,6 @@ class TenantChargePreview(ExactModel):
     count: int
     total_minor: int
     problems: int
+    same: list[TenantChargeSame]
+    """The newest first; it is said, and the demand can be opened all the same."""
     units: list[TenantChargePreviewUnit]

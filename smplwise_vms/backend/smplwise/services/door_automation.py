@@ -39,7 +39,7 @@ from ..db import Database, get_setting, set_setting
 from ..errors import ApiError, forbidden
 from ..rbac import INSTALLATION, STATION, Decision, Principal, authorize, permissions_anywhere, role_permissions
 from ..rbac import _active_bindings as rbac_active_bindings
-from . import door_authority, intercom_doors, intercom_sync, trusted_caller
+from . import door_authority, ha_scope, intercom_doors, intercom_sync, trusted_caller
 
 log = logging.getLogger("smplwise.door_automation")
 
@@ -406,8 +406,9 @@ def manage_reach(conn: sqlite3.Connection, principal: Principal, item_id: str | 
     (its entities on their floors). An explicit deny at any scope above a floor removes that floor (rbac deny wins)."""
     if is_operator(principal):
         return None
-    if authorize(conn, principal, "automation.manage", INSTALLATION).allowed:
-        return "installation"
+    everywhere = authorize(conn, principal, "automation.manage", INSTALLATION).allowed
+    if everywhere and (item_id is None or ha_scope.visible_floors(conn, principal, "automation.manage")[0]):
+        return "installation"  # PLACE-DENY-2830: with a denied place the item decides, below
     if "automation.manage" not in permissions_anywhere(conn, principal):
         return None  # cheap exit for everyone who holds it nowhere (the floor walk below is per floor)
     from . import automation_scope as scope
@@ -422,7 +423,7 @@ def manage_reach(conn: sqlite3.Connection, principal: Principal, item_id: str | 
         automation_view.get_item(ctx, "automation", item_id)
     except ApiError:
         return None
-    return "floor"
+    return "installation" if everywhere else "floor"
 
 
 def _implied(conn: sqlite3.Connection, principal: Principal, item_id: str | None = None) -> str | None:

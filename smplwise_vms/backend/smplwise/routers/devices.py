@@ -84,15 +84,9 @@ def _visible_entities(conn: sqlite3.Connection, principal: Principal, reads: _Re
     rows, scoped = ha_scope.scoped_rows(conn, principal, READ, reads.entities())
     # review L2: the alarm's own rows (each panel, each zone's bypass control) also need alarm.view at the entity's floor
     # scope - devices.read alone shows the building's devices, not its alarm system
-    owned = {r["entity_id"] for r in rows if r["domain"] == "alarm_control_panel"} | (reads.managed() & {r["entity_id"] for r in rows if r["domain"] in ("switch", "select")})
-    if owned:
-        wide, floors = ha_scope.visible_floors(conn, principal, "alarm.view")
-        if not wide:
-            placed = ha_scope.own_placements(conn)
-            hidden = {e for e in owned if not ha_scope.entity_visible(False, floors, placed, e)}
-            if hidden:
-                rows, scoped = [r for r in rows if r["entity_id"] not in hidden], True
-    return rows, scoped
+    hidden = ha_scope.alarm_hidden(conn, principal, reads.managed())
+    kept = [r for r in rows if r["entity_id"] not in hidden] if hidden else rows
+    return kept, scoped or len(kept) != len(rows)
 
 
 def _bulk_flags(conn: sqlite3.Connection, principal: Principal, reads: _RequestReads | None = None) -> dict[str, Any]:

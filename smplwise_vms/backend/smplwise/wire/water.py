@@ -10,6 +10,9 @@ from pydantic import Field
 
 from . import WireModel
 from .energy_connect import MeterPlace
+from .energy_meters import MeterCaughtUp
+
+NO_JSON: frozenset[str] = frozenset({"GET /infra/water/consumption.csv", "GET /infra/water/events.csv"})  # files
 
 Coverage = Literal["full", "partial", "none"]
 MeterKind = Literal["main", "sub", "irrigation", "cooling", "pool", "other"]
@@ -90,6 +93,7 @@ class WaterHeld(WireModel):
     """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
     at: str
     value_l: float
+    until: str | None  # METER-REPLAY-2820: numbers that are probably old wait, until then at the latest; null when it waits for the next reading
 
 
 class WaterMeter(WireModel):
@@ -186,6 +190,7 @@ class WaterSeriesPoint(WireModel):
     litres: float | None
     value: WaterDisplay | None
     coverage: Coverage
+    gap: Literal["split", "added"] = Field(default=None, description="With `gaps=true`, a day: a share of a gap, or the whole of one.")
 
 
 class WaterSeries(WireModel):
@@ -193,6 +198,7 @@ class WaterSeries(WireModel):
     bucket: Literal["15m", "1h", "1d"]
     unit: Literal["L"]
     items: list[WaterSeriesPoint]
+    gaps: list[MeterCaughtUp] = Field(default=None, description="Only when asked for (`gaps=true`).")
 
 
 class WaterReading(WireModel):

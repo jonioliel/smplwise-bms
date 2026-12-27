@@ -113,6 +113,17 @@ def plan_asset_dir(data_dir: Path, asset_id: Any) -> Path | None:
 # (table, column) -> the folder that column's file lives in, from the row. The product writes every one of these shapes:
 # routers/plans.py (`plans/<asset id>/source.*`, `version-*.png`, `*.stylized.png`), services/floor_images.py, plan_bakes.py,
 # routers/energy_billing.py (`energy/bills/<year>/<id>.pdf`) and services/energy_billing.py (`energy/assets/<sha>.png`).
+def _document_dir(data_dir: Path, file_id: Any) -> Path | None:
+    from .tenants.gate_document_store import folder_of
+
+    return folder_of(Path(data_dir), file_id)
+
+
+def _inquiry_dir(data_dir: Path, photo_id: Any) -> Path | None:
+    """`tenants/inquiries/<photo id>/` (services/tenants/gate_inquiry_store.write_photo)."""
+    return Path(data_dir) / "tenants" / "inquiries" / photo_id if isinstance(photo_id, str) and re.fullmatch(_ID, photo_id) else None
+
+
 COLUMN_ROOTS: dict[tuple[str, str], Any] = {
     ("plan_assets", "storage_path"): lambda d, row: plan_asset_dir(d, _row_value(row, "id")),
     ("plan_versions", "image_path"): lambda d, row: plan_asset_dir(d, _row_value(row, "asset_id")),
@@ -121,6 +132,8 @@ COLUMN_ROOTS: dict[tuple[str, str], Any] = {
     ("plan_bakes", "path"): lambda d, row: Path(d) / "plans" / "bakes",
     ("energy_bills", "pdf_path"): lambda d, row: Path(d) / "energy" / "bills",
     ("energy_assets", "storage_path"): lambda d, row: Path(d) / "energy" / "assets",
+    ("tenant_document_files", "path"): lambda d, row: _document_dir(d, _row_value(row, "id")),  # TENANT-DOCUMENTS-2820
+    ("tenant_inquiry_files", "path"): lambda d, row: _inquiry_dir(d, _row_value(row, "id")),  # BACKUP-NOT-INCLUDED-2820
 }
 
 

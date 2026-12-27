@@ -79,6 +79,10 @@ RULES: dict[str, Rule] = {
     "tenant_app_seen": Rule("with_parent", "go with their phone (rows of a phone that no longer exists are deleted)"),
     "tenant_messages": Rule("clock", "retention.messages_months after it was sent (written, for a draft)"),
     "tenant_message_recipients": Rule("with_parent", "go with their message"),
+    "tenant_documents": Rule("clock", "documents.deleted_days after it was deleted; a published or hidden document is kept"),
+    "tenant_document_versions": Rule("with_parent", "go with their document"),
+    "tenant_document_files": Rule("clock", "go with their document, the stored files first; a file nobody published is kept 24 hours"),
+    "tenant_document_reads": Rule("purge", "go with the resident's card (privacy.purge_card), or with their document"),
     "tenant_message_templates": Rule("clock", "a deleted template is kept 30 days"),
     "tenant_inquiries": Rule("clock", "retention.inquiries_months after it was closed (an open inquiry is kept)"),
     "tenant_inquiry_messages": Rule("with_parent", "go with their inquiry"),
@@ -359,6 +363,9 @@ def run(conn: sqlite3.Connection, data_dir: Path | str, now: dt.datetime | None 
     out["values_forgotten"] = sum(f.run(conn, "values", lambda cid=cid: forget_card_values(conn, cid)) for cid in _purged_with_values(conn))
     out["tenant_messages"] = f.run(conn, "messages", lambda: _delete_messages(conn, c))
     out["tenant_inquiries"], out["inquiries_kept_files"] = f.run(conn, "inquiries", lambda: _delete_inquiries(conn, Path(data_dir), c), (0, 0))
+    from . import document_files
+
+    out["tenant_documents"], out["tenant_document_files"] = f.run(conn, "documents", lambda: document_files.clean(conn, Path(data_dir), now), (0, 0))
     out["tenant_charges"] = f.run(conn, "charges", lambda: _delete_charges(conn, c))
     out["tenant_activity"] = f.run(conn, "activity", lambda: _delete_activity(conn, c))
     from . import link_send

@@ -34,14 +34,14 @@ import datetime as dt
 import json
 import logging
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..db import new_id, now_iso
 from ..rbac import Principal
 from . import notify
 from . import notify_settings as nsettings
-from . import push, user_events
+from . import notify_morning, notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
 from .notify_policy import get_policy
 from .notify_visibility import Reach, principal_of, principals_of
@@ -92,6 +92,12 @@ class Dispatch:
     @property
     def severity(self) -> str:
         return self.n["severity"]
+
+    @property
+    def in_care(self) -> bool:
+        """SHIFT-ALERT-2820: an escalation that goes out although somebody holds the alert (the next holder, the next shift). A channel carries it into its
+        job: the check before each attempt then leaves out only the condition that the alert is still open."""
+        return bool(self.item.get("held"))
 
     def window_holds(self, channel: str) -> bool:
         """An active quiet window holds THIS channel (never an escalation). By default only phone / browser push: the others ignore the window."""
@@ -389,7 +395,7 @@ class WebPushChannel(Channel):
             lang = t.data.get("lang") or "he"
             payload = payload_v2(d.note(lang, t.data.get("own")), d.settings["lockscreen"], tokens=t.data.get("tokens"), door=t.data["door"], tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
             job = push.Job(s["id"], t.user_id, s["endpoint"], s["p256dh"], s["auth"], push.encode_payload(payload), "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
-                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode)  # type: ignore[arg-type]
+                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode, in_care=d.in_care)  # type: ignore[arg-type]
             notifier.attempt(job, key)
 
 
@@ -425,7 +431,7 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
         n = notify._row_note(row)
         if mode in ("new", "renotify", "escalate") and n["state"] == "resolved":
             return  # the condition already ended: the inbox row says so
-        if mode == "escalate" and n["state"] != "open":
+        if mode == "escalate" and n["state"] != "open" and not item.get("held"):  # `held`: SHIFT-ALERT-2820, the next holder or the next shift
             return  # acknowledged: escalation stops at once
         try:
             if (now - parse_utc(item.get("queued_at") or iso_utc(now))).total_seconds() > SENT_STALE_S:
@@ -460,6 +466,13 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             from .tickets import notify_matrix
 
             channels = notify_matrix.channels_for(conn, n, channels, frozenset(CHANNELS))
+        if n["source"] == notify_morning.SOURCE:  # ALERTS-MORNING-2820: where the night was silent for this person
+            channels = notify_morning.channels(n)
+        from .shifts import alerts as shift_alerts
+
+        shift = shift_alerts.route(conn, nid, mode, item)  # SHIFT-ALERT-2820: who is woken by an alert that goes to a shift (None = not one)
+        if shift is not None:
+            channels = shift.channels(channels)
         rung = _rung_before(conn, n, mode)
         for name in ("webpush", "email", "app", "announce", "whatsapp"):  # the channels, in the order they are shown; the reserved one (ha_mobile) is never planned
             if not channels.get(name):
@@ -469,12 +482,15 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
                 if mode != "resolved":
                     targets.append(Target(name, None, "", "skipped", "channel_unavailable"))
                 continue
-            planned = ch.plan(d, conn)
+            dd = d if shift is None else replace(d, users=shift.users(name, d.users))
+            planned = ch.plan(dd, conn)
             for t in planned:
                 if t.status == "queued" and t.user_id in rung and t.channel in ("webpush", "app", "whatsapp"):
                     t.status, t.reason = "skipped", "deduped"
-            by_channel.append((ch, d, planned))
+            by_channel.append((ch, dd, planned))
             targets.extend(planned)
+        if shift is None and mode != "resolved" and notify_reach.nobody(n, d.users, channels, targets):
+            targets.append(Target("inbox", None, "", "skipped", "no_reach"))
     if not targets:
         return
     # phase B: the channels' tokens and the delivery-log rows, one short write transaction
@@ -537,7 +553,9 @@ def send_test(db: Any, user_id: str) -> list[dict[str, Any]]:
 
 def escalate(db: Any) -> int:
     with db.connection(label="notify.escalate") as conn:
-        return notify.escalation_tick(conn)
+        from .shifts import alerts as shift_alerts
+
+        return notify.escalation_tick(conn) + shift_alerts.tick(conn)
 
 
 def housekeeping(db: Any) -> None:

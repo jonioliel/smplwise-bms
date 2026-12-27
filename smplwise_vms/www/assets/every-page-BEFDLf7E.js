@@ -1,0 +1,1 @@
+const o=(e="he")=>e==="en"?"?lang=en":"",c=(e,n="he")=>`${e}${n==="en"?"-en":""}.pdf`;async function i(e){const n=[];let t;do{const{items:a,next:s}=await e({limit:500,after:t});n.push(...a),t=s??void 0}while(t);return n}export{c as a,i as e,o as p};

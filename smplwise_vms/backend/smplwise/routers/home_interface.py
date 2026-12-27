@@ -31,7 +31,7 @@ from ..services import door_authority, intercom_doors
 from ..services import ha_scope
 from ..services import home_buildings as hb
 from ..services import home_interface as hi
-from ..services import home_shades
+from ..services import home_shades, revocation
 from ..services import switch_protection
 from ._common import rid as _rid
 from ..wire import home_interface as W
@@ -303,6 +303,7 @@ def put_policy(user_id: str, body: PolicyBody, request: Request, principal: Prin
         data["modules"] = None
     before = hi.stored_policy(conn, user_id)
     out = hi.set_policy(conn, principal, user_id, data)
+    revocation.changed([user_id])  # SCOPE-LISTS-2820: what the person has open follows the new policy (services/page_sources.SocketGate)
     audit(conn, actor=principal, action="home_interface.policy.set", decision="allowed", resource_type="user", resource_id=user_id, request_id=_rid(request),
           details={"before": {k: before.get(k) for k in ("default_interface", "may_switch", "home_only", "kiosk", "guests")} if before else None,
                    "after": {k: out[k] for k in ("default_interface", "may_switch", "home_only", "kiosk", "kiosk_area_id", "guests")},

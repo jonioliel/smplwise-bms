@@ -16,14 +16,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers
+from ..services import account_span, bill_gaps, customer_names, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
 from ..services import bill_neighbours, bill_removed, bill_unbilled
@@ -40,6 +40,7 @@ from ..services import energy_periods as per
 from ..services import energy_pricing as px
 from ..services import energy_tou as tou
 from ..services import safe_paths
+from ..services import bills_not_made as not_made
 from ..services.customer_span import Span
 from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
@@ -207,6 +208,30 @@ class AutoIn(_Body):
     delay_hours: int | None = Field(default=None, ge=0, le=72)
     hold_climb: StrictBool | None = None
 
+    @model_validator(mode="after")
+    def _says_something(self) -> AutoIn:
+        """METERS-DIRTY-DATA-2820: without a value there is nothing to save, and no new revision and no line in the audit log for it."""
+        if self.delay_hours is None and self.hold_climb is None:
+            raise ValueError("nothing to save")
+        return self
+
+
+class CatchUpIn(_Body):
+    """METER-CATCH-UP-HOLD-2820: each of them alone, saved from its own row of the card."""
+    hold: StrictBool | None = None
+    tell: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> CatchUpIn:
+        if self.hold is None and self.tell is None:
+            raise ValueError("nothing to save")
+        return self
+
+
+class SilentIn(_Body):
+    """BILL-SUBTRACTED-SILENT-2820: the customer reads that a meter which his bill subtracts did not report."""
+    tell: StrictBool
+
 
 class HowToPayIn(_Body):
     """The limits of each field are services/how_to_pay.LIMITS: its refusal names the field and says why."""
@@ -226,6 +251,8 @@ class SettingsPut(_Body):
     business: BusinessIn | None = None
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
+    catch_up: CatchUpIn | None = None
+    silent: SilentIn | None = None
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None
@@ -350,9 +377,10 @@ def _money(conn: sqlite3.Connection, principal: Principal, aid: str) -> bool:
 
 def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row], span: Span | None = None) -> list[dict[str, Any]]:
     """The accounts, each with its amounts where this caller may see them."""
-    paid = (span or Span(conn, principal)).accounts("energy", BILLS)
+    span = span or Span(conn, principal)
+    paid = span.accounts("energy", BILLS)
     shown = {a["id"]: a for money in (True, False) for a in eb.account_dicts(conn, provider, [r for r in rows if (paid is None or r["id"] in paid) is money], money)}
-    return rights.by_name(conn, principal, BILLS, [shown[r["id"]] for r in rows])
+    return rights.by_name(conn, principal, BILLS, customer_names.accounts(conn, span, [shown[r["id"]] for r in rows]))
 
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
@@ -382,14 +410,16 @@ def _user_key(principal: Principal) -> str:
 
 @router.get("/energy/customers", **wire(W.EnergyCustomerList))
 def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
-                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
+                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+                   after: str | None = Query(None, max_length=40)) -> dict[str, Any]:
     span = Span(conn, principal)
-    total, rows = store.customers_page(conn, q, limit, offset, span.read_customers())
-    return {"items": [_customer(conn, span, r) for r in rows], "total": total}
+    total, rows, more = store.customers_page(conn, q, limit, offset, span.read_customers(), after, named=customer_names.may_search(conn, span))
+    return {"items": [_customer(conn, span, r) for r in rows], "total": total, "next": more}
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
-    return customer_span.as_form(span, eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy")), MANAGE, BILLS, MANAGE)
+    his = eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy"))
+    return customer_span.as_form(span, customer_names.customer(conn, span, his), MANAGE, BILLS, MANAGE)
 
 
 @router.get("/energy/customers/next-number", **wire(W.EnergyNextNumber))
@@ -502,7 +532,7 @@ def account_periods(aid: str, principal: Principal = Depends(_accounts_read), co
         b = store.period_bill(conn, aid, p.start, p.end)
         state = "future" if p.start > today else ("open" if p.end > today else ("billed" if b is not None and b["state"] != "draft" else ("draft" if b is not None else "open")))
         out.append({**p.as_api(), "end_exclusive": p.end.isoformat(), "state": state, "bill": eb.bill_summary(conn, b, money) if b is not None else None})
-    return {"periods": out}
+    return customer_names.periods(conn, Span(conn, principal), {"periods": out})
 
 
 @router.get("/energy/accounts/{aid}/history", **wire(W.EnergyAccountHistory))
@@ -511,7 +541,7 @@ def account_history(aid: str, request: Request, principal: Principal = Depends(_
     """Consumption per billing period, also for periods without a bill (from the readings with the account formula), and the
     chart comparison of the latest ended period (previous periods, same period last year). energy.view; money only with energy.bills."""
     acc = eb.get_account(conn, aid)
-    return eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid))
+    return customer_names.periods(conn, Span(conn, principal), eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid)))
 
 
 @router.get("/energy/accounts/{aid}/status", **wire(W.EnergyAccountStatus))
@@ -523,7 +553,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
     if account_span.of(conn, "energy", aid).over(eb.now_utc(), acc["timezone"]):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
-                           **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal, aid))}
+                           **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal, aid), provider, eb.now_utc())}
     if p is None:
         return out
     try:
@@ -547,8 +577,9 @@ def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bil
     """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
     body = _parse(request, raw, DaysIn)
     acc = eb.get_account(conn, aid)
-    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
-    return bill_gaps.status(eb.KIND, conn, acc, True)
+    provider, now = get_provider(conn, settings_of(request)), eb.now_utc()
+    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request), provider, now)
+    return bill_gaps.status(eb.KIND, conn, acc, True, provider, now)
 
 
 @router.delete("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
@@ -556,7 +587,7 @@ def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     acc = eb.get_account(conn, aid)
     bill_gaps.take_back(eb.KIND, conn, acc, from_, to, principal, _rid(request))
-    return bill_gaps.status(eb.KIND, conn, acc, True)
+    return bill_gaps.status(eb.KIND, conn, acc, True, get_provider(conn, settings_of(request)), eb.now_utc())
 
 
 @router.get("/energy/accounts/{aid}/bills", **wire(W.EnergyBillList))
@@ -890,8 +921,10 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     before = eb.read_settings(conn)
     by = principal.display_name or principal.username
     out, changed = eb.update_settings(conn, patch, base, by, confirmed)
-    audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request),
-          details={"sections": changed, **({"hold_climb": climb} if (climb := out["auto"]["hold_climb"]) != before["auto"]["hold_climb"] else {})})
+    if changed:
+        audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request),
+              # what each became, for the log; the words of the business and how to pay hold details that are not for it (the second has a row of its own)
+              details={"sections": changed, "values": {k: out[k] for k in changed if k not in ("business", "how_to_pay")}})
     enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
@@ -928,10 +961,20 @@ def get_logo(request: Request, principal: Principal = Depends(_logo), conn: sqli
 def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                from_: dt.date | None = Query(None, alias="from"), to: dt.date | None = None, q: str | None = Query(None, max_length=80),
-               limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
+               month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+               after: str | None = Query(None, max_length=160, pattern=customer_span.AFTER_BILL)) -> dict[str, Any]:
     mine = Span(conn, principal).accounts("energy", BILLS)
-    rows, total, counts = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine)
-    return {"items": [eb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "revision": enotify.state(conn, mine)["revision"]}
+    rows, more, total, counts, months = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine,
+                                                month=month, after=after)
+    fixed = bl.after_payment(eb.KIND, conn, rows)
+    return {"items": [eb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "next": more, "counts": counts, "months": months, "revision": enotify.state(conn, mine)["revision"]}
+
+
+@router.get("/energy/bills/not-made", **wire(W.BillsNotMade))
+def bills_not_made(request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The groups of meters whose automatic bill was not made, and why, and those with days that no bill will have. Declared before /energy/bills/{bid}."""
+    only = Span(conn, principal).accounts("energy", BILLS)
+    return {"items": not_made.of(eb.KIND, conn, only), "unbilled": not_made.unbilled(eb.KIND, conn, get_provider(conn, settings_of(request)), eb.now_utc(), only)}
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:
@@ -1097,7 +1140,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     comp = eb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     named = _named(rconn, principal)
     hours = bill_unbilled.read(eb.KIND, rconn, provider, bill, comp.snapshot, named=named, compute=_correction(rconn, provider))
-    stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
+    stale = bl.to_look_at_again(eb.KIND, bill, comp)
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":

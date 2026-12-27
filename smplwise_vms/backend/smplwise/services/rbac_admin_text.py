@@ -23,6 +23,8 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "cases.manage": ("תיקי חקירה: צפייה, יצירה ועריכה", "Investigation files: view, create and edit"),
     "rules.manage": ("חוקי התראה: צפייה, יצירה ועריכה", "Alert rules: view, create and edit"),
     "reports.shift": ("סיכום משמרת: מה קרה בבניין (סעיפים לפי ההרשאות שלך)", "Shift summary: what happened in the building (sections by your permissions)"),
+    "shift.view": ("משמרת: מי עובד, הלוח והאירועים", "Shift: who works, the board and the events"),
+    "shift.manage": ("משמרת: ניהול צוותים, שיבוץ, היעדרויות ואירועים", "Shift: manage teams, placement, absences and events"),
     "map.import": ("ייבוא תוכניות", "Import plans"),
     "map.edit": ("עריכת מפה", "Edit the map"),
     "map.publish": ("פרסום תוכנית", "Publish a plan"),

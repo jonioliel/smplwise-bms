@@ -351,6 +351,44 @@ def test_quiet_hours_and_mute_hold_warnings_only_and_alerts_off_logs_without_sen
     assert o["suppressed"] == "off" and o["notification_id"] is None and len(notes(settings)) == 2
 
 
+def test_the_end_of_a_snooze_sends_the_alert_again_once(app, monkeypatch):
+    """ALERTS-REACH-2820 (CR-WATER78, section 16: "clears the snooze and re-notifies once")."""
+    from smplwise.services import notify
+
+    c, settings = app
+    a = create(c, "sensor.water_a")
+    feed(settings, a, local(20, 1), [NIGHT] * 15)
+    run(settings, local(20, 3, 2))
+    [ev] = rows(settings, a)
+    monkeypatch.setattr(wr, "clock", lambda: float(local(20, 3, 3)))
+    assert c.post(f"{API}/events/{ev['id']}/snooze", json={"minutes": 15}).status_code == 200
+    sent, enqueue = [], notify._enqueue
+    monkeypatch.setattr(notify, "_enqueue", lambda conn, kind, nid, payload: (sent.append(payload["mode"]), enqueue(conn, kind, nid, payload))[1])
+    run(settings, local(20, 3, 17))
+    assert sent == [], "it is still snoozed"
+    run(settings, local(20, 3, 32))
+    assert sent == ["renotify"] and len(notes(settings)) == 1 and rows(settings, a)[0]["snoozed_until"] is None
+    run(settings, local(20, 3, 47))
+    assert sent == ["renotify"], "once"
+
+
+def test_a_snooze_that_ends_in_quiet_hours_is_told_when_they_end(app, monkeypatch):
+    c, settings = app
+    a = create(c, "sensor.water_a")
+    feed(settings, a, local(20, 1), [NIGHT] * 16)
+    run(settings, local(20, 3, 2))
+    [ev] = rows(settings, a)
+    monkeypatch.setattr(wr, "clock", lambda: float(local(20, 3, 3)))
+    assert c.post(f"{API}/events/{ev['id']}/snooze", json={"minutes": 15}).status_code == 200
+    c.put(f"{API}/alerts", json={"rules": {"quiet_enabled": True, "quiet_from": "00:00", "quiet_to": "03:40"}})
+    run(settings, local(20, 3, 32))
+    [first] = notes(settings)
+    assert first["count"] == 1
+    run(settings, local(20, 3, 47))
+    [n] = notes(settings)
+    assert n["count"] == 2 and rows(settings, a)[0]["snoozed_until"] is None
+
+
 # ---------------------------------------------------------------- acknowledge, permissions, floor scope
 
 def test_ack_needs_water_ack_once_and_acknowledges_the_notification(app):

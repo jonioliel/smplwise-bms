@@ -69,8 +69,10 @@ class WaterBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
     waits_for_period: EnergyPeriod | None = None
+    after_payment: bool = None
+    """BILL-PAID-DIFFERENCE-2820: true on a bill that waits and corrects one that was marked as paid, so it is not to pay by its day; else absent."""
 
 
 class WaterCustomer(WireModel):
@@ -92,6 +94,10 @@ class WaterCustomer(WireModel):
     energy_account_count: int
     account_count: int
     open_balance: str = None
+    to_refund: str = None  # of bills that correct a paid one; each side only when there is something to say (BILL-CORRECTED-LIST-2820)
+    to_add: str = None  # a part of open_balance
+    refund_marked: str = None  # what was to refund when a correction was marked as paid
+    paid_voided: str = None  # marked as paid, and the bill that corrected it was voided
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
     customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
@@ -100,6 +106,7 @@ class WaterCustomer(WireModel):
 class WaterCustomerList(WireModel):
     items: list[WaterCustomer]
     total: int
+    next: str | None
     shared_with: Literal["electricity"]
 
 
@@ -243,17 +250,33 @@ class WaterBillList(WireModel):
 
 # ---------------------------------------------------------------- bills
 
+class WaterBillsCorrected(WireModel):
+    """`paid`: the paid sum once the bills that correct a paid one take its place; `to_refund`, `to_add`: the way between the two, each side by itself."""
+    paid: str
+    to_refund: str = None
+    to_add: str = None
+
+
 class WaterBillSums(WireModel):
+    """`paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
+    `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+    `paid_voided`: marked as paid, and the bill that corrected it was voided, so no bill in force remembers it and `paid` is without it."""
     open: str
     paid: str
+    corrected: WaterBillsCorrected = None
+    refund_marked: str = None
+    paid_voided: str = None
 
 
 class WaterBillsPage(WireModel):
-    """A page of bills, the total of the filter, the counts by state (before the state filter) and the open / paid sums."""
+    """A page of bills, the total of the filter, the counts by state, the open / paid sums and how many are late (these three before the state filter).
+    `next`: what `after` of the next answer is, for a reading of all of them; null when there are no more."""
     items: list[WaterBillSummary]
     total: int
+    next: str | None
     counts: EnergyBillCounts
     sums: WaterBillSums
+    late: int
 
 
 class WaterBillSent(WireModel):

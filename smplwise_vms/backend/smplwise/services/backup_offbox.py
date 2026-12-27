@@ -16,7 +16,7 @@ module puts an ENCRYPTED copy of an archive on another machine and proves it can
   key by the id in the file's header. Losing the keyring loses every off-box copy: the administrator exports each key once.
 - Marker objects (`arx-test-<hex>.txt`): the connection test writes one, reads it back and deletes it; never listed, never pruned.
 - `RetentionPolicy` (default: newest 3, 14 daily, 4 weekly, 6 monthly; configurable): keep the newest N plus one per day / ISO week / month for D / W / M periods; objects whose names this
-  module did not write are never deleted.
+  module did not write are never deleted, and neither is a copy of another installation or one from before the mark (OFFBOX-OWN-COPIES-2820).
 - `push()`: dry-run (lists the destination, plans the upload and the pruning, writes nothing), upload, verify-after-upload
   (`hash`: the downloaded ciphertext's SHA-256 equals the local one; `deep`: also decrypts it and compares the archive's SHA-256)
   and only then prunes - a copy that did not verify never causes an older good copy to be deleted.
@@ -62,6 +62,12 @@ KEY_FILE = "offbox_backup.key"  # phase 1's single key file; services/offbox_key
 OBJECT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.zip\.swxb$")
 MARKER_RE = re.compile(r"^arx-test-[0-9a-f]{16}\.txt$")
 STAMP_RE = re.compile(r"(\d{8})-(\d{6})")
+# BACKUP-HONEST-2820: a copy whose archive was made without the measurements says so in its name (`...-without-energy.zip.swxb`): the destination is
+# the only place that is still there after a disaster, and a copy is not opened to decide which of them goes
+LEFT_OUT_RE = re.compile(r"-without(-[a-z]+)+\.zip\.swxb$")
+# OFFBOX-OWN-COPIES-2820: the mark of the installation that sent the copy (`...-arx<mark>[-without-...].zip.swxb`, offbox_runtime.own_mark). Two
+# installations may be sending to one folder; each counts and removes the copies with its own mark alone
+OWNER_RE = re.compile(r"-arx([0-9a-f]{12})(?:-without(?:-[a-z]+)+)?\.zip\.swxb$")
 
 SecretLookup = Callable[[str], "str | None"]
 
@@ -139,6 +145,12 @@ def check_name(name: str, *, marker_ok: bool = False) -> str:
     if isinstance(name, str) and (OBJECT_RE.fullmatch(name) or (marker_ok and MARKER_RE.fullmatch(name))):
         return name
     raise OffboxError("object_name_invalid", "not an off-box backup object name")
+
+
+def owner_of(name: str) -> str | None:
+    """The mark in a copy's name; None for a copy from before OFFBOX-OWN-COPIES-2820."""
+    m = OWNER_RE.search(name)
+    return m.group(1) if m else None
 
 
 def new_marker_name() -> str:
@@ -662,10 +674,15 @@ class RetentionPolicy:
     def as_dict(self) -> dict[str, int]:
         return dataclasses.asdict(self)
 
-    def plan(self, names: Iterable[str]) -> dict[str, list[str]]:
-        """{keep, delete, unmanaged}: unmanaged = names without a time stamp this module can read (never deleted)."""
+    def plan(self, names: Iterable[str], owner: str | None = None) -> dict[str, list[str]]:
+        """{keep, delete, unmanaged, unmarked, others}: unmanaged = names without a time stamp this module can read (never deleted). The newest copy with
+        everything in it stays beyond every count, until there is a newer one. With `owner` only the copies that carry its mark are counted and
+        deleted: `unmarked` (from before the mark - nobody knows whose) and `others` (another installation's) are left for a person. Without `owner`
+        the copies that carry no mark are the ones counted."""
         stamped: list[tuple[dt.datetime, str]] = []
         unmanaged: list[str] = []
+        unmarked: list[str] = []
+        others: list[str] = []
         for n in set(names):
             m = STAMP_RE.search(n)
             t = None
@@ -676,10 +693,13 @@ class RetentionPolicy:
                     t = None
             if t is None:
                 unmanaged.append(n)
-            else:
+            elif owner_of(n) == owner:
                 stamped.append((t, n))
+            else:
+                (others if owner_of(n) else unmarked).append(n)
         stamped.sort(reverse=True)
         keep = {n for _, n in stamped[: self.keep_last]}
+        keep.update([n for _, n in stamped if not LEFT_OUT_RE.search(n)][:1])
         for count, bucket in ((self.keep_daily, lambda t: t.date()), (self.keep_weekly, lambda t: t.isocalendar()[:2]),
                               (self.keep_monthly, lambda t: (t.year, t.month))):
             seen: list[Any] = []
@@ -691,14 +711,17 @@ class RetentionPolicy:
                     break
                 seen.append(b)
                 keep.add(n)
-        return {"keep": sorted(keep), "delete": sorted(n for _, n in stamped if n not in keep), "unmanaged": sorted(unmanaged)}
+        return {"keep": sorted(keep), "delete": sorted(n for _, n in stamped if n not in keep), "unmanaged": sorted(unmanaged),
+                "unmarked": sorted(unmarked), "others": sorted(others)}
 
 
 # ---------------------------------------------------------------- the push
 
 
-def object_name(archive: Path) -> str:
-    return check_name(f"{Path(archive).stem}.zip{SUFFIX}")
+def object_name(archive: Path, left_out: Iterable[str] = (), owner: str | None = None) -> str:
+    """`left_out`: the parts the archive was made without (an entry's `missing_parts`). `owner`: the mark of the installation that sends it."""
+    without = "".join(f"-{p}" for p in left_out)
+    return check_name(f"{Path(archive).stem}{'-arx' + owner if owner else ''}{'-without' + without if without else ''}.zip{SUFFIX}")
 
 
 def sha256_file(path: Path) -> str:
@@ -713,7 +736,7 @@ _sha256 = sha256_file
 
 
 def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolicy | None = None, dry_run: bool = False,
-         verify: str = "deep", workdir: Path | None = None) -> dict[str, Any]:
+         verify: str = "deep", workdir: Path | None = None, left_out: Iterable[str] = (), owner: str | None = None) -> dict[str, Any]:
     """Seal `archive`, upload it, verify the uploaded copy, then prune per `policy`. `dry_run`: list + plan only, nothing written
     anywhere. `verify`: deep | hash (`none` is refused - an unverified copy is not a backup). Never raises for a destination or
     verification problem: the answer says `ok: false` with the `error` code; nothing is pruned unless the new copy verified."""
@@ -721,7 +744,7 @@ def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolic
         raise OffboxError("verify_invalid", "verify must be deep | hash")
     policy = policy or RetentionPolicy()
     archive = Path(archive)
-    name = object_name(archive)
+    name = object_name(archive, left_out, owner)
     t0 = time.monotonic()
     timings: dict[str, int] = {}
 
@@ -749,7 +772,7 @@ def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolic
         t = time.monotonic()
         existing = [o.name for o in dest.list()]
         lap("list", t)
-        plan = policy.plan([*existing, name])
+        plan = policy.plan([*existing, name], owner)
         out["plan"] = {"upload": {"name": name, "plain_bytes": archive.stat().st_size, "replaces_existing": name in existing}, **plan}
         if dry_run:
             out["ok"] = True

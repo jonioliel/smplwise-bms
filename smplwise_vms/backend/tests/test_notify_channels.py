@@ -112,11 +112,11 @@ def test_quiet_hours_pass_through_matrix_and_held_rows_are_logged_not_sent_later
 
 def test_snoozed_user_is_not_pushed_again_on_a_severity_rise_but_others_are(w, fake_push):
     w.subscribe("ops2", "joni")
-    nid = w.emit("camera.offline", "camera", w.cam, params={"name": "לובי"}).id
+    nid = w.emit("camera.offline", "camera", w.cam, severity="info", params={"name": "לובי"}).id  # one to critical ends the snooze: test_alerts_reach_2820
     w.flush()
     assert len(_payloads(w, fake_push, "ops2")) == 1
     assert w.c.post(f"{API}/notifications/{nid}/snooze", json={"minutes": 60}, headers=as_user("ops2")).status_code == 200
-    w.emit("camera.offline", "camera", w.cam, severity="critical")
+    w.emit("camera.offline", "camera", w.cam, severity="alert")
     w.flush()
     assert len(_payloads(w, fake_push, "ops2")) == 1, "snooze: no re-push to that user"
     again = _payloads(w, fake_push, "joni")

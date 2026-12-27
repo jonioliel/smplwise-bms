@@ -60,8 +60,8 @@ def last_sample(conn: sqlite3.Connection, unit_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT v FROM infra_temp_samples WHERE unit_id = ? ORDER BY ts DESC LIMIT 1", (unit_id,)).fetchone()
 
 
-def events_window(conn: sqlite3.Connection, unit_ids: list[str], hi: str, lo: str, kinds: tuple[str, ...] | None, severity: str | None) -> Rows:
-    """The events of the units that overlap [lo, hi], newest first; `kinds` / `severity` narrow them when given."""
+def events_window(conn: sqlite3.Connection, unit_ids: list[str], hi: str, lo: str, kinds: tuple[str, ...] | None, severity: str | None) -> sqlite3.Cursor:
+    """The events of the units that overlap [lo, hi], newest first, read as they are asked for; `kinds` / `severity` narrow them when given."""
     where = [f"unit_id IN ({','.join('?' * len(unit_ids))})", "started_at <= ?", "(ended_at IS NULL OR ended_at >= ?)"]
     args: list[Any] = [*unit_ids, hi, lo]
     if kinds is not None:
@@ -71,7 +71,7 @@ def events_window(conn: sqlite3.Connection, unit_ids: list[str], hi: str, lo: st
         where.append("severity = ?")
         args.append(severity)
     sql = " AND ".join(where)
-    return conn.execute(f"SELECT * FROM infra_temp_events WHERE {sql} ORDER BY started_at DESC, id", args).fetchall()
+    return conn.execute(f"SELECT * FROM infra_temp_events WHERE {sql} ORDER BY started_at DESC, id", args)
 
 
 def unit_event(conn: sqlite3.Connection, unit_id: str, event_id: str) -> sqlite3.Row | None:

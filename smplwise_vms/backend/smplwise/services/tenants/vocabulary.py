@@ -31,6 +31,8 @@ HE: dict[str, str] = {
     "messages.r": "הודעות לדיירים",
     "messages.c": "הודעות לעסקים",
     "messages.m": "הודעות לדיירים ולעסקים",
+    "documents.r": "מסמכים",  # DOCUMENTS-OFFICE-2820
+    "documents.c": "מסמכים",
     "residents.r": "דיירים",
     "residents.c": "עסקים",
     "residents.m": "דיירים ועסקים",
@@ -97,6 +99,8 @@ EN: dict[str, str] = {
     "messages.r": "Messages to residents",
     "messages.c": "Messages to businesses",
     "messages.m": "Messages to residents and businesses",
+    "documents.r": "Documents",
+    "documents.c": "Documents",
     "residents.r": "Residents",
     "residents.c": "Businesses",
     "residents.m": "Residents and businesses",

@@ -37,6 +37,8 @@ from ..services import incident_queue as queue
 from ..services import incidents as svc
 from ..services import incidents_store as store
 from ..services.access import camera_scope, require_camera
+from ..services.events_ingest import row_to_event
+from ..services.ha_scope import event_hidden
 from ..services.page_sources import refuse, require_recorder
 from ._common import rid as _rid
 
@@ -170,7 +172,7 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
     lang = dn.lang_of(conn, principal)  # I18N-EN-2490 (owner N53): a default title is written in the caller's language
     if body.event_id:
         ev = store.event(conn, body.event_id)
-        if ev is None:
+        if ev is None or event_hidden(conn, principal, row_to_event(ev)):
             raise ApiError(404, "not_found", "האירוע לא נמצא.")
         if ev["camera_id"]:
             require_camera(conn, principal, ev["camera_id"], ACK)

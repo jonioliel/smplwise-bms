@@ -121,6 +121,7 @@ NOTES: dict[str, tuple[str, str]] = {
     # ---------------------------------------------------------------- health texts inside a bell notification (params name / detail)
     # services/notify_sources.HEALTH_ITEMS (system.health), the backup and recorder items
     "health.ha": ("תשתית המערכת מנותקת", "The system infrastructure is disconnected"),
+    "health.ha_blind": ("אין קשר לגלאי הבטיחות, ולכן לא תגיע התראה על עשן, גז או מים", "The safety detectors are not connected, so an alert of smoke, gas or water will not arrive"),
     "health.go2rtc": ("שירות הווידאו לא מסתנכרן", "The video service is not syncing"),
     "health.discovery": ("גילוי המצלמות נכשל", "Camera discovery failed"),
     "health.thumbnails": ("תמונות האירועים אינן נוצרות", "Event images are not being created"),
@@ -133,7 +134,12 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.video_state.started": ("פועל", "running"),
     "health.video_state.stopped": ("כבוי", "stopped"),
     "health.video_state.unknown": ("מצב לא ידוע", "state unknown"),
+    "health.storage": ("המקום הפנוי באחסון של המערכת נגמר או הולך להיגמר", "The system storage is out of free space, or about to be"),
     "health.backup_old": ("הגיבוי האחרון ישן מיומיים", "The last backup is more than two days old"),
+    "health.backup_no_space": ("אין מספיק מקום בדיסק", "There is not enough space on the disk"),
+    "health.backup_without_energy": ("בגיבוי האחרון חסרות מדידות חשמל", "The last backup is missing electricity measurements"),
+    "health.backup_without_water": ("בגיבוי האחרון חסרות מדידות מים", "The last backup is missing water measurements"),
+    "health.backup_without_energy_water": ("בגיבוי האחרון חסרות מדידות חשמל ומים", "The last backup is missing electricity and water measurements"),
     "health.backup_none": ("אין גיבוי של הפרויקט", "There is no backup of the project"),
     "health.the_recorder": ("המקליט", "The recorder"),
     # services/notify_sources.storage_tick (nvr.storage) and services/notify_email (notify.channel)
@@ -406,6 +412,13 @@ NOTES: dict[str, tuple[str, str]] = {
                                 "on {at}."),
     "bill.final_no_reading": ("לא התקבלה אף קריאה מהמונה {name}, ולכן אין בחשבון הסופי צריכה שלו.",
                               "No reading was ever received from meter {name}, so the final bill has no usage of it."),
+    # BILL-SUBTRACTED-SILENT-2820: the formula takes the meter off, so what it did not report makes the bill too high
+    "bill.subtracted_silent": ("המונה {name} מוחסר בחשבון הזה, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי.",
+                               "Meter {name} is subtracted in this bill, and has not reported since {at}. What it measured after that is not subtracted yet, so the bill may be too high."),
+    "bill.subtracted_never": ("המונה {name} מוחסר בחשבון הזה, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי.",
+                              "Meter {name} is subtracted in this bill, and no reading was ever received from it. Nothing of it was subtracted, so the bill may be too high."),
+    "bill.subtracted_opening": ("הצריכה של המונה {name} יורדת מהחשבון הזה, אבל הקריאה הראשונה שלו היא מ-{at}. מה שהוא מדד לפני כן לא ידוע ולא ירד, ולכן ייתכן שהחשבון גבוה מדי.",
+                                "The usage of meter {name} is taken off this bill, but its first reading is from {at}. What it measured before that is not known and was not taken off, so the bill may be too high."),
     "bill.since": ("מאז {at}", "since {at}"),
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",
@@ -441,6 +454,11 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.overcounted_many_m3": ("המונה {name} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו, בין {start} ל-{end}. נספרו עד {amount} מ״ק יותר ממה שהוא מדד.",
                                    "Meter {name} showed false numbers {count} times and was back at its level, between {start} and {end}. Up to {amount} m³ more than it measured were counted."),
     "bill.meter_subtracted": ("המונה {name} מוחסר בחשבון הזה.", "Meter {name} is subtracted in this bill."),
+    # METER-CATCH-UP-HOLD-2820: the use of days in which the number of the meter did not move. The customer reads it: what happened to the readings is not said
+    "bill.catch_up_kwh": ("הצריכה של המונה {name} מ-{start} עד {end}, {amount} קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.",
+                          "The usage of meter {name} from {start} to {end}, {amount} kWh, was recorded together on the last day. The whole amount was counted once."),
+    "bill.catch_up_m3": ("הצריכה של המונה {name} מ-{start} עד {end}, {amount} מ״ק, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.",
+                         "The usage of meter {name} from {start} to {end}, {amount} m³, was recorded together on the last day. The whole amount was counted once."),
     "bill.jump_counted_kwh": ("הצריכה כוללת קפיצה של {amount} קוט״ש במונה {name} ב-{at}.",
                               "The usage includes a jump of {amount} kWh of meter {name} on {at}."),
     "bill.jump_counted_many_kwh": ("הצריכה כוללת {count} קפיצות של המונה {name} בין {start} ל-{end}, יחד {amount} קוט״ש.",

@@ -268,9 +268,11 @@ LIMITS: list[tuple[frozenset[str], re.Pattern[str], Callable[[Settings], int], s
     (frozenset({"POST"}), re.compile(r"/api/v1/csp-report"), _csp_report, "csp_report"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/tickets/{_ID}/attachments"), _ticket_attachment, "ticket_attachment"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/home/tickets/{_ID}/photos"), _ticket_attachment, "home_ticket_photo"),  # HOME-V3-FOLLOWUP-B-2431
+    (frozenset({"POST"}), re.compile(rf"/api/v1/shift/events/{_ID}/photo"), _ticket_attachment, "shift_event_photo"),  # SHIFT-ROSTER-2820
     (frozenset({"POST"}), re.compile(rf"/api/v1/tickets/{_ID}/costs/files"), _ticket_cost_file, "ticket_cost_file"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/tickets/rfqs/{_ID}/attachments"), _rfq_attachment, "rfq_attachment"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/maintenance/tasks/{_ID}/files"), _maintenance_file, "maintenance_file"),
+    (frozenset({"POST"}), re.compile(r"/api/v1/tenants/documents/files"), _maintenance_file, "tenant_document_file"),  # TENANT-DOCUMENTS-2820: the same files
     (frozenset({"POST"}), re.compile(r"/api/v1/recording-proof/certificates/verify-file"), _recording_certificate_file, "recording_certificate_file"),
 ]
 
@@ -368,9 +370,14 @@ def _correlation(headers: list[tuple[bytes, bytes]]) -> str:
 
 
 async def refuse(send, scope: dict[str, Any], limit: int, rule: str) -> None:
-    cid = _correlation(list(scope.get("headers") or []))
-    body = json.dumps({"code": "payload_too_large", "user_message": f"הבקשה גדולה מהמותר ({_size(limit)}).", "retryable": False,
-                       "correlation_id": cid, "details": {"max_bytes": limit, "stage": STAGE, "rule": rule}},
+    headers = list(scope.get("headers") or [])
+    cid = _correlation(headers)
+    code, text, details = "payload_too_large", f"הבקשה גדולה מהמותר ({_size(limit)}).", {"max_bytes": limit, "stage": STAGE, "rule": rule}
+    if rule == "backup_upload":  # BACKUP-SIZE-2820: the same refusal as the route's own, with the size of the file as far as it is known
+        code, limit, size = "backup_too_large", limit - MULTIPART_SLACK, _declared_length(headers)
+        text = f"הקובץ גדול מדי: {_size(size)}. הגבול הוא {_size(limit)}." if size else f"הקובץ גדול מדי. הגבול הוא {_size(limit)}."
+        details = {**details, "max_bytes": limit, "bytes": size}
+    body = json.dumps({"code": code, "user_message": text, "retryable": False, "correlation_id": cid, "details": details},
                       ensure_ascii=False).encode("utf-8")
     await send({"type": "http.response.start", "status": 413,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),

@@ -26,7 +26,7 @@ from typing import Any
 from ..db import get_setting
 from ..errors import conflict, not_found
 from ..i18n import register, t
-from . import account_span, bill_gaps, bill_pdf_model, how_to_pay
+from . import account_span, bill_catch_up, bill_gaps, bill_pdf_model, how_to_pay
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
@@ -315,6 +315,7 @@ _ROW = (f"id, account_id, customer_id, number, period_start, period_end, {_HOURS
         "issue_date, due_date, total, state, paid_at, paid_ref, "
         "json_extract(snapshot_json, '$.customer.name') AS customer_name, json_extract(snapshot_json, '$.customer.id') AS sealed_for, "
         "CASE WHEN json_extract(snapshot_json, '$.paid_before.to_pay') THEN json_extract(snapshot_json, '$.paid_before') END AS asks, "
+        "(SELECT n.value FROM json_each(snapshot_json, '$.notes') n WHERE json_extract(n.value, '$.code') = 'paid_before' LIMIT 1) AS settles, "
         "(SELECT json_group_array(json_extract(m.value, '$.meter_id')) FROM json_each(snapshot_json, '$.meters') m) AS meters")
 
 
@@ -427,7 +428,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
     was = json.loads(r["asks"]) if r["asks"] else bl.with_difference(paid_before, r["total"]) if paid_before and state != "paid" else None
     if was:
         corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"],
-                     "settles": bl.settles_in(was["difference"]) if r["asks"] else None}
+                     "settles": bl.settles_sealed(r["settles"], was["difference"]) if r["asks"] else None}
     receipt = None
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
@@ -465,10 +466,17 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told, span: account_span.Span) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
     periods that are his in the units of this bill and that the account tells of his customer. The contact details are not printed on a bill
-    and do not travel. The footer still names the sealed bill. `span`: the hours of the account's turnovers, which its past was read with."""
+    and do not travel, and neither do the notes for the office. The footer still names the sealed bill. `span`: the hours of the account's turnovers, which its past was read with."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
+    if "notes" in mine:
+        hidden = bill_catch_up.silent_hidden(mine["notes"])  # without its note the file would say itself that the meter did not report, and since when
+        for m in mine.get("meters") or ():
+            if m.get("meter_id") in hidden:
+                m.pop("reported_to_end", None)
+                m.pop("last_report_at", None)
+        mine["notes"] = bill_catch_up.for_customer(mine["notes"])
     hist = mine.get("history") or {}
 
     def seen(p: Mapping[str, Any]) -> bool:
@@ -723,10 +731,12 @@ def waiting(conn: sqlite3.Connection, kinds: Iterable[Kind]) -> list[dict[str, A
         said = _reports(conn, kind, [r["id"] for r in rows])
         for r in rows:
             if said[r["id"]]["action"] == REPORTED:
-                customer = json.loads(r["snapshot_json"])["customer"]
+                sealed = json.loads(r["snapshot_json"])
+                customer, was = sealed["customer"], sealed.get("paid_before") or {}
                 out.append({"kind": kind.name, "bill_id": r["id"], "number": r["number"], "customer_number": customer["customer_number"],
                             "customer_name": customer["name"], "period": {"start": r["period_start"], "end": _last(r["period_end"])}, "total": r["total"],
-                            "due_on": r["due_date"], "means": said[r["id"]]["means"], "reported_at": said[r["id"]]["at"], "row_version": r["row_version"]})
+                            "due_on": r["due_date"], "means": said[r["id"]]["means"], "reported_at": said[r["id"]]["at"], "row_version": r["row_version"],
+                            "paid_total": was.get("total"), "difference": was["difference"] if Decimal(was.get("difference") or 0) else None})
     return sorted(out, key=lambda x: (x["reported_at"], x["number"]))
 
 

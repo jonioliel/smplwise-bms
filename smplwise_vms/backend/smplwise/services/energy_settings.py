@@ -69,6 +69,8 @@ for _s in (
     # METER-SUM-SETTINGS-2800: how a sum is shown (owner, 2026-12-23)
     SettingSpec("energy.unplaced_mains", "units", "enum", MANAGE, choices=("units", "dash"), label_he="כמה מונים ראשיים שלא סודרו"),
     SettingSpec("energy.place_sums", "place", "enum", MANAGE, choices=("place", "building"), label_he="המספרים בדף המונים כשנבחר אזור"),
+    # OPERATOR-CUSTOMER-NAMES-2820: whether whoever only watches is told whose a meter is (services/customer_names.py; owner, 2026-12-25)
+    SettingSpec("energy.viewer_names", "name", "enum", MANAGE, choices=("name", "number"), label_he="שם הלקוח למי שרק צופה"),
 ):
     register(_s)
 

@@ -393,7 +393,9 @@ class Access:
         wide, floors = self._sc[perm]
         if wide:
             return True
-        return bool(entity_id) and ha_scope.entity_visible(False, floors, self._placed, entity_id or "")
+        if not entity_id:
+            return getattr(floors, "everywhere", False)  # PLACE-DENY-2830: it stands nowhere, so in no denied place
+        return ha_scope.entity_visible(False, floors, self._placed, entity_id)
 
     def decision(self, perm: str, entity_id: str | None) -> Decision | None:
         """The allowing decision behind `has` (installation, else the first floor the anchor is placed on) - what an audit row

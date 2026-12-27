@@ -41,6 +41,7 @@ from ...db import new_id, now_iso
 from ...test_reset import register_reset
 from . import activity, registry, wa
 from .delivery import Plan
+from .document_rules import MESSAGE_SEEN
 from .gate_unit_names import add_names
 from .model import VIEW
 
@@ -181,14 +182,23 @@ def counts(conn: sqlite3.Connection, message_id: str) -> dict[str, Any]:
     return {"delivered": int(row[0]), "read": int(row[1]), "whatsapp": wa_counts, "refused_why": why}
 
 
-def list_for(conn: sqlite3.Connection, building_ids: list[str], *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+def list_for(conn: sqlite3.Connection, building_ids: list[str], *, limit: int, offset: int, bound: list[str] | None = None) -> tuple[list[dict[str, Any]], int]:
+    """`bound` (TENANT-DOCUMENTS-2820): the buildings where the caller is a committee member and no more - without the messages about a document
+    that member may not open (their title is the document's)."""
     if not building_ids:
         return [], 0
-    marks = ",".join("?" * len(building_ids))
-    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_messages WHERE building_id IN ({marks}) AND state != 'draft'", building_ids).fetchone()[0])
-    rows = conn.execute(f"SELECT m.*, m.rowid AS seq FROM tenant_messages m WHERE m.building_id IN ({marks}) AND m.state != 'draft' "
-                        "ORDER BY m.rowid DESC LIMIT ? OFFSET ?", (*building_ids, limit, offset)).fetchall()
+    where, args = f"m.building_id IN ({','.join('?' * len(building_ids))}) AND m.state != 'draft'", list(building_ids)
+    if bound:
+        where, args = f"{where} AND (m.building_id NOT IN ({','.join('?' * len(bound))}) OR {MESSAGE_SEEN})", [*args, *bound]
+    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_messages m WHERE {where}", args).fetchone()[0])
+    rows = conn.execute(f"SELECT m.*, m.rowid AS seq FROM tenant_messages m WHERE {where} ORDER BY m.rowid DESC LIMIT ? OFFSET ?",
+                        (*args, limit, offset)).fetchall()
     return [dict(r) for r in rows], total
+
+
+def committee_sees(conn: sqlite3.Connection, message_id: str) -> bool:
+    """TENANT-DOCUMENTS-2820: not a message about a document a committee member may not open."""
+    return conn.execute(f"SELECT 1 FROM tenant_messages m WHERE m.id = ? AND {MESSAGE_SEEN}", (message_id,)).fetchone() is not None
 
 
 def by_send_key(conn: sqlite3.Connection, send_key: str, building_id: str) -> dict[str, Any] | None:
@@ -420,8 +430,8 @@ def template_view(t: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- the resident-file part (row FILE reads it)
 
 def _file_rows(conn: sqlite3.Connection, viewer: Any, card_id: str) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT m.id, m.rowid AS seq, m.building_id, m.title, m.urgency, m.state, m.sent_at, r.reach, r.app_seen_at, r.read_at, r.wa_state "
-                        "FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id WHERE r.card_id = ? AND m.state != 'draft' "
+    rows = conn.execute("SELECT m.id, m.rowid AS seq, m.building_id, m.title, m.urgency, m.state, m.sent_at, r.reach, r.app_seen_at, r.read_at, r.wa_state, "
+                        f"{MESSAGE_SEEN} AS committee_sees FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id WHERE r.card_id = ? AND m.state != 'draft' "
                         "ORDER BY m.rowid DESC", (card_id,)).fetchall()
     seen: dict[str, bool] = {}
     out = []
@@ -429,7 +439,7 @@ def _file_rows(conn: sqlite3.Connection, viewer: Any, card_id: str) -> list[dict
         b = r["building_id"]
         if b not in seen:
             seen[b] = bool(viewer.holds(VIEW, b))
-        if seen[b]:
+        if seen[b] and (r["committee_sees"] or not viewer.committee_bound(b)):
             out.append(dict(r))
     return out
 

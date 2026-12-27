@@ -208,6 +208,16 @@ _SINCE: dict[str, float] = {}  # dedupe key -> first time seen active (epoch s):
 _since_lock = threading.Lock()
 
 
+STATUS_HOLD_S = 120  # `cameras.status` waits like the alert, and never longer than this (the alert's own hold may be a day)
+JUDGED_FOR_S = 3 * TICK_S  # a check that stopped judging holds no status
+_JUDGED: dict[str, float] = {}  # camera id -> when the last check judged it by a fresh reading (replaced whole by every check)
+
+
+def _judge(judged: dict[str, float]) -> None:
+    global _JUDGED
+    _JUDGED = judged
+
+
 def held(key: str, active: bool, hold_s: int, now_ts: float) -> bool:
     """Whether an `active` condition has been active for `hold_s`; an inactive one forgets its start."""
     with _since_lock:
@@ -222,27 +232,30 @@ def reset() -> None:
     """Tests: forget every held condition, queued signal and the update-check clock."""
     with _since_lock:
         _SINCE.clear()
+    _judge({})
     _take(10_000)
     _UPDATE["checked"] = 0.0
     _HANDLED.clear()
 
 
-def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS) -> dict[str, int]:
+def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS, rises: bool = False) -> dict[str, int]:
     """Make the open notifications of `source` say what is true now.
 
     `due`    dedupe key -> the signal of a condition that has held long enough to be announced;
     `active` the keys whose condition holds right now (a superset of `due`) or must not be resolved (a sensor that went unavailable while
              wet, a battery between its low and recovered thresholds, a family that cannot be judged this pass).
     A due condition with no open row is announced once (emit); one whose open row is older than the policy's fold window is announced again
-    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call."""
+    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call.
+    `rises`: a condition that got worse while its row was open is told again, at the higher severity (ALERTS-REACH-2820)."""
     out = {"emitted": 0, "resolved": 0}
     pol = get_policy(conn, source) or {}
     window = int(pol.get("dedupe_window_s") or 0)
-    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
+    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at, severity FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
     if pol.get("enabled", True):
         for key, sig in due.items():
             row = open_rows.get(key)
-            if row is not None and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
+            worse = rises and row is not None and notify.SEVERITY_RANK[sig.severity or pol.get("severity") or "info"] > notify.SEVERITY_RANK[row["severity"]]
+            if row is not None and not worse and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
                 continue
             if out["emitted"] >= limit:
                 break
@@ -331,6 +344,20 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         with db.connection(label="notify.recording_proof") as conn:
             return rproof.tick(conn, now)
 
+    def morning() -> Any:
+        from . import notify_morning  # ALERTS-MORNING-2820: what the quiet hours held back and is still open, in one message
+
+        with db.connection(label="notify.morning") as conn:
+            return notify_morning.tick(conn, now)
+
+    group("morning", morning)
+    def was_down() -> Any:
+        from . import was_down as down  # SYSTEM-DOWN-2820: from when until when the system did not run
+
+        with db.connection(label="notify.was_down") as conn:
+            return down.tick(conn, settings.data_dir, dt.datetime.fromtimestamp(health_report.STARTED, dt.timezone.utc), now)
+
+    group("was_down", was_down)
     group("recorders", recorders)
     group("camera_images", camera_images)
     group("camera_sources", camera_sources)
@@ -351,18 +378,34 @@ HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), 
                 # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
                 "nvr_push": sysnote("health.nvr_push"),
                 # HEALTH-WARN-2620: the first recorder's API does not answer while its video plays (a warning: a normal notice)
-                "nvr_api": sysnote("health.nvr_api")}
+                "nvr_api": sysnote("health.nvr_api"),
+                # ALERTS-REACH-2820: the disk of this server. It was on the screens only, and a full disk also stops new notifications from being saved
+                "storage": sysnote("health.storage")}
+
+
+BLIND_AFTER_S = 900  # as long as one detector that does not report (`sensor.offline`); an update or a restart of the platform is shorter
+BLIND_BACK_S = 300  # and is back when it stayed so long
+
+
+def _blind(conn: sqlite3.Connection) -> bool:
+    """Detectors of smoke, gas, carbon monoxide or water report through the platform: without it none of them can warn."""
+    from .notify_sensors import PLACED_ROW, SAFETY_CLASSES
+
+    marks = ",".join("?" * len(SAFETY_CLASSES))
+    return conn.execute(f"SELECT 1 FROM ha_entities WHERE domain = 'binary_sensor' AND device_class IN ({marks}) AND {PLACED_ROW} LIMIT 1", tuple(SAFETY_CLASSES)).fetchone() is not None
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
     from . import backup as backup_svc, health_report
 
     try:
-        items = backup_svc.list_backups(settings)
-    except OSError:
+        items = backup_svc.own(backup_svc.list_backups(settings))
+    except Exception:  # noqa: BLE001 - read before the groups of `tick`: a fault here would take the whole pass with it
+        log.exception("the list of the backups could not be read for the notifications")
         return {"known": False}
     if items:
-        return {"known": True, "none": False, "age_s": health_report._age_s(items[0]["created_at"]), "newest_at": items[0]["created_at"]}
+        return {"known": True, "none": False, "age_s": health_report._age_s(items[0]["created_at"]),
+                "newest_at": next((b["created_at"] for b in items if not b.get("missing_parts")), None)}
     return {"known": True, "none": True, "age_s": None, "uptime_s": time.time() - health_report.STARTED}
 
 
@@ -379,17 +422,17 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     primary_rebooting = reboot_window.expected(conn, now).recorder(_PRIMARY) is not None
     expected_down = {"nvr", "nvr_api", "nvr_push"} if primary_rebooting else set()
 
-    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False) -> None:
+    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False, keep_id: str | None = None) -> None:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
         due: dict[str, notify.Signal] = {}
         active: set[str] = set()
         for sig, on in conds:
             key = notify.dedupe_key_of(sig)
-            if on or keep:
+            if on or keep or sig.subject_id == keep_id:
                 active.add(key)
             if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
-        res[source] = reconcile(conn, source, due, active, now)
+        res[source] = reconcile(conn, source, due, active, now, rises=True)
 
     nvr = items.get("nvr")
     # RECORDER-DOWN-2641: one announcement per root cause, in both directions. The first recorder that does not answer is announced by
@@ -429,11 +472,22 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     from .health_levels import push_help_link
 
     links = {"nvr_push": push_help_link((items.get("nvr_push") or {}).get("recorder_id") or PRIMARY)}
+    # ALERTS-REACH-2820 (owner 25.12): the one exception to the rule below. The platform has been away for 15 minutes, and detectors of danger report
+    # through it: critical, so it rings in quiet hours too. It is back only after some minutes without the item: a connection of a moment neither begins
+    # the count again nor ends the notice. The summary has no item of a platform that is connected, nor of one that was not tried yet (after a restart)
+    ha = items.get("ha")
+    away = bool(ha and ha["status"] in ("warn", "error"))
+    back = held("system.health:ha_back", not away, BLIND_BACK_S, ts)
+    counting = "system.health:blind" in _SINCE and not back  # only a platform that was seen away begins to count
+    blind = held("system.health:blind", away or counting, BLIND_AFTER_S, ts) and away and _blind(conn)
+    if blind:
+        texts["ha"] = sysnote("health.ha_blind")
+    rang = not back and conn.execute("SELECT 1 FROM notifications WHERE source = 'system.health' AND subject_id = 'ha' AND severity = 'critical' AND state != 'resolved' LIMIT 1").fetchone() is not None
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
     run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}, link=links.get(iid),
-                                         severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
+                                         severity="critical" if blind and iid == "ha" else "info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
-        holds={"video_service": video_services.notice_after_min(conn) * 60})
+        holds={"video_service": video_services.notice_after_min(conn) * 60, **({"ha": 0} if blind else {})}, keep_id="ha" if rang else None)
     stale = False
     text = sysnote("health.backup_old")
     if backups.get("known"):
@@ -449,11 +503,30 @@ def _camera_name(row: sqlite3.Row) -> str:
     return str(row["alias"] or row["name_source"] or f"ערוץ {row['channel']}")
 
 
+def settled_status(camera_id: str, stored: str, found: str) -> str:
+    """The status a discovery may store for a camera it knows (MAP-LIVE-STATE-2820). While the minute check judges the camera by a fresh
+    reading of its recorder, the check alone moves it between online and offline: the discovery's `found` is one more look, without the
+    hold, and would blink against the alert. A camera nobody judges (no fresh reading, disabled, the monitor stopped) takes `found`."""
+    judged = _JUDGED.get(camera_id)
+    if judged is None or stored not in ("online", "offline"):
+        return found
+    return stored if abs(notify.now_utc().timestamp() - judged) <= JUDGED_FOR_S else found
+
+
+def _store_status(conn: sqlite3.Connection, camera_id: str, status: str, now: dt.datetime) -> None:
+    conn.execute("UPDATE cameras SET status = ?, updated_at = ? WHERE id = ?", (status, iso_utc(now), camera_id))
+
+
 def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """`camera.offline`. A camera is offline when the last discovery says so, or when the NVR reported a video loss for it after the
     last discovery (the loss event is never closed by the device - a discovery that finds the channel online is what ends it). The
     policy's `after_s` is held by a timer, so a flapping channel makes no row. CR-026: when the recorder health monitor has a fresh
-    reading of the channel (connected or not), that reading decides - camera disconnect / reconnect is noticed within a minute."""
+    reading of the channel (connected or not), that reading decides - camera disconnect / reconnect is noticed within a minute.
+
+    MAP-LIVE-STATE-2820: one state for a camera everywhere. When the condition has held for `after_s`, at most STATUS_HOLD_S, whether or
+    not the policy is switched on, `cameras.status` becomes `offline`, and the reading that ends the condition makes it `online`; every
+    screen reads that column. The alert keeps its whole `after_s` on a timer of its own, so a state stored earlier does not shorten it.
+    Nothing more is asked of any device, and the stored `offline` starts no second alert: it is the same key."""
     from . import recorder_health
 
     ts = now.timestamp()
@@ -480,6 +553,7 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
     ).fetchall()
     due: dict[str, notify.Signal] = {}
     active: set[str] = set()
+    judged: dict[str, float] = {}
     from . import reboot_window  # BULK-REBOOT-2631: a camera Arx just rebooted (or whose recorder it rebooted) is "rebooting", not offline
 
     rebooting = reboot_window.expected(conn, now)
@@ -494,6 +568,9 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
         live = recorder_health.channel_connected(str(r["recorder_id"]), int(r["channel"]), ts)
         if live is not None:  # CR-026: a fresh health read of the recorder (every minute) is newer than discovery and the loss event
             offline = not live
+            judged[str(r["id"])] = ts
+            if live and r["status"] == "offline":
+                _store_status(conn, r["id"], "online", now)
         sig = notify.Signal("camera.offline", "camera", r["id"], params={"name": _camera_name(r), "place": _camera_name(r)}, origin={"camera_id": r["id"], "event_id": r["loss_event"]})
         key = notify.dedupe_key_of(sig)
         if offline or recorder_health.silent(str(r["recorder_id"])):
@@ -501,8 +578,13 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
         elif r["status"] != "online" and r["recorder_id"] in unread:
             active.add(key)  # ... and neither does a restart, before the recorder was read
         # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
-        if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
-            due[key] = sig
+        due_now, down = held(key, offline, hold, ts), held(f"camera.status:{r['id']}", offline, min(hold, STATUS_HOLD_S), ts)
+        if rebooting.camera(r["id"]) is None:
+            if due_now:
+                due[key] = sig
+            if down and r["status"] != "offline":
+                _store_status(conn, r["id"], "offline", now)
+    _judge(judged)
     return {"camera.offline": reconcile(conn, "camera.offline", due, active, now)}
 
 
@@ -522,10 +604,15 @@ def storage_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
 
 
 @safe
-def backup_failed(db: Database) -> None:
-    """The daily backup raised: `backup.failed` (managers, email by default). Resolved by backup_resolution once a newer backup exists."""
+def backup_failed(db: Database, left_out: list[str] | None = None) -> None:
+    """The daily backup raised, or was made without the measurements of `left_out` (an entry's `missing_parts`): `backup.failed` (managers, email by
+    default). Resolved by backup_resolution once a newer backup with everything in it exists."""
+    from .backup import last_failure
+
     with db.connection(label="notify.backup") as conn:
-        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup"))
+        why = "without_" + "_".join(left_out) if left_out else "no_space" if (last_failure(conn, []) or {}).get("reason") == "no_space" else None
+        # BACKUP-SIZE-2820: what a person can do something about is said
+        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup", place=sysnote(f"health.backup_{why}") if why else None))
 
 
 def backup_resolution(conn: sqlite3.Connection, backups: dict[str, Any]) -> dict[str, int]:
@@ -886,4 +973,4 @@ def _reset_all_for_tests() -> None:
     _LAST_FAILED.clear()
 
 
-register_reset(__name__, ("_SINCE", "_UPDATE", "_HANDLED", "_LAST_FAILED"), _reset_all_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_SINCE", "_JUDGED", "_UPDATE", "_HANDLED", "_LAST_FAILED"), _reset_all_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

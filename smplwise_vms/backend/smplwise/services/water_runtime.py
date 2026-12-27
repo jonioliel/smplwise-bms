@@ -26,7 +26,6 @@ an ALARM is held only when `quiet_includes_alarms` / `mute_includes_alarms` say 
 `clock` is the module's clock (tests replace it, or pass `now`)."""
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import json
 import logging
@@ -35,20 +34,23 @@ import sqlite3
 import statistics
 import time
 from decimal import Decimal
-from typing import Any, Callable, Iterator
+from typing import Any, Callable
 
 from ..db import Database, new_id
 from . import energy_counter as ec
 from . import energy_store as st
+from . import meter_gaps
 from . import notify
 from . import water_alerts as wa
 from . import water_meters as wm
 from . import water_settings as ws
+from .background_jobs import JOBS, alone, tried
 from .timeutil import epoch_or_none, iso_from_epoch
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water")
 
+JOB = "water alerts"  # its name in services/janitors.STEPS and in services/background_jobs.py
 BUCKET_S = st.BUCKET_S
 EVAL_GRACE_S = 90              # judge a bucket 90 s after it closed (the sampler writes once a minute)
 MAX_SCAN_BUCKETS = 96          # after a long stop the burst scan looks back one day at most
@@ -58,6 +60,9 @@ SEVERITY = {"warning": "alert", "alarm": "critical"}  # the pipeline severity of
 LEAK_KINDS = ("night_flow", "burst")
 CONDITION_KINDS = ("night_flow", "abnormal", "burst", "offline")
 RESOLVE_TEXT = {"night_flow": "הזרימה בלילה נעצרה", "burst": "הספיקה חזרה לרגיל", "abnormal": "הצריכה חזרה לרגיל", "offline": "המונה חזר לדווח"}
+OLD_NUMBERS = "המונה שולח קריאות ישנות, ונזילה לא נבדקת כרגע"  # METER-REPLAY-2820: they tell of the past, so no flow of now can be read from them
+OLD_NUMBERS_END = "הקריאות הישנות הסתיימו, ונזילה נבדקת שוב"  # only when that is so
+OLD_NUMBERS_OVER, OLD_NUMBERS_GONE, OLD_NUMBERS_OFF = "הקריאות הישנות הסתיימו", "המונה הפסיק לשלוח קריאות", "כללי ההתראה כובו"
 OFF_STATES = {"unavailable", "unknown", "none", ""}
 
 clock: Callable[[], float] = time.time
@@ -105,6 +110,8 @@ def detail_text(kind: str, value: dict[str, Any], now_ts: float, opened_at: str)
         return f"ספיקה של {value.get('rate_lph', 0):.0f} ליטר/שעה, מעל {value.get('threshold_lph', 0):.0f}"
     if kind == "abnormal":
         return f"צריכה היום {fmt_volume(value.get('today_ml'))} לעומת {fmt_volume(value.get('median_ml'))} ביום רגיל"
+    if kind == "offline" and value.get("old_numbers"):
+        return OLD_NUMBERS
     if kind == "offline":
         return f"אין דיווח מהמונה {max(mins, int(value.get('silent_min') or 0))} דק׳"
     return ""
@@ -148,9 +155,10 @@ def night_window(ref_ts: int, rules: dict[str, Any], tz: Any) -> tuple[int, int]
 def _ev(r: sqlite3.Row) -> dict[str, Any]:
     d = dict(r)
     try:
-        d["value"] = json.loads(d.pop("value_json") or "{}")
+        value = json.loads(d.pop("value_json") or "{}")
     except ValueError:
-        d["value"] = {}
+        value = {}
+    d["value"] = value if isinstance(value, dict) else {}  # one damaged row stops no meter (JOBS-FAIL-SILENT-2820)
     return d
 
 
@@ -175,12 +183,12 @@ def _source(ev: dict[str, Any]) -> str:
     return wa.SOURCE[wa.EVENT_KIND_TO_ROUTE[ev["kind"]]]
 
 
-def _signal(m: Any, ev: dict[str, Any], now_ts: float, *, resolve: bool = False, text: str | None = None) -> notify.Signal:
+def _signal(m: Any, ev: dict[str, Any], now_ts: float, *, resolve: bool = False, text: str | None = None, remind: bool = False) -> notify.Signal:
     src = _source(ev)
     params: dict[str, Any] = {"name": m["display_name"], "place": m["area_name"] or m["display_name"], "detail": detail_text(ev["kind"], ev["value"], now_ts, ev["opened_at"])}
     if resolve:
         params.update({"resolution": "condition_ended", "resolve_text": text or RESOLVE_TEXT.get(ev["kind"])})
-    return notify.Signal(src, "water", m["id"], severity=SEVERITY[ev["severity"]], dedupe_key=f"{src}:{ev['id']}", resolve=resolve, params=params,
+    return notify.Signal(src, "water", m["id"], severity=SEVERITY[ev["severity"]], dedupe_key=f"{src}:{ev['id']}", resolve=resolve, remind=remind, params=params,
                          origin={"meter_id": m["id"], "water_event_id": ev["id"]}, link=f"{LINK}?meter={m['id']}", area_id=m["eff_area_id"])
 
 
@@ -212,7 +220,7 @@ def _notify(conn: sqlite3.Connection, m: Any, ev: dict[str, Any], now_ts: float,
         return
     if ev.get("notification_id") and not renotify:
         return
-    res = _emit(conn, _signal(m, ev, now_ts))
+    res = _emit(conn, _signal(m, ev, now_ts, remind=renotify))
     if res is None:
         return
     if res.action in ("created", "folded", "renotified"):
@@ -298,10 +306,11 @@ def _night_seen(conn: sqlite3.Connection, meter_id: str, window_start: str) -> b
     """A row for this night window already exists (open or closed): the same night never opens twice."""
     for r in conn.execute("SELECT value_json FROM water_alert_events WHERE meter_id = ? AND kind = 'night_flow' ORDER BY opened_at DESC LIMIT 3", (meter_id,)).fetchall():
         try:
-            if json.loads(r[0] or "{}").get("window_start") == window_start:
-                return True
+            value = json.loads(r[0] or "{}")
         except ValueError:
             continue
+        if isinstance(value, dict) and value.get("window_start") == window_start:
+            return True
     return False
 
 
@@ -311,6 +320,11 @@ BASELINE_MIN_COVERAGE = 0.9
 def _day_s(day: dt.date, tz: Any) -> int:
     a, b = st.day_bounds(day, tz)
     return int(b - a)
+
+
+def _baseline(rows: dict[dt.date, Any], day: dt.date, tz: Any) -> list[int]:
+    """What the other days of the same weekday used, those that were measured (almost) whole."""
+    return [r[0] for d, r in rows.items() if d != day and d.weekday() == day.weekday() and r[1] >= BASELINE_MIN_COVERAGE * _day_s(d, tz)]
 
 
 def judge_abnormal(store: st.EnergyStore, m: Any, rules: dict[str, Any], due: int, tz: Any) -> dict[str, Any] | None:
@@ -325,13 +339,23 @@ def judge_abnormal(store: st.EnergyStore, m: Any, rules: dict[str, Any], due: in
     # FIX-UTIL-A-2570 (review CU2-25): a baseline day must be (almost) fully covered - a day the sampler or the meter was down for hours
     # (or the meter's first, partial day) would pull the median down and raise a false "abnormal" warning; the day's length is the local
     # day's (DST days are 23 / 25 hours)
-    base = [r[0] for d, r in rows.items() if d.weekday() == today.weekday() and r[1] >= BASELINE_MIN_COVERAGE * _day_s(d, tz)]
+    base = _baseline(rows, today, tz)
     if not base:
         return None
     median = float(statistics.median(base))
-    today_ml = sum(_buckets(store, m["id"], start, due).values())
+    buckets = _buckets(store, m["id"], start, due)
+    today_ml = sum(buckets.values())
     limit = Decimal(str(rules["abnormal_factor"])) * Decimal(str(median))
-    fires = Decimal(today_ml) > limit and today_ml > int(rules["abnormal_min_l"]) * 1000
+    least = int(rules["abnormal_min_l"]) * 1000
+    fires = Decimal(today_ml) > limit and today_ml > least
+    # METER-GAP-CAUGHT-UP-2820: a meter that came back today brought the use of days, and today has an even share of it, or all of it. So
+    # today is unusual by what was measured since, or when all the days of the gap together are
+    if fires and (gaps := meter_gaps.caught_up(store, m["id"], start, due)):
+        own = sum(ml for b, ml in buckets.items() if b >= gaps[-1].end)
+        before = store.daily(m["id"], st.local_date(gaps[-1].start, tz), today)
+        usual = [_baseline(rows, d, tz) for d in before]
+        if not (own > limit and own > least) and all(usual):
+            fires = today_ml + sum(r[0] for r in before.values()) > float(rules["abnormal_factor"]) * (median + sum(statistics.median(u) for u in usual))
     return {"fires": fires, "today_ml": today_ml, "median_ml": median, "factor": str(rules["abnormal_factor"]), "date": today.isoformat(), "baseline_n": len(base)}
 
 
@@ -346,22 +370,6 @@ def _meters(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(f"{wm.AREA_SQL} WHERE m.status <> 'retired' ORDER BY m.id").fetchall()
 
 
-@contextlib.contextmanager
-def _alone(conn: sqlite3.Connection, meter_id: str, out: dict[str, int]) -> Iterator[None]:
-    """WATER-ONE-METER-2811: what is done for one meter. When it fails nothing of it is kept, it is written in the log, and the meters after it are still
-    judged: a leak at one of them is told. Its cursor stays where it was, so the next pass looks at the same quarters of an hour again."""
-    before = dict(out)
-    conn.execute("SAVEPOINT water_meter")
-    try:
-        yield
-    except Exception:  # noqa: BLE001 - one meter never stops the alerts of the others
-        conn.execute("ROLLBACK TO water_meter")
-        out.update(before)
-        out["failed"] += 1
-        log.warning("water alerts: meter %s could not be judged and was skipped", meter_id, exc_info=True)
-    conn.execute("RELEASE water_meter")
-
-
 def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> dict[str, int]:
     """One pass over every live meter (the caller holds the write connection and has checked the module switch)."""
     out = {"meters": 0, "opened": 0, "alarmed": 0, "closed": 0, "notified": 0, "failed": 0}
@@ -372,7 +380,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
     quiet = bool(base["quiet_enabled"]) and in_window(minute, wa.minutes_of(base["quiet_from"]), wa.minutes_of(base["quiet_to"]))
     now = _iso(now_ts)
 
-    def judge(m: sqlite3.Row) -> None:
+    def judge(m: sqlite3.Row, part: list[str]) -> None:
+        """`part`: a rule whose reading failed says so there and leaves its row as it is; the other rules of the meter go on (JOBS-FAIL-SILENT-2820)."""
         evs = open_events(conn, m["id"])
         if m["status"] != "active":  # paused: its rows end (stated, never silent)
             for ev in evs.values():
@@ -390,7 +399,7 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         w = night_window(latest, rules, tz)
         span = 1
         if rules["night_rule"] and w is not None:  # CU5-03: the meter's own resolution, read only while a night window is judged
-            span = night_span(*store.resolution(m["id"], due - RESOLUTION_LOOKBACK_S, due), rules)
+            span = tried(part, "night_flow", m["id"], log, lambda: night_span(*store.resolution(m["id"], due - RESOLUTION_LOOKBACK_S, due), rules)) or 1
         lo = min(scan_from, (w[0] - (span - 1) * BUCKET_S) if w else scan_from, st.day_bounds(st.local_date(due - 1, tz), tz)[0])
         buckets, measured = _split_buckets(store, m["id"], lo, due)
         touched: list[tuple[dict[str, Any], bool]] = []
@@ -398,7 +407,9 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         # -- night flow (CU5-02: measured buckets only - a reporting gap is never a night of flow)
         ev = evs.get("night_flow")
         nf = judge_night(rules, measured, due, tz, span) if rules["night_rule"] else None
-        if not rules["night_rule"]:
+        if "night_flow" in part:
+            pass
+        elif not rules["night_rule"]:
             if ev is not None:
                 _close(conn, m, ev, now_ts, "rule_off", "כלל הלילה כובה")
                 out["closed"] += 1
@@ -444,6 +455,9 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         else:
             hits = [(b, rate_lph(buckets.get(b))) for b in range(scan_from, due, BUCKET_S)]
             hits = [(b, r) for b, r in hits if r is not None and r > thr]
+            if ev is None and hits:  # METER-GAP-CAUGHT-UP-2820: the use of days that a sensor brings at once is no flow
+                flow = meter_gaps.without_the_step(store, m["id"], scan_from, {b: buckets[b] for b, _r in hits}, due)
+                hits = [(b, r) for b, ml in flow.items() if (r := rate_lph(ml)) is not None and r > thr]
             if ev is None and hits:
                 b, r = max(hits, key=lambda x: x[1])
                 ev = _open(conn, m["id"], "burst", "alarm", now, {"rate_lph": round(r, 1), "threshold_lph": thr, "bucket": _iso(b)})
@@ -461,8 +475,10 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
 
         # -- abnormal daily consumption
         ev = evs.get("abnormal")
-        ab = judge_abnormal(store, m, rules, due, tz) if rules["abnormal_rule"] else None
-        if ev is None:
+        ab = tried(part, "abnormal", m["id"], log, lambda: judge_abnormal(store, m, rules, due, tz)) if rules["abnormal_rule"] else None
+        if "abnormal" in part:
+            pass
+        elif ev is None:
             if ab and ab["fires"]:
                 ev = _open(conn, m["id"], "abnormal", "warning", now, {k: ab[k] for k in ("today_ml", "median_ml", "factor", "date", "baseline_n")})
                 out["opened"] += 1
@@ -474,14 +490,36 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
             ev["value"]["today_ml"] = ab["today_ml"]
             touched.append((ev, False))
 
+        # METER-REPLAY-2820: while numbers wait that are probably old, none of the rules above has anything to judge. That is said at once, and until it is over
+        ev = evs.get("offline")
+        cur = tried(part, "offline", m["id"], log, lambda: store.cursor_info([m["id"]]).get(m["id"]))
+        looked = any(rules[k] for k in ("night_rule", "burst_rule", "offline_rule"))
+        waits = cur is not None and cur.waits_until is not None
+        gone = cur is not None and waits and (now_ts > (cur.waits_until or 0) or (rules["offline_rule"] and now_ts - (cur.waits_seen or 0) >= int(rules["offline_min"]) * 60))
+        old_numbers = looked and waits and not gone
+        if "offline" not in part and ev is not None and bool(ev["value"].get("old_numbers")) != old_numbers:
+            checked = cur is not None and not cur.held and not cur.unavailable and (rules["night_rule"] or rules["burst_rule"])
+            ended = OLD_NUMBERS_OFF if not looked else OLD_NUMBERS_GONE if gone else OLD_NUMBERS_END if checked else OLD_NUMBERS_OVER
+            _close(conn, m, ev, now_ts, "reporting" if looked else "rule_off", ended if ev["value"].get("old_numbers") else None)
+            out["closed"] += 1
+            ev = None
+        if old_numbers and cur is not None:
+            value = {"old_numbers": True, "last_reading_at": _iso(cur.last_ts or now_ts), "until": _iso(cur.waits_until or now_ts)}
+            if ev is None:
+                ev = _open(conn, m["id"], "offline", "warning", now, value)
+                out["opened"] += 1
+            ev["value"] = value
+            touched.append((ev, False))
+
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
         #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
-        ev = evs.get("offline")
-        cur = store.cursor_info([m["id"]]).get(m["id"])
-        last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
+        last_seen = max((t for t in (cur.seen_ts, cur.waits_seen) if t is not None), default=None) if cur else None
+        last_seen = last_seen or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
         off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
-        if ev is None and off:
+        if old_numbers or "offline" in part:
+            pass
+        elif ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1
             touched.append((ev, False))
@@ -498,6 +536,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
                 # CR-WATER78 section 16: a snoozed row is held like a mute (warnings; an alarm only with mute_includes_alarms), still logged
                 s_warn, s_alarm = holds(rules, quiet=quiet, muted=True)
                 _notify(conn, m, ev, now_ts, s_warn, s_alarm, out, renotify=renotify)
+            elif snoozed and (held_alarm if ev["severity"] == "alarm" else held) is not None:
+                _notify(conn, m, ev, now_ts, held, held_alarm, out)  # quiet hours or a mute hold it now: the snooze ends with them, and only then it is told
             elif snoozed:
                 # the snooze ended and the condition persists: the alert returns (re-notified once), not acknowledged
                 conn.execute("UPDATE water_alert_events SET snoozed_until = NULL, snoozed_by = NULL WHERE id = ?", (ev["id"],))
@@ -510,15 +550,18 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
                         ON CONFLICT(meter_id) DO UPDATE SET last_bucket = MAX(COALESCE(last_bucket, 0), excluded.last_bucket), evaluated_at = excluded.evaluated_at""",
                      (m["id"], latest, now))
 
-    for meter in _meters(conn):
-        with _alone(conn, meter["id"], out):
-            judge(meter)
+    meters = _meters(conn)
+    for meter in meters:
+        with alone(conn, JOB, meter["id"], out, log) as part:
+            judge(meter, part)
     # rows of meters that were retired meanwhile end too
-    for r in conn.execute("""SELECT e.*, m.display_name FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id
-                             WHERE e.closed_at IS NULL AND m.status = 'retired'""").fetchall():
-        with _alone(conn, r["meter_id"], out):
+    ended = conn.execute("""SELECT e.*, m.display_name FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id
+                             WHERE e.closed_at IS NULL AND m.status = 'retired'""").fetchall()
+    for r in ended:
+        with alone(conn, JOB, r["meter_id"], out, log):
             _close(conn, wm.get(conn, r["meter_id"]), _ev(r), now_ts, "meter_retired", "המונה הוצא משימוש")
             out["closed"] += 1
+    JOBS.only(JOB, [m["id"] for m in meters] + [r["meter_id"] for r in ended])
     return out
 
 
@@ -542,6 +585,7 @@ def tick(db: Database, settings: Any, now: float | None = None) -> dict[str, Any
     ts = float(now if now is not None else clock())
     with db.connection(label="water.alerts") as conn:
         if not ws.enabled(conn):
+            JOBS.only(JOB, [])
             return {"skipped": "module_off"}
         try:
             conn.execute("SELECT 1 FROM water_alert_settings LIMIT 1").fetchone()

@@ -33,6 +33,7 @@ from ..services import energy_settings as es
 from ..services import energy_store as st
 from ..services import ha_history
 from ..services import meter_connect as mc
+from ..services import meter_gaps
 from ..services import meter_history as mh
 from ..services import meter_places as mp
 from ..services import meter_ratio as mr
@@ -143,7 +144,7 @@ def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, place
         "stale_after_minutes": row["stale_after_minutes"],
         # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
         "measured_kw": row["measured_kw"], "measured_at": row["measured_at"],
-        "held": None if status.held is None else {"at": _iso(status.held[0]), "value_kwh": _kwh(status.held[1])},
+        "held": None if status.held is None else {"at": _iso(status.held[0]), "value_kwh": _kwh(status.held[1]), "until": _iso(status.waits_until)},
     }
 
 
@@ -580,11 +581,13 @@ def _range(frm: str | None, to: str | None, default_span: dt.timedelta) -> tuple
 
 @router.get("/energy/meters/{meter_id}/series", **wire(W.EnergySeries))
 def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40),
-                 step: Literal["15m", "1h", "1d"] = Query("1h"), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """Consumption series of one meter in kWh per 15 minutes, hour or local day (energy.view; at most 3000 points)."""
+                 step: Literal["15m", "1h", "1d"] = Query("1h"), gaps: bool = Query(False), principal: Principal = Depends(_viewer),
+                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Consumption series of one meter in kWh per 15 minutes, hour or local day (energy.view; at most 3000 points). `gaps`: with the days that are not what each used."""
     meters.require(conn, meter_id)
     p = _provider(request, conn)
     start, end = _range(frm, to, dt.timedelta(days=1 if step != "1d" else 31))
+    found = meter_gaps.caught_up(p.store, meter_id, int(start.timestamp()), int(end.timestamp())) if gaps else []
     items: list[dict[str, Any]] = []
     if step == "1d":
         d0 = start.astimezone(p.tz).date()
@@ -600,7 +603,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             r = rows.get(d)
             wh = r[0] if r and r[1] > 0 else None
             items.append({"start": _iso(dt.datetime.fromtimestamp(a, UTC)), "end": _iso(dt.datetime.fromtimestamp(b, UTC)), "date": d.isoformat(),
-                          "wh": wh, "kwh": _kwh(wh), "coverage": coverage_of(r[1] if r else 0, b - a, wh)})
+                          "wh": wh, "kwh": _kwh(wh), "coverage": coverage_of(r[1] if r else 0, b - a, wh), **meter_gaps.mark(found, a, b)})
             d += dt.timedelta(days=1)
     else:
         size = STEP_S[step]
@@ -623,7 +626,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             items.append({"start": _iso(dt.datetime.fromtimestamp(t, UTC)), "end": _iso(dt.datetime.fromtimestamp(t + size, UTC)), "wh": wh, "kwh": _kwh(wh),
                           "coverage": coverage_of(cov_sum, size, wh)})
             t += size
-    return {"meter_id": meter_id, "step": step, "unit": "kWh", "items": items}
+    return {"meter_id": meter_id, "step": step, "unit": "kWh", "items": items, **({"gaps": meter_gaps.told(found, p.tz)} if gaps else {})}
 
 
 @router.get("/energy/meters/{meter_id}/readings", **wire(W.EnergyReadings))

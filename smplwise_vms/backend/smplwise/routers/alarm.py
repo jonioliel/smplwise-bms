@@ -541,14 +541,14 @@ def panel_action(entity_id: str, request: Request, principal: Principal = Depend
     if panel is None:
         raise act.refuse(ApiError(404, "not_found", "לוח האזעקה לא נמצא."))
     if not scope.allowed(perm, entity_id):
-        require(conn, principal, perm, INSTALLATION)  # the audited 403
+        ha_scope.refuse(conn, principal, perm, entity_id, scope.placed)  # the audited 403
     note_grant(scope.decision(perm, entity_id), perm)
     if (body.action == "arm_custom_bypass" and not scope.allowed(BYPASS, entity_id)
             and (not service_identity.is_local(principal) or service_identity.extended_on(conn))):
         # SVCIDENT2 (owner decisions 2 and, second round, 4 - 2026-10-17): arming with the bypass set is a zone bypass, so it needs alarm.bypass on
         # the panel in addition to alarm.arm - for a Home Assistant user always, for an Arx-only user in the extended mode (with the mode off the
         # service identity refuses an Arx-only user exactly as in 2.6.4)
-        require(conn, principal, BYPASS, INSTALLATION)
+        ha_scope.refuse(conn, principal, BYPASS, entity_id, scope.placed)
     cfg = _settings(conn)
     blocked = _remote_block(principal, cfg, "disarm" if disarm else "arm")
     if blocked:
@@ -641,7 +641,7 @@ def zone_bypass(zone_entity_id: str, request: Request, principal: Principal = De
     # security review M4: a zone listed on several panels (shared partitions) needs alarm.bypass on EVERY one of them
     for pid in zone.get("panels") or [panel["entity_id"]]:
         if not scope.allowed(BYPASS, pid):
-            require(conn, principal, BYPASS, INSTALLATION)
+            ha_scope.refuse(conn, principal, BYPASS, pid, scope.placed)
     note_grant(scope.decision(BYPASS, panel["entity_id"]), BYPASS)
     cfg = _settings(conn)
     blocked = _remote_block(principal, cfg, "bypass_on" if body.bypassed else "bypass_off")
