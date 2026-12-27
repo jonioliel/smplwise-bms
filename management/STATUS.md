@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-27T00:10:21.390879+00:00
+Generated: 2026-12-27T03:19:40.604124+00:00
 
-Tasks: 1375 | Requirements: 1491 | Tests: 1508 | Screens: 32
+Tasks: 1377 | Requirements: 1493 | Tests: 1510 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
-- REVIEW: 745
+- REVIEW: 747
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 406
+- V2: 408
 - V3: 3
 
 ## Blockers
@@ -1430,3 +1430,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SHIFT-FIXES-2820](tasks/SHIFT-FIXES-2820.md) | V2 | REVIEW | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers | — |
 | [WATER-TABLES-FIT-2830](tasks/WATER-TABLES-FIT-2830.md) | V2 | BACKLOG | The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet | — |
 | [PAGE-SPECS-IN-GATE-2830](tasks/PAGE-SPECS-IN-GATE-2830.md) | V2 | BACKLOG | The unit specs that open a page run with every release | — |
+| [SHIFT-RISE-2820](tasks/SHIFT-RISE-2820.md) | V2 | REVIEW | Whoever got the warning gets the danger when the shift cannot be reached | — |
+| [WA-RISE-2820](tasks/WA-RISE-2820.md) | V2 | REVIEW | A warning that becomes critical is sent by WhatsApp inside the de-duplication window | — |

@@ -24,7 +24,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 12 | BILL-REMOVED-CHAIN-2820 | `54d5496c4a`, `a6495a5a6d`, `3a12f6397c`, `0df7a0b1cd` | `048f96fa98`, `801237c11b`, `cdf7e2e623`, `b7ecbfb98a` |
 | 13 | BILL-CORRECTED-LIST-2820 | `d11e79dba0`, `f1a07ddee4`, `3c9c29ca5e`, `4cbf8e9c54` | `69f7b23b32`, `218b4a816d`, `81e6c6970c`, `41a17b3737` |
 | 14 | TURNOVER-WAITING-DRAFT-2820 | `550b72e07e`, `d40948843d` | `5e06fe477f`, `6603850f4e` |
-| 15 | METERS-WIDTH-2820 | `212327f226` | `cc6efe0c87` |
+| 15 | METERS-WIDTH-2820 | `212327f226`, `bf55f95d7b` | `cc6efe0c87`, `d885474f58` |
 | 16 | DANGER-WORDS-2820 | `3e1a63df41` | `5c76e291dd` |
 | 17 | METER-GAP-CAUGHT-UP-2820 | `6b76070bec`, `2a9ed5f410`, `41ab147a0b` | `f1d62e0162`, `0b1b565c1f`, `8854f0c85d` |
 | 18 | BILL-PAID-DIFFERENCE-2820 | `9e836baaf9`, `30491073de` | `a2cf608008`, `74bb9d61a3` |
@@ -76,7 +76,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 64 | BILL-CORRECTION-PAID-2820 | `3c27b65371` | `b96fdd3238` |
 | 65 | WATER-BILLS-200-2820 | `2be2c80335` | `a29033769e` |
 | 66 | BILL-SUBTRACTED-SILENT-2820 | `69a9de1f71` | `046353962a` |
-| 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71` | `046353962a` |
+| 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71`, `05a5edfae7` | `046353962a`, `525eae6e8d` |
 | 68 | CALL-OVER-DRAWER-2820 | `373363d998`, `62fbcb445b` | `a8c29b6ebb`, `02c14d33c3` |
 | 69 | WINDOW-OVER-CALL-2820 | `6bf8099b4e` | `b3b770e6c9` |
 | 70 | PERMISSION-CHECKS-2820 | `a0b6d83256` | `34d02347de` |
@@ -84,6 +84,8 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
 | 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
 | 74 | SHIFT-FIXES-2820 | `c192156989` | `bdc48460ba` |
+| 75 | SHIFT-RISE-2820 | `d931670c17` | `14077ca848` |
+| 76 | WA-RISE-2820 | `30f5732f4f` | `14077ca848` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -162,6 +164,8 @@ What each one is:
 - METERS-ROUND-2820: the meter tests of the merged tree
 - WA-LEDGER-KEYS-2820: every ledger of sent messages answers the same question
 - SHIFT-FIXES-2820: the shift screens: names whole, one shift fits a phone, the open alert keeps the handovers
+- SHIFT-RISE-2820: whoever got the warning gets the danger when the shift cannot be reached
+- WA-RISE-2820: a warning that becomes critical is sent by WhatsApp inside the de-duplication window
 
 Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `WATER-LATE-METER-BILL-2820`. Already released, so not a row of 2.82: `UNBILLED-CHANGE-2820` (2.81.2).
 

@@ -39000,5 +39000,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RISE-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RISE-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RISE-2820"
+    ],
+    "title": "Whoever got the warning gets the danger when the shift cannot be reached",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_rise_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
+  },
+  {
+    "id": "AT-WA-RISE-2820-1",
+    "requirement_ids": [
+      "R-WA-RISE-2820-1"
+    ],
+    "task_ids": [
+      "WA-RISE-2820"
+    ],
+    "title": "A warning that becomes critical is sent by WhatsApp inside the de-duplication window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_notify_whatsapp.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
   }
 ]

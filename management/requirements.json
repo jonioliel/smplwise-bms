@@ -24887,5 +24887,37 @@
     "test_ids": [
       "AT-PAGE-SPECS-IN-GATE-2830-1"
     ]
+  },
+  {
+    "id": "R-SHIFT-RISE-2820-1",
+    "title": "Whoever got the warning gets the danger when the shift cannot be reached",
+    "statement": "Whoever got the warning gets the danger when the shift cannot be reached",
+    "task_ids": [
+      "SHIFT-RISE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-RISE-2820-1"
+    ]
+  },
+  {
+    "id": "R-WA-RISE-2820-1",
+    "title": "A warning that becomes critical is sent by WhatsApp inside the de-duplication window",
+    "statement": "A warning that becomes critical is sent by WhatsApp inside the de-duplication window",
+    "task_ids": [
+      "WA-RISE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WA-RISE-2820-1"
+    ]
   }
 ]

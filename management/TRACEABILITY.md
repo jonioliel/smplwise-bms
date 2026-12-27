@@ -1495,3 +1495,5 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-SHIFT-FIXES-2820-1 | V2 | SHIFT-FIXES-2820 | AT-SHIFT-FIXES-2820-1 | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers |
 | R-WATER-TABLES-FIT-2830-1 | V2 | WATER-TABLES-FIT-2830 | AT-WATER-TABLES-FIT-2830-1 | No table of these pages hides or scrolls a column at 768 to 1440 px, in Hebrew and in English, with long names; the units kvar and kVA stay in their cells; the entries of 2.83 leave the list KNOWN of unit-meters-width-pages-2820 |
 | R-PAGE-SPECS-IN-GATE-2830-1 | V2 | PAGE-SPECS-IN-GATE-2830 | AT-PAGE-SPECS-IN-GATE-2830-1 | Every spec with the mark @unit-page-spec that needs the development server runs in the full gate, or in a fixed run beside it whose result the publish asks for; a skipped file is written as not checked |
+| R-SHIFT-RISE-2820-1 | V2 | SHIFT-RISE-2820 | AT-SHIFT-RISE-2820-1 | Whoever got the warning gets the danger when the shift cannot be reached |
+| R-WA-RISE-2820-1 | V2 | WA-RISE-2820 | AT-WA-RISE-2820-1 | A warning that becomes critical is sent by WhatsApp inside the de-duplication window |
