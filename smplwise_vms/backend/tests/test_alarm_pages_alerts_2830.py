@@ -3,6 +3,7 @@ got it, and the alert has no link to a page that is closed to him. Fakes only: n
 from __future__ import annotations
 
 from conftest import as_user
+from insight215_fixtures import entity
 from notify_world import fake_push  # noqa: F401 - the fixture
 from test_alarm import _act as _alarm
 from test_page_access_2770 import _choose
@@ -19,13 +20,15 @@ SITE = "alarm_control_panel.site"
 
 
 def _alert(w) -> str:  # noqa: F811
+    with w.db.connection() as conn:
+        if not conn.execute("SELECT 1 FROM ha_entities WHERE entity_id = ?", (SITE,)).fetchone():
+            entity(conn, SITE, "לוח ראשי", state="triggered")
     nid = w.emit("alarm.triggered", "alarm_panel", SITE)
     w.flush()
     return nid
 
 
 def test_a_worker_on_shift_is_told_and_confirms_and_does_not_operate(w):  # noqa: F811
-    w.run("INSERT INTO ha_entities(entity_id, domain, state, updated_at) VALUES (?, 'alarm_control_panel', 'triggered', '2026-12-29T12:00:00Z')", SITE)
     _choose(w.settings, "user", w.ids["shay"], mode="except", closed=BOTH)
     _choose(w.settings, "user", w.ids["noa"], mode="only", open=["#/shift/now", "#/shift/board"])
     w.subscribe("shay", "noa")
@@ -71,6 +74,8 @@ def test_an_alert_of_a_rule_about_the_panel_follows_the_role_and_not_the_pages(e
 
     c, s = events["c"], events["c"].app.state.settings
     bind(c, s, "shut", "operator", "installation", "*")
+    with events["app"].state.db.connection() as conn:
+        entity(conn, "binary_sensor.smoke", "עשן במטבח", device_class="smoke", state="on")
     note = {"subject_kind": "entity", "subject_id": PANEL, "category": "security", "link": "#/investigate/events/e-panel",
             "origin": {"events_scope": True, "alert_id": "a", "event_id": "e-panel", "entity_id": PANEL}}
     own = {"subject_kind": "alarm_panel", "subject_id": PANEL, "category": "security", "origin": {}, "link": "#/security/alarm"}
@@ -86,7 +91,7 @@ def test_an_alert_of_a_rule_about_the_panel_follows_the_role_and_not_the_pages(e
         who = principal_of("dev-shut")
         assert not authorize(conn, who, "alarm.view", INSTALLATION).allowed, "the alerts alone"
         assert [Reach(conn, who).shown(n)["link"] for n in (note, own)] == ["", ""]
-        smoke = {"subject_kind": "entity", "subject_id": "binary_sensor.side_door", "category": "safety", "origin": {}}
+        smoke = {"subject_kind": "entity", "subject_id": "binary_sensor.smoke", "category": "safety", "origin": {}}
         assert Reach(conn, who)._may_ack(smoke) and Reach(conn, who)._may_ack(own), "a safety alert is confirmed by whoever is told about the alarm"
     _choose(s, "user", "dev-shut", mode="except", closed=sorted(page_routes.catalogue().owners["alarm.view"]))
     assert told() == (False, False)
