@@ -188,6 +188,11 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
   here. The row is there only while there is something to mark. The list of the critical alerts comes from the server
   (`frontend/tests/fixtures/shift-critical-alerts.json`, compared by `tests/test_shift_alerts_2820.py`).
 - Known limit: the other 37 have no row yet, so they cannot be marked from the screens.
+- The mark of a generator alert did nothing: the alert is stored with its device (`generator.overspeed@<id>`) and was compared with the marked
+  type. The type is compared now (`services/shifts/alerts.py`). No other source adds anything to its name, and this was the only comparison of a whole
+  name in the shift code that such a source reaches. The alerts of a generator are offered only where there is one.
+- Known limit: the row follows the severity of the type. An alert whose severity was lowered through the API has no row, and neither has a generator
+  alert that was raised to critical on one generator only.
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
 
 Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two

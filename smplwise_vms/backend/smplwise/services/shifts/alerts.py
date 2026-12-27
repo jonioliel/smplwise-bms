@@ -71,18 +71,24 @@ RULE = "rule:"  # an alert rule of the installation is chosen by itself: they al
 
 def rings_everyone(conn: sqlite3.Connection, n: dict[str, Any]) -> bool:
     """The administrator marked this alert, or this rule: whoever is woken by it without a team goes on being woken, beside the shift."""
-    rule = n["origin"].get("rule_id") if n["source"] == "rule.alert" else None
-    return (f"{RULE}{rule}" if rule else n["source"]) in shift_settings.load(conn)["alerts"]["ring_everyone"]
+    from ..notify_policy import base_key
+
+    rule = n["origin"].get("rule_id") if n["source"] == "rule.alert" else None  # an alert of one generator is stored as `<type>@<generator>`, and its type is what is marked
+    return (f"{RULE}{rule}" if rule else base_key(n["source"])) in shift_settings.load(conn)["alerts"]["ring_everyone"]
 
 
 def choices(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """What can be marked one by one: the alerts that can go to a shift, and every alert rule. A rule has no severity of its own (it is its event's)."""
+    from .. import generator_store
     from ..notify_policy import BY_KEY, get_policy
 
+    generators = bool(generator_store.live_devices_brief(conn))  # an installation without a generator is not asked about it
     marked = set(shift_settings.load(conn)["alerts"]["ring_everyone"])
     out = []
     for source, src in BY_KEY.items():
         kind = kind_of(source)
+        if kind == "generator" and not generators:
+            continue
         policy = get_policy(conn, source) if kind and source != "rule.alert" else None
         if policy and policy["enabled"]:
             out.append({"key": source, "name": src.label, "kind": kind, "severity": policy["severity"], "rule": False, "on": source in marked})
