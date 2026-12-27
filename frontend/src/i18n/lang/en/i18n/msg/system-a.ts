@@ -1843,4 +1843,5 @@ export const en = {
   'העותק הקודם נשמר, והמערכת לא תחזיר אותו לבד.': 'The previous copy is kept, and the system will not put it back by itself.',
   'אילו קבצים': 'Which files',
   'ועוד {n}': 'and {n} more',
+  'מוצגות {n} הפעולות האחרונות, מ־{when}. פעולות ישנות יותר לא מופיעות כאן.': 'The last {n} actions, from {when}. Older actions are not shown here.',
 };
