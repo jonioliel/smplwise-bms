@@ -509,16 +509,19 @@ def test_managers_who_could_not_be_told_are_counted_and_the_log_has_no_words(env
     assert "tickets notify send_failed failed (RuntimeError)" in caplog.text and PHONE_VENDOR not in caplog.text
 
 
-def test_a_queue_that_does_not_run_at_all_is_told_too(env, monkeypatch):  # noqa: F811
+def test_a_queue_that_does_not_run_at_all_is_told_until_it_runs(env, monkeypatch):  # noqa: F811
     _sent_ticket(env)
-    monkeypatch.setattr(env.rt.outbox.p.context, "module_on", broken)
-    for _ in range(3):
-        for _ in range(5):  # the worker comes back every two seconds: that is one failure of the job, not five
-            with pytest.raises(RuntimeError):
-                env.tick()
-        env.rt._failed_at -= 61  # a minute went by
-    assert JOBS.get("ticket messages").failures == 3
-    assert "לא יוצאות הודעות של פניות" in check(env, "background_jobs")["detail"]
+    with monkeypatch.context() as fault:
+        fault.setattr(env.rt.outbox.p.context, "module_on", broken)
+        for _ in range(3):
+            for _ in range(5):  # the worker comes back every two seconds: that is one failure of the job, not five
+                with pytest.raises(RuntimeError):
+                    env.tick()
+            env.rt._failed_at -= 61  # a minute went by
+        assert JOBS.get("ticket messages").failures == 3
+        assert "לא יוצאות הודעות של פניות" in check(env, "background_jobs")["detail"]
+    env.tick()
+    assert JOBS.get("ticket messages").failures == 0 and check(env, "background_jobs") is None
 
 
 def test_a_damaged_row_is_read_and_does_not_stop_the_queue(env):  # noqa: F811
