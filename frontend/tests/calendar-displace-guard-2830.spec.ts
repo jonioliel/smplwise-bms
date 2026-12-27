@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { url } from './generator-mocks';
+import { settle } from './helpers/settle';
 
 // CALENDAR-DISPLACE-GUARD-2830: the screens show every booking that would be displaced, on every date, and send exactly that list.
 //   The server here answers as the real one does (services/calendar/decisions.py): a list that is not exactly what stands in the window now is
@@ -20,20 +21,21 @@ async function open(page: Page, hash: string, fake: Partial<Fake>) {
   await page.clock.setFixedTime(new Date('2026-10-29T08:40:00Z'));
   await page.goto(url(hash, 'classic', 'light'));
   await page.waitForSelector(`${P} [data-cal-body]`, { timeout: 30_000 });
-  await page.locator(P).evaluate((el, given) => {
+  await page.locator(P).evaluate(async (el, given) => {
     const host = el as HTMLElement & { api: Record<string, (...a: unknown[]) => Promise<unknown>>; requestUpdate(): void };
     const f = { rows: [], sent: [], done: 0, mode: 'override_notify', allow: true, ...given } as Fake;
     (window as unknown as { fake: Fake }).fake = f;
     const key = (r: { event_id: string; calendar_id: string; start: string }) => `${r.event_id} ${r.calendar_id} ${new Date(r.start).toISOString()}`;
+    const real = host.api;
+    // the error class of the application itself, so that a refusal is told from any other failure: the demo throws it for a booking that is not there
+    const ApiErr = await real['event']!('no-such-booking').then(() => { throw new Error('the demo found it'); }, (e: Error) => e.constructor as new (s: number, b: unknown) => Error);
     const refuse = (code: string, details: Record<string, unknown>) => {
-      const real = (window as unknown as { ApiErr: new (s: number, b: unknown) => Error }).ApiErr;
-      return new real(409, { code, user_message: code === 'slot_held' ? 'החלון כבר תפוס על ידי אירוע שאושר קודם.' : 'ההזמנות שיידחקו אינן בדיוק אלה שהוצגו. יש לבדוק את הרשימה המעודכנת ולאשר שוב.', retryable: false, correlation_id: 'x', details });
+      return new ApiErr(409, { code, user_message: code === 'slot_held' ? 'החלון כבר תפוס על ידי אירוע שאושר קודם.' : 'ההזמנות שיידחקו אינן בדיוק אלה שהוצגו. יש לבדוק את הרשימה המעודכנת ולאשר שוב.', retryable: false, correlation_id: 'x', details });
     };
     const same = (body: Record<string, unknown>) => {
       const list = body['displace'] as Row[] | undefined;
       return !!list && list.length === f.rows.length && list.every((r) => f.rows.some((x) => key(x) === key(r)));
     };
-    const real = host.api;
     host.api = new Proxy(real, { get: (t, k: string) => {
       if (k === 'decide') return async (_id: string, body: Record<string, unknown>) => {
         f.sent.push(body);
@@ -42,12 +44,23 @@ async function open(page: Page, hash: string, fake: Partial<Fake>) {
         f.done += 1;
         return { state: 'confirmed', displaced: f.rows.map((r) => r.event_id) };
       };
+      // the dates of the asked series: the demo names them in words only
+      if (k === 'occurrences') return async (from: string, to: string, cals?: string[]) => {
+        const out = await real['occurrences']!(from, to, cals) as { occurrences: Record<string, unknown>[] };
+        const { requests } = await real['requests']!() as { requests: { event_id: string; room_calendar_id: string; start: string; end: string; title: string }[] };
+        const r = requests.find((x) => x.event_id === 'r1');
+        const week = 7 * 86_400_000;
+        const dates = r ? [0, 1, 2, 3].map((n) => ({ start: new Date(Date.parse(r.start) + n * week).toISOString(), end: new Date(Date.parse(r.end) + n * week).toISOString() })) : [];
+        const mine = dates.filter((d) => d.start < to && d.end > from && (!cals || cals.includes(r!.room_calendar_id)))
+          .map((d) => ({ ...d, occurrence_id: `r1@${d.start.slice(0, 16)}`, event_id: 'r1', calendar_id: r!.room_calendar_id, title: r!.title, state: 'pending', kind: 'booking', recurring: true, organizer: null, on_behalf_label: null }));
+        return { ...out, occurrences: [...out.occurrences, ...mine] };
+      };
       if (k === 'maintPreview') return async () => ({ overlaps: f.rows, mode: f.mode, alternatives: [] });
       if (k === 'maintPlace') return async (body: Record<string, unknown>) => {
         f.sent.push(body);
         if (f.rows.length && !same(body)) throw refuse('displace_changed', { overlaps: f.rows });
         f.done += 1;
-        return { event: { id: 'm1', state: 'confirmed' }, displaced: f.rows.map((r) => r.event_id) };
+        return { event: { id: 'm1', state: 'confirmed' }, displaced: f.rows.flatMap((r) => [r.event_id, `${r.event_id}-date`]) };
       };
       return t[k];
     } });
@@ -58,14 +71,8 @@ const fake = (page: Page) => page.evaluate(() => (window as unknown as { fake: F
 const setRows = (page: Page, rows: Row[]) => page.evaluate((r) => { (window as unknown as { fake: Fake }).fake.rows = r; }, rows);
 const named = (rows: Row[]) => rows.map((r) => ({ event_id: r.event_id, calendar_id: r.calendar_id, start: r.start }));
 
-/** The error class of the application itself, so that a refusal is told from any other failure. */
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    void (async () => { (window as unknown as { ApiErr: unknown }).ApiErr = ((await import(/* @vite-ignore */ `${location.origin}/src/api/client.ts`)) as { ApiError: unknown }).ApiError; })().catch(() => undefined);
-  });
-});
-
 async function fits(page: Page) {
+  await settle(page);
   const m = await page.evaluate(() => {
     const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main') as HTMLElement | null;
     return { sh: main?.scrollHeight ?? 0, ch: main?.clientHeight ?? 0, w: document.documentElement.scrollWidth - document.documentElement.clientWidth };
@@ -128,6 +135,22 @@ test.describe('the approvals', () => {
     expect(last['except_occurrences']).toHaveLength(2);
   });
 
+  test('a date that was left out is sent with "approve and displace" too', async ({ page }) => {
+    const rows = [row('b1', 10, 'ישיבת צוות')];
+    await series(page, rows);
+    const date = page.locator(`${V} [data-date]`).nth(1);
+    const key = await date.getAttribute('data-date');
+    await date.click();
+    await page.locator(`${V} [data-apply]`).click();
+    await expect(page.locator(`${V} ${LIST} [data-displace-row]`)).toHaveCount(1);
+    await expect(page.locator(`${V} [data-apply]`)).toContainText('אישור ודחיקה');
+    await page.locator(`${V} [data-apply]`).click();
+    await expect.poll(async () => (await fake(page)).done).toBe(1);
+    const { sent } = await fake(page);
+    expect(sent.map((b) => b['except_occurrences'])).toEqual([[key], [key]]);
+    expect(sent[1]!['displace']).toEqual(named(rows));
+  });
+
   test('many bookings: a number and a list that opens in pages, without scrolling', async ({ page }) => {
     const rows = Array.from({ length: 14 }, (_x, i) => row(`b${i}`, 3 + i, `פגישה ${i + 1}`, { buffer_only: i === 1 }));
     await series(page, rows);
@@ -148,6 +171,7 @@ test.describe('the approvals', () => {
       await list.locator('[data-displace-next]').click();
     }
     expect(seen.size).toBe(14);
+    await settle(page);
     const box = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
     expect(box.sh).toBeLessThanOrEqual(box.ch + 1);
     await page.locator(`${V} [data-apply]`).click();
@@ -209,14 +233,17 @@ test('maintenance: the list that is shown is the list that is sent, and a refusa
   const now = [...rows, row('b3', 3, 'חוג')];
   await setRows(page, now);
   await page.locator(`${D} [data-maint-save]`).click();
-  await expect(list.locator('[data-displace-row]')).toHaveCount(3);
   await expect(page.locator(`${D} [data-maint-error]`)).toContainText('השתנו');
+  const all = list.locator('[data-displace-all]'); // a phone shows two and a key for the rest
+  if (test.info().project.name === 'mobile') await all.click();
+  await expect(list.locator('[data-displace-row]')).toHaveCount(3);
   expect((await fake(page)).done).toBe(0);
   expect((await fake(page)).sent[0]!['displace']).toEqual(named(rows));
   await page.locator(`${D} [data-maint-save]`).click();
   await expect.poll(async () => (await fake(page)).done).toBe(1);
   expect((await fake(page)).sent[1]!['displace']).toEqual(named(now));
   const said = page.locator(`${P} [data-cal-toast]`);
+  await expect(said).toContainText('3 הזמנות נדחקו'); // as many as were sent, also when the server names a date and its series
   await expect(said).toContainText('צריך להודיע למארגנים');
   await expect(said).not.toContainText('קיבלו הודעה');
 });

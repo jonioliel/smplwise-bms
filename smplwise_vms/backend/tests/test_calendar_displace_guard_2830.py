@@ -252,7 +252,8 @@ def test_a_planner_who_may_not_read_the_booking_gets_the_time_and_the_room_only(
     gym, m = room(cc, visibility="busy_to_all"), maint_cal(cc)
     team = ok(cc.post(f"{API}/calendar/calendars", json={"name": "team", "type": "team", "color": "cyan"}), 201)["calendar"]
     held = ev_of(book(cc, team, T(3, 10), T(3, 11), title="team only", rooms=[gym["id"]]))
-    dana = user(cc, "dana", "site_admin")
+    dana = user(cc, "dana")  # an operator who plans maintenance; a site manager edits every calendar, and so reads every title
+    user(cc, "dana", "calendar_maintenance")
     members(cc, m, [{"subject_kind": "user", "subject_id": "dev-dana", "cal_role": "manage"}])
     body = {"calendar_id": m["id"], "title": "paint", "rooms": [gym["id"]], "start": T(3, 10, 30), "end": T(3, 11, 30)}
     team_seen = dana and cc.get(f"{API}/calendar/calendars/{team['id']}", headers=dana)

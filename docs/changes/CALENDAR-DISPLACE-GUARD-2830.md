@@ -40,10 +40,24 @@ pages, the Android application, the bundled integration, or the server itself.
 
 Tests, written before the code: `tests/test_calendar_displace_guard_2830.py` (server), `tests/calendar-displace-guard-2830.spec.ts` (screens).
 
-Status: NOT_RUN.
+## A date of a series, and a series past the cache
 
-Paused 2026-12-27, local branch, code at bb542bd1d4 (holds CALENDAR-LOAD-FAILED-2830 at b7761c4789):
+- A date that holds two rooms gives up the room that was named, as a single booking does; the other room stays held. A maintenance window over both
+  rooms leaves one row for that date. No migration: the room of one date is a `cal_event_rooms` row of the override itself, which nothing wrote before.
+  A date that was displaced before this row keeps its meaning (all of it). A date that is moved follows the series again.
+- An approval of a series and repeating maintenance are also compared with the bookings past the cache window, as a new booking already was. A series that
+  is too long to be checked is refused (`series_check_failed`, the text that exists).
+- The maintenance drawer says how many bookings were sent, not how many the server had to touch.
 
-- Open from the review: a test, also on the phone, that "approve and displace" after a refusal sends the dates that were left out; the lanes show the
-  bookings in the hours of the opened request, not of the picked one (the server refuses and lists them all, so nothing unseen is displaced).
-- NOT_RUN: everything, server and screens; only the syntax was checked. Not read by the reviewers yet.
+Tests, written before the code: `tests/test_calendar_displace_scope_2830.py`. On the code before it 6 failed and 2 passed; with it 8 passed (27.12).
+
+Status, run on the PC on 27.12:
+
+- `tests/test_calendar_displace_guard_2830.py` at a3301759fa: all but one passed. The one, about a planner who may not read a booking, gave the planner a
+  role that reads every calendar. The role in the test changed, what it expects did not. NOT_RUN after that and after the second part.
+- Screens at a3301759fa, desktop and phone: 31 passed, 10 skipped, 9 FAILED. Three tests of a series (both sizes) asked for dates that the demo data does not
+  have; one on the phone pressed a key before its list was open; two are of CALENDAR-LOAD-FAILED-2830. The tests changed and were NOT_RUN again.
+- NOT_RUN: the other calendar tests of the server, the screens at this head, types, eslint, the design ratchet after the px values of the list became
+  tokens, the pixel comparison, a live server. The second part was not read by a reviewer yet.
+- Open from the review: the lanes show the bookings in the hours of the opened request, not of the picked one (the server refuses and lists them all, so
+  nothing unseen is displaced).
