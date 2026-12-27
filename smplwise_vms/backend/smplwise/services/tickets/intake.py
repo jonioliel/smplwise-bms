@@ -212,13 +212,18 @@ def danger_off(conn: sqlite3.Connection) -> frozenset[str]:
 def suggestion_for(conn: sqlite3.Connection, body: str) -> dict[str, Any]:
     """The rule suggestion with the department of the category (or the installation's intake default) resolved."""
     c = cfg(conn)
+    unread = {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
+              "location": {"value": None, "confidence": "none", "evidence": []},
+              "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
+              "urgency": {"value": "normal", "confidence": "none", "evidence": []},
+              "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
     if c["classifier"] == "off":
-        return {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
-                "location": {"value": None, "confidence": "none", "evidence": []},
-                "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
-                "urgency": {"value": "normal", "confidence": "none", "evidence": []},
-                "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
-    sug = rules.suggest(body, build_lexicon(conn))
+        return unread
+    try:
+        sug = rules.suggest(body, build_lexicon(conn))
+    except Exception as exc:  # noqa: BLE001 - a text the rules cannot read is a request all the same, and may be a danger; never the text in the log
+        log.error("an intake text could not be read, opened as urgent (%s)", type(exc).__name__)
+        return {**unread, "urgency": {**unread["urgency"], "value": "urgent"}, "flags": ["safety"]}
     dept = None
     cat = sug["category"]["value"]
     if cat:
