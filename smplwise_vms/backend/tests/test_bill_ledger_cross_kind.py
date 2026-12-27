@@ -72,7 +72,8 @@ def conn(migrated, tmp_path, monkeypatch):
 
 def draft(c: sqlite3.Connection, kind: str, bid: str, *, period_start: str = "2026-09-01", period_end: str = "2026-10-01", account: str | None = None, revision: int = 1, replaces: str | None = None,
           state: str = "draft", number: str | None = None) -> sqlite3.Row:
-    snap = {"customer": {"customer_number": CN, "name": "דני"}, "bill": {"revision": revision, "payment_terms": {"mode": "net_days", "days": 30}}}
+    snap = {"customer": {"customer_number": CN, "name": "דני"}, "bill": {"revision": revision, "payment_terms": {"mode": "net_days", "days": 30}},
+            "totals": {"total": FakeComputed.total}}  # as in every computed bill
     c.execute(f"INSERT INTO {TABLE[kind]}(id, account_id, customer_id, revision, replaces_bill_id, period_start, period_end, state, origin, "
               f"{QTY[kind]}, total, snapshot_json, created_at, updated_at, number) VALUES (?, ?, 'cust-1', ?, ?, ?, ?, ?, 'manual', '1', '1', ?, "
               "'2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ?)",
