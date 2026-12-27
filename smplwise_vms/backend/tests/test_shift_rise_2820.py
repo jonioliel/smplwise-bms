@@ -131,6 +131,19 @@ def test_a_backup_and_a_manager_who_were_called_for_the_warning_are_called_for_t
     assert r.got(nid, "joni") == [1, 1]
 
 
+def test_whoever_has_only_the_warning_does_not_stop_the_steps_of_the_danger(r):
+    """An acknowledge stops the steps when the danger woke this person. The warning from before did not: it only marks the alert as read."""
+    r.reach("dana", "tamar")
+    r.w.subscribe("shay")
+    r.w.crew("shay")
+    nid = r.warning()
+    r.danger(nid)
+    assert r.w.call("POST", f"/notifications/{nid}/ack", "dana").status_code == 200
+    assert r.w.rows("SELECT state FROM notifications WHERE id = ?", nid)[0]["state"] == "open"
+    r.phones.tick(6)
+    assert r.got(nid, "tamar") == [1, 1], "the backup is called, as if nobody had answered"
+
+
 def test_a_warning_that_still_waits_in_the_queue_is_one_message_about_the_danger(r):
     r.reach("dana")
     r.w.subscribe("shay")

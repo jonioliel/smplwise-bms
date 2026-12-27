@@ -16,12 +16,14 @@ escalate as a warning too) was not called for the danger.
 - When a shift takes an alert, `shift_alerts.after_row` is the last delivery row that the alert has at that moment. It was 0. Only what is sent after it counts as told.
   The column has meant this from the start, and was already moved when the steps begin again.
 - `plan_json` keeps the same number as `from_row`. It does not move when the steps begin again.
+- Whoever has only the warning, and is not of the shift, its backup, or a manager, does not stop the steps any more: their acknowledge marks the alert as read. It is
+  the rule of every alert of a shift, that only a person the alert woke stops it.
 - The dispatches of the shift carry it as `after` when it is not 0, and WhatsApp counts only the rows after it.
 
 ## Not changed
 
 - An alert that is critical from the start has no earlier row. Its dispatches are the same as before.
-- The order of the steps, their times, who is on duty, and who takes the alert.
+- The order of the steps, their times, and who is on duty.
 - The same dispatch, run again after a restart, does not send WhatsApp a second time to whoever got everything the first time.
 - Number, consent, permission, snooze, quiet hours and the limits of WhatsApp.
 - An alert that somebody acknowledged as a warning: whether it goes to the shift is a separate question (ALERTS-REACH-2820, section 4).
