@@ -28,6 +28,12 @@ escalate as a warning too) was not called for the danger: the first step of the 
 - Number, consent, permission, snooze, quiet hours and the limits of WhatsApp.
 - An alert that somebody acknowledged as a warning: whether it goes to the shift is a separate question (ALERTS-REACH-2820, section 4).
 
+## An alert rule
+
+A rule that fires again on the same target within five minutes folds into its alert, and can raise it like any other. After five minutes the warning is closed
+(`superseded`, without a message) and a critical alert opens. It goes out as new, also when somebody snoozed the warning.
+A rule never says that it ended, so an acknowledge closes its warning at once, and the next one is new also within the five minutes. This was so before.
+
 ## With WA-RISE-2820
 
 Nobody of the shift can be reached at the very moment of the rise: the ordinary dispatch of the rise goes to everybody at once. WhatsApp used to skip it for
