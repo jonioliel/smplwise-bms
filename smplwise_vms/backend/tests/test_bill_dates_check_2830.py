@@ -107,7 +107,7 @@ def test_the_same_press_again_is_answered_and_writes_nothing(w, base):
 @BOTH
 def test_a_bill_that_already_has_such_a_day_stays_as_it_is(w, base):
     b = issued(w, base)
-    w.sql(f"UPDATE {'water' if base == WATER else 'energy'}_bills SET state = 'paid', sent_at = '2026-01-01', paid_at = '2030-01-01' WHERE id = ?", b["id"])
+    w.sql(f"UPDATE {'water' if base == WATER else 'energy'}_bills SET state = 'paid', sent_how = 'email', sent_at = '2026-01-01', paid_at = '2030-01-01' WHERE id = ?", b["id"])
     seen = now(w, base, b)
     assert (seen["state"], seen["sent"]["at"][:10], seen["paid"]["at"][:10]) == ("paid", "2026-01-01", "2030-01-01")
     assert b["id"] in [x["id"] for x in w.api("GET", f"{base}/bills")["items"]]
