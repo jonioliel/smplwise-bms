@@ -120,6 +120,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.none_yet": ("אין עדיין", "none yet"),
     "backups.h_ago": (" · לפני {n} שע׳", " · {n} h ago"),
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
+    "backups.missing_files": ("קבצים שרשומים במערכת ולא נמצאו בדיסק: {n}", "Files on record that were not found on the disk: {n}"),
     "backups.without_energy": ("בגיבוי האחרון חסרות מדידות חשמל", "The last backup is missing electricity measurements"),
     "backups.without_water": ("בגיבוי האחרון חסרות מדידות מים", "The last backup is missing water measurements"),
     "backups.without_energy_water": ("בגיבוי האחרון חסרות מדידות חשמל ומים", "The last backup is missing electricity and water measurements"),

@@ -22,19 +22,22 @@ user id; never the number, the text or the link)."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import sqlite3
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from ..audit import audit
-from ..db import unlocked
+from ..db import new_id, unlocked
 from . import messaging_accounts as ma
 from . import messaging_runtime as mr
 from . import temperature as t
 from . import temperature_report_link as rl
 from . import temperature_whatsapp as twa
 from .tickets import out_documents as docs
-from .timeutil import parse_utc
+from .timeutil import iso_utc, parse_utc
 
 log = logging.getLogger("smplwise.temperature.link_wa")
 
@@ -105,8 +108,30 @@ def _name(conn: sqlite3.Connection, user_id: str) -> str:
     return (r["display_name"] or r["username"]) if r else user_id
 
 
-def _deliver(conn: sqlite3.Connection, db: Any, found: Any, text: str, row_id: str, now: dt.datetime) -> tuple[str, str | None]:
-    """One message through the shared account, pacing and adapter (the same sequence as notify_whatsapp.send_test)."""
+def _recorded(conn: sqlite3.Connection, request_id: str | None, link_id: str, sender: str) -> dict[str, sqlite3.Row]:
+    """ONCE-REST-2830: what already left (or may have) for this very request, by recipient. The rows are those of the report sends, so the record
+    outlives a restart. The id of another person's send, or of another link, is refused."""
+    if request_id is None:
+        return {}
+    rows = conn.execute("SELECT user_id, created_by, request_json, status, reason FROM infra_temp_report_sends WHERE batch_id = ?", (request_id,)).fetchall()
+    if any(r["created_by"] != sender or json.loads(r["request_json"]).get("link") != link_id for r in rows):
+        raise SendRefused("report_link_request", 409)
+    return {r["user_id"]: r for r in rows}
+
+
+def _record(conn: sqlite3.Connection, request_id: str, link_id: str, sender: str, uid: str, now: dt.datetime) -> str | None:
+    """Written before the message is handed over; None when the same request is already sending to this person."""
+    if conn.execute("SELECT 1 FROM infra_temp_report_sends WHERE batch_id = ? AND user_id = ?", (request_id, uid)).fetchone() is not None:
+        return None
+    sid, stamp = new_id(), iso_utc(now)
+    conn.execute("""INSERT INTO infra_temp_report_sends(id, batch_id, recipient_kind, user_id, request_json, status, not_before, attempts, created_by, created_at)
+                    VALUES (?, ?, 'user', ?, ?, ?, ?, 0, ?, ?)""", (sid, request_id, uid, json.dumps({"link": link_id}), twa.SENDING, stamp, sender, stamp))
+    return sid
+
+
+def _deliver(conn: sqlite3.Connection, db: Any, found: Any, text: str, row_id: str, now: dt.datetime, record: Callable[[], str | None] | None = None) -> tuple[str, str | None]:
+    """One message through the shared account, pacing and adapter (the same sequence as notify_whatsapp.send_test). `record` writes the row of the
+    send; `unlocked` commits it before the message is handed over, so a restart in between never sends it again (twa.process closes it)."""
     from .notify_whatsapp import _messaging_key, transport
     from .tickets.channel import NOT_SENT, REFUSED, SENT as CH_SENT, OutboundMessage, Recipient
     from .tickets.channel_whatsapp import WhatsAppChannel
@@ -124,8 +149,17 @@ def _deliver(conn: sqlite3.Connection, db: Any, found: Any, text: str, row_id: s
     if not decision.allowed:
         return FAILED, "rate_limited"
     msg = OutboundMessage(outbox_id=row_id, channel=twa.CHANNEL, purpose="notify", recipient=Recipient(None, phone=found.digits), text=text, account=account)
-    with unlocked(conn):
+    sid = record() if record is not None else None
+    if record is not None and sid is None:
+        gate_.release(held)
+        return FAILED, "unknown_outcome"  # the first request is sending it now
+    with twa.sending(sid or row_id), unlocked(conn):
         result = WhatsAppChannel(transport(), svc).send(msg)
+    if sid is not None and not result.may_have_left:
+        conn.execute("DELETE FROM infra_temp_report_sends WHERE id = ?", (sid,))  # nothing left: a new press tries again
+    elif sid is not None:
+        conn.execute("UPDATE infra_temp_report_sends SET status = ?, reason = ?, finished_at = ?, attempts = 1 WHERE id = ?",
+                     (SENT if result.outcome == CH_SENT else FAILED, None if result.outcome == CH_SENT else "unknown_outcome", iso_utc(now), sid))
     svc.note_result(account.key, result)
     if not result.may_have_left:
         try:
@@ -141,7 +175,7 @@ def _deliver(conn: sqlite3.Connection, db: Any, found: Any, text: str, row_id: s
     return FAILED, "unknown_outcome"  # it may have left: never retried here
 
 
-def send(conn: sqlite3.Connection, db: Any, link_id: str, user_id: str, actor: Any, everyone: bool, now: dt.datetime) -> dict[str, Any]:
+def send(conn: sqlite3.Connection, db: Any, link_id: str, user_id: str, actor: Any, everyone: bool, now: dt.datetime, request_id: str | None = None) -> dict[str, Any]:
     """Send the live link `link_id` (the creator's own, or any for a manager) to the configured recipients. Raises SendRefused for the
     refusals that stop the whole send; per-recipient refusals are typed rows in the result and in the audit row."""
     s = settings(conn)
@@ -162,17 +196,26 @@ def send(conn: sqlite3.Connection, db: Any, link_id: str, user_id: str, actor: A
     ends = parse_utc(r["expires_at"])
     hours = max(1, -(-int((ends - now).total_seconds()) // 3600)) if ends else s["hours"]  # whole hours left, rounded up
     results: list[dict[str, Any]] = []
+    before = _recorded(conn, request_id, link_id, user_id)
+    fresh = 0
     for uid in dict.fromkeys(s["recipients"]):
         row: dict[str, Any] = {"user_id": uid, "name": _name(conn, uid)}
+        if (known := before.get(uid)) is not None:
+            results.append({**row, "status": SENT, "reason": None} if known["status"] == SENT else {**row, "status": FAILED, "reason": known["reason"] or "unknown_outcome"})
+            continue
+        fresh += 1
         found, why = gate(conn, uid, s["window_h"], now)
         if found is None:
             results.append({**row, "status": NOT_SENDABLE, "reason": why})
             continue
         lang = "he" if found.lang == "he" else "en"
-        status, reason = _deliver(conn, db, found, render(s["text_he"] if lang == "he" else s["text_en"], url, hours), f"walink-{link_id[:24]}-{uid[:12]}", now)
+        record = partial(_record, conn, request_id, link_id, user_id, uid, now) if request_id is not None else None
+        status, reason = _deliver(conn, db, found, render(s["text_he"] if lang == "he" else s["text_en"], url, hours), f"walink-{link_id[:24]}-{uid[:12]}", now, record)
         results.append({**row, "status": status, "reason": reason})
     counts = {k: sum(1 for x in results if x["status"] == k) for k in (SENT, NOT_SENDABLE, FAILED)}
     overall = SENT if counts[SENT] == len(results) else (NOT_SENDABLE if counts[NOT_SENDABLE] == len(results) else (FAILED if not counts[SENT] else "partial"))
+    if before and not fresh:
+        return {"status": overall, **counts, "results": results}  # the same request again: its audit row is there
     audit(conn, actor=actor, action="infra.temperature.report.link.send", decision="allowed", resource_type="outbound_document", resource_id=link_id,
           details={"status": overall, **counts, "recipients": [{"user_id": x["user_id"], "status": x["status"], "reason": x["reason"]} for x in results]})
     return {"status": overall, **counts, "results": results}

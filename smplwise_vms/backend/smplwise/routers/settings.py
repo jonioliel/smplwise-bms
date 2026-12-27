@@ -355,6 +355,7 @@ class SettingsPatch(BaseModel):
     privacy_local_purge_confirm: str | None = Field(default=None, max_length=32, alias="privacy.local_purge_confirm")  # REL2140 M-1: the typed confirmation; never stored
     privacy_personal_export: str | None = Field(default=None, pattern="^(on|off)$", alias="privacy.personal_export")  # IDENT146
     backup_password_min: int | None = Field(default=None, ge=8, le=64, alias="backup.password_min")  # BACKUP-HASH-ENC: hard floor 8
+    backup_measurements_hold_days: int | None = Field(default=None, ge=7, le=365, alias="backup.measurements_hold_days")  # BACKUP-HONEST-REST-2830
     backup_offbox_restore_scope: str | None = Field(default=None, pattern=r"^(project|project\+access)$", alias="backup.offbox_restore_scope")  # OFFBOX-RESTORE-2300
     backup_local_restore_scope: str | None = Field(default=None, pattern=r"^(project|project\+access)$", alias="backup.local_restore_scope")  # OFFBOX-RESTORE-2300
     backup_safety_before_local_restore: str | None = Field(default=None, pattern="^(on|off)$", alias="backup.safety_before_local_restore")  # OFFBOX-RESTORE-2300
