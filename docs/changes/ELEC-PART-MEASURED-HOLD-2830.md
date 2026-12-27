@@ -46,3 +46,10 @@ a note at its foot said so, and nobody in the office was told.
 
 - **עברית:** חשבון חשמל אוטומטי שמונה בו נמדד רק בחלק מהתקופה, או לא דיווח בכלל, נשאר טיוטה ומחכה לעובד, והמשרד מקבל התראה. אפשר לבחור בהגדרות שיצא כרגיל.
 - **English:** An automatic electricity bill with a meter that was measured for only a part of the period, or did not report at all, stays a draft and waits for a person, and the office gets a notice. The settings can let it go out as usual.
+
+## Waiting (27.12, until 2.82.0 is published)
+
+- Head: the commit that adds these lines. LOCAL ONLY until 2.82.0 is published: it holds the shared 2.82 tree.
+- Left: two conflicts between the water hold and `f0daf5c31c`, four SQL traces of `test_bill_ledger_lifecycle_b.py` to regenerate on the assembled version, pictures.
+- NOT_RUN on this head: `test_bill_ledger_lifecycle_b.py` since its five other failures were corrected, the file of the water hold; not finished (time limit): `test_bill_subtracted_silent_2820.py`, `test_meter_catch_up_setting_2820.py`, `test_customer_turnover_2780.py`.
+- NOT_RUN: types, eslint, units, screens, API inventory.
