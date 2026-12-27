@@ -75,6 +75,11 @@ export const siteOf = (address: string): string => (/^https:\/\/([^/?#]+)/i.exec
 /** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
 export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
 
+/** A sum of a bill, with its agorot also when it is whole: 10.00 beside 424.80. */
+export function sumText(lang: Lang, value: string): string {
+  return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency: 'ILS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minorOf(value) / 100);
+}
+
 /** BILL-CORRECTION-PAID-2810: which way the difference of a corrected bill to the one that was marked as paid goes, and its sum without the sign;
  *  below 0 is to refund. null: no sum came. */
 export function gapOf(difference: string | undefined): { way: 'refund' | 'add' | 'none'; sum: string } | null {
