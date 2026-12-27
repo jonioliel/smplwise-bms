@@ -14,6 +14,7 @@ import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
+import { loadFailed } from '../components/load-state';
 import { addDays, colorVar, ddmm, DAY_SHORT, hm, pageOf, queueOrder, rowsThatFit, startOfDay, whenText } from './model';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { errLineStyles } from '../styles/fragments';
@@ -111,6 +112,9 @@ export class CalViewApprovals extends LitElement {
   @state() private choice: 'approve' | 'keep' = 'approve';
   @state() private pick = '';
   @state() private lanes: Lane[] = [];
+  /** Who holds the window of the open request: only after a read that came is it known (CALENDAR-LOAD-FAILED-2830). */
+  @state() private holderAt: 'loading' | 'ready' | 'failed' = 'loading';
+  private readSeq = 0;
   @state() private series: Occurrence[] = [];
   @state() private skip = new Set<string>();
   @state() private rejecting: CalRequest | null = null;
@@ -209,21 +213,35 @@ export class CalViewApprovals extends LitElement {
     // owner answer 11: first come / by kind name the first in line; manual leaves the choice to the manager (nothing preselected)
     this.pick = order === 'manual' ? (rivals.length > 1 ? '' : r.event_id) : (rivals.find((x) => x.suggested) ?? rivals[0] ?? r).event_id;
     this.choice = 'approve';
+    await this.readWindow(r);
+  }
+
+  /** The entries around the request: its own dates (a series) and whoever holds the window. Only the last request asked for is written. */
+  private async readWindow(r: CalRequest): Promise<void> {
+    if (!this.ctx) return;
+    const seq = ++this.readSeq;
+    this.holderAt = 'loading';
+    const rivals = this.rivals(r);
     const h = this.holderOf(r);
     const from = startOfDay(new Date(r.start));
     try {
       if (r.recurring) {
         const { occurrences } = await this.ctx.api.occurrences(from.toISOString(), addDays(from, 61).toISOString(), [h]);
+        if (seq !== this.readSeq) return;
         this.series = occurrences.filter((o) => o.event_id === r.event_id).slice(0, 12);
       }
       const { occurrences } = await this.ctx.api.occurrences(from.toISOString(), addDays(from, 1).toISOString(), [h]);
+      if (seq !== this.readSeq) return;
       const held = occurrences.filter((o) => o.state === 'confirmed' && o.start < r.end && o.end > r.start && o.kind !== 'holiday' && !rivals.some((q) => q.event_id === o.event_id));
       const color = this.ctx.cals.find((c) => c.id === h)?.color ?? r.calendar.color;
       this.lanes = [
         ...held.map((o): Lane => ({ id: o.event_id, title: o.title ?? tr('תפוס'), who: o.organizer?.name ?? o.on_behalf_label ?? '', start: o.start, end: o.end, holder: true, req: null, color })),
         ...rivals.map((q): Lane => ({ id: q.event_id, title: q.title ?? tr('בקשה'), who: [q.organizer?.name, q.headcount ? tr('{n} משתתפים', { n: q.headcount.toLocaleString(uiLocale()) }) : ''].filter(Boolean).join(' · '), start: q.start, end: q.end, holder: false, req: q, color: q.calendar.color })),
       ];
+      this.holderAt = 'ready';
     } catch {
+      if (seq !== this.readSeq) return;
+      this.holderAt = 'failed';
       this.lanes = rivals.map((q): Lane => ({ id: q.event_id, title: q.title ?? tr('בקשה'), who: q.organizer?.name ?? '', start: q.start, end: q.end, holder: false, req: q, color: q.calendar.color }));
     }
   }
@@ -271,7 +289,8 @@ export class CalViewApprovals extends LitElement {
       return;
     }
     const target = rivals.find((q) => q.event_id === this.pick) ?? r;
-    const held = this.lanes.some((l) => l.holder) || target.conflicts_now > 0;
+    // a booking is displaced only by somebody who could see it; without the read the server refuses a taken window, and the window is read again
+    const held = this.holderAt === 'ready' && (this.lanes.some((l) => l.holder) || target.conflicts_now > 0);
     await this.decide(target, 'approve', { displace: held && this.ctx?.access.ui.allow_displace !== false, except: [...this.skip] });
   }
 
@@ -379,6 +398,7 @@ export class CalViewApprovals extends LitElement {
     return html`<aside class=${`panel ${overlay ? 'overlay' : ''}`} role=${overlay ? 'dialog' : 'complementary'} aria-label=${tr('פרטי הבקשה')} data-detail=${contested ? 'contested' : series ? 'series' : 'single'}>
       <div class="ph"><h2 class="ell" title=${head}>${head}</h2>
         ${overlay ? html`<span class="sp"></span><button type="button" class="btn icon sm" aria-label=${tr('סגירה')} data-detail-close @click=${() => (this.overlay = false)}><sw-icon name="close" size="14"></sw-icon></button>` : nothing}</div>
+      ${this.holderAt === 'failed' ? loadFailed({ heading: tr('לא נטען אם המועד כבר תפוס'), retry: () => this.readWindow(r) }) : nothing}
       ${series ? this.seriesBody(r) : this.contestBody(r)}
       ${this.actErr ? html`<div class="err" role="alert" data-act-error>${this.actErr}</div>` : nothing}
     </aside>`;

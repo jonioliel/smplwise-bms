@@ -109,6 +109,9 @@ export class CalEventDrawer extends LitElement {
   /** The entries of the chosen day; a day that was not read is unknown, never free (LOAD-FAILED-REST-B-2830). */
   @state() private day: Load<Occurrence[]> = LOADING;
   @state() private preview: EventPreview | null = null;
+  /** What `preview` is worth: only `ready` answers for the time that is on the screen (CALENDAR-LOAD-FAILED-2830). */
+  @state() private previewAt: 'none' | 'checking' | 'ready' | 'failed' = 'none';
+  private previewSeq = 0;
   @state() private error = '';
   @state() private suggestions: { start: string; end: string }[] = [];
   @state() private busy = false;
@@ -321,19 +324,29 @@ export class CalEventDrawer extends LitElement {
 
   private schedulePreview(): void {
     clearTimeout(this.previewTimer);
+    this.previewSeq += 1; // the answers on their way are for a time that changed
+    this.previewAt = 'checking';
     this.previewTimer = window.setTimeout(() => void this.runPreview(), 250);
   }
 
   private async runPreview(): Promise<void> {
     const b = this.body();
+    const seq = ++this.previewSeq;
     if (!b || new Date(b.end) <= new Date(b.start)) {
       this.preview = null;
+      this.previewAt = 'none';
       return;
     }
+    this.previewAt = 'checking';
     try {
-      this.preview = await (this.ctx as CalCtx).api.previewEvent({ ...b, title: b.title || tr('בדיקה') });
+      const preview = await (this.ctx as CalCtx).api.previewEvent({ ...b, title: b.title || tr('בדיקה') });
+      if (seq !== this.previewSeq) return;
+      this.preview = preview;
+      this.previewAt = 'ready';
     } catch {
+      if (seq !== this.previewSeq) return;
       this.preview = null;
+      this.previewAt = 'failed';
     }
   }
 
@@ -501,7 +514,7 @@ export class CalEventDrawer extends LitElement {
     const behalfOk = ctx.access.can.book_for_others;
     const start = localInstant(this.date, this.from);
     const end = localInstant(this.date, this.to);
-    const conflicts = this.preview?.conflicts ?? [];
+    const conflicts = this.previewAt === 'ready' ? this.preview?.conflicts ?? [] : [];
     const needsApproval = !!this.preview?.needs_approval_by.length && cal?.my_role !== 'manage';
     const toApproval = needsApproval || conflicts.length > 0;
     const hc = parseInt(this.headcount, 10);
@@ -588,7 +601,9 @@ export class CalEventDrawer extends LitElement {
       </div>
       <div class="scale num"><span>07:00</span><span>12:00</span><span>17:00</span><span>22:00</span></div>
       ${this.day.at === 'failed' ? loadFailed({ error: this.day.error, heading: tr('ההזמנות של היום הזה לא נטענו'), retry: () => this.loadDay() }) : nothing}
-      ${!this.preview || this.editMode ? nothing : clash
+      ${this.editMode ? nothing : this.previewAt === 'checking' ? html`<span class="hint" data-cal-avail="checking" aria-hidden="true">&nbsp;</span>`
+        : this.previewAt === 'failed' ? loadFailed({ heading: tr('לא נבדק אם המועד פנוי'), retry: () => this.runPreview() }) : nothing}
+      ${this.previewAt !== 'ready' || this.editMode ? nothing : clash
         ? html`<span class="hint bad" data-cal-avail="clash"><sw-icon name="warning" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${countHtml(conflicts.length, tr('מועדים מתנגשים'))}` : tr('המועד תפוס')}</b>${conflicts[0] ? html` · <span class="num ltr">${ddmm(new Date(conflicts[0].start))} ${hm(conflicts[0].start)}–${hm(conflicts[0].end)}</span>${conflicts[0].title !== undefined ? ` (${conflicts[0].title ?? tr('הזמנה אחרת')})` : ''}` : nothing}</span></span>
           ${nextFree ? html`<div class="sugg"><button type="button" class="num ltr" data-cal-suggest @click=${() => this.take(nextFree)}>${hm(nextFree.start)}–${hm(nextFree.end)}</button></div>` : nothing}`
         : html`<span class="hint ok" data-cal-avail="free"><sw-icon name="check" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${tr('פנוי בכל')} <span class="num">${n}</span> ${tr('המועדים')}` : tr('פנוי')}</b>${gap ? html` · ${tr('כולל')} <span class="num">${gap}</span> ${tr('דק׳ הפסקה אחרי')}` : nothing}</span></span>`}`;

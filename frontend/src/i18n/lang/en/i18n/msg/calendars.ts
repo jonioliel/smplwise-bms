@@ -767,4 +767,8 @@ export const en = {
   'הסדרה בוטלה': 'The series was cancelled',
   'לא הצלחנו לטעון את ההזמנות שלך': 'Your bookings could not be loaded',
   'ההזמנות של היום הזה לא נטענו': 'The bookings of this day did not load',
+  'ההזמנות לא נטענו': 'The bookings did not load',
+  'ההזמנות לא התעדכנו. ייתכן שחסרות הזמנות חדשות.': 'The bookings were not updated. New ones may be missing.',
+  'לא נטען אם המועד כבר תפוס': 'Whether the time is taken did not load',
+  'לא נבדק אם המועד פנוי': 'Whether the time is free was not checked',
 };
