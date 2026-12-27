@@ -6,7 +6,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-VOID-AFTER-PAID-2820: a paid bill was corrected. The dialog that voids the correction says which payment is forgotten, and the dialog that issues a new bill for
 // these days says it again, in electricity (the mock layer) and in water (the mocked backend). Every name and sum is invented. Needs the Vite DEV server.
-//   SHOTS=<folder> npx playwright test tests/bill-void-after-paid-2820.spec.ts --workers=2
+//   SHOTS=<folder> npx playwright test tests/bill-void-after-paid-2820.spec.ts --workers=2 --project=desktop --project=tablet --project=mobile
 const DIR = process.env.SHOTS ?? 'test-results/bill-void-after-paid';
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await settle(page);

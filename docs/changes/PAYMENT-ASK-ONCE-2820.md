@@ -35,3 +35,8 @@ migration is given for this branch; the numbers before it belong to other branch
 
 ## Checks
 NOT_RUN yet: the tests were written before the code; the results are added here when they ran.
+
+## On the assembled version of 2.82
+
+- The full trial round of the assembled version (`7689dbf6c6`, 26.12) ran every backend file: no failure in `test_bill_ask_once_2820.py` and `test_payment_ask_once_2820.py`.
+- ruff, eslint and the types of the tests on the assembled version (`57f6a9dee`): no finding.

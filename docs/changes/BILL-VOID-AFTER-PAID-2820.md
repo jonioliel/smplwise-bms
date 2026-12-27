@@ -60,3 +60,9 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
   water). Each new draft asks once whether a payment stands on its days, and the record has that statement now.
 - NOT_RUN yet: the money after the void, the log and the failed check (tests written first, `0e13c7424b`), the two checks told apart, the wide files, ruff, types, eslint, unit tests and pictures. They wait in the queue of the test
   server.
+
+## On the assembled version of 2.82
+
+- The full trial round of the assembled version (`7689dbf6c6`, 26.12) ran every backend file: no failure in `test_bill_void_after_paid_2820.py`.
+- `bill-void-after-paid-2820.spec.ts` (`57f6a9dee` and `525eae6e8`, dev server): 24 passed, in three sizes.
+- ruff, eslint and the types of the tests on the assembled version (`57f6a9dee`): no finding.
