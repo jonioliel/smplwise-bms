@@ -19,7 +19,7 @@ import sqlite3
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -325,6 +325,7 @@ def put_building_reach(body: ReachIn, request: Request, principal: Principal = D
 
 
 class AreaRuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     mode: Literal["map", "area"]
 
 
