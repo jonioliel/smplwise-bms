@@ -141,6 +141,23 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       sw-table[data-meters-table] {
         --sw-table-cell-pad: 12px 10px;
         --sw-table-trunc: 320px;
+        --meters-place: calc(var(--sw-s-10) * 6);
+      }
+      @media (max-width: 1439px) {
+        sw-table[data-meters-table] {
+          --sw-table-trunc: calc(var(--sw-s-10) * 6);
+          --meters-place: calc(var(--sw-s-10) * 5);
+        }
+      }
+      sw-table[data-meters-table][fit] {
+        --sw-table-cell-pad: calc(var(--sw-s-1) * 3) var(--sw-s-2);
+        --sw-table-fit-min: 6.5rem;
+        --meters-place: 8.5rem;
+      }
+      @media (max-width: 1099px) {
+        sw-table[data-meters-table][fit] {
+          --meters-place: 6.5rem;
+        }
       }
     `,
     bubbleChrome,
@@ -354,6 +371,11 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     return s ? html`<div class="${cls} ent" data-meter-entity title=${tr('שם הישות')}>${s}</div>` : nothing;
   }
 
+  /** METERS-TABLE-FIT-2820: the place is as wide as its words up to `--meters-place`, and is cut there; the title says the whole of it. */
+  private placeCell(whole: string, shown: TemplateResult | string) {
+    return html`<span data-meter-place title=${whole} style="display:block;max-inline-size:var(--meters-place);overflow:hidden;text-overflow:ellipsis">${shown}</span>`;
+  }
+
   /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the meters table is the shared sw-table - the name (+ the sensor's name; each line cut
    * with an ellipsis), the area (its floor steps out at the module's narrow edge, `narrow`), the three readings (LTR figures at the reading
    * end), the status chip in the shared tones (+ since when a stale meter is silent) and the accounts count (steps out at `narrow`). The table is the list's
@@ -368,20 +390,20 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         cellTitle: (m) => [meterNames(m).primary, meterNames(m).secondary].filter(Boolean).join(' - '),
         render: (m) => html`<span class="t1">${meterNames(m).primary}${this.mainTag(m)}</span>${this.entityLine(m, 't2')}`,
       },
-      { key: 'area', label: tr('אזור'), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}` },
+      { key: 'area', label: tr('אזור'), render: (m) => this.placeCell([spotOf(m).name, m.floor_name, alsoNote(m.buildings, this.building, this.buildingMeta)].filter(Boolean).join(' · '), html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}`) },
       { key: 'reading', label: tr('קריאה נוכחית (קוט״ש)'), kind: 'num', render: (m) => fmtKwh(m.reading_kwh) },
       { key: 'today', label: tr('היום'), kind: 'num', render: (m) => fmtKwh(m.today_kwh) },
       { key: 'month', label: tr('מתחילת החודש'), kind: 'num', render: (m) => fmtKwh(m.month_kwh) },
-      { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}${meterLive()?.mark(m.id, this.narrow)}` },
+      { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}${meterLive()?.mark(m.id, this.compact)}` },
     ];
     if (showAcc && !this.narrow) meters.push({ key: 'accounts', label: tr('בקבוצות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
     // a virtual meter has a place, two numbers and a mark; it has no counter, no sensor and no account
     const virtual: Record<string, (v: VirtualItem) => unknown> = {
-      name: (v) => (this.narrow ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
-      area: (v) => this.placeOf(v),
+      name: (v) => (this.compact ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
+      area: (v) => this.placeCell(this.placeOf(v), this.placeOf(v)),
       today: (v) => fmtKwh(v.today.value),
       month: (v) => fmtKwh(v.month.value),
-      status: (v) => countedMark(v.today, { table: true, short: this.narrow }),
+      status: (v) => countedMark(v.today, { table: true, short: this.compact }),
     };
     return meters.map((c): TableColumn<Meter> => ({
       ...c,
@@ -402,7 +424,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   protected renderTable(list: Meter[]) {
     const showAcc = list.some((m) => m.accounts_count != null);
-    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table ?fit=${this.narrow} .columns=${this.tableColumns(showAcc) as unknown as TableColumn[]} .rows=${this.withHeads(list) as unknown as Record<string, unknown>[]} .groupHeading=${(r: Record<string, unknown>) => (r.head as string | undefined) ?? null}
+    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table ?fit=${this.compact} .columns=${this.tableColumns(showAcc) as unknown as TableColumn[]} .rows=${this.withHeads(list) as unknown as Record<string, unknown>[]} .groupHeading=${(r: Record<string, unknown>) => (r.head as string | undefined) ?? null}
       .rowAttrs=${(r: Record<string, unknown>) => ('head' in r ? {} : { 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openRow(e.detail.row as unknown as Row)}></sw-table>`;
   }
 

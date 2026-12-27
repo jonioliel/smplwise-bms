@@ -195,6 +195,11 @@ export const metersResponsiveCss = css`
     }
     /* CR-CMP2-TABLES-CONSUMPTION-2450: the table is the shared sw-table, the list's scroll box itself; its header row sticks on its own */
   }
+  @media (min-width: 900px) and (max-width: 63.9375em) {
+    .cols {
+      grid-template-columns: calc(var(--sw-s-10) * 4.5) minmax(0, 1fr);
+    }
+  }
 `;
 
 export abstract class MetersPageBase<M extends { id: string }, A extends MetersAccess> extends LitElement {
@@ -224,6 +229,10 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   @state() protected narrow = false;
   private narrowMq?: MediaQueryList;
   private readonly onNarrow = () => (this.narrow = !!this.narrowMq?.matches);
+  /** METERS-TABLE-FIT-2820: beside the tree the table has less room than its words want: `fit`, and what a module makes shorter. */
+  @state() protected compact = false;
+  private compactMq?: MediaQueryList;
+  private readonly onCompact = () => (this.compact = !!this.compactMq?.matches);
   private stopAccess?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
@@ -279,12 +288,16 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     this.narrowMq = globalThis.matchMedia?.('(max-width: 1099px)');
     this.narrowMq?.addEventListener('change', this.onNarrow);
     this.onNarrow();
+    this.compactMq = globalThis.matchMedia?.('(max-width: 1365px)');
+    this.compactMq?.addEventListener('change', this.onCompact);
+    this.onCompact();
     void this.load(true);
     this.poller.every('rows', POLL_MS, () => this.load(false));
   }
 
   disconnectedCallback() {
     this.narrowMq?.removeEventListener('change', this.onNarrow);
+    this.compactMq?.removeEventListener('change', this.onCompact);
     this.stopAccess?.();
     super.disconnectedCallback();
   }
