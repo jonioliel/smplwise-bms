@@ -43,6 +43,15 @@ box back now; the test did not change for it.
 
 Not run: the specs over the built interface (`evidence-accessreq-293`, whose dialog lost a scroll of its own, and the evidence of the water and the maintenance), and nothing on the test server.
 
+On 2.82 (`f3f1d15f65`), branch `local/REQUIRED-FIELD-2830`, 2026-12-27: the four commits were moved one by one. The last two had brought red tests: a message is a mark only when it
+stands inside a field, and a mark that was there before the press is not taken for a new one. `first-fault.ts` was changed for them.
+
+| What | Result |
+|---|---|
+| `unit-required-field-seen-2830.spec.ts`, "what stays as it was", on the code before that change | 10 failed, 9 passed |
+| The whole file and `unit-form-error-seen-2820.spec.ts` on the code after it | NOT_RUN |
+| `evidence-accessreq-293.spec.ts`, types, eslint | NOT_RUN |
+
 ## 4. Open
 
 * A form whose Save is disabled until it is complete never gets a press, so nothing leads to the field there.
