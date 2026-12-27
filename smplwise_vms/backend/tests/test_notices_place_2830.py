@@ -1,5 +1,5 @@
 """NOTICES-PLACE-2830: who writes a notice to a floor, or to an area of it, is decided on that floor for every kind of manager. A notice to everybody, to a
-group or to a role is addressed to people and asks no floor."""
+group or to a role is addressed to people and asks no floor. A board of one building is decided at that building."""
 from __future__ import annotations
 
 import pytest
@@ -90,3 +90,33 @@ def test_a_person_still_reads_a_notice_that_is_addressed_to_him(w):
     before = w["c"].get(f"{API}/notices", headers=as_user("free")).json()["notices"]
     after = w["c"].get(f"{API}/notices", headers=as_user("rina")).json()["notices"]
     assert [x["id"] for x in before] == [x["id"] for x in after] == [n["id"]]
+
+
+@pytest.fixture()
+def boards(w):
+    """A board of the building and a board of the whole site; `bina` and `free` run the boards of the installation, `bina` not those of the building."""
+    c = w["c"]
+    with w["app"].state.db.connection() as conn:
+        building = conn.execute("SELECT building_id FROM floors WHERE id = ?", (w["f2"],)).fetchone()[0]
+    for user in ("free", "bina"):
+        bind(c, w["s"], user, "notices_boards", "installation", "*")
+    _deny(w["app"], "bina", "notices_boards", ("building", building))
+    ids = {slug: c.post(f"{API}/notices/boards", json={"name": slug, "slug": slug}).json()["board"]["id"] for slug in ("inside", "site")}
+    assert c.patch(f"{API}/notices/boards/{ids['inside']}", json={"building_id": building}).status_code == 200
+    return {**ids, "building": building}
+
+
+def test_a_board_of_a_building_is_run_by_who_may_there(w, boards):
+    c, h, inside, site = w["c"], as_user("bina"), f"{API}/notices/boards/{boards['inside']}", f"{API}/notices/boards/{boards['site']}"
+    names = lambda user: {b["name"] for b in c.get(f"{API}/notices/boards", headers=as_user(user)).json()["boards"]}  # noqa: E731
+    assert (names("free"), names("bina")) == ({"inside", "site"}, {"site"})
+    asks = [("get", "", None), ("patch", "", {"name": "אחר"}), ("post", "/rotate-token", None), ("get", "/link", None), ("get", "/preview", None), ("get", "/slides", None),
+            ("put", "/slides", {"slide_ids": []}), ("put", "/items", {"notice_ids": []}), ("delete", "", None)]
+    for method, path, body in asks:
+        r = c.request(method, f"{inside}{path}", headers=h, **({"json": body} if body is not None else {}))
+        assert r.status_code == 403, (method, path, r.status_code, r.text)
+    kept = c.get(inside).json()["board"]
+    assert (kept["name"], kept["building_id"]) == ("inside", boards["building"])
+    assert c.patch(site, json={"name": "כל האתר"}, headers=h).status_code == 200
+    assert c.patch(site, json={"building_id": boards["building"]}, headers=h).status_code == 403, "a board is not moved into the building either"
+    assert c.get(inside, headers=as_user("free")).status_code == 200

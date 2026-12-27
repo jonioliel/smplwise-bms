@@ -366,14 +366,28 @@ class PreviewIn(BaseModel):
     display: dict[str, Any] | None = None
 
 
-def _boards_ro(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+def _kept_from(conn: sqlite3.Connection, principal: Principal, permission: str, board: dict[str, Any] | None) -> bool:
+    """NOTICES-PLACE-2830: the board belongs to a building where `permission` is refused to him."""
+    building = (board or {}).get("building_id")
+    return bool(building) and authorize(conn, principal, permission, ("building", building)).reason == "explicit_deny"
+
+
+def _need_boards(conn: sqlite3.Connection, principal: Principal, request: Request) -> Principal:
+    """The boards permission, asked at the building too when the route names a board of one."""
     require(conn, principal, PERM_BOARDS, INSTALLATION)
+    board_id = request.path_params.get("board_id")
+    board = store.get_board(conn, board_id) if board_id else None
+    if board is not None and _kept_from(conn, principal, PERM_BOARDS, board):
+        require(conn, principal, PERM_BOARDS, ("building", board["building_id"]))
     return principal
 
 
-def _boards_w(principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Principal:
-    require(conn, principal, PERM_BOARDS, INSTALLATION)
-    return principal
+def _boards_ro(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+    return _need_boards(conn, principal, request)
+
+
+def _boards_w(request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Principal:
+    return _need_boards(conn, principal, request)
 
 
 class TvDefaultsIn(BaseModel):
@@ -458,7 +472,7 @@ def list_boards(principal: Principal = Depends(current_principal_ro), conn: sqli
         return {"boards": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "enabled": bool(b["enabled"])} for b in store.list_boards(conn)], "full": False}
     counts = store.item_counts(conn)
     s = store.settings(conn)
-    out: dict[str, Any] = {"boards": [_board_out(b, counts) for b in store.list_boards(conn)], "full": True, "max": s["boards_max"], "remote": s["boards_remote"]}
+    out: dict[str, Any] = {"boards": [_board_out(b, counts) for b in store.list_boards(conn) if not _kept_from(conn, principal, PERM_BOARDS, b)], "full": True, "max": s["boards_max"], "remote": s["boards_remote"]}
     from ..services import home_buildings
 
     choices = home_buildings.building_choices(conn)  # MULTI-BUILDING-HOME-2500 (Q68): the building picker, only on a multi-building site
@@ -520,6 +534,8 @@ def patch_board(board_id: str, body: BoardPatch, request: Request, principal: Pr
 
             if body.building_id and not home_buildings.is_live_building(conn, body.building_id):
                 raise ApiError(422, "building_not_found", "הבניין לא נמצא.", details={"fields": ["building_id"]})
+            if body.building_id:
+                require(conn, principal, PERM_BOARDS, ("building", body.building_id))
             cols["building_id"] = body.building_id or None
     except Invalid as exc:
         raise _invalid(exc)
@@ -593,6 +609,8 @@ def delete_board(board_id: str, request: Request, principal: Principal = Depends
 def put_items(board_id: str, body: ItemsIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _need_anywhere(conn, principal, PERM_MANAGE)
     b = _board_or_404(conn, board_id)
+    if _kept_from(conn, principal, PERM_MANAGE, b):
+        require(conn, principal, PERM_MANAGE, ("building", b["building_id"]))
     try:
         store.set_board_items(conn, b["id"], body.notice_ids)
     except Invalid as exc:
