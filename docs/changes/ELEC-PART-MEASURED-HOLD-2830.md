@@ -43,9 +43,9 @@ a note at its foot said so, and nobody in the office was told.
 | `test_bill_subtracted_silent_2820.py`, `test_meter_catch_up_setting_2820.py`, `test_customer_turnover_2780.py` | 245 passed, 3 failed, all in the last file. One looked for a document that was not in the copy the tests ran on. One is a fixed day of January that 2.82 corrected in `2020a73297`. The third is of this row: see under the table |
 | The other files of the bills, screens, types, eslint, units | NOT_RUN. They run on the assembled version |
 
-**Waits for a decision: `regular_bill_2780_golden.json`.** `test_a_regular_bill_is_the_same_to_the_letter` compares the stored computation of a bill, and a bill in which a meter went
-silent has one more line for that meter now, `"stopped": true` (section 2). The words, the lines, the quantities and the sums are the same. The record was not renewed: that is a change of an
-expected value of a bill, and it needs a yes.
+**Renewed on purpose: `regular_bill_2780_golden.json`.** `test_a_regular_bill_is_the_same_to_the_letter` compares the stored computation of a bill. A meter that went silent
+has one more field there, `"stopped": true` (section 2): once in the electricity bill and once in the water bill. The two records were compared value by value: nothing else was
+added, and no value that was there changed or went. Not run with the new record yet.
 
 ## 6. Release notes
 
