@@ -197,7 +197,9 @@ def test_issue_stops_once_then_issues_and_keeps_who_and_when(w):
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation", r.text
     seen = _days(w, d)
-    assert {k: r.json()["details"][k] for k in seen} == seen
+    # BILL-NO-PAY-DETAILS-2830: that nobody wrote how to pay is told and not asked about. The refusal does not look for it (false), and the dialog keeps what it was told.
+    assert (seen["pay_missing"], r.json()["details"]["pay_missing"]) == (True, False)
+    assert {k: r.json()["details"][k] for k in seen if k != "pay_missing"} == {k: v for k, v in seen.items() if k != "pay_missing"}
     assert w.c.get(f"{API}/bills/{d['id']}").json()["state"] == "draft"
     assert _issue(w, d, "another-list").json()["code"] == "issue_needs_confirmation"
     ok = _issue(w, d, seen["revision"])
