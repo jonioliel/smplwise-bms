@@ -5,7 +5,7 @@ import { askedOf, isNil } from '../src/resident/bills-logic';
 import type { BillRow } from '../src/resident/api';
 
 // BILL-PAID-AMOUNT-2830: sums of money are whole agorot, and what a typed sum will do is said before it is written.
-const p = (more: Partial<Payments> = {}): Payments => ({ items: [], recorded: true, received: '0.00', left: '0.30', over: '0.00', next: 'in', to_refund: null, ...more });
+const p = (more: Partial<Payments> = {}): Payments => ({ items: [], recorded: true, received: '0.00', credit_in: null, credit_out: null, over_goes_on: false, tell_to: 0, left: '0.30', over: '0.00', next: 'in', to_refund: null, ...more });
 
 test('a typed sum is whole agorot, or none', () => {
   expect(['100', '0.1', '0.29', '1,234.50', ' 40.00 ₪', '99999999.99', '123,456', '12,345,678.90'].map(agorot)).toEqual([10000, 10, 29, 123450, 4000, 9999999999, 12345600, 1234567890]);

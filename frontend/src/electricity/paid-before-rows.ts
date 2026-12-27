@@ -10,7 +10,7 @@ import { tr } from '../i18n/msg/electricity';
 const WAY: Record<Way, string> = { refund: tr('להחזר'), add: tr('להשלמה'), none: tr('אין הפרש') };
 const marked = tr('החשבון הקודם סומן כשולם');
 export const billSum = tr('סה״כ החשבון');
-export const markedText = (p: { part: boolean }): string => (p.part ? tr('על החשבון הקודם התקבלו') : marked);
+export const markedText = (p: { part?: boolean }): string => (p.part ? tr('על החשבון הקודם התקבלו') : marked);
 export const difference = (w: { way: Way; sum: string; part?: boolean }) => (w.way === 'none' ? WAY.none : html`${w.part && w.way === 'add' ? tr('נשאר לתשלום') : WAY[w.way]} ${n(ils(w.sum))}`);
 
 /** The question before the issue. When it has something to ask as well, it has to stay whole on a phone: the difference stands beside the sum, and the bill

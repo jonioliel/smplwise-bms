@@ -145,6 +145,16 @@ def test_the_office_that_sends_messages_does_not_read_it(w, base):
 
 
 @BOTH
+def test_its_title_is_in_the_history_of_the_bill_only(w, base):
+    b, p = paid(w, base)
+    take_back(w, base, b, p, tell=True)
+    [m] = feed(w)
+    r = w.g.c.get(f"{API}/tenants/cards/{w.g.cards[DANA]['id']}/file/activity")
+    assert r.status_code == 200, r.text
+    assert "message.delivered" in {row["action"] for row in r.json()["rows"]} and m["title"] not in r.text
+
+
+@BOTH
 def test_a_resident_who_reads_english_reads_it_in_english(w, base):
     b, p = paid(w, base)
     w.sql("UPDATE tenant_cards SET lang = 'en' WHERE id = ?", w.g.cards[DANA]["id"])
