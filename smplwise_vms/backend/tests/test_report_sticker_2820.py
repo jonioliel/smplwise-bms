@@ -563,7 +563,7 @@ def test_the_migration_keeps_the_waiting_drafts(settings, tmp_path, monkeypatch)
     real, older = dbmod.MIGRATIONS_DIR, tmp_path / "older"
     older.mkdir()
     for f in real.glob("*.sql"):
-        if int(f.name.split("_", 1)[0]) < 278:
+        if int(f.name.split("_", 1)[0]) < 276:
             shutil.copy(f, older / f.name)
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", older)
     database = dbmod.Database(replace(settings, data_dir=tmp_path / "old").db_path)
@@ -575,7 +575,7 @@ def test_the_migration_keeps_the_waiting_drafts(settings, tmp_path, monkeypatch)
         before = [tuple(r) for r in conn.execute(f"SELECT {cols} FROM ticket_intake_drafts")]
     assert "sticker_id" not in cols
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
-    assert database.migrate()[:3] == [278, 279, 280]
+    assert database.migrate()[:3] == [276, 277, 278]
     with database.connection(mode="read") as conn:
         assert [tuple(r) for r in conn.execute(f"SELECT {cols} FROM ticket_intake_drafts")] == before
         assert [tuple(r) for r in conn.execute("SELECT channel, report_count, sticker_id FROM ticket_intake_drafts")] == [("whatsapp", 1, None)]

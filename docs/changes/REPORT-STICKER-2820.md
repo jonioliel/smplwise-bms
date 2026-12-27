@@ -230,13 +230,13 @@ replaced, turned off or removed. (Putting back a copy of the whole machine or da
 | A photographed or forged sticker | A photographed code can be used from afar: the same limits apply, then replace it. A forged sticker leading elsewhere is outside the system; the printed label carries the equipment's name so staff can notice. Accepted. |
 | Exhausting memory, workers or disk | The listener's existing upload budget, worker slots, one decode, storage cap checked before the body |
 
-## 12. Data (migrations 0278-0280)
+## 12. Data (migrations 0276-0278)
 
-- **0278** `report_stickers`: id, code, code_hash, name, place, kind, entity_id, location_id, department_id, category_id, created / replaced
+- **0276** `report_stickers`: id, code, code_hash, name, place, kind, entity_id, location_id, department_id, category_id, created / replaced
   / disabled / removed stamps, last_scan_at, refused counter by day.
-- **0279** `ticket_intake_drafts` rebuilt with the same columns and indexes plus channel `sticker`, `sticker_id`, `problem_key`,
+- **0277** `ticket_intake_drafts` rebuilt with the same columns and indexes plus channel `sticker`, `sticker_id`, `problem_key`,
   `report_count` and `related_ticket_id`.
-- **0280** `report_sticker_reports` (one row a report, with its one photo).
+- **0278** `report_sticker_reports` (one row a report, with its one photo).
 
 ## 13. Tests that must exist
 

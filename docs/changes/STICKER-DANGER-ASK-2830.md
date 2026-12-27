@@ -46,7 +46,7 @@ Now the page asks "is a person in danger now?", and the answer decides.
 - The queue: `sticker.in_danger` in the list and in the open request, and `reports[].in_danger`: `yes`, `no`, `unanswered`, or null when nobody asked. Of
   several reports yes is the strongest, then `unanswered`, then `no`. The open request also has `danger_answers` (`{yes, no, unanswered}`), because a report without words, a
   number or a photo is not listed. A yes is not counted in `danger_more`. A report past the daily cap that keeps no row is in neither.
-- Migration 0286: the column `in_danger` of `report_sticker_reports`. The number is provisional until the train of 2.83.
+- Migration 0279 (0286 on its branch): the column `in_danger` of `report_sticker_reports`.
 
 ## Limits
 
