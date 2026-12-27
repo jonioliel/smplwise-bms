@@ -171,9 +171,11 @@ test('my own confirmation, in the policy tab: "not loaded" and not an empty line
   await mine.locator('[data-load-failed]').getByRole('button').click();
   await expect(mine.locator('[data-step-up-mine]')).toBeVisible();
   await failing(page, 'auth/step-up', gone);
+  const answered = page.waitForResponse((r) => r.url().endsWith('/auth/step-up') && r.status() === 404); // it comes while the page still loads
   await page.reload();
   await expect(page.locator('sw-app system-access sw-factor-policy-admin [data-fp-row="mine"]')).toBeVisible();
-  await page.waitForResponse((r) => r.url().endsWith('/auth/step-up')).catch(() => undefined);
+  await answered;
+  await page.waitForTimeout(300); // what the answer would draw
   await expect(page.locator('sw-step-up-status [data-load-failed]')).toHaveCount(0);
 });
 
