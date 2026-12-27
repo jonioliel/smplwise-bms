@@ -177,6 +177,8 @@ def uncover(kind: BillKind, conn: sqlite3.Connection, bid: str, actor: Any, requ
         _give_back(kind, conn, cut, "credit_returned", actor, request_id)
     for target in dict.fromkeys(cut.use["bill_id"] for cut in cuts):
         pays.recount(kind, conn, target)
+    if cuts:
+        pays.recount(kind, conn, bid)  # what came back to this bill may be all it was short of
 
 
 def fit(kind: BillKind, conn: sqlite3.Connection, bid: str, actor: Any, request_id: str | None) -> None:

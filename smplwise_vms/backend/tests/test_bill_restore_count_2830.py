@@ -2,6 +2,7 @@
 it. The bill is always 100.00; every archive is written and restored by the product, and everything in it is invented."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -83,9 +84,9 @@ def test_money_that_went_back_is_said_apart(w, base):
 
 @BOTH
 def test_an_older_backup_loses_only_the_payments_of_bills_it_does_not_have(w, base):
-    """October was issued in it and its 100.00 stay. September was a draft and November was not there: 40.00 and 80.00."""
-    october = bill(w, base)
-    period = ("2026-09-01", "2026-09-30")
+    """The first half of October was issued in it and its 100.00 stay. The second half was a draft and November was not there: 40.00 and 80.00."""
+    october = bill(w, base, period=("2026-10-01", "2026-10-15"))
+    period = ("2026-10-16", "2026-10-31")
     draft = w.bill(DANA, period, issue=False) if base == "/energy" else w.water_bill(DANA, period, issue=False)
     made = archive(w, older=True)
     pay(w, base, october, "100.00")
@@ -124,14 +125,20 @@ def test_a_merge_says_what_it_could_not_add(w, base):
     assert (r["payments_lost"], r["customers_left_out"]["payments"], written(w)) == (NONE, 1, [])
 
 
+def restorer(w, name: str, more: list[str]) -> None:
+    """No screen makes such a role: only the system administrator restores today, and he sees every bill. The answer does not count on that."""
+    w.sql("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES (?, ?, ?, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+          name, name, json.dumps(["backup.manage", *more]))
+
+
 @BOTH
 def test_whoever_may_not_see_the_bills_is_told_how_many_and_not_how_much(w, base):
     b = bill(w, base)
     made = archive(w)
     pay(w, base, b, "40.00")
-    role(w.g.c, "backup_only", ["backup.manage"])
+    restorer(w, "backup_only", [])
     assert said(w, made, headers=w.g.bind("backup-user", "backup_only")) == {"payments": 1, "amount": None, "refunds": 0, "refunded": None}
-    role(w.g.c, "backup_and_bills", ["backup.manage", "energy.bills" if base == "/energy" else "water.bills"])
+    restorer(w, "backup_and_bills", ["energy.bills" if base == "/energy" else "water.bills"])
     assert said(w, made, headers=w.g.bind("office-user", "backup_and_bills")) == lost(1, "40.00")
     role(w.g.c, "no_backup", ["energy.bills"])
     w.api("GET", f"/backups/{made.name}/restore-check", expect=403, headers=w.g.bind("bills-user", "no_backup"))

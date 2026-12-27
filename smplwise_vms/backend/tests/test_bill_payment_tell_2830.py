@@ -67,10 +67,10 @@ def test_the_resident_is_told_which_bill_and_not_why(w, base):
 
 @BOTH
 def test_a_bill_that_is_still_paid_is_not_said_to_be_open(w, base):
-    """100.00 and 100.00 were received for 100.00; without one of them it is still paid."""
-    b, _p = paid(w, base)
+    """40.00 and 100.00 were received for 100.00; without the 40.00 it is still paid."""
+    b, first = paid(w, base, "40.00")
     b = pay(w, base, b, "100.00")
-    assert take_back(w, base, b, b["payments"]["items"][-1]["id"], tell=True)["state"] == "paid"
+    assert take_back(w, base, b, first, tell=True)["state"] == "paid"
     [m] = feed(w)
     assert m["body"] == f"אישור תשלום על {WHAT[base]} {b['number']} בוטל. הפרטים נמצאים במסך החשבונות."
 
@@ -157,15 +157,16 @@ def test_a_resident_who_reads_english_reads_it_in_english(w, base):
 
 @BOTH
 def test_a_refund_that_is_taken_back_is_not_a_payment_of_his(w, base):
-    b, _p = paid(w, base)
-    b = pay(w, base, b, "20.00")
-    b = take_back(w, base, b, b["payments"]["items"][0]["id"])  # 20.00 of 100.00 are left
+    b, twenty = paid(w, base, "20.00")
+    b = pay(w, base, b, "100.00")
+    hundred = b["payments"]["items"][-1]["id"]
+    b = take_back(w, base, b, hundred)  # 20.00 of 100.00 are left
     assert b["payments"]["received"] == "20.00"
     from smplwise.services import bill_message
     with w.g.db.connection() as conn:
-        conn.execute("UPDATE bill_payments SET direction = 'out' WHERE id = ?", (b["payments"]["items"][1]["id"],))
-        assert bill_message.is_told(conn, b["payments"]["items"][1]["id"]) is False
-        assert bill_message.is_told(conn, b["payments"]["items"][0]["id"]) is True
+        conn.execute("UPDATE bill_payments SET direction = 'out' WHERE id = ?", (twenty,))
+        assert bill_message.is_told(conn, twenty) is False
+        assert bill_message.is_told(conn, hundred) is True
 
 
 @BOTH

@@ -395,7 +395,7 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     assert got["items"][0] == {
         "kind": "electricity", "id": second["id"], "number": second["number"], "places": [flat_5(w)], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
         "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "corrected": None, "receipt": None, "report": None,
-        "can_report": True, "file": True}
+        "received": "0.00", "received_on": None, "credit": None, "left": "424.80", "payment_cancelled": False, "can_report": True, "file": True}
 
 
 def test_one_bill_with_the_lines_it_adds_up_from(w):

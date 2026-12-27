@@ -53,8 +53,8 @@ def used(w) -> int:
         return conn.execute("SELECT COALESCE(SUM(amount_agorot), 0) FROM bill_payments WHERE credit_use IS NOT NULL AND direction = 'in' AND cancelled_at IS NULL").fetchone()[0]
 
 
-def actions(b: dict) -> list[str]:
-    return [e["action"] for e in b["events"]]
+def actions(w, base: str, b: dict) -> list[str]:
+    return [e["action"] for e in w.api("GET", f"{base}/bills/{b['id']}/events")["items"]]
 
 
 def show_only(w) -> None:
@@ -106,7 +106,7 @@ def test_a_bill_is_not_below_zero_and_the_rest_goes_on(w):
     first = over(w, "/energy", "556.80")
     second = issue(w, "/energy")
     assert (second["state"], second["credit"]["total"], second["credit"]["to_pay"], second["payments"]["left"]) == ("paid", "424.80", "0.00", "0.00")
-    assert "credit_covered" in actions(second)
+    assert "credit_covered" in actions(w, "/energy", second)
     assert now(w, "/energy", first)["payments"]["over"] == "32.00"
     w.parking()
     third = issue(w, "/energy", PARKING)
@@ -114,10 +114,11 @@ def test_a_bill_is_not_below_zero_and_the_rest_goes_on(w):
 
 
 def test_the_oldest_goes_first(w):
-    """400.00 since 1.12 and 50.00 since 5.12: 424.80 = 400.00 + 24.80, and 25.20 are left of the second."""
+    """400.00 since 1.12 and 50.00 since 5.12: 424.80 = 400.00 + 24.80, and 25.20 are left of the second. Both bills were issued before either was paid."""
     w.parking()
-    a = pay(w, "/energy", bill(w, "/energy"), "500.00", at="2026-12-01")
-    b = pay(w, "/energy", of(w, "/energy", w.bill(PARKING, OCT), "100.00"), "150.00", at="2026-12-05")
+    flat, parking = bill(w, "/energy"), of(w, "/energy", w.bill(PARKING, OCT), "100.00")
+    a = pay(w, "/energy", flat, "500.00", at="2026-12-01")
+    b = pay(w, "/energy", parking, "150.00", at="2026-12-05")
     second = issue(w, "/energy")
     assert credit(second) == [(a["number"], "400.00"), (b["number"], "24.80")]
     assert now(w, "/energy", b)["payments"]["over"] == "25.20"
@@ -283,7 +284,7 @@ def test_when_the_overpayment_is_taken_back_the_bill_asks_for_it_again(w, base):
     assert (first["state"], first["payments"]["left"], first["payments"]["credit_out"]) == ("issued", "100.00", None)
     assert (second["payments"]["left"], second["payments"]["credit_in"], second["due_date"], used(w)) == (NEXT[base], None, second["due_date"], 0)
     assert second["credit"]["total"] == "10.00" and second["credit_moved"], "the paper does not change, and the page says so"
-    assert "credit_returned" in actions(second)
+    assert "credit_returned" in actions(w, base, second)
 
 
 @BOTH
