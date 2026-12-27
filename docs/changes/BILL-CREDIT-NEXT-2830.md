@@ -51,6 +51,17 @@ A credit that a correction made (the bill became smaller after it was paid) is m
 4. Both rows of a credit are in `bill_payments`, so they are backed up and restored with the payments. A restore that deletes payments counts only money: a credit is not
    in its number (BILL-RESTORE-COUNT-2830).
 
-## 6. What ran
+## 6. A credit that went back is counted in one place (BILL-CREDIT-ONCE-2830)
 
-See the end of the row; NOT_RUN until it is written here.
+A bill that a credit covered whole has the mark of a paid bill and no other payment. When its credit went back (a correction to 0.00, or a void of a correction of it), the two rows of
+the use were cancelled and only the bill it came from was counted again. The mark stayed on the bill that lost it, and a mark without rows counts as paid by its own sum: 8.00 were free
+on the first bill again and also to refund on the corrected one. Now the bill that lost the credit is counted again too, and its mark goes with it.
+
+Such a correction to 0.00 also had a section `paid_before` of 0.00 on its paper. It has none now: all that was on the bill was a credit, and all of it went back.
+
+A mark without rows was looked for in every other place that cancels or deletes rows: a payment that is taken back, a credit that lost its cover and a restore count both bills
+again, and the retention deletes rows of bills that are gone. `_release` was the only one that did not.
+
+## 7. What ran
+
+`BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.

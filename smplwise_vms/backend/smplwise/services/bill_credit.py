@@ -198,16 +198,16 @@ def release(kind: BillKind, conn: sqlite3.Connection, bid: str, actor: Any, requ
 
 
 def _release(kind: BillKind, conn: sqlite3.Connection, bid: str, back: Decimal, actor: Any, request_id: str | None) -> None:
-    sources = []
+    moved = []
     for use in _uses(kind, conn, bid, "in") if back > 0 else ():
         n = min(back, Decimal(use["amount_agorot"]) / 100)
         if n > 0:
             _give_back(kind, conn, Cut(use, n), "credit_released", actor, request_id)
-            sources.append(use["credit_bill_id"])
+            moved += [use["bill_id"], use["credit_bill_id"]]  # BILL-CREDIT-ONCE-2830: the mark of the bill that lost it goes too, or it counts as paid without a sum
             back -= n
-    for source in dict.fromkeys(sources):
-        if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ?", (source,)).fetchone():  # one that is older than the retention years is gone
-            pays.recount(kind, conn, source)
+    for touched in dict.fromkeys(moved):
+        if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ?", (touched,)).fetchone():  # one that is older than the retention years is gone
+            pays.recount(kind, conn, touched)
 
 
 def of(kind: BillKind, bill: Mapping[str, Any], snapshot: Mapping[str, Any], b: bl.Balance) -> dict[str, Any]:
