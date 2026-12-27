@@ -938,6 +938,8 @@ def resolve_flag(conn: sqlite3.Connection, settings: dict[str, Any], row: sqlite
     if resolution == "cancel":
         _touch(conn, row["id"], actor, stamp, state="cancelled", sync_flag=None)
         conn.execute("UPDATE cal_event_rooms SET state = 'cancelled' WHERE event_id = ? AND state IN ('pending','confirmed')", (row["id"],))
+        for (oid,) in conn.execute("SELECT id FROM cal_events WHERE override_of = ? AND state IN ('pending','confirmed','displaced')", (row["id"],)).fetchall():
+            _touch(conn, oid, actor, stamp, state="cancelled")  # as an entry that was deleted outside: a series goes with its dates
         occ.rebuild(conn, row["id"], settings, now)
     else:
         # CU4-02: "keep" = try to publish it once more on the next sync. R6RB-06: the refusal record goes with ANY flag kept (a conflict

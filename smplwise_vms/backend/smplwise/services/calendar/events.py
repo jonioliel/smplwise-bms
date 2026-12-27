@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -726,10 +726,24 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
                 conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (pl.state, int(pl.contested), eid, pl.cal["id"]))
             occ.follow_series(conn, eid, new_state)
         target = eid
-    if changed_time:  # a date that moved was checked again in all its rooms: a room it had given up at the old time follows the series again
-        conn.execute("DELETE FROM cal_event_rooms WHERE event_id = (SELECT id FROM cal_events WHERE id = ? AND override_of IS NOT NULL)", (target,))
+    if changed_time and ev["override_of"]:
+        _rooms_back(ctx, settings, d, ev, now, exclude)
     occ.rebuild(conn, target, settings, now)
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
+
+
+def _rooms_back(ctx: Ctx, settings: dict[str, Any], d: Draft, date: sqlite3.Row, now: dt.datetime, exclude: set[str]) -> None:
+    """A date that moved: a room it had given up follows the series again only when a new booking of that room, at the new time and by the same
+    person, would be confirmed at once. Taken, closed or waiting for an approval: the room stays given up."""
+    conn = ctx.conn
+    for room in conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? AND r.state = 'displaced' "
+                             "AND c.id <> ? AND c.archived_at IS NULL", (date["id"], date["calendar_id"])).fetchall():
+        try:
+            plans, _ = evaluate(ctx, settings, replace(d, rooms=[room]), now, exclude=exclude)
+        except (ApiError, model.Invalid):
+            continue
+        if plans[-1].state == "confirmed":
+            conn.execute("DELETE FROM cal_event_rooms WHERE event_id = ? AND room_calendar_id = ?", (date["id"], room["id"]))
 
 
 def _on_slot(d: Draft, cal: sqlite3.Row, held: dict[str, Any]) -> bool:

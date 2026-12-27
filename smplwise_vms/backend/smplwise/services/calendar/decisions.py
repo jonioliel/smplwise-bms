@@ -90,13 +90,9 @@ def displace(conn: sqlite3.Connection, settings: dict[str, Any], blocks: list[di
         room_half = holder != home
         if ev["rrule"] or ev["override_of"]:  # one date of a series: its own row, and only the half that was named
             o = ev["id"] if ev["override_of"] else _date_row(conn, ev, b["local_start"], ev["state"], actor, stamp)
-            if room_half:
-                conn.execute("INSERT OR REPLACE INTO cal_event_rooms(event_id, room_calendar_id, state) VALUES (?,?,'displaced')", (o, holder))
-                _touch(conn, o, actor, stamp)
-            else:  # its rooms were not named: a room that is held stays held, as with a single booking
-                conn.execute("INSERT OR IGNORE INTO cal_event_rooms(event_id, room_calendar_id, state) "
-                             "SELECT ?, room_calendar_id, state FROM cal_event_rooms WHERE event_id = ? AND state = 'confirmed'", (o, base))
-                _touch(conn, o, actor, stamp, state="displaced")
+            # the row says which half was given up; what was not named follows the series, as with a single booking
+            conn.execute("INSERT OR REPLACE INTO cal_event_rooms(event_id, room_calendar_id, state) VALUES (?,?,'displaced')", (o, holder))
+            _touch(conn, o, actor, stamp, **({} if room_half else {"state": "displaced"}))
             _log(conn, o, "displace", actor, note, holder if room_half else None, stamp)
             touched[base] = None
             touched[o] = None
@@ -148,7 +144,7 @@ def requests(ctx: Ctx, *, calendars: list[str] | None = None, state: str = "pend
             """SELECT e.*, e.rowid AS seq, NULL AS room_id FROM cal_events e WHERE e.calendar_id = ? AND e.state = ? AND e.override_of IS NULL AND e.kind <> 'maintenance'
                  AND e.id NOT IN (SELECT event_id FROM cal_event_rooms WHERE room_calendar_id = ?)
                UNION ALL
-               SELECT e.*, e.rowid AS seq, r.room_calendar_id AS room_id FROM cal_event_rooms r JOIN cal_events e ON e.id = r.event_id WHERE r.room_calendar_id = ? AND r.state = ?
+               SELECT e.*, e.rowid AS seq, r.room_calendar_id AS room_id FROM cal_event_rooms r JOIN cal_events e ON e.id = r.event_id WHERE r.room_calendar_id = ? AND r.state = ? AND e.override_of IS NULL
                ORDER BY starts_at""", (cal["id"], state, cal["id"], cal["id"], state)).fetchall()
         for e in rows:
             comp = conn.execute(
@@ -263,9 +259,12 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if excepts and (not ev["rrule"] or not isinstance(excepts, list) or any(not isinstance(x, str) for x in excepts)):
         raise model.Invalid("except_occurrences: local starts of a series", "except_occurrences")
     # nothing is written before every refusal (ApiError commits the transaction): the exdates are stored after the conflict check
+    dates = occ.waiting_dates(conn, ev, holder["id"]) if ev["rrule"] else []
+    left_out = [d for d in dates if d["override_start"] in excepts]
     asked = {**dict(ev), "exdates_json": json.dumps(sorted(set(json.loads(ev["exdates_json"] or "[]")) | set(excepts)))}
     try:
         spans = _spans(conn, holder, asked, occ.event_occurrences(conn, asked, settings, now), settings, now)  # type: ignore[arg-type]
+        spans += [(model.parse_utc(d["starts_at"], "s"), model.parse_utc(d["ends_at"], "e")) for d in dates if d not in left_out]
         blocks = occ.blockers(conn, holder, spans, settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now, strict=True)
     except occ.CheckIncomplete as exc:
         raise _too_long(holder["id"]) from exc
@@ -289,6 +288,9 @@ def decide(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if excepts:
         _touch(conn, eid, p.user_id, stamp, exdates_json=json.dumps(sorted(set(json.loads(ev["exdates_json"] or "[]")) | set(excepts))))
         ev = conn.execute("SELECT * FROM cal_events WHERE id = ?", (eid,)).fetchone()
+        for d in left_out:  # a date with a row of its own is left out by the same row: it does not take this calendar
+            conn.execute("INSERT OR REPLACE INTO cal_event_rooms(event_id, room_calendar_id, state) VALUES (?,?,'displaced')", (d["id"], holder["id"]))
+            _touch(conn, d["id"], p.user_id, stamp, **({"state": "displaced"} if holder["id"] == ev["calendar_id"] else {}))
     _set_half(conn, ev, holder["id"], "confirmed", p.user_id, stamp, note)
     if change:  # an approved change releases the slot the booking kept
         conn.execute("UPDATE cal_events SET held_json = NULL WHERE id = ?", (eid,))
