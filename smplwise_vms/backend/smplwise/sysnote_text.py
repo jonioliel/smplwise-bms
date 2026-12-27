@@ -532,6 +532,9 @@ NOTES: dict[str, tuple[str, str]] = {
                                   "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                                   "opening reading, and minus what was taken off it because of a false jump."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
+    # services/energy_notify.days_not_billed (DAYS-NOT-BILLED-ALERT-2830): the head of the sentence of the notice
+    "bill.in_one_group": ("בקבוצת מונים אחת", "One meter group has"),
+    "bill.in_groups": ("ב־{count} קבוצות מונים", "{count} meter groups have"),
 
     # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)
     # Each answer is rendered in the reader's language by its route (i18n.localize_for); a cached answer keeps the notes (their value is
