@@ -14,6 +14,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import math
+import secrets
 import threading
 import time
 from typing import Any, Callable, Iterator, Literal
@@ -35,6 +36,7 @@ from .ratelimit import Limits, ScopedRateLimiter, network_shares, times
 from .text_hygiene import clean_str
 
 UTC = dt.timezone.utc
+_PROCESS_KEY = secrets.token_bytes(32)  # while the module has no key of its own
 PHONE_LIMITS: Limits = ((3600.0, rs.PHONE_PER_HOUR),)
 # what one client network may take of the shared caps of report_stickers, in memory only: new drafts over all stickers and at one (serious
 # ones too), the reports kept beside an open one (a danger's part is larger; past it a report is counted, and a danger still rings), and the places
@@ -153,6 +155,15 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
             who = f"{pr.net}|{pr.user_agent}"
         return "sd:" + hashlib.sha256(f"{sticker_id}|{who}".encode()).hexdigest()[:24]
 
+    def ring_key(request: Request) -> str:
+        """The same phone at every sticker, for the ring limit: the only one that is kept in a row, so always under a key."""
+        pr = public_request(request)
+        try:
+            key = KEYS.current(create=False)[1]
+        except ModuleKeyError:
+            key = _PROCESS_KEY
+        return links.client_key(key, pr.net, f"ring|{pr.user_agent or ''}")
+
     @r.get("/t/api/sticker")
     async def sticker_card(request: Request) -> JSONResponse:
         s = await live_read(request)
@@ -266,7 +277,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
 
             def write() -> rs.Stored:
                 with db.connection(label="tickets.sticker.report") as conn:
-                    return rs.submit(conn, pr.token_hash or "", rep, stored, now(), may_open=may_open, may_keep=may_keep, may_write=may_write)
+                    return rs.submit(conn, pr.token_hash or "", rep, stored, now(), may_open=may_open, may_keep=may_keep, may_write=may_write, phone_key=ring_key(request))
 
             keep = False
             try:

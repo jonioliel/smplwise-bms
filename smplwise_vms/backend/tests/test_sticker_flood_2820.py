@@ -235,11 +235,11 @@ def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monke
     assert w.stored() == 4 and drafts(w.s4)[0]["report_count"] == 5
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
     assert drafts(w.s4)[0]["urgency"] == "urgent"
-    for _ in range(2):  # a problem of its own opens a draft, and the first one that joins it rings
+    for _ in range(2):  # a problem of its own opens a draft
         assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
     n = w.stored()
-    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "rang a moment ago"
-    assert w.stored() == n == 7 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
+    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "words of a danger were kept a moment ago"
+    assert w.stored() == n == 6 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
 
 
 def test_one_network_opens_a_part_of_the_drafts_of_the_installation_only(w, monkeypatch):
@@ -398,7 +398,7 @@ def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
 
     def later() -> None:
         with w.s4.db.connection() as conn:
-            conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+            conn.execute("UPDATE report_sticker_rings SET at = strftime('%Y-%m-%dT%H:%M:%SZ', at, '-16 minutes')")
 
     later()
     assert report(w.b, w.code, "between").status_code == 200

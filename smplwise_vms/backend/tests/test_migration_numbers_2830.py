@@ -1,5 +1,5 @@
 """RELEASE-2830-TRAIN: the migrations of 2.83 follow the last one of 2.82 (0275) without a gap: the stickers are 0276 to 0279, the payments of the
-bills 0280 and 0281. A database of 2.82 gets all of them in one start, and no bill of it changes."""
+bills 0280 and 0281, the rings of the stickers 0282. A database of 2.82 gets all of them in one start, and no bill of it changes."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from smplwise.main import create_app
 
 REAL_MIGRATIONS = dbmod.MIGRATIONS_DIR
 LAST_2820 = 275
-ORDER = ["report_stickers", "intake_draft_stickers", "report_sticker_reports", "sticker_danger_answer", "bill_payments", "bill_credit_uses"]
+ORDER = ["report_stickers", "intake_draft_stickers", "report_sticker_reports", "sticker_danger_answer", "bill_payments", "bill_credit_uses", "sticker_rings"]
 FILES = sorted(f for f in REAL_MIGRATIONS.glob("*.sql") if LAST_2820 < int(f.name[:4]) <= LAST_2820 + len(ORDER))
 TEXT = {f.name[5:-4]: f.read_text(encoding="utf-8") for f in FILES}
 CREATED = {k: set(re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", v, flags=re.M)) for k, v in TEXT.items()}
@@ -30,7 +30,7 @@ def test_the_numbers_of_2_83_and_the_guard_of_the_payments():
 
 
 def test_the_stickers_and_the_payments_do_not_read_each_other():
-    stickers, payments = "".join(TEXT[n] for n in ORDER[:4]), "".join(TEXT[n] for n in ORDER[4:])
+    stickers, payments = "".join(TEXT[n] for n in ORDER[:4]), "".join(TEXT[n] for n in ORDER[4:6])
     assert "bill_payments" not in stickers and "sticker" not in payments and "ticket_intake" not in payments
 
 

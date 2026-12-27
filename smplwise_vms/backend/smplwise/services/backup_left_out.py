@@ -124,7 +124,7 @@ INNER: tuple[str, ...] = (
     "remote_revoked_chains", "remote_sign_ins", "remote_token_uses", "csp_reports", "capture_leases", "capture_lease_stream", "cast_sessions", "support_windows",
     # where a watch stands now, and records of what was sent
     "scenario_leaf_state", "infra_temp_defrost_state", "infra_temp_insights", "generator_log_state", "water_alert_state", "self_heal_cameras", "frigate_sync_state",
-    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
+    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "report_sticker_rings", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
     "fleet_report_log",
     "partner_deliveries", "backup_offbox_runs",
 )

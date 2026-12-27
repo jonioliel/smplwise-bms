@@ -1,5 +1,5 @@
 """REPORT-STICKER-2820: the reads and writes report_stickers.py makes in the tables of the tickets module (departments, categories, places, the
-drafts of the approval queue, the outbox). Its own two tables (0276, 0278) stay with it. Nothing here writes a request: the one read of `tickets`
+drafts of the approval queue, the outbox). Its own tables (0276, 0278, 0282) stay with it. Nothing here writes a request: the one read of `tickets`
 asks whether a request that a person opened from a sticker is still being handled."""
 from __future__ import annotations
 

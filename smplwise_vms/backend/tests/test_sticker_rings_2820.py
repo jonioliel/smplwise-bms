@@ -13,6 +13,9 @@ from test_intake_urgent_rings_2811 import API, CHANNELS, MAINT, Night, night, st
 from smplwise.services.tickets import links, report_stickers as rs
 
 
+LATER = rs.RING_AGAIN_MIN + 1  # a sticker rings once in a quarter of an hour (STICKER-RING-CAP-2830)
+
+
 class Wall:
     """An elevator's sticker in an installation that is in its quiet hours."""
 
@@ -55,18 +58,18 @@ def test_an_ordinary_report_is_held(wall):
 def test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours(wall, problem, details, answer):
     did = wall.report(problem)
     before = wall.n.ringing()
-    assert wall.report(problem, details, in_danger=answer) == did
+    assert wall.report(problem, details, minutes=LATER, in_danger=answer) == did
     row = wall.joined(did)[0]
     assert row["severity"] == "critical" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
     assert wall.n.ringing() == before + 1
-    wall.report(problem, details, minutes=rs.RING_AGAIN_MIN + 1, in_danger=answer)
+    wall.report(problem, details, minutes=2 * LATER, in_danger=answer)
     assert wall.n.ringing() == before + 2 and len(wall.joined(did)) == 2
 
 
 def test_a_danger_that_joins_rings_also_where_an_urgent_request_is_not_critical(wall):
     wall.n.tickets_settings(urgent_is_critical=False)
     did = wall.report("between", in_danger="yes")
-    wall.report("between", in_danger="yes")
+    wall.report("between", minutes=LATER, in_danger="yes")
     row = wall.joined(did)[0]
     said = statuses(wall.n.log(row["id"]))
     assert row["severity"] == "critical" and said.pop("whatsapp") in (("retry", "rate_limited"), ("sent", None)), "the rule of INTAKE-URGENT-MANAGERS-2820"
