@@ -52,10 +52,6 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   @state() private adding = false;
   @state() private addError = '';
   private candTimer = 0;
-  /** METERS-TABLE-FIT-2820: beside the tree there is no room for a column of the place: it stands under the name. */
-  @state() private compact = false;
-  private compactMq?: MediaQueryList;
-  private readonly onCompact = () => (this.compact = !!this.compactMq?.matches);
 
   static styles = [
     waterCss,
@@ -89,11 +85,6 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       sw-table[data-meters-table]:not([fit]) {
         --sw-table-trunc: clamp(calc(var(--sw-s-10) * 3.75), calc(50vw - var(--sw-s-10) * 12.7), calc(var(--sw-s-10) * 6.5));
       }
-      @media (min-width: 900px) and (max-width: 63.9375em) {
-        .cols {
-          grid-template-columns: calc(var(--sw-s-10) * 4.5) minmax(0, 1fr);
-        }
-      }
     `,
     bubbleChrome,
   ];
@@ -102,15 +93,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     super({ viewKey: 'sw.water.meters.view', collapseKey: 'sw.water.meters.collapsed', route: '/infra/water/meters', access: waterAccess, onAccess: onWaterAccess });
   }
 
-  connectedCallback() {
-    super.connectedCallback();
-    this.compactMq = window.matchMedia('(max-width: 1365px)');
-    this.compactMq.addEventListener('change', this.onCompact);
-    this.onCompact();
-  }
-
   disconnectedCallback() {
-    this.compactMq?.removeEventListener('change', this.onCompact);
     window.clearTimeout(this.candTimer);
     super.disconnectedCallback();
   }
@@ -224,6 +207,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
    * hook `data-meter`. */
   private tableColumns(): TableColumn<Meter>[] {
     return [
+      // METERS-TABLE-FIT-2820: beside the tree there is no room for a column of the place: it stands under the name
       ...(this.compact
         ? [{ key: 'name', label: wt('colName'), kind: 'truncate', cellTitle: (m) => [m.display_name, placeText(m)].filter(Boolean).join(' · '), render: (m) => html`<b class="t1">${m.display_name}</b><span class="t2">${placeText(m) || '-'}</span>` } satisfies TableColumn<Meter>]
         : [
