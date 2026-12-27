@@ -5,7 +5,7 @@ Target 2.83. Builds on LOAD-FAILED-2820 (`components/load-state.ts`), which this
 | Place | Before | Now |
 |---|---|---|
 | Edit of a booking (`calendars/event-drawer.ts`) | a day that was not read looked free, and a free time was suggested | no "free" and no suggestion; "did not load, try again", and the same day can be read again |
-| Card of a boiler or a tap (`components/device-activity.ts`) | with unread schedules a second auto-off could be set; a refused cancel or switch was silent | no auto-off is offered until the schedules are read; the refusal is said |
+| Card of a boiler or a tap (`components/device-activity.ts`) | with unread schedules a second auto-off could be set; a refused cancel or switch was silent | no auto-off is offered when the schedules were not read, and its keys wait while they are on their way; the refusal is said |
 | Deployment plans (`components/wk-schedule-library.ts`) | unread owners looked like "nobody owns it", with "take ownership" | neither action until the owners are read |
 | Log of reminders (`maintenance/log-page.ts`) | a new filter over the list of the old one | the row, without the old list |
 | My own numbers (`tickets/my-numbers.ts`) | nothing | the row |

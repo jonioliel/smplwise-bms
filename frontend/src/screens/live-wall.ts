@@ -1807,6 +1807,7 @@ export class LiveWall extends LitElement {
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         this.eventsDenied = true;
+        this.eventsFailed = false;
         this.events = null;
       } else {
         this.eventsFailed = true;
