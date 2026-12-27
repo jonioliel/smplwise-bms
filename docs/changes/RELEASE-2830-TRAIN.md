@@ -134,7 +134,7 @@ What each one is:
 - WATER-OPENING-READING-2830: an opening reading in the draft of a water bill; a reading that changes nothing is not said to be saved, and whether the reason is told is a setting
 - OPENING-READING-CORRECTED-2830: the opening reading of a meter is typed in the draft of a corrected bill
 - BACKUP-CHECKED-2830: an archive is read back before it counts, and a copy outside the computer that failed is sent again
-- BACKUP-ROWS-2830: the approval of the texts of the backup (documents)
+- BACKUP-ROWS-2830: the approval of the texts of the backup (documents; `test_backup_honest_rest_2830.py` reads them)
 - LOST-EDITS-REST-2830, -B, -C: more forms and lists that two people have open at once keep what both saved
 - CALENDAR-COUNT-SPLIT-2830: a series with a number of dates that is edited from a date on keeps its number, and is compared on the dates that are stored
 - LANG-LOADS-ONCE-2830: the specs that look at a page in English open it in English, with one load (tests only)
@@ -222,16 +222,25 @@ The rows 51 to 61 were left out of the table of the branches and were found on t
 
 ## 6. Before the cut
 
-An open line stops the publish.
+An open line stops the closing of the release.
+
+Done:
 
 - [x] 2.82.0 is published and `release/2820-all` is merged into the tree (`ffc88f01b3`)
-- [ ] every row of the table has a head that was read, and the tree has that head
-- [ ] the short checks on the test server: `ca126f4c05`, `9c1e58e3c2`, and what changed after it
-- [ ] an upgrade of a database of 2.82.0 with rows
-- [ ] every unit spec that opens a page has its marker
-- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade) and of PEOPLE-WRITES-OPEN-2830 (one line of the health page)
+- [x] the tree has every head and every merge of the table: 122, none is missing (28.12.2026, at `b60645e9aa`)
+- [x] every unit spec that opens a page has its marker: 39 were added or changed since 2.82.0, one opens a page, none is without it
 - [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
-- [ ] the version, the changelog and the build
+
+Open:
+
+- [ ] STICKER-RING-CAP-2830: its last head is read, green and merged, with its row here and its lines in the changelog
+- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
+- [ ] the changelog: the section of 2.83.0 is written as a draft; two lines in it, marked FILL, wait for an answer of the owner
+- [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
+- [ ] the short checks on the test server, on the last head
+- [ ] an upgrade of a database of 2.82.0 with rows; `test_migration_numbers_2830` upgrades an empty one alone. The rehearsal of 2.82 is on `pilot/UPGRADE-REHEARSAL-2820` (`scripts/upgrade_rehearsal.py`)
+- [ ] the version and the build
+- [ ] the pictures are compared on the head that was built, and each one that changed is explained
 
 ## 7. Checks so far
 
