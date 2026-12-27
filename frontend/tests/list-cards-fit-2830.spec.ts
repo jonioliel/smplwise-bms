@@ -17,7 +17,7 @@ const FLOOR = { id: 'f1', name: 'קומת כניסה' };
 /** The answer of the page, or `FROZE` when the browser does not answer any more. */
 const orFroze = <T>(work: Promise<T>, ms = 12_000): Promise<T | 'FROZE'> => Promise.race([work, new Promise<'FROZE'>((r) => setTimeout(() => r('FROZE'), ms))]);
 
-interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; heights: number[] }
+interface Seen { page: string; last: boolean; rows: number; changes: number; over: number; heights: number[]; ids: string[] }
 /** The rows (`what`) of the page that is open, half a second after it was opened; `changes` counts how often their number changed in the second after it. */
 const look = (page: Page, screen: string, room: string, what: string) => orFroze(page.evaluate(async ([host, box, rows]) => {
   const all = (root: ParentNode, sel: string): Element[] => [...root.querySelectorAll(sel), ...[...root.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? all(e.shadowRoot, sel) : []))];
@@ -37,24 +37,31 @@ const look = (page: Page, screen: string, room: string, what: string) => orFroze
   return {
     page: at?.querySelector('[data-pager-at]')?.textContent?.trim() ?? '1 / 1', last: !at || !!at.querySelector('[data-pager-next][disabled]'), rows: rects.length, changes,
     over: Math.round(Math.max(...rects.map((r) => r.bottom)) - (all(view, box)[0] as Element).getBoundingClientRect().bottom), heights: [...new Set(rects.map((r) => Math.round(r.height)))],
+    ids: drawn().map((r) => r.getAttribute('data-wall-list-row') || r.getAttribute('data-wk-station') || ''),
   } as Seen;
 }, [screen, room, what] as const));
 
 /** Every page from the first to the last: what is wrong with it. */
-async function walk(page: Page, name: string, screen: string, room: string, what: string): Promise<{ wrong: string[]; heights: Set<number>; pages: number }> {
+async function walk(page: Page, name: string, screen: string, room: string, what: string, all: number): Promise<{ wrong: string[]; heights: Set<number>; pages: number }> {
   const wrong: string[] = [];
+  const met = new Set<string>();
   const heights = new Set<number>();
   let pages = 0;
-  for (; pages < 14; pages++) {
+  for (; pages < 24; pages++) {
     const seen = await look(page, screen, room, what);
     console.log(`[fit] ${name}: ${seen === 'FROZE' ? seen : `${seen.page} rows=${seen.rows} heights=${seen.heights} changes=${seen.changes} over=${seen.over}`}`);
     if (seen === 'FROZE') { wrong.push(`after page ${pages}: froze`); break; }
     seen.heights.forEach((h) => heights.add(h));
+    if (!seen.rows) wrong.push(`${seen.page}: an empty page`);
+    seen.ids.forEach((id) => met.add(id));
     if (seen.changes) wrong.push(`${seen.page}: the number of rows changed ${seen.changes} times`);
     if (seen.over > 1) wrong.push(`${seen.page}: ${seen.over}px under the edge`);
     if (seen.last) break;
     if ((await orFroze(page.locator(`${screen} [data-pager-next]:visible`).first().click())) === 'FROZE') { wrong.push(`${seen.page}: froze`); break; }
   }
+  // a page that is cut lowers the number for the next ones, and a row may then stand on two pages; none may be passed over
+  met.delete('');
+  if (met.size !== all) wrong.push(`${met.size} of ${all} were seen on the way from the first page to the last`);
   return { wrong, heights, pages: pages + 1 };
 }
 
@@ -91,7 +98,7 @@ for (const [size, width, height, uneven] of [['tablet', 1024, 768, false], ['upr
       await page.setViewportSize({ width, height });
       await openWallList(page, long);
       if ((await orFroze(expect(page.locator('live-wall [data-wall-list-row]').first()).toBeVisible({ timeout: 45_000 }), 50_000)) === 'FROZE') throw new Error('the browser froze when the list was opened');
-      const { wrong, heights, pages } = await walk(page, `wall ${size}, ${pattern}`, 'live-wall', '[data-wall-list]', '[data-wall-list-row]');
+      const { wrong, heights, pages } = await walk(page, `wall ${size}, ${pattern}`, 'live-wall', '[data-wall-list]', '[data-wall-list-row]', 40);
       expect(wrong).toEqual([]);
       expect(pages, 'more than one page').toBeGreaterThan(1);
       if (uneven) expect(heights.size, 'rows of more than one height').toBeGreaterThan(1);
@@ -112,7 +119,7 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['laptop', 1280, 72
       await installStationsMock(page, newMock({ stations: stations(tall) }));
       await openStations(page);
       await expect(page.locator('wiskey-stations [data-wk-station]').first()).toBeVisible({ timeout: 45_000 });
-      const { wrong, heights, pages } = await walk(page, `stations ${size}, ${pattern}`, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card');
+      const { wrong, heights, pages } = await walk(page, `stations ${size}, ${pattern}`, 'wiskey-stations', '[data-wk-grid]', '[data-wk-grid] > .card', 34);
       expect(wrong).toEqual([]);
       expect(pages, 'more than one page').toBeGreaterThan(1);
       expect(heights.size, 'cards of more than one height').toBeGreaterThan(1);
