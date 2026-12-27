@@ -129,7 +129,7 @@ def test_a_series_that_stops_skipping_holidays_is_compared(cc, taken):  # noqa: 
 
 # ---------------------------------------------------------------- a series over the change of the clock: noon stays noon
 
-CLOCK = [(dt.date(2027, 3, 23), dt.date(2027, 3, 30)), (dt.date(2027, 10, 26), dt.date(2027, 11, 2))]  # to summer time, and back
+CLOCK = [(dt.date(2027, 3, 23), dt.date(2027, 3, 30)), (dt.date(2026, 10, 20), dt.date(2026, 10, 27))]  # to summer time, and back; inside the window of the calendar
 
 
 def local(day, hh, mm=0):
