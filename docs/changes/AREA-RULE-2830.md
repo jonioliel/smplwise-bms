@@ -39,3 +39,6 @@ closed, choose "The area".
 
 ## Tests
 `tests/test_area_rule_2830.py`, `tests/test_place_guard_2830.py`, `tests/test_place_deny_2830.py`; screen: `frontend/tests/evidence-fix-sa4-2572.spec.ts`.
+
+Run 27.12 on a trial merge of this branch (53249bb260) with the 2.82 train (57f6a9dee): `test_area_rule_2830` 28 passed, `test_place_guard_2830` 39 passed,
+`test_place_deny_2830` 48 passed, `test_place_deny_notice_2830` 7 passed, `test_fix_sa4_2572` 14 passed. NOT_RUN: the screen spec and the rest of the server suite.

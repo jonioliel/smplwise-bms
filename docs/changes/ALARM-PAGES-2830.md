@@ -32,3 +32,7 @@ about - a number, never who. When it is about nobody, nothing is said.
 
 ## Tests
 `tests/test_alarm_pages_2830.py`, `tests/test_alarm_pages_alerts_2830.py`; screen: `frontend/tests/page-access-screen-2770.spec.ts`.
+
+Run 27.12 on a trial merge of this branch (53249bb260) with the 2.82 train (57f6a9dee): `test_alarm_pages_2830` 9 passed, `test_alarm_pages_alerts_2830`
+4 passed, `test_page_access_sweep_2770` 30 passed, `test_scope_lists_2820` 36 passed; `test_page_routes_2770` 28 passed, 1 failed: the merge needs one line in
+its `INCIDENTAL` table for `services.page_access_admin.document`. NOT_RUN: the screen spec and the rest of the server suite.
