@@ -8,10 +8,13 @@ The route list is the application's own (`create_app`), never a search in the so
 docs/changes/PAGE-ACCESS-2770-ROUTES.md explains how to choose the pages of a new route."""
 from __future__ import annotations
 
+import ast
+import inspect
 import json
 import re
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -264,7 +267,11 @@ INCIDENTAL = {
     ("services.meter_places.Reader.__init__", "tenants.view"): "the unit a meter stands in; without it the floor alone",
     ("services.app_session._mfa_refused", "identity.directory.read"): "the second factor of the caller's own session",
     ("services.factor_reset.signs_in_remotely", "identity.directory.read"): "the second factor of the caller's own session",
+    ("services.ha_user_auth.policy_refusal", "identity.directory.read"): "the second factor of the caller's own session, on every socket",
+    ("services.ha_user_auth.factor_owed", "identity.directory.read"): "the second factor of the caller's own session, on every socket",
     ("services.automation_scope.entity_ok", "alarm.view"): "the alarm panel among the devices of an automation",
+    ("services.automation_view._condition_readable", "alarm.view"): "the alarm panel in a condition of a dry run: without the permission the condition is not evaluated",
+    ("services.automation_view._panel_view", "alarm.view"): "the alarm panel among the devices of an automation: without the permission its line is left out",
     ("services.schedule_view.is_visible", "alarm.view"): "the alarm panel among the devices of a schedule",
     ("services.schedule_view.catalog_payload", "alarm.view"): "the alarm panel among the devices of a schedule",
     ("services.schedule_view.media_reasons", "media.read"): "the media player among the devices of a schedule",
@@ -292,14 +299,18 @@ INCIDENTAL = {
     ("services.home_interface.site_wide_reads", "energy.view"): "what a home interface policy would show of other areas",
     ("services.home_interface.site_wide_reads", "water.view"): "what a home interface policy would show of other areas",
     ("services.viewing_report_doc.detail", "video.live"): "the viewing section of the building report",
+    ("services.viewing_report._actions", "video.live"): "the name of an audit action that the report counts, not a permission it asks for",
+    ("services.viewing_report._refused", "video.live"): "the name of an audit action that the report counts, not a permission it asks for",
     ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "alarm.view"): "which pages show the alarm, for the choice of what closing its two pages does: names of pages, not a check of the reader",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customer_doors.Door.__init__", "energy.view"): "the billing part of a customer, for whoever has the bills",
+    ("services.customer_doors.offers", "energy.view"): "the billing part of a customer, for whoever has the bills",
     **{("services.shifts.alerts._could_see", p): "what the chosen people of a team could see, not a check of the reader"
        for p in ("access.read", "alarm.view", "devices.read", "events.read", "generator.view", "water.view")},
     ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
+    ("services.customer_doors.offers", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
@@ -336,56 +347,55 @@ NOT_SEEN_ON = {
 }
 
 
-@pytest.fixture(scope="module")
-def checked(app) -> dict[tuple[str, str], dict[str, str]]:
-    """(method, template) -> the permissions its code can ask for, each with the function that names it (over-approximates, like tests/step_up_route_scan.py)."""
-    import ast
-    import inspect
-    import textwrap
+class Asked:
+    """The permissions the code behind a function can ask for, each with EVERY function that names it (over-approximates, like
+    tests/step_up_route_scan.py). ROUTE-SCAN-2830: with the first function alone, a check behind an exception of INCIDENTAL was not seen."""
 
-    from smplwise import auth
-    from step_up_route_scan import Scanner, _ours, _unwrap
-
-    known = all_permissions()
-    sc, memo = Scanner(known), {}
     # asked on every request, whatever the route
-    everywhere = ("smplwise.rbac", "smplwise.auth", "smplwise.services.support_windows", "smplwise.services.factor_policy", "smplwise.services.page_access", "smplwise.services.page_routes")
-    shared = {"smplwise.services.home_interface.enforce", "smplwise.services.local_identity.factor_policy_required", "smplwise.services.partner.core.creator_gap",
+    EVERYWHERE = ("smplwise.rbac", "smplwise.auth", "smplwise.services.support_windows", "smplwise.services.factor_policy", "smplwise.services.page_access", "smplwise.services.page_routes")
+    SHARED = {"smplwise.services.home_interface.enforce", "smplwise.services.local_identity.factor_policy_required", "smplwise.services.partner.core.creator_gap",
               "smplwise.services.local_identity.remote_principal"}
 
-    def table(v) -> set[str]:
+    def __init__(self, known: set[str]):
+        from step_up_route_scan import Scanner
+
+        self.known, self.sc, self.memo = known, Scanner(known), {}
+
+    def _table(self, v) -> set[str]:
         if isinstance(v, dict):
             v = [*v.values(), *v]
         if not isinstance(v, (tuple, list, set, frozenset)) or len(v) > 40:
             return set()
         out = {x for x in v if isinstance(x, str)} | {y for x in v if isinstance(x, (tuple, list, set, frozenset)) for y in x if isinstance(y, str)}
-        return out & known if len(out & known) <= 8 else set()  # a longer one is a list of permissions, not a check
+        return out & self.known if len(out & self.known) <= 8 else set()  # a longer one is a list of permissions, not a check
 
-    def scan(fn) -> dict[str, str]:
+    def one(self, fn) -> tuple[str, set[str], list]:
+        """One function alone: its name, the permissions it names, and what it leads to."""
+        from step_up_route_scan import _ours, _unwrap
+
         fn = _unwrap(fn)
         if isinstance(fn, type):
             fn = fn.__dict__.get("__init__")
-        if not inspect.isfunction(fn) or not _ours(fn) or fn.__module__ in everywhere or f"{fn.__module__}.{fn.__qualname__}" in shared:
-            return {}
-        if fn in memo:
-            return memo[fn]
-        memo[fn] = out = {}
+        if not inspect.isfunction(fn) or not _ours(fn) or fn.__module__ in self.EVERYWHERE or f"{fn.__module__}.{fn.__qualname__}" in self.SHARED:
+            return "", set(), []
+        if fn in self.memo:
+            return self.memo[fn]
+        out, below = set(), []
+        self.memo[fn] = got = (f"{fn.__module__.removeprefix('smplwise.')}.{fn.__qualname__}", out, below)
         try:
             tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
         except (OSError, TypeError, SyntaxError):
-            return out
-        names, glb, below = sc._local_imports(fn, tree), fn.__globals__, []
-        where = f"{fn.__module__.removeprefix('smplwise.')}.{fn.__qualname__}"
+            return got
+        names, glb = self.sc._local_imports(fn, tree), fn.__globals__
 
         def value(v) -> None:
             if isinstance(v, str):
-                if v in known:
-                    out.setdefault(v, where)
+                if v in self.known:
+                    out.add(v)
             elif inspect.isfunction(v) or isinstance(v, type):
                 below.append(v)
             else:
-                for p in table(v):
-                    out.setdefault(p, where)
+                out.update(self._table(v))
 
         for cell in fn.__closure__ or ():
             try:
@@ -398,47 +408,91 @@ def checked(app) -> dict[tuple[str, str], dict[str, str]]:
             if id(n) in defaults:
                 continue  # the default of a parameter counts where the function is called without it
             if isinstance(n, ast.Call):
-                called = _unwrap(sc._resolve(n.func, names, glb))
+                called = _unwrap(self.sc._resolve(n.func, names, glb))
                 if inspect.isfunction(called) and _ours(called):
                     given = {k.arg for k in n.keywords}
                     for i, q in enumerate(inspect.signature(called).parameters.values()):
-                        if isinstance(q.default, str) and q.default in known and i >= len(n.args) and q.name not in given:
-                            out.setdefault(q.default, where)
+                        if isinstance(q.default, str) and q.default in self.known and i >= len(n.args) and q.name not in given:
+                            out.add(q.default)
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
                 value(n.value)
             elif isinstance(n, (ast.Name, ast.Attribute)) and isinstance(n.ctx, ast.Load):
-                value(sc._resolve(n, names, glb))
-        for q in below:
-            for p, w in scan(q).items():
-                out.setdefault(p, w)
-        return out
+                value(self.sc._resolve(n, names, glb))
+        return got
 
-    out: dict[tuple[str, str], dict[str, str]] = {}
+    def of(self, *fns) -> dict[str, tuple[str, ...]]:
+        """permission -> every function below `fns` that names it, the nearest first. A walk and not a recursion with a memory: two functions that
+        call each other are read whole, whichever comes first."""
+        out: dict[str, dict[str, None]] = {}
+        todo, seen = list(fns), set()  # by the function and not by its name: each gate that a factory makes closes over a check of its own
+        for fn in todo:  # grows while it is read
+            if fn in seen:
+                continue
+            seen.add(fn)
+            where, permissions, below = self.one(fn)
+            for p in permissions:
+                out.setdefault(p, {})[where] = None
+            todo += below
+        return {p: tuple(w) for p, w in out.items()}
+
+
+@pytest.fixture(scope="module")
+def checked(app) -> dict[tuple[str, str], dict[str, tuple[str, ...]]]:
+    """(method, template) -> the permissions its code can ask for, each with every function that names it."""
+    from smplwise import auth
+
+    asked, out = Asked(all_permissions()), {}
     skip = {auth.current_principal, auth.current_principal_ro, auth._principal}
     for path, r in walk(app.routes):
-        got = dict(scan(r.endpoint))
-        todo = list(r.dependant.dependencies)
+        calls, todo = [r.endpoint], list(r.dependant.dependencies)
         while todo:
             d = todo.pop()
             if d.call is not None and d.call not in skip:
-                for p, w in scan(d.call).items():
-                    got.setdefault(p, w)
+                calls.append(d.call)
                 todo += d.dependencies
+        got = asked.of(*calls)
         for m in methods_of(r):
             out[(m, path[len(API):])] = got
     return out
 
 
-def by_page(checked) -> dict[str, dict[str, tuple[str, str]]]:
-    """page -> permission -> (route, function) of the first route open to the page that asks for it."""
-    out: dict[str, dict[str, tuple[str, str]]] = {h: {} for h in pr.catalogue().pages}
+def by_page(checked) -> dict[str, dict[str, dict[str, str]]]:
+    """page -> permission -> every function that asks for it, with the first route open to the page that leads there; the exceptions of INCIDENTAL left out."""
+    out: dict[str, dict[str, dict[str, str]]] = {h: {} for h in pr.catalogue().pages}
     for (m, p), got in sorted(checked.items()):
         r = look(m, p)
         for h in (r.pages if r is not None and not r.common else ()):
-            for permission, where in got.items():
-                if (where, permission) not in INCIDENTAL:
-                    out[h].setdefault(permission, (f"{m} {p}", where))
+            for permission, places in got.items():
+                for where in places:
+                    if (where, permission) not in INCIDENTAL:
+                        out[h].setdefault(permission, {}).setdefault(where, f"{m} {p}")
     return out
+
+
+def test_the_scan_sees_a_check_behind_another_one():
+    """ROUTE-SCAN-2830: the same permission asked by a helper first and by the route's own check after it; and two functions that call each other."""
+    def helper(who):
+        return "alarm.view" in who
+
+    def own_check(who):
+        return "alarm.view" in who and ("map.read" in who or back(who))
+
+    def back(who):
+        return "video.live" in who or own_check(who)
+
+    def route(who):
+        return helper(who) and own_check(who)
+
+    def other(who):
+        return back(who)
+
+    for f in (helper, own_check, back, route, other):
+        f.__module__, f.__qualname__ = "smplwise.made_here", f.__name__
+    asked = Asked({"alarm.view", "map.read", "video.live"})
+    got = asked.of(route)
+    assert set(got["alarm.view"]) == {"made_here.helper", "made_here.own_check"}
+    assert got["map.read"] == ("made_here.own_check",) and got["video.live"] == ("made_here.back",)
+    assert {p: set(w) for p, w in asked.of(other).items()} == {"alarm.view": {"made_here.own_check"}, "map.read": {"made_here.own_check"}, "video.live": {"made_here.back"}}
 
 
 def test_a_page_keeps_every_read_its_own_routes_ask_for(checked):
@@ -447,9 +501,9 @@ def test_a_page_keeps_every_read_its_own_routes_ask_for(checked):
     for h, asked in by_page(checked).items():
         page = cat.pages[h]
         own = {*page.needs, *page.also_needs, *page.uses}
-        for permission, (route, where) in asked.items():
+        for permission, places in asked.items():
             if permission in READS and permission not in own and (h, permission) not in LEFT_OUT:
-                bare.append(f"{h}: {permission} ({route}, in {where})")
+                bare += [f"{h}: {permission} ({route}, in {where})" for where, route in places.items()]
     assert bare == [], ("reads that a page's routes ask for and the page does not name. Add the permission to `uses` of the page in smplwise/page_catalogue.json; when the page does not "
                         "need that route for its own content take the page out of the route's rule in smplwise/page_routes.json; when the answer only carries a row of another area add "
                         f"the function to INCIDENTAL, or the page to LEFT_OUT, in this test. {HOW}.\n" + "\n".join(bare))
@@ -465,7 +519,7 @@ def test_a_page_owns_only_what_one_of_its_routes_asks_for(checked):
 
 
 def test_the_exceptions_are_still_needed(checked):
-    asked = {(w, p) for got in checked.values() for p, w in got.items()}
+    asked = {(w, p) for got in checked.values() for p, places in got.items() for w in places}
     assert sorted(set(INCIDENTAL) - asked) == [], "INCIDENTAL names a function that no longer asks for the permission: remove it"
     cat, seen = pr.catalogue(), by_page(checked)
     assert sorted((h, p) for h, p in NOT_SEEN_ON if p in seen[h] or p not in cat.pages[h].uses) == [], "NOT_SEEN_ON: remove it"
