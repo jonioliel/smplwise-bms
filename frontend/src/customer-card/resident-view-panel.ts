@@ -15,10 +15,10 @@ import type { Contact } from './model';
 import type { NewNumberSaid } from './new-number';
 import { changedWords, numberWords } from './new-number-words';
 import { residentViewOne, type CustomerResidentView, type ResidentViewOne, type ResidentViewPerson } from './resident-view';
-import { billState, differenceText, hiddenText, moreUnbilledText, noneText, onlyKind, periodText, settlesText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
+import { askedText, billState, differenceText, hiddenText, moneyTexts, moreUnbilledText, noneText, onlyKind, periodText, settlesText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
 import { billHref, meterHref } from './routes';
 import { customerCss } from './styles';
-import { day, money, placeText } from './words';
+import { day, placeText } from './words';
 
 /** What the reader may put right from here; each key is there only for whoever may press it. */
 interface ViewCan {
@@ -33,7 +33,7 @@ const KIND_ICON: Record<ResidentBillRow['kind'], IconName> = { electricity: 'bol
 /**
  * CUSTOMER-CARD-RESIDENT-VIEW-2810 `<customer-resident-view>`: what one of the customer's people sees in the residents' app - what stands between him
  * and the bills, each reason with the way to put it right, and then his bills and his consumption as the app answers him. The server's answer is
- * drawn as it is; nothing of the residents' page itself is loaded into the product.
+ * drawn as it is. Of the residents' page only its rules and words about the sum of a bill are here (resident/bills-logic.ts), so the two say the same.
  */
 @customElement('customer-resident-view')
 export class CustomerResidentViewPanel extends CustomerScreen {
@@ -142,7 +142,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     // the row is the item of the list, and the link in it stays a link for whoever hears it
     return html`<div class="item" role="listitem"><a class="well" data-bill=${b.id} href=${billHref({ id: b.id, utility: b.kind === 'water' ? 'water' : 'power' })}><sw-icon name=${KIND_ICON[b.kind]} size="18"></sw-icon>
       <div class="tx"><b title=${title}>${title}</b><small>${[namesOf(b.places), differenceText(b), b.due_on && said.tone && said.tone !== 'ok' ? tr('לתשלום עד {date}', { date: day(b.due_on) }) : ''].filter(Boolean).join(' · ')}</small></div>
-      <bdi class="sum num">${money(b.total)}</bdi><span class="tag ${said.tone}">${said.text}</span>${settles ? html`<p class="settles" data-settles>${settles}</p>` : nothing}</a></div>`;
+      <bdi class="sum num">${askedText(b)}</bdi><span class="tag ${said.tone}">${said.text}</span>${settles ? html`<p class="settles" data-settles>${settles}</p>` : nothing}${moneyTexts(b).map((n) => html`<p class="settles" data-money=${n.key}>${n.text}</p>`)}</a></div>`;
   }
 
   private bills(p: ResidentViewPerson, one: ResidentViewOne) {

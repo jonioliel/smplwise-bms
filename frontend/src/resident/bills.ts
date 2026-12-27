@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { askedOf, cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, sumText, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
+import { askedOf, cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, moneyNotes, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, sumText, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -37,9 +37,6 @@ const BILL_WORDS = {
   waiting: { he: 'דיווחתם ב־{date} ששילמתם. ממתין לאישור ההנהלה.', en: 'You reported a payment on {date}. Waiting for the management.' },
   declined: { he: 'ההנהלה לא אישרה את התשלום. אפשר לבדוק איתה, ואפשר לדווח שוב.', en: 'The management did not confirm the payment. You can ask them, and you can report it again.' },
   paidOn: { he: 'שולם ב־{date}', en: 'Paid on {date}' },
-  part: { he: 'התקבלו {sum} ב־{date}, מתוך {total}.', en: '{sum} of {total} was received on {date}.' },
-  credit: { he: 'סכום החשבון {total}. ירדו ממנו {sum} ששולמו בעודף על חשבון קודם.', en: 'The bill is {total}. {sum} that was overpaid on an earlier bill was taken off it.' },
-  takenBack: { he: 'אישור התשלום בוטל.', en: 'The payment confirmation was cancelled.' },
   received: { he: 'התשלום התקבל ב־{date}.', en: 'The payment was received on {date}.' },
   receipt: { he: 'אישור תשלום', en: 'Payment confirmation' },
   receiptNote: { he: 'זהו אישור על התשלום, לא חשבונית מס.', en: 'This confirms the payment; it is not a tax invoice.' },
@@ -469,9 +466,8 @@ function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
   const settles = b.state === 'corrected_after_payment'; // else, by the setting of the office, it is a bill to pay and the difference stays beside it
   // `settles`: the server's sentence on a bill that is to pay; there it stands first, beside the sum
   const line = gap && h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, unitOf(ctx.lang, was!.settles, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))));
-  const beside = [b.payment_cancelled ? note(ICONS.alert, say(ctx, 'takenBack'), 'taken-back') : null,
-    b.credit ? note(ICONS.check, say(ctx, 'credit', { sum: money(ctx, b.credit), total: money(ctx, b.total) }), 'credit') : null,
-    b.state === 'to_pay' && b.received_on && askedOf(b) !== b.total ? note(ICONS.check, say(ctx, 'part', { sum: money(ctx, b.received ?? ''), date: day(ctx, b.received_on), total: money(ctx, b.total) }), 'part') : null, ...(was && gap ? [
+  const beside = [...moneyNotes(b, { say: (words, vars) => fill(ctx.t(words), vars), money: (sum) => money(ctx, sum), day: (d) => day(ctx, d) }).map((n) => note(n.key === 'taken-back' ? ICONS.alert : ICONS.check, n.text, n.key)),
+    ...(was && gap ? [
     was.settles ? line : null,
     note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
     h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),

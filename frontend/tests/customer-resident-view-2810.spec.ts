@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber } from './helpers/new-number-data';
-import { FAMILY, HOME, MOVED_IN, SETTLED, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
+import { FAMILY, HOME, MOVED_IN, SETTLED, SUMS, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
 import { settle } from './helpers/settle';
 import { nameOf } from './helpers/unit-types';
 import { at } from './page-access-mock';
@@ -275,6 +275,31 @@ for (const lang of ['he', 'en'] as const) {
     }
     expect(await whole(page)).toEqual([]);
     await picture(page, `settles-${lang}`);
+  });
+
+  // RESIDENT-VIEW-SUMS-2830: whoever answers him on the phone reads the sum and the lines that he reads
+  test(`the sum to pay, and what is said of a credit, a part that was received and a payment that was taken back, ${lang}`, async ({ page }) => {
+    await open(page, { lang, people: [SUMS] });
+    const panel = await watch(page, 'c2-p8');
+    const he = lang === 'he';
+    const said: Record<string, [sum: string, note: string | null]> = {
+      q1: ['414.80 ₪', he ? 'סכום החשבון 424.80 ₪. ירדו ממנו 10.00 ₪ ששולמו בעודף על חשבון קודם.' : 'The bill is ₪424.80. ₪10.00 that was overpaid on an earlier bill was taken off it.'],
+      q2: ['60.00 ₪', he ? 'התקבלו 40.00 ₪ ב־09.12.2026, מתוך 100.00 ₪.' : '₪40.00 of ₪100.00 was received on 09.12.2026.'],
+      q3: ['100.00 ₪', he ? 'אישור התשלום בוטל.' : 'The payment confirmation was cancelled.'],
+      q4: ['90.00 ₪', null],
+      q5: ['100.00 ₪', null],
+    };
+    const plain = async (at: Locator) => (await at.allInnerTexts()).map((t) => t.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s/g, ' ').trim());
+    const first = panel.locator('.bills sw-pager button').first();
+    for (const [id, [sum, note]] of Object.entries(said)) {
+      const bill = panel.locator(`[data-bill="${id}"]`);
+      while (!(await bill.count())) await panel.locator('.bills sw-pager button').last().click();
+      expect(await plain(bill.locator('.sum')), id).toEqual([sum]);
+      expect(await plain(bill.locator('[data-money]')), id).toEqual(note ? [note] : []);
+      expect(await whole(page), id).toEqual([]);
+    }
+    while ((await first.count()) && (await first.isEnabled())) await first.click();
+    await picture(page, `sums-${lang}`);
   });
 
   // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, and the card still says that it was changed and when

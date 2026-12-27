@@ -4,8 +4,11 @@
  */
 import type { BillsHidden } from '../api/generated/wire-resident-bills';
 import type { ResidentBillRow, ResidentPeriod } from '../api/generated/wire-tenants-resident';
+import { docLang } from '../i18n/core';
 import { tr } from '../i18n/msg/customer-card';
 import { inLang } from '../i18n/unit-name';
+import { askedOf, dayText, isNil, moneyNotes, sumText, type MoneyNote } from '../resident/bills-logic';
+import { fill, pick } from '../resident/text';
 import type { CustomerResidentView, ResidentViewOne, ResidentViewPerson } from './resident-view';
 import { day, money, monthText, spanText } from './words';
 
@@ -131,11 +134,17 @@ export const settlesText = (b: Pick<ResidentBillRow, 'corrected'>): string => in
 /** The days without a bill that have no line of their own here; the app has a line for each. */
 export const moreUnbilledText = (n: number): string => (n < 1 ? '' : n === 1 ? tr('ועוד תקופה אחת בלי חשבון.') : tr('ועוד {n} תקופות בלי חשבון.', { n }));
 
+/** RESIDENT-VIEW-SUMS-2830: the sum that the app asks for: less a credit and what was received. */
+export const askedText = (b: ResidentBillRow): string => money(askedOf(b));
+/** What the app says beside that sum of a credit, a part that was received and a payment that was taken back: its own rule, words and sums. */
+export function moneyTexts(b: ResidentBillRow, lang = docLang(['en'])): MoneyNote[] {
+  return moneyNotes(b, { say: (words, vars) => fill(pick(lang, words), vars), money: (sum) => sumText(lang, sum), day: (d) => dayText(lang, d) });
+}
 /** What the app says of the bill itself. */
 export function billState(b: ResidentBillRow, today: string): { text: string; tone: '' | 'ok' | 'warn' | 'bad' } {
   if (b.state === 'paid') return { text: tr('שולם'), tone: 'ok' };
   if (b.state === 'corrected_after_payment') return { text: tr('תוקן אחרי שסומן כשולם'), tone: '' };
-  if (Number(b.total) <= 0) return { text: tr('אין מה לשלם'), tone: '' };
+  if (isNil(b)) return { text: tr('אין מה לשלם'), tone: '' };
   if (b.report?.state === 'waiting') return { text: tr('דיווח ששילם'), tone: '' };
   return b.due_on && b.due_on < today ? { text: tr('באיחור'), tone: 'bad' } : { text: tr('לתשלום'), tone: 'warn' };
 }

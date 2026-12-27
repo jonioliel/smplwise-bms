@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, differenceText, hiddenText, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
+import { askedText, billState, differenceText, hiddenText, moneyTexts, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -41,6 +41,19 @@ test('a bill says its days and its difference as the app does', () => {
   const to_pay = { corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference: '-12.40', settles } };
   expect([settlesText(to_pay), differenceText(to_pay)], 'the sum is said once').toEqual(['מסדירים רק את ההפרש', '']);
   expect([settlesText({ corrected: null }), settlesText({ corrected: { ...to_pay.corrected, settles: null } })]).toEqual(['', '']);
+});
+
+test('RESIDENT-VIEW-SUMS-2830: the sum is what the app asks for, with the lines that it says beside it', () => {
+  const b = (over: object) => appBill({ id: 'b', month: '2026-11', total: '100.00', left: '100.00', ...over });
+  const keys = (over: object) => moneyTexts(b(over)).map((n) => n.key);
+  const sum = (over: object) => askedText(b(over)).replace(/\s/g, ' ');
+  expect([sum({}), keys({})]).toEqual(['100.00 ₪', []]);
+  expect([sum({ credit: '10.00', left: '90.00' }), keys({ credit: '10.00', left: '90.00' })]).toEqual(['90.00 ₪', ['credit']]);
+  const part = { received: '40.00', received_on: '2026-12-09', left: '60.00' };
+  expect([sum(part), keys(part)]).toEqual(['60.00 ₪', ['part']]);
+  expect(keys({ received: '0.00', payment_cancelled: true })).toEqual(['taken-back']);
+  expect([sum({ ...part, state: 'paid', left: null }), keys({ ...part, state: 'paid', left: null })], 'a paid bill says its own sum').toEqual(['100.00 ₪', []]);
+  expect(billState(b({ left: '0.00' }), '2026-12-22').text, 'nothing is left of it').toBe('אין מה לשלם');
 });
 
 test('the periods without a bill that have no line here are counted', () => {
