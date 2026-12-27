@@ -642,9 +642,14 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         d.rrule = None
     changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]))
     exclude = occ.family(conn, eid)
+    rooms = _rooms_held(conn, ev) if changed_time else {}
+    d.rooms = [r for r, _ in rooms.values()]
     plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time)
+    # a room that was approved and would have to wait at the new time; one that still waited goes on waiting
+    lost_room = any(pl.state == "pending" and rooms[pl.cal["id"]][1] == "confirmed" for pl in plans[1:])
     new_held: dict[str, Any] | None = held if ev["state"] == "pending" else None
-    if changed_time and ev["state"] == "confirmed" and any(pl.state == "pending" for pl in plans):
+    one_date = bool(ev["override_of"]) or scope == "occurrence"  # its rooms follow the series: it cannot wait for a room by itself
+    if changed_time and (ev["state"] == "confirmed" and plans[0].state == "pending" or lost_room and (ev["state"] == "confirmed" or one_date)):
         contested = any(pl.contested for pl in plans)
         if ev["rrule"] or ev["override_of"] or scope != "series" or len(plans) > 1:
             raise ApiError(409, "change_needs_new_request", "שינוי השעה דורש אישור מחדש. בטל את ההזמנה ובקש שוב.", details={"contested": contested})
@@ -663,14 +668,18 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         if orphans and body.get("accept_orphans") is not True:
             raise ApiError(409, "orphaned_overrides", "שינויים בודדים יאבדו.", details={"orphans": orphans, "count": len(orphans)})
     whole = scope == "series" or scope == "following" and str(ostart)[:10] <= ev["local_start"][:10]
-    if changed_time and whole and ev["rrule"] and ev["state"] == "pending" and new_state == "confirmed":
+    for pl in plans if changed_time and whole and ev["rrule"] else []:
+        if pl.state != "confirmed" or (rooms[pl.cal["id"]][1] if pl is not plans[0] else ev["state"]) != "pending":
+            continue
         # the dates with a row of their own keep their hours and are confirmed with the series (`follow_series`): they are compared too
-        dates = [x for x in occ.waiting_dates(conn, ev, ev["calendar_id"]) if x["override_start"] not in orphans]
-        met = name_conflicts(ctx, occ.blockers(conn, target_cal, occ.date_spans(dates), settings, exclude=exclude, now=now))
+        dates = [x for x in occ.waiting_dates(conn, ev, pl.cal["id"]) if x["override_start"] not in orphans]
+        met = name_conflicts(ctx, occ.blockers(conn, pl.cal, occ.date_spans(dates), settings, exclude=exclude, now=now))
         if met and settings["contested_requests"] == "reject":
             raise ApiError(409, "conflict", "הזמן תפוס.", details={"conflicts": met, "suggestions": []})
         if met:
-            plans[0].contested, plans[0].state, new_state = True, "pending", "pending"
+            pl.contested, pl.state = True, "pending"
+    if changed_time:
+        new_state = plans[0].state
     target = eid
     if scope == "occurrence" and ev["rrule"]:
         if not _series_has(conn, ev, settings, ostart, now):
@@ -706,8 +715,10 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             row = {"id": target, "calendar_id": ev["calendar_id"], "kind": ev["kind"], "organizer_user_id": ev["organizer_user_id"], "source": "arx", "created_by": p.user_id,
                    "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": "[]", **cols}
             _insert_event(conn, row)
+            moved = {pl.cal["id"]: (pl.state, int(pl.contested)) for pl in plans[1:]}
             for r in conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (eid,)).fetchall():
-                conn.execute("INSERT INTO cal_event_rooms(event_id, room_calendar_id, state, contested) VALUES (?,?,?,?)", (target, r["room_calendar_id"], r["state"], r["contested"]))
+                conn.execute("INSERT INTO cal_event_rooms(event_id, room_calendar_id, state, contested) VALUES (?,?,?,?)",
+                             (target, r["room_calendar_id"], *moved.get(r["room_calendar_id"], (r["state"], r["contested"]))))
             conn.execute("UPDATE cal_events SET override_of = ? WHERE override_of = ? AND override_start >= ?", (target, eid, ostart))
             occ.rebuild(conn, eid, settings, now)
         else:
@@ -733,12 +744,22 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         if changed_time:
             for pl in plans[1:]:
                 conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (pl.state, int(pl.contested), eid, pl.cal["id"]))
+                if pl.state != rooms[pl.cal["id"]][1] and not ev["override_of"]:
+                    _log(conn, eid, "request" if pl.state == "pending" else "approve", p.user_id, "change:contested" if pl.contested else "change", pl.cal["id"], stamp)
             occ.follow_series(conn, eid, new_state)
         target = eid
     if changed_time and ev["override_of"]:
         _rooms_back(ctx, settings, d, ev, now, exclude)
     occ.rebuild(conn, target, settings, now)
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
+
+
+def _rooms_held(conn: sqlite3.Connection, ev: sqlite3.Row) -> dict[str, tuple[sqlite3.Row, str]]:
+    """{room: (its calendar, state)} the booking holds or waits for; for one date of a series those of the series that the date did not give up."""
+    own = occ.own_rooms(conn, ev)
+    rows = conn.execute("SELECT c.*, r.state AS half_state FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id "
+                        "WHERE r.event_id = ? AND r.state IN ('pending','confirmed') AND c.archived_at IS NULL", (ev["override_of"] or ev["id"],)).fetchall()
+    return {r["id"]: (r, r["half_state"]) for r in rows if r["id"] not in own}
 
 
 def _rooms_back(ctx: Ctx, settings: dict[str, Any], d: Draft, date: sqlite3.Row, now: dt.datetime, exclude: set[str]) -> None:
@@ -793,12 +814,18 @@ def restore(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], 
     if model.parse_utc(ev["ends_at"], "e") <= now:
         raise _422("past_immutable", "האירוע כבר הסתיים.")
     d = draft_from(ctx, settings, {**_merged_body(ev, {}), "calendar_id": ev["calendar_id"]}, cal, role or "view")
+    d.rooms = conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? "
+                           "AND r.state IN ('cancelled','withdrawn','confirmed') AND c.archived_at IS NULL", (eid,)).fetchall()
+    waited = {r["id"] for r in d.rooms if _room_waited(conn, eid, r["id"])}
     plans, _ = evaluate(ctx, settings, d, now, exclude=occ.family(conn, eid), skip_rule_checks=True)
-    if prev == "confirmed" and any(pl.conflicts for pl in plans):
-        raise ApiError(409, "conflict", "המועד נתפס בינתיים.", details={"conflicts": [c for pl in plans for c in pl.conflicts]})
+    met = [c for pl in plans if pl.cal["id"] not in waited for c in pl.conflicts]
+    if prev == "confirmed" and met:
+        raise ApiError(409, "conflict", "המועד נתפס בינתיים.", details={"conflicts": met})
     stamp = model.iso(now)
     _touch(conn, eid, p.user_id, stamp, state=prev, cancelled_from=None)
-    conn.execute("UPDATE cal_event_rooms SET state = ? WHERE event_id = ? AND state IN ('cancelled','withdrawn')", (prev, eid))
+    for pl in plans[1:]:  # as it was: an approval that was given still stands, unless the room was booked meanwhile
+        back = "pending" if pl.cal["id"] in waited or pl.contested else "confirmed"
+        conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (back, int(pl.contested), eid, pl.cal["id"]))
     _log(conn, eid, "reopen", p.user_id, "restore", None, stamp)  # the history reads it as reopened (undo)
     guests.reset_erase_after(conn, eid, settings, now)
     notices.withdraw_for(conn, eid, now)
@@ -806,6 +833,12 @@ def restore(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], 
     for hook in ON_EVENT_RESTORED:
         hook(conn, eid, now)
     return {"event": get(ctx, eid), "state": prev}
+
+
+def _room_waited(conn: sqlite3.Connection, eid: str, room_id: str) -> bool:
+    """Whether the room still waited for a decision when the booking was cancelled: the last thing the history says about it is a request."""
+    r = conn.execute("SELECT action FROM cal_approvals WHERE event_id = ? AND room_calendar_id = ? ORDER BY rowid DESC LIMIT 1", (eid, room_id)).fetchone()
+    return r is not None and r["action"] in ("request", "reopen")
 
 
 def _merged_body(ev: sqlite3.Row, body: dict[str, Any]) -> dict[str, Any]:
