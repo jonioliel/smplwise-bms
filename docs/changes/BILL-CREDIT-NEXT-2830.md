@@ -59,9 +59,22 @@ on the first bill again and also to refund on the corrected one. Now the bill th
 
 Such a correction to 0.00 also had a section `paid_before` of 0.00 on its paper. It has none now: all that was on the bill was a credit, and all of it went back.
 
-A mark without rows was looked for in every other place that cancels or deletes rows: a payment that is taken back, a credit that lost its cover and a restore count both bills
-again, and the retention deletes rows of bills that are gone. `_release` was the only one that did not.
+## 7. A correction that was marked as paid without a sum (BILL-CREDIT-MARK-2830)
 
-## 7. What ran
+When nothing is left to pay on a correction, the screen writes the mark alone, and such a mark counts as the sum of its bill. It stayed when what was under it changed:
+
+| Case | What was counted |
+| --- | --- |
+| 150.00 received for A of 100.00; B of 50.00 covered, corrected to C of 50.00 and marked, then to D of 0.00 | 50.00 over on A and 50.00 to refund on D: 200.00 |
+| The same, and the payment of A is taken back | C stayed paid, and nobody asked for its 50.00 |
+| The first bill is corrected and marked, and its credit comes back to it | the credit was nowhere |
+| No credit: 100.00 paid, corrected to 100.00 and marked, the payment taken back | the correction stayed paid |
+
+The rule: a mark that was written when nothing was left is of no money. When the money or the credit before it changes, every such mark after it goes, and the bills are counted
+again (`bill_credit.again`; a payment that is taken back looks first which marks are of no money, `bill_payments.alone`). A mark of money that nobody wrote stays.
+
+So that the two are never mixed in a line with a credit, what is left there is paid with its sum: a mark alone is refused with `amount_required`. The screen sends the sum already.
+
+## 8. What ran
 
 `BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.

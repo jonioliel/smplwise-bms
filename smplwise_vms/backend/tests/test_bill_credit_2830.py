@@ -448,6 +448,142 @@ def test_a_covered_bill_that_is_corrected_three_times_gives_its_credit_back_once
     assert left == [(("10.00", "0.00", None), "5.00", fifteen), (("0.00", "0.00", None), "5.00", fifteen), (("0.00", "0.00", None), "15.00", fifteen)]
 
 
+# ---------------------------------------------------------------- a correction that was marked as paid without a sum (BILL-CREDIT-MARK-2830)
+
+def marked(w, base: str, b: dict) -> dict:
+    """Nothing is left to pay, so the screen asks for no sum: the mark alone."""
+    assert now(w, base, b)["payments"]["left"] == "0.00"
+    b = pay(w, base, b, None)
+    assert (b["state"], [p for p in b["payments"]["items"] if p["bill_id"] == b["id"]]) == ("paid", [])
+    return b
+
+
+@BOTH
+def test_marks_without_a_sum_never_hold_a_credit_that_went_back(w, base):
+    """15.00 received. 10.00 covered, corrected to 10.00 and marked, to 5.00 (5.00 back) and marked, to 3.00 (2.00 back): 12.00 are free, and 15.00 is all there is."""
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "15.00")
+    takes(w, base, second)
+    seen = []
+    for total in ("10.00", "5.00", "3.00"):
+        second = corrected(w, base, second, total)
+        p = now(w, base, second)["payments"]
+        seen.append((p["credit_in"], p["left"], p["to_refund"], now(w, base, first)["payments"]["over"], held(w, base, first, second)))
+        if total != "3.00":
+            second = marked(w, base, second)
+    assert seen == [(total, "0.00", None, free, Decimal("15.00")) for total, free in (("10.00", "5.00"), ("5.00", "10.00"), ("3.00", "12.00"))]
+
+
+@BOTH
+@pytest.mark.parametrize(("last", "free"), [("0.00", "50.00"), ("20.00", "30.00")])
+def test_a_marked_correction_and_then_a_smaller_one_count_the_money_once(w, base, last, free):
+    """150.00 received for 100.00. 50.00 covered, corrected to 50.00 and marked, and then to less."""
+    first, second = several(w, base, ["100.00", "50.00"])
+    pay(w, base, first, "150.00")
+    takes(w, base, second)
+    done = corrected(w, base, marked(w, base, corrected(w, base, second, "50.00")), last)
+    assert (now(w, base, first)["payments"]["over"], now(w, base, done)["payments"]["to_refund"]) == (free, None)
+    assert held(w, base, first, done) == Decimal("150.00")
+
+
+@BOTH
+def test_a_void_after_a_mark_without_a_sum_leaves_nothing(w, base):
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "15.00")
+    takes(w, base, second)
+    third = corrected(w, base, marked(w, base, corrected(w, base, second, "10.00")), "10.00")
+    w.api("POST", f"{base}/bills/{third['id']}/void", {"reason": "טעות"})
+    assert (now(w, base, first)["payments"]["over"], held(w, base, first, third)) == ("15.00", Decimal("15.00"))
+
+
+@BOTH
+def test_a_marked_correction_asks_again_when_its_credit_has_no_money_behind_it(w, base):
+    first, second = several(w, base, ["0.00", "10.00"])
+    [p] = pay(w, base, first, "15.00")["payments"]["items"]
+    takes(w, base, second)
+    third = marked(w, base, corrected(w, base, second, "10.00"))
+    take_back(w, base, first, p["id"])
+    third = now(w, base, third)
+    assert (third["state"], third["payments"]["left"], held(w, base, first, third)) == ("issued", "10.00", Decimal("0.00"))
+
+
+@BOTH
+def test_a_credit_that_comes_back_to_a_marked_correction_is_not_lost(w, base):
+    """The other side: 110.00 received for 100.00, and 10.00 of it cover another bill. The first bill is corrected to 100.00 and marked, and the other one comes out as
+    0.00: the 10.00 are to give back."""
+    first, second = several(w, base, ["100.00", "10.00"])
+    pay(w, base, first, "110.00")
+    takes(w, base, second)
+    first = marked(w, base, corrected(w, base, first, "100.00"))
+    second = corrected(w, base, second, "0.00")
+    assert (held(w, base, first, second), now(w, base, first)["payments"]["to_refund"]) == (Decimal("110.00"), "10.00")
+
+
+@BOTH
+def test_a_marked_correction_of_a_bill_that_a_credit_paid_in_part(w, base):
+    """20.00 = 10.00 of a credit and 10.00 received. Without the money behind the credit the correction asks for that half, and keeps the other."""
+    first, second = several(w, base, ["0.00", "20.00"])
+    pay(w, base, first, "10.00")
+    takes(w, base, second)
+    pay(w, base, second, "10.00")
+    third = marked(w, base, corrected(w, base, second, "20.00"))
+    [p] = [x for x in now(w, base, first)["payments"]["items"] if not x["credit"]]
+    assert (third["state"], held(w, base, first, third)) == ("paid", Decimal("20.00"))
+    take_back(w, base, first, p["id"])
+    third = now(w, base, third)
+    assert (third["state"], third["payments"]["left"], held(w, base, first, third)) == ("issued", "10.00", Decimal("10.00"))
+
+
+@BOTH
+def test_a_restore_that_lost_the_credit_opens_the_marked_correction_too(w, base):
+    """The bill it came from is a draft again after the restore, so the use goes with it. Nothing of the 10.00 is left on the other line."""
+    from smplwise.services import bill_payments
+
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "15.00")
+    takes(w, base, second)
+    third = marked(w, base, corrected(w, base, second, "10.00"))
+    w.sql(f"UPDATE {TABLES[base]}_bills SET state = 'draft' WHERE id = ?", first["id"])
+    with w.g.db.connection() as conn:
+        bill_payments.after_restore(conn)
+    third = now(w, base, third)
+    assert (third["state"], third["payments"]["left"], held(w, base, third)) == ("issued", "10.00", Decimal("0.00"))
+
+
+@BOTH
+def test_a_marked_correction_asks_again_when_the_payment_before_it_is_taken_back(w, base):
+    """No credit at all: 100.00 paid, corrected to 100.00 and marked. The payment was a mistake, so 100.00 are to pay."""
+    b = bill(w, base)
+    [p] = pay(w, base, b, "100.00")["payments"]["items"]
+    second = marked(w, base, of(w, base, w.correct(b, base), "100.00"))
+    take_back(w, base, second, p["id"])
+    second = now(w, base, second)
+    assert (second["state"], second["payments"]["left"], held(w, base, second)) == ("issued", "100.00", Decimal("0.00"))
+
+
+@BOTH
+def test_a_mark_of_money_that_nobody_wrote_stays_when_a_payment_before_it_is_taken_back(w, base):
+    """100.00 paid, corrected to 120.00 and marked by a client that sends no sum: 20.00 more arrived, and what the mark says is left as it is."""
+    b = bill(w, base)
+    [p] = pay(w, base, b, "100.00")["payments"]["items"]
+    second = pay(w, base, of(w, base, w.correct(b, base), "120.00"), None)
+    take_back(w, base, second, p["id"])
+    assert now(w, base, second)["state"] == "paid"
+
+
+@BOTH
+def test_with_a_credit_in_the_line_what_is_left_is_paid_with_its_sum(w, base):
+    """10.00 covered, 20.00 now: a mark alone would say that 10.00 were received, and nobody would know it when the credit goes back."""
+    first, second = several(w, base, ["0.00", "10.00"])
+    pay(w, base, first, "10.00")
+    takes(w, base, second)
+    second = corrected(w, base, second, "20.00")
+    assert pay(w, base, second, None, 422)["code"] == "amount_required"
+    assert pay(w, base, second, "10.00")["state"] == "paid"
+    third = corrected(w, base, second, "0.00")
+    assert (held(w, base, first, third), now(w, base, third)["payments"]["to_refund"]) == (Decimal("20.00"), "10.00")
+
+
 # ---------------------------------------------------------------- the overpayment is taken back, or refunded
 
 @BOTH
