@@ -170,15 +170,29 @@ def _give_back(kind: BillKind, conn: sqlite3.Connection, cut: Cut, action: str, 
     bl.audit(kind, conn, actor, f"bill.{action}", t["bill_id"], request_id, said)
 
 
+def again(kind: BillKind, conn: sqlite3.Connection, bid: str, only: set[str] | None = None) -> None:
+    """Count again a bill whose money or credit changed, with the corrections after it (BILL-CREDIT-MARK-2830). A mark without a sum on one of them said that nothing was left
+    when it was written, and it counts as the sum of its bill. When the line does not have that sum any more it says nothing, and it goes. `only`: the marks to look at,
+    where one can also be of money that nobody wrote (bill_payments.alone); in a line with a credit there is none (bill_payments.pay)."""
+    pays.settle(kind, conn, bid)
+    row = bl.get_bill(kind, conn, bid)
+    while row["replaced_by_bill_id"]:
+        had = bl.balance(kind, conn, row).received
+        row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
+        if (only is None or row["id"] in only) and row["paid_at"] and not pays.has_sums(kind, conn, row["id"]) and Decimal(row["total"]) != had:
+            pays.settle(kind, conn, row["id"])
+    pays.recount(kind, conn, bid)
+
+
 def uncover(kind: BillKind, conn: sqlite3.Connection, bid: str, actor: Any, request_id: str | None) -> None:
     """After a payment was taken back: what came off other bills and has no money behind it any more is asked for there again, by their own day."""
     cuts = list(_uncovered(kind, conn, bid, ZERO, {}))
     for cut in cuts:
         _give_back(kind, conn, cut, "credit_returned", actor, request_id)
     for target in dict.fromkeys(cut.use["bill_id"] for cut in cuts):
-        pays.recount(kind, conn, target)
+        again(kind, conn, target)
     if cuts:
-        pays.recount(kind, conn, bid)  # what came back to this bill may be all it was short of
+        again(kind, conn, bid)  # what came back to this bill may be all it was short of
 
 
 def fit(kind: BillKind, conn: sqlite3.Connection, bid: str, actor: Any, request_id: str | None) -> None:
@@ -207,7 +221,7 @@ def _release(kind: BillKind, conn: sqlite3.Connection, bid: str, back: Decimal, 
             back -= n
     for touched in dict.fromkeys(moved):
         if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ?", (touched,)).fetchone():  # one that is older than the retention years is gone
-            pays.recount(kind, conn, touched)
+            again(kind, conn, touched)
 
 
 def of(kind: BillKind, bill: Mapping[str, Any], snapshot: Mapping[str, Any], b: bl.Balance) -> dict[str, Any]:
@@ -217,4 +231,4 @@ def of(kind: BillKind, bill: Mapping[str, Any], snapshot: Mapping[str, Any], b: 
     return {"credit": said, **({"credit_moved": True} if moved else {})}
 
 
-__all__ = ["NEXT_BILL", "SHOW", "asked", "expected", "fit", "goes_on", "kept", "of", "refresh", "release", "returns", "take", "uncover"]
+__all__ = ["NEXT_BILL", "SHOW", "again", "asked", "expected", "fit", "goes_on", "kept", "of", "refresh", "release", "returns", "take", "uncover"]
