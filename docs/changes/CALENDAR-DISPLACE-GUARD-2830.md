@@ -41,3 +41,9 @@ pages, the Android application, the bundled integration, or the server itself.
 Tests, written before the code: `tests/test_calendar_displace_guard_2830.py` (server), `tests/calendar-displace-guard-2830.spec.ts` (screens).
 
 Status: NOT_RUN.
+
+Paused 2026-12-27, local branch, code at bb542bd1d4 (holds CALENDAR-LOAD-FAILED-2830 at b7761c4789):
+
+- Open from the review: a test, also on the phone, that "approve and displace" after a refusal sends the dates that were left out; the lanes show the
+  bookings in the hours of the opened request, not of the picked one (the server refuses and lists them all, so nothing unseen is displaced).
+- NOT_RUN: everything, server and screens; only the syntax was checked. Not read by the reviewers yet.
