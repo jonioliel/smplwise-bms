@@ -8,6 +8,7 @@
     "{app} באפליקציה, {wa} בוואטסאפ, {none} לא יקבלו": "recipients of a message (נמענים, masculine)",
     "{auto} מתוך {total} הוצבו לבד, לפי האזור והסוג. את השאר בוחרים ומסמנים על המפה.": "devices (התקנים, masculine)",
     "{a} מתוך {b} סומנו": "checklist items of a round (סעיפים, masculine)",
+    "{bills} ייפתחו ב־{d}": "not a count: {bills} is the counted bills (\"3 חשבונות חשמל\"), and one bill has a text of its own",
     "{byFloor} מהם ייכנסו לפי קומה": "areas and floors - \"מהם\" tells the masculine",
     "{confirmed} מתוך {total} אושרו": "devices of a bulk action (התקנים, masculine)",
     "{count} שזוהו": "not a count: {count} is the counted objects (\"3 עצמים\")",

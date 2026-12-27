@@ -35,7 +35,7 @@ export const BARE_REVIEWED = join(ROOT, 'contracts', 'count_bare_reviewed.json')
 const JOINED = 'a joined prefix: the word belongs to the next part of the sentence';
 const VERB = 'a verb after a name, not a counted noun';
 const ALLOW_WORDS = {
-  בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, מהמקומות: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
+  בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, מהמקומות: JOINED, מהימים: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
   יסתיים: 'a singular verb after a name', תסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
   ends: VERB, returns: VERB, stays: VERB, overlaps: VERB, equals: VERB, decides: VERB, happens: VERB, chooses: VERB, opens: VERB, waits: VERB,
   fits: VERB, holds: VERB, מתאים: 'a singular verb after a name', פחות: 'a minus between two names',
