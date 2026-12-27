@@ -145,6 +145,11 @@ def waiting_dates(conn: sqlite3.Connection, series: sqlite3.Row, holder_id: str)
     return out
 
 
+def confirmed_dates(conn: sqlite3.Connection, series: sqlite3.Row) -> list[sqlite3.Row]:
+    """The dates that hold the calendar of the series by themselves, whatever the series waits for."""
+    return conn.execute("SELECT * FROM cal_events WHERE override_of = ? AND state = 'confirmed' ORDER BY override_start", (series["id"],)).fetchall()
+
+
 def date_spans(dates: list[sqlite3.Row]) -> list[tuple[dt.datetime, dt.datetime]]:
     return [(model.parse_utc(d["starts_at"], "s"), model.parse_utc(d["ends_at"], "e")) for d in dates]
 

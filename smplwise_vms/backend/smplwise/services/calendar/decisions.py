@@ -328,6 +328,10 @@ def reopen(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     days = settings["reopen_days"]
     if model.parse_utc(ev["updated_at"], "u") < now - dt.timedelta(days=days):
         raise ApiError(409, "reopen_window_closed", tpl("עברו יותר מ-{days} ימים.", days=days))
+    if holder["id"] == ev["calendar_id"]:  # a date that was confirmed by itself returns confirmed: refused, before anything is written, when its hour is taken
+        met = events.name_conflicts(ctx, occ.blockers(conn, holder, occ.date_spans(occ.confirmed_dates(conn, ev)), settings, exclude=occ.family(conn, eid), states=("confirmed",), now=now))
+        if met:
+            raise ApiError(409, "conflict", "המועד נתפס בינתיים.", details={"conflicts": met})
     stamp = model.iso(now)
     _set_half(conn, ev, holder["id"], "pending", p.user_id, stamp)
     _log(conn, eid, "reopen", p.user_id, "", None if holder["id"] == ev["calendar_id"] else holder["id"], stamp)
