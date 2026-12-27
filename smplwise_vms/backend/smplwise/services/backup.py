@@ -27,6 +27,7 @@ from typing import Any
 from .. import __version__
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
+from ..test_reset import register_reset
 from . import backup_sensitive as sens
 from . import backup_left_out, backup_measured, backup_space, restore_files, safe_paths
 
@@ -687,6 +688,7 @@ def _whole(out: Path) -> Iterator[Path]:
 # manual one) never share a name, and each leaves room for what those before it have still to write.
 _WRITING: dict[Path, int] = {}
 _WRITING_LOCK = threading.Lock()
+register_reset(__name__, ("_WRITING",), _WRITING.clear)  # tests/test_singletons_registered.py
 
 
 def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> None:

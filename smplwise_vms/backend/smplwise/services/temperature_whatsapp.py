@@ -42,6 +42,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ..db import Database, new_id, now_iso
+from ..test_reset import register_reset
 from . import messaging_accounts as ma
 from . import messaging_runtime as mr
 from . import temperature as t
@@ -438,6 +439,7 @@ def _visible_units(conn: sqlite3.Connection, user_id: str, unit_ids: list[str]) 
 # sends it again. The ids this process is sending now: a `sending` row that is not among them was cut and may have left.
 SENDING = "sending"
 _NOW_SENDING: set[str] = set()
+register_reset(__name__, ("_NOW_SENDING",), _NOW_SENDING.clear)  # tests/test_singletons_registered.py
 
 
 @contextlib.contextmanager
