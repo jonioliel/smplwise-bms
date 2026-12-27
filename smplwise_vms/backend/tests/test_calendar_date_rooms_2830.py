@@ -195,6 +195,26 @@ def test_a_single_booking_that_is_reopened_does_not_take_a_room_that_was_booked_
     assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed", b["id"]: "pending"}  # the room that is free is held as before
 
 
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_reopening_is_refused_when_the_hour_of_a_confirmed_date_was_booked_meanwhile(cc, taken):  # noqa: F811
+    enable(cc)
+    home, at = home_cal(cc), T(3, 14)
+    ev_of(book(cc, home, T(3, 10), T(3, 11), title="first"))
+    held = ev_of(book(cc, home, T(3, 10), T(3, 11), title="held", rrule=WEEKLY))
+    moved = ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": held["revision"], "scope": "occurrence", "occurrence_start": FIRST, "start": at, "end": T(3, 15)}))["event"]
+    assert (held["state"], moved["state"]) == ("pending", "confirmed")
+    ok(act_on(cc, held["id"], "decide", decision="reject"))
+    if taken:
+        other = ev_of(book(cc, home, at, T(3, 15), title="other"))
+        assert other["state"] == "confirmed"
+    r = act_on(cc, held["id"], "reopen")
+    if taken:
+        assert r.status_code == 409 and r.json()["code"] == "conflict" and [c["event_id"] for c in r.json()["details"]["conflicts"]] == [other["id"]], r.text
+        assert ev_row(cc, held["id"])["state"] == "rejected" and on(cc, home) == {}
+    else:
+        assert ok(r) and on(cc, home) == {at: "confirmed", T(10, 10): "pending", T(17, 10): "pending"}
+
+
 def shortened(cc, busy):  # noqa: F811
     """A series 10-12 that waits for a booking 11-12 on day `busy`; its first date gave a room up; then the series is cut to 10-11."""
     enable(cc)
