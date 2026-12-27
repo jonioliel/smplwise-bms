@@ -100,8 +100,14 @@ def is_serious(conn: sqlite3.Connection, s: Mapping[str, Any], rep: "Report") ->
 
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
     """The shared words of danger (danger_words, also while the classifier is off), as the switches of the settings say, and the installation's own
-    urgent words."""
-    return bool(words) and (danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+    urgent words. Words that cannot be read are a danger."""
+    if not words:
+        return False
+    try:
+        return danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"]
+    except Exception as exc:  # noqa: BLE001 - as `intake.suggestion_for`: never the text in the log
+        log.error("the words of a report could not be read, taken as a danger (%s)", type(exc).__name__)
+        return True
 
 
 def _switch_on(conn: sqlite3.Connection, problem: str) -> bool:
