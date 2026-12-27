@@ -136,9 +136,9 @@ def test_whoever_may_not_see_the_bills_is_told_how_many_and_not_how_much(w, base
     b = bill(w, base)
     made = archive(w)
     pay(w, base, b, "40.00")
-    restorer(w, "backup_only", [])
-    assert said(w, made, headers=w.g.bind("backup-user", "backup_only")) == {"payments": 1, "amount": None, "refunds": 0, "refunded": None}
+    restorer(w, "backup_only", [])  # both before the first question: roles are kept per permission revision, and SQL does not raise it
     restorer(w, "backup_and_bills", ["energy.bills" if base == "/energy" else "water.bills"])
+    assert said(w, made, headers=w.g.bind("backup-user", "backup_only")) == {"payments": 1, "amount": None, "refunds": 0, "refunded": None}
     assert said(w, made, headers=w.g.bind("office-user", "backup_and_bills")) == lost(1, "40.00")
     role(w.g.c, "no_backup", ["energy.bills"])
     w.api("GET", f"/backups/{made.name}/restore-check", expect=403, headers=w.g.bind("bills-user", "no_backup"))

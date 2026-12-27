@@ -56,5 +56,13 @@ day is written.
 | The same file on `a8cbfe0a04`: the rest | 10 passed, 2 failed: the test had a day of sending without how it was sent. Corrected in `55c42456aa` |
 | `test_water_billing_s3.py` on `a8cbfe0a04` | 20 passed |
 | The older files with the twelve marks, before the marks were changed | failed with 409 `bill_day_before_issue`, as the rule says |
-| All of these on the head of the branch | NOT_RUN yet, in the queue of the test server |
+| Test server, `cc68a4f52d`, the six files of the payments stack (dates, amount paid, credit, message, restore count, backup) | 193 passed, 2 failed: `test_whoever_may_not_see_the_bills_is_told_how_many_and_not_how_much`, both kinds. The test wrote its second role by SQL after the first question, and roles are kept per permission revision. Corrected in the test; NOT_RUN since |
+| Test server, `cc68a4f52d`: resident bills, turnover hour, corrected bills, void after paid, paid difference, whole story | 270 passed |
+| Test server, `cc68a4f52d`: water billing, energy billing API, `test_energy_elecbill77.py`, customer payments and reports, change of customer | 420 passed |
 | Types, eslint, units, screens | NOT_RUN |
+
+## Waiting (27.12, until 2.82.0 is published)
+
+- Head: the commit that adds these lines, on the payments stack (amount paid, credit, message, restore count, dates). Merge this top head only: the fixes are not in the lower branches. Pushed so far: `cc68a4f52d`.
+- Left: merge above 2.82, regenerate the SQL traces and wire types, conflicts with the backup work, pictures.
+- NOT_RUN: `test_bill_restore_count_2830.py` since its correction; types, eslint, units, screens, API inventory, size of the resident bundle.
