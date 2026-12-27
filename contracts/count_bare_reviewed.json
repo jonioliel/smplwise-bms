@@ -1,6 +1,7 @@
 {
   "note": "COUNT-NOUNS-2670: texts whose count of one has no noun after it and whose words take the masculine because nothing in them tells the gender ('{n} נסגרו' -> '1 נסגר'). Each was read where it is shown; the value says what it counts. A text that counts something feminine writes its noun instead ('{n} בקשות נסגרו'). Read by scripts/count_forms_check.mjs (frontend) and smplwise_vms/backend/tests/test_count_nouns_2670.py (server).",
   "frontend": {
+    "{sum} חזרו לזכות הלקוח מחשבון {no}": "not a count: {sum} is a sum of money",
     " {refused} לא שונו (שליטה ממסך אחר).": "devices (התקנים, masculine)",
     " · {no} לא יתנגנו": "streams (זרמים, masculine)",
     " · {refused} לא שונו (שליטה ממסך אחר או בשכבת הדלתות, או לא מתג)": "switches (מתגים, masculine)",
@@ -72,7 +73,6 @@
   "server": {
     " · {n} לא יתנגנו": "main streams (זרמים, masculine)",
     "{a} אושרו · {p} ממתינים לאישור": "not a count: {a} and {p} are sums of money",
-    "{sum} חזרו לזכות הלקוח מחשבון {no}": "not a count: {sum} is a sum of money",
     "{bad} מתוך {total} לא אושרו": "devices of a bulk job (התקנים, masculine)",
     "{o} נפתחו · {c} נסגרו · אישור חציוני {a}": "incidents of the monthly report (אירועים, masculine)",
     "{state} · {derived} נגזרו · {events} אירועים במאגר": "events derived from recordings (אירועים, masculine)",

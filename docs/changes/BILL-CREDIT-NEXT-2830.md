@@ -78,3 +78,5 @@ So that the two are never mixed in a line with a credit, what is left there is p
 ## 8. What ran
 
 `BILL-DATES-CHECK-2830.md`, section 6: the whole stack is tested on its top.
+
+`docs/i18n/EN_RATCHET.json`, `keptTotal` 1022 -> 1026: the new words of the residents' page (a part of the bill was received, the credit, a payment that was taken back) stand beside their English in the table of `resident/bills.ts`, as all its words.
