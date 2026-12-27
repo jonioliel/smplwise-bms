@@ -169,7 +169,13 @@ def _ring(conn: sqlite3.Connection, a: dict[str, Any], users: list[str], held: b
 
     a["sends"] += 1
     conn.execute("UPDATE shift_alerts SET sends = ? WHERE notification_id = ?", (a["sends"], a["notification_id"]))
-    notify._enqueue(conn, "dispatch", a["notification_id"], {"mode": "escalate", "step": a["sends"], "users": users, "shift": "step", **({"held": True} if held else {})})
+    notify._enqueue(conn, "dispatch", a["notification_id"], {"mode": "escalate", "step": a["sends"], "users": users, "shift": "step", **({"held": True} if held else {}),
+                                                                       **_after(a["plan"].get("from_row"))})
+
+
+def _after(row: int | None) -> dict[str, int]:
+    """SHIFT-RISE-2820: what was sent up to this delivery row was a warning, before the alert became the shift's. WhatsApp does not take it for this message."""
+    return {"after": row} if row else {}
 
 
 def _tell(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], step: str, users: list[str], board: Board, now: dt.datetime, held: bool = False, again: bool = False,
@@ -392,7 +398,7 @@ def _as_today(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any]) ->
         conn.execute("UPDATE shift_alerts SET as_today = 1 WHERE notification_id = ?", (nid,))
         # what was sent decides, not the mark of this moment; a first dispatch that did not run yet reads `as_today` itself
         if active - _awake(conn, a) and not _pending(conn, nid, first=True):
-            notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest"})
+            notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest", **_after(a["after_row"])})
     reach = Reachable(conn, set(notify._active_users(conn)))
     return sum(1 for u in active if reach.of(u)["reach"] != "none")
 
@@ -446,10 +452,12 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     if not teams:
         return
     take = min(t["take_minutes"] or st["alerts"]["steps"][1]["after"] for t in teams)
-    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": 0, "sends": 0, "as_today": 0, "next_step": None,
-                         "plan": plan_of(st, take), "take_minutes": take}
-    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, take_minutes, plan_json) VALUES (?,?,?,?,?,?)",
-                 (nid, kind, json.dumps(a["teams"]), a["began_at"], a["take_minutes"], json.dumps(a["plan"])))
+    # SHIFT-RISE-2820: whoever got the warning it was did not get the danger it became (a new alert has no row)
+    before = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries WHERE notification_id = ?", (nid,)).fetchone()[0]
+    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": before, "sends": 0, "as_today": 0, "next_step": None,
+                         "plan": {**plan_of(st, take), "from_row": before}, "take_minutes": take}
+    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, after_row, take_minutes, plan_json) VALUES (?,?,?,?,?,?,?)",
+                 (nid, kind, json.dumps(a["teams"]), a["began_at"], before, a["take_minutes"], json.dumps(a["plan"])))
     _steps(conn, a, n, board, now)
 
 
@@ -554,7 +562,8 @@ def _without_team(conn: sqlite3.Connection, nid: str, now: dt.datetime) -> None:
 
     conn.execute("UPDATE shift_alerts SET next_step = NULL, next_at = NULL, as_today = 1 WHERE notification_id = ?", (nid,))
     conn.execute("UPDATE notifications SET escalate_at = ? WHERE id = ? AND state = 'open'", (iso_utc(now), nid))
-    notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest"})
+    row = conn.execute("SELECT after_row FROM shift_alerts WHERE notification_id = ?", (nid,)).fetchone()
+    notify._enqueue(conn, "dispatch", nid, {"mode": "new", "shift": "rest", **_after(row[0] if row else None)})
 
 
 def tick(conn: sqlite3.Connection) -> int:

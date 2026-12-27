@@ -877,7 +877,7 @@ def recover_orphans(db: Any) -> int:
 _MAY_LEAVE = "(status IN ('queued', 'retry', 'sent') OR (status = 'failed' AND reason IN ('unknown_outcome', 'interrupted')))"
 
 
-def _prior(conn: sqlite3.Connection, nid: str, uid: str, *, mode: str | None = None, since: str | None = None) -> int:
+def _prior(conn: sqlite3.Connection, nid: str, uid: str, *, mode: str | None = None, since: str | None = None, after: int | None = None) -> int:
     sql, args = f"SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ? AND user_id = ? AND channel = ? AND {_MAY_LEAVE}", [nid, uid, CHANNEL]
     if mode is not None:
         sql += " AND mode = ?"
@@ -885,6 +885,9 @@ def _prior(conn: sqlite3.Connection, nid: str, uid: str, *, mode: str | None = N
     if since is not None:
         sql += " AND COALESCE(sent_at, created_at) >= ?"
         args.append(since)
+    if after is not None:
+        sql += " AND rowid > ?"
+        args.append(after)
     return int(conn.execute(sql, args).fetchone()[0])
 
 
@@ -897,11 +900,17 @@ def _hour_count(conn: sqlite3.Connection, uid: str, since: str) -> int:
 
 def _replayed(conn: sqlite3.Connection, d: Dispatch, uid: str, dedupe_since: str) -> bool:
     """Review F4: an outbox replay (at-least-once) or a repeat inside the window is never a second send. `new` / `resolved` happen once per
-    notification and user; an escalation once per step; a renotify once per de-duplication window."""
+    notification and user; an escalation once per step; a renotify once per de-duplication window. SHIFT-RISE-2820: a dispatch about a danger may
+    carry `after`, the last delivery row of the warning it was: only what was planned later counts."""
+    after = d.item.get("after")
+    if after is not None and d.mode != "escalate":
+        return _prior(conn, d.nid, uid, after=int(after)) > 0
     if d.mode in ("new", "resolved"):
         return _prior(conn, d.nid, uid, mode=d.mode) > 0
     if d.mode == "escalate":
-        return _prior(conn, d.nid, uid, mode="escalate") >= int(d.item.get("step") or 1)
+        # WA-RISE-2820: a step of the ordinary escalation names the row before it, for the steps begin again when a warning becomes critical
+        steps = 1 if after is not None and d.item.get("shift") is None else int(d.item.get("step") or 1)
+        return _prior(conn, d.nid, uid, mode="escalate", after=after) >= steps
     return _prior(conn, d.nid, uid, since=dedupe_since) > 0
 
 
