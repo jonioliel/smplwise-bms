@@ -47,7 +47,8 @@ test.describe('connecting several meters', () => {
   test('choose all, approve the suggestions, check and connect in one action', async ({ page }) => {
     const st = await open(page, { found: demoFound(20) }, '/infra/electricity/meters');
     await page.locator(`${PAGE} [data-add-meter]`).first().click();
-    await expect(wiz(page, '[data-connect-next]')).toHaveAttribute('disabled', '');
+    // the wizard is a file of its own, fetched at this press
+    await expect(wiz(page, '[data-connect-next]')).toHaveAttribute('disabled', '', { timeout: 20_000 });
     await wiz(page, '[data-connect-all]').click();
     await expect(wiz(page, '[data-connect-count]')).toHaveText('נבחרו 20 מונים');
     await press(page, 'next');
