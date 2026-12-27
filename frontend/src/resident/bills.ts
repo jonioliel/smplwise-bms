@@ -8,11 +8,11 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { askedOf, cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
+import { askedOf, cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, sumText, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
-import { MEANS, moneyOf, PAY_WORDS, type Means } from './section-payments';
+import { MEANS, PAY_WORDS, type Means } from './section-payments';
 import { fill, text, unitOf, type Words } from './text';
 
 const BILL_WORDS = {
@@ -203,7 +203,7 @@ const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = 
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
 /** The first and the last day of a period, each with its hour when somebody came or left inside it. */
 const edges = (ctx: SectionCtx, p: BillRow['period']) => ({ from: whenText(ctx.lang, p.start, p.start_time), to: whenText(ctx.lang, p.end, p.end_time) });
-const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : moneyOf(minorOf(total), 'ILS', ctx.lang));
+const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : sumText(ctx.lang, total));
 const unitsOf = (ctx: SectionCtx, places: BillPlace[]): string => placeNames(ctx.lang, places, (names, n) => say(ctx, 'andMore', { names, n }));
 /** The units beside a row, for a person of more than one: with one unit the page's own head says it on every screen. */
 const beside = (ctx: SectionCtx, places: BillPlace[]): string => (placesOf([...(s.data?.items ?? []), ...(s.use?.items ?? [])]).length > 1 ? unitsOf(ctx, places) : '');
