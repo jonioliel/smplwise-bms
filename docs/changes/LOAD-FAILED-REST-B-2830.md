@@ -1,0 +1,27 @@
+# LOAD-FAILED-REST-B-2830 - the reads that were left: a failure is said, not shown as "none"
+
+Target 2.83. Builds on LOAD-FAILED-2820 (`components/load-state.ts`), which this branch does not change.
+
+| Place | Before | Now |
+|---|---|---|
+| Edit of a booking (`calendars/event-drawer.ts`) | a day that was not read looked free, and a free time was suggested | no "free" and no suggestion; "did not load, try again", and the same day can be read again |
+| Card of a boiler or a tap (`components/device-activity.ts`) | with unread schedules a second auto-off could be set; a refused cancel or switch was silent | no auto-off is offered when the schedules were not read, and its keys wait while they are on their way; the refusal is said |
+| The same card, auto-off | a cancelled auto-off was still shown when the list after it did not come | it goes at once; "not cancelled" is said only when the list still has it or was not read; a lost answer to a new one reads the list again |
+| The same card, the device itself | a failed read took the keys away, also after each command | "unknown", a row with "try again", and the off key stays for who may control the device; no auto-off keys until the state is read |
+| Deployment plans (`components/wk-schedule-library.ts`) | unread owners looked like "nobody owns it", with "take ownership" | neither action until the owners are read |
+| Log of reminders (`maintenance/log-page.ts`) | a new filter over the list of the old one | the row, without the old list |
+| My own numbers (`tickets/my-numbers.ts`) | nothing | the row |
+| Next two weeks (`screens/tickets-overview.ts`) | dates of a quotation whose detail failed were left out | the existing "partial" line; a refusal (403/404) stays silent |
+| Home diary tile (`home/home-diary.ts`) | "quiet today" | "not available", or no claim about the day when a part is missing |
+| Events beside the large camera (`screens/live-wall.ts`) | "loading" for ever | the row |
+| Partner delivery log (`components/sw-partner-api-card.ts`) | an unhandled rejection and "none" | the row |
+
+Tests, written before the code: `tests/load-failed-rest-b-2830.spec.ts`, `tests/load-failed-rest-b2-2830.spec.ts`.
+
+Status, run on the PC at 6fb7cc39a6 (over TRAIN-2820 at f61778741c):
+
+- Each of the 12 tests failed on the old code for its own reason, and passes with the change (desktop; two of them on the phone too).
+- Types of the changed files and what they import, eslint, and 82 unit tests in 7 files: passed.
+- Neighbours, desktop only: device activity, device cards, reminder log layout, calendar views, camera wall, tickets overview, WisKey schedule writes, home, maintenance: passed (3 skipped).
+- Pictures were looked at in Hebrew, desktop and phone. The phone has no events panel beside the large camera.
+- NOT_RUN: the build, the types of the whole project, the pixel comparison, the tablet, English pictures, a live server.

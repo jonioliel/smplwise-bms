@@ -13,6 +13,7 @@ import { PollController } from '../components/poll-controller';
 import { can, isApi } from '../api/session';
 import { LOG_EVENTS, maintApi, type LogEvent, type LogRow, type ReminderLog } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
+import { loadFailed } from '../components/load-state';
 import type { MaintAccess } from './access';
 import { fmtDate, fmtInstant, kindText } from './model';
 import { maintCss } from './styles';
@@ -34,6 +35,9 @@ export class MaintLogPage extends LitElement {
   @state() private log: ReminderLog | null = null;
   @state() private error = '';
   @state() private event: LogEvent | '' = '';
+  /** The last read did not come; `of`: the filter the list on the screen was read with (LOAD-FAILED-REST-B-2830). */
+  @state() private failed: { e: unknown } | null = null;
+  private of: LogEvent | '' = '';
   /** CR-POLL-FEATURES-2439: the reminder-log re-read every 60 s - paused while the tab is hidden, never two at once, caught up on resume. */
   private poll = new PollController(this);
   /** CR-NOSCROLL-LISTS-2443 (code review 08:F23, owner decision O12 = a; owner round 32 Q-SYS-5 a): the log holds up to 200 rows and
@@ -81,16 +85,24 @@ export class MaintLogPage extends LitElement {
   }
 
   private async load() {
+    const event = this.event;
     try {
-      this.log = await maintApi.reminderLog({ event: this.event || undefined, limit: 200 });
+      const log = await maintApi.reminderLog({ event: event || undefined, limit: 200 });
+      if (event !== this.event) return; // another filter was picked meanwhile
+      this.log = log;
+      this.of = event;
+      this.failed = null;
       this.error = '';
     } catch (e) {
+      if (event !== this.event) return;
+      this.failed = { e };
       if (!this.log) this.error = describeError(e);
     }
   }
 
   private pick(e: LogEvent | '') {
     this.event = e;
+    this.failed = null;
     void this.load();
   }
 
@@ -141,7 +153,8 @@ export class MaintLogPage extends LitElement {
         <div class="toolbar"><sw-segmented label=${mt('evtFilter')} data-maint-log-filter value=${this.event} @change=${(e: CustomEvent<SegmentedChange>) => this.pick(e.detail.value as LogEvent | '')}
           .options=${[{ value: '', label: mt('colAll'), attrs: { 'data-ev': 'all' } }, ...LOG_EVENTS.map((ev) => ({ value: ev, label: mt(`evt_${ev}` as MtKey), attrs: { 'data-ev': ev } }))]}></sw-segmented>
           ${this.fit.fits ? html`<span class="pg">${this.fit.pages > 1 ? html`<sw-pager data-maint-log-pager .page=${this.fit.page} .pages=${this.fit.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.fit.go(e.detail.page)}></sw-pager>` : nothing}</span>` : nothing}</div>
-        ${l.items.length ? html`<div class="scroller">
+        ${this.failed ? loadFailed({ error: this.failed.e, heading: mt('errLog'), retry: () => this.load() }) : nothing}
+        ${this.failed && this.of !== this.event ? nothing : l.items.length ? html`<div class="scroller">
             <div class="scrollx"><section class="fitsec"><sw-table bare static-rows data-maint-log-table .columns=${this.columns() as unknown as TableColumn[]}
               .rows=${l.items.filter((_, i) => this.fit.shows(i)) as unknown as Record<string, unknown>[]}
               .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-fit-item': true, 'data-maint-log-row': String(r.id), 'data-event': String(r.event) })}></sw-table></section></div>

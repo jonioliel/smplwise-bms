@@ -8,6 +8,7 @@ import './sw-button';
 import './sw-toggle';
 import './sw-dropdown';
 import './sw-state-panel';
+import { loadFailed } from './load-state';
 // CR-SHELL-LAZY-2436 (review 07:F4 a, 06:BUNDLE-1): <schedule-editor> and <ticket-create> are chunks of their own (loadPart below)
 import { t, tf } from '../i18n/he';
 import { bidi, ltrNum } from '../i18n/bidi';
@@ -19,7 +20,7 @@ import { getEntityRows, type EntityRow } from '../api/devices';
 import { runCommand } from '../api/device-commands';
 import { DeviceControls, deviceControlStyles } from '../screens/devices-controls';
 import { ApiError } from '../api/client';
-import { can } from '../api/session';
+import { can, isApi } from '../api/session';
 import { OPEN_EVENT, type ActivityOpen, type ActivityTab, type ActivityTarget } from './device-activity-press';
 import '../tickets/device-tickets-tab';
 import type { TabStatus } from '../tickets/device-tickets-tab';
@@ -78,8 +79,11 @@ function saveView(v: ActivityView) {
 }
 type FeedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
 type SchedStatus = 'loading' | 'ready' | 'forbidden' | 'unavailable';
-/** CARD1: the equipment card's own row - loading, the server's row, or none (no API / not visible: state from the tile only, no controls). */
-type RowStatus = 'idle' | 'loading' | 'ready' | 'missing';
+/** CARD1: the equipment card's own row - loading, the server's row, or none (missing: no API / not visible - state from the tile only, no
+ * controls). failed: the last read did not come, so the state is not known (LOAD-FAILED-REST-B-2830). */
+type RowStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'failed';
+/** What a command needs to know of the device; also known when its row was not read. */
+type CardDevice = Pick<EntityRow, 'entity_id' | 'name'>;
 
 /**
  * CR-032 device activity: the compact popup of an electrical device (opened by a long press, the context menu item or Alt+Enter - see
@@ -119,6 +123,7 @@ export class DeviceActivity extends LitElement {
   @state() private holding = false;
   @state() private timerBusy = false;
   @state() private timerNote = '';
+  @state() private schedNote = '';
   // CR-038 slice 3: the "{tickets}" tab (last), the D17 menu and the create sheet over the window
   @state() private menuSource: 'press' | 'context' = 'context';
   @state() private tdata: EntityTickets | null = null;
@@ -208,6 +213,7 @@ export class DeviceActivity extends LitElement {
     this.row = null;
     this.rowStatus = 'idle';
     this.timerNote = '';
+    this.schedNote = '';
     this.cancelHold();
     void this.loadFeed();
     void this.loadSched();
@@ -349,17 +355,18 @@ export class DeviceActivity extends LitElement {
     const target = this.target;
     if (!target || !cardKindOf(target.kind)) return;
     const mine = ++this.rowToken;
-    if (this.rowStatus !== 'ready') this.rowStatus = 'loading';
+    if (this.rowStatus !== 'ready' && this.rowStatus !== 'failed') this.rowStatus = 'loading';
     try {
       const r = await getEntityRows([target.id]);
       if (mine !== this.rowToken) return;
       const row = r.entities.find((e) => e.entity_id === target.id) ?? null;
       this.row = row;
       this.rowStatus = row ? 'ready' : 'missing';
-    } catch {
+    } catch (e) {
       if (mine !== this.rowToken) return;
-      this.row = null;
-      this.rowStatus = 'missing';
+      const refused = !isApi() || (e instanceof ApiError && [401, 403, 404].includes(e.status));
+      if (refused) this.row = null;
+      this.rowStatus = refused ? 'missing' : 'failed'; // the last row stays: who may turn the device off still may
     }
   }
 
@@ -371,10 +378,12 @@ export class DeviceActivity extends LitElement {
   private async toggle(s: Schedule, enabled: boolean) {
     if (this.busy.has(s.id)) return;
     this.busy = new Set(this.busy).add(s.id);
+    this.schedNote = '';
     try {
       const r = await setScheduleEnabled(s.id, enabled);
       this.sched = this.sched.map((x) => (x.id === s.id ? r.schedule : x));
     } catch {
+      this.schedNote = t('deviceActivity.schedNotSaved');
       await this.loadSched();
     } finally {
       const b = new Set(this.busy);
@@ -460,7 +469,7 @@ export class DeviceActivity extends LitElement {
 
   private renderPopup(tg: ActivityTarget) {
     const card = cardKindOf(tg.kind);
-    const on = card ? isOnState(card, this.row?.state ?? null) || (!this.row && !!tg.state && !/כבוי|סגור|לא זמין/.test(tg.state)) : !!tg.state && !/כבוי|סגור|לא זמין/.test(tg.state);
+    const on = card && this.rowStatus === 'failed' ? isOnState(card, this.cardState(card, tg).state) : card ? isOnState(card, this.row?.state ?? null) || (!this.row && !!tg.state && !/כבוי|סגור|לא זמין/.test(tg.state)) : !!tg.state && !/כבוי|סגור|לא זמין/.test(tg.state);
     const tabs = this.tabs();
     return html`<sw-sheet ?open=${this.open && !this.editing && !this.creating} heading=${`${t('deviceActivity.popupLabel')}: ${tg.name}`} data-device-activity style="--sw-sheet-w:430px" @close=${() => this.closePopup()}>
       <div slot="head" class="ph ${on ? '' : 'off'}">
@@ -524,6 +533,10 @@ export class DeviceActivity extends LitElement {
   /** The state the card shows: the server's row (live through the refetch), else the tile's own text. */
   private cardState(card: CardKind, tg: ActivityTarget): { state: string | null; text: string } {
     const row = this.row;
+    if (this.rowStatus === 'failed') {
+      const live = this.ctl.live<string>(tg.id, card === 'vacuum' ? 'vacuum' : 'power') ?? null;
+      return { state: live, text: live ? t(stateKey(card, live)) : t('deviceCard.stateUnknown') };
+    }
     if (row) {
       const live = this.ctl.live<string>(row.entity_id, card === 'vacuum' ? 'vacuum' : 'power');
       const st = live ?? row.state;
@@ -535,7 +548,9 @@ export class DeviceActivity extends LitElement {
   private renderCard(card: CardKind, tg: ActivityTarget) {
     const row = this.row;
     const loading = this.rowStatus === 'loading' && !row;
-    const canControl = !!row && row.can_control && row.available && row.state !== 'unavailable';
+    const failed = this.rowStatus === 'failed';
+    const canControl = failed ? (row ? row.can_control : !!tg.control) : !!row && row.can_control && row.available && row.state !== 'unavailable';
+    const dev: CardDevice = row ?? { entity_id: tg.id, name: tg.name };
     const { state, text } = this.cardState(card, tg);
     const on = isOnState(card, state);
     return html`<section class="card ${on ? 'on' : ''}" data-device-card=${card} data-card-state=${state ?? ''} ?data-can-control=${canControl} aria-label=${text}>
@@ -544,10 +559,11 @@ export class DeviceActivity extends LitElement {
         : html`<div class="st">
               <i class="cdot ${on ? 'on' : ''} ${isMovingState(state) || state === 'returning' ? 'moving' : ''} ${!state ? 'unknown' : ''}" aria-hidden="true"></i>
               <span class="big" data-card-big>${text}</span>
-              <span class="meta" data-card-meta>${this.renderMeta(card, row, tg)}</span>
+              <span class="meta" data-card-meta>${failed ? nothing : this.renderMeta(card, row, tg)}</span>
             </div>
-            ${canControl ? this.renderActions(card, row!, state) : nothing}
-            ${row ? this.ctl.renderCmdStatus(row.entity_id) : nothing}
+            ${canControl ? this.renderActions(card, dev, state) : nothing}
+            ${failed ? html`<div data-row-failed>${loadFailed({ heading: t('deviceCard.rowFailed'), retry: () => this.loadRow() })}</div>` : nothing}
+            ${row || failed ? this.ctl.renderCmdStatus(dev.entity_id) : nothing}
             ${this.timerNote ? html`<div class="rollback-note" data-timer-note role="status">${this.timerNote}</div>` : nothing}`}
     </section>`;
   }
@@ -575,7 +591,8 @@ export class DeviceActivity extends LitElement {
     return parts.length ? parts.map((p, i) => html`${i ? ' · ' : ''}${p}`) : nothing;
   }
 
-  private renderActions(card: CardKind, row: EntityRow, state: string | null) {
+  private renderActions(card: CardKind, row: CardDevice, state: string | null) {
+    const unknown = this.rowStatus === 'failed' && state === null; // both ways are offered, and turning off comes first
     if (card === 'vacuum') return this.renderVacuumActions(row, state);
     const pa = powerActions(card, row.entity_id);
     if (!pa) return nothing;
@@ -585,18 +602,19 @@ export class DeviceActivity extends LitElement {
     const minutes = card === 'water_heater' ? BOOST_MINUTES : AUTO_CLOSE_MINUTES;
     // the time-boxed run: a heater offers it off (turn on + auto-off) and on (auto-off only); a tap only while open (auto-close) - opening
     // water stays behind the hold, never behind a chip
-    const timers = can('schedule.manage') && pa.schedulableOff && !autoOff && (card === 'water_heater' || on);
+    const timers = !unknown && can('schedule.manage') && pa.schedulableOff && !autoOff && this.schedStatus !== 'unavailable' && (card === 'water_heater' || on); // schedules that were not read: an auto-off may be set already
     const timersLabel = card === 'valve' ? 'deviceCard.autoClose' : on ? 'deviceCard.autoOffLabel' : 'deviceCard.boost';
     return html`<div class="acts" data-card-actions>
+        ${on || unknown ? html`<sw-button size="lg" icon="power" data-card-off ?disabled=${pending} @click=${() => this.send(row, pa.off, 'power')}>${t(pa.off.label)}</sw-button>` : nothing}
         ${on
-          ? html`<sw-button size="lg" icon="power" data-card-off ?disabled=${pending} @click=${() => this.send(row, pa.off, 'power')}>${t(pa.off.label)}</sw-button>`
+          ? nothing
           : pa.on.confirm
             ? this.renderHold(row, pa.on)
             : html`<sw-button size="lg" variant="primary" icon="power" data-card-on ?disabled=${pending} @click=${() => this.send(row, pa.on, 'power')}>${t(pa.on.label)}</sw-button>`}
         ${timers
           ? html`<span class="chips" role="group" aria-label=${t(timersLabel)} data-card-timers data-card-timers-mode=${on ? 'off-only' : 'boost'}>
               <span class="cl">${t(timersLabel)}</span>
-              ${minutes.map((m) => html`<button type="button" class="chip" data-card-timer=${m} ?disabled=${pending || this.timerBusy} @click=${() => void this.startTimed(card, row, pa, m)}>${tf('deviceCard.boostFor', { n: ltrNum(m) })}</button>`)}
+              ${minutes.map((m) => html`<button type="button" class="chip" data-card-timer=${m} ?disabled=${pending || this.timerBusy || this.schedStatus === 'loading'} @click=${() => void this.startTimed(card, row, pa, m)}>${tf('deviceCard.boostFor', { n: ltrNum(m) })}</button>`)}
             </span>`
           : nothing}
       </div>
@@ -608,24 +626,27 @@ export class DeviceActivity extends LitElement {
               ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${t(card === 'water_heater' ? 'deviceCard.autoOffCancel' : 'deviceCard.autoCloseCancel')} data-card-auto-off-cancel ?disabled=${this.timerBusy} @click=${() => void this.cancelTimed(autoOff)}></sw-button>`
               : nothing}
           </div>`
-        : nothing}`;
+        : nothing}
+      ${pa.schedulableOff && this.schedStatus === 'unavailable' ? loadFailed({ heading: t('deviceActivity.schedUnavailable'), retry: () => this.loadSched() }) : nothing}`;
   }
 
-  private renderVacuumActions(row: EntityRow, state: string | null) {
+  private renderVacuumActions(row: CardDevice, state: string | null) {
+    const unknown = this.rowStatus === 'failed' && state === null;
     const pending = this.ctl.rowPendingVisible(row.entity_id);
     const cleaning = state === 'cleaning';
     const away = state === 'cleaning' || state === 'paused' || state === 'returning' || state === 'idle' || state === 'error';
     return html`<div class="acts" data-card-actions>
+      ${cleaning || unknown ? html`<sw-button size="lg" icon="pause" data-card-vac-pause ?disabled=${pending} @click=${() => this.send(row, VACUUM_ACTIONS.pause, 'vacuum')}>${t('deviceCard.vacPause')}</sw-button>` : nothing}
       ${cleaning
-        ? html`<sw-button size="lg" icon="pause" data-card-vac-pause ?disabled=${pending} @click=${() => this.send(row, VACUUM_ACTIONS.pause, 'vacuum')}>${t('deviceCard.vacPause')}</sw-button>`
+        ? nothing
         : html`<sw-button size="lg" variant="primary" icon="play" data-card-vac-start ?disabled=${pending} @click=${() => this.send(row, VACUUM_ACTIONS.start, 'vacuum')}>${t('deviceCard.vacStart')}</sw-button>`}
-      ${away ? html`<sw-button size="lg" icon="home" data-card-vac-dock ?disabled=${pending || state === 'returning'} @click=${() => this.send(row, VACUUM_ACTIONS.dock, 'vacuum')}>${t('deviceCard.vacDock')}</sw-button>` : nothing}
+      ${away || unknown ? html`<sw-button size="lg" icon="home" data-card-vac-dock ?disabled=${pending || state === 'returning'} @click=${() => this.send(row, VACUUM_ACTIONS.dock, 'vacuum')}>${t('deviceCard.vacDock')}</sw-button>` : nothing}
     </div>`;
   }
 
   /** The hold-to-confirm button of the action that lets water flow: a HOLD_MS press fills it and sends with the grant; a release before cancels.
    * Keyboard: Enter / Space arm it ("לאשר?"), a second press within the window confirms (the shared arm-then-confirm rule). */
-  private renderHold(row: EntityRow, act: CardAction) {
+  private renderHold(row: CardDevice, act: CardAction) {
     const key = `${row.entity_id}:power`;
     const armed = this.ctl.isArmed(key);
     const pending = this.ctl.rowPendingVisible(row.entity_id);
@@ -669,42 +690,49 @@ export class DeviceActivity extends LitElement {
   };
 
   /** One allow-listed action through the shared envelope; an "attention" action carries the confirmation grant the hold just gave. */
-  private send(row: EntityRow, act: CardAction, control: 'power' | 'vacuum') {
+  private send(row: CardDevice, act: CardAction, control: 'power' | 'vacuum') {
     const key = `${row.entity_id}:${control}`;
     if (this.ctl.commands[key]?.phase === 'pending') return;
     void runCommand(key, domainOf(row.entity_id), row.entity_id, act.action, {}, act.expect, (s) => this.ctl.setCmd(key, s), { confirmed: act.confirm, label: t(act.label), reached: (e) => e.state === act.expect });
   }
 
   /** The time-boxed run: turn it on now, and ask the scheduler for a one-off "off" `minutes` from now (the schedule shows in the tab too). */
-  private async startTimed(card: CardKind, row: EntityRow, pa: NonNullable<ReturnType<typeof powerActions>>, minutes: number) {
+  private async startTimed(card: CardKind, row: CardDevice, pa: NonNullable<ReturnType<typeof powerActions>>, minutes: number) {
     if (!pa.schedulableOff || this.timerBusy) return;
     this.timerBusy = true;
     this.timerNote = '';
+    let made = false;
+    const wasOn = isOnState(card, this.cardState(card, this.target!).state); // an auto-off for a device that is on turns nothing on, whatever is read meanwhile
     try {
       const name = tf(card === 'water_heater' ? 'deviceCard.autoOffScheduleName' : 'deviceCard.autoCloseScheduleName', { name: row.name });
       const draft = autoOffDraft(row.entity_id, pa.schedulableOff, name, new Date(), minutes);
       const r = await createSchedule(draft);
-      if ('status' in r && r.status === 'unknown') this.timerNote = t('deviceCard.autoOffFailed');
-      else if (!isOnState(card, this.cardState(card, this.target!).state)) this.send(row, pa.on, 'power'); // only after the auto-off exists: never an unbounded run by accident
-      await this.loadSched();
+      made = !('status' in r && r.status === 'unknown');
+      if (made && !wasOn) this.send(row, pa.on, 'power'); // only after the auto-off exists: never an unbounded run by accident
     } catch {
-      this.timerNote = t('deviceCard.autoOffFailed');
-    } finally {
-      this.timerBusy = false;
+      /* the server may have made it before the answer was lost: the list tells */
     }
+    await this.loadSched();
+    this.timerBusy = false;
+    if (made || this.target?.id !== row.entity_id) return;
+    if (this.schedStatus !== 'ready' || !findAutoOff(this.sched, row.entity_id, pa.schedulableOff)) this.timerNote = t('deviceCard.autoOffFailed');
   }
 
   private async cancelTimed(s: Schedule) {
     if (this.timerBusy) return;
     this.timerBusy = true;
+    this.timerNote = '';
+    const target = this.target;
+    let refused = false;
     try {
       await deleteSchedule(s.id, s.revision);
+      this.sched = this.sched.filter((x) => x.id !== s.id); // gone, also when the list below does not come
     } catch {
-      /* the list below tells the truth */
-    } finally {
-      this.timerBusy = false;
-      await this.loadSched();
+      refused = true;
     }
+    await this.loadSched();
+    this.timerBusy = false;
+    if (refused && this.target === target && (this.schedStatus !== 'ready' || this.sched.some((x) => x.id === s.id))) this.timerNote = t('deviceCard.autoOffKept');
   }
 
   // ---------------------------------------------------------------------------------------------- activity tab
@@ -847,7 +875,7 @@ export class DeviceActivity extends LitElement {
     if (this.schedStatus === 'forbidden') return html`<sw-state-panel state="forbidden" heading=${t('deviceActivity.schedForbidden')} compact data-sched-state="forbidden"></sw-state-panel>`;
     if (this.schedStatus === 'unavailable') return html`<sw-state-panel state="error" heading=${t('deviceActivity.schedUnavailable')} actionLabel=${t('deviceActivity.retry')} compact data-sched-state="unavailable" @action=${() => void this.loadSched()}></sw-state-panel>`;
     if (!this.sched.length) return html`<sw-state-panel icon="activity" state="empty" heading=${t('deviceActivity.schedEmpty')} compact data-sched-state="empty"></sw-state-panel>${add}`;
-    return html`${this.sched.map((s) => this.renderSched(s))}${add}`;
+    return html`${this.schedNote ? html`<div class="rollback-note" data-sched-note role="status">${this.schedNote}</div>` : nothing}${this.sched.map((s) => this.renderSched(s))}${add}`;
   }
 
   private renderSched(s: Schedule) {

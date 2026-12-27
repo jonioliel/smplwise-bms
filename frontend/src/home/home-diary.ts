@@ -69,7 +69,9 @@ registerMoreTile({
   warm: (h) => void load(h),
   line: () => {
     if (!st.loaded) return { text: tr('מה קרה בבית') };
+    if (st.error) return { text: tr('היומן לא זמין כרגע') };
     const n = todayCount();
+    if (!n && st.partial.length) return { text: tr('מה קרה בבית') }; // a part was not read: nobody can say the day was quiet
     return { text: n === 0 ? tr('שקט היום') : n === 1 ? tr('אירוע אחד היום') : tr('{n} אירועים היום', { n }) };
   },
 });

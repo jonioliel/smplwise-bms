@@ -172,6 +172,7 @@ export const en = {
   planRecheck: 'Check again',
   planDelete: 'Delete the plan',
   planClaim: 'Take ownership',
+  claimsFailed: 'Could not load who owns the plans',
   planRelease: 'Release ownership',
   claimed: 'Owned by Arx',
   confirmPlanDelete: 'Delete the deployment plan for {station}?',

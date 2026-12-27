@@ -7,6 +7,7 @@ import './sw-dropdown';
 import type { DropdownChange } from './sw-dropdown';
 import './sw-drawer';
 import './sw-icon';
+import { LOADING, loadFailed, readLoad, valueOf, type Load } from './load-state';
 import './wk-action-button';
 import './wk-schedule-draft-form';
 import './wk-schedule-reads';
@@ -148,7 +149,8 @@ export class WkScheduleLibrary extends LitElement {
   // misc
   @state() private ask: Ask | null = null;
   @state() private note: Note | null = null;
-  @state() private claims: Claim[] | null = null;
+  /** Which plans are claimed. Not read: nobody can say whether a plan is claimed, so neither action is offered (LOAD-FAILED-REST-B-2830). */
+  @state() private claims: Load<Claim[]> = LOADING;
   private pollTimer = 0;
   private pollStarted = 0;
 
@@ -706,12 +708,11 @@ export class WkScheduleLibrary extends LitElement {
   // ------------------------------------------------------------------ plans, claims, jobs
 
   private async loadClaims() {
-    try {
-      const r = await getClaims();
-      this.claims = r.claims;
-    } catch {
-      this.claims = null;
-    }
+    this.claims = await readLoad(async () => {
+      const { claims } = await getClaims();
+      if (!claims) throw new Error('claims_unknown'); // the integration answered without them
+      return claims;
+    });
   }
 
   private async claimPreview(p: SchedulePlan) {
@@ -821,9 +822,10 @@ export class WkScheduleLibrary extends LitElement {
     return html`<sw-card>
       <div class="block" data-se-plans>
         <div class="bh"><h3>${sed('plansTitle')}</h3><span class="n">${plans.length}</span></div>
+        ${this.claims.at === 'failed' ? loadFailed({ heading: sed('claimsFailed'), retry: () => this.loadClaims() }) : nothing}
         <div class="rows">
           ${plans.map((p) => {
-            const claim = (this.claims ?? []).find((c) => c.plan_id === p.id) ?? null;
+            const claim = (valueOf(this.claims) ?? []).find((c) => c.plan_id === p.id) ?? null;
             const blockers = (p.report?.blockers ?? []).filter(Boolean) as string[];
             return html`<div class="row" data-se-plan=${p.id}>
               <div class="main">
@@ -833,7 +835,7 @@ export class WkScheduleLibrary extends LitElement {
               ${claim ? html`<sw-badge kind="live" label=${sed('claimed')} data-se-claimed></sw-badge>` : nothing}
               <div class="acts">
                 <wk-action-button tone="quiet" icon="refresh" data-se-recheck=${p.id} ?busy=${this.busy === `plan:${p.id}`} ?disabled=${disabled} @click=${() => (this.ask = { kind: 'plan_recheck', plan: p })}>${sed('planRecheck')}</wk-action-button>
-                ${claim
+                ${this.claims.at !== 'ready' ? nothing : claim
                   ? html`<wk-action-button tone="quiet" icon="unlock" data-se-release=${p.id} ?disabled=${disabled} @click=${() => (this.ask = { kind: 'release', claim })}>${sed('planRelease')}</wk-action-button>`
                   : html`<wk-action-button tone="quiet" icon="lock" data-se-claim=${p.id} ?busy=${this.busy === `claim:${p.id}`} ?disabled=${disabled} @click=${() => void this.claimPreview(p)}>${sed('planClaim')}</wk-action-button>`}
                 <wk-action-button tone="quiet" icon="trash" icon-only label=${sed('planDelete')} data-se-plan-delete=${p.id} ?disabled=${disabled} @click=${() => (this.ask = { kind: 'plan_delete', plan: p })}></wk-action-button>

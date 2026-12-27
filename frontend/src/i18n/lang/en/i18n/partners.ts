@@ -15,6 +15,7 @@ export const en = {
   tabTokens: 'Tokens',
   tabEndpoints: 'Message targets',
   tabLog: 'Delivery log',
+  logFailed: 'The delivery log did not load',
   tabSettings: 'Settings',
   partner: 'Partner',
   partnerName: 'Partner name',

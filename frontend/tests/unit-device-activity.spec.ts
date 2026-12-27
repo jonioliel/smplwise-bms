@@ -217,6 +217,9 @@ test.describe('device activity press', () => {
     const lock = { entity_id: 'lock.a', name: 'דלת', activity: true, activity_kind: 'generic' as const, activity_permissions: ['door.unlock'] };
     expect(activityTag(lock, '', () => false)).toBeUndefined();
     expect(activityTag(lock, '', (p) => p === 'door.unlock')).toBeTruthy();
+    // LOAD-FAILED-REST-B-2830: the card keeps the off key of who may control the device, also when its own read fails
+    expect(parseTag(activityTag({ entity_id: 'switch.b', name: 'n', activity: true, can_control: true }))?.control).toBe(true);
+    expect(parseTag(activityTag({ entity_id: 'switch.b', name: 'n', activity: true, can_control: false }))?.control).toBeUndefined();
     expect(parseTag('not json')).toBeNull();
     expect(parseTag(null)).toBeNull();
   });

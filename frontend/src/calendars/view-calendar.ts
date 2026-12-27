@@ -15,10 +15,11 @@ import {
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
+import { loadFailed } from '../components/load-state';
 import { drawerDetail, parseDateParam, readHashParam, rruleOf, writeHashParams } from './booking-logic';
 import {
   Press, UndoStack, clickSpan, dragSpan, durText, hintFor, hintTag, instantAt, kbStep, minOfDay, minuteAt, moveSpan, movedText, openOn, resizeSpan, rollbackMove, snapFloor, stepOf,
-  type Band, type Hint, type HintSettings, type KbSel, type PressTarget, type UndoItem,
+  type Band, type Candidate, type Hint, type HintSettings, type KbSel, type PressTarget, type UndoItem,
 } from './grid-logic';
 import './grid-overlays';
 import type { Anchor, QuickDraft } from './grid-overlays';
@@ -161,7 +162,6 @@ export class CalViewCalendar extends LitElement {
     .agenda h3 { margin: 4px 0 0; font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-bold); color: var(--sw-heading); }
     .agenda .row { min-block-size: 44px; border: 0; font: inherit; text-align: start; cursor: pointer; inline-size: 100%; flex: none; }
     .agenda .row b { color: var(--sw-heading); }
-    .fail { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .toasts { position: fixed; inset-inline: 0; --cal-toast-b: 24px; inset-block-end: var(--cal-toast-b); display: grid; justify-items: center; pointer-events: none; z-index: var(--sw-z-toast); }
     .toast { display: flex; align-items: center; gap: 12px; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-lg); padding-block: 9px; padding-inline: 14px 10px;
       font-size: var(--sw-fs-md); box-shadow: var(--sw-shadow-3); pointer-events: auto; max-inline-size: min(92vw, 640px);
@@ -205,7 +205,6 @@ export class CalViewCalendar extends LitElement {
   @state() private picked: Date | null = null;
   @state() private hiddenCals = new Set<string>();
   @state() private occ: Occurrence[] = [];
-  @state() private error = '';
   @state() private switcherOpen = false;
   @state() private dayPage = 1;
   @state() private cap = 3;
@@ -245,6 +244,10 @@ export class CalViewCalendar extends LitElement {
   private lastCal = '';
   private cols: Col[] = [];
   private loadedKey = '';
+  private loadSeq = 0;
+  /** The range and the calendars that `occ` was read for (CALENDAR-LOAD-FAILED-2830). */
+  @state() private readKey = '';
+  @state() private failed: { e: unknown; key: string } | null = null;
   private ro: ResizeObserver | null = null;
   private host: EventTarget | null = null;
   private onChanged = () => this.reload();
@@ -331,20 +334,34 @@ export class CalViewCalendar extends LitElement {
     return { from: startOfDay(this.anchor), to: addDays(startOfDay(this.anchor), 1) };
   }
 
+  private rangeKey(): string {
+    const { from, to } = this.range();
+    return `${from.toISOString()}|${to.toISOString()}|${(this.ctx?.cals ?? []).map((c) => c.id).join(',')}`;
+  }
+
+  /** The shown range was read (once at least): an empty hour in it is a free one. */
+  private get known(): boolean {
+    return this.readKey === this.rangeKey();
+  }
+
   private async load(): Promise<void> {
     const ctx = this.ctx;
     if (!ctx) return;
     const { from, to } = this.range();
-    const key = `${from.toISOString()}|${to.toISOString()}|${ctx.cals.map((c) => c.id).join(',')}`;
+    const key = this.rangeKey();
     if (key === this.loadedKey) return;
     this.loadedKey = key;
+    const seq = ++this.loadSeq;
     try {
       const r = await ctx.api.occurrences(from.toISOString(), to.toISOString());
-      if (this.loadedKey !== key) return;
+      if (seq !== this.loadSeq) return;
       this.occ = r.occurrences.filter((o) => !['cancelled', 'rejected', 'withdrawn', 'expired'].includes(o.state));
-      this.error = '';
+      this.readKey = key;
+      this.failed = null;
     } catch (e) {
-      this.error = describeError(e);
+      if (seq !== this.loadSeq) return;
+      this.failed = { e, key };
+      this.loadedKey = ''; // the same range may be asked for again
     }
   }
 
@@ -423,7 +440,7 @@ export class CalViewCalendar extends LitElement {
       ${collapse ? nothing : this.switcher(dev === 'tablet')}
       <section class="panel main" data-cal-view=${this.mode}>
         ${this.header(collapse)}
-        ${this.error ? html`<div class="fail" role="alert" data-cal-error>${this.error}</div>` : nothing}
+        ${this.failed && this.failed.key === this.rangeKey() ? html`<div data-cal-error>${loadFailed({ error: this.failed.e, heading: this.known ? tr('ההזמנות לא התעדכנו. ייתכן שחסרות הזמנות חדשות.') : tr('ההזמנות לא נטענו'), retry: () => this.reload() })}</div>` : nothing}
         ${this.coachLine()}
         ${this.mode === 'month' ? this.month() : this.week(this.mode === 'day')}
       </section>
@@ -667,6 +684,12 @@ export class CalViewCalendar extends LitElement {
   }
 
   // ---------- hints ----------
+  /** The product's rules over the entries that were read; of a range that was not read only the rules of the calendar itself are known. */
+  private hintAt(c: Candidate): Hint {
+    const h = hintFor(c, this.known ? this.occ : [], this.hints, this.ctx?.now ?? new Date());
+    return this.known ? h : { ...h, unread: true };
+  }
+
   private candidate(col: number, s: number, e: number, cal?: Calendar) {
     const c = this.cols[col];
     const k = cal ?? this.calForCol(col);
@@ -681,7 +704,7 @@ export class CalViewCalendar extends LitElement {
     const cal = d ? this.calOf(d.calId) : undefined;
     const cand = this.candidate(sel.col, sel.s, sel.e, cal);
     if (!cand) return null;
-    return hintFor({ ...cand, behalf: d?.behalf, headcount: d?.headcount || undefined }, this.occ, this.hints, this.ctx?.now ?? new Date());
+    return this.hintAt({ ...cand, behalf: d?.behalf, headcount: d?.headcount || undefined });
   }
 
   private selView(ci: number) {
@@ -844,8 +867,7 @@ export class CalViewCalendar extends LitElement {
     let hint: Hint | null = null;
     if (!same && col && toCal) {
       const started = new Date(o.start) <= (this.ctx?.now ?? new Date());
-      hint = hintFor({ cal: toCal, start: instantAt(col.day, span.s), end: instantAt(col.day, span.e), ignoreId: o.event_id, moving: o.state === 'confirmed' ? 'confirmed' : 'pending', started },
-        this.occ, this.hints, this.ctx?.now ?? new Date());
+      hint = this.hintAt({ cal: toCal, start: instantAt(col.day, span.s), end: instantAt(col.day, span.e), ignoreId: o.event_id, moving: o.state === 'confirmed' ? 'confirmed' : 'pending', started });
       if (col.cal && !this.bookable(col.cal)) hint = { ...hint, level: 'bad', reason: tr('{name}: צפייה בלבד', { name: col.cal.name }) };
     }
     this.drag = { occ: o, mode: t.mode, col: ci, s: span.s, e: span.e, grab: t.at - cur.s, hint, same };
@@ -1124,7 +1146,7 @@ export class CalViewCalendar extends LitElement {
     if (!d) return null;
     const cal = this.calOf(d.calId);
     if (!cal) return null;
-    return hintFor({ cal, start: instantAt(d.day, d.s), end: instantAt(d.day, Math.min(d.e, 1440)), behalf: d.behalf, headcount: d.headcount || undefined }, this.occ, this.hints, this.ctx?.now ?? new Date());
+    return this.hintAt({ cal, start: instantAt(d.day, d.s), end: instantAt(d.day, Math.min(d.e, 1440)), behalf: d.behalf, headcount: d.headcount || undefined });
   }
 
   private async saveQuick(): Promise<void> {
@@ -1217,6 +1239,10 @@ export class CalViewCalendar extends LitElement {
   private async dup(o: Occurrence): Promise<void> {
     const cal = this.calOf(o.calendar_id);
     if (!cal) return;
+    if (!this.known) { // a free time is looked for only among entries that were read
+      this.showToast(tr('ההזמנות לא נטענו'), false, true);
+      return;
+    }
     const len = Math.round((new Date(o.end).getTime() - new Date(o.start).getTime()) / 60000);
     const st = stepOf(cal);
     const day0 = startOfDay(new Date(o.start));
@@ -1228,7 +1254,7 @@ export class CalViewCalendar extends LitElement {
       for (let s = k === 0 ? minOfDay(o.end) : minOfDay(o.start); s + len <= BAND.to; s += st) {
         const start = instantAt(day, s);
         const end = instantAt(day, s + len);
-        const h = hintFor({ cal, start, end }, this.occ, this.hints, this.ctx?.now ?? new Date());
+        const h = this.hintAt({ cal, start, end });
         if (h.level === 'ok' || h.level === 'pend') {
           found = { start, end };
           break;

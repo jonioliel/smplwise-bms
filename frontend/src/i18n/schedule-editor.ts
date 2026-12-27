@@ -176,6 +176,7 @@ const he = {
   planRecheck: 'בדיקה חוזרת',
   planDelete: 'מחיקת ההצעה',
   planClaim: 'לקיחת אחריות',
+  claimsFailed: 'לא נטען מי אחראי על התוכניות',
   planRelease: 'שחרור אחריות',
   claimed: 'באחריות Arx',
   confirmPlanDelete: 'למחוק את הצעת הפריסה ל־{station}?',
