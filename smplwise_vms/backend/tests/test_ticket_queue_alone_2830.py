@@ -382,6 +382,30 @@ def test_a_message_the_store_took_in_the_end_is_no_longer_counted():
     assert e.row(row.id).state == "sent" and not e.outbox.unrecorded
 
 
+def test_a_row_the_store_refused_at_the_start_is_tried_again_without_another_restart():
+    e = make_env()
+    row = assign(e)
+    e.store.rows[row.id] = ob.replace(row, state="sending", account_key=None)
+    save, end = e.store.save, e.store.end
+    e.store.save, e.store.end = broken, broken
+    e.outbox.recover_after_restart(e.clock.now())
+    assert e.row(row.id).state == "sending" and row.id in e.outbox.unrecorded
+    e.store.save, e.store.end = save, end
+    e.tick(minutes=1)
+    assert e.row(row.id).state == "sending", "it waits its twenty minutes"
+    e.tick(minutes=20)
+    assert e.row(row.id).state == "unknown" and not e.fake.calls and not e.outbox.unrecorded
+
+
+def test_a_missing_channel_is_known_not_to_have_sent():
+    e = make_env()
+    row = assign(e)
+    e.outbox.p.channels = {"email": e.email}
+    e.outbox._message = lambda row_, recipient, account, now: (ob.OutboundMessage(outbox_id=row_.id, channel="whatsapp", purpose=row_.purpose, recipient=recipient, text="x", account=account), None)
+    e.tick()
+    assert (e.row(row.id).state, e.row(row.id).outcome_code) == ("queued", CODE) and not e.ledger.rows
+
+
 # ---------------------------------------------------------------- the log
 
 def test_the_log_says_which_message_and_what_kind_of_error_never_its_words(caplog):
@@ -467,6 +491,22 @@ def test_a_week_later_it_is_no_longer_told(env):  # noqa: F811
     env.clock.advance(days=8)
     with env.s4.db.connection(mode="read") as conn:
         assert obs.fault_counts(conn, env.clock()) == {"lost": 0, "again": 0, "delayed": 0}
+
+
+def test_a_message_that_waits_for_the_hours_of_sending_is_not_said_to_be_delayed(env):  # noqa: F811
+    t, _ = _sent_ticket(env)
+    with env.s4.db.connection() as conn:
+        conn.execute("UPDATE ticket_outbox SET state = 'held', held_reason = 'send_hours', outcome_code = ? WHERE ticket_id = ?", (CODE, t["id"]))
+    assert check(env) is None
+
+
+def test_managers_who_could_not_be_told_are_counted_and_the_log_has_no_words(env, monkeypatch, caplog):  # noqa: F811
+    _sent_ticket(env)
+    env.fake.queue("refused")
+    monkeypatch.setattr(messaging.notify_bridge, "send_failed", broken)
+    env.tick()
+    assert check(env)["meta"]["unrecorded"] == 1
+    assert "tickets notify send_failed failed (RuntimeError)" in caplog.text and PHONE_VENDOR not in caplog.text
 
 
 def test_a_queue_that_does_not_run_at_all_is_told_too(env, monkeypatch):  # noqa: F811

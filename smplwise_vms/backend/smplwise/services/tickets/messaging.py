@@ -277,15 +277,17 @@ class DbContext:
             return email_configured(conn, self._data_dir())
 
 
-def _notify(name: str, conn, *args: Any, **kw: Any) -> None:
-    """A CR-018 signal of slice 6's notify bridge when that slice is present (a no-op before it lands)."""
+def _notify(name: str, conn, *args: Any, **kw: Any) -> bool:
+    """A CR-018 signal of slice 6's notify bridge when that slice is present (a no-op before it lands). False: it failed."""
     fn = getattr(notify_bridge, name, None)
     if fn is None:
-        return
+        return True
     try:
         fn(conn, *args, **kw)
-    except Exception:  # noqa: BLE001 - a notification never fails a send or an inbound reply
-        log.warning("tickets notify %s failed", name, exc_info=True)
+    except Exception as exc:  # noqa: BLE001 - a notification never fails a send or an inbound reply
+        log.warning("tickets notify %s failed (%s)", name, type(exc).__name__)  # never the error's words: they may carry a name or a number
+        return False
+    return True
 
 
 class DbHooks:
@@ -358,8 +360,8 @@ class DbHooks:
 
     def send_failed(self, row: OutboxRow) -> None:
         conn = self._conn()
-        if conn is not None and row.ticket_id:
-            _notify("send_failed", conn, row.ticket_id)
+        if conn is not None and row.ticket_id and not _notify("send_failed", conn, row.ticket_id) and self.rt.outbox is not None:
+            self.rt.outbox.unrecorded[row.id] = self.rt.clock()  # the managers were not told: the health page says so
 
     def fallback(self, row: OutboxRow, step: str, new_row: OutboxRow | None) -> None:
         conn = self._conn()
@@ -382,7 +384,8 @@ class DbHooks:
         if step in ("nobody", "code_unavailable") and ticket["status"] not in model.FINAL and not staff \
                 and (row.assignment_id is None or ticket.get("current_assignment_id") == row.assignment_id):
             store.update_ticket(conn, ticket["id"], {"waiting_on": "manager", "waiting_reason": "send_failed"}, bump=False)
-            _notify("send_failed", conn, ticket["id"])
+            if not _notify("send_failed", conn, ticket["id"]) and self.rt.outbox is not None:
+                self.rt.outbox.unrecorded[row.id] = self.rt.clock()
 
     def still_relevant(self, row: OutboxRow) -> bool:
         """After the module was off: a reminder or a link for a ticket that was closed, or an assignment that ended, is not sent."""

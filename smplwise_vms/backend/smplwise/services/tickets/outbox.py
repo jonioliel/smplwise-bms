@@ -586,6 +586,8 @@ class Outbox:
                 done = self._end(row, UNKNOWN, "interrupted", now)
                 self.p.secrets.drop(row.id)
                 if done is None:
+                    if row.id in self._refused:  # the store would not write it: the passes try again
+                        self._flying[row.id] = _Flight(row, None, result=result)
                     continue
                 self._tell(done, result, None, now)
                 out.append(done)
@@ -720,9 +722,10 @@ class Outbox:
         self._flying[flight.row.id] = flight
         called = False
         try:
+            channel = self.p.channels[flight.row.channel]
             with self._outside_lock():  # the row is claimed (`sending`): enqueue / cancel need not wait for the provider
                 called = True
-                flight.result = self.p.channels[flight.row.channel].send(flight.message)  # type: ignore[arg-type]
+                flight.result = channel.send(flight.message)  # type: ignore[arg-type]
         except Exception as exc:  # noqa: BLE001 - the adapter never raises for an outcome; an answer that came stands
             self._note(flight.row, "send", exc)
             if flight.result is None:
