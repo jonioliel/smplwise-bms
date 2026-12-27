@@ -167,11 +167,13 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     await back(page).locator('[data-confirm]').click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0].body.tell, 'not chosen, so not sent').toBeUndefined();
+    await expect(back(page).locator('[data-confirm]'), 'the answer came').toBeHidden();
     await open();
     await tell.getByRole('checkbox').click();
     await back(page).locator('[data-reason]').fill('נרשם בטעות');
     await back(page).locator('[data-confirm]').click();
     await expect.poll(() => sent[1]?.body.tell).toBe(true);
+    await expect(back(page).locator('[data-confirm]'), 'and it is not left on its way').toBeHidden();
   });
 
 test('nobody to tell, or a refund: nothing is offered', async ({ page }) => {
