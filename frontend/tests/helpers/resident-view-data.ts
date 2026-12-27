@@ -20,7 +20,7 @@ export const appBill = (over: Partial<ResidentBillRow> & { id: string; month: st
   const { month: key, ...rest } = over;
   const kind = over.kind ?? 'electricity';
   return { kind, number: `${key}-1067${kind === 'water' ? 'W' : 'A'}`, places: [HOME], period: month(key), issued_on: `${key}-28`, due_on: '2027-01-15', quantity: '386.000', unit: kind === 'water' ? 'm3' : 'kwh', state: 'to_pay',
-    corrected: null, receipt: null, report: null, can_report: true, file: true, ...rest };
+    corrected: null, receipt: null, received: null, received_on: null, credit: null, left: null, payment_cancelled: false, report: null, can_report: true, file: true, ...rest };
 };
 export const usageOf = (kind: 'electricity' | 'water', values: readonly (number | null)[], places: ResidentPlace[] = [HOME]): ResidentUsageKind => ({
   kind, places, unit: kind === 'water' ? 'm3' : 'kwh',

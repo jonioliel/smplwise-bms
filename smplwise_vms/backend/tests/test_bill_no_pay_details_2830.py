@@ -3,6 +3,7 @@ see where to pay. The answer before the issue says so (`pay_missing`), for the e
 for no confirmation, and the bill is issued as always. The world is tests/resident_bills_world.py, and everything here is invented."""
 from __future__ import annotations
 
+import json
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -76,10 +77,20 @@ def test_a_bill_with_nothing_to_pay_does_not_say_it(w, base):
 
 
 @BOTH
+@pytest.mark.parametrize("left", ["0.00", "10.00"])
+def test_a_bill_that_a_credit_covers_does_not_say_it(w, base, left):
+    """BILL-CREDIT-NEXT-2830: the bill is whole, and it asks only for what the credit leaves."""
+    draft = make(w, base)
+    w.sql(f"UPDATE {TABLES[base]} SET snapshot_json = json_set(snapshot_json, '$.credit', json(?)) WHERE id = ?",
+          json.dumps({"items": [], "total": "1.00", "to_pay": left}), draft["id"])
+    assert said(w, base, draft)["pay_missing"] is (left != "0.00")
+
+
+@BOTH
 def test_a_correction_of_a_paid_bill_says_it_only_when_it_asks_for_money(w, base):
     bill = make(w, base, issue=True)
     w.sql(f"UPDATE {TABLES[base]} SET total = ? WHERE id = ?", str(Decimal(bill["total"]) - 10), bill["id"])
-    w.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    w.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09", "before_issue": True})
     draft = correct(w, base, bill)
     assert said(w, base, draft)["pay_missing"] is False, "only the difference is settled"
     w.api("PUT", SETTINGS, {"paid_correction_to_pay": True})

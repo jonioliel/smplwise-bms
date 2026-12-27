@@ -157,10 +157,10 @@ def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snap
 def _pay_missing(conn: sqlite3.Connection, snapshot: Mapping[str, Any]) -> bool:
     """The bill asks for money, and there is not one word on how to pay it. As `how_to_pay.for_paper`, but for `pay_on_paper`: details that the
     settings keep off the paper were written."""
-    from . import energy_billing as eb  # the billing settings, one for both utilities
+    from . import bill_credit, energy_billing as eb  # the billing settings, one for both utilities
 
     before = snapshot.get("paid_before")
-    asks = Decimal(snapshot["totals"]["total"]) > 0 and (before is None or "to_pay" in before)
+    asks = Decimal(bill_credit.asked(snapshot)) > 0 and (before is None or "to_pay" in before)
     return asks and how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) is None
 
 
