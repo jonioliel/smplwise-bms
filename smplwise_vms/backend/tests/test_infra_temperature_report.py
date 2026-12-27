@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 
 import pytest
 from conftest import as_user, bind
@@ -27,6 +28,12 @@ NIGHT = dt.datetime(2026, 10, 19, 20, 30, tzinfo=UTC).timestamp()  # 23:30 local
 ENTRY = "01JFAKEENTRYT"
 KEY = f"entry:{ENTRY}"
 PHONE = "+972 50-555-0191"
+
+
+def no_ids(text: str) -> str:
+    """The text without its random ids (32 hex digits, with or without hyphens): one of them may hold the digits of a phone by chance. Everything else is still
+    looked at, in every column, and a phone number is far too short to be taken for an id."""
+    return re.sub(r"(?<![0-9A-Za-z])[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}(?![0-9A-Za-z])", "<id>", text)
 
 
 def iso(ts: float) -> str:
@@ -193,10 +200,17 @@ def test_recipients_vendors_are_listed_but_not_selectable_and_never_a_number(app
     assert r["vendors"] == [{"id": "v1", "name": "קירור הצפון", "company": 'קירור הצפון בע"מ', "has_phone": True, "selectable": False, "reason": "coming_later"}]
     assert r["send_hours"] == {"from": "07:00", "to": "21:00"} and r["attachment"] == "none"
     assert next(u for u in r["users"] if u["id"] == joni(db))["reach"] == "no_address"  # warned, still selectable
-    assert "972" not in json.dumps(r) and "555" not in json.dumps(r)
+    assert "972" not in no_ids(json.dumps(r)) and "555" not in no_ids(json.dumps(r))
     body = {"units": [app["u1"]], "range": "24h", "recipients": [{"kind": "vendor", "id": "v1"}]}
     rr = c.post(f"{API}/report/send", json=body)
     assert rr.status_code == 422 and rr.json()["code"] == "vendor_coming_later"
+
+
+def test_a_phone_number_beside_random_ids_is_still_seen():
+    unit = "5f1c9d35d4b7af9c9726aa01b2c3d4e5"
+    assert "972" in unit and "972" not in no_ids(json.dumps({"id": unit, "request_json": json.dumps({"units": [unit]})}))
+    for phone in (PHONE, "972505550191", "+972505550191"):
+        assert "972" in no_ids(json.dumps({"id": unit, "to": phone})) and "972" in no_ids(json.dumps({"request_json": json.dumps({"to": phone, "units": [unit]})}))
 
 
 def test_send_inside_the_hours_reaches_an_opted_in_user_with_the_summary(app):
@@ -212,8 +226,8 @@ def test_send_inside_the_hours_reaches_an_opted_in_user_with_the_summary(app):
     assert c.get(f"{API}/report/sends/{batch}").json()["sends"][0]["status"] == "sent"
     with db.connection(mode="read") as conn:
         row = conn.execute("SELECT * FROM infra_temp_report_sends").fetchone()
-        assert "972" not in json.dumps(dict(row)) and "מקרר" not in row["request_json"]  # the request, never the text or a number
-        assert all("972" not in str(dict(a)) for a in conn.execute("SELECT * FROM audit_log WHERE action LIKE 'infra.temperature.report%'").fetchall())
+        assert "972" not in no_ids(json.dumps(dict(row))) and "מקרר" not in row["request_json"]  # the request, never the text or a number
+        assert all("972" not in no_ids(str(dict(a))) for a in conn.execute("SELECT * FROM audit_log WHERE action LIKE 'infra.temperature.report%'").fetchall())
 
 
 def test_outside_the_send_hours_the_summary_waits_for_the_next_opening(app):
