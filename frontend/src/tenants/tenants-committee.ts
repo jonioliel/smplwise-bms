@@ -30,6 +30,7 @@ import {
   actionText, actorText, capacityText, choiceText, detailText, groupText, headingText, lockText, phoneText, rowText, tr, wordsKind,
 } from './committee-words';
 import { committeePanels } from './committee-panels';
+import { committeeRoleNote } from './committee-role-note';
 import './committee-items-register'; // TENANTS-COMMITTEE-SCHEDULES-UI-2750: the schedule-values panel (its module loads with the column)
 import type { TenantResidentRow } from '../api/generated/wire-tenants-residents';
 import { unitName } from '../i18n/unit-name';
@@ -407,7 +408,7 @@ export class TenantsCommittee extends LitElement {
     const m = this.ending;
     if (!m) return nothing;
     return html`<sw-dialog open heading=${tr('סיום חברות')} @close=${() => (this.ending = null)} data-end-dialog>
-      <div class="form"><p>${tr('החברות של {name} תסתיים, ואישורי הטלפונים שלו יבוטלו. הכרטיס נשאר, והפעולה נרשמת ביומן. אפשר להוסיף אותו שוב אחר כך.', { name: m.name })}</p></div>
+      <div class="form"><p>${tr('החברות של {name} תסתיים, ואישורי הטלפונים שלו יבוטלו. הכרטיס נשאר, והפעולה נרשמת ביומן. אפשר להוסיף אותו שוב אחר כך.', { name: m.name })}</p>${committeeRoleNote(this.kind)}</div>
       <sw-button slot="footer" @click=${() => (this.ending = null)}>${tr('ביטול')}</sw-button>
       <sw-button slot="footer" variant="danger" data-end-run @click=${() => { this.ending = null; void this.run(() => endMember(m.id, m.revision), tr('החברות הסתיימה.')); }}>${tr('לסיים')}</sw-button>
     </sw-dialog>`;

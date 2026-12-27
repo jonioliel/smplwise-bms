@@ -38,6 +38,11 @@ class Street:
     def limits(self, **values) -> None:
         self.gate.limits = dataclasses.replace(self.gate.limits, **values)
 
+    def use_up(self) -> None:
+        """The one report the network of `a` may send is sent (a window without room for any would be full only after a first one)."""
+        self.limits(sticker_report_per_network=((600.0, 1),))
+        assert report(self.a, self.code, "noise").status_code == 200
+
     def stored(self) -> int:
         return rows(self.s4, "SELECT COUNT(*) AS n FROM report_sticker_reports")[0]["n"]
 
@@ -91,7 +96,8 @@ def test_a_refused_read_adds_nothing_to_the_ceiling(w):
 # ---------------------------------------------------------------- what a refusal says
 
 def test_a_refusal_of_a_live_sticker_says_whom_to_call(w):
-    w.limits(sticker_read_per_network=((60.0, 1),), sticker_report_per_network=((600.0, 0),))
+    w.use_up()
+    w.limits(sticker_read_per_network=((60.0, 1),))
     assert card(w.a, w.code).status_code == 200
     for r in (card(w.a, w.code), check(w.a, w.code), report(w.a, w.code, "noise")):
         body = r.json()
@@ -115,7 +121,8 @@ def test_a_busy_moment_says_it_too(w, monkeypatch):
 
 
 def test_a_dead_code_is_told_nothing_whatever_was_used_up(w):
-    w.limits(sticker_read_per_network=((60.0, 1),), sticker_report_per_network=((600.0, 0),))
+    w.use_up()
+    w.limits(sticker_read_per_network=((60.0, 1),))
     assert [card(w.a, w.code).status_code for _ in range(2)] == [200, 429]
     assert w.s4.c.delete(f"{ST}/{w.item['id']}").status_code == 200
     for r in (card(w.a, w.code), check(w.a, w.code), report(w.a, w.code, details=FIRE)):
@@ -177,14 +184,15 @@ def test_no_window_refuses_a_danger(w, monkeypatch, window):
 
 
 def test_a_danger_over_the_limit_is_kept_without_its_photo(w):
-    w.limits(sticker_report_per_network=((600.0, 0),))
+    w.use_up()
     r = report(w.a, w.code, "noise", details=FIRE, photo=jpeg())
     assert r.status_code == 200 and r.json() == {"state": "received", "photo_saved": False}
-    assert [x["photo_path"] for x in rows(w.s4, "SELECT photo_path FROM report_sticker_reports")] == [None]
+    assert [x["photo_path"] for x in rows(w.s4, "SELECT photo_path FROM report_sticker_reports")] == [None, None]
 
 
 def test_what_is_read_over_the_limit_has_an_end_of_its_own_and_others_do_not_feel_it(w):
-    w.limits(sticker_report_per_network=((600.0, 0),), sticker_over_per_network=((60.0, 2),))
+    w.use_up()
+    w.limits(sticker_over_per_network=((60.0, 2),))
     assert [report(w.a, w.code, details=FIRE).status_code for _ in range(3)] == [200, 200, 429]
     assert report(w.b, w.code, details=FIRE).status_code == 200
 
@@ -213,9 +221,9 @@ def test_with_every_draft_open_a_report_joins_one(w):
     for i in range(rs.OPEN_PER_STICKER + 3):
         report(w.a, w.code, "other", mode="separate", details=f"א{i}", ua=f"p{i}")
     assert len(drafts(w.s4)) == rs.OPEN_PER_STICKER
-    assert report(w.b, w.code, "door", details="הדלת תקועה").status_code == 200
+    assert report(w.b, w.code, "door", details="הדלת נסגרת לאט").status_code == 200
     assert len(drafts(w.s4)) == rs.OPEN_PER_STICKER, "it joins an open one, and the team reads its words"
-    assert rows(w.s4, "SELECT problem_key FROM report_sticker_reports WHERE details = ?", "הדלת תקועה") == [{"problem_key": "door"}]
+    assert rows(w.s4, "SELECT problem_key FROM report_sticker_reports WHERE details = ?", "הדלת נסגרת לאט") == [{"problem_key": "door"}]
 
 
 def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monkeypatch):
@@ -227,10 +235,11 @@ def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monke
     assert w.stored() == 4 and drafts(w.s4)[0]["report_count"] == 5
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
     assert drafts(w.s4)[0]["urgency"] == "urgent"
-    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
+    for _ in range(2):  # a problem of its own opens a draft, and the first one that joins it rings
+        assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
     n = w.stored()
     assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "rang a moment ago"
-    assert w.stored() == n and drafts(w.s4)[0]["report_count"] == 8
+    assert w.stored() == n == 7 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
 
 
 def test_one_network_opens_a_part_of_the_drafts_of_the_installation_only(w, monkeypatch):
@@ -405,7 +414,7 @@ def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
 
 # ---------------------------------------------------------------- a serious problem is urgent by the settings, with or without words (where every one rings; the question: test_sticker_danger_ask_2830.py)
 
-SERIOUS = [("elevator", "between", "U-trapped"), ("power", "sparks", "U-electric"), ("other", "danger", "U-marked")]
+SERIOUS = [("elevator", "between", ("U-trapped",)), ("power", "sparks", ("U-electric", "U-fire")), ("other", "danger", ("U-marked",))]
 
 
 def switch(s4, kind: str, on_: bool) -> None:  # noqa: F811
@@ -413,8 +422,8 @@ def switch(s4, kind: str, on_: bool) -> None:  # noqa: F811
     assert r.status_code == 200, r.text
 
 
-@pytest.mark.parametrize("kind, problem, name", SERIOUS)
-def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, problem, name):  # noqa: F811
+@pytest.mark.parametrize("kind, problem, kinds", SERIOUS)
+def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, problem, kinds):  # noqa: F811
     w = Street(s4, kind=kind)
     turn(s4, sticker_night_ring="always")
     n = len(alerts(s4))
@@ -425,21 +434,38 @@ def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, p
 
 
 @pytest.mark.parametrize("classifier", ["rules", "off"])
-@pytest.mark.parametrize("kind, problem, name", SERIOUS)
-def test_a_serious_problem_whose_kind_is_off_is_high_and_does_not_ring_again(s4, kind, problem, name, classifier):  # noqa: F811
+@pytest.mark.parametrize("kind, problem, kinds", SERIOUS)
+def test_a_serious_problem_whose_kind_is_off_is_high_and_does_not_ring_again(s4, kind, problem, kinds, classifier):  # noqa: F811
+    """Off = every kind it belongs to is off."""
     w = Street(s4, kind=kind)
     on(s4, classifier=classifier, sticker_night_ring="always")
-    switch(s4, name, False)
+    for k in kinds:
+        switch(s4, k, False)
     n = len(alerts(s4))
     assert report(w.a, w.code, problem).status_code == 200 and report(w.b, w.code, problem).status_code == 200
     d = one(s4, drafts(s4)[0]["id"]).json()
     assert d["urgency"] == "high" and "safety" not in d["flags"] and d["report_count"] == 2
     assert [a["title"] for a in alerts(s4)[n:]] == ["פנייה חדשה ממתינה לאישור"]
-    assert report(w.b, w.code, problem, details=FIRE, ua="b").status_code == 200, "another danger in the words is urgent by its own switch"
+    assert report(w.b, w.code, problem, details="יש ריח גז", ua="b").status_code == 200, "another danger in the words is urgent by its own switch"
     assert drafts(s4)[0]["urgency"] == "urgent" and len(alerts(s4)) == n + 2
-    switch(s4, name, True)
+    switch(s4, kinds[0], True)
     assert report(w.a, w.code, problem, mode="separate", ua="c").status_code == 200
     assert sorted(x["urgency"] for x in drafts(s4)) == ["urgent", "urgent"]
+
+
+@pytest.mark.parametrize("classifier", ["rules", "off"])
+@pytest.mark.parametrize("kind_off", ["U-electric", "U-fire"])
+def test_sparks_or_a_burnt_smell_is_urgent_while_one_of_its_two_kinds_is_on(s4, kind_off, classifier):  # noqa: F811
+    """A burnt smell is a sign of fire, as in a written request: with one of the two kinds off the first report is urgent and a joined one rings."""
+    w = Street(s4, kind="power")
+    on(s4, classifier=classifier, sticker_night_ring="always")
+    switch(s4, kind_off, False)
+    n = len(alerts(s4))
+    assert report(w.a, w.code, "sparks").status_code == 200
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    assert d["urgency"] == "urgent" and "safety" in d["flags"]
+    assert [a["title"] for a in alerts(s4)[n:]] == ["פנייה דחופה ממתינה לאישור"]
+    assert [r["danger"] for r in rows(s4, "SELECT danger FROM report_sticker_reports")] == [1]
 
 
 def test_words_of_a_kind_that_is_off_are_an_ordinary_report(w):

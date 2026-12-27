@@ -105,6 +105,8 @@ export class InvestigateHaEvents extends LitElement {
     this.unsubscribe = subscribeEvents(
       (ev) => this.onPushed(ev),
       (_state, connected) => { this.live = connected; },
+      undefined,
+      () => this.reloadSoon(),
     );
   }
 
@@ -172,6 +174,9 @@ export class InvestigateHaEvents extends LitElement {
     return { from: from.toISOString(), to: to.toISOString() };
   }
 
+  /** An event was told while the first list was on its way: its answer may be older than the event, so it is read once more. */
+  private stale = false;
+
   private async load() {
     const seq = ++this.reqSeq;
     const [kind, id] = this.area.split(':');
@@ -182,6 +187,8 @@ export class InvestigateHaEvents extends LitElement {
       });
       if (seq !== this.reqSeq) return; // a newer request answers
       this.events = r.events as SensorEvent[];
+      if (this.stale) this.reloadSoon();
+      this.stale = false;
       this.unsupported = r.filters?.unsupported ?? [];
       this.error = '';
     } catch (err) {
@@ -192,7 +199,12 @@ export class InvestigateHaEvents extends LitElement {
 
   /** A sensor event arrived on the socket: the list is re-read (one request, debounced) so the filters stay the server's. */
   private onPushed(ev: VmsEvent) {
-    if (ev.source !== 'ha' || !this.events) return;
+    if (ev.source !== 'ha') return;
+    if (this.events) this.reloadSoon();
+    else this.stale = true;
+  }
+
+  private reloadSoon() {
     window.clearTimeout(this.pushTimer);
     this.pushTimer = window.setTimeout(() => void this.load(), 800);
   }

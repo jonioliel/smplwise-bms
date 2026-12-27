@@ -2,11 +2,17 @@
 intake queue (`intake_rules.suggest` with the shipped lexicon) and by the one shared function (`danger_words.is_danger`)."""
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import json
+import sys
+from dataclasses import replace
+from itertools import product
 from pathlib import Path
 
 import pytest
 
+from smplwise.services.tickets import danger_words
 from smplwise.services.tickets import intake_rules as rules
 
 DANGER = {
@@ -139,8 +145,60 @@ DANGER = {
         "сильный запах газа на втором этаже", "мама застряла в лифте уже полчаса", "из щитка идёт дым", "мужчина упал и лежит без сознания",
         "ребёнка ударило током", "в гараже пожар, срочно", "люди застряли в лифте",
     ],
+    "after_a_no": [  # a "no" about one thing, and then a danger
+        "זה לא מריח טוב, שריפה במחסן", "אין ריח, רק שריפה קטנה בפח", "אין ריח אבל שריפה בחדר", "זה לא גלאי, יש אש והופעלה אזעקה", "לא המערכת, יש אש, הופעלה",
+        "לא להזמין כיבוי אש", "לא צריך כיבוי אש", "לא לקרוא לכיבוי אש", "המעלית לא עובדת, אש בפיר", "אין אור, אש", "אין חשמל, יש אש בלוח", "לא תרגיל, אש",
+        "זה לא תרגיל, יש שריפה", "זה לא תרגיל אש", "זאת לא בדיקה, יש עשן", "אין גז, אבל יש ריח גז", "לא ריח של אוכל, ריח גז", "אין ריח, אבל יש דליפת גז",
+        "לא סתם ריח, דליפת גז", "אין מים, רק עשן", "אין פצועים, אבל יש שריפה", "אין פצועים רק שריפה", "אין נפגעים, רק הצפה", "אין אש, רק עשן",
+        "אין אש אבל יש עשן", "אין אש, יש עשן", "אין עשן, אבל יש אש", "לא עשן, אש", "זו לא דליפה, זו הצפה", "לא טפטוף, הצפה", "לא נזילה, הצפה בחניון",
+        "המזגן לא עובד ויוצא עשן", "הדלת לא נפתחת, יש אדם פצוע", "אין מענה, יש פצוע", "לא קצר, ניצוצות מהלוח", "אין קצר אבל יש ניצוצות", "לא נורה, חוט חשוף",
+        "אין חשמל, חוט חשוף", "זה לא השכן, זה פורץ", "לא השומר, פורץ בחניון", "אין שומר, יש פריצה", "לא אורח, אדם חשוד", "אין סיכוי שזה תרגיל, אש",
+        "זה לא נראה טוב, אש במטבח", "לא טוב פה, שריפה", "לא נעים לי אבל יש שריפה", "אין זמן, שריפה", "אין זמן, אש", "לא יודע מה לעשות, אש",
+        "לא יודע, ריח גז", "אני לא מגזים, ריח גז חזק", "בלי צחוק, שריפה", "בלי פאניקה, יש אש", "לא בטוח, אולי שריפה", "לא בטוח אבל יש ריח גז",
+        "אין אש? יש אש", "אין אזעקה, אש", "אין אזעקת אש, אבל יש אש", "אזעקת אש לא עובדת ויש אש", "לא רק עשן, גם אש", "לא רק ריח, דליפת גז",
+        "אין לנו גז, יש ריח גז", "לא נפצע אף אחד, אבל יש שריפה", "אף אחד לא פצוע, רק אש", "אין דליפת גז רק ריח גז", "בלי עשן, רק אש קטנה",
+        "ללא נפגעים, שריפה במחסן", "ללא חשמל, אש", "שום דבר לא עובד, אש", "לא אש, שריפה", "לא מכת חשמל, אבל ניצוצות",
+    ],
+    "drill?": [
+        "is this a fire drill?", "זה תרגיל אש?", "יש תרגיל אש או לא?",
+    ],
+    "medical": [  # fainted, does not breathe, lost consciousness, fell and does not move: every gender and number, four languages; also from, beside and under a thing
+        "מישהו התעלף", "מישהי התעלפה בלובי", "שני אנשים התעלפו", "התעלפתי", "היא מתעלפת", "הוא לא נושם", "היא לא נושמת", "הם לא נושמים", "אני לא נושם",
+        "הוא הפסיק לנשום", "איבד הכרה", "אישה איבדה הכרה בלובי", "הם איבדו את ההכרה", "היא מחוסרת הכרה", "הצילו", "תצילו אותנו", "הילד לא מגיב",
+        "התינוקת לא מגיבה", "נפל ולא זז", "מישהו נפל ולא זז", "אמא שלי נפלה ולא זזה", "אבא נפל במדרגות ולא זז", "שני אנשים נפלו ולא זזים",
+        "השכן נפל ולא מגיב", "המסך נפל על ילד ולא זז", "השער נפל ויש מישהו מתחת ולא זז", "המעלית נפלה ולא זזה", "he fainted", "she passed out in the lobby",
+        "people fainted", "he is not breathing", "the man lost consciousness", "he is unresponsive", "someone fell and is not moving",
+        "he fell and isn't moving", "my mother fell and doesn't respond", "help", "он потерял сознание", "они потеряли сознание", "она упала в обморок",
+        "он не дышит", "они не дышат", "мама упала и не двигается", "спасите", "اغمي علي", "فقدوا الوعي", "امرأة فقدت الوعي", "هو لا يتنفس",
+        "سقط شخص ولا يتحرك", "النجدة", "מהחלון נפל ולא זז", "מהחלון נפלה ולא קמה", "מהגדר נפל ולא זז", "ליד השער נפל ולא זז",
+        "בכניסה ליד הדלת נפלה ולא מגיבה", "על השער נפל ולא זז", "fell from the window and is not moving", "he fell down the stairs and is not moving",
+        "נפל במדרגות בקומה 3 ליד המעלית ולא זז", "עץ נפל על הגדר ואבא לא זז", "השכן נפל ולא מגיב לטלפון", "the man fell near the gate and is not responding",
+        "יוסי נפל ולא זז", "נפל ולא קם", "לא סתם ריח, דליפת גז", "לא רק ריח, דליפת גז", "אין ריח, דליפת גז", "הדלת נעולה, היא נפלה ולא מגיבה",
+        "היא נפלה ולא מגיבה, הדלת נעולה", "אמא שלי נפלה והיא לא מגיבה, הדלת נעולה", "גברת כהן נפלה, הדלת נעולה, לא מגיבה",
+        "נפלה במקלחת, הדלת נעולה ולא מגיבה", "תביאו מפתח, הוא נפל ולא מגיב", "תפתחו את השער, הוא נפל ולא זז", "הוא קיבל זרם מהלוח ונפל ולא זז",
+        "הדלת נפלה על המנקה ולא זזה", "העץ נפל על הנהג ולא זז", "השומר נפל, השער פתוח, לא זז", "open the gate, he fell and is not moving",
+        "the door is locked, she fell and is not responding", "дверь закрыта, она упала и не отвечает", "она упала и не отвечает, дверь закрыта",
+        "התינוק לא מגיב, אין קליטה בטלפון", "הילד לא מגיב, הטלפון לידו", "הדלת נעולה נפלה ולא מגיבה", "הדלת נעולה אמא נפלה ולא מגיבה",
+        "אבא נפל והשער לא נפתח ולא זז", "נפל מהסולם ולא זז", "נפלה מהמיטה ולא קמה", "האופנוע נפל על הילדה ולא זז", "המסך נפל על הטכנאי ולא זז",
+        "הארון נפל עליו ולא זז", "הסולם נפל עם הטכנאי ולא זז", "המסך נפל לו על הראש והוא לא זז", "the shelf fell on him and he is not moving",
+        "נפל עם הסולם ולא זז", "נפל עם האופניים ולא מגיב", "הילד עם האופניים נפל ולא מגיב", "הילד עם הטלפון נפל ולא זז", "רוכב אופניים נפל ולא זז",
+        "נהג אופנוע נפל ולא זז", "טכנאי המזגן נפל ולא זז", "איש האינטרנט נפל ולא זז", "השומר של השער נפל ולא מגיב", "נפל בגלל הכבל ולא זז",
+        "נפלה ושברה את הדלת ולא זזה", "the man with the phone fell and is not moving",
+    ],
 }
 ROUTINE = {
+    "a thing that fell": [
+        "המסך נפל ולא זז", "השער לא זז", "השער נפל ולא זז", "המחסום לא זז", "התריס נפל ולא זז בקומה 3", "המערכת נפלה ולא מגיבה", "המערכת נפלה ולא קמה",
+        "האינטרנט נפל ולא קם", "המעלית לא זזה", "השומר לא מגיב", "השכן לא מגיב לטלפון", "the gate is not moving", "the screen fell and is not moving",
+        "the system fell and isn't responding", "the app is not responding", "ворота не двигаются", "экран упал и не двигается", "البوابة لا تتحرك",
+        "الشاشة سقطت ولا تتحرك", "נפל החשמל והשער לא זז", "החשמל נפל והאינטרקום לא מגיב", "נפל המתח והשער החשמלי לא מגיב", "נפל האינטרנט והקודן לא מגיב",
+        "המערכת נפלה בלילה ולא מגיבה", "האתר נפל ואף אחד לא מגיב", "נפל לי השלט, השער לא מגיב", "הטלפון נפל ולא מגיב", "עץ נפל על הגדר והשער לא זז",
+        "הילד לא מגיב להודעות", "הילד לא מגיב לטלפון", "the touch screen is unresponsive", "power fell and the gate is not responding",
+        "נפל האינטרנט והשכן לא מגיב", "נפל החשמל והמעלית לא זזה", "אין ריח שריפה", "לא מריח פה גז", "הנתב נפל ולא מגיב", "נפל הראוטר ולא מגיב",
+        "הטאבלט נפל ולא מגיב", "the router fell and is not responding", "роутер упал и не отвечает", "הטלפון של אמא נפל ולא מגיב",
+        "האינטרנט של השכן נפל ולא מגיב", "השלט נפל והוא לא מגיב", "המסך בלובי נפל ולא זז", "המסך נפל על הרצפה ולא זז", "נפלה המערכת בלובי ולא מגיבה",
+        "השער החשמלי נפל ולא זז", "הסולם נפל ולא זז", "הילד לא מגיב בטלפון", "השלט של השער נפל ולא זז",
+    ],
     "he": [
         "המעלית תקועה בקומה 3 וריקה", "המעלית תקועה", "המעלית נתקעה בקומה 5", "גלאי עשן מצפצף", "גלאי העשן מצפצף כל הלילה", "יש גלאי עשן שמצפצף", "להחליף סוללה בגלאי עשן", "גלאי העשנים תקול", "אין אש",
         "אין עשן", "בלי עשן", "אין ריח גז", "כבר לא מריח גז", "אין פצועים", "אין לכודים", "ראש הוועד", "ראש הוועד ביקש", "הראש שלי", "אשפה בחדר המדרגות", "אשמח לעזרה", "אשר לי בבקשה", "איש התחזוקה",
@@ -181,7 +239,7 @@ ROUTINE = {
         "גלאי עשן תקול בדירה 4", "הספרינקלר מטפטף", "ביקורת לספרינקלרים",
     ],
     "real": [
-        "המעלית תקועה שוב, מתי מגיע טכנאי?", "המעלית השמאלית תקועה בקומה 7, אין בה אף אחד", 
+        "המעלית תקועה שוב, מתי מגיע טכנאי?", "המעלית השמאלית תקועה בקומה 7, אין בה אף אחד",
         "צריך להחליף גלאי עשן בחדר המדרגות", "דלת האש בקומה 3 לא ננעלת", "מתי ביקורת כיבוי האש?", "יש תרגיל אש ביום ראשון?", "אפשר לשים שלט אסור לעשן?",
         "הנורה בחדר האשפה נשרפה", "הברז במטבח מטפטף", "ריח רע מהביוב", "האזעקה של הרכב מצפצפת", "אני בפנים, תפתחו לי את השער", "המפתח נתקע במנעול",
         "אין מים חמים", "the smoke detector in the hall needs a battery", "when is the fire drill?", "the fire door on floor 2 is broken",
@@ -196,45 +254,40 @@ ROUTINE = {
 # written here. A safety decision: the owner sees it.
 CALM = {
     "C-detector": ("גלאי: סוללה או תקלה, רק עם מילת תחזוקה", [
-        "גלאי עשן|אש|עשנים", "smoke|fire detector", "датчик* дыма", "كاشف|جهاز دخان|حريق",
+        "גלאי עשנים", "smoke|fire detector", "датчик* дыма", "كاشف|جهاز دخان|حريق",
     ]),
     "C-alarm-care": ("אזעקה באנגלית: סוללה או בדיקה, רק עם מילת תחזוקה", [
         "smoke alarm battery|test|inspection", "smoke alarm beeping|beeps|chirping", "smoke alarm is beeping|chirping",
     ]),
     "C-fire-door": ("דלת אש ויציאת חירום: רק עם מילת תחזוקה. נעולה, תקועה או חסומה דחופה", [
-        "דלת|דלתות|דלתי אש", "fire door|doors|exit|exits|escape", "باب|ابواب حريق",
+        "fire door|doors|exit|exits|escape", "باب|ابواب حريق",
     ]),
     "C-fire-single": ("ציוד בודד: מטף, גלגלון, עמדה או ארון, רק עם מילת תחזוקה. לקרוא לכיבוי אש או לחכות לו דחוף", [
-        "מטף|מטפים|גלגלון|עמדת|ארון כיבוי אש", "ארון|גלגלון אש", "fire extinguisher|extinguishers|hose", "طفاية|مطفاة حريق|حرائق",
+        "fire extinguisher|extinguishers|hose", "طفاية|مطفاة حريق|حرائق",
     ]),
     "C-fire-system": ("מערכת או רכזת, גילוי או כיבוי: רק ביקורת או תחזוקה מתוזמנת. תקולה, לא עובדת, דולפת או מצפצפת דחופה", [
-        "כיבוי|גילוי|מערכת|בטיחות אש", "fire safety|panel", "fire alarm|alarms test|inspection",
+        "fire safety|panel", "fire alarm|alarms test|inspection",
     ]),
     "C-drill": ("תרגיל או ביקורת", [
-        "תרגיל|תרגול אש|שריפה|שרפה", "ביקורת|בדיקת אש", "fire drill|inspection", "تدريب حريق|حرائق",
+        "fire drill|inspection", "تدريب حريق|حرائق",
     ]),
     "C-smoking": ("איסור עישון, או יציאה לעשן. \"התחיל לעשן\" דחוף", [
-        "אסור|מותר|אפשר|יוצא|יוצאת|יוצאים|יצא|יצאו|באים|הולכים|הולך|יורדים|עומדים|יושבים|רוצה|רוצים|פינה|מקום|אנשים לעשן",
-        "אנשים יוצאים|באים|הולכים|עומדים|יורדים לעשן", "לעשן|מעשן|מעשנת סיגריה|סיגריות|נרגילה",
+        "מעשנת סיגריה|סיגריות|נרגילה",
     ]),
     "C-smoker": ("אדם שמעשן, כשכל ההודעה ברורה. חפץ שמעשן, גם של שכן, דחוף", [
-        "שכן|דייר|מישהו|אדם|איש|בחור|שומר|אורח|מי מעשן", "שכנה|דיירת|מישהי|אישה|בחורה|אורחת מעשנת", "שכן|דייר|מישהו פה|כאן|שם|שוב|תמיד|שלי|שלנו מעשן",
-        "שכן|דייר|מישהו כל הזמן מעשן",
+        "שכנה|דיירת|מישהי|אישה|בחורה|אורחת מעשנת",
     ]),
     "C-cigarette": ("עשן של סיגריה או נרגילה", [
-        "עשן סיגריות|סיגריה|נרגילה", "עשן של סיגריות|סיגריה|נרגילה", "cigarette smoke", "сигаретн* дым*", "дым* сигарет*", "دخان سجائر|سيجارة",
+        "cigarette smoke", "сигаретн* дым*", "дым* сигарет*", "دخان سجائر|سيجارة",
     ]),
     "C-bulb": ("נורה, פנס או מנורה שנשרפו. נתיך וכל דבר אחר נשארים דחופים", [
-        "נורה|פנס|מנורה נשרף|נשרפה", "נשרף|נשרפה נורה|פנס|מנורה",
-    ]),
-    "C-stove": ("כיריים שלא נדלקות. עם גז או ריח באותה פנייה דחוף", [
-        "אש בכיריים|בכירה לא נדלקת",
+        "נורה|פנס|מנורה נשרפה", "נשרפה נורה|פנס|מנורה",
     ]),
     "C-empty-elevator": ("המעלית תקועה ונאמר במפורש שאין בה איש. ספק, אין מענה, דפיקות או \"חוץ ממני\" דחוף", [
         "מעלית תקועה|נתקעה אין איש|אנשים|מישהו בפנים", "מעלית תקועה|נתקעה אין אף אחד בפנים",
     ]),
     "C-no-hurry": ("\"לא בוער\" במובן של לא ממהר, כשהמילים צמודות", [
-        "לא כל כך בוער", "לא ממש בוער",
+        "לא ממש בוער",
     ]),
     "C-polite": ("בקשת עזרה: רגילה רק עם נושא מוכר ורגיל (שער, חשבון, מפתח). לבד או עם נושא לא ברור דחופה", [
         "please help", "please help me|us", "help please", "help me", "help me|us|with", "help us with", "can|could you help", "can|could you help me|us",
@@ -246,12 +299,53 @@ CALM = {
         "شكرا على|للمساعدة|لمساعدتكم", "شكرا على مساعدة",
     ]),
 }
+# The only expressions that may take down what 2.81.1 marks urgent: the list the owner decides on.
+CALM_ROUTINE = {
+    "C-detector": ("גלאי: סוללה או תקלה, רק עם מילת תחזוקה", [
+        "גלאי עשן|אש",
+    ]),
+    "C-fire-door": ("דלת אש ויציאת חירום: רק עם מילת תחזוקה. נעולה, תקועה או חסומה דחופה", [
+        "דלת|דלתות|דלתי אש",
+    ]),
+    "C-fire-single": ("ציוד בודד: מטף, גלגלון, עמדה או ארון, רק עם מילת תחזוקה. לקרוא לכיבוי אש או לחכות לו דחוף", [
+        "מטף|מטפים|גלגלון|עמדת|ארון כיבוי אש", "ארון|גלגלון אש",
+    ]),
+    "C-fire-system": ("מערכת או רכזת, גילוי או כיבוי: רק ביקורת או תחזוקה מתוזמנת. תקולה, לא עובדת, דולפת או מצפצפת דחופה", [
+        "כיבוי|גילוי|מערכת|בטיחות אש",
+    ]),
+    "C-flood-sensor": ("חיישן הצפה: סוללה או תקלה, רק עם מילת תחזוקה. חיישן שמצפצף או מתריע דחוף", [
+        "חיישן|חיישני|רגש|גלאי הצפה",
+    ]),
+    "C-drill": ("תרגיל או ביקורת", [
+        "תרגיל|תרגול אש|שריפה|שרפה", "ביקורת|בדיקת אש",
+    ]),
+    "C-smoking": ("איסור עישון, או יציאה לעשן. \"התחיל לעשן\" דחוף", [
+        "אסור|מותר|אפשר|יוצא|יוצאת|יוצאים|יצא|יצאו|באים|הולכים|הולך|יורדים|עומדים|יושבים|רוצה|רוצים|פינה|מקום|אנשים לעשן",
+        "אנשים יוצאים|באים|הולכים|עומדים|יורדים לעשן", "לעשן|מעשן סיגריה|סיגריות|נרגילה",
+    ]),
+    "C-smoker": ("אדם שמעשן, כשכל ההודעה ברורה. חפץ שמעשן, גם של שכן, דחוף", [
+        "שכן|דייר|מישהו|אדם|איש|בחור|שומר|אורח|מי מעשן", "שכן|דייר|מישהו פה|כאן|שם|שוב|תמיד|שלי|שלנו מעשן", "שכן|דייר|מישהו כל הזמן מעשן",
+    ]),
+    "C-cigarette": ("עשן של סיגריה או נרגילה", [
+        "עשן סיגריות|סיגריה|נרגילה", "עשן של סיגריות|סיגריה|נרגילה",
+    ]),
+    "C-bulb": ("נורה, פנס או מנורה שנשרפו. נתיך וכל דבר אחר נשארים דחופים", [
+        "נורה|פנס|מנורה נשרף", "נשרף נורה|פנס|מנורה",
+    ]),
+    "C-stove": ("כיריים שלא נדלקות. עם גז או ריח באותה פנייה דחוף", [
+        "אש בכיריים|בכירה לא נדלקת",
+    ]),
+    "C-no-hurry": ("\"לא בוער\" במובן של לא ממהר, כשהמילים צמודות", [
+        "לא כל כך בוער",
+    ]),
+}
 UPKEEP = {
     "beep": [
         "מצפצף|מצפצפת", "beeping|beeps|chirping", "يصفر", "пищит",
     ],
     "scheduled": [
         "ביקורת|תחזוקה|שנתי|שנתית|תקופתי|תקופתית|לתאם", "test|inspection|maintenance", "صيانة", "проверка",
+        "בדיקה|בדיקת", "annual",
     ],
     "fault": [
         "לתקן|תיקון|להחליף|החלפה|החלפת|להתקין|התקנה|התקנת", "תוקף של", "פג תוקף|תוקפו", "סוללה|סוללות|בטריה|בטרייה|תוקף|ציר|צירים|צבע|לצבוע|ידית|שלט",
@@ -259,6 +353,7 @@ UPKEEP = {
         "battery|batteries|broken|faulty|missing|repair|replace|replacement|fix|expired|hinge|paint",
         "not|doesnt|wont|isnt close|closing|work|working|latch", "بطارية|ضعيفة|مكسور|مكسورة|ناقص|ناقصة|تغيير|تصليح|معطل|معطلة", "لا يغلق|تغلق|يعمل|تعمل",
         "батаре*", "села|разряжена|сломан|сломана|сломано|заменить|ремонт|починить", "не закрывается|работает",
+        "פתוח|פתוחה|ריק|ריקה|מלוכלך|מלוכלכת|לנקות|ניקוי|רופף|רופפת|חורק|שימון|לשמן", "תקוע|תקועה פתוח|פתוחה", "נטרק|נטרקת|טורקת חזק|ברעש", "נפל|נפלה מהתקרה|מהקיר|מהמקום", "תלוי|תלויה על חוט", "install|installation|loose|empty", "stuck open", "not|doesnt|wont|isnt shut|shutting", "поменять|замена|установить", "تبديل|تركيب",
     ],
 }
 PLAIN = {
@@ -273,6 +368,7 @@ PLAIN = {
     ],
     "equipment": [
         "מטף|מטפים|גלגלון|עמדה|עמדת|ארון|דלת|גלאי",
+        "חיישן|חיישני|רגש|מחזיר|זכוכית", "של|בגלל|במקום", "עד הסוף", "להזמין|לשלוח|טכנאי|נשאר|נשארת|נשארה|נגמר|נגמרה|חלש|חלשה|שמן", "כל כמה|דקה|שעה", "כמה|דקות|שעות|שניות", "משרד|משרדים|ישיבות|משאבות|דירה|שלי|שלנו", "handle|low|meeting|office|apartment|my|keeps", "مقبض",
     ],
     "system": [
         "מערכת|רכזת|לוח",
@@ -325,6 +421,61 @@ NOW_CALM = {
 }
 
 
+# Equipment and ordinary upkeep: no fire, no gas, no flood. Written before the words were added to the seed.
+EQUIPMENT_ROUTINE = {
+    "detector": [
+        "להחליף סוללה בגלאי עשן", "להחליף סוללה בגלאי העשן במשרד", "גלאי עשן נפל מהתקרה", "גלאי העשן בלובי תלוי על חוט", "להזמין בדיקה שנתית לגלאי עשן",
+        "בדיקת גלאי עשן ביום ראשון", "בדיקה תקופתית לגלאי עשן", "להתקין גלאי עשן בחדר ישיבות", "לנקות את גלאי העשן", "גלאי העשן מלוכלך וצריך ניקוי",
+        "גלאי עשן מצפצף בגלל סוללה חלשה", "גלאי העשן בקומה 2 מצפצף כל כמה דקות", "לשלוח טכנאי להחליף סוללה בגלאי עשן", "הסוללה של גלאי העשן נגמרה",
+        "גלאי העשן שלנו מצפצף", "הגלאי עשן בדירה שלי מצפצף", "the smoke detector in my apartment keeps beeping",
+        "smoke detector battery is low", "annual smoke detector test", "install a smoke detector in the meeting room", "поменять батарейку в датчике дыма",
+        "замена батарейки в датчике дыма", "تبديل بطارية كاشف الدخان",
+    ],
+    "fire door": [
+        "ידית דלת האש רופפת", "ציר של דלת אש חורק", "דלת אש צריכה שימון", "fire door handle is loose",
+        "דלת אש לא נסגרת", "דלת אש לא נסגרת עד הסוף", "דלת האש תקועה פתוחה", "דלת האש נשארת פתוחה", "הידית של דלת האש שבורה", "מחזיר השמן של דלת האש דולף",
+        "מחזיר שמן בדלת אש מקולקל", "דלת האש נטרקת חזק", "the fire door is stuck open", "fire door handle is broken", "fire door does not shut",
+        "مقبض باب الحريق مكسور",
+    ],
+    "fire equipment": [
+        "fire extinguisher is empty", "ארון כיבוי אש פתוח", "הזכוכית של ארון כיבוי האש שבורה", "מטף כיבוי אש ריק", "להזמין מטף כיבוי אש חדש במקום מטף שפג תוקפו", "בדיקה שנתית של מערכת כיבוי אש",
+    ],
+    "flood sensor": [
+        "חיישן הצפה צריך סוללה", "להחליף סוללה בגלאי הצפה", "חיישן ההצפה בחדר המשאבות לא עובד",
+    ],
+}
+# The same equipment and the same words, and a danger, or a doubt.
+EQUIPMENT_DANGER = {
+    "smoke": [
+        "יש עשן בחדר מדרגות", "עשן במשרד", "עשן בחדר ישיבות", "יש עשן בגלל סוללה", "עשן כל כמה דקות", "לבדוק עשן במשרד", "הסוללה של גלאי העשן בוערת",
+        "הסוללה בגלאי מעלה עשן", "להחליף סוללה בגלאי עשן, יש עשן במסדרון", "גלאי עשן נפל ויש עשן", "גלאי העשן נפל מהתקרה על ילד", "גלאי עשן צופר כל כמה דקות",
+        "יוצא עשן מהגלאי", "טכנאי לגלאי עשן", "לבדוק את גלאי העשן", "smoke in the meeting room", "smoke from the battery", "smoke detector battery is low and there is smoke",
+        "дым из батарейки", "دخان من البطارية",
+    ],
+    "fire door": [
+        "דלת אש פתוחה ויש עשן", "דלת אש לא נסגרת ויש עשן בחדר מדרגות", "השלט של דלת האש נפל", "דלת האש חמה", "הידית של דלת האש חמה", "דלת האש תקועה", "דלת האש לא נפתחת", "דלת אש נעולה",
+        "הידית של דלת האש שבורה ואי אפשר לצאת", "דלת האש תקועה פתוחה ויוצא עשן", "the fire door is stuck", "the fire door is stuck open and there is smoke",
+    ],
+    "fire equipment": [
+        "ארון כיבוי אש פתוח ויוצא עשן", "מערכת גילוי אש נפלה", "מערכת כיבוי אש ריקה", "בדיקה של מערכת גילוי אש, לא עובדת", "המטף ריק ויש אש", "טכנאי למערכת גילוי אש",
+    ],
+    "gas detector": [
+        "גלאי גז מצפצף", "גלאי הגז במטבח מצפצף", "גלאי הגז צופר", "גלאי גז הופעל", "גלאי הגז מתריע", "אזעקת גז", "gas detector is beeping", "the gas alarm is ringing",
+        "датчик газа пищит", "датчик газа сработал", "كاشف الغاز يصفر",
+    ],
+    "full of": [
+        "המשרד מלא עשן", "חדר המדרגות מלא בעשן", "החדר מלא אש", "הבית מלא גז", "הדירה מלאה גז", "מאין אש",
+    ],
+    "not the ordinary thing": [
+        "גילוי אש זה לא בדיקה", "גלאי עשן מצפצף זה לא הסוללה", "גלאי עשן, זה לא בדיקה", "זה לא עשן סיגריות", "זה לא תרגיל אש", "smoke detector not the battery",
+        "this is not cigarette smoke",
+    ],
+    "flood": [
+        "הצפה בחניון", "חיישן הצפה התריע", "גלאי הצפה מצפצף", "חיישן הצפה צופר", "חיישן ההצפה לא עובד ויש הצפה", "חיישן הצפה",
+    ],
+}
+
+
 def flat(table):
     return [pytest.param(text, id=f"{group}-{i}") for group, texts in table.items() for i, text in enumerate(texts)]
 
@@ -360,6 +511,30 @@ def test_the_shared_function_leaves_an_ordinary_sentence(text):
     assert is_danger("", text) is False
 
 
+@pytest.mark.parametrize("text", ["לא רואים אש", "לא רואים עשן", "שלא תהיה אש"])
+def test_a_word_between_a_negation_and_a_danger_leaves_it_urgent(lex, text):
+    """Intended, and different from 2.81.2 (DANGER-NEGATION-2812), where these are ordinary: "אנחנו לא רואים עשן בכל מקום" is smoke. In doubt it is urgent."""
+    assert "safety" in rules.suggest(text, lex)["flags"]
+
+
+@pytest.mark.parametrize("text", flat(EQUIPMENT_ROUTINE))
+def test_equipment_and_ordinary_upkeep_are_not_urgent(lex, text):
+    assert "safety" not in rules.suggest(text, lex)["flags"] and not danger_words.is_danger("", text)
+
+
+@pytest.mark.parametrize("text", flat(EQUIPMENT_DANGER))
+def test_a_danger_beside_the_same_equipment_is_urgent(lex, text):
+    assert "safety" in rules.suggest(text, lex)["flags"] and danger_words.is_danger("", text)
+
+
+def test_the_new_words_quiet_equipment_only(lex):
+    """"משרד", "טכנאי", "בגלל" and the like are plain beside equipment; beside a person who smokes or a drill they stay unknown, as before."""
+    for text in ("השכן מעשן", "תרגיל אש", "עשן סיגריות", "אסור לעשן"):
+        assert "safety" not in rules.suggest(text, lex)["flags"], text
+        for word in ("בגלל", "טכנאי", "חלשה", "נגמר", "במקום"):
+            assert "safety" in rules.suggest(f"{text} {word}", lex)["flags"], (text, word)
+
+
 def test_stuck_is_a_danger_in_an_elevator_only():
     from smplwise.services.tickets.danger_words import is_danger
 
@@ -389,7 +564,7 @@ def test_the_evidence_points_at_the_words_in_the_original_text(lex):
 
 
 def test_every_word_of_danger_in_the_seed_is_found_by_itself(lex):
-    for name in ("safety", "safety_wide"):
+    for name in ("safety", "safety_wide", "fallen", "no_answer"):
         for entry in rules.seed_entries(name):
             words = " ".join(entry.tokens).replace("*", "")
             assert "safety" in rules.suggest(words, lex)["flags"], words
@@ -398,7 +573,7 @@ def test_every_word_of_danger_in_the_seed_is_found_by_itself(lex):
 def test_a_calm_phrase_holds_only_when_its_words_stand_together(lex):
     """Two words on both sides of a comma are not "fire door": whatever is a danger by itself stays one."""
     checked = 0
-    for entry in rules.seed_entries("calm"):
+    for entry in [*rules.seed_entries("calm"), *rules.seed_entries("calm_routine")]:
         words = [w.replace("*", "") for w in entry.tokens]
         if entry.target in lex.calm_equipment:
             words.append("ביקורת")
@@ -446,8 +621,9 @@ def test_a_polite_request_is_ordinary_only_with_a_topic_we_know(lex):
 def test_the_calm_lists_are_closed():
     seed = json.loads(rules.SEED_PATH.read_text(encoding="utf-8"))
     assert seed["calm"] == {group: rows for group, (_why, rows) in CALM.items()} and seed["upkeep"] == UPKEEP and seed["plain"] == PLAIN
-    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system"]
-    assert all(why for why, _rows in CALM.values())
+    assert seed["calm_routine"] == {group: rows for group, (_why, rows) in CALM_ROUTINE.items()}
+    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system", "C-flood-sensor"]
+    assert all(why for why, _rows in [*CALM.values(), *CALM_ROUTINE.values()])
 
 
 def test_one_unknown_word_and_it_is_a_danger(lex):
@@ -464,10 +640,47 @@ def test_whatever_2_80_marked_urgent_is_still_urgent_but_for_the_closed_list(lex
     quiet = {text for text in old if "safety" not in rules.suggest(text, lex)["flags"]}
     assert quiet == {text for texts in NOW_CALM.values() for text in texts}
     for group, texts in NOW_CALM.items():  # without the expressions of its group each of them is urgent again: nothing else quiets it
-        others = rules.Lexicon(**{**{f: getattr(lex, f) for f in ("stop", "negation", "numbers", "ordinals", "floor_words", "ground_words", "building_words",
-                                                                  "room_words", "emergency_rules", "calm_equipment", "beep_groups")},
-                                  "entries": [e for e in lex.entries if e.kind != "calm" or e.target != group]}).finish()
+        others = replace(lex, entries=[e for e in lex.entries if e.kind != "calm" or e.target != group]).finish()
         assert all("safety" in rules.suggest(text, others)["flags"] for text in texts), group
+
+
+@pytest.fixture(scope="module")
+def before():
+    """The rules and the words of 2.81.1 as they were released (tests/fixtures/intake_2811), run beside the new ones."""
+    folder = Path(__file__).parent / "fixtures" / "intake_2811"
+    loader = importlib.machinery.SourceFileLoader("intake_rules_2811", str(folder / "intake_rules.py.txt"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+    module.SEED_PATH = folder / "intake_seed_he.json"
+    old = module.seed_lexicon(domain_category={d: d for d in rules.seed_domains()})
+    yield lambda text: "safety" in module.suggest(text, old)["flags"]
+    del sys.modules[loader.name]
+
+
+def mixtures():
+    """A negation, something, a joint, and a danger phrase of 2.81.1; and every danger phrase of the new lists after a negation, whole and split."""
+    known = json.loads(rules.SEED_PATH.read_text(encoding="utf-8"))["known"]
+    old = [p for phrases in known["safety"].values() for p in phrases]
+    for no, first, joint in product(("לא", "אין", "בלי", "ולא", "זה לא", "אין פה", "מלא", "no", ""), ("", "ריח", "המעלית", "תרגיל", "גלאי", "המערכת", "סוללה"),
+                                    (" ", ", ", " אבל ", " רק ", ", רק ", ", יש ", ". ", "\n", " ו")):
+        for p in old[len(first) % 3::3]:
+            yield f"{no} {first}{joint}{p}".strip()
+    for name in ("safety", "safety_exact", "safety_wide", "fallen", "calm", "calm_routine"):
+        for e in rules.seed_entries(name):
+            words = [t.replace("*", "") for t in e.tokens]
+            for no, joint in product(("לא ", "אין ", "זה לא ", "not ", ""), (" ", ", ", " רק ")):
+                yield no + joint.join(words)
+                yield no + joint.join(words) + ", אש"
+
+
+def test_nothing_2_81_1_marks_urgent_is_taken_down_but_by_the_routine_list(lex, before):
+    """The rule itself: what 2.81.1 finds OR what was added. Without `calm_routine` nothing comes down, whatever the new phrases and negations say."""
+    only_added = replace(lex, entries=[e for e in lex.entries if e.rule != rules.ROUTINE]).finish()
+    texts = {t for table in (DANGER, ROUTINE, EQUIPMENT_DANGER, EQUIPMENT_ROUTINE) for rows in table.values() for t in rows} | set(mixtures())
+    urgent = [t for t in texts if before(t)]
+    assert len(texts) > 10000 and len(urgent) > 5000
+    assert [t for t in urgent if "safety" not in rules.suggest(t, only_added)["flags"]] == []
 
 
 def test_a_calm_expression_quiets_only_its_own_word(lex):
@@ -493,7 +706,7 @@ def own_lexicon(*rows):
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.executescript("CREATE TABLE ticket_categories(id, name, active, deleted_at); CREATE TABLE ticket_org_locations(id, name, active);"
-                       "CREATE TABLE ticket_intake_lexicon(id, kind, target_id, phrase, created_at);")
+                       "CREATE TABLE ticket_intake_lexicon(id, kind, target_id, phrase, created_at); CREATE TABLE settings(key, value, updated_at);")
     conn.executemany("INSERT INTO ticket_intake_lexicon VALUES (?,?,?,?,'')", [(str(i), *r) for i, r in enumerate(rows)])
     before = [tuple(r) for r in conn.execute("SELECT * FROM ticket_intake_lexicon")]
     lexicon = intake.build_lexicon(conn)
@@ -505,3 +718,21 @@ def test_what_the_installation_added_itself_still_counts_and_the_new_words_reach
     own = own_lexicon(("urgency", "urgent", "גלאי עשן"), ("urgency", "urgent", "משאבה כבויה"), ("urgency", "low", "עשן מהמנגל"), ("urgency", "high", "אש במנגל"))
     urgency = {t: rules.suggest(t, own)["urgency"]["value"] for t in ("גלאי עשן מצפצף", "המשאבה כבויה", "עשן מהמנגל", "אש במנגל", "אדם לכוד", "אש בפיר")}
     assert urgency == {"גלאי עשן מצפצף": "urgent", "המשאבה כבויה": "urgent", "עשן מהמנגל": "low", "אש במנגל": "high", "אדם לכוד": "urgent", "אש בפיר": "urgent"}
+
+
+@pytest.mark.parametrize("text", [
+    "גלאי עשן מצפצף, החדר מלא", "חיישן הצפה תקול, המרתף מלא", "זה תרגיל אש?", "יש תרגיל אש או לא?", "גלאי העשן מצפצף, כבר החלפת סוללה",
+    "גלאי עשן מצפצף, יש סוללה חדשה", "גלאי עשן מצפצף בקומה 3 וגלאי עשן מצפצף בקומה 4", "גלאי עשן מצפצף בקומה 3 ובקומה 4", "is this a fire drill?",
+    "גלאי עשן מצפצף עם סוללה חדשה", "גלאי עשן מצפצף גם בלובי וגם בחניון", "גלאי עשן מצפצף בלובי ובחניון", "תרגיל אש, קומה שני?",
+])
+def test_a_routine_request_with_a_doubt_stays_urgent(lex, text):
+    """A full room, a drill somebody asks about, two detectors, a beep with a new battery."""
+    assert "safety" in rules.suggest(text, lex)["flags"]
+
+
+@pytest.mark.parametrize("text", [
+    "יש תרגיל אש ביום ראשון?", "מתי ביקורת כיבוי האש?", "when is the fire drill?", "מתי תרגיל האש?", "גלאי עשן מצפצף", "גלאי עשן מצפצף בקומה 3",
+    "להחליף סוללה בגלאי עשן בקומה 3 ובגלאי עשן בקומה 4", "תרגיל אש", "תרגיל אש מחר", "תרגיל אש ביום שני?", "גלאי עשן מצפצף בחדר מדרגות בקומה 3",
+])
+def test_and_without_one_it_is_ordinary(lex, text):
+    assert "safety" not in rules.suggest(text, lex)["flags"]

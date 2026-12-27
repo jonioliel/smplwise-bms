@@ -168,13 +168,20 @@ export function markerKind(t: EventKind): 'person' | 'vehicle' | 'motion' | 'lin
 /** Subscribe to pushed events; returns a stop function. Reconnects with back-off while the page is open.
  * CR-SOCKETS-2439 (07:F6): the shared reconnecting socket (api/reconnecting-socket.ts) - back-off 2 s .. 30 s as before (now with a
  * small jitter), a constructor that throws is retried, and a socket silent past SOCKET_SILENT_MS (the server's heartbeat is every 30 s)
- * or stuck connecting is replaced at once, also on resume. `env`: tests only (fake clock and sockets). */
-export function subscribeEvents(onEvent: (ev: VmsEvent) => void, onState?: (s: IngestState | null, connected: boolean) => void, env?: SocketEnv): () => void {
+ * or stuck connecting is replaced at once, also on resume. `env`: tests only (fake clock and sockets).
+ * STREAM-HEARTBEAT-2820: `onAgain` - the socket is open again after it was away: what was stored meanwhile was not pushed, so the screen
+ * reads its list again. */
+export function subscribeEvents(onEvent: (ev: VmsEvent) => void, onState?: (s: IngestState | null, connected: boolean) => void, env?: SocketEnv, onAgain?: () => void): () => void {
+  let opened = false;
   return openReconnectingSocket({
     url: wsUrl('events/ws'),
     env,
     maxDelayMs: 30_000,
-    onOpen: () => onState?.(null, true),
+    onOpen: () => {
+      onState?.(null, true);
+      if (opened) onAgain?.();
+      opened = true;
+    },
     onDown: () => onState?.(null, false),
     onMessage: (data) => {
       try {

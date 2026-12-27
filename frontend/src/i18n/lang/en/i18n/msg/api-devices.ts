@@ -21,7 +21,7 @@ export const en = {
   'יצירת תפקיד': 'Role created',
   'עדכון תפקיד': 'Role updated',
   'מחיקת תפקיד': 'Delete role',
-  'מנהל ראשון (bootstrap)': 'First administrator (bootstrap)',
+  'מנהל המערכת הראשון (bootstrap)': 'First system administrator (bootstrap)',
   'משתמש הושבת במערכת הבית': 'User disabled in the home system',
   'משתמש הופעל במערכת הבית': 'User enabled in the home system',
   'סנכרון ספרייה': 'Directory sync',

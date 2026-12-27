@@ -19,6 +19,7 @@ import { docLang } from '../i18n/core';
 import { figureLabel, sh, shortDuration } from '../i18n/shift-handover';
 import { handoverCss, handoverView } from '../shift/handover-view';
 import { refreshShift } from '../shift/store';
+import { shiftAccess } from '../shift/area-store';
 
 const POLL_MS = 60_000;
 const ICONS: Record<string, IconName> = {
@@ -346,7 +347,7 @@ export class LiveShift extends LitElement {
     const options = [...keys, ...(this.period.startsWith('h:') ? [this.period] : [])];
     const waiting = !!this.cur?.pending;
     const site = this.cur?.access !== 'scoped';
-    return html`<sw-page heading=${sh('title')} subheading=${this.subheading()} data-shift-page data-period=${this.period}>
+    return html`<sw-page heading=${sh('title')} subheading=${this.subheading()} backHref=${shiftAccess()?.teams ? '#/shift/now' : ''} data-shift-page data-period=${this.period}>
       <div class="actions" slot="actions">
         <sw-segmented size="sm" label=${sh('periodLabel')} value=${this.period} data-shift-period ?disabled=${!this.cur}
           .options=${options.map((p) => ({ value: p, label: this.periodLabel(p), attrs: { 'data-period': p.startsWith('h:') ? 'handover' : p } }))}

@@ -35,6 +35,8 @@ interface Opts {
   refuse?: string;
   /** RESIDENT-BILLS-2790: the first card of a unit is marked "receives bills"; null: the caller is not told */
   seesBills?: boolean | null;
+  /** COMMITTEE-ROLE-NOTE-2820: the caller may assign every role, or some */
+  assigns?: 'all' | 'some';
   /** LOW-SCREEN-CUTS-2810: the first card has every line a card can have at once */
   full?: boolean;
   /** LOW-SCREEN-CUTS-2810: that card is of a resident whose name and note are in Arabic */
@@ -121,7 +123,7 @@ const EVERY_LINE = {
 const ARABIC = { name: 'عبد الرحمن محمد الحسيني أبو الهيجاء', note: 'يرجى الاتصال بعد الساعة السادسة مساءً فقط، وليس يوم الجمعة. مفتاح المخزن عند الجار في الشقة ٤.' };
 
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
-  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : [])], count: 0,
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : []), ...(o.assigns ? ['rbac.assign'] : []), ...(o.assigns === 'all' ? ['rbac.roles.manage'] : [])], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [], approves: [], resumes: [] };
   const b = building(o);
@@ -357,6 +359,37 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-tenants-building]')).toBeVisible();
   });
 
+  test('SEARCH-FILTER-COUNT-2810: the badge of the filters key counts the filters - a search text alone shows none, and takes none away', async ({ page }, info) => {
+    const calls = await open(page);
+    const s = scr(page);
+    const badge = s.locator('[data-filter-count]');
+    const key = s.locator('[data-open-filters]');
+    const shot = async (state: string) => {
+      if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/filter-count-${state}-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
+    };
+    await expect(badge).toHaveCount(0);
+    await expect(s.locator('[data-tenants-building]')).toBeVisible(); // a text typed before the building is there is cleared with its choice
+    await s.locator('[data-search]').locator('input').fill('כהן');
+    await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
+    await expect(s.locator('[data-results-count]')).toBeVisible();
+    await shot('text');
+    await expect.soft(badge, 'a search text alone: no filter is on').toHaveCount(0);
+    await expect.soft(key, 'the key says no number').toHaveAttribute('aria-label', 'סינון');
+    // one filter beside the text
+    await key.click();
+    await s.locator('[data-filter="channel"]').getByText('ללא ערוץ').click();
+    await expect.poll(() => calls.lists.at(-1)?.get('channel')).toBe('none');
+    await s.locator('sw-dialog .foot .primary').click();
+    await settle(page);
+    await shot('text-and-filter');
+    await expect.soft(badge, 'a search text and one filter').toHaveText('1');
+    await expect.soft(key).toHaveAttribute('aria-label', 'סינון 1');
+    // the text away, the filter stays
+    await s.locator('[data-search]').locator('input').fill('');
+    await expect.poll(() => calls.lists.at(-1)?.has('q')).toBe(false);
+    await expect(badge, 'one filter alone').toHaveText('1');
+  });
+
   test('the editor: a new number warns that the paired phones end; the edit sends only what changed; a refusal sits at its field', async ({ page }) => {
     const calls = await open(page, { refuse: 'tenants_phone_taken' });
     await toUnit(page);
@@ -475,6 +508,45 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(ed.locator('input[data-f="from"]')).toBeVisible();
     await expect(ed.locator('input[data-f="until"]')).toBeVisible();
     await noScroll(page);
+  });
+
+  for (const assigns of ['all', 'some', undefined] as const) {
+    test(`COMMITTEE-ROLE-NOTE-2820: removing the card of a committee member names the role of the user, ${assigns === 'all' ? 'with the way to its screen' : assigns ? 'with the way and whom to ask' : 'and whom to ask'}`, async ({ page }) => {
+      await open(page, { assigns });
+      await toUnit(page);
+      const card = scr(page).locator('tenants-resident-card');
+      const dialog = page.locator('sw-confirm-dialog');
+      const line = dialog.locator('[data-role-note]');
+      await card.locator('[data-remove]').click();
+      await expect(line).toContainText('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".');
+      await settle(page);
+      await page.screenshot({ path: test.info().outputPath('role-note-card.png') });
+      const ask = line.locator('[data-role-note-ask]');
+      if (assigns) {
+        if (assigns === 'all') await expect(ask).toHaveCount(0);
+        else await expect(ask).toHaveText('אם אי אפשר להסיר שם, יש לבקש ממנהל המערכת.');
+        await line.locator('[data-role-note-link]').click();
+        await expect(page).toHaveURL(/#\/system\/access/);
+        await expect(dialog, 'the question closes with the page').toHaveCount(0);
+        return;
+      }
+      await expect(ask).toHaveText('יש לבקש ממנהל המערכת.');
+      await dialog.locator('[data-confirm-cancel]').click();
+      await expect(dialog).toHaveCount(0);
+      // the other resident of the unit is not of the committee: the question alone
+      await scr(page).locator('[data-tenants-unit="u6-1"]').getByText('משה לוי').first().click();
+      await expect(card).toContainText('משה לוי');
+      await card.locator('[data-remove]').click();
+      await expect(dialog.locator('[data-confirm-text]')).toContainText('משה לוי');
+      await expect(line).toHaveCount(0);
+    });
+  }
+
+  test('COMMITTEE-ROLE-NOTE-2820: the line is in the language of the interface', async ({ page }) => {
+    await open(page, { assigns: 'all', lang: 'en' });
+    if (isPhone(page)) await scr(page).locator('sw-segmented.steps button').nth(1).click();
+    await scr(page).locator('tenants-resident-card [data-remove]').click();
+    await expect(page.locator('sw-confirm-dialog [data-role-note]')).toHaveText(/^If they also have a user in the system, .+ Users and permissions\s*$/s);
   });
 
   test('a full apartment: the editor stops a new number before the server, with the limit in words', async ({ page }) => {

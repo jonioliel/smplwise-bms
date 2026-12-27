@@ -283,8 +283,12 @@ const waterExtraCss = css`
       scrollbar-width: thin;
     }
   }
-  /* a sheet's form keeps its save / cancel row in view: the row sticks to the foot of the scrolling sheet body */
+  /* a sheet's form keeps its save / cancel row in view: the row sticks to the foot of the scrolling sheet body. FORM-ERROR-SEEN-2820: the
+     answer of the server stands in it, over the buttons: at the end of the form it stayed under this bar or below the edge of the sheet */
   .formacts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sw-s-3);
     position: sticky;
     inset-block-end: 0;
     z-index: 2;
@@ -371,6 +375,14 @@ const waterExtraCss = css`
     }
   }
   @media (max-width: 767px) {
+    /* METERS-WIDTH-2820: the four columns of a bill with large amounts do not fit between the wide margins on a phone */
+    .paper {
+      padding-inline: var(--sw-s-3);
+    }
+    .paper th,
+    .paper td {
+      padding-inline: var(--sw-s-1);
+    }
     .formgrid {
       grid-template-columns: minmax(0, 1fr);
     }

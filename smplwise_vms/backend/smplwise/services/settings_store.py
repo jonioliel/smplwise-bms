@@ -219,7 +219,7 @@ DEFAULTS: dict[str, str] = {
     "ui.dd_panel_groups": "{}",
     # owner 2026-09-30 (phone UX guards): which kinds of management the phone UI (< 768 px) hides - a JSON object of booleans,
     # shape and defaults in services/mobile_options.py; read back as an object. A UX guard only: permissions are unchanged.
-    "ui.mobile": '{"hide_structure":true,"hide_layout_editor":false,"hide_wall_arrange":false,"hide_settings_writes":false,"hide_permissions":false,"hide_control_images":true}',
+    "ui.mobile": '{"hide_structure":true,"hide_layout_editor":false,"hide_wall_arrange":false,"hide_settings_writes":false,"hide_permissions":false,"hide_control_images":true,"menu_one_row":false}',
     # 2.29.0 (owner decisions 2026-10-29): the building cross-section, the synoptic map and the (off by default) fire-alarm UI - one JSON object of options,
     # shape and defaults in services/xs_options.py; read back as an object. Fire detection is NOT a product feature: fire_ui only prepares the UI.
     "ui.xs": json.dumps(xs_options.DEFAULT, separators=(",", ":")),

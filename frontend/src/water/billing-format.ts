@@ -31,7 +31,7 @@ export function fmtVolume(m3: string | number | null | undefined): { value: stri
 export function fmtIls(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === '') return '';
   const n = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(n) ? `${ILS.format(n)} ₪` : '';
+  return Number.isFinite(n) ? `${ILS.format(n)}\u00a0₪` : '';
 }
 
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: the sum of decimal strings the server may leave null (no period yet) or absent (no money permission);
@@ -183,7 +183,15 @@ export function astOf(terms: Term[]): Record<string, unknown> | null {
   return ast;
 }
 
-/** Bills that are due and unpaid on `today` (YYYY-MM-DD): issued or sent with a due date before today. */
-export function isLate(b: { state: BillState; due_date: string | null }, today: string): boolean {
-  return (b.state === 'issued' || b.state === 'sent') && !!b.due_date && b.due_date < today;
+/** Under the paid sum: what it became once bills that were paid were corrected, and the way there, each side by itself (BILL-CORRECTED-LIST-2820); nothing while no such
+ * bill waits. A correction that was marked as paid itself no longer waits, and what it left to refund is still said. */
+export function correctedParts(s: { corrected?: { paid: string; to_refund?: string; to_add?: string }; refund_marked?: string; paid_voided?: string }): string[] {
+  const c = s.corrected;
+  return [...(c ? [wt('tAfterFix', { sum: fmtIls(c.paid) })] : []), ...(c?.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c?.to_add ? [wt('toAdd', { sum: fmtIls(c.to_add) })] : []),
+    ...(s.refund_marked ? [wt('refundMarked', { sum: fmtIls(s.refund_marked) })] : []), ...(s.paid_voided ? [wt('paidVoided', { sum: fmtIls(s.paid_voided) })] : [])];
 }
+
+/** Beside the balance of a customer; what is to add is a part of the balance. */
+export const balanceParts = (c: { to_refund?: string; to_add?: string; refund_marked?: string; paid_voided?: string }): string[] =>
+  [...(c.to_add ? [wt('toAddOf', { sum: fmtIls(c.to_add) })] : []), ...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []),
+    ...(c.refund_marked ? [wt('refundMarked', { sum: fmtIls(c.refund_marked) })] : []), ...(c.paid_voided ? [wt('paidVoided', { sum: fmtIls(c.paid_voided) })] : [])];

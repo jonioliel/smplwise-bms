@@ -86,7 +86,7 @@ for (const { area, module, tr } of AREAS) {
 
   test(`${area}: Hebrew shows the source text as written; English shows the table; values are filled the same way`, () => {
     const keys = Object.keys(tr.en);
-    const vars = { n: 3, name: 'א', date: '01.02.2026', period: 'מרץ', day: 1, weekday: 'שני', error: 'x', c: '#000000', max: 9, no: '7', list: 'a, b', range: 'r', band: 'b', season: 's', month: 'm', role: 'r' };
+    const vars = { n: 3, name: 'א', date: '01.02.2026', period: 'מרץ', day: 5, weekday: 'שני', error: 'x', c: '#000000', max: 9, no: '7', list: 'a, b', range: 'r', band: 'b', season: 's', month: 'm', role: 'r' };
     const legacyFill = (raw: string): string => raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String((vars as Record<string, unknown>)[k]) : m));
     withLang('he', () => {
       for (const k of keys) {

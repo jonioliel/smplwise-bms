@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { ADMIN_PERMS, RUN_ID, freshMock, mockBackend, openUpdate, runView, withUpdate, type UpdateMock } from './update-run-mocks';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-021 S3: the layout guard (tests/layout-guard.ts) over the update and restart screens, with the mocked backend, in every skin
 // (classic, domus, tesla, bubble) x light / dark x widths 320..1440: the page with and without an update, the blocked state, the
@@ -84,7 +85,7 @@ test.describe('update and restart screens: the layout guard', () => {
         if (stored) sessionStorage.setItem('sw.update.run', id as string);
       }, [NEEDS_STORED.has(sc.name), RUN_ID] as const);
       await page.reload();
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('system-update')?.shadowRoot?.querySelector('sw-card, sw-update-run'), null, { timeout: 20_000 });
       await page.waitForTimeout(500);
       if (sc.act) await sc.act(page);

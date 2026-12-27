@@ -45,7 +45,7 @@ HOW: dict[str, tuple[str, ...]] = {
     "POST /energy/accounts": (SENT,), "PATCH /energy/accounts/{aid}": (THING, SENT),
     "POST /energy/formula/check": (SENT,), "POST /energy/formula/preset": (SENT,),
     "GET /energy/accounts/{aid}/bills": (THING,), "POST /energy/accounts/{aid}/bills": (THING,),
-    "GET /energy/bills": (PART,), "GET /energy/bills/state": (PART,), "GET /energy/bills/{bid}": (THING,), "GET /energy/bills/{bid}/events": (THING,),
+    "GET /energy/bills": (PART,), "GET /energy/bills/state": (PART,), "GET /energy/bills/not-made": (PART,), "GET /energy/bills/{bid}": (THING,), "GET /energy/bills/{bid}/events": (THING,),
     "GET /energy/bills/{bid}/pdf": (THING,), "POST /energy/bills/{bid}/recalculate": (THING,), "DELETE /energy/bills/{bid}": (THING,),
     "POST /energy/bills/{bid}/issue": (THING,), "POST /energy/bills/{bid}/sent": (THING,),
     "GET /energy/bills/{bid}/before-issue": (THING, PART), "POST /energy/bills/{bid}/jumps": (THING,), "POST /energy/bills/{bid}/jumps/preview": (THING,),
@@ -57,7 +57,7 @@ HOW: dict[str, tuple[str, ...]] = {
     "GET /infra/water/accounts": (PART,), "GET /infra/water/accounts/{aid}": (THING,), "GET /infra/water/accounts/{aid}/status": (THING,),
     "GET /infra/water/accounts/{aid}/history": (THING,), "POST /infra/water/accounts": (SENT,), "PATCH /infra/water/accounts/{aid}": (THING, SENT),
     "POST /infra/water/formula/preset": (SENT,),
-    "GET /infra/water/accounts/{aid}/bills": (THING,), "POST /infra/water/accounts/{aid}/bills": (THING,), "GET /infra/water/bills": (PART,),
+    "GET /infra/water/accounts/{aid}/bills": (THING,), "POST /infra/water/accounts/{aid}/bills": (THING,), "GET /infra/water/bills": (PART,), "GET /infra/water/bills/not-made": (PART,),
     "GET /infra/water/bills/{bid}": (THING,), "GET /infra/water/bills/{bid}/events": (THING,), "GET /infra/water/bills/{bid}/pdf": (THING,),
     "POST /infra/water/bills/{bid}/recalculate": (THING,), "DELETE /infra/water/bills/{bid}": (THING,), "POST /infra/water/bills/{bid}/issue": (THING,),
     "POST /infra/water/bills/{bid}/sent": (THING,),
@@ -303,7 +303,8 @@ def test_hours_on_nobodys_bill_are_told_without_the_bill_of_another_building(two
     everything, hers, refused = p.both_answers(bill, marks)
     [all_of_it], [told] = everything["unbilled_hours"], hers["unbilled_hours"]
     assert all_of_it["bill"] == {"id": last["id"], "number": last["number"]} and float(all_of_it["amount"]) == (6 if medium == "energy" else 0.3)
-    assert told == {**all_of_it, "bill": {"id": "other", "number": ""}} and refused["unbilled_hours"] == [told]
+    assert all_of_it["change"] is not None, "a correction of that bill has these hours, and the meter that the account got since"
+    assert told == {**all_of_it, "bill": {"id": "other", "number": ""}, "change": None} and refused["unbilled_hours"] == [told]
 
 
 @pytest.mark.parametrize("medium", ["energy", "water"])

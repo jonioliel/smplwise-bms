@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import type { ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
+import type { BillNotMade, DaysNotBilled, ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -14,6 +14,11 @@ export interface WaterMockOptions {
   modules?: Record<string, unknown>;
   /** CUSTOMER-ROLE-2800: more permissions the session reports, beside the ones of `rights` */
   holds?: string[];
+  /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made; the reads that fail (500), by the path under `infra/water/` */
+  notMade?: BillNotMade[];
+  /** BILL-DAYS-NOT-BILLED-2820: the groups with days on no bill */
+  unbilled?: DaysNotBilled[];
+  fails?: RegExp;
   /** WATER-BILL-WORDS-2800: the last bill of the first account is its draft */
   lastDraft?: boolean;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
@@ -21,11 +26,13 @@ export interface WaterMockOptions {
   /** the viewer's water rights; default: all */
   rights?: Partial<{ can_view: boolean; can_manage: boolean; can_configure: boolean; can_ack: boolean; can_bills: boolean }>;
   /** DATA-RULES-2-2550: the account status names days between issued bills that no bill covers (`billing_gaps`); absent = none */
-  gaps?: { from: string; to: string; cancelled?: boolean }[];
+  gaps?: { from: string; to: string; cancelled?: boolean; why?: 'part' | 'ahead' | 'before' | 'deleted' }[];
   /** BILL-DRAFT-CLEANUP-2800: the days that get no bill by decision (`days_given_up`); the two calls below move days between the lists */
   givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
   /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
   draft?: Record<string, unknown>;
+  /** WATER-METER-MID-MONTH-2820: the meters in the document of every bill, with where the consumption of each begins */
+  billMeters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
   /** BILL-PAPER-WATER-2800: the code every request of a bill's PDF is refused with; `pdf_unavailable` also makes the bill say so */
   pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
@@ -34,8 +41,16 @@ export interface WaterMockOptions {
   places?: Record<string, MeterPlace>;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** WATER-BILLS-200-2820: this many older bills, a month each: every third is a draft, and the others were sent and are late. */
+  olderBills?: number;
+  /** WATER-BILLS-200-2820: this many more customers. */
+  moreCustomers?: number;
+  /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
+  sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
   shown?: { id: string; litres: number };
+  /** METER-REPLAY-2820: this meter sends old readings, and until when they wait */
+  waiting?: { id: string; until: string };
   /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on (`infra/water/places`); a PATCH of a meter with a place moves it there.
    * `stale`: somebody else changed the meter first, and the save is refused once */
   placeList?: ConnectPlaces;
@@ -45,7 +60,7 @@ export interface WaterMockOptions {
   /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
   paidBefore?: { number: string; total: string; on: string; difference: string; to_pay?: boolean };
   /** a note of the server on every bill, as it is sealed and in the reader's language */
-  note?: { code: string; text_he: string; text: string };
+  note?: { code: string; text_he: string; text: string; staff_only?: boolean };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
   /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */
@@ -156,13 +171,29 @@ const ACCOUNTS = [
   { id: 'ac4', name: 'פחת בניין', cust: 'c1', meters: ['w1', 'w2', 'w3', 'w4', 'w5'], sentence: 'מונה ראשי עירוני פחות כל מוני המשנה', m3: '30.55', amt: '487.88', last: null },
 ];
 
-const BILLS = [
+interface MockBill { id: string; acc: string; number: string | null; state: string; m3: string; total: string; due: string | null; period: { from: string; to: string } }
+const BILLS: MockBill[] = [
   { id: 'b1', acc: 'ac1', number: 'W-2026-0031', state: 'issued', m3: '68.20', total: '1284.60', due: '2026-11-15', period: { from: '2026-09-01', to: '2026-09-30' } },
   { id: 'b2', acc: 'ac2', number: 'W-2026-0032', state: 'paid', m3: '29.10', total: '548.21', due: '2026-11-15', period: { from: '2026-09-01', to: '2026-09-30' } },
   { id: 'b3', acc: 'ac3', number: 'W-2026-0033', state: 'sent', m3: '21.90', total: '412.30', due: '2026-10-20', period: { from: '2026-09-01', to: '2026-09-30' } },
   { id: 'b4', acc: 'ac1', number: null, state: 'draft', m3: '71.45', total: '1346.40', due: null, period: PERIOD },
   { id: 'b5', acc: 'ac2', number: 'W-2026-0027', state: 'void', m3: '27.40', total: '516.10', due: '2026-10-15', period: { from: '2026-08-01', to: '2026-08-31' } },
 ];
+
+/** One answer of a list, as the server cuts it: from a page (`offset`) or from the row after the last one that was read (`after`). */
+function part<T>(all: T[], o: URLSearchParams, key: (row: T) => string): { items: T[]; next: string | null } {
+  const after = o.get('after');
+  const from = after ? all.findIndex((row) => key(row) === after) + 1 : Number(o.get('offset') ?? 0);
+  const to = from + Number(o.get('limit') ?? 200);
+  return { items: all.slice(from, to), next: to < all.length ? key(all[to - 1]) : null };
+}
+
+function olderBills(n: number): MockBill[] {
+  return Array.from({ length: n }, (_, i) => {
+    const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10), draft = i % 3 === 0;
+    return { id: `old${i}`, acc: 'ac3', number: draft ? null : `OLD-${String(i).padStart(4, '0')}`, state: draft ? 'draft' : 'sent', m3: '10.00', total: '100.00', due: draft ? null : last, period: { from: `${last.slice(0, 7)}-01`, to: last } };
+  });
+}
 
 function billSummary(b: (typeof BILLS)[number]) {
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
@@ -229,6 +260,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
   let gaps = opts.gaps;
   let givenUp = opts.givenUp ?? [];
   const places: Record<string, MeterPlace | null> = { ...opts.places };
+  const named: Record<string, { display_name?: string; kind?: string }> = {}; // what a PATCH changed of a meter
   const revisions: Record<string, number> = {};
   let stale = opts.stale;
   const perms = PERMS.filter((p) => (p !== 'water.view' || rights.can_view) && (p !== 'water.manage' || rights.can_manage) && (p !== 'water.bills' || rights.can_bills) && (p !== 'water.ack' || rights.can_ack) && (p !== 'system.configure' || rights.can_configure));
@@ -244,6 +276,8 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const placed = (id: string) => (places[id] ? { place: places[id] } : {}); // the server names a place only where one was given
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
+    if (opts.fails?.test(w)) return err(route, 500, 'internal', 'תקלה');
+    if (w === 'bills/not-made') return json(route, { items: opts.notMade ?? [], unbilled: opts.unbilled ?? [] });
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
@@ -272,7 +306,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         });
       }
       if (req.method() === 'PATCH') {
-        const b = req.postDataJSON() as { revision: number; floor_id?: string | null; unit_id?: string | null };
+        const b = req.postDataJSON() as { revision: number; floor_id?: string | null; unit_id?: string | null; display_name?: string; kind?: string };
         if (stale) {
           stale = false;
           revisions[m.id] = b.revision + 1;
@@ -281,9 +315,10 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         const f = opts.placeList?.floors.find((x) => x.id === b.floor_id);
         const u = opts.placeList?.units.find((x) => x.id === b.unit_id);
         if ('floor_id' in b) places[m.id] = f ? { floor_id: f.id, floor_name: f.name, building_id: f.building_id, building_name: f.building_name, unit_id: u?.id ?? null, unit_label: u?.label ?? null, unit_kind: u?.kind ?? null } : null;
+        named[m.id] = { ...named[m.id], ...(b.display_name ? { display_name: b.display_name } : {}), ...(b.kind ? { kind: b.kind } : {}) };
         revisions[m.id] = b.revision + 1;
       }
-      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), ...named[m.id], revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, ...(opts.waiting?.id === m.id ? { held: { value_l: 1, at: iso(H), until: opts.waiting.until } } : {}), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
@@ -312,7 +347,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
-      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage },
+      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true, 'water.auto_bill_hold_catch_up': false, 'water.bill_tell_catch_up': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage, 'water.auto_bill_hold_catch_up': rights.can_manage, 'water.bill_tell_catch_up': rights.can_manage },
         ranges: { [key]: { min: 30, max: 3650, kind: 'int', label_he: 'יומן התראות המים (ימים)', permission: 'system.configure' } }, sampler_running: true });
     }
     if (w === 'alerts') return rights.can_manage || rights.can_configure ? json(route, { rules: RULES, snooze: SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 3, can_edit: rights.can_configure }) : err(route, 403, 'forbidden', 'אין הרשאה');
@@ -320,7 +355,11 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (w === 'billing/shared') return json(route, { vat: { current: { effective_from: '2025-01-01', rate_percent: '18' }, items: [] }, payment_terms: { mode: 'net_days', days: 30, day_of_month: 10 }, numbering: { customer_digits: 4, format: 'W-{yyyy}-{n}' }, default_price_mode: 'ex_vat', business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001' }, retention: { draft_days: 30, bill_years: 7 }, edit_link: '#/system/settings?tab=infra', can_edit: true });
     if (w === 'tariffs') return json(route, { items: empty ? [] : [TARIFF_FULL] });
     if (w === 'customers/next-number') return json(route, { customer_number: '1004' });
-    if (w === 'customers') return json(route, { items: empty ? [] : CUSTOMERS, total: empty ? 0 : CUSTOMERS.length });
+    if (w === 'customers') {
+      const o = url.searchParams;
+      const all = empty ? [] : [...CUSTOMERS, ...Array.from({ length: opts.moreCustomers ?? 0 }, (_, i) => ({ ...CUSTOMERS[0], id: `more${i}`, customer_number: String(2000 + i), name: `לקוח לדוגמה ${i}` }))];
+      return json(route, { ...part(all, o, (c) => c.customer_number), total: all.length });
+    }
     const cu = /^customers\/([^/]+)$/.exec(w);
     if (cu) {
       const c = CUSTOMERS.find((x) => x.id === cu[1]);
@@ -335,7 +374,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       if (ac[2] === 'days-without-bill') {
         const days = req.method() === 'POST' ? (req.postDataJSON() as { from: string; to: string; reason: string }) : { from: url.searchParams.get('from')!, to: url.searchParams.get('to')!, reason: '' };
         const same = (g: { from: string; to: string }) => g.from === days.from && g.to === days.to;
-        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => !same(g)), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
+        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => g.from < days.from || g.to > days.to), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
         else [gaps, givenUp] = [[...(gaps ?? []), { from: days.from, to: days.to, cancelled: true }], givenUp.filter((g) => !same(g))];
         return json(route, { billing_gaps: gaps, days_given_up: givenUp });
       }
@@ -347,22 +386,31 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
-      const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
-      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
+      // as the server: the counts, the sums and the late ones are of the search and before the state, and the page comes last
+      const o = url.searchParams, find = o.get('q') ?? '';
+      const base = (empty ? [] : [...BILLS, ...olderBills(opts.olderBills ?? 0)]).map(billSummary).map(waiting).map((x): ReturnType<typeof billSummary> & { after_payment?: boolean } => ({ ...x, ...opts.bill?.[x.id] }))
+        .filter((x) => !o.get('customer_id') || x.customer.id === o.get('customer_id')).filter((x) => !find || [x.number ?? '', x.account_name, x.customer.name].some((text) => text.includes(find)));
+      const counts: Record<string, number> = { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 };
+      for (const x of base) counts[x.state] += 1;
+      const late = base.filter((x) => (x.state === 'issued' || x.state === 'sent') && !x.after_payment && !!x.due_date && x.due_date < new Date().toISOString().slice(0, 10)).length;
+      const all = base.filter((x) => !o.get('state') || x.state === o.get('state'));
+      return json(route, { ...part(all, o, (x) => x.id), total: all.length, counts, late, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : []), ...(opts.events?.[b.id] ?? [])] });
-      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] });
+      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [], pay_missing: false });
       if (bi[2] === 'pdf') {
         const no = opts.pdfError;
         if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
+      const made = bill(b, opts.pay, opts.hours, opts.paidBefore);
+      if (opts.billMeters) Object.assign(made.snapshot, { meters: opts.billMeters });
+      return json(route, { ...waiting({ ...made, ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

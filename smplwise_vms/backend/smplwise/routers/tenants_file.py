@@ -24,8 +24,6 @@ and every hidden value share one, exports have their own; the value of the searc
 with the seconds to wait, nothing shown, nothing logged. The apartment file shows removed residents to the management only."""
 from __future__ import annotations
 
-import csv
-import io
 import sqlite3
 from typing import Any, Literal
 
@@ -39,6 +37,7 @@ from ..i18n import register, t
 from ..rbac import Principal, require
 from ..services import step_up
 from ..services.tenants import activity, store, unit_types, vocabulary
+from ..services import csv_file
 from ..services.tenants import export_cells
 from ..services.tenants import router_store as rstore
 from ..services.tenants import file as F
@@ -140,16 +139,6 @@ def card_file(card_id: str, principal: Principal = Depends(current_principal_ro)
             "unit": {"id": c["unit_id"], "label": unit.get("label", ""), "unit_name": name, "residents": residents}}
 
 
-def _csv(table: list[list[Any]], name: str, rows: int) -> Response:
-    buf = io.StringIO()
-    writer = csv.writer(buf, lineterminator="\r\n")
-    for line in table:
-        writer.writerow(export_cells.row(line))  # the module's cell guard: a formula-like text stays text
-    data = ("﻿" + buf.getvalue()).encode("utf-8")
-    return Response(content=data, media_type="text/csv; charset=utf-8",
-                    headers={**CSV_HEADERS, "Content-Disposition": f'attachment; filename="{name}"', "X-Export-Rows": str(rows)})
-
-
 def _export(request: Request, v: Viewer, s: F.Subject, lang: str, name: str) -> Response:
     b = s.building_id
     lvl = _level(v, b)
@@ -159,10 +148,11 @@ def _export(request: Request, v: Viewer, s: F.Subject, lang: str, name: str) -> 
     step_up.guard(v.conn, request, v.principal, EXPORT)
     take_window(request, v, b, "export")
     parts = F.parts_for(v, b, lvl)
-    table = F.export_table(v, s, parts, lang)
+    # the module's cell guard: a formula-like text stays text
+    f, rows = csv_file.written(export_cells.row(line) for line in F.export_rows(v, s, parts, lang))
     with request.app.state.db.write_aside(label="tenants.file.export") as w:
-        F.log_export(w, activity.user(v.principal, _rid(request)), s, parts=parts, rows=len(table) - 1, lang=lang)
-    return _csv(table, name, len(table) - 1)
+        F.log_export(w, activity.user(v.principal, _rid(request)), s, parts=parts, rows=rows, lang=lang)
+    return csv_file.answer(f, rows, name, CSV_HEADERS)
 
 
 @router.get("/tenants/cards/{card_id}/file/export")

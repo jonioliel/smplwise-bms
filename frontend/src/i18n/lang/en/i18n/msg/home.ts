@@ -431,6 +431,7 @@ export const en = {
   '{v1} ₪ {v2} מהחשבון הקודם': '₪{v1} {v2} than the previous bill',
   'בהכנה': 'In preparation',
   'לתשלום': 'To pay',
+  'תוקן אחרי תשלום': 'Corrected after payment',
   'שולם': 'Paid',
   'בוטל': 'Cancelled',
   'פועלת': 'Running',
@@ -1368,4 +1369,7 @@ export const en = {
   'פתיחה': 'open',
   'סגירה': 'close',
   'הטיה {v}%': 'tilt {v}%',
+  'ההתראות לא נטענו': 'The alerts did not load',
+  'אפשר לנסות שוב בעוד רגע.': 'You can try again in a moment.',
+  'האירועים לא נטענו': 'The events did not load',
 };

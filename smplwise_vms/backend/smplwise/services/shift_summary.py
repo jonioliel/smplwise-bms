@@ -46,7 +46,7 @@ ALARM_SOURCES = ("alarm.triggered",)
 SAFETY_SOURCES = ("sensor.smoke", "sensor.leak", "sensor.gas", "sensor.co")
 EMERGENCY_SOURCES = ("door.emergency.started", "door.emergency.partial")
 DOOR_SOURCES = (*EMERGENCY_SOURCES, "door.relock_unconfirmed", "door.window_not_started", "opening.left_open", "door.ring")
-DEVICE_SOURCES = ("camera.offline", "nvr.offline", "recorder.unreachable", "device.unavailable")
+DEVICE_SOURCES = ("camera.offline", "nvr.offline", "recorder.unreachable", "device.unavailable", "sensor.offline", "alarm.offline")
 
 
 class WindowError(ValueError):

@@ -4,10 +4,11 @@ import { test as base, expect as plain, type Locator, type Page, type Route } fr
 import { fixtureMeters } from '../src/electricity/fixtures';
 import { INFRA_ELECTRICITY_PAGES, INFRA_WATER_PAGES, TAB_SECTIONS } from '../src/shell/nav';
 import { ABILITIES, ELECTRICITY, WATER, type Ability } from './helpers/elec-abilities-2780';
-import { installElectricityMock, PERMS } from './electricity-mocks';
+import { installElectricityMock, PERMS, type MockOptions } from './electricity-mocks';
 import { anotherCustomer, installCustomersOn } from './helpers/elec-customers-on-2780';
 import { wizardTo } from './electricity-wizard-helpers';
 import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // ELEC-ONE-PLACE-2780 (the owner, 22.12): everything new in the electricity screens joins what is there - no ability of today disappears and nothing
 // is built a second time. This spec is the ledger of that promise:
@@ -96,7 +97,7 @@ class Ledger {
   async go(route: string): Promise<void> {
     await this.page.goto('about:blank');
     await this.page.goto(`/?design=a&skin=classic&scheme=light#${route}`);
-    await this.page.waitForSelector('sw-app');
+    await appBoots(this.page);
   }
 
   async ready(name: string, state = 'ready', module: 'elec' | 'water' = 'elec'): Promise<Locator> {
@@ -325,7 +326,7 @@ test('electricity: the building filter and the states of the list', async ({ pag
     const items = fixtureMeters().map((m, i) => ({
       id: m.id, display_name: m.name, device_id: null, device_name: null, entity_name: m.name, source_ref: `sensor.${m.id}_energy`, unit: 'kWh', area_id: m.area_id, area_name: m.area_name,
       status: m.status === 'paused' ? 'paused' : 'active', status_reason: null, revision: 1, state: m.status === 'stale' ? 'not_reporting' : m.status, last_report_at: m.last_report_at, value_kwh: m.reading_kwh,
-      today_kwh: m.today_kwh, accounts_count: m.accounts.length, buildings: serves[i % 3],
+      today_kwh: m.today_kwh, month_kwh: m.month_kwh, floor_id: m.floor_id, floor_name: m.floor_name, accounts_count: m.accounts.length, buildings: serves[i % 3],
     }));
     const filter = { buildings: [{ id: 'bA', name: 'מגדל א', is_shared: false }, { id: 'bB', name: 'מגדל ב', is_shared: false }, { id: 'bP', name: 'חניון', is_shared: true }], building: null };
     await page.route('**/api/v1/energy/meters', (r) => json(r, { items, stale_after_minutes: 30, building_filter: filter }));
@@ -341,12 +342,14 @@ test('electricity: the building filter and the states of the list', async ({ pag
     await led.ready('meters', 'empty');
     await expect(led.see('[data-add-meter]')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await installElectricityMock(page, { perms: PERMS.bills, meters: 'error' });
+    // TEST-LOAD-SENSITIVE-2820: one server that recovers. A second one was put in its place under the open page, while other reads of the page could
+    // still be on their way, and "try again" joins a read that is on its way.
+    const server: MockOptions = { perms: PERMS.bills, meters: 'error' };
+    await installElectricityMock(page, server);
     await led.go(`${EL}/meters`);
     const failed = await led.ready('meters', 'error');
     await expect(failed).toContainText('לא ניתן לטעון את המונים');
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await installElectricityMock(page, { perms: PERMS.bills });
+    server.meters = 'ready';
     await failed.locator('button').first().click();
     await led.ready('meters');
     await expect(led.meters()).toHaveCount(12);

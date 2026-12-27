@@ -1,6 +1,6 @@
 # DANGER-SETTINGS-2820 - the manager chooses which requests are urgent
 
-Branch `pilot/DANGER-SETTINGS-2820`, over `pilot/DANGER-WORDS-2820` (`e65a9202ff`) with the shared form of LOST-EDITS-2820. Target 2.82.
+Branch `pilot/DANGER-SETTINGS-2820`, over the first part of `pilot/DANGER-WORDS-2820` (`c1615e6cf7`, only added dangers) with the shared form of LOST-EDITS-2820. Target 2.82.
 No migration. Approved by the owner on 2026-12-25, together with the words of DANGER-WORDS-2820.
 
 ## What changed
@@ -41,4 +41,13 @@ them does not move the revision that the other forms of the page were opened wit
 
 ## Verification
 
-NOT_RUN yet; the results are in the next commit of this document.
+On the PC, at `fa72bfb151`:
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_settings_2820.py` | 37 passed (in two runs, 25 and 12) |
+| `tests/test_danger_words_2820.py` | 2021 passed |
+| `tsc` of the sources and of the tests, `eslint` of the changed files | exit 0 |
+| `unit-intake.spec.ts` and `unit-urgent-types-2820.spec.ts` | 22 passed |
+| `tests/test_i18n_errors_en_2520.py` | NOT_RUN. Two English texts of the shared form are missing here; they are in LOST-EDITS-2820 (`7897dd447d`) and come with the merge |
+| `urgent-types-2820.spec.ts` (the card in the browser) | NOT_RUN |

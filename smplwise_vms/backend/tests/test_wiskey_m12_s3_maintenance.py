@@ -667,6 +667,9 @@ def test_an_arx_decision_writer_waits_for_natives_commit_fence(db, tmp_path, mon
     _published(db, root)
     path = root / projection.RELATIVE
     before = path.read_bytes()
+    # FLOOR-FIT-PHONE-2810: the writer gives up after FENCE_WAIT_S (test_wiskey_rc7_adopt_2331 pins that); here it has to outlast this
+    # thread, however slowly a busy machine runs it. The waits below end at once when the thread is done: 30 s only ends a hang.
+    monkeypatch.setattr(projection, "FENCE_WAIT_S", 30)
     started, done, errors = threading.Event(), threading.Event(), []
 
     def writer():
@@ -681,10 +684,10 @@ def test_an_arx_decision_writer_waits_for_natives_commit_fence(db, tmp_path, mon
     with projection.generation_fence(root):  # "Native" holds the fence across its start-up commit
         thread = threading.Thread(target=writer)
         thread.start()
-        assert started.wait(1)
+        assert started.wait(30)
         assert not done.wait(.2)
         assert path.read_bytes() == before
-    assert done.wait(3)
+    assert done.wait(30)
     thread.join()
     assert not errors and not path.exists()
     assert gen.read(db)["digest"] == "synthetic-new-generation"
@@ -696,12 +699,18 @@ def test_the_fence_is_held_across_the_callers_start_up_commit(db, tmp_path, monk
     root = _ha_root(tmp_path, monkeypatch, private_dir=False)
     gid, _, _ = _published(db, root)
     (root / projection.MAINTENANCE_RELATIVE).write_text("{}")
-    got, seen = threading.Event(), []
+    # FLOOR-FIT-PHONE-2810: Native is refused after FENCE_WAIT_S and asks again. The thread here asked once, for 2 s: when a busy machine
+    # needed longer to end the transaction, the thread was gone before the fence was free. A short limit makes that the case in every run.
+    monkeypatch.setattr(projection, "FENCE_WAIT_S", .05)
+    refused, seen = threading.Event(), []
 
     def native_side():
-        with projection.generation_fence(root):
-            seen.append(gen.read(db)["generation_id"])
-            got.set()
+        while not seen:
+            try:
+                with projection.generation_fence(root):
+                    seen.append(gen.read(db)["generation_id"])
+            except TimeoutError:  # generation_fence_busy
+                refused.set()
 
     with pytest.raises(RuntimeError) if outcome == "rollback" else _null():
         with db.connection(label="synthetic add-on start-up") as conn:
@@ -709,13 +718,12 @@ def test_the_fence_is_held_across_the_callers_start_up_commit(db, tmp_path, monk
             gen.claim_restart(db, conn, new, "synthetic-start-up-generation")  # the same transaction enters the fence again
             assert not (root / projection.RELATIVE).exists() and not (root / projection.MAINTENANCE_RELATIVE).exists()
             assert not fence_free(root)
-            thread = threading.Thread(target=native_side)
+            thread = threading.Thread(target=native_side, daemon=True)
             thread.start()
-            assert not got.wait(.5)  # Native waits: the decision is not committed yet
+            assert refused.wait(30) and not seen  # Native is refused: the decision is not committed yet
             if outcome == "rollback":
                 raise RuntimeError("synthetic start-up failure")
-    assert got.wait(2)
-    thread.join()
+    thread.join(30)  # ends with the thread; 30 s only ends a hang
     if outcome == "commit":
         assert seen == [new] and gen.read(db)["generation_id"] == new  # released only after the commit
     else:

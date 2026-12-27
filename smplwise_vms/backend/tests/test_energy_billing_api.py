@@ -487,7 +487,8 @@ def test_account_history_reads_the_bills_once_and_equals_the_per_period_reading(
     assert by_from["2026-10-01"]["bill"]["state"] == "draft" and by_from["2026-10-01"]["source"] == "readings"
     assert ("total" in by_from["2026-09-01"]["bill"]) is money
     bill_reads = [q for q in trace if "FROM energy_bills" in q]
-    assert len(bill_reads) == 3, bill_reads  # whose they are once, the periods once, the comparison once (was 2 per period + 13)
+    # whose they are once, the periods once, the comparison once (was 2 per period + 13), and beside the sums the payments behind the corrected bills once
+    assert len(bill_reads) == 3 + money, bill_reads
 
 
 # ---------------------------------------------------------------- permissions and money hiding
@@ -704,7 +705,8 @@ def test_auto_restart_in_the_middle_leaves_nothing_and_concurrent_passes_make_on
         eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))
     with w.db.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM energy_bills").fetchone()[0] == 0
-        assert conn.execute("SELECT COUNT(*) FROM energy_auto_runs").fetchone()[0] == 0
+        # BILL-FAIL-SHOWN-2820: that it failed is kept (one account, one period), and the next pass tries at once
+        assert [tuple(r) for r in conn.execute("SELECT status, error_code, attempts, bill_id FROM energy_auto_runs")] == [("failed", "internal", 1, None)]
     monkeypatch.setattr(eb, "insert_draft", real)
     outs: list = []
     threads = [threading.Thread(target=lambda: outs.append(eb.auto_generate(w.db, now=utc(2026, 10, 2, 9)))) for _ in range(4)]

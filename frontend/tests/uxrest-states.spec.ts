@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import fs from 'node:fs';
 import { PERMS } from './tickets-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // UXREST-295: loading / API error / offline states, exploratory driver. No backend: every api/v1 call hangs (loading), answers 500 (error)
 // or fails at the network (offline). Records the visible text of each screen and what looks like a raw technical string.
@@ -30,7 +31,7 @@ test('states', async ({ page }, info) => {
     for (const r of ROUTES) {
       await page.goto('about:blank');
       await page.goto(`/#${r}`);
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       await page.waitForTimeout(mode === 'loading' ? 2500 : 3500);
       const d = await page.evaluate(() => {
         const texts: string[] = [];

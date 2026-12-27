@@ -77,9 +77,9 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "climate": ("not_working", "too_hot", "too_cold", "leak", "noise", "other"),
     "other": ("broken", "dirty", "danger", "other"),
 }
-# serious problems, each with its switch among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while it is on,
-# "high" in the queue when it is off
-URGENT_BY = {"between": "U-trapped", "sparks": "U-electric", "danger": "U-marked"}
+# serious problems, each with its switches among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while one of
+# them is on, "high" in the queue when all are off. "Sparks or a burnt smell" is of two kinds: a burnt smell is a sign of fire in a written request too
+URGENT_BY = {"between": ("U-trapped",), "sparks": ("U-electric", "U-fire"), "danger": ("U-marked",)}
 SERIOUS = frozenset(URGENT_BY)
 # STICKER-DANGER-ASK-2830 (the owner, 26.12): a serious problem without words of danger rings at night only after "is a person in danger now?" was
 # answered yes. `intake.sticker_night_ring`: ask (default) | always (no question, every one rings) | never (no question, only words ring)
@@ -100,18 +100,24 @@ def is_serious(conn: sqlite3.Connection, s: Mapping[str, Any], rep: "Report") ->
 
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
     """The shared words of danger (danger_words, also while the classifier is off), as the switches of the settings say, and the installation's own
-    urgent words."""
-    return bool(words) and (danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+    urgent words. Words that cannot be read are a danger."""
+    if not words:
+        return False
+    try:
+        return danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"]
+    except Exception as exc:  # noqa: BLE001 - as `intake.suggestion_for`: never the text in the log
+        log.error("the words of a report could not be read, taken as a danger (%s)", type(exc).__name__)
+        return True
 
 
 def _switch_on(conn: sqlite3.Connection, problem: str) -> bool:
-    """Not a serious problem, or one whose switch among the urgent kinds is on."""
-    return problem not in SERIOUS or URGENT_BY[problem] not in intake.danger_off(conn)
+    """Not a serious problem, or one with a switch among the urgent kinds that is on."""
+    return problem not in SERIOUS or not intake.danger_off(conn).issuperset(URGENT_BY[problem])
 
 
 def _urgent(conn: sqlite3.Connection, kind: str, rep: "Report") -> bool:
-    """Rings at any hour: a person in danger by the answer, a serious problem where the setting rings for every one - both unless the switch of the
-    problem is off - or words of danger. A yes counts also when the page asked under a setting that has changed since."""
+    """Rings at any hour: a person in danger by the answer, a serious problem where the setting rings for every one - both unless every switch of
+    the problem is off - or words of danger. A yes counts also when the page asked under a setting that has changed since."""
     said = rep.in_danger == "yes" or (rep.problem in SERIOUS and intake.cfg(conn)["sticker_night_ring"] == "always")
     return (said and _switch_on(conn, rep.problem)) or _danger(conn, kind, rep.details)
 

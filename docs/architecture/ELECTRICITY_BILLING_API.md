@@ -32,6 +32,7 @@ audited. Money hiding is server-side: without `energy.bills` the keys listed as 
 | `revision_conflict` | 409 | `base_revision` is not the current one; `details.current_revision` |
 | `formula_invalid` | 422 | syntax error, unknown meter, meter × meter, division by a meter or by zero, empty; `details.errors[] = {code, message, pos}` |
 | `formula_negative` | 422 | the formula gives a negative result for a period (`details.period`, `details.kwh`) |
+| `formula_negative_gap` | 422 | the same, when a gap in the reports of a meter explains it (`details.meter`: `id`, `name`, `from`, `to`; `to` null: a late report of the days before the period) |
 | `tariff_missing` | 422 | no price in force on a date of the period (`details.date`) |
 | `tariff_definition_invalid` | 422 | EL5: a time-of-use definition is invalid (`details.errors[] = {code, path, message}`, `details.fields = ["definition.<path>"]`), or a stored one no longer parses |
 | `tariff_kind_mixed` | 422 | EL5: a period has both a fixed-price version and a time-of-use version (cannot happen through the API: one kind per tariff) |
@@ -42,7 +43,7 @@ audited. Money hiding is server-side: without `energy.bills` the keys listed as 
 | `period_overlap` | 409 | the period overlaps an issued (not cancelled) bill of the account (`details.bill_id`, `details.number`) |
 | `draft_exists` | 409 | a draft for exactly this period already exists (`details.bill_id`) |
 | `bill_not_draft` | 409 | recalculate / delete / issue on a bill that is not a draft |
-| `draft_stale` | 409 | issue: the fresh computation differs from the draft the user saw (a late reading). The draft is updated in the same call; `details = {old_total, new_total, old_kwh, new_kwh, row_version}`; show the new draft and issue again with the new `row_version` |
+| `draft_stale` | 409 | issue: the fresh computation differs from the draft the user saw (a late reading; since 2.82 also `paid_before`: the previous bill was marked as paid meanwhile, or `paid_correction_to_pay` changed). The draft is updated in the same call; `details = {old_total, new_total, old_kwh, new_kwh, row_version}`; show the new draft and issue again with the new `row_version` |
 | `rate_limited` | 429 | ELECBILL77: too many recalculations (10 per user, 30 per installation per minute) or PDF renders (20 / 60 per minute; a stored PDF is not counted). `retryable`, `details = {retry_after_s, scope: "user"\|"installation"}` |
 | `recompute_in_progress` | 429 | ELECBILL77: the same bill is already being recalculated (`details = {retry_after_s, scope: "bill"}`) |
 | `request_reused` | 409 | a `client_request_id` already used for another account |
@@ -94,7 +95,7 @@ Money (bills only): `tariff.price`, `tariff.price_mode`. EL5: `tariff.kind` (`"f
 | GET | `/accounts/{id}` | view | – | `Account` |
 | PATCH | `/accounts/{id}` | manage | `{base_revision, ...}` | `Account` |
 | DELETE | `/accounts/{id}` | manage | query `base_revision` | 204 (soft; issued bills stay; open drafts are deleted) |
-| GET | `/accounts/{id}/periods` | view | `past` (0-24, default 6), `future` (0-6, default 1) | `{periods: [{from, to, end_exclusive, bill: BillSummary|null, state: "billed"|"draft"|"open"|"future"}]}` |
+| GET | `/accounts/{id}/periods` | view | `past` (0-24, default 6), `future` (0-6, default 1) | `{periods: [{from, to, end_exclusive, bill: BillSummary|null, state: "billed"|"draft"|"open"|"future"}]}`. In every list `after_payment: true` marks a bill that waits and corrects one that was marked as paid, so it is not to pay by its day (2.82, BILL-PAID-DIFFERENCE-2820); on any other bill it is absent |
 | GET | `/accounts/{id}/history` | view | `past` (1-24, default 12) | `{periods: [{from, to, kwh: str\|null, status: "measured"\|"partial"\|"missing", source: "bill"\|"readings"\|null, bill: BillSummary\|null}], comparison: {current, previous, same_period_last_year} \| null}` - ENDED regular periods, oldest first; kWh from an issued bill of exactly that period, else computed from the readings (raw / quarter-hour / daily totals) with the account formula, so periods WITHOUT a bill have a number too; leading periods with no data are trimmed, gaps stay null (never invented). `comparison` is the chart series (same shape as `snapshot.history`) of the latest ended period. Money (`bill.total`) only with bills (owner round 6) |
 | GET | `/accounts/{id}/status` | view | – | `{period: {from, to}, kwh_so_far, meters: [{meter_id, name, kwh, last_report_at, reporting}], notes}`; bills adds `amount_so_far` (estimate, never stored) |
 
@@ -160,7 +161,8 @@ the days it used); open drafts show the new day types after a recalculation.
 `GET /billing-settings` (manage or bills), `PUT /billing-settings` (manage) with `{base_revision, ...any subset}`. The GET answer also
 carries `pdf_engine: {configured, active, checked, detail, last_render_engine, slow_fallbacks, crash_fallbacks, fallback_after_s}` (which PDF engine this
 installation really renders with; null while a test renderer is registered). Stored in the settings key `energy.billing`, registered
-in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md section 5):
+in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md section 5). `silent: {tell}` (false as it comes; BILL-SUBTRACTED-SILENT-2820): whether the note
+that a meter which the bill subtracts did not report, and when it last did, are on the customer's bill. The office always has them, and such a bill always waits for a person:
 
 ```json
 {
@@ -184,6 +186,9 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
 - `auto.hold_climb` (true): an automatic electricity bill whose doubtful climbs of a meter are more than a tenth of it stays a draft (`waits_for` =
   `meter_climb`); false: it is issued, and its events say so (`climb_told`). Either key of `auto` can be sent alone; a change is in the audit log with the
   new value (docs/changes/ELEC-CLIMB-WARN-2810.md). Water has its own setting, `water.auto_bill_hold_climb`.
+- No setting: an automatic bill whose formula takes a meter off stays a draft when that meter did not report until the end of the bill (`waits_for` =
+  `meter_silent`, electricity and water). What it did not report was not taken off, so the bill may be too high; whoever issues it writes a reason
+  (docs/changes/BILL-SUBTRACTED-SILENT-2820.md).
 
 Logo: `PUT /billing-settings/logo` (manage) raw body `image/png` or `image/jpeg` (≤ 1 MB; checked by magic bytes, re-encoded
 to PNG, max 800 px, metadata stripped) → `{logo}`; `DELETE /billing-settings/logo` → 204; `GET /billing-settings/logo` (manage
@@ -239,12 +244,19 @@ least `auto.delay_hours` ago and has no bill yet (catching up after downtime, ol
 computes it outside the write lock, then writes the draft in one short transaction keyed by `(account, period)` in
 `energy_auto_runs` (idempotent; a second process or a restart never creates a second draft). `auto_mode = "issue"` issues it
 in the same transaction. Failures (`formula_negative`, `tariff_missing`...) are recorded on the run with the error code and
-retried every 6 hours; the screen shows them. Every automatic act is audited with the actor "system". Periods before the
+retried after 6 hours, then after twice as long each time, 24 hours at most; the screen shows them (below). Every automatic act is audited with the actor "system". Periods before the
 account's `first_period_start` or before the account was created are never generated.
 
 **Notification (ELECBILL77, `docs/changes/CR-ELECBILL77.md`).** A new automatic draft (not an auto-issued bill, a manual draft, a
 correction or a recalculation) raises one `energy.bill_draft` notification in the same transaction, to the holders of
 `energy.bills`; the text is the period only.
+
+**Bills that were not made (BILL-FAIL-SHOWN-2820, electricity and water).** `GET /energy/bills/not-made` and `GET /infra/water/bills/not-made`
+(the permission of the bills, the buildings of whoever asks) return `{items: [{account_id, account_name, customer_name, period: {from, to}, periods,
+reason, attempts, next_try_at}]}`: one item per account whose automatic generation failed, with its oldest missing days, how many such periods there
+are (`periods`) and the error code of the last try (`reason`). Not listed: days a bill covers by now, days given up, an account that is paused,
+deleted or without automatic bills. After the second failure of an account one `energy.bill_failed` / `water.bill_failed` notification per pass goes to
+the people of the drafts: a count of accounts, no name.
 
 **Live state (ELECBILL77).** `GET /energy/bills/state` (energy.bills) returns `{counts: {draft, issued, sent, paid, void},
 bills_changed_at, auto: {runs: {created, issued, skipped, failed}, last_run_at, failed_waiting_retry}, revision}` and sets

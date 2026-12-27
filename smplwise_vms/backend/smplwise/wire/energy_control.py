@@ -112,13 +112,23 @@ class ControlAccount(WireModel):
 
 
 class MeterGap(WireModel):
-    """The load of a meter against the sum of the meters it feeds, now (kW). `missing` of the `count` meters have no value: their load is in
-    the difference."""
+    """The load of a meter against the sum of the meters it feeds, now (kW). A meter among them that has no value stands for the meters under it
+    (METERS-DIAGRAM-ALL-2830). `missing` of the `count` meters are not known, or not all of what is under them is: their load is in the difference."""
     own_kw: float
     sum_kw: float
     gap_kw: float
     gap_pct: float | None
     missing: int
+    count: int
+
+
+class MeterBelow(WireModel):
+    """METERS-DIAGRAM-ALL-2830: a meter that feeds others, as the meter above it counts it. `load_kw` = its own load, or - `worked` - the sum of the meters
+    under it when it has none now; null when nothing is known. `measured` of the `count` meters under it, on every level, have a value now and are not
+    paused."""
+    load_kw: float | None
+    worked: bool
+    measured: int
     count: int
 
 
@@ -138,6 +148,7 @@ class ControlMeter(WireModel):
     gap: MeterGap | None
     alerts: list[AlertKind]
     buildings: list[str] | None = None
+    below: MeterBelow | None = None  # null = it feeds none, or `whole_tree` is false; a server before 2.81.2 does not say it
 
 
 class ControlMeterCounts(WireModel):
@@ -177,13 +188,15 @@ class ControlTree(WireModel):
 
 class MeterControl(WireModel):
     """`reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
-    counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer."""
+    counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = the numbers of the customers stand for their names.
+    `whole_tree` = the diagram of all the meters at once may be shown (the page of meter control is open to this person); without it no meter says its `below`."""
     now: str
     connected: bool
     reason: Literal["no_meters", "no_measurements", "disconnected"] | None
     tree: ControlTree
     limits: AlertLimits
     customers_visible: bool
+    whole_tree: bool = False
     summary: ControlSummary
     meters: list[ControlMeter]
     alerts: list[MeterAlert]

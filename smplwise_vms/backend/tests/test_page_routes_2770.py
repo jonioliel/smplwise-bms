@@ -269,7 +269,10 @@ INCIDENTAL = {
     ("services.schedule_view.catalog_payload", "alarm.view"): "the alarm panel among the devices of a schedule",
     ("services.schedule_view.media_reasons", "media.read"): "the media player among the devices of a schedule",
     ("services.tickets.device_context.readable_entity", "alarm.view"): "the alarm panel as the device of a ticket",
-    ("routers.devices._visible_entities", "alarm.view"): "the alarm panel among the devices",
+    ("services.ha_scope.alarm_hidden", "alarm.view"): "the alarm's own rows inside a list, a map or an event: without the permission they are left out, everywhere alike",
+    ("services.ha_scope.entity_allowed", "entity.state.read"): "a comparison with the permission its caller asks for, not a check of its own: the caller names it",
+    ("services.ha_scope.map_item_hidden", "entity.state.read"): "the mark a ticket stands on: it only leaves out what the caller is not shown; the route keeps its own checks",
+    ("routers.ha.get_entity", "alarm.view"): "the page of one of the alarm's own rows; every other device needs the reading of its state alone",
     ("routers.devices.device_activity_feed", "alarm.view"): "the alarm panel among the devices",
     ("routers.ha.ha_ws", "media.read"): "the media frames of the shared state channel",
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
@@ -291,6 +294,8 @@ INCIDENTAL = {
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customer_doors.Door.__init__", "energy.view"): "the billing part of a customer, for whoever has the bills",
+    **{("services.shifts.alerts._could_see", p): "what the chosen people of a team could see, not a check of the reader"
+       for p in ("access.read", "alarm.view", "devices.read", "events.read", "generator.view", "water.view")},
     ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
@@ -317,7 +322,14 @@ NOT_SEEN = {
     "camera.ptz": "read from the table of services/frigate_control_svc.py",
     "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
     "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+    "shift.view": "asked by a method of `Rights`, services/shifts/rights.py",
     "customers.manage": "stands instead of energy.manage, water.manage and tenants.manage: the table of services/customer_rights.py",
+}
+
+# The same, on one page only: (page, permission) -> the reason, and the test that shows what is lost without the line in the catalogue.
+NOT_SEEN_ON = {
+    ("#/tenants/documents", "tenants.committee"): "asked by `Viewer.committee_bound`, services/tenants/access.py. It binds its holder, so a choice that withdrew it would show him "
+                                                  "every document: test_tenant_documents_2820.py::test_a_choice_of_pages_never_frees_the_committee_of_its_rule",
 }
 
 
@@ -444,15 +456,16 @@ def test_a_page_owns_only_what_one_of_its_routes_asks_for(checked):
     """The other direction: a permission nobody asks for on the page keeps it alive for a person who should have lost it."""
     cat, seen, idle = pr.catalogue(), by_page(checked), []
     for h, page in cat.pages.items():
-        idle += [f"{h}: {p}" for p in page.uses if p not in seen[h] and p not in NOT_SEEN and p not in RECORDINGS]
+        idle += [f"{h}: {p}" for p in page.uses if p not in seen[h] and p not in NOT_SEEN and p not in RECORDINGS and (h, p) not in NOT_SEEN_ON]
     assert idle == [], ("permissions in `uses` (smplwise/page_catalogue.json) that no route open to the page asks for: remove them there, add the page to the rule of the route that asks, "
-                        "or - when the check is built in a way the scan does not follow - add the permission to NOT_SEEN in this test:\n" + "\n".join(idle))
+                        "or - when the check is built in a way the scan does not follow - add the permission to NOT_SEEN (on every page) or NOT_SEEN_ON (on this page) in this test:\n" + "\n".join(idle))
 
 
 def test_the_exceptions_are_still_needed(checked):
     asked = {(w, p) for got in checked.values() for p, w in got.items()}
     assert sorted(set(INCIDENTAL) - asked) == [], "INCIDENTAL names a function that no longer asks for the permission: remove it"
     cat, seen = pr.catalogue(), by_page(checked)
+    assert sorted((h, p) for h, p in NOT_SEEN_ON if p in seen[h] or p not in cat.pages[h].uses) == [], "NOT_SEEN_ON: remove it"
     assert sorted((h, p) for h, p in LEFT_OUT if p not in seen.get(h, {}) or p in {*cat.pages[h].needs, *cat.pages[h].also_needs, *cat.pages[h].uses}) == [], "LEFT_OUT: remove it"
 
 

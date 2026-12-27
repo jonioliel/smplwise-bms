@@ -8,7 +8,7 @@ import { dateInputLang } from '../api/day-format';
 import { maintApi, type MaintFile, type MaintRecord, type TaskDetail, type TaskKind } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
 import type { MaintAccess } from './access';
-import { badgeText, categoryText, docTypeText, fileSizeText, fmtDate, fmtInstant, intervalText, kindText, lookOf } from './model';
+import { badgeText, categoryText, docTypeText, fileSizeText, fmtDate, fmtInstant, intervalText, kindText, lookOf, teamText } from './model';
 import { maintCss } from './styles';
 
 const today = () => {
@@ -237,7 +237,7 @@ export class MaintTaskSheet extends LitElement {
     const when = r.performed_on ? fmtDate(r.performed_on) : fmtInstant(r.started_at);
     const note = r.ticket_ids?.length && r.kind === 'completion' ? mt('histViaTicket') : r.note;
     return html`<li data-look=${look} data-maint-hist=${r.id}><span class="dot" aria-hidden="true"></span><span class="t">${text}${note ? html`<span class="mut"> · ${note}</span>` : nothing}</span>
-      <span class="w">${[when, r.started_by_name].filter(Boolean).join(' · ')}</span></li>`;
+      <span class="w">${[when, r.finished_by_name || r.started_by_name].filter(Boolean).join(' · ')}</span></li>`;
   }
 
   private completePanel(t: TaskDetail): TemplateResult | typeof nothing {
@@ -270,12 +270,12 @@ export class MaintTaskSheet extends LitElement {
     return html`<div class="two">
       <div>
         <div class="panel" data-look=${look} data-maint-due>
-          <div class="hd"><div><div class="mut">${mt(doc ? 'validUntil' : 'dueBy')}</div><div class="bigdate">${t.due_date ? fmtDate(t.due_date) : mt('dash')}</div></div><span class="sp"></span>
+          <div class="hd"><div><div class="mut">${mt(doc ? 'validUntil' : 'dueBy')}</div><div class="bigdate">${t.due_date ? fmtDate(t.due_date) : mt('dash')}${t.due_date && t.due_time ? html` <span data-maint-hour>${t.due_time}</span>` : nothing}</div></div><span class="sp"></span>
             <span class="badge">${badgeText(t)}</span></div>
           <dl class="kv">
             ${link ? html`<dt>${mt(link[0] as MtKey)}</dt><dd>${link[1]}</dd>` : nothing}
             ${t.kind === 'vendor_document' ? html`<dt>${mt('fDocType')}</dt><dd>${docTypeText(t.doc_type)}</dd>` : html`<dt>${mt('fCategory')}</dt><dd>${categoryText(t.category)}</dd>`}
-            ${t.owner_name ? html`<dt>${mt('owner')}</dt><dd>${t.owner_name}</dd>` : nothing}
+            ${t.owner_name ? html`<dt>${mt('owner')}</dt><dd>${t.owner_name}</dd>` : t.owner_team ? html`<dt>${mt('owner')}</dt><dd data-maint-team ?data-unassigned=${t.unassigned}>${t.unassigned ? html`<span class="chip" data-look="warn">${teamText(t)}</span>` : teamText(t)}</dd>` : nothing}
             <dt>${mt('reminder')}</dt><dd>${t.lead_days ? mt('reminderDays', { n: t.lead_days }) : mt('reminderSameDay')}</dd>
             ${this.access.ticketsOn && (t.auto_ticket || t.ticket_id) ? html`<dt>${mt('requestRow')}</dt><dd data-maint-request-row>${t.auto_ticket ? mt('requestAuto') : ''}
               ${t.ticket_id ? html` · <a href=${`#/tickets/${encodeURIComponent(t.ticket_id)}`}>${mt('requestLast')}</a>` : nothing}${reqText ? html`<div class="mut">${reqText}</div>` : nothing}</dd>` : nothing}

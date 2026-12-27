@@ -75,6 +75,9 @@ export class TenantsResidentCard extends LitElement {
   @state() private split = false;
   @state() private linePage = 1;
   @state() private linePages = 2;
+  /** RETRY-KEEPS-FOCUS-2820: the lines have just gone into pages, and the page that was open before one was opened for the keyboard (0: none was) */
+  private turned = false;
+  private pageBefore = 0;
   private ro: ResizeObserver | null = null;
   private lineRo: ResizeObserver | null = null;
   private frame = 0;
@@ -83,6 +86,9 @@ export class TenantsResidentCard extends LitElement {
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
   private loadedFor = '';
+  /** UNIT-STRIP-ONE-FRAME-2820: lines of the card that are still being read. The line of the customer above does not open into the room they will take. */
+  private onWay = new Set<'phones' | 'number'>();
+  private phonesRead = 0;
 
   static styles = [residentsCss, css`
     :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
@@ -207,15 +213,21 @@ export class TenantsResidentCard extends LitElement {
     if (!this.split) {
       for (let tight = 0; tight <= TIGHTEST; tight++) {
         this.dataset.fit = String(tight);
-        if (fits()) return;
+        if (!fits()) continue;
+        if (this.pageBefore) this.linePage = this.pageBefore; // whole again: the page that was opened for the keyboard alone is forgotten
+        this.pageBefore = 0;
+        return;
       }
-      if (this.lists.paged) this.split = true; // with the long lists set to scroll the card scrolls instead, inside itself
+      if (this.lists.paged) this.split = this.turned = true; // with the long lists set to scroll the card scrolls instead, inside itself
       return;
     }
     this.dataset.fit = String(TIGHTEST);
     const pager = card.querySelector<HTMLElement>('.lpager');
     const first = lines[0];
     if (!pager || !first) return;
+    // UNIT-STRIP-ONE-FRAME-2820: the keys of the pager are drawn just after the card, and until then it is lower than it will be
+    const keys = pager.querySelector<LitElement>('sw-pager');
+    if (keys && keys.hasUpdated === false) return void keys.updateComplete.then(() => this.split && this.fit());
     const end = card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0);
     const room = end - first.getBoundingClientRect().top - pager.offsetHeight;
     const pages: HTMLElement[][] = [[]];
@@ -231,10 +243,25 @@ export class TenantsResidentCard extends LitElement {
       pages[pages.length - 1].push(...group);
       used += height;
     }
+    if (this.turned) {
+      // the line that has the keyboard stays drawn: a button that is not drawn loses it, also when the card is whole again a moment later. Only as
+      // the card goes into pages, so whoever turns a page is not taken back.
+      this.turned = false;
+      const held = 1 + pages.findIndex((page) => page.some((l) => l.matches(':focus-within')));
+      if (held && held !== this.linePage) {
+        this.pageBefore ||= this.linePage;
+        this.linePage = held;
+      }
+    }
     const at = Math.min(this.linePage, pages.length);
     pages.forEach((page, i) => page.forEach((l) => l.toggleAttribute('data-off', i !== at - 1)));
     this.linePages = pages.length;
     this.linePage = at;
+  }
+
+  private turnTo(page: number): void {
+    this.pageBefore = 0; // his own choice stays, also after the card was whole
+    this.linePage = page;
   }
 
   /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
@@ -311,7 +338,14 @@ export class TenantsResidentCard extends LitElement {
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
+  private reads(what: 'phones' | 'number', on: boolean) {
+    if (on) this.onWay.add(what);
+    else this.onWay.delete(what);
+    this.toggleAttribute('data-reading', this.onWay.size > 0);
+  }
+
   private numberSaid({ reading, read, shown, written }: NewNumberSaid) {
+    this.reads('number', reading);
     this.wordBelow = reading || shown;
     if (reading) return;
     this.numberRow = shown;
@@ -383,12 +417,14 @@ export class TenantsResidentCard extends LitElement {
       const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}:${this.canManage ? 'm' : ''}` : '';
       const prev = changed.get('card') as TenantCardDetail | null | undefined;
       if (changed.has('card') && (!prev || !this.card || prev.id !== this.card.id)) {
+        this.reads('number', false); // the row says it again when it reads for this card
         this.shown = '';
         this.revealError = '';
         this.sameError = '';
         this.resumeError = '';
         this.devPage = 1;
         this.linePage = 1;
+        this.pageBefore = 0;
         window.clearTimeout(this.hideTimer);
       }
       if (this.card?.number_watch?.same_person_at) this.sameError = ''; // what was asked for is there: somebody else said it first
@@ -408,12 +444,15 @@ export class TenantsResidentCard extends LitElement {
    * a number (a phone may wait for approval and a number may be paused with no paired phone: the card's count is of active phones). */
   private async loadDevices() {
     const c = this.card;
+    const turn = ++this.phonesRead;
+    this.reads('phones', false);
     this.devicesError = '';
     this.pairing = NO_PAIRING;
     if (!c || (c.app.devices <= 0 && !(this.canManage && c.phone_masked))) {
       this.devices = null;
       return;
     }
+    this.reads('phones', true);
     try {
       const view = await deviceSource().view(c.id);
       if (this.card?.id === c.id) this.take(view);
@@ -422,6 +461,8 @@ export class TenantsResidentCard extends LitElement {
         this.devices = [];
         this.devicesError = describeError(e);
       }
+    } finally {
+      if (turn === this.phonesRead) this.reads('phones', false);
     }
   }
 
@@ -650,7 +691,7 @@ export class TenantsResidentCard extends LitElement {
       ${this.holdRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
-      ${this.split ? html`<div class="dpager lpager" data-card-pager><sw-pager .page=${this.linePage} .pages=${this.linePages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.linePage = e.detail.page)}></sw-pager></div>` : nothing}
+      ${this.split ? html`<div class="dpager lpager" data-card-pager><sw-pager .page=${this.linePage} .pages=${this.linePages} @page-change=${(e: CustomEvent<{ page: number }>) => this.turnTo(e.detail.page)}></sw-pager></div>` : nothing}
     </div>`;
   }
 }

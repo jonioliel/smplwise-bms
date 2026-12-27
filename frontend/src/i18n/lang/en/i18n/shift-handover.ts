@@ -4,7 +4,6 @@
 
 export const en = {
   title: 'Shift',
-  settingsTitle: 'Shift summary and handover',
   periodLabel: 'Period',
   pPrevious: 'Previous shift',
   pCurrent: 'Current shift',

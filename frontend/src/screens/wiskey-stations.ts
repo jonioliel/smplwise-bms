@@ -575,6 +575,7 @@ export class WiskeyStations extends LitElement {
           dial
           data-wk-dial="native"
           .stationId=${s.id}
+          .stationName=${s.name}
           .talk=${this.media[s.id]?.talk ?? null}
           .live=${v.live && s.online}
           .idleLabel=${active ? t.talk : t.dial}

@@ -17,6 +17,7 @@ class Wall:
 
     def __init__(self, night: Night) -> None:  # noqa: F811
         self.n = night
+        night.ok(night.c.patch(f"{API}/settings", json={"maintenance.enabled": "true"}))
         night.intake(stickers=True)
         night.ok(night.c.post(f"{API}/maintenance/stickers", json={"name": "מעלית 2", "place": "קומה 3", "kind": "elevator", "department_id": MAINT}), 201)
         self.code = night.rows("SELECT code FROM report_stickers")[0]["code"]
@@ -61,12 +62,12 @@ def test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours(wall
     assert wall.n.ringing() == before + 2 and len(wall.joined(did)) == 2
 
 
-def test_where_urgent_is_not_critical_a_joined_report_is_held_too(wall):
+def test_a_danger_that_joins_rings_also_where_an_urgent_request_is_not_critical(wall):
     wall.n.tickets_settings(urgent_is_critical=False)
     did = wall.report("between", in_danger="yes")
     wall.report("between", in_danger="yes")
     row = wall.joined(did)[0]
-    assert row["severity"] == "info" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("skipped", "quiet_hours"))
+    assert row["severity"] == "critical" and statuses(wall.n.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None)), "the rule of INTAKE-URGENT-MANAGERS-2820"
 
 
 def test_an_approval_right_after_a_joined_report_does_not_ring_the_same_person_again(wall):

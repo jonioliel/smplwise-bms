@@ -41,10 +41,10 @@ const sameKind = (a: string[], b: string[]) => a.slice(0, 3).join('/') === b.sli
 let last = parseRoute().segments;
 mount();
 window.addEventListener('hashchange', () => {
-  const now = parseRoute().segments;
-  const el = root.firstElementChild as (HTMLElement & { segments?: string[] }) | null;
+  const { segments: now, params } = parseRoute();
+  const el = root.firstElementChild as (HTMLElement & { segments?: string[]; params?: URLSearchParams }) | null;
   // the same page element keeps its state when only the sub-route changes (as the shell does)
-  if (el && sameKind(last, now) && !el.tagName.startsWith('ELEC-SETTINGS-') && 'segments' in el) el.segments = now.slice(3);
+  if (el && sameKind(last, now) && !el.tagName.startsWith('ELEC-SETTINGS-') && 'segments' in el) Object.assign(el, { segments: now.slice(3), params });
   else mount();
   last = now;
 });

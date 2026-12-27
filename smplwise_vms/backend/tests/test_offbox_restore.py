@@ -45,12 +45,12 @@ def world(settings, tmp_path):
     share.mkdir()
     tid = c.post(f"{URL}/targets", json={"name": "USB", "kind": "local", "enabled": True, "config": {"path": str(share)}}).json()["id"]
     name = c.post("/api/v1/backups", json={"note": "for the off-box restore"}).json()["name"]
-    assert offbox_runtime.run_push(app.state.db, settings, tid, trigger="manual")["ok"]
+    obj = offbox_runtime.run_push(app.state.db, settings, tid, trigger="manual")["object"]
     key = c.post(f"{URL}/key/export", json={"confirm": "EXPORT"}).json()["key"]
     settings_b = replace(settings, data_dir=tmp_path / "dataB")
     app_b = create_app(settings_b)
     cb = TestClient(app_b)
-    return SimpleNamespace(app=app, c=c, ids=ids, share=share, tid=tid, name=name, obj=name + ".swxb", key=key, settings=settings, db=app.state.db,
+    return SimpleNamespace(app=app, c=c, ids=ids, share=share, tid=tid, name=name, obj=obj, key=key, settings=settings, db=app.state.db,
                            app_b=app_b, cb=cb, sb=settings_b, tmp=tmp_path)
 
 
@@ -356,11 +356,11 @@ def test_every_destination_kind_round_trips_into_a_fresh_data_directory(world, m
     up = ob.push(archive, dest, key)
     assert up["ok"] and up["verified"], up
     listed = offbox_restore.list_copies(dest)
-    assert [c["name"] for c in listed] == [w.obj]
+    assert [c["name"] for c in listed] == [up["object"]]
     ring = {ob.key_id(key): key}  # B holds only the exported key
     assert w.cb.get("/api/v1/me").status_code == 200  # the administrator of B exists before the restore, as in the screen flow
     with w.app_b.state.db.connection() as conn:
-        meta = offbox_restore.prepare(dest, w.obj, w.sb, current_schema=backup_svc.schema_version(conn), keys=ring)
+        meta = offbox_restore.prepare(dest, up["object"], w.sb, current_schema=backup_svc.schema_version(conn), keys=ring)
         assert meta["plain_sha256"] == ob.sha256_file(archive), "the decrypted archive is byte-identical to the original"
         out = offbox_restore.restore_staged(w.sb, conn, meta["id"], mode="replace", scope="project", actor_user_id=None)
     assert out["result"]["tables"]["floors"] == 2 and out["safety"]["name"].startswith("auto-pre-restore-")

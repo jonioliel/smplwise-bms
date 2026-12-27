@@ -36,12 +36,14 @@ import struct
 import threading
 import zlib
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from ..config import Settings
 from ..db import ID_RE, has_table, new_id, now_iso
 from . import safe_paths
+from .plan_anchor_scope import camera_rule
 from ..error_text import tpl
 
 KINDS = ("still", "mask", "lightmap")
@@ -691,6 +693,7 @@ def _read_mask(settings: Settings, rel: str) -> dict[str, Any] | None:
 
 def hidden_mask_cameras(conn: sqlite3.Connection, ids: list[str] | tuple[str, ...], visible: Any) -> frozenset[str]:
     """The mask camera entry ids this reader may not see (empty when `visible` is None: nothing is withheld from them)."""
+    visible = camera_rule(visible)
     if visible is None or not ids:
         return frozenset()
     uniq = sorted(set(ids))
@@ -731,6 +734,7 @@ def mask_view(settings: Settings | None, conn: sqlite3.Connection, row: sqlite3.
     """A stored mask as this reader is handed it: the stored file's sha256 / size when nothing of it is withheld from them,
     else the filtered document's own (and, with body=True, its content). None = a reader from whom something may be withheld
     but whose mask cannot be read (a missing file): nothing is served to them."""
+    visible = camera_rule(visible)
     if visible is None:
         return MaskView(row["sha256"], int(row["bytes"]), False, None)
     if settings is None:
@@ -820,6 +824,7 @@ class PixelGate(NamedTuple):
 
 
 def pixel_gate(conn: sqlite3.Connection, floor_id: str, visible: Any) -> PixelGate:
+    visible = camera_rule(visible)
     if visible is None:
         return PixelGate(False, False)
     return PixelGate(True, any(not visible("camera", cid) for cid in _body_cameras(conn, floor_id)))
@@ -834,6 +839,7 @@ def pixels_withheld(gate: PixelGate, kind: str, recipe: Any, stale: bool) -> boo
 
 def row_withheld(conn: sqlite3.Connection, r: sqlite3.Row, visible: Any) -> bool:
     """The file route's check for one row (the listing and the bundle use pixel_gate once per floor)."""
+    visible = camera_rule(visible)
     if visible is None or r["kind"] not in PIXEL_KINDS or recipe_omits_camera_bodies(r["kind"], r["recipe"]):
         return False
     key = bake_key(conn, r["floor_id"])
@@ -878,7 +884,14 @@ def delete_floor(settings: Settings, conn: sqlite3.Connection, floor_id: str) ->
     return n
 
 
-def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def sweep_orphans(settings: Settings, conn: sqlite3.Connection, remove: Callable[[Path], None] = _remove) -> int:
     """Rows of floors that are gone (a replace restore, a deleted floor) and rows whose path does not confine; folders under the
     bakes root without a live floor; files of a live floor that no row names (an interrupted replace). Returns rows removed."""
     if not has_table(conn, "plan_bakes"):  # CR-SCHEMA-PROBES-2440 (review 05:P2-10): the cached schema answer
@@ -893,7 +906,7 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
             target = None
         if target is None or r["floor_id"] not in live:
             if target is not None:
-                target.unlink(missing_ok=True)
+                remove(target)
             conn.execute("DELETE FROM plan_bakes WHERE id = ?", (r["id"],))
             n += 1
         else:
@@ -908,11 +921,11 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
             except BakeStoreError:
                 continue
             if d.name not in live:
-                shutil.rmtree(inside, ignore_errors=True)
+                remove(inside)
                 continue
             for f in inside.iterdir():
                 if f.is_file() and not f.is_symlink() and f.resolve() not in named:
-                    f.unlink(missing_ok=True)
+                    remove(f)
     return n
 
 

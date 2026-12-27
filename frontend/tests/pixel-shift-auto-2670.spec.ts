@@ -31,11 +31,11 @@ test.describe('pixel: the shift summary and the viewing report that send themsel
       await page.clock.setFixedTime(NOW);
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       await installShift(page, { view: ON });
-      await page.goto(url('/system/security/shift', 'domus', scheme));
-      await expect(page.locator('sw-app system-security shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
-      const pane = page.locator('sw-app system-security shift-settings-page [data-shift-settings-panes]');
+      await page.goto(url('/system/shift', 'domus', scheme));
+      await expect(page.locator('sw-app system-shift shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
+      const pane = page.locator('sw-app system-shift shift-settings-page [data-shift-settings-panes]');
       if (await pane.isVisible()) await pane.locator('[data-pane="auto"]').click();
-      const card = page.locator('sw-app system-security shift-delivery-card [data-shift-delivery]');
+      const card = page.locator('sw-app system-shift shift-delivery-card [data-shift-delivery]');
       await expect(card.locator('[data-delivery-state="on"]')).toContainText('נשלח כל בוקר ב־07:00');
       await fonts(page);
       const file = `shift-auto-card-${scheme}-${info.project.name === 'mobile' ? '390' : '1440'}.png`;

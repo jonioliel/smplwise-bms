@@ -585,7 +585,7 @@ def rights_of(w: W, kind: str, j: Judgement, *, code_view_needed: bool) -> list[
 def _code_scope_ok(w: W, j: Judgement) -> bool:
     a = w.ctx.access
     ents = list(dict.fromkeys((j.old_facts["targets"] if j.old_facts else []) + j.facts["targets"]))
-    return a.wide(scope.CODE_VIEW) or (bool(ents) and all(a.allowed(scope.CODE_VIEW, e) for e in ents))
+    return all(a.allowed(scope.CODE_VIEW, e) for e in ents) if ents else a.whole(scope.CODE_VIEW)
 
 
 def lock_removal_needs_wide(w: W, j: Judgement) -> ApiError | None:
@@ -999,14 +999,21 @@ def restore_trash(w: W, trash_id: str, client_request_id: str, confirm: bool = F
         return status, body
 
 
+def _out_of_reach() -> ApiError:
+    """The refusal of an item outside the caller's reach; raised inside `w.audited(...)`, which writes its denied row."""
+    return ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
+
+
 def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
     with w.audited("automation.purge", None, trash_id):
         w.feature_on()
-        if not w.ctx.access.wide(scope.MANAGE):
+        if not w.ctx.access.whole(scope.MANAGE):
             require(w.conn, w.principal, scope.MANAGE, INSTALLATION)
         t = w.conn.execute("SELECT * FROM automation_trash WHERE id = ? AND restored_at IS NULL AND expires_at > ?", (trash_id, store.stamp())).fetchone()
         if t is None:
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
+        if not w.ctx.access.holds_trashed(scope.MANAGE, t["entities_json"]):  # PLACE-DENY-2830
+            raise _out_of_reach()
         if confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.conn.execute("DELETE FROM automation_trash WHERE id = ?", (trash_id,))
@@ -1476,9 +1483,9 @@ def put_meta(w: W, kind: str, item_id: str, pinned: bool | None, favourite: bool
         w.feature_on()
         view.get_item(w.ctx, kind, item_id)
         if hidden is not None:
-            ok = w.ctx.access.wide(scope.MANAGE_OF[kind]) or authorize(w.conn, w.principal, "system.configure", INSTALLATION).allowed
+            ok = w.ctx.access.whole(scope.MANAGE_OF[kind]) or authorize(w.conn, w.principal, "system.configure", INSTALLATION).allowed
             if kind != "scene" or not ok:
-                raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
+                raise _out_of_reach()
             w.conn.execute("INSERT OR IGNORE INTO automation_meta(kind, item_id, created_via, first_seen_at, last_seen_at) VALUES (?, ?, 'external', ?, ?)", (kind, item_id, store.stamp(), store.stamp()))
             w.conn.execute("UPDATE automation_meta SET hidden = ? WHERE kind = ? AND item_id = ?", (1 if hidden else 0, kind, item_id))
         if pinned is not None or favourite is not None:

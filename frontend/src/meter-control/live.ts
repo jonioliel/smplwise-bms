@@ -7,7 +7,7 @@ import type { ReactiveController, ReactiveControllerHost, TemplateResult, nothin
  */
 export interface MeterLive {
   /** An alert beside the state of a meter (a row of the list, a card, the drawer). */
-  mark(meterId: string): TemplateResult | null;
+  mark(meterId: string, wrap?: boolean): TemplateResult | null;
   /** Over the tile that counts the meters that do not report: opens their alerts. */
   silentTile(): TemplateResult;
   /** "All the values": from the meter's drawer to its page. */

@@ -204,7 +204,7 @@ export function useBuilding({ placed = true, virtual = null, worst = false }: { 
   standStill(NOW);
   demoControlBuilding({
     now: () => NOW, measured: measurementsNow, lines: linesNow, history: historyAnswer, since: sinceOf,
-    tree: placed ? Object.fromEntries(specs().map((s) => [s.id, s.parent])) : {},
+    tree: placed ? Object.fromEntries(specs().filter((s) => !s.loose).map((s) => [s.id, s.parent])) : {},
     offers: Object.fromEntries(specs().map((s) => [s.id, s.parent])),
     facts: (id) => {
       const i = specs().findIndex((s) => s.id === id);

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTION_STATUS_LABEL } from '../src/api/ha';
 import { answerChanged } from './helpers/one-step-route';
+import { appBoots } from './helpers/app-ready';
 
 // Plan Studio phase 4 (T087) against the running developer backend in real Chrome: the 3D toggle on the live map, the
 // history map and the event page, selection sync, layers, levels, live states through the dev state route, the lamp
@@ -73,7 +74,7 @@ export async function connectedHa(page: Page, floorId: string, mutate: (b: Bundl
     for (const c of Object.values(body.circuit_states)) c.fresh = true;
     mutate(body);
   });
-  await page.routeWebSocket('**/api/v1/ha/ws', (ws) => {
+  await page.routeWebSocket('**/api/v1/ha/ws**', (ws) => {
     client = ws;
     const server = ws.connectToServer();
     server.onMessage((m) => {
@@ -685,7 +686,7 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     });
     await page.goto('about:blank');
     await page.goto(`/#/explore/floors/${ids.floor}?embed=1`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await expect(page.locator('sw-app')).toHaveAttribute('data-embed', '', { timeout: 30000 });
     await expect(page.locator('sw-app nav')).toHaveCount(0);
     const host = page.locator(HOST);

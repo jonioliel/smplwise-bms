@@ -19,7 +19,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from functools import cached_property
-from typing import Any, Callable, Iterable, Iterator, Mapping, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
 
 from ..errors import ApiError, conflict
 from ..i18n import t
@@ -321,6 +321,33 @@ class _Within:
 
     def list_meters(self, **how: Any) -> list[Any]:
         return [m for m in self._provider.list_meters(**how) if m.id in self._meters]
+
+
+# where a bill is searched: its number, the account, and the customer as he is called now and as the bill has him
+BILL_TEXTS = ("b.number", "a.name", "c.name", "c.customer_number", "json_extract(b.snapshot_json, '$.customer.name')")
+
+
+def typed(q: str, columns: Sequence[str]) -> tuple[str, list[Any]]:
+    """The condition that one of these holds what a person typed in a search; what he typed is only text (WATER-BILLS-200-2820)."""
+    text = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return "(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in columns) + ")", [f"%{text}%"] * len(columns)
+
+
+AFTER_BILL = r"^\d{4}-\d{2}-\d{2}~[^~]+~[^~]+$"  # the place of a bill in its list, as `one_answer` writes it
+NEWEST = ("b.period_end", "b.created_at", "b.id")
+
+
+def one_answer(conn: sqlite3.Connection, sql: str, args: Sequence[Any], keys: Sequence[str], after: str | None, limit: int, offset: int,
+               order: str = "DESC") -> tuple[list[sqlite3.Row], str | None]:
+    """(the rows of one answer of a list, the place where a reading of all of it goes on; None: there are no more). `after` is such a place:
+    a row that came or went since the answer before moves no other one, as it does with `offset`. `keys` tell every two rows apart."""
+    values = [*args]
+    if after:
+        sql += f" AND ({', '.join(keys)}) {'<' if order == 'DESC' else '>'} ({', '.join('?' * len(keys))})"
+        values += after.split("~")
+    rows = conn.execute(f"{sql} ORDER BY {', '.join(f'{k} {order}' for k in keys)} LIMIT ? OFFSET ?", (*values, limit + 1, offset)).fetchall()
+    shown = rows[:limit]
+    return shown, "~".join(shown[-1][k.rpartition(".")[2]] for k in keys) if len(rows) > limit else None
 
 
 def among(column: str, ids: Iterable[str] | None) -> tuple[str, list[Any]]:

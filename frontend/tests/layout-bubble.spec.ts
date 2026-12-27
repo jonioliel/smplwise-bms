@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BUBBLE-FREEZE-295: this whole file exercises the frozen bubble skin; it skips itself while the skin is frozen (baselines/PNGs stay).
 skipIfFrozen('bubble');
@@ -244,7 +245,7 @@ async function setInstallationPalette(page: Page, palette: string) {
 async function openDemo(page: Page, theme: string) {
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=bubble&scheme=${theme}#/styleguide/bubble`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('bubble-demo')?.shadowRoot?.querySelector('[data-demo-grid] sw-pill'));
   await page.evaluate(() => document.fonts.ready);
 }

@@ -157,9 +157,14 @@ test('"try now" tries again at once; a refusal on that try shows the sign-in for
   await expect(page.locator('arx-reconnect [data-arx-reconnect]')).toBeVisible();
   const before = net.calls.filter((c) => c === 'token:refresh_token').length;
   net.token = 'invalid';
-  await page.locator('arx-reconnect sw-state-panel sw-button').click();
-  await page.clock.resume(); // a refusal counts only after a wait for a newer sign-in of another tab
-  await expect(page.locator('arx-login')).toBeVisible();
+  // TEST-LOAD-SENSITIVE-2820: the refusal first, however long it takes to come. It counts only after a second's wait for a newer sign-in of another
+  // tab, and the test moves the page's clock over that second. With the clock let go, the answer, the second and the drawing shared 5 s of the machine.
+  const refused = page.waitForResponse((r) => new URL(r.url()).pathname === '/auth/token' && r.status() === 400);
+  await Promise.all([refused, page.locator('arx-reconnect sw-state-panel sw-button').click()]);
+  await expect(async () => {
+    await page.clock.runFor(1_000); // again when the page had not begun to wait yet
+    await expect(page.locator('arx-login')).toBeVisible({ timeout: 500 });
+  }).toPass();
   await expect(page.locator('arx-reconnect')).toHaveCount(0);
   expect(net.calls.filter((c) => c === 'token:refresh_token').length).toBe(before + 1);
 });

@@ -9,7 +9,7 @@ import '../components/sw-button';
 import { customElement, property, state } from 'lit/decorators.js';
 import { elec, elecErrorText, elecFieldErrors, type Customer } from '../api/electricity-billing';
 import { energyAccess } from './access';
-import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
+import { ElecBase, refused, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import { elecCss } from './styles';
 import '../components/sw-sheet';
 import { billsTable } from './elec-bills-table';
@@ -20,6 +20,7 @@ import { cardHref, matchHref } from '../customer-card/routes';
 import { customersOverview } from '../api/customers';
 import type { CustomerRow } from '../api/generated/wire-customer-parts';
 import type { ListPlace, ListRow } from '../customer-card/list-view';
+import { sidesOf } from '../customer-card/model';
 import { notesHidden, placesText } from '../customer-card/place-words';
 import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
@@ -187,7 +188,7 @@ export class ElecCustomersPage extends ElecBase {
             ${meterLive()?.customer(c.id)}
             ${c.bills?.length ? html`<b class="h3">${tr('חשבונות אחרונים')}</b>${billsTable(c.bills.slice(0, 4), { phone: true })}` : nothing}` : nothing}
           ${c && perms.keeps && customersOn() && this.overview?.some((r) => !r.id && r.energy_customer_id === c.id) ? html`<p class="mut" style="margin:0" data-to-match>${tr('הלקוח עוד לא מקושר ליחידה.')} <a href=${matchHref()}>${tr('למסך ההתאמה')}</a></p>` : nothing}
-          ${this.error ? alertBox('err', this.error) : nothing}
+          ${this.error ? refused(this.error) : nothing}
           ${this.changes ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c && perms.manage ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${tr('הלקוח יימחק. חשבונות שהונפקו שומרים עותק של פרטיו.')}</div>
@@ -205,7 +206,7 @@ export class ElecCustomersPage extends ElecBase {
     return (this.overview ?? []).map((r) => {
       const c = r.energy_customer_id ? mine.get(r.energy_customer_id) : undefined;
       return { key: r.energy_customer_id ?? r.id ?? '', company: r.kind === 'company', name: r.name, number: c?.customer_number ?? '', phone: c?.phone ?? '', email: c?.email ?? '', accounts: c ? c.account_count : null,
-        where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, href: cardHref(r.id ?? '', r.energy_customer_id) };
+        where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, sides: r.bills ? sidesOf(r.bills) : {}, href: cardHref(r.id ?? '', r.energy_customer_id) };
     });
   }
   /** After a turnover from the form of a new customer: the card of whoever came in. */

@@ -289,6 +289,15 @@ test.describe('notifications client: escalation timeline', () => {
     expect(st.find((l) => l.kind === 'delivery_failed')).toMatchObject({ title: 'המסירה לטלפון נכשלה', sub: 'ההתראה במרכז' });
   });
 
+  test('one that was acknowledged as a warning and became critical says why it is open again, and who had acknowledged it', () => {
+    const at2 = isoAt(0, 14, 5);
+    const timeline = [{ at: isoAt(0, 14, 1), kind: 'created' as const }, { at: isoAt(0, 14, 2), kind: 'acknowledged' as const, by_display: 'דנה' }, { at: at2, kind: 'folded' as const, count: 2 }];
+    const lines = (by?: string) => escalationTimeline(mk({ severity: 'critical', timeline: [...timeline, { at: at2, kind: 'reopened', ...(by ? { by_display: by } : {}) }] }), null, MOCK_NOW, TZ);
+    expect(lines('דנה').map((l) => l.title)).toEqual(['נוצרה', 'אושר · דנה', 'חזרה ×2', 'נפתחה שוב כי נעשתה קריטית', 'ממתין לאישור']);
+    expect(lines('דנה')[3]).toMatchObject({ kind: 'reopened', sub: 'אישר קודם: דנה' });
+    expect(lines()[3].sub).toBe('');
+  });
+
   test('the settings preview and the target text', () => {
     expect(escalationPreview({ enabled: true, after_min: 5, steps: 2, to: 'managers' })).toEqual([
       { minute: 0, text: 'התראה קריטית נשלחת' }, { minute: 5, text: 'הסלמה 1 · נשלח שוב למנהלי התראות' }, { minute: 10, text: 'הסלמה 2 · נשלח שוב למנהלי התראות' }, { minute: -1, text: 'נעצרת באישור' },

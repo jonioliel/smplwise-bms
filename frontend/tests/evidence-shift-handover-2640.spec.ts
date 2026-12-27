@@ -135,7 +135,7 @@ async function install(page: Page, o: Opts = {}) {
 const scr = (page: Page) => page.locator('sw-app live-shift');
 async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto(url('/live/shift'));
+  await page.goto(url('/shift/now'));
   await expect(scr(page).locator('sw-page')).toBeVisible({ timeout: 30_000 });
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, `${name}-${test.info().project.name}.png`) });
@@ -176,7 +176,7 @@ test.describe('shift handover evidence', () => {
     await open(page);
     const s = scr(page);
     await expect(s.locator('[data-shift-period] [data-period="previous"][aria-pressed="true"]')).toBeVisible();
-    await expect(page.locator('sw-app [data-tab-dot="shift"]')).toBeAttached();
+    await expect(page.locator('sw-app [data-nav-dot="shift"]').first()).toBeAttached();
     await pane(page, 'handover');
     await expect(s.locator('.hand[data-for-me]')).toBeVisible();
     await expect(s.locator('[data-handover="h2"] [data-state="waiting"]')).toBeVisible();
@@ -273,7 +273,7 @@ test.describe('shift handover evidence', () => {
     await expect(s.locator('[data-shift-history]')).toHaveCount(0);
     await expect(s.locator('[data-shift-period] [data-period="previous"]')).toBeVisible(); // the previous shift's window, without its text
     await expect(s.locator('[data-section="alarms"]')).toBeVisible();
-    await expect(page.locator('sw-app [data-tab-dot="shift"]')).toHaveCount(0);
+    await expect(page.locator('sw-app [data-nav-dot="shift"]')).toHaveCount(0);
     expect(calls.filter((c) => c.path.startsWith('shift-handovers') && !/^shift-handovers\/(current|pending)/.test(c.path))).toEqual([]);
     await page.evaluate(() => document.fonts.ready);
     await expectNoScroll(page);
@@ -433,7 +433,7 @@ test.describe('shift handover evidence', () => {
   test('loading: still wells where the tiles and the handover will be', async ({ page }) => {
     await install(page, { slow: true });
     await page.goto('about:blank');
-    await page.goto(url('/live/shift'));
+    await page.goto(url('/shift/now'));
     await expect(scr(page).locator('[data-state="loading"]')).toBeVisible({ timeout: 30_000 });
     await shot(page, 'loading');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -467,8 +467,8 @@ test.describe('shift handover evidence', () => {
     });
     await page.route('**/api/v1/shift-handovers/pending', (route) => json(route, { enabled: true, pending: false, latest_id: null }));
     await page.goto('about:blank');
-    await page.goto(url('/system/security/shift'));
-    const form = page.locator('sw-app system-security shift-settings-form');
+    await page.goto(url('/system/shift'));
+    const form = page.locator('sw-app system-shift shift-settings-form');
     await expect(form.locator('[data-shift-settings]')).toBeVisible({ timeout: 30_000 });
     const enabled = form.locator('sw-toggle[data-setting="enabled"]');
     await expect(enabled).not.toHaveAttribute('checked', '');
@@ -499,8 +499,8 @@ test.describe('shift handover evidence', () => {
       return json(route, { enabled: true, pending: false, latest_id: null });
     });
     await page.goto('about:blank');
-    await page.goto(url('/system/security/shift'));
-    const form = page.locator('sw-app system-security shift-settings-form');
+    await page.goto(url('/system/shift'));
+    const form = page.locator('sw-app system-shift shift-settings-form');
     await expect(form.locator('[data-shift-settings]')).toBeVisible({ timeout: 30_000 });
     await form.locator('[data-hours="8"]').click();
     await form.locator('[data-settings-save]').click();

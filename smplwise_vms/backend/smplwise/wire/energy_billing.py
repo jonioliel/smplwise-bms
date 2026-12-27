@@ -27,8 +27,11 @@ class EnergyPeriod(WireModel):
 
 
 class EnergyBillingGap(EnergyPeriod):
-    """BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills."""
+    """BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills,
+    or `why` says how they were lost (BILL-DAYS-NOT-BILLED-2820)."""
     cancelled: bool = False
+    why: Literal["part", "ahead", "before", "deleted"] = Field(default=None, description="No bill will be made of them by itself: a bill has only a part of their period "
+                                                                                         "(`ahead`: which still runs), it ended before the group was made, or its draft was deleted.")
 
 
 class EnergyDaysGivenUp(EnergyPeriod):
@@ -113,10 +116,12 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
+    after_payment: bool = None
+    """BILL-PAID-DIFFERENCE-2820: true on a bill that waits and corrects one that was marked as paid, so it is not to pay by its day; else absent."""
 
 
 class EnergyCustomer(WireModel):
@@ -142,8 +147,10 @@ class EnergyCustomer(WireModel):
 
 
 class EnergyCustomerList(WireModel):
+    """`next`: what `after` of the next answer is, for a reading of all of them; null when there are no more."""
     items: list[EnergyCustomer]
     total: int
+    next: str | None
 
 
 class EnergyNextNumber(WireModel):
@@ -240,12 +247,13 @@ class EnergyAccountHistory(WireModel):
 class EnergyNote(WireModel):
     """A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
     paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
-    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them."""
+    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them. `staff_only`: it is not on what the customer receives."""
     code: str
     text_he: str
     text: str = None
     meter_id: str = None
     at: str = None
+    staff_only: bool = None
 
 
 class EnergyStatusMeter(WireModel):
@@ -486,6 +494,19 @@ class EnergyAutoSettings(WireModel):
     """ELEC-CLIMB-WARN-2810: an automatic electricity bill whose doubtful climbs are more than a tenth of it stays a draft (false: it is issued)."""
 
 
+class EnergyCatchUpSettings(WireModel):
+    """METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
+    their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it."""
+    hold: bool
+    tell: bool
+
+
+class EnergySilentSettings(WireModel):
+    """BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
+    when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case."""
+    tell: bool
+
+
 class EnergyLogo(WireModel):
     sha256: str
     mime: str
@@ -533,6 +554,8 @@ class EnergyBillingSettings(WireModel):
     business: EnergyBusiness
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
+    catch_up: EnergyCatchUpSettings
+    silent: EnergySilentSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
@@ -609,11 +632,44 @@ class EnergyBillCounts(WireModel):
 
 
 class EnergyBillsPage(WireModel):
-    """A page of bills, the total of the filter, the counts by state (before the state filter) and the live-state revision."""
+    """A page of bills, the total of the filter, the counts by state and the months that bills end in, newest first (both before the state filter), and the
+    live-state revision. `next` as in the list of the customers."""
     items: list[EnergyBillSummary]
     total: int
+    next: str | None
     counts: EnergyBillCounts
+    months: list[str]
     revision: str
+
+
+class BillNotMade(WireModel):
+    """BILL-FAIL-SHOWN-2820: a group of meters whose automatic bill was not made (electricity and water)."""
+    account_id: str
+    account_name: str
+    customer_name: str | None
+    period: EnergyPeriod
+    """The oldest days that are missing; `periods`: how many such."""
+    periods: int
+    reason: str
+    """The error code of the last try."""
+    attempts: int
+    next_try_at: str | None
+
+
+class DaysNotBilled(WireModel):
+    """BILL-DAYS-NOT-BILLED-2820: a group of meters with days on no bill, which nothing will bill by itself (electricity and water)."""
+    account_id: str
+    account_name: str
+    customer_name: str | None
+    period: EnergyPeriod
+    """The oldest days that are missing; `periods`: how many such."""
+    periods: int
+    why: Literal["part", "before", "deleted", "cancelled", "between"]
+
+
+class BillsNotMade(WireModel):
+    items: list[BillNotMade]
+    unbilled: list[DaysNotBilled]
 
 
 class EnergyAutoRunCounts(WireModel):
@@ -672,16 +728,45 @@ class EnergyBilledDays(WireModel):
     """The formulas multiply the meter, so a share cannot be told from a whole."""
 
 
+class EnergyStoodBefore(WireModel):
+    """The part of these days that was before the first bill of the account."""
+    first_day: str
+    last_day: str
+    days: int
+    amount: str
+    """Their part of the jump, divided evenly."""
+    customer: bool
+    """Another customer had the place then."""
+
+
+class EnergyStood(WireModel):
+    """METER-CATCH-UP-HOLD-2820: the days in which the number of a meter was read and did not move, until it moved again with this jump."""
+    first_day: str
+    last_day: str
+    days: int
+    usual: str | None
+    """The most that the meter ordinarily uses in so many days; null: too few days are known to compare with."""
+    fits: bool
+    """The jump is no more than that, so it is the use of these days and nothing is proposed (`take_off` null)."""
+    can_take_off: bool
+    """It can be taken off all the same."""
+    before: EnergyStoodBefore | None
+
+
 class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "old_numbers", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed", "subtracted_silent", "subtracted_opening"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
     above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
     that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
     was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
-    its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    its level; old_numbers: it showed lower numbers that were probably old ones sent again, or false ones after the end of the bill: none of them is in the bill (`amount` null); offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    subtracted_silent: the formula takes the meter off, and it did not report from `at` to the end of the bill, so the bill may be too high by an amount that
+    is not known (`amount` null); `count` 0: it never reported, and `at` is the start of the bill;
+    subtracted_opening: the formula takes the meter off, and its first reading, at `at`, is after the beginning of the bill: what it measured before that is not known
+    (`amount` null), so the bill may be too high;
     taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here;
     final_above_limit, final_unclear: the meter was replaced, and this part of its final reading was not counted (only told; `amount` null: not known any more); climbed (only in `small`): it rose by `amount` at once, below its
     limit, and also fell shortly before or after the bill, so up to that much may be counted too much. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
@@ -698,6 +783,8 @@ class EnergyOddReading(WireModel):
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
     subtracted: bool
     """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
+    stood: EnergyStood = Field(default=None)  # type: ignore[assignment]
+    """Of a jump only, when the number did not move for a day or more before it."""
 
 
 class EnergyOtherBill(WireModel):
@@ -744,7 +831,13 @@ class EnergyUnbilledHours(WireModel):
     amount: str | None
     """In the unit of the bill; null while the meter is quiet and nobody knows."""
     bill: EnergyBillRef | None
-    """The last bill of who left, that a correction would add them to; null when it is the bill that is asked about."""
+    """The last bill of who left, that a correction would put right; null when it is the bill that is asked about."""
+    change: str | None
+    """What that correction adds to the bill, below zero when it takes off (kWh, m3). The same for all the meters of one bill; null when only the correction can say."""
+    correction_id: str | None
+    """The draft that corrects it, when there is one: another one is refused."""
+    subtracted: bool
+    """The formula of the bill that is asked about takes this meter off."""
 
 
 class EnergyJumpApart(WireModel):
@@ -769,6 +862,15 @@ class EnergyAlsoCorrect(WireModel):
     jumps: list[EnergyJumpApart]
 
 
+class EnergyMarkedPayment(WireModel):
+    """BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days."""
+    number: str
+    total: str
+    on: str
+    from_: str = Field(alias="from")
+    to: str
+
+
 class EnergyBeforeIssue(WireModel):
     """What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue."""
     billed: list[EnergyBilledDays]
@@ -783,7 +885,14 @@ class EnergyBeforeIssue(WireModel):
     reason_required: bool
     """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
     also: list[EnergyAlsoCorrect]
-    """Told, and not asked about. An issued bill says only this."""
+    """Told, and not asked about. An issued bill says only this and `payments`."""
+    payments: list[EnergyMarkedPayment] = None
+    """Only when there are such: on the days of a draft, bills that were marked as paid and voided since, so its whole sum is asked again. Of an issued bill: the one
+    that no bill in force remembers once this bill is voided."""
+    also_unchecked: Literal[True] = None
+    """Only of an issued bill, and only when the bills beside it could not be compared: `also` is empty because nobody knows. `payments` was checked."""
+    pay_missing: bool
+    """The draft asks for money and nobody wrote how to pay (`how_to_pay` of the billing settings), so the tenant will not see it. Told, and not asked about."""
 
 
 class EnergyAutoRun(WireModel):

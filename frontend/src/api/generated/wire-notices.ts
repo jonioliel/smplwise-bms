@@ -267,6 +267,7 @@ export interface NoticeRow {
   push_requested?: boolean;
   pushed_at?: string | null;
   push_generation?: number;
+  revision?: string;
   reads?: number;
   buildings?: string[] | null;
 }

@@ -260,14 +260,14 @@ test.describe('the shell wiring (shell/sw-app.ts)', () => {
   test('the overlay entry lives in NavOverlay; the shell says what Back closes and keeps the menu items\' order', () => {
     expect(app).toContain("import { NavOverlay } from './overlay-history';");
     expect(app).toMatch(/private overlay = new NavOverlay\(this, \{\s*history: window\.history,\s*target: window,/);
-    expect(app).toMatch(/onBack: \(\) => \{\s*this\.orderOpen = false;\s*this\.notify\.dismiss\(\);\s*this\.closeMenu\(true, false\);/);
+    expect(app).toMatch(/onBack: \(\) => \{\s*this\.orderOpen = false;\s*this\.moreOpen = false;\s*this\.notify\.dismiss\(\);\s*this\.closeMenu\(true, false\);/);
     expect(app).not.toMatch(/overlayEntry|pendingRun|onPopState|'popstate'|swOverlay|pushOverlay|popOverlay/);
     expect(app).toMatch(/private navigateFromOverlay\(href: string\) \{[\s\S]{0,300}?this\.dismissOverlays\(\);\s*this\.overlay\.leave\(\(\) => \(window\.location\.hash = href\)\);/);
     expect(app).toMatch(/private runFromOverlay\(run: \(\) => void\) \{\s*this\.dismissOverlays\(\);\s*this\.overlay\.leave\(run\);/);
     // CR-013: a navigation that is not the program's own move forgets the entry before the overlays close
     expect(app).toMatch(/if \(!replaced\) \{[\s\S]{0,400}this\.overlay\.forget\(\);\s*this\.closeMenu\(false, false\);/);
-    expect(app.match(/this\.overlay\.push\(\);/g)?.length).toBe(3); // the phone sheet, the tab-order dialog, the center
-    expect(app.match(/this\.overlay\.pop\(\);/g)?.length).toBe(3);
+    expect(app.match(/this\.overlay\.push\(\);/g)?.length).toBe(4); // the phone sheet, the tab-order dialog, the center, the areas behind "more" (SHIFT-NAV-2820)
+    expect(app.match(/this\.overlay\.pop\(\);/g)?.length).toBe(4);
   });
 
   test('the permissions notice lives in PermissionsNotice; the shell passes the session calls and keys the screen on its epoch', () => {

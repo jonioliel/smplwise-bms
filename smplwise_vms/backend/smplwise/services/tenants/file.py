@@ -23,7 +23,7 @@ own rules hold. For a committee-bound caller the reveals and exports in the acti
 history rows below `full`. Nothing here is cached beyond one request: a setting turned off takes the data away on the next one.
 
 Paging: every part answers `offset` / `limit` (at most `PAGE_MAX`) with its `total`; the parts of the other rows are drained through
-their own cursors (at most `ROWS_MAX` rows each) and sliced here, so the card file and the apartment file page alike. The apartment
+their own cursors, to the end, and sliced here, so the card file and the apartment file page alike. The apartment
 file is the union of its residents' parts (every row says whose it is), plus the unit's own rows in `details` and `activity`.
 
 Reveals and exports are logged by the router BEFORE anything leaves (activity `reveal.code` / `file.exported`, sensitive; the activity
@@ -45,7 +45,7 @@ import datetime as dt
 import json
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from ...i18n import Msg, register, t
@@ -53,8 +53,9 @@ from ..default_names import lang_of
 from . import activity, registry
 from . import gate_payments as gp
 from .access import Viewer
+from .document_rules import MESSAGE_SEEN
 from .gate_unit_names import UnitNames, names as unit_words, pick, unit_names
-from .model import MANAGE
+from .model import COMMITTEE, FILE, MANAGE
 from .residents import NumberSearches
 
 PARTS: tuple[str, ...] = registry.FILE_PART_IDS
@@ -64,8 +65,7 @@ LEVEL_PARTS: dict[str, tuple[str, ...]] = {
     "full": PARTS,
 }
 PAGE_DEFAULT, PAGE_MAX = 8, 50
-ROWS_MAX = 1000        # rows drained from one card's part (a resident's own history is far smaller)
-EXPORT_ROWS_MAX = 2000  # rows of one part in an export
+LOG_READ = 500         # the rows of the activity log that an export reads at a time
 HIDE_AFTER_S = 20      # "show" reveals for seconds (CR section 6: codes in the file)
 INBOX, INBOX_COMMITTEE = "tenants.inbox", "tenants.inbox.committee"
 HISTORY_ACTIONS: tuple[str, ...] = ("card.created", "card.updated", "card.moved", "card.removed", "card.purged", "consent.changed")
@@ -75,7 +75,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "all": (),
     "card": ("card.", "consent.", "unit."),
     "app": ("pair.", "device.", "link."),
-    "messages": ("message.",),
+    "messages": ("message.", "document."),
     "inquiries": ("inquiry.",),
     "payments": ("payment.", "charge."),
     "privacy": ("reveal.", "file.", "privacy.", "search."),
@@ -144,7 +144,7 @@ def level(v: Viewer, building_id: str) -> str | None:
     """`full` / `with_payments` / `basic` for this caller on this building, None when the caller may not open a file there."""
     if v.sees_full_file(building_id):
         return "full"
-    if v.committee_bound(building_id):
+    if v.committee_bound(building_id) and (v.holds(COMMITTEE, building_id) or v.holds(FILE, building_id)):
         lvl = v.committee_file(building_id)
         return lvl if lvl in LEVEL_PARTS else "basic"
     return None
@@ -201,12 +201,14 @@ def _drain(conn: sqlite3.Connection, v: Viewer, part_id: str, card_id: str) -> l
         return []
     out: list[dict[str, Any]] = []
     cursor: str | None = None
-    while len(out) < ROWS_MAX:
+    read: set[str] = set()
+    while True:  # EXPORTS-CUT-SILENT-2820: to the end - the total of the screen and the file that is given say all of it
         rows, cursor = fp.page(conn, v, card_id, cursor, 50)
         out.extend(rows)
-        if not cursor or not rows:
+        if not cursor or not rows or cursor in read:
             break
-    return out[:ROWS_MAX]
+        read.add(cursor)
+    return out
 
 
 def _inquiry(r: dict[str, Any], show_ticket: bool) -> dict[str, Any]:
@@ -289,7 +291,7 @@ def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
     from .messages import receipts_mode
 
     if receipts_mode(v, b) != "names":
-        cond.append("a.action NOT IN ('message.delivered', 'message.read', 'message.whatsapp')")
+        cond.append("a.action NOT IN ('message.delivered', 'message.read', 'message.whatsapp', 'document.opened', 'document.read')")
     if not v.holds(INBOX, b):
         if v.holds(INBOX_COMMITTEE, b):
             cond.append("(a.action NOT LIKE 'inquiry.%' OR json_extract(a.detail_json, '$.inquiry') IN "
@@ -334,10 +336,10 @@ def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, w
     return " AND ".join(cond), args, allowed
 
 
-def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str], lang: str = "he") -> dict[int, str]:
+def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str], bound: list[str], lang: str = "he") -> dict[int, str]:
     """A short reference of a row, from data the viewer already sees in the parts: the subject of an inquiry, the title of a message or
     of a demand, the names of the units of a move - each only from the buildings in `allowed` (F1: an apartment of another building
-    is "—")."""
+    is "—"). `bound`: the buildings where the viewer is a committee member and no more (TENANT-DOCUMENTS-2820, document_rules.MESSAGE_SEEN)."""
     out: dict[int, str] = {}
     want: dict[str, set[str]] = {"inquiry": set(), "msg": set(), "charge": set(), "unit": set()}
     for r in rows:
@@ -355,7 +357,11 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[s
         return dict(conn.execute(sql.format(q=",".join("?" * len(ids)), b=",".join("?" * len(allowed))), [*sorted(ids), *allowed]).fetchall())
 
     subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
-    titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q}) AND building_id IN ({b})", want["msg"])
+    full = [b for b in allowed if b not in bound]
+    titles = {r["id"]: r["title"] for r in (conn.execute(
+        f"SELECT m.id, m.title, m.building_id, {MESSAGE_SEEN} AS seen FROM tenant_messages m WHERE m.id IN ({','.join('?' * len(want['msg']))}) "
+        f"AND m.building_id IN ({','.join('?' * len(allowed))})", [*sorted(want["msg"]), *allowed]).fetchall() if want["msg"] and allowed else [])
+        if r["seen"] or r["building_id"] in full}
     charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
     here = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
                   want["unit"])
@@ -405,11 +411,23 @@ def _unit_words(namer: UnitNames, detail: dict[str, Any], lang: str) -> dict[str
     return out
 
 
+def every_event(v: Viewer, s: Subject, *, history: bool, lang: str) -> Iterator[dict[str, Any]]:
+    """EXPORTS-CUT-SILENT-2820: all the rows of `events`, read in parts: each part goes on after the last row of the one before, so a row that
+    is written meanwhile neither repeats one nor hides one."""
+    after: int | None = None
+    while True:
+        _, rows = events(v, s, history=history, limit=LOG_READ, lang=lang, after=after)
+        yield from rows
+        if len(rows) < LOG_READ:
+            return
+        after = int(rows[-1]["id"])
+
+
 def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str = "all", offset: int = 0,
-           limit: int = PAGE_DEFAULT, lang: str | None = None) -> tuple[int, list[dict[str, Any]]]:
+           limit: int = PAGE_DEFAULT, lang: str | None = None, after: int | None = None) -> tuple[int, list[dict[str, Any]]]:
     """(total, one page) of the subject's activity rows, newest first. `history`: the `details` part (the card's own life, and the
     unit's for the apartment file); else the whole log with the filters `who` (all / resident / management / system) and `topic`. `lang`: the language
-    of the units' names and types (None = the reader's)."""
+    of the units' names and types (None = the reader's). `after`: only the rows older than this one."""
     conn = s.conn
     lang = lang or lang_of(conn, v.principal)
     if history:
@@ -417,7 +435,9 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
         where, args, allowed = _activity_where(v, s, actions=actions, who=None, topic=())
     else:
         where, args, allowed = _activity_where(v, s, actions=None, who=WHO[who], topic=TOPICS[topic])
-    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_activity a WHERE {where}", args).fetchone()[0])
+    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_activity a WHERE {where}", args).fetchone()[0]) if after is None else 0
+    if after is not None:
+        where, args = f"({where}) AND a.id < ?", [*args, after]
     raw = conn.execute(f"SELECT a.id, a.at, a.card_id, a.unit_id, a.actor_kind, a.actor_ref, a.action, a.detail_json, a.class FROM tenant_activity a "
                        f"WHERE {where} ORDER BY a.id DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
     rows: list[dict[str, Any]] = []
@@ -433,7 +453,7 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
         if r["card_id"] in erased:
             r["detail"] = without_values(r["detail"])
     names = user_names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
-    about = _about(conn, rows, allowed, lang)
+    about = _about(conn, rows, allowed, [b for b in allowed if v.committee_bound(b)], lang)
     if any(r["action"].startswith("unit.") for r in rows):
         namer = unit_words(conn)
         for r in rows:
@@ -542,6 +562,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "consent.changed": "שינוי הסכמה לוואטסאפ", "message.delivered": "הודעה התקבלה", "message.read": "הודעה נקראה",
         "message.whatsapp": "הודעת וואטסאפ", "inquiry.opened": "פנייה חדשה", "inquiry.replied": "תשובה בפנייה", "inquiry.closed": "פנייה נסגרה",
         "inquiry.to_ticket": "נפתחה קריאת שירות", "payment.reported": "דיווח תשלום", "payment.approved": "תשלום אושר",
+        "document.opened": "מסמך נפתח", "document.read": "מסמך סומן כנקרא",
         "bill.opened": "חשבון נפתח", "bill.file": "קובץ חשבון נפתח", "bill.reported": "דיווח על תשלום חשבון", "bill.report_declined": "דיווח תשלום נדחה",
         "payment.exempt": "פטור מתשלום", "payment.reset": "תשלום הוחזר ללא שולם", "charge.created": "דרישת תשלום נפתחה",
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
@@ -560,6 +581,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "device.approved": "Phone approved", "consent.changed": "WhatsApp consent changed", "message.delivered": "Message delivered",
         "message.read": "Message read", "message.whatsapp": "WhatsApp message", "inquiry.opened": "New inquiry", "inquiry.replied": "Inquiry answered",
         "inquiry.closed": "Inquiry closed", "inquiry.to_ticket": "Service ticket opened", "payment.reported": "Payment reported",
+        "document.opened": "Document opened", "document.read": "Document marked as read",
         "bill.opened": "Bill opened", "bill.file": "Bill file opened", "bill.reported": "Bill payment reported", "bill.report_declined": "Payment report declined",
         "payment.approved": "Payment approved", "payment.exempt": "Exempt from payment", "payment.reset": "Payment back to unpaid",
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",
@@ -612,10 +634,16 @@ def _change_text(detail: dict[str, Any], lang: str) -> str:
 
 
 def export_table(v: Viewer, s: Subject, parts: list[str], lang: str) -> list[list[Any]]:
-    """The header and one line per row of every part this caller sees, in the screen's order and words."""
+    """`export_rows` as a list."""
+    return list(export_rows(v, s, parts, lang))
+
+
+def export_rows(v: Viewer, s: Subject, parts: list[str], lang: str) -> Iterator[list[Any]]:
+    """The header and one line per row of every part this caller sees, in the screen's order and words. All the rows: this file is handed to
+    a person as what is kept about him (EXPORTS-CUT-SILENT-2820)."""
     lang = lang if lang in EXPORT_HEADER else "he"
     conn = s.conn
-    out: list[list[Any]] = [list(EXPORT_HEADER[lang])]
+    yield list(EXPORT_HEADER[lang])
     words, states, actors = ACTION_WORDS[lang], STATE_WORDS[lang], ACTOR_WORDS[lang]
 
     def whose(r: dict[str, Any]) -> str:
@@ -628,27 +656,25 @@ def export_table(v: Viewer, s: Subject, parts: list[str], lang: str) -> list[lis
         if p in ("details", "activity"):
             if p == "details" and lvl != "full":
                 continue
-            _, rows = events(v, s, history=p == "details", offset=0, limit=EXPORT_ROWS_MAX, lang=lang)
-            for r in rows:
+            for r in every_event(v, s, history=p == "details", lang=lang):
                 who = (r["actor_name"] if staff_names else None) or actors.get(r["actor_kind"], "")
                 item = words.get(r["action"], r["action"]) + (f": {r['about']}" if r.get("about") else "") + whose(r)
-                out.append([name, local_time(conn, r["at"]), item, "", who, _change_text(r["detail"], lang)])
+                yield [name, local_time(conn, r["at"]), item, "", who, _change_text(r["detail"], lang)]
         elif p == "inquiries":
-            for r in borrowed_rows(v, s, p)[:EXPORT_ROWS_MAX]:
+            for r in borrowed_rows(v, s, p):
                 t = r["ticket"]
                 extra = f"{FIELD_WORDS[lang]['ticket']} {t['number']}" if t else ""
-                out.append([name, local_time(conn, r["at"]), r["subject"] + whose(r), states.get(r["state"], r["state"]), "", extra])
+                yield [name, local_time(conn, r["at"]), r["subject"] + whose(r), states.get(r["state"], r["state"]), "", extra]
         elif p == "payments":
             from .payments import MEANS_WORDS, money
 
-            for r in borrowed_rows(v, s, p)[:EXPORT_ROWS_MAX]:
-                out.append([name, r["due_date"], f"{r['title']} ({r['period']})", states.get(r["state"], r["state"]), "",
-                            f"{money(r['amount_minor'])} {r['currency']}" + (f" · {MEANS_WORDS[lang].get(r['means'] or '', '')}" if r.get("means") else "")])
+            for r in borrowed_rows(v, s, p):
+                yield [name, r["due_date"], f"{r['title']} ({r['period']})", states.get(r["state"], r["state"]), "",
+                       f"{money(r['amount_minor'])} {r['currency']}" + (f" · {MEANS_WORDS[lang].get(r['means'] or '', '')}" if r.get("means") else "")]
         elif p == "messages":
-            for r in borrowed_rows(v, s, p)[:EXPORT_ROWS_MAX]:
+            for r in borrowed_rows(v, s, p):
                 state = "read" if r.get("read_at") else "delivered" if r.get("delivered_at") else r["state"]
-                out.append([name, local_time(conn, r["at"]), r["title"] + whose(r), states.get(state, state), "", ""])
-    return out
+                yield [name, local_time(conn, r["at"]), r["title"] + whose(r), states.get(state, state), "", ""]
 
 
 def log_export(w: sqlite3.Connection, actor: activity.Actor, s: Subject, *, parts: list[str], rows: int, lang: str) -> None:

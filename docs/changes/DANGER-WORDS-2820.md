@@ -3,6 +3,9 @@
 Branch `pilot/DANGER-WORDS-2820`, base `origin/release/2800-all` (2.80.0). Target release: 2.82 (moved from 2.81 by the owner on 2026-12-24).
 No migration, no new permission, route, setting or screen.
 
+**Two commits, each may be taken alone.** The first adds dangers and takes nothing down: every sentence 2.81.1 marks urgent stays urgent. The second, this one, fills the list `calm_routine`: only the ordinary requests
+that are not urgent any more: the Hebrew expressions of the closed list below. The owner approved it on 2026-12-26: ordinary requests are ordinary.
+
 ## What was wrong
 
 A free-text request is "urgent" (first in the queue, title "פנייה דחופה ממתינה לאישור") only when the shipped lexicon finds a phrase of danger.
@@ -53,6 +56,56 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
    Common mistakes are listed ("אשן", "סריפה", "לחודים", "טקועים", "במעליט"). There is no guessing of other mistakes.
 
+6. **"Full of" is not "no".** Only "and", "that" and "with" come off a negation word ("ולא", "שאין", "בלא"). "המשרד מלא עשן" is urgent. The same change is in 2.81.2 as
+   `DANGER-NEGATION-2812`, which keeps the wider window of 2.81: there "לא רואים אש" is ordinary, here it is urgent by rule 2 (a word between them).
+7. **An explanation that is turned down explains nothing.** "גלאי עשן מצפצף, זה לא הסוללה", "גילוי אש, זה לא בדיקה", "זה לא עשן סיגריות" are urgent.
+8. **A gas detector or a flood sensor that beeps, sounds or is triggered is urgent.** For a smoke detector alone a beep is a flat battery.
+
+## Added on 2026-12-25: equipment and ordinary upkeep (the owner decided on 2026-12-26 that ordinary requests are ordinary)
+
+More words of ordinary upkeep, so that more plain requests about equipment are not urgent. Those marked "equipment" are plain beside fire equipment and flood sensors only; beside
+a person who smokes or a drill they stay unknown, so the message stays urgent.
+
+| Kind | Words |
+|---|---|
+| Upkeep | בדיקה, בדיקת, ניקוי, לנקות, מלוכלך, ריק, פתוח, רופף, חורק, שימון, לשמן, "תקועה פתוחה", "נטרקת חזק / ברעש", "נפל מהתקרה / מהקיר / מהמקום", "תלוי על חוט" |
+| Equipment | מחזיר, שמן, זכוכית, חיישן, של, בגלל, במקום, "עד הסוף", להזמין, לשלוח, טכנאי, נשאר, נגמר, חלש, "כל כמה", דקות, שעות, שניות, משרד, ישיבות, משאבות, דירה, שלי, שלנו |
+| Other languages | install, loose, empty, annual, "stuck open", "not shut", handle, low, meeting, office, apartment, my, keeps; поменять, замена, установить; تبديل, تركيب, مقبض |
+| A new expression | "חיישן / גלאי הצפה", only beside a word of upkeep |
+
+Still urgent, because it is in doubt: a detector that fell and nothing more ("נפל" may be a person), "לבדוק את גלאי העשן", "טכנאי לגלאי עשן", a fire door that is stuck, locked or does not
+open, a whole system that is faulty, empty or open, "להזמין כיבוי אש".
+
+## Added on 2026-12-26: only added, and a person who fell and does not move
+
+**What 2.81.1 finds stays a danger.** The words and the negation of 2.81.1 are kept in the seed (`known`) and asked beside the new rules (`known_dangers`): the answer is "or". So no
+new phrase, negation or calm expression takes one of them down. The only way down is the list `calm_routine`. The test runs the rules of 2.81.1 as they were released
+(`tests/fixtures/intake_2811`) beside the new ones, on every sentence here and on some fifty thousand mixtures of a negation, a joint and a danger. The review found why it is needed: "אין ריח אבל
+שריפה בחדר" was taken down by the longer phrase "ריח שריפה".
+
+A phrase that runs over a comma or a "but" is not taken back by the negation before it: "לא סתם ריח, דליפת גז" is urgent now. 2.81.1 misses it.
+
+| Added | Forms |
+|---|---|
+| fell and does not move, answer or get up | "נפל ולא זז", "נפלה ולא זזה", "נפלו ולא זזים", "נפל ולא מגיב"; "fell and is not moving", "fell and doesn't respond"; "упала и не двигается"; "سقط ولا يتحرك"; up to seven words between |
+| lost consciousness | "איבדו את ההכרה", "איבדתי הכרה", "lost consciousness", "passed out", a person who is "unresponsive"; "потеряли сознание", "обморок"; "فقدوا الوعي", "اغمي علي" |
+| stopped breathing | "הפסיק / הפסיקה / הפסיקו לנשום" |
+| a child who does not answer | "הילד לא מגיב", "התינוקת לא מגיבה"; not "להודעות", "לטלפון" |
+
+"Fell and does not move" is a person, unless the words right beside it name a thing (`words.things`): a thing that fell ("נפל החשמל", "המסך נפל") or a thing that does not
+answer ("והשער לא זז"). A thing anywhere else in the message changes nothing. The order: a person or "he / she" before the verb; on whom it fell; a thing beside it; all the rest is a person.
+
+| Sentence | |
+|---|---|
+| "נפל החשמל והשער לא זז", "נפל לי השלט, השער לא מגיב", "הטלפון של אמא נפל ולא מגיב", "המסך נפל על הרצפה ולא זז" | ordinary |
+| "הדלת נעולה, היא נפלה ולא מגיבה", "נפלה במקלחת, הדלת נעולה ולא מגיבה", "open the gate, he fell and is not moving" | urgent: the thing is in the way of help |
+| "מהחלון נפל ולא זז", "ליד השער נפל ולא זז", "הוא קיבל זרם מהלוח ונפל ולא זז" | urgent: from, beside or in the thing |
+| "המסך נפל על ילד ולא זז", "העץ נפל על הנהג ולא זז", "הארון נפל עליו ולא זז", "הסולם נפל עם הטכנאי ולא זז" | urgent: a thing on a person |
+| "נפל עם הסולם ולא זז", "רוכב אופניים נפל ולא זז", "טכנאי המזגן נפל ולא זז" | urgent: the thing only says who fell, or with what |
+| "יוסי נפל ולא זז" | urgent: a word we do not know may be a name. A thing that is not on the list is urgent too |
+| "נפל האינטרנט והשכן לא מגיב" | ordinary |
+| "המעלית נפלה ולא זזה" | urgent: an elevator is not on the list on purpose |
+
 ## Decisions
 
 | Sentence | Decision | Why |
@@ -86,6 +139,15 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 | "дверь заперта", "ключ застрял" | not urgent | a door and a key; "в лифте" makes it urgent |
 | "אין שום אש" | urgent | rule 2 is kept simple |
 
+## A doubt beside a routine request
+
+| Sentence | |
+|---|---|
+| "גלאי עשן מצפצף, החדר מלא", "חיישן הצפה תקול, המרתף מלא" | urgent: "מלא" is full, not a plain "לא" |
+| "זה תרגיל אש?", "יש תרגיל אש או לא?", "is this a fire drill?" | urgent: who hears the alarm asks that. With a day or a date ("ביום שני", "מתי", "מחר"; "קומה שני" is no day) it is a question about a plan |
+| "גלאי עשן מצפצף בקומה 3 וגלאי עשן מצפצף בקומה 4", "... בקומה 3 ובקומה 4", "... גם בלובי וגם בחניון" | urgent: two detectors are no flat battery. Changing the batteries of two is ordinary |
+| "גלאי העשן מצפצף, כבר החלפת סוללה", "... יש סוללה חדשה" | urgent: the flat battery is ruled out |
+
 ## The closed list, and the guard
 
 Everything 2.80.0 marked urgent stays urgent, but for this list. It is written in `tests/test_danger_words_2820.py` with a reason for each group; a new expression in
@@ -113,12 +175,12 @@ danger phrase of 2.80.0 in sixteen sentences. 699 are still urgent. The other 42
 
 Two earlier versions of this row were stopped by the review: `3e1a63df41` (a calm expression was read over a comma) and `9e01fa8510` (calm beside a word nobody had thought
 of: "גלאי עשן התריע"). A list of such words was tried and dropped: it still quieted 18 of 70 new sentences that 2.80.0 marked urgent. The closed list of plain words quiets none.
-A third change came after the approval of `c9196049a4`: a faulty system stays urgent. The owner is still to see the closed list; until then the row may be in the tree of 2.82, not in the release.
+A third change came after the approval of `c9196049a4`: a faulty system stays urgent. The owner approved that ordinary requests are not urgent on 2026-12-26.
 The price is that a long message about a smoke detector stays urgent, as in 2.80.0.
 
 ## One source
 
-* The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_exact`, `safety_wide`, `elevator`, `lift_stuck`, `lift_doubt`, `help_alone`, `calm`, `upkeep`, `plain`).
+* The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_exact`, `safety_wide`, `fallen`, `no_answer`, `known`, `elevator`, `lift_stuck`, `lift_doubt`, `help_alone`, `calm`, `calm_routine`, `upkeep`, `plain`, `words`).
 * The rules: `services/tickets/intake_rules.py`.
 * For whoever has only a text: `services/tickets/danger_words.py`, `is_danger(kind, words) -> bool`. No database, no setting. `kind` "elevator" adds "stuck", "inside", "cannot get out" and "help".
   `REPORT-STICKER-2820` replaces its own list with it. Of that list only a bare "заперт" is not taken over.
@@ -147,4 +209,18 @@ The price is that a long message about a smoke detector stays urgent, as in 2.80
 
 ## Verification
 
-The runs of this commit are NOT_RUN yet; their results are in the next commit of this document.
+On the PC, at `c1615e6cf7` (this commit changes the document only):
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_words_2820.py`, with the comparison against the frozen rules of 2.81.1 | 2021 passed |
+| `tests/test_intake_rules_098.py` | 51 passed |
+| `tests/test_intake_service_098.py` | NOT_RUN at this commit; it runs after the merge into the release |
+
+With the second part (the list `calm_routine`), on the PC; the code is that of the commit before this one:
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_words_2820.py` | 2151 passed |
+| `tests/test_intake_rules_098.py` | 51 passed |
+| `tests/test_intake_service_098.py`, 15 of its 28 tests | 15 passed; the 13 on the time window, the limits, blocked and unlisted numbers and drafts are NOT_RUN |

@@ -61,6 +61,8 @@ export interface EmailSettings {
   waiting: string[];
   by_person: boolean;
   people: MailPerson[];
+  link_base?: string;
+  revision?: string;
   last_test: EmailLastTest | null;
 }
 
@@ -77,8 +79,9 @@ export interface EmailSettingsView {
   waiting: string[];
   by_person: boolean;
   people: MailPerson[];
-  last_test: EmailLastTest | null;
   link_base: string;
+  revision?: string;
+  last_test: EmailLastTest | null;
 }
 
 /** `POST /notify/email/test`: `detail` is `ok` or the failure class, never a server text. */

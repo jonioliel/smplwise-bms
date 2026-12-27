@@ -6,7 +6,7 @@ const ILS = nf(2, 2);
 
 export const fmtKwh = (v: number | null | undefined): string => (v == null ? '-' : KWH.format(v));
 export const fmtInt = (v: number | null | undefined): string => (v == null ? '-' : INT.format(v));
-export const fmtIls = (v: number | null | undefined): string => (v == null ? '-' : `${ILS.format(v)} ₪`);
+export const fmtIls = (v: number | null | undefined): string => (v == null ? '-' : `${ILS.format(v)}\u00a0₪`);
 
 export function fmtMb(bytes: number): string {
   const mb = bytes / 1_048_576;

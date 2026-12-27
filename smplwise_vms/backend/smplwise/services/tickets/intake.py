@@ -31,6 +31,7 @@ from ...audit import audit
 from ... import sysnote
 from ...db import new_id
 from ...errors import ApiError, field_error
+from ...rbac import audited_refusal
 from .. import default_names, shared_edit
 from . import access, create, intake_rules as rules, model, naming, settings_doc, store
 from .access import Viewer, text
@@ -43,6 +44,8 @@ UTC = dt.timezone.utc
 
 TEXT_MAX = 2000  # per draft, after cleaning
 MESSAGES_MAX = 10  # per draft (the column CHECK)
+URGENT_OVER_CAP = 6  # INTAKE-CAP-URGENT-2812: once an allowance is used up, an urgent draft is still opened while its number opened fewer than these in the hour
+URGENT_OVER_CAP_ALL = 30  # and all the numbers together fewer than these
 NAME_MAX = 80
 ORG_MAX = 80
 REJECT_REASONS = ("not_a_request", "duplicate", "spam", "abusive", "out_of_scope", "test")
@@ -209,13 +212,18 @@ def danger_off(conn: sqlite3.Connection) -> frozenset[str]:
 def suggestion_for(conn: sqlite3.Connection, body: str) -> dict[str, Any]:
     """The rule suggestion with the department of the category (or the installation's intake default) resolved."""
     c = cfg(conn)
+    unread = {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
+              "location": {"value": None, "confidence": "none", "evidence": []},
+              "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
+              "urgency": {"value": "normal", "confidence": "none", "evidence": []},
+              "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
     if c["classifier"] == "off":
-        return {"category": {"value": None, "confidence": "none", "evidence": [], "candidates": []},
-                "location": {"value": None, "confidence": "none", "evidence": []},
-                "place": {"text": "", "confidence": "none", "evidence": [], "parts": []},
-                "urgency": {"value": "normal", "confidence": "none", "evidence": []},
-                "title": rules._title(body), "title_short": False, "flags": [], "unmapped_domains": [], "department_id": c["default_department"] or None}
-    sug = rules.suggest(body, build_lexicon(conn))
+        return unread
+    try:
+        sug = rules.suggest(body, build_lexicon(conn))
+    except Exception as exc:  # noqa: BLE001 - a text the rules cannot read is a request all the same, and may be a danger; never the text in the log
+        log.error("an intake text could not be read, opened as urgent (%s)", type(exc).__name__)
+        return {**unread, "urgency": {**unread["urgency"], "value": "urgent"}, "flags": ["safety"]}
     dept = None
     cat = sug["category"]["value"]
     if cat:
@@ -328,16 +336,21 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                               "ORDER BY last_message_at DESC LIMIT 1", (sender, window)).fetchone()
     if open_draft is not None and open_draft["message_count"] < MESSAGES_MAX and len(open_draft["text"] or "") + len(body) + 1 <= TEXT_MAX:
         merged = (open_draft["text"] or "") + "\n" + body
-        sug = suggestion_for(conn, merged)
+        sug = _joined_suggestion(conn, open_draft, merged, body)
         conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, "
                      "urgency_key = ?, flags = ?, revision = revision + 1 WHERE id = ?",
                      (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), open_draft["id"]))
         if "safety" in sug["flags"] and "safety" not in json.loads(open_draft["flags"] or "[]"):
             _notify_new(conn, open_draft["id"], sug)  # the message that joined made it urgent
         return "intake_coalesced", open_draft["id"]
-    if _over_cap(conn, c, sender, now):
-        return "intake_cap", None
     sug = suggestion_for(conn, body)
+    if _over_cap(conn, c, sender, now):
+        if "safety" not in sug["flags"]:
+            return "intake_cap", None
+        if not _urgent_room(conn, sender, now):
+            joined = _join_urgent(conn, sender, body, stamp)
+            _notify_beyond(conn, now)  # joined or not: it may be another fire, and a full draft does not hold its words
+            return ("intake_coalesced", joined) if joined else ("intake_cap", None)
     did = new_id()
     conn.execute("INSERT INTO ticket_intake_drafts(id, channel, state, revision, received_at, last_message_at, message_count, text, sender_key, known_id, "
                  "account_key, suggestion_json, edited_json, urgency_key, flags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -345,6 +358,26 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                   _dumps(sug["flags"])))
     _notify_new(conn, did, sug)
     return "intake_draft", did
+
+
+def _joined_suggestion(conn: sqlite3.Connection, draft: Mapping[str, Any], merged: str, body: str) -> dict[str, Any]:
+    """DANGER-NEGATION-2812: the suggestion of a draft with one more message. A message that is a danger by itself makes it urgent whatever was written
+    before it, and an urgent draft stays urgent."""
+    sug = suggestion_for(conn, merged)
+    flags = json.loads(draft["flags"] or "[]")
+    if "safety" in sug["flags"]:
+        kept = [f for f in flags if f == "emergency_services" and f not in sug["flags"]]
+        return {**sug, "flags": [*sug["flags"], *kept]} if kept else sug
+    if "safety" in flags:
+        urgency = json.loads(draft["suggestion_json"] or "{}").get("urgency") or {"value": "urgent", "confidence": "high", "evidence": []}
+    else:
+        alone = suggestion_for(conn, body)
+        if "safety" not in alone["flags"]:
+            return sug
+        flags = alone["flags"]
+        at = len(merged) - len(body)  # the evidence points into the whole text
+        urgency = {**alone["urgency"], "evidence": [[a + at, b + at, *rule] for a, b, *rule in alone["urgency"]["evidence"]]}
+    return {**sug, "urgency": urgency, "flags": list(dict.fromkeys([*(f for f in sug["flags"] if f != "safety_negated"), *(f for f in flags if f in ("safety", "emergency_services"))]))}
 
 
 def _dumps(v: Any) -> str:
@@ -363,6 +396,42 @@ def _over_cap(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, now: 
     return (open_now >= c["open_max"] or count(dt.timedelta(days=1), sender) >= c["sender_per_day"]
             or count(dt.timedelta(days=7), sender) >= c["sender_per_week"] or count(dt.timedelta(hours=1)) >= c["installation_per_hour"]
             or count(dt.timedelta(days=1)) >= c["installation_per_day"])
+
+
+def _urgent_room(conn: sqlite3.Connection, sender: str, now: dt.datetime) -> bool:
+    """INTAKE-CAP-URGENT-2812: a message of danger has room above every allowance, within bounds of its own: whoever is told has been rung by then."""
+    opened = dict(tuple(r) for r in conn.execute("SELECT sender_key, COUNT(*) FROM ticket_intake_drafts WHERE received_at >= ? AND flags LIKE '%\"safety\"%' GROUP BY sender_key",
+                                                 (_iso(now - dt.timedelta(hours=1)),)))
+    mine = opened.get(sender, 0)
+    if not mine:  # the first of a number in the hour always has a place: it may be the only one who saw it. The list of numbers is the installation's own
+        return True
+    return mine < URGENT_OVER_CAP and sum(min(n, URGENT_OVER_CAP) for n in opened.values()) < URGENT_OVER_CAP_ALL  # nobody fills the common bound alone
+
+
+def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -> str | None:
+    """Past those bounds a message of danger joins the newest urgent draft of its sender that still waits (its id; None when there is none)."""
+    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE state = 'open' AND sender_key = ? AND flags LIKE '%\"safety\"%' "
+                     "ORDER BY last_message_at DESC, rowid DESC LIMIT 1", (sender,)).fetchone()
+    if r is None:
+        return None
+    merged = (r["text"] or "") + "\n" + body
+    if r["message_count"] < MESSAGES_MAX and len(merged) <= TEXT_MAX:
+        conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, revision = revision + 1 WHERE id = ?",
+                     (merged, stamp, r["id"]))
+    else:  # full: the time alone, so that a handler's decision is not refused for it
+        conn.execute("UPDATE ticket_intake_drafts SET last_message_at = ? WHERE id = ?", (stamp, r["id"]))
+    return r["id"]
+
+
+def _notify_beyond(conn: sqlite3.Connection, now: dt.datetime) -> None:
+    """One notification an hour with the number of messages of danger past those bounds: it rings once, and then only its number grows."""
+    key = f"ticket-intake-beyond:{now.strftime('%Y-%m-%dT%H')}"
+    try:
+        row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
+    except sqlite3.Error:  # a notification never loses a message
+        log.warning("the count of dangers past the bounds could not be read", exc_info=True)
+        row = None
+    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות. ייתכן שחלקם לא נשמרו", severity=DANGER)
 
 
 def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
@@ -392,27 +461,45 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
 
 
 def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
-            resolution: str = "condition_ended", severity: str | None = None) -> None:
+            severity: str | None = None, kind: str = "system", resolution: str | None = None) -> None:
     from .. import notify
 
     try:
         if resolve:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=None, dedupe_key=dedupe, resolve=True,
-                                                 params={"resolution": resolution}))
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=None, dedupe_key=dedupe, resolve=True,
+                                                 params={"resolution": resolution} if resolution else {}))
         else:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe, severity=severity,
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=subject_id, dedupe_key=dedupe, severity=severity,
                                                  params={"title": title, "body": body}, link="#/tickets?intake=1"))
     except Exception:  # noqa: BLE001 - a notification never loses a draft
         log.warning("intake notification failed", exc_info=True)
 
 
-def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
-    from . import notify_bridge
+DANGER = "critical"  # INTAKE-URGENT-MANAGERS-2820: a danger found in the words rings in the quiet hours, whatever a department says of its urgent requests
 
+
+def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
     safety = "safety" in sug.get("flags", [])
+    severity = DANGER if safety else None
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
-            severity=notify_bridge.urgent_severity(conn, sug.get("department_id")) if safety else None)
+            severity=severity)
+    if safety:
+        _tell_managers(conn, draft_id)
+
+
+def _tell_managers(conn: sqlite3.Connection, draft_id: str) -> None:
+    """INTAKE-URGENT-MANAGERS-2820: the managers of the department, after `ticket.intake_new`, which says who knows already."""
+    from . import intake_managers
+
+    try:
+        anyone = intake_managers.anyone_to_tell(conn, draft_id)
+    except Exception:  # noqa: BLE001 - a notification never loses a draft
+        log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
+        return
+    if anyone:
+        _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
+                severity=DANGER, kind=intake_managers.SUBJECT)
 
 
 RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
@@ -426,21 +513,22 @@ def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: st
         return set()
     since = _iso((_parse(r["decided_at"]) or dt.datetime.now(UTC)) - RUNG_WITHIN)
     return {x[0] for x in conn.execute("SELECT DISTINCT d.user_id FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id "
-                                       "WHERE n.dedupe_key IN (?, ?) AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
+                                       "WHERE n.dedupe_key IN (?, ?, ?) AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
                                        "AND (d.mode != 'new' OR NOT EXISTS (SELECT 1 FROM notification_deliveries r WHERE r.notification_id = n.id AND r.mode = 'renotify')) "
-                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-danger:{r['id']}", since))}
+                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-managers:{r['id']}", f"ticket-intake-danger:{r['id']}", since))}
 
 
 def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
     """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
     without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined). The
-    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too."""
-    from . import notify_bridge
+    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too, and the managers of the department are told as of a new one."""
+    from . import intake_managers
 
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
-    r = conn.execute("SELECT edited_json, suggestion_json FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-            severity=notify_bridge.urgent_severity(conn, draft_department(conn, r)) if r is not None else None)
+            severity=DANGER)
+    _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
+    _tell_managers(conn, draft_id)
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)
@@ -504,9 +592,19 @@ def list_drafts(conn: sqlite3.Connection, viewer: Viewer, *, state: str = "open"
     return {"drafts": [draft_view(conn, r, viewer=viewer) for r in rows], "total": total, "enabled": is_on(conn)}
 
 
+def draft_row(conn: sqlite3.Connection, draft_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+
+
+def told_of(conn: sqlite3.Connection, dedupe_key: str) -> set[str]:
+    """The recipients of the notification with this key, unless it is resolved."""
+    return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
+                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (dedupe_key,))}
+
+
 def _draft(conn: sqlite3.Connection, draft_id: str, viewer: Viewer | None = None) -> sqlite3.Row:
     """A draft by id; with a viewer, a draft outside his scope is the SAME 404 as an unknown id (SEC217, finding 4.1)."""
-    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    r = draft_row(conn, draft_id)
     if r is None or (viewer is not None and not in_scope(conn, viewer, r)):
         raise ApiError(404, "draft_not_found", text(conn, "הפנייה לא נמצאה."))
     return r
@@ -728,7 +826,10 @@ def reject(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: in
 
 
 def _resolve_notification(conn: sqlite3.Connection, draft_id: str) -> None:
+    from . import intake_managers
+
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake:{draft_id}", "", "", resolve=True)
+    _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT)
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True)
 
 
@@ -743,17 +844,21 @@ def counts(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- the configurer's lexicon rows
 
-def _configure_used(conn: sqlite3.Connection, viewer: Viewer) -> None:
+URGENT_TYPES_PERMISSION = "system.configure"  # DANGER-SETTINGS-2820: the switches hold for the whole installation
+
+
+def _configure_used(conn: sqlite3.Connection, viewer: Viewer, permission: str = access.CONFIGURE) -> None:
     """MFA-STEPUP-GATES-2490: the intake lexicon is a module setting granted by tickets.configure without require()."""
     from .. import step_up
 
-    step_up.on_grant(conn, viewer.principal, access.CONFIGURE)
+    step_up.on_grant(conn, viewer.principal, permission)
 
 
 def urgent_types(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
     """DANGER-SETTINGS-2820: the kinds of danger with their switches, in the order of the page. `life`: turning it off asks for a confirmation."""
-    if not viewer.holds_installation(access.CONFIGURE):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": access.CONFIGURE})
+    if not viewer.holds_installation(URGENT_TYPES_PERMISSION):
+        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."),
+                                                              details={"permission": URGENT_TYPES_PERMISSION}), action=URGENT_TYPES_PERMISSION)
     off = danger_off(conn)
     return {"types": [{"id": k, "on": k not in off, "life": k in rules.LIFE_TYPES} for k in rules.URGENT_TYPES]}
 
@@ -765,7 +870,7 @@ def set_urgent_types(conn: sqlite3.Connection, viewer: Viewer, changes: Mapping[
     life = [k for k in rules.LIFE_TYPES if now[k] and new.get(k) is False]
     if life and not confirmed:
         raise ApiError(409, "confirm_life_types", text(conn, "כיבוי של סוג שמסכן חיים דורש אישור."), details={"types": life})
-    _configure_used(conn, viewer)
+    _configure_used(conn, viewer, URGENT_TYPES_PERMISSION)
     changed = {k: v for k, v in new.items() if v != now[k]}
     if changed:
         settings_doc.apply_patch(conn, {"intake": {"danger_off": [k for k, on in {**now, **changed}.items() if not on]}}, own_form=True)
@@ -856,6 +961,9 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime) -> int:
     n += conn.execute("DELETE FROM ticket_intake_blocks WHERE until < ?", (stamp,)).rowcount
     n += conn.execute("DELETE FROM ticket_intake_unlisted WHERE day < ?", ((now - dt.timedelta(days=14)).date().isoformat(),)).rowcount
     n += daily_summary(conn, now)
+    for r in conn.execute("SELECT dedupe_key FROM notifications WHERE dedupe_key LIKE 'ticket-intake-beyond:%' AND state != 'resolved' AND last_at < ?",
+                          (_iso(now - dt.timedelta(days=1)),)).fetchall():  # INTAKE-CAP-URGENT-2812: a day later it is no news
+        _signal(conn, NOTIFY_NEW, None, r["dedupe_key"], "", "", resolve=True, resolution="superseded")  # nobody is told that it ended
     return n
 
 

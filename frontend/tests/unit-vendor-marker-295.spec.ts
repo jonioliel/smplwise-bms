@@ -73,7 +73,7 @@ test('tickets module OFF: the marker still works and brings no ticket action', (
 
 test('lint: the editor sends the marker only for vendors and persons, never for a manager', () => {
   const dir = read('tickets/contacts-directory.ts');
-  expect(dir).toContain('carriesMarker(d.kind) && d.permanent_vendor !== before.permanent_vendor');
+  expect(read('tickets/contact-form.ts')).toContain('carriesMarker(d.kind) && d.permanent_vendor !== before.permanent_vendor');
   expect(dir).toMatch(/employee \|\| this\.mgr \? nothing : seg\(xt\('vm_kind'\)/);
   expect(dir).not.toMatch(/keep = \[[^\]]*permanent_vendor/); // a department manager's body never carries it
 });

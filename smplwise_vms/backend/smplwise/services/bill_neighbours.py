@@ -87,23 +87,28 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -
 
 def _side(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> _Side:
     if bill["state"] == "draft":
-        return _Side(bill, bill_removed.of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None, provider))
+        return _Side(bill, bill_removed.of(kind, conn, bill["account_id"], bill_removed.days_of(bill), bill["id"], None, provider))
     return _Side(bill, [r.today(conn, provider) for r, _end in bill_removed._sealed(bill)])
 
 
 def _will_be(kind: BillKind, conn: sqlite3.Connection, side: _Side, instead: Iterable[tuple[list[Removal], list[Removal]]], provider: Any, compute: Compute) -> Any | None:
     """The correction of this bill with the decision of the other one: `instead` has what goes and what comes. None: it cannot be said, and the correction will."""
     bill = side.bill
-    off = bill_removed.of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), None, bill, provider)
+    off = bill_removed.of(kind, conn, bill["account_id"], bill_removed.days_of(bill), None, bill, provider)
     for go, come in instead:
         if come and any(set(x.steps) - {step for r in come for step in r.steps} for x in go):
             return None  # its line has more of the day than the other bill knows of
         known = {(r.meter_id, step) for r in [*go, *come] for step in r.steps}
         off = [r for r in off if not any((r.meter_id, step) in known for step in r.steps)] + come
     try:
-        return compute(bill, bill_removed.settled(off, provider))  # as `of` gives it to the correction
+        return compute(bill, bill_removed.settled(kind, off, provider, bill_removed.beside(kind, conn, bill)))  # as `of` gives it to the correction
     except ApiError:
         return None
+
+
+def corrected(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, off: list[Removal], provider: Any, compute: Compute) -> Any | None:
+    """The correction of this issued bill once what another bill takes off (`off`) is taken off it too."""
+    return _will_be(kind, conn, _Side(bill, []), [([], off)], provider, compute)
 
 
 def ref(kind: BillKind, bill: Mapping[str, Any]) -> dict[str, Any]:
@@ -111,7 +116,7 @@ def ref(kind: BillKind, bill: Mapping[str, Any]) -> dict[str, Any]:
     return {"id": bill["id"], "number": bill["number"], "period": {"from": bill["period_start"], "to": until.isoformat()}}
 
 
-def _open(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str | None:
+def open_correction(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str | None:
     from . import bill_ledger as bl
 
     row = bl.open_correction(kind, conn, bill_id)
@@ -145,7 +150,7 @@ def also(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: 
             change = None if comp is None else Decimal(getattr(comp, kind.quantity)) - Decimal(wrong.bill[kind.quantity])
             if comp is not None and not change and comp.total == wrong.bill["total"]:
                 continue  # the formula has nothing of it
-            said |= {"bill": ref(kind, row), "correction_id": _open(kind, conn, wrong.bill["id"]), "change": None if change is None else str(change), "total": wrong.bill["total"],
+            said |= {"bill": ref(kind, row), "correction_id": open_correction(kind, conn, wrong.bill["id"]), "change": None if change is None else str(change), "total": wrong.bill["total"],
                      "new_total": None if comp is None else comp.total}
         out.append(said)
     return out
@@ -162,4 +167,4 @@ def decided(kind: BillKind, conn: sqlite3.Connection, removed: list[dict[str, An
     """What the bill before took off is put back only there: each such line gets that bill, for whoever may correct it."""
     for r in removed:
         row = conn.execute(f"SELECT * FROM {kind.table} WHERE number = ? AND state IN ('issued','sent','paid')", (r["bill"],)).fetchone() if r["bill"] and corrects else None
-        r["decided"] = {**ref(kind, row), "correction_id": _open(kind, conn, row["id"])} if row is not None else None
+        r["decided"] = {**ref(kind, row), "correction_id": open_correction(kind, conn, row["id"])} if row is not None else None

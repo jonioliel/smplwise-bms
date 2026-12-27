@@ -16,16 +16,17 @@ import collections
 import csv
 import datetime as dt
 import io
+import itertools
 import json
 import re
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
@@ -33,13 +34,16 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import csv_file
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
 from ..services import final_reading
+from ..services import meter_gaps
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
+from ..services import water_events_file
 from ..services import water_meters as wm
 from ..services import water_meters_store as wstore
 from ..services import water_runtime as wr
@@ -203,7 +207,7 @@ def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s
         "place": places.out(row["place_floor_id"], row["place_unit_id"]),  # METERS-EASY-CONNECT-2780
         # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
         "measured_lph": row["measured_lph"], "measured_at": row["measured_at"],
-        "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh)},
+        "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh), "until": _iso(cursor.waits_until)},
     }
     if manage:
         out["source_ref"] = row["source_ref"]
@@ -523,12 +527,14 @@ def _typed(v: float | None) -> str:
 
 @router.get(f"{API}/meters/{{meter_id}}/series", **wire(W.WaterSeries))
 def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40),
-                 bucket: Literal["15m", "1h", "1d"] = Query("1h"), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points)."""
+                 bucket: Literal["15m", "1h", "1d"] = Query("1h"), gaps: bool = Query(False), principal: Principal = Depends(_viewer),
+                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points). `gaps`: with the days that are not what each used."""
     wm.Reach(conn, principal).require(conn, meter_id)
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     start, end = _range(frm, to, 86400 if bucket != "1d" else 31 * 86400)
+    found = meter_gaps.caught_up(store, meter_id, start, end) if gaps else []
     items: list[dict[str, Any]] = []
     if bucket == "1d":
         d0, d1 = st.local_date(start, tz), st.local_date(end, tz)
@@ -542,7 +548,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             a, b = st.day_bounds(d, tz)
             r = rows.get(d)
             ml = r[0] if r and r[1] > 0 else None
-            items.append({"start": _iso(a), "end": _iso(b), "date": d.isoformat(), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(r[1] if r else 0, b - a, ml)})
+            items.append({"start": _iso(a), "end": _iso(b), "date": d.isoformat(), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(r[1] if r else 0, b - a, ml), **meter_gaps.mark(found, a, b)})
             d += dt.timedelta(days=1)
     else:
         size = STEP_S[bucket]
@@ -562,7 +568,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             ml = ml_sum if any_row and cov_sum > 0 else None
             items.append({"start": _iso(t), "end": _iso(t + size), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(cov_sum, size, ml)})
             t += size
-    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items}
+    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items, **({"gaps": meter_gaps.told(found, tz)} if gaps else {})}
 
 
 @router.get(f"{API}/meters/{{meter_id}}/readings", **wire(W.WaterReadings))
@@ -733,8 +739,10 @@ def _reading_out(r: sqlite3.Row) -> dict[str, Any]:
 
 
 def _epoch_bounds(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sqlite3.Row, int, int | None]:
-    for e in reversed(wm.epochs(conn, meter_id)):
-        lo = int(parse_utc(e["started_at"]).timestamp())
+    """The first counter life also covers what was before it (energy_calibration.epoch_of)."""
+    lives = wm.epochs(conn, meter_id)
+    for i, e in reversed(list(enumerate(lives))):
+        lo = int(parse_utc(e["started_at"]).timestamp()) if i else 0
         hi = int(parse_utc(e["ended_at"]).timestamp()) if e["ended_at"] else None
         if lo <= ts and (hi is None or ts < hi):
             return e, lo, hi
@@ -745,6 +753,24 @@ def _epoch_bounds(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sql
 def list_manual(meter_id: str, principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     wm.require_row(conn, meter_id)
     return {"meter_id": meter_id, "items": [_reading_out(r) for r in wstore.manual_readings(conn, meter_id)]}
+
+
+def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callable[[], st.ManualPlan]) -> None:
+    """METER-OPENING-READING-2830, electricity's rule: before the meter was added only an opening reading that counts, of up to HEAD_BACKDATE_S earlier."""
+    lives = wm.epochs(conn, meter_id)
+    began = int(parse_utc(lives[0]["started_at"]).timestamp()) if lives else 0
+    if ts >= began - ecal.FUTURE_SLACK_S:
+        return
+    if ts < began - ecal.HEAD_BACKDATE_S:
+        raise _err(422, "validation", "אפשר להזין קריאת פתיחה עד 62 יום לפני הוספת המונה.", "An opening reading may be up to 62 days before the meter was added.", fields=["read_at"])
+    why = plan().reason
+    if why == "no_counter_data":
+        raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
+                   "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"])
+    if why != "head_gap":
+        raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
+                   "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
+                   fields=["read_at"])
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))
@@ -768,8 +794,13 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
     # FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard - inside an issued / sent / paid bill's span the reading is recorded only
     # (`record` / `billed`), never allocated, so an issued bill and the next one always add up to the counter
     billed = wb.billed_until(conn, meter_id)
-    plan = store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=body.dry_run)
-    out ={"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
+
+    def planned(dry_run: bool = True) -> st.ManualPlan:
+        return store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=dry_run)
+
+    _opening_only(conn, meter_id, ts, planned)
+    plan = planned(body.dry_run)
+    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
     if body.dry_run:
         return out
     rid, now = new_id(), now_iso()
@@ -891,7 +922,7 @@ def put_settings(request: Request, principal: Principal = Depends(_settings_edit
     other = [k for k in changed if k != ws.ENABLED]
     if other:
         audit(conn, actor=principal, action="infra.water.settings.update", decision="allowed", resource_type="settings", resource_id="water", request_id=_rid(request),
-              details={"keys": other, **({"hold_climb": after[ws.HOLD_CLIMB]} if ws.HOLD_CLIMB in other else {})})
+              details={"keys": other, **{name: after[key] for name, key in (("hold_climb", ws.HOLD_CLIMB), ("hold_catch_up", ws.HOLD_CATCH_UP), ("tell_catch_up", ws.TELL_CATCH_UP), ("tell_silent", ws.TELL_SILENT)) if key in other}})
     return _settings_out(request, conn, principal)
 
 
@@ -972,15 +1003,17 @@ def _event_cursor(raw: str | None) -> tuple[str, str] | None:
 def _visible_events(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None, before: tuple[str, str] | None,
                     want: int) -> list[sqlite3.Row]:
     """UTIL-FOLLOWUPS-2580 (review CU2-27 b): up to `want` rows the caller may see, read from SQL in keyset chunks (never the whole log)."""
-    out: list[sqlite3.Row] = []
-    cur = before
-    while len(out) < want:
-        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=cur, limit=_EVENTS_CHUNK)
-        out.extend(r for r in chunk if reach.sees(r))
+    return list(itertools.islice(_each_event(conn, reach, open_only=open_only, kind=kind, meter_id=meter_id, before=before), want))
+
+
+def _each_event(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None,
+                before: tuple[str, str] | None = None) -> Iterator[sqlite3.Row]:
+    while True:
+        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=before, limit=_EVENTS_CHUNK)
+        yield from (r for r in chunk if reach.sees(r))
         if len(chunk) < _EVENTS_CHUNK:
-            break
-        cur = (chunk[-1]["opened_at"], chunk[-1]["id"])
-    return out[:want]
+            return
+        before = (chunk[-1]["opened_at"], chunk[-1]["id"])
 
 
 @router.get(f"{API}/events", **wire(W.WaterEvents))
@@ -998,6 +1031,24 @@ def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["ni
     acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
     return {"items": [_event_out(r, acker.allows(r), places) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
             "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
+
+
+@router.get(f"{API}/events.csv")
+def events_csv(request: Request, state: Literal["open", "all"] = Query("open"), kind: Literal["night_flow", "abnormal", "burst", "offline"] | None = Query(None),
+               meter_id: str | None = Query(None, max_length=80), lang: Literal["he", "en"] = Query("he"),
+               principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> StreamingResponse:
+    """EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited)."""
+    reach = wm.Reach(conn, principal)
+    if meter_id:
+        reach.require(conn, meter_id)
+    lines = water_events_file.Lines(conn, lang, int(wr.clock()))
+    acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
+    found = _each_event(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id)
+    with csv_file.turn(principal):
+        f, rows = csv_file.written(itertools.chain([lines.head], (lines.row(_event_out(r, acker.allows(r), places)) for r in found)))
+    audit(conn, actor=principal, action="infra.water.events.export", decision="allowed", resource_type="water_meter", resource_id=meter_id,
+          request_id=_rid(request), details={"rows": rows, "state": state, "kind": kind, "lang": lang})
+    return csv_file.answer(f, rows, f"water-alerts-{lines.stamp}.csv")
 
 
 @router.get(f"{API}/events/summary", **wire(W.WaterEventsSummary))

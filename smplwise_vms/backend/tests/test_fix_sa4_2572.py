@@ -76,12 +76,15 @@ def _last_denied(app, action: str):
 def test_sa4_01_a_building_a_editor_cannot_pull_building_b_devices_onto_his_floor(placement_world):
     c, ids, app = placement_world["c"], placement_world["ids"], placement_world["app"]
     bind(c, placement_world["settings"], "sam", "site_admin", "building", ids["building"])
-    for eid in ("light.b_hall", "alarm_control_panel.b"):
-        r = _place(c, ids["floor2"], eid, "sam")
-        assert r.status_code == 403, r.text
-        assert r.json()["details"]["reason"] == "entity_placement_required" and r.json()["details"]["scope"] == "current_floors"
-        row = _last_denied(app, "anchor.create")
-        assert (row["decision"], row["reason"]) == ("denied", "entity_placement_required")
+    r = _place(c, ids["floor2"], "light.b_hall", "sam")
+    assert r.status_code == 403, r.text
+    assert r.json()["details"]["reason"] == "entity_placement_required" and r.json()["details"]["scope"] == "current_floors"
+    assert tuple(_last_denied(app, "anchor.create"))[:2] == ("denied", "entity_placement_required")
+    # SCOPE-LISTS-2820: another building's alarm is not shown to him, so the answer is the one of a device that is not in the catalogue
+    r, none = _place(c, ids["floor2"], "alarm_control_panel.b", "sam"), _place(c, ids["floor2"], "alarm_control_panel.no_such", "sam")
+    assert r.status_code == none.status_code == 422 and r.json()["user_message"] == none.json()["user_message"], r.text
+    row = _last_denied(app, "anchor.create")
+    assert (row["decision"], row["reason"]) == ("denied", "entity_not_shown") and "alarm_control_panel.b" in row["details_json"]
     # nothing was anchored on floor 2: the alarm of building B stays out of sam's reach
     with app.state.db.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM map_anchors WHERE floor_id = ? AND resource_id IN ('light.b_hall', 'alarm_control_panel.b')", (ids["floor2"],)).fetchone()[0] == 0

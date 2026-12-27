@@ -45,7 +45,7 @@ function meterRows(withFilter: boolean) {
     id: m.id, display_name: m.name, device_id: null, device_name: null, entity_name: m.name, source_ref: `sensor.${m.id}_energy`, unit: 'kWh',
     area_id: m.area_id, area_name: m.area_name, status: m.status === 'paused' ? 'paused' : 'active', status_reason: m.status === 'paused' ? 'manual' : null, revision: 1,
     state: m.status === 'stale' ? 'not_reporting' : m.status === 'paused' ? 'paused' : 'reporting', last_report_at: m.last_report_at, value_kwh: m.reading_kwh,
-    today_kwh: m.today_kwh, accounts_count: m.accounts.length,
+    today_kwh: m.today_kwh, month_kwh: m.month_kwh, floor_id: m.floor_id, floor_name: m.floor_name, accounts_count: m.accounts.length,
     ...(withFilter ? { buildings: SERVES[i % 3] } : {}),
   }));
 }

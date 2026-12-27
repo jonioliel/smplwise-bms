@@ -5,7 +5,7 @@
  *
  * Without a backend (`!isApi()`) the reads answer empty lists - the pages show their empty states, never invented data.
  */
-import { apiBlob, del, get, patch, post, put } from './client';
+import { apiBlob, del, get, GET_DEADLINE_MS, LATE_MS, patch, post, put, type CallOptions } from './client';
 import { dispositionName, saveBlob } from './download';
 import { isApi } from './session';
 import type { SnoozeSettings } from './water-billing';
@@ -38,6 +38,11 @@ export type WaterSettingsWire = Wire.WaterSettings;
 export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';
 /** WATER-CLIMB-WARN-2810: true - an automatic bill with a large doubtful climb stays a draft; false - it is issued. */
 export const HOLD_CLIMB = 'water.auto_bill_hold_climb';
+/** METER-CATCH-UP-HOLD-2820: a bill with a completion waits for a person; its note is on the customer's bill. */
+export const HOLD_CATCH_UP = 'water.auto_bill_hold_catch_up';
+export const TELL_CATCH_UP = 'water.bill_tell_catch_up';
+/** BILL-SUBTRACTED-SILENT-2820: the customer reads that a meter which his bill subtracts did not report. */
+export const TELL_SILENT = 'water.bill_tell_silent_meter';
 
 /** The leak rules the screens read (the night window and the night-flow thresholds are always there; the other rules when the server sent them). */
 export type LeakRules = Pick<Wire.WaterRules, 'night_from' | 'night_to' | 'night_min_lph' | 'night_min_intervals'> & Partial<Wire.WaterRules>;
@@ -71,7 +76,8 @@ function onFloors<T extends Pick<Meter, 'floor_id' | 'floor_name' | 'place'>>(me
 }
 
 export const water = {
-  listMeters: async (): Promise<Meter[]> => (isApi() ? onFloors((await get<Wire.WaterMeterList>(`${W}meters`)).items) : []),
+  /** `anew`: a read of its own, that does not join one of the same address which may be stuck. */
+  listMeters: async (anew = false): Promise<Meter[]> => (isApi() ? onFloors((await get<Wire.WaterMeterList>(`${W}meters`, anew ? { timeoutMs: GET_DEADLINE_MS } : undefined)).items) : []),
   meter: async (id: string) => onFloors([await get<MeterDetail>(`${W}meters/${encodeURIComponent(id)}`)])[0],
   candidates: async (q = ''): Promise<Candidate[]> => (isApi() ? (await get<Wire.WaterCandidateList>(`${W}candidates${qs({ q, include_rejected: true })}`)).items : []),
   createMeter: (body: { source_ref: string; display_name?: string; kind?: MeterKind }) => post<MeterDetail & { warning: string | null }>(`${W}meters`, body),
@@ -85,8 +91,11 @@ export const water = {
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do - the volume the final reading adds, the warnings - nothing is saved. */
   previewReplace: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number }) =>
     post<Wire.WaterReplacePreview>(`${W}meters/${encodeURIComponent(m.id)}/replace/preview`, { revision: m.revision, ...body }),
-  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> =>
-    isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : [],
+  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string, opts?: CallOptions): Promise<SeriesItem[]> =>
+    isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`, opts)).items : [],
+  /** METER-GAP-CAUGHT-UP-2820: with the gaps after which the meter caught up; the server looks for them only here. */
+  use: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<Pick<Wire.WaterSeries, 'items' | 'gaps'>> =>
+    isApi() ? get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket, gaps: 'true' })}`) : { items: [] },
   consumption: async (from: string, to: string, bucket?: '1h' | '1d'): Promise<Consumption> =>
     isApi() ? get<Consumption>(`${W}consumption${qs({ from, to, bucket })}`) : { from, to, items: [], total_litres: null, previous_total_litres: null, series: [] },
   /** FE5-04 (FE5-2580): the usage CSV through the request layer (`apiBlob`: the session refresh and retry of the remote channel, the server clock,
@@ -97,15 +106,20 @@ export const water = {
     saveBlob(blob, name);
     return name;
   },
+  /** EXPORTS-CUT-SILENT-2820: every alert of the log's filter, as a file. */
+  downloadEventsCsv: async (state: 'open' | 'all', lang: 'he' | 'en'): Promise<void> => {
+    const { blob, headers } = await apiBlob(`${W}events.csv${qs({ state, lang })}`);
+    saveBlob(blob, dispositionName(headers.get('Content-Disposition'), 'water-alerts.csv'));
+  },
   manualReadings: async (id: string): Promise<ManualReading[]> => (isApi() ? (await get<Wire.WaterManualReadings>(`${W}meters/${encodeURIComponent(id)}/manual-readings`)).items : []),
   addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),
   undoManual: (id: string, readingId: string) => post<ManualReading>(`${W}meters/${encodeURIComponent(id)}/manual-readings/${encodeURIComponent(readingId)}/undo`, {}),
   /** UTIL-FOLLOWUPS-2580 (review CU2-27 b): one page of the log - `limit` rows (server default 200, at most 1000) older than `before`
    * (the previous page's `next_cursor`); `next_cursor` is null on the last page. `kind` narrows to one alert kind (FE5-06). */
-  events: async (state: 'open' | 'all', meterId?: string, page: { kind?: Exclude<EventKind, 'health'>; limit?: number; before?: string | null } = {}): Promise<EventsPage> => {
+  events: async (state: 'open' | 'all', meterId?: string, page: { kind?: Exclude<EventKind, 'health'>; limit?: number; before?: string | null } = {}, opts?: CallOptions): Promise<EventsPage> => {
     if (!isApi()) return { items: [], summary: { open: 0, acked: 0, last_7d: 0, open_leaks: 0, snoozed: 0, closed_7d: 0 }, next_cursor: null };
-    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId, kind: page.kind, limit: page.limit, before: page.before ?? undefined })}`);
+    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId, kind: page.kind, limit: page.limit, before: page.before ?? undefined })}`, opts);
     if (!meterId) setOpenAlertCount(r.summary.open);
     return { ...r, next_cursor: r.next_cursor ?? null };
   },
@@ -122,7 +136,7 @@ export const water = {
   settings: async (): Promise<WaterSettingsWire | null> => (isApi() ? get<WaterSettingsWire>(`${W}settings`) : null),
   saveSettings: (values: Record<string, number | boolean>) => put<WaterSettingsWire>(`${W}settings`, values),
   /** water.manage reads (403 otherwise): the rules and the snooze settings. */
-  alerts: async (): Promise<AlertsConfig | null> => (isApi() ? get<AlertsConfig>(`${W}alerts`) : { rules: DEFAULT_RULES, snooze: DEFAULT_SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 0, can_edit: true }),
+  alerts: async (opts?: CallOptions): Promise<AlertsConfig | null> => (isApi() ? get<AlertsConfig>(`${W}alerts`, opts) : { rules: DEFAULT_RULES, snooze: DEFAULT_SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 0, can_edit: true }),
   saveSnooze: (snooze: SnoozeSettings, rowVersion?: number) => put<AlertsConfig>(`${W}alerts`, { snooze, row_version: rowVersion }),
 };
 
@@ -149,7 +163,7 @@ export async function readableAlerts(force = false): Promise<AlertsConfig | null
   if (!force && rulesCache && Date.now() - rulesCache.at < 60_000) return rulesCache.cfg;
   let cfg: AlertsConfig | null = null;
   try {
-    cfg = await water.alerts();
+    cfg = await water.alerts({ timeoutMs: LATE_MS });
   } catch {
     cfg = null;
   }
@@ -216,7 +230,8 @@ export function nightRuleOff(m: Pick<Meter, 'kind' | 'rules'>): boolean {
 }
 
 const nightCache = new Map<string, { at: number; v: number | null }>();
-/** The night flow of each meter (litres per hour; 'off' for a meter whose night rule is off). One series read per meter, cached 10 minutes. */
+/** The night flow of each meter (litres per hour; 'off' for a meter whose night rule is off). One series read per meter, cached 10 minutes. A meter
+ * whose series did not load is not in the answer (unless it was read before, for the same night): null is "no number". */
 export async function nightFlows(meters: Meter[], rules: NightWindow | null, zone?: string): Promise<Record<string, number | null | 'off'>> {
   const out: Record<string, number | null | 'off'> = {};
   if (!rules) {
@@ -233,11 +248,11 @@ export async function nightFlows(meters: Meter[], rules: NightWindow | null, zon
       const hit = nightCache.get(key);
       if (hit && Date.now() - hit.at < 600_000) return void (out[m.id] = hit.v);
       try {
-        const v = nightFloor(await water.series(m.id, '1h', w.from.toISOString(), w.to.toISOString()));
+        const v = nightFloor(await water.series(m.id, '1h', w.from.toISOString(), w.to.toISOString(), { timeoutMs: LATE_MS }));
         nightCache.set(key, { at: Date.now(), v });
         out[m.id] = v;
       } catch {
-        out[m.id] = null;
+        if (hit) out[m.id] = hit.v; // of this same night, read more than ten minutes ago
       }
     }),
   );

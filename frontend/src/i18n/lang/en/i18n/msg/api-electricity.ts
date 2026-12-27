@@ -58,6 +58,7 @@ export const en = {
   'דיווח הדייר נדחה': 'The resident\'s report was declined',
   'נוצרה טיוטה מתוקנת': 'A corrected draft was created',
   'בוטל: {reason}': 'Cancelled: {reason}',
+  '. הוא תיקן חשבון שסומן כשולם ({numbers})': '. It corrected a bill that was marked as paid ({numbers})',
   'קובץ ה-PDF נוצר': 'The PDF file was created',
   'הפקת ה-PDF נכשלה': 'Producing the PDF failed',
   'השרת דחה את הבקשה ({status})': 'The server refused the request ({status})',
@@ -113,6 +114,8 @@ export const en = {
   // FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept - the measured consumption of that time stands
   'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
   // BILL-SAME-DAYS-WARN-2800
+  'הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}': 'Issued after confirming a payment that was already marked ({numbers}), {name}',
+  '. אושר גם תשלום שכבר סומן ({numbers})': '. A payment that was already marked was confirmed too ({numbers})',
   'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}': 'Issued after confirming days that were already billed ({numbers}), {name}',
   'חשבון שאינו בהרשאה שלך': 'a bill outside your permission',
   'הונפק אחרי אישור על קריאה חריגה של מונה, {name}': 'Issued after confirming an unusual reading of a meter, {name}',
@@ -131,4 +134,7 @@ export const en = {
   ', כמו בחשבון {no}': ', as in bill {no}',
   // METER-REPLACE-REFUSED-READING-2810
   'הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.': 'The final reading of the replaced meter was above what the meter can measure. The difference was not counted.',
+  // BILL-SUBTRACTED-SILENT-2820
+  'התוצאה שלילית, וייתכן שהסיבה היא מונה שלא דיווח חלק מהזמן או דיווח באיחור. הכנת החשבון ביד תגיד איזה מונה ומתי.': 'The result is negative, maybe because a meter did not report for a while or reported late. Making the bill by hand says which meter and when.',
+  'הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}': 'Issued after confirming that a meter it subtracts did not report, {name}',
 };

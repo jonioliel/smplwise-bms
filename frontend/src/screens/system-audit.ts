@@ -2,10 +2,11 @@ import { uiLocale } from '../i18n/locale';
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-state-panel';
-import { get, describeError } from '../api/client';
+import { apiBlob, get, describeError } from '../api/client';
+import { dispositionName, saveBlob } from '../api/download';
 import { Latest } from '../api/latest';
 import { productSettings } from '../api/prefs';
-import { auditCsv, auditTime } from './audit-logic';
+import { auditTime } from './audit-logic';
 import { isApi } from '../api/session';
 import '../components/sw-page';
 import '../components/sw-table';
@@ -127,6 +128,8 @@ export class SystemAudit extends LitElement {
   @state() private loading = false;
   /** SCR-48: the newest filter read wins (two quick filter changes answered out of order showed the older filter's rows). */
   private reads = new Latest();
+  @state() private exporting = false;
+  @state() private exportError = '';
   private columns: { zone: string; value: TableColumn[] } | null = null;
 
   connectedCallback() {
@@ -151,14 +154,21 @@ export class SystemAudit extends LitElement {
     return this.columns.value;
   }
 
+  /** What the screen asks for: the list and the file are of the same rows. */
+  private filter(): URLSearchParams {
+    const q = new URLSearchParams({ prefix: this.family });
+    if (this.actor.trim()) q.set('actor', this.actor.trim());
+    if (this.channel) q.set('channel', this.channel);
+    if (this.view) q.set('view', this.view);
+    return q;
+  }
+
   private async load() {
     const current = this.reads.begin();
     this.loading = true;
     try {
-      const q = new URLSearchParams({ prefix: this.family, limit: String(this.limit) });
-      if (this.actor.trim()) q.set('actor', this.actor.trim());
-      if (this.channel) q.set('channel', this.channel);
-      if (this.view) q.set('view', this.view);
+      const q = this.filter();
+      q.set('limit', String(this.limit));
       const r = await get<AuditWire.AuditPage>(`/audit?${q.toString()}`);
       if (!current()) return;
       this.rows = r.rows;
@@ -172,16 +182,19 @@ export class SystemAudit extends LitElement {
     }
   }
 
-  private exportCsv() {
-    if (this.loading) return;
-    const rows = this.rows ?? [];
-    // SCR-48: every cell neutralised - a value starting like a formula (= + - @) no longer runs in a spreadsheet
-    const blob = new Blob(['\ufeff' + auditCsv(rows)], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  /** EXPORTS-CUT-SILENT-2820: the file comes from the server with every row of the filter, not only the ones read here. */
+  private async exportCsv() {
+    if (this.exporting) return;
+    this.exporting = true;
+    this.exportError = '';
+    try {
+      const { blob, headers } = await apiBlob(`/audit/export.csv?${this.filter().toString()}`);
+      saveBlob(blob, dispositionName(headers.get('Content-Disposition'), 'audit.csv'));
+    } catch (err) {
+      this.exportError = describeError(err);
+    } finally {
+      this.exporting = false;
+    }
   }
 
   private renderApi() {
@@ -190,7 +203,7 @@ export class SystemAudit extends LitElement {
       <sw-page crumbs=${tr('הגדרות')} heading=${tr('יומן אודיט')} subheading=${tr('מי צפה, שינה, ייצא או שלח פעולה · משתמש, פעולה, החלטה, משאב, סיבה ומספר בקשה · אין סיסמאות או טוקנים ביומן')}>
         <span slot="actions">
           ${canOpen(VIEWING_HREF) ? html`<sw-button icon="eye" data-audit-viewing-report @click=${() => { window.location.hash = VIEWING_HREF; }}>${vrt('openReport')}</sw-button>` : nothing}
-          <sw-button icon="download" ?disabled=${!rows?.length || this.loading} @click=${() => this.exportCsv()}>${tr('ייצוא CSV')}</sw-button>
+          <sw-button icon="download" data-audit-csv ?disabled=${!rows?.length || this.loading || this.exporting} @click=${() => void this.exportCsv()}>${tr('ייצוא CSV')}</sw-button>
         </span>
         <div class="filters" data-audit-filters>
           <sw-field><select aria-label=${tr('פעולה')} .value=${this.family} @change=${(e: Event) => { this.family = (e.target as HTMLSelectElement).value; void this.load(); }}>${PREFIXES.map((p) => html`<option value=${p.id} ?selected=${p.id === this.family}>${p.label}</option>`)}</select></sw-field>
@@ -200,6 +213,7 @@ export class SystemAudit extends LitElement {
           <sw-field><select aria-label=${tr('כמות')} @change=${(e: Event) => { this.limit = Number((e.target as HTMLSelectElement).value); void this.load(); }}>${[100, 250, 500].map((n) => html`<option value=${n} ?selected=${n === this.limit}>${tr('{n} אחרונות', { n })}</option>`)}</select></sw-field>
           <sw-button size="sm" icon="refresh" @click=${() => this.load()}>${tr('רענון')}</sw-button>
         </div>
+        ${this.exportError ? html`<sw-state-panel compact state="error" data-audit-csv-error heading=${this.exportError}></sw-state-panel>` : nothing}
         ${this.error ? html`<sw-state-panel state="error" heading=${tr('יומן האודיט לא נטען')} hint=${this.error}></sw-state-panel>` : nothing}
         ${rows === null
           ? html`<sw-state-panel state="loading" heading=${tr('טוען יומן…')}></sw-state-panel>`

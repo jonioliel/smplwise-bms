@@ -243,7 +243,8 @@ def _notifications(conn: sqlite3.Connection, hidden: frozenset[str]) -> list[dic
     several cameras is told about the others (services/notify_shared). The report itself needs an installation-level permission
     (routers/site_handover.py)."""
     rows = [notify._row_note(r) for r in _rows(conn, (  # noqa: SLF001 - the row's own decoder: the language edge reads its `params`
-        "SELECT * FROM notifications WHERE state != 'resolved' AND category IN ('device_faults', 'system') ORDER BY first_at, id LIMIT ?"), (ROW_CAP,))]
+        "SELECT * FROM notifications WHERE state != 'resolved' AND (category IN ('device_faults', 'system') OR source IN ('sensor.offline', 'alarm.offline')) "
+        "AND source NOT IN ('notify.morning', 'system.was_down') ORDER BY first_at, id LIMIT ?"), (ROW_CAP,))]
     if hidden:
         closed = ClosedNames(conn, hidden)
         rows = [notify_shared.shown(conn, r, hidden) for r in rows if notify_shared.left(r, hidden)]

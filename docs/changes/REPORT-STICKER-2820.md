@@ -118,8 +118,8 @@ A 429 of `report` means that nothing was kept.
   it is only counted, without its words. An ordinary report is refused by these caps only when the sticker has no open draft.
 - **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. Both are **urgent**, the first report
   too and also without words, as long as their kind is on in the list of urgent requests (Settings, DANGER-SETTINGS-2820): "stopped between floors"
-  goes by "a trapped person", "sparks" by "electric shock and sparks", and "dangerous" by a switch of its own (`U-marked`). A serious problem whose
-  kind is off is `high` and does not ring again; the limits below treat it as before. When its reserve, or its
+  goes by "a trapped person", "sparks or a burnt smell" by "electric shock and sparks" and by "fire and smoke" (urgent while one of the two is on), and "dangerous" by a switch of its own (`U-marked`). A serious problem whose
+  kinds are all off is `high` and does not ring again; the limits below treat it as before. When its reserve, or its
   network's part of new drafts, is used up, it joins the open draft of the same problem, or else any open draft of the sticker; with none open it opens one whatever the caps say.
   Past the attempts, phone and network limits the text is read first, and a danger is kept, without its photo (`photo_saved: false`). Past the
   joined reports of a day it is counted and rings again after the usual quarter of an hour, and only then keeps its words. A danger is
@@ -254,4 +254,19 @@ needs the separate security review before `intake.stickers` is turned on.
 
 ## 15. Verification
 
-NOT_RUN on this head: the results of the server tests are written here after the run, before the branch is pushed.
+Run 27.12.2026 on the code of 81f8324fa8 with the tests of 6528cefbcc:
+
+| Tests | Result |
+| --- | --- |
+| `test_sticker_flood_2820`, `test_report_sticker_erase_2820`, `test_intake_urgent_rings_2811` | 70 passed |
+| `test_danger_words_2820` | 1541 passed, 1 failed: the test's own lexicon lacks a table; corrected in the 2.82 train |
+| `test_danger_settings_2820` | 23 passed, 7 failed: the test reads an older shape of the refusal; corrected in the 2.82 train (eec5b03f6c) |
+
+On 26.12, before 81f8324fa8: `test_intake_service_098`, `test_intake_rules_098`, `test_tickets_image_intake` 156 passed, 3 skipped.
+
+`test_report_sticker_2820` and `test_sticker_rings_2820`: 70 passed; the test of the approval read an older urgency and the rings did not turn the
+maintenance module on. With both corrected, these two and the cases of joined and held reports: 8 passed, 1 failed. The failure is
+`test_a_serious_report_that_joins_an_open_draft_rings_in_the_quiet_hours[between-]`: on this base the second WhatsApp message to one person within a
+minute waits (`rate_limited`, tried again); the critical alerts have an allowance of their own from WA-DANGER-LIMIT-2820 on. To be run again there.
+
+NOT_RUN on this head: the screens and the rest of the server suite.

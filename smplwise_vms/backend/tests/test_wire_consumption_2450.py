@@ -34,7 +34,7 @@ FAMILY = ("energy_meters", "energy_billing", "water", "water_billing")
 NO_JSON = {
     "DELETE /energy/customers/{cid}", "DELETE /energy/accounts/{aid}", "DELETE /energy/tariffs/{tid}", "DELETE /energy/tariffs/{tid}/versions/{vid}",
     "DELETE /energy/vat-rates/{vid}", "DELETE /energy/billing-settings/logo", "GET /energy/billing-settings/logo", "DELETE /energy/bills/{bid}",
-    "GET /energy/bills/{bid}/pdf", "GET /infra/water/consumption.csv", "DELETE /infra/water/customers/{cid}", "DELETE /infra/water/tariffs/{tid}",
+    "GET /energy/bills/{bid}/pdf", "GET /infra/water/consumption.csv", "GET /infra/water/events.csv", "DELETE /infra/water/customers/{cid}", "DELETE /infra/water/tariffs/{tid}",
     "DELETE /infra/water/tariffs/{tid}/versions/{vid}", "DELETE /infra/water/accounts/{aid}", "DELETE /infra/water/bills/{bid}",
     "GET /infra/water/bills/{bid}/pdf",
 }

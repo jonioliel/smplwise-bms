@@ -255,7 +255,8 @@ RECHECK_S = 20.0
 
 
 class SocketGate:
-    """The page gate of one open socket: asked again as soon as the person's access generation moves (services/revocation: a saved choice
+    """The gate of one open socket, with the questions its opening was asked (routers/media._principal_for_ws): the required-sensors policy, the
+    home interface, the page choice. Asked again as soon as the person's access generation moves (services/revocation: a saved choice
     moves it) and at least every RECHECK_S. A socket whose loop calls `closed()` ends within its own tick after its pages close; what it
     pushes meanwhile is scoped by the socket itself. A database error leaves the gate as it was and is retried."""
 
@@ -268,6 +269,7 @@ class SocketGate:
         self.path = scope.get("path") or ""
         self.root_path = scope.get("root_path") or ""
         self.params = dict(scope.get("path_params") or {})
+        self.user_agent = (getattr(websocket, "headers", None) or {}).get("user-agent")
         self.generation = revocation.generation(principal.user_id)
         self.checked_at = time.time()
 
@@ -277,6 +279,12 @@ class SocketGate:
             return self.open_on(conn)
 
     def open_on(self, conn: sqlite3.Connection) -> bool:
+        from . import home_interface, presence
+
+        if presence.blocking_gate(conn, self.principal.user_id, self.path, self.user_agent, root_path=self.root_path) is not None:
+            return False
+        if home_interface.refusal(conn, self.principal, self.path, root_path=self.root_path) is not None:
+            return False
         if page_access.limits(conn, self.principal) is None:
             return True
         return route_open(conn, self.principal, self.path, self.root_path) and all(
@@ -339,6 +347,34 @@ async def next_item(q: Any, timeout: float, gate: SocketGate) -> Any:
         except (asyncio.TimeoutError, queue.Empty):
             continue
         return CLOSED if await gate.closed() else item
+
+
+HEARTBEAT_S = 30  # this long without a frame, and one is due (the browser replaces a line that is silent for 75 s and more)
+
+
+class PushLine:
+    """STREAM-HEARTBEAT-2820: one push socket (`/ha/ws`, `/events/ws`, `/intercom/ws`) - what is sent on it, and when a heartbeat is due.
+
+    The heartbeat counts from the last frame SENT. It used to count from the last item in the queue, and an item this person may not see is
+    not sent: on a busy site who sees little heard nothing at all, and his browser took the line for dead and opened another, over and over."""
+
+    def __init__(self, websocket: Any, q: Any, gate: SocketGate) -> None:
+        self.websocket, self.q, self.gate = websocket, q, gate
+        self.sent_at = time.monotonic()
+
+    async def send(self, text: str) -> None:
+        await self.websocket.send_text(text)
+        self.sent_at = time.monotonic()
+
+    async def next(self) -> Any:
+        """The next item, CLOSED once the socket's pages were closed, or None when a heartbeat is due."""
+        import asyncio
+        import queue
+
+        try:
+            return await next_item(self.q, self.sent_at + HEARTBEAT_S - time.monotonic(), self.gate)
+        except (asyncio.TimeoutError, queue.Empty):
+            return None
 
 
 def _reset_for_tests() -> None:

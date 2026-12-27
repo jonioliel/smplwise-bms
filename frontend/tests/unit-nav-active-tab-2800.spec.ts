@@ -97,7 +97,7 @@ test('a page with no tab of its own marks the tab it belongs to', () => {
     ['#/infra', 'electricity'],
     ['#/infra/generator/log', 'generator'],
     ['#/system', 'general'],
-    ['#/system/security/shift', 'security'],
+    ['#/system/shift', 'shift'],
     ['#/system/access/pages/user/u1', 'access'],
     ['#/system/readiness?tab=handover', 'handover'],
     ['#/wiskey', 'overview'],
@@ -125,6 +125,6 @@ test('every row of the settings registry that has addresses: one address, one ta
 });
 
 test('the path line names the same page as the marked tab', () => {
-  expect(crumbsOf(at('#/live/shift'))).toEqual(['אבטחה', 'לייב', 'משמרת']);
+  expect(crumbsOf(at('#/shift/now'))).toEqual(['משמרת', 'עכשיו']); // SHIFT-NAV-2820
   expect(crumbsOf(at('#/devices/announce'))[1]).toBe(AREA_TABS.devices.find((t) => t.id === 'announce')?.label);
 });

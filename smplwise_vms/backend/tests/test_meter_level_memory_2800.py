@@ -350,7 +350,7 @@ def test_a_reading_that_waits_is_told_apart_from_the_last_one(field):
     field.wrong = lambda k: 150_020_000.0 if k >= 20 else None
     field.minutes(120)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
-    assert m["value_kwh"] == BASE + 19 and m["held"] == {"at": "2026-11-30T23:40:00Z", "value_kwh": 150_020_000.0}
+    assert m["value_kwh"] == BASE + 19 and m["held"] == {"at": "2026-11-30T23:40:00Z", "value_kwh": 150_020_000.0, "until": None}
 
 
 def test_a_jump_that_no_meter_measures_is_told_on_the_bill_and_not_billed(field):

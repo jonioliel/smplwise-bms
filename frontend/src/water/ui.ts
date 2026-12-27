@@ -22,6 +22,14 @@ export const m3OfL = (l: number | null | undefined): string => (l === null || l 
 /** A night-flow figure: "כבוי", "-" or the litres per hour. */
 export const nightText = (v: number | null | 'off' | undefined): string => (v === 'off' ? wt('nightOff') : v === null || v === undefined ? '-' : String(v));
 
+/** METERS-LIST-SLOW-2820: where something of a meter is not known yet, or did not load - never the dash of "no number". Inline, so it is the same
+ * in a cell of the shared table. */
+export type Late = 'loading' | 'failed' | null;
+export const lateMark = (late: 'loading' | 'failed'): TemplateResult => {
+  const word = wt(late === 'loading' ? 'loading' : 'notLoaded');
+  return html`<span role="img" aria-label=${word} title=${word} style="color:var(--sw-text-3);line-height:1">${late === 'loading' ? '…' : html`<sw-icon name="warning" size="14" style="vertical-align:calc(var(--sw-s-1) / -2)"></sw-icon>`}</span>`;
+};
+
 const KIND: Record<MeterKind, WtKey> = { main: 'kMain', sub: 'kSub', irrigation: 'kIrrigation', cooling: 'kCooling', pool: 'kPool', other: 'kOther' };
 export const kindLabel = (k: MeterKind | string): string => (k in KIND ? wt(KIND[k as MeterKind]) : k);
 export const METER_KINDS = Object.keys(KIND) as MeterKind[];
@@ -67,6 +75,7 @@ export function eventValue(e: Pick<WaterEvent, 'kind' | 'value'>): string {
     const m = num(v.median_l);
     return t === null ? '-' : wt('valueAbnormal', { v: fmtM3(t / 1000), m: m === null ? '-' : fmtM3(m / 1000) });
   }
+  if (e.kind === 'offline' && v.old_numbers) return wt('valueOldNumbers'); // METER-REPLAY-2820
   return '-';
 }
 
@@ -88,6 +97,8 @@ export interface Bar {
   /** inside the night window (the 24-hour view marks it) */
   win?: boolean;
   title?: string;
+  /** beside the value, in the words of the bar */
+  mark?: string;
   /** FE5-06: no reading at all in this bar's period - drawn as a dashed mark on the baseline, never as a zero bar */
   gap?: boolean;
 }
@@ -121,7 +132,7 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
           ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}`;
       }
       const cls = d.leak ? 'bar leak' : last ? 'bar hi' : 'bar';
-      return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>
+      return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}${d.mark ?? ''}`}</title></rect>
         ${nh ? svg`<rect class=${d.leak ? 'bar leak' : 'bar night'} x=${x} y=${H - 22 - nh} width=${barW} height=${nh}><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>` : nothing}
         ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
         ${last || i === hi ? svg`<text x=${x + barW / 2} y=${H - 27 - bh} text-anchor="middle" class="val">${fmt(d.value)}</text>` : nothing}`;

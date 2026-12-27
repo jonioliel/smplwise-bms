@@ -3,6 +3,7 @@ import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { countHtml } from '../i18n/count-html';
 import '../components/sw-icon';
+import { fitRows, type FitCap } from '../components/fit-rows';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-state-panel';
@@ -14,7 +15,7 @@ import { calErrorText } from './conflict-hint';
 import type { Calendar, Equipment, Occurrence, RoomDay } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import {
-  DAY_LONG, DAY_SHORT, addDays, atMinute, axisHours, barStart, cancelClosed, colorVar, ddmm, hm, isoDate, missingBands, nextFree, pageOf, rowsThatFit, slotGrid, slotLook, span, startOfDay, timelineWindow, whenText,
+  DAY_LONG, DAY_SHORT, addDays, atMinute, axisHours, barStart, cancelClosed, colorVar, ddmm, hm, isoDate, missingBands, nextFree, pageOf, slotGrid, slotLook, span, startOfDay, timelineWindow, whenText,
   type Slot,
 } from './model';
 import { occurrenceKey } from './booking-logic';
@@ -26,6 +27,8 @@ import { LongListsController, perPageFor } from '../api/long-lists';
 
 const EQUIP: Record<Equipment, string> = { screen: tr('מסך'), projector: tr('מקרן'), video_call: tr('שיחת וידאו'), whiteboard: tr('לוח'), kitchen: tr('מטבח'), accessible: tr('נגישות') };
 const DURATIONS: [number, string][] = [[30, tr('30 דק׳')], [60, tr('שעה')], [120, tr('שעתיים')], [180, tr('3 שעות')]];
+/** Between two rows of a list, as in its style. */
+const GAP = 8;
 const BOOKABLE = new Set(['book', 'edit', 'manage']);
 
 type Sheet = { kind: 'confirm' } | { kind: 'cancel'; o: Occurrence } | { kind: 'displaced'; o: Occurrence } | { kind: 'equip' } | null;
@@ -197,6 +200,8 @@ export class CalResident extends LitElement {
    * inside itself (api/long-lists.ts). */
   private lists = new LongListsController(this, () => (this.page = 1));
   @state() private per = 4;
+  /** RESIDENT-ROWS-2820: the count of rows that holds for the list on the screen while its box is no higher (components/fit-rows.ts). */
+  private cap: { list: string; held: FitCap } | null = null;
   @state() private tlFrom = 8;
   private ro: ResizeObserver | null = null;
   private slowTimer = 0;
@@ -244,10 +249,18 @@ export class CalResident extends LitElement {
     const box = this.renderRoot.querySelector<HTMLElement>('[data-fit]');
     if (!box) return;
     const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
-    // the tallest row drawn decides (a row wraps its control under the name on the phone), never less than the declared height
-    const tallest = Math.max(0, ...[...box.children].map((c) => (c as HTMLElement).offsetHeight + 8));
-    const rowH = Math.max(Number(box.dataset.fit) || 66, tallest);
-    const per = cols * rowsThatFit(box.clientHeight + 8, rowH);
+    // the first row that is drawn is the measure, never less than the declared height; the entries are not equally high, so the count of a page
+    // that was cut holds for every page of this list
+    const rows = [...box.children] as HTMLElement[];
+    if (!rows.length || !box.clientHeight) return;
+    const list = `${this.tab} ${this.roomId} ${this.past} ${cols} ${box.clientWidth} ${document.documentElement.lang}`;
+    const end = box.getBoundingClientRect().bottom + 1;
+    const first = Math.max((Number(box.dataset.fit) || 66) - GAP, ...rows.slice(0, cols).map((c) => c.offsetHeight));
+    const whole = rows.filter((c) => c.getBoundingClientRect().bottom <= end).length;
+    const fit = fitRows({ height: box.clientHeight, gap: GAP, first, drawn: Math.ceil(rows.length / cols), whole: whole === rows.length ? Math.ceil(whole / cols) : Math.floor(whole / cols) },
+      this.cap?.list === list ? this.cap.held : undefined);
+    this.cap = { list, held: fit.cap };
+    const per = cols * fit.per;
     if (per !== this.per) this.per = per;
   }
 

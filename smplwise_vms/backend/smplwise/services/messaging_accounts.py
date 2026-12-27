@@ -25,6 +25,7 @@ import random
 import re
 import sqlite3
 import threading
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Protocol
 
@@ -59,11 +60,15 @@ class Pacing:
     per_hour: int = 100  # owner 2026-10-24: start low (100 an hour, 600 a day), both editable per account in Settings
     per_day: int = 600
     per_recipient_hour: int = 4  # codes excluded (review C9 / T5b)
+    per_recipient_danger_hour: int = 20  # WA-DANGER-LIMIT-2820: critical alerts are counted here, never in the four above
     hold_when_down_min: int = 15
 
 
 PACING_RANGES = {"min_gap_s": (5, 600), "jitter_s": (0, 300), "per_hour": (1, 2000), "per_day": (1, 10000),
-                 "per_recipient_hour": (1, 30), "hold_when_down_min": (1, 240)}
+                 "per_recipient_hour": (1, 30), "per_recipient_danger_hour": (4, 60), "hold_when_down_min": (1, 240)}
+
+
+DANGER_USES = ("notifications.whatsapp.danger",)  # WA-DANGER-LIMIT-2820: the ledger rows of critical alerts (services/notify_whatsapp.py)
 
 
 @dataclass(frozen=True)
@@ -780,7 +785,7 @@ class PacingGate:
         atomic = getattr(self.ledger, "atomic", None)
         with (atomic() if atomic is not None else contextlib.nullcontext(self.ledger)) as led:
             decision = self._check_on(led, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now,
-                                      limits=tuple(limits))
+                                      limits=tuple(limits), danger=use_key in DANGER_USES)
             if not decision.allowed:
                 return decision, None
             rid = led.record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=now)
@@ -800,7 +805,7 @@ class PacingGate:
             forget(reservation.ledger_id)
 
     def _check_on(self, ledger: Any, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime,
-                  limits: tuple[UseLimit, ...] = ()) -> PacingDecision:
+                  limits: tuple[UseLimit, ...] = (), danger: bool = False) -> PacingDecision:
         now = now.astimezone(UTC)
         waits: list[tuple[dt.datetime, str]] = []
         last = ledger.last_at(account_key)
@@ -817,8 +822,12 @@ class PacingGate:
         cap(ledger.times(since=now - hour, account_key=account_key), pacing.per_hour, hour, "hour")
         cap(ledger.times(since=now - day, account_key=account_key), pacing.per_day, day, "day")
         if kind == "message":
-            cap(ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",)),
-                pacing.per_recipient_hour, hour, "recipient")
+            own = ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",), use_keys=DANGER_USES)
+            if danger:
+                cap(own, pacing.per_recipient_danger_hour, hour, "recipient_danger")
+            else:
+                every = ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",))
+                cap(sorted((Counter(every) - Counter(own)).elements()), pacing.per_recipient_hour, hour, "recipient")
         elif kind == "code":
             cap(ledger.times(since=now - hour, recipient_key=recipient_key, kinds=("code",)), CODE_RECIPIENT_HOUR, hour, "code_recipient")
         elif kind == "test":

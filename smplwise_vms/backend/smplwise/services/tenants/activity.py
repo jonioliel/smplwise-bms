@@ -45,6 +45,7 @@ ACTIONS: frozenset[str] = frozenset({
     "payment.reset", "charge.created", "charge.closed", "charge.deleted",  # TENANTS-PAY-2690: back to unpaid; a demand opened / closed / deleted
     # RESIDENT-BILLS-2790: a resident opened a bill / its file (once a day each), reported it paid; the management declined the report
     "bill.opened", "bill.file", "bill.reported", "bill.report_declined",
+    "document.opened", "document.read",  # TENANT-DOCUMENTS-2820: a resident opened a version of a document / said it was read
     # the app link (LINK)
     "link.sent", "link.replaced",
     "link.poster",  # TENANTS-LOBBY-QR-2750: a lobby poster of the building was made (its poster code and pdf / print; never the link)

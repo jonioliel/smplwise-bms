@@ -7,6 +7,7 @@ import '../components/sw-table';
 import '../components/sw-pager';
 import '../components/sw-state-panel';
 import '../components/sw-icon';
+import { fitRows, type FitCap } from '../components/fit-rows';
 import type { SegmentedChange } from '../components/sw-segmented';
 import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
@@ -61,7 +62,10 @@ export class McOverview extends LitElement {
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
   @property({ type: Boolean }) canManage = false;
   @state() private page = 1;
-  @state() private rowH = 37;
+  /** The rows of a page of the table, by what is on the screen, and the count that holds while the box is no higher (components/fit-rows.ts). */
+  @state() private rowsFit = 0;
+  private rowsCap?: FitCap;
+  private cutBy = '';
   @state() private headH = 37;
   /** What gave way in a table that is wider than its card, one step at a time: 1 the words of an alert (its mark says them), 2 the line of the
    * day and the hour of the reading, 3 the hour beside the state of a late meter. The language and the numbers decide it, so it is measured. */
@@ -260,7 +264,7 @@ export class McOverview extends LitElement {
         grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.95fr) minmax(0, 0.7fr) minmax(0, 1.75fr);
       }
       :host([layout='mid']) .band[data-slim] {
-        grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 1.9fr);
+        grid-template-columns: minmax(0, 1.45fr) minmax(min-content, 0.95fr) minmax(0, 0.8fr) minmax(0, 1.9fr);
       }
       .kinds {
         display: grid;
@@ -426,9 +430,27 @@ export class McOverview extends LitElement {
         font-size: var(--sw-fs-xs);
         color: var(--sw-text-2);
       }
+      /* a number is never cut, one without its first digit reads as another number: its unit, which the foot says too, falls to a second line that is not
+         seen when the tile has no room for both. How many meters of a sum were counted stands beside the name, which gives way to it */
       .tile b {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        max-inline-size: 100%;
+        block-size: 1.25em;
+        row-gap: 0.5em; /* the second line begins under the edge, with no sliver of the unit left in sight */
+        overflow: hidden;
         font-size: var(--sw-fs-md);
         font-weight: var(--sw-fw-semibold);
+      }
+      .tile:dir(rtl) b {
+        justify-content: flex-end;
+      }
+      .tile b[data-long] {
+        font-size: var(--sw-fs-sm);
+      }
+      .tile b[data-long='2'] {
+        font-size: var(--sw-fs-2xs);
       }
       .tile b .u {
         font-size: var(--sw-fs-2xs);
@@ -446,8 +468,7 @@ export class McOverview extends LitElement {
       }
       /* a state is a word and not a number: it ends with dots where it does not fit, and the hint of the tile says all of it */
       .tile:is([data-s='silent'], [data-s='never'], [data-s='paused']) b {
-        max-inline-size: 100%;
-        overflow: hidden;
+        display: block;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -532,7 +553,8 @@ export class McOverview extends LitElement {
       }
       /* ---- tablet and phone */
       :host([layout='mid']) .band {
-        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
+        /* the use of today is never narrower than its number: a site of a hundred thousand kWh a day has six digits */
+        grid-template-columns: minmax(0, 1.55fr) minmax(min-content, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
       }
       :host([layout='mid']) .cell {
         padding: var(--sw-s-3);
@@ -555,8 +577,16 @@ export class McOverview extends LitElement {
       .tile[data-virtual][data-s='alert'] {
         outline-color: var(--sw-warning);
       }
-      .tile b .part {
-        margin-inline-start: 0.3em;
+      .tile small:has(.part) {
+        display: flex;
+        align-items: baseline;
+        gap: 0.4em;
+      }
+      .tile small .cut {
+        min-inline-size: 0;
+      }
+      .tile small .part {
+        flex: none;
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-xs);
       }
@@ -661,6 +691,14 @@ export class McOverview extends LitElement {
     }
     // another width, page or language starts from everything again
     const what = `${this.box.w} ${document.documentElement.lang} ${this.params}`;
+    const list = new URLSearchParams(this.params);
+    list.delete('page'); // every page of one list is cut by one count, or a row would be on none of them
+    const cutBy = `${this.box.w} ${document.documentElement.lang} ${list}`;
+    if (cutBy !== this.cutBy) {
+      this.cutBy = cutBy;
+      this.rowsCap = undefined;
+      this.rowsFit = 0;
+    }
     if (what !== this.gave) {
       this.gave = what;
       this.give = 0;
@@ -909,7 +947,7 @@ export class McOverview extends LitElement {
     return pageLines(this.groups(list), this.per()).length;
   }
   private per(): number {
-    return Math.max(4, Math.floor((this.box.h - this.headH - 2) / this.rowH));
+    return Math.max(4, this.rowsFit || Math.floor((this.box.h - this.headH - 2) / 37));
   }
   private grid(n: number) {
     return tileGrid(n, this.box.w, this.box.h, this.layout === 'mid' ? 74 : this.virtual.length ? 78 : 82, 45, 62);
@@ -935,7 +973,8 @@ export class McOverview extends LitElement {
     const sign = (text: string, icon: string, ink: string) => html`<span role="img" aria-label=${text} title=${text} style="display:inline-flex;color:var(${ink})"><sw-icon name=${icon} size="14"></sw-icon></span>`;
     const m = (r: Record<string, unknown>) => (r as Row).m;
     const sums = linesOf(virtualStore.lines);
-    const room = wide ? '17rem' : tight ? '10rem' : values === 'energy' ? '10.5rem' : '12rem';
+    // what is still too wide after everything else gave way (long words of a state, large numbers) is taken from the name, which has its hint
+    const room = wide ? '17rem' : tight ? `${10 - Math.max(0, give - 3)}rem` : values === 'energy' ? '10.5rem' : '12rem';
     const v = (key: ValueKey, slot: '' | '1' | '2' | '3' = '', label = '') => ({ key: `${key}${slot}`, label: label || `${mt(`s_${key}` as MeterControlKey)}${UNITS[key] ? `, ${unitOf(key)}` : ''}`, kind: 'num' as const, render: (r: Record<string, unknown>) => (key !== 'power' && isVirtual(m(r).id) ? NONE() : val(read(m(r), key, slot), key)) });
     const n = (id: string, label: string, f: (x: ControlMeter) => number | null, text: (x: number) => string, why: ValueKey) => ({
       key: id, label, kind: 'num' as const,
@@ -988,13 +1027,22 @@ export class McOverview extends LitElement {
     const root = this.renderRoot.querySelector('sw-table')?.shadowRoot;
     if (!root) return;
     void (this.renderRoot.querySelector('sw-table') as LitElement).updateComplete.then(() => {
-      const rows = [...root.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect().height);
-      const head = root.querySelector('thead')?.getBoundingClientRect().height ?? 0;
-      const h = Math.max(...rows);
-      if (h > 10 && Math.abs(h - this.rowH) > 0.6) this.rowH = h;
-      if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
       const wide = root.querySelector('table')?.offsetWidth ?? 0;
-      if (this.give < 3 && wide > root.host.clientWidth + 1) this.give += 1;
+      if (this.give < 6 && wide > root.host.clientWidth + 1) {
+        this.give += 1;
+        return; // the width first: a row that gave way can have another height
+      }
+      const rows = [...root.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect());
+      const head = root.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const first = root.querySelector('tbody tr:not(.group)')?.getBoundingClientRect().height ?? 0;
+      if (first > 10 && this.box.h) {
+        const room = this.box.h - head - 2;
+        const end = (rows[0]?.top ?? 0) + room + 1;
+        const fit = fitRows({ height: room, gap: 0, first, drawn: rows.length, whole: rows.filter((r) => r.bottom <= end).length }, this.rowsCap);
+        this.rowsCap = fit.cap;
+        this.rowsFit = fit.per;
+      }
+      if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
     });
   }
 
@@ -1027,14 +1075,16 @@ export class McOverview extends LitElement {
         const s = this.st(m);
         const l = this.lead(m);
         const k = heat && l ? 4 + 40 * Math.sqrt(Math.max(0, Math.min(1, l.v / top))) : 4;
+        const size = l?.text.length ?? 0;
+        const long = size > 8 ? '2' : size > 6 ? '' : nothing;
         const sum = this.virtualOf(m);
         if (sum) {
           const now = this.sumOf(sum);
           const part = isPart(now);
-          return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} data-virtual title=${`${m.name}, ${vt('virtual')}: ${lackText(now)}`} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${l?.text ?? '–'}${part ? html`<span class="part">${`${now.counted}/${now.of}`}</span>` : html`<span class="u">${l?.unit ?? ''}</span>`}</b></a>`;
+          return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} data-virtual title=${`${m.name}, ${vt('virtual')}: ${lackText(now)}`} style="--k:${k.toFixed(0)}%">${part ? html`<small><span class="cut">${m.name}</span><span class="part num">${`${now.counted}/${now.of}`}</span></small>` : html`<small class="cut">${m.name}</small>`}<b class="num" data-long=${long}>${l?.text ?? '–'}<span class="u">${l?.unit ?? ''}</span></b></a>`;
         }
         const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${!isLive(m) ? mt('noLive') : isLate(m) || isOld(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
-        return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
+        return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num" data-long=${long}>${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
       })}</div>`;
   }
 

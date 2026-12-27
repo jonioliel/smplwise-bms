@@ -92,15 +92,34 @@ test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between whi
   expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם המספרים שלפני כן היו שגויים, נספרו בו עד 3500.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
 });
 
+test('METER-REPLAY-2820: old numbers that were not counted are asked about, and the bill is probably right', () => {
+  const old = { kind: 'old_numbers', amount: null } as const;
+  expect(readingsText([step(old)], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספרים שגויים או ישנים. הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
+  expect(readingsText([step({ ...old, count: 2, last_day: '2026-09-14' })], 'water').rows).toEqual(['המונה לוח ראשי הראה פעמיים מספרים שגויים או ישנים (10 עד 14 בספטמבר). הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
+});
+
 test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every line, and its limit is as of any meter', () => {
   const said = 'המונה הזה מוחסר בחשבון.';
-  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted', 'offset', 'taken_twice'] as const)
+  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted', 'old_numbers', 'offset', 'taken_twice'] as const)
     for (const count of [1, 3]) {
       expect(readingsText([step({ kind, count, subtracted: true })], 'energy').rows[0]).toMatch(new RegExp(`\\. ${said}$`));
       expect(readingsText([step({ kind, count })], 'energy').rows[0]).not.toContain('מוחסר');
     }
   expect(smallSteps([step({ kind: 'overcounted', amount: '0.30', subtracted: true })], 'water').rows[0]).toContain(said);
   expect(readingsText([step({ kind: 'low_limit', pace: 640_000, subtracted: true })], 'energy').rows[0]).not.toContain('מוחסר');
+});
+
+test('BILL-SUBTRACTED-SILENT-2820: a meter that is taken off and did not report says since when, that the bill may be too high, and no amount', () => {
+  const silent = { kind: 'subtracted_silent' as const, at: '2026-09-12T04:15:00Z', amount: null, subtracted: true };
+  for (const medium of ['energy', 'water'] as const) {
+    expect(readingsText([step(silent)], medium).rows).toEqual(['המונה לוח ראשי מוחסר בחשבון, והוא לא מדווח מאז 12.09.2026 07:15. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.']);
+    expect(readingsText([step({ ...silent, count: 0 })], medium).rows).toEqual(['המונה לוח ראשי מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.']);
+  }
+  const said = (action: string, details: Record<string, unknown>) => eventText({ at: '2026-10-01T06:00:00Z', action, details, actor: { kind: 'user', display_name: 'דנה' } });
+  expect(said('reading_waits', { why: ['meter_silent', 'meter_reading'] })).toBe('מונה שמוחסר בחשבון לא דיווח, לאישור');
+  expect(said('reading_waits', { why: ['meter_reading'] })).toBe('בתקופה יש קריאה חריגה של מונה, לאישור');
+  expect(said('issue_confirmed', { bills: [], readings: [{ kind: 'subtracted_silent' }], reason: 'הדייר בחו״ל' })).toBe('הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, דנה. הסיבה: הדייר בחו״ל');
+  expect(said('issue_confirmed', { bills: [], readings: [{ kind: 'subtracted_silent' }, { kind: 'jump' }] })).toContain('קריאה חריגה של מונה');
 });
 
 test('WATER-CLIMB-WARN-2810: a climb beside a fall is a warning of its own, and not one of the small lines', () => {
@@ -158,18 +177,42 @@ test('days whose readings were deleted: one sentence', () => {
 });
 
 test('TURNOVER-HOUR-REST-2810: hours of a quiet meter that are on nobody\'s bill, before the last bill and before the first one', () => {
-  const quiet = { meter: { id: 'm1', name: 'לוח ראשי' }, from: '2026-09-12T05:00:00Z', to: '2026-09-12T11:00:00Z', amount: null, bill: null };
+  const quiet = { meter: { id: 'm1', name: 'לוח ראשי' }, from: '2026-09-12T05:00:00Z', to: '2026-09-12T11:00:00Z', amount: null, bill: null, change: null, correction_id: null, subtracted: false };
   expect(unbilledText([quiet], 'energy').rows).toEqual([
     'המונה לוח ראשי לא דיווח מ־12.09.2026 08:00 עד 14:00. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.',
   ]);
-  const known = { ...quiet, to: '2026-09-13T06:00:00Z', amount: '6.00', bill: { id: 'b1', number: '2026-09-0007' } };
+  const known = { ...quiet, to: '2026-09-13T06:00:00Z', amount: '6.00', bill: { id: 'b1', number: '2026-09-0007' }, change: '6.00' };
   expect(unbilledText([known], 'energy').rows).toEqual([
     'המונה לוח ראשי מדד 6.00 קוט״ש מ־12.09.2026 08:00 עד 13.09.2026 09:00, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון 2026-09-0007.',
   ]);
-  expect(unbilledText([{ ...known, bill: { id: 'other', number: '' } }], 'energy').rows).toEqual([
-    'המונה לוח ראשי מדד 6.00 קוט״ש מ־12.09.2026 08:00 עד 13.09.2026 09:00, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון שאינו בהרשאה שלך.',
+  expect(unbilledText([{ ...known, bill: { id: 'other', number: '' }, change: null }], 'energy').rows).toEqual([
+    'המונה לוח ראשי מדד 6.00 קוט״ש מ־12.09.2026 08:00 עד 13.09.2026 09:00, והם לא בחשבון של אף אחד. אפשר לתקן את זה בחשבון שאינו בהרשאה שלך.',
   ]);
   expect(unbilledText([quiet, quiet, quiet], 'water')).toMatchObject({ more: 'ועוד 1' });
+});
+
+test('UNBILLED-CHANGE-2820: what a correction does to the other bill, when it is not what the meter counted', () => {
+  const at = { from: '2026-09-12T05:00:00Z', to: '2026-09-12T11:00:00Z', correction_id: null as string | null, subtracted: false };
+  const hours = (name: string, amount: string, change: string | null, no = '7') => ({ ...at, meter: { id: name, name }, amount, change, bill: { id: `b${no}`, number: no } });
+  const of = (medium: 'energy' | 'water', ...list: ReturnType<typeof hours>[]) => unbilledText(list, medium);
+  expect(of('energy', hours('א', '12.67', '12.67')).changes.rows).toEqual([]);
+  const less = of('energy', hours('א', '12.67', '-12.67'));
+  expect(less.rows).toEqual(['המונה א מדד 12.67 קוט״ש מ־12.09.2026 08:00 עד 14:00, והם לא בחשבון של אף אחד.']);
+  expect(less.changes.rows).toEqual(['תיקון של חשבון 7 יוריד ממנו 12.67 קוט״ש.']);
+  expect(of('energy', hours('א', '12.67', '6.34')).changes.rows).toEqual(['תיקון של חשבון 7 יוסיף לו 6.34 קוט״ש.']);
+  expect(of('water', hours('א', '0.100', '0.000'), hours('ב', '0.100', '0.000'))).toMatchObject({ rows: [{}, {}].map(() => expect.stringMatching(/של אף אחד\.$/)), changes: { rows: ['תיקון של חשבון 7 לא ישנה אותו.'], more: '', drafts: [null] } });
+  // the change of a bill with two of the meters is not that of either, also when the numbers are the same
+  expect(of('energy', hours('א', '2.00', '2.00'), hours('ב', '0.01', '2.00')).changes.rows).toEqual(['תיקון של חשבון 7 יוסיף לו 2.00 קוט״ש.']);
+  expect(of('energy', hours('א', '2.00', null)).changes.rows).toEqual(['כמה ישתנה חשבון 7 ייראה בתיקון שלו.']);
+  expect(of('energy', hours('ב', '3.00', '3.00', '8'), hours('ג', '1.00', '-1.00', '9')).changes).toMatchObject({ rows: ['תיקון של חשבון 9 יוריד ממנו 1.00 קוט״ש.'], more: '' });
+  const quiet = { ...at, meter: { id: 'm', name: 'מ' }, amount: null, change: null, bill: null, subtracted: true };
+  expect(unbilledText([quiet], 'energy')).toMatchObject({ rows: [expect.stringMatching(/אחרי שהמונה ידווח שוב\. המונה הזה מוחסר בחשבון\.$/)], changes: { rows: [], more: '', drafts: [] } });
+  // a correction that was begun already is opened, also when it adds just what the meter counted
+  const begun = of('energy', { ...hours('א', '12.67', '12.67'), correction_id: 'd1' });
+  expect(begun.rows[0]).toMatch(/של אף אחד\.$/);
+  expect(begun.changes).toEqual({ rows: ['תיקון של חשבון 7 יוסיף לו 12.67 קוט״ש.'], more: '', drafts: [{ id: 'b7', draft: 'd1' }] });
+  const many = unbilledText(['1', '2', '3', '4', '5'].map((no) => hours(`מ${no}`, '1.00', '-1.00', no)), 'energy');
+  expect([many.rows.length, many.more, many.changes.rows.length, many.changes.more]).toEqual([1, 'ועוד 4', 1, 'ועוד 4']);
 });
 
 test('the history of a bill: the reason of an approval, and a draft that waits or stopped waiting', () => {
@@ -191,6 +234,7 @@ test('what a draft waits for: the bill before it, by its month or by its days', 
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } }, 'energy')).toBe('מחכה להנפקת החשבון של ספטמבר');
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } }, 'energy')).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
   expect(waitsText({ waits_for: 'meter_reading' }, 'energy')).toContain('קריאה חריגה של מונה');
+  expect(waitsText({ waits_for: 'meter_silent' }, 'energy')).toBe('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי'); // BILL-SUBTRACTED-SILENT-2820
   expect(waitsText({ waits_for: 'auto_failed' }, 'energy')).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
   expect(waitsText({ waits_for: 'meter_climb' }, 'energy')).toBe('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה');
   expect(waitsText({ waits_for: 'meter_climb' }, 'water')).toBe('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');

@@ -81,7 +81,8 @@ test('tickets table: fixed layout, <colgroup>, min width, tooltips on cut text; 
   expect(TABLE_TEXT_EN_KEYS).toContain('columnsFitted');
   // saved views and the preference still read the layout itself, not the fitted columns
   expect(host).toContain('.current=${viewDoc({ scope: this.scope, ...this.base }, this.extra, this.layout)}');
-  expect(host).toMatch(/saveBoardPrefs\(\{ columns: layout\.columns/);
+  // (LOAD-FAILED-2820: the columns are stored only when they changed)
+  expect(host).toMatch(/saveBoardPrefs\(\{\s*\.\.\.\(layout\.columns\.join\(\) !== was\.columns\.join\(\) \? \{ columns: layout\.columns \} : \{\}\)/);
 });
 
 test('settings column: the calendars tabs (and every screen with its own tab strip) are not repeated as a sub-list', () => {

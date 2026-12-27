@@ -177,6 +177,8 @@ function usedBy(module: string): Used {
     out.files.push(f);
     for (const k of trCalls(f, source).keys) if (!out.keys.has(k)) out.keys.set(k, f);
   }
+  // BACKUP-NOT-INCLUDED-2820: what a backup does not have, said in the words of the same table
+  if (module === 'msg/api-system') for (const k of trCalls('backup-left-out.ts', readFileSync(new URL('../src/i18n/backup-left-out.ts', import.meta.url), 'utf8')).keys) if (!out.keys.has(k)) out.keys.set(k, 'i18n/backup-left-out.ts');
   return out;
 }
 

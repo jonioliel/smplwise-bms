@@ -195,6 +195,11 @@ export const metersResponsiveCss = css`
     }
     /* CR-CMP2-TABLES-CONSUMPTION-2450: the table is the shared sw-table, the list's scroll box itself; its header row sticks on its own */
   }
+  @media (min-width: 900px) and (max-width: 63.9375em) {
+    .cols {
+      grid-template-columns: calc(var(--sw-s-10) * 4.5) minmax(0, 1fr);
+    }
+  }
 `;
 
 export abstract class MetersPageBase<M extends { id: string }, A extends MetersAccess> extends LitElement {
@@ -224,6 +229,14 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   @state() protected narrow = false;
   private narrowMq?: MediaQueryList;
   private readonly onNarrow = () => (this.narrow = !!this.narrowMq?.matches);
+  /** METERS-TABLE-FIT-2820: beside the tree the table has less room than its words want: `fit`, and what a module makes shorter. */
+  @state() protected compact = false;
+  private compactMq?: MediaQueryList;
+  private readonly onCompact = () => (this.compact = !!this.compactMq?.matches);
+  /** The least room, up to 1023 px: the tree is narrower too. */
+  @state() protected tight = false;
+  private tightMq?: MediaQueryList;
+  private readonly onTight = () => (this.tight = !!this.tightMq?.matches);
   private stopAccess?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
@@ -236,8 +249,9 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
 
   // ---------------------------------------------------------------- what a module supplies
   protected abstract texts(): MetersPageTexts;
-  /** The meters of the list (a module may read its companions - open alerts - in the same step). */
-  protected abstract fetchMeters(): Promise<M[]>;
+  /** The meters of the list (METERS-LIST-SLOW-2820: a companion read - the open alerts - starts here and is not waited for: components/late-read.ts).
+   * `anew`: "try again" was pressed, so the read must not join one that may be stuck. */
+  protected abstract fetchMeters(anew: boolean): Promise<M[]>;
   /** After the list is on screen (optional): slower companions of the first load. A failure of the first load is the page's error state. */
   protected afterLoad?(initial: boolean, meters: M[]): Promise<void>;
   /** MULTI-BUILDING-NEXT-2500: the building filter the last list read answered (a module without buildings: none). */
@@ -278,21 +292,29 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     this.narrowMq = globalThis.matchMedia?.('(max-width: 1099px)');
     this.narrowMq?.addEventListener('change', this.onNarrow);
     this.onNarrow();
+    this.compactMq = globalThis.matchMedia?.('(max-width: 1365px)');
+    this.compactMq?.addEventListener('change', this.onCompact);
+    this.onCompact();
+    this.tightMq = globalThis.matchMedia?.('(max-width: 1023px)');
+    this.tightMq?.addEventListener('change', this.onTight);
+    this.onTight();
     void this.load(true);
     this.poller.every('rows', POLL_MS, () => this.load(false));
   }
 
   disconnectedCallback() {
     this.narrowMq?.removeEventListener('change', this.onNarrow);
+    this.compactMq?.removeEventListener('change', this.onCompact);
+    this.tightMq?.removeEventListener('change', this.onTight);
     this.stopAccess?.();
     super.disconnectedCallback();
   }
 
   /** `initial`: show the loading state; a later refresh keeps the rows and only an error on the first load is a screen state. */
-  protected async load(initial: boolean) {
+  protected async load(initial: boolean, anew = false) {
     if (initial) this.phase = 'loading';
     try {
-      const meters = await this.fetchMeters();
+      const meters = await this.fetchMeters(anew);
       this.meters = meters;
       const meta = this.readBuildingFilter();
       this.buildingMeta = meta;
@@ -385,6 +407,11 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     return nothing;
   }
 
+  /** METERS-LIST-SLOW-2820: a line under the list (what did not load, and trying again); above it, it would move the rows. */
+  protected renderBelow(): Slot {
+    return nothing;
+  }
+
   private renderTree() {
     const t = this.texts();
     return html`<sw-place-tree data-area-tree heading=${t.areas} foldLabel=${t.fold} unfoldLabel=${t.unfold} .rows=${this.placeRows()} .selected=${this.areaFilter || 'all'}
@@ -419,7 +446,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     }
     if (this.phase === 'error') {
       const t = this.texts();
-      return this.frame('error', html`<sw-state-panel state="error" heading=${t.loadError} hint=${this.error} actionLabel=${t.retry} @action=${() => void this.load(true)}></sw-state-panel>`);
+      return this.frame('error', html`<sw-state-panel state="error" heading=${t.loadError} hint=${this.error} actionLabel=${t.retry} @action=${() => void this.load(true, true)}></sw-state-panel>`);
     }
     if (!this.meters.length && !this.morePlaces().length) {
       return this.frame('empty', html`${this.renderEmpty(this.addButton())}${this.renderAdd()}`);
@@ -432,6 +459,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${this.renderTiles()}
       <div class="cols"><div class="card tree-card">${this.renderTree()}</div><div class="mlist">${body}</div></div>
+      ${this.renderBelow()}
       ${this.renderAdd()}${card}
     `);
   }

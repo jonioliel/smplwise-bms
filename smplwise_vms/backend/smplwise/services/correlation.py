@@ -402,8 +402,10 @@ def _delta(at: str, t: dt.datetime) -> float:
     return round((parse_utc(at) - t).total_seconds(), 1)
 
 
-def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120, camera_ids_allowed: set[str] | None = None, include_entities: bool = True) -> dict[str, Any]:
-    """What nearby sensors, locks, commands and cameras reported within ±window_s of the event, each with its certainty."""
+def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120, camera_ids_allowed: set[str] | None = None, include_entities: bool = True,
+              hidden_entities: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """What nearby sensors, locks, commands and cameras reported within ±window_s of the event, each with its certainty.
+    `hidden_entities`: entities this reader is not shown (ha_scope.alarm_hidden) - no neighbour, no state and no link names them."""
     t = parse_utc(ev["occurred_at"])
     lo, hi = iso_utc(t - dt.timedelta(seconds=window_s)), iso_utc(t + dt.timedelta(seconds=window_s))
     notes: list[dict[str, str]] = []
@@ -430,6 +432,8 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
         zone_name, poly = _zone_at(conn, anchor["floor_id"], anchor["x"], anchor["y"])
         location = {"floor_id": anchor["floor_id"], "floor_name": anchor["floor_name"], "building_name": anchor["building_name"], "x": anchor["x"], "y": anchor["y"], "zone": zone_name, "radius": NEAR_RADIUS}
         for a in conn.execute("SELECT * FROM map_anchors WHERE floor_id = ? AND effective_to IS NULL AND id != ?", (anchor["floor_id"], anchor["id"])).fetchall():
+            if a["resource_type"] == "ha_entity" and a["resource_id"] in hidden_entities:
+                continue
             dist = math.hypot(a["x"] - anchor["x"], a["y"] - anchor["y"])
             same_zone = bool(poly) and _inside(a["x"], a["y"], poly)
             if dist <= NEAR_RADIUS or same_zone:
@@ -449,6 +453,8 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
     if include_entities and (entity_ids or anchor is None):
         q = "SELECT * FROM ha_entities WHERE removed_at IS NULL" + (f" AND entity_id IN ({','.join('?' * len(entity_ids))})" if entity_ids else "")
         for r in conn.execute(q, entity_ids).fetchall():
+            if r["entity_id"] in hidden_entities:
+                continue
             kind = tracked_kind(r["entity_id"], r["domain"], r["device_class"], r["name"], _stored_event_types(r) if r["domain"] == "event" else None)
             if anchor is None and not kind:
                 continue  # time-only mode lists tracked sensors only

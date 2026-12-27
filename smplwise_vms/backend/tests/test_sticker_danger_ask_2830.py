@@ -75,16 +75,17 @@ def test_the_setting_rings_always_or_never_without_asking(wall, mode, severity):
 # ---------------------------------------------------------------- what the page asks
 
 
-@pytest.mark.parametrize("kind, problem, name", SERIOUS)
-def test_the_card_names_the_problems_to_ask_about(s4, kind, problem, name):  # noqa: F811
+@pytest.mark.parametrize("kind, problem, kinds", SERIOUS)
+def test_the_card_names_the_problems_to_ask_about(s4, kind, problem, kinds):  # noqa: F811
     code, c = place(s4, kind)
     assert card(c, code).json()["ask_danger"] == [problem]
     for mode in ("always", "never"):
         turn(s4, sticker_night_ring=mode)
         assert card(c, code).json()["ask_danger"] == []
     turn(s4, sticker_night_ring="ask")
-    switch(s4, name, False)
-    assert card(c, code).json()["ask_danger"] == [], "a kind that is off is not asked about"
+    for i, k in enumerate(kinds, 1):
+        switch(s4, k, False)
+        assert card(c, code).json()["ask_danger"] == ([] if i == len(kinds) else [problem]), "asked about while one of its kinds is on"
 
 
 def test_equipment_without_a_serious_problem_asks_nothing(s4):  # noqa: F811
@@ -103,9 +104,9 @@ def test_another_answer_is_refused_and_keeps_nothing(s4, answer):  # noqa: F811
 
 
 @pytest.mark.parametrize("classifier", ["rules", "off"])
-@pytest.mark.parametrize("kind, problem, _name", SERIOUS)
+@pytest.mark.parametrize("kind, problem, _kinds", SERIOUS)
 @pytest.mark.parametrize("answer, seen, urgency, danger", [(None, "unanswered", "urgent", False), ("no", "no", "high", False), ("yes", "yes", "urgent", True)])
-def test_the_handler_sees_the_answer_or_that_it_is_missing(s4, classifier, kind, problem, _name, answer, seen, urgency, danger):  # noqa: F811
+def test_the_handler_sees_the_answer_or_that_it_is_missing(s4, classifier, kind, problem, _kinds, answer, seen, urgency, danger):  # noqa: F811
     code, c = place(s4, kind, classifier=classifier)
     n = len(alerts(s4))
     assert report(c, code, problem, details="ליד הכניסה", **({"in_danger": answer} if answer else {})).status_code == 200
@@ -125,6 +126,21 @@ def test_yes_is_stronger_than_a_missing_answer_and_that_is_stronger_than_no(s4):
     assert d["danger_answers"] == {"yes": 1, "no": 3, "unanswered": 1} and d["report_count"] == 5
     assert d["danger_more"] == 0, "a yes is counted among the answers only"
     assert d["urgency"] == "urgent" and "safety" in d["flags"]
+
+
+@pytest.mark.parametrize("chosen, priority", [(None, "urgent"), ("low", "low")])
+def test_a_yes_that_joins_makes_the_approved_request_urgent_unless_a_handler_chose(s4, chosen, priority):  # noqa: F811
+    code, c = place(s4)
+    report(c, code, "between", in_danger="no", ua="a")
+    d = opened(s4)
+    url, rev = f"{API}/tickets/intake/drafts/{d['id']}", d["revision"]
+    if chosen:
+        assert s4.c.put(url, json={"revision": rev, "values": {"priority_key": chosen}}).status_code == 200
+        rev += 1
+    report(c, code, "between", in_danger="yes", ua="b")
+    r = s4.c.post(f"{url}/approve", json={"revision": rev})
+    assert r.status_code == 200, r.text
+    assert rows(s4, "SELECT p.key FROM tickets t JOIN ticket_priorities p ON p.id = t.priority_id WHERE t.id = ?", r.json()["ticket_id"]) == [{"key": priority}]
 
 
 @pytest.mark.parametrize("mode, problem", [("always", "between"), ("never", "between"), ("ask", "noise")])
@@ -158,15 +174,31 @@ def test_a_yes_that_was_not_asked_for_is_kept_and_rings(s4, mode, problem):  # n
 
 
 @pytest.mark.parametrize("classifier", ["rules", "off"])
-@pytest.mark.parametrize("kind, problem, name", SERIOUS)
-def test_a_yes_about_a_kind_that_is_off_is_shown_and_does_not_ring(s4, kind, problem, name, classifier):  # noqa: F811
+@pytest.mark.parametrize("kind, problem, kinds", SERIOUS)
+def test_a_yes_about_a_kind_that_is_off_is_shown_and_does_not_ring(s4, kind, problem, kinds, classifier):  # noqa: F811
+    """Off = every kind it belongs to is off."""
     code, c = place(s4, kind, classifier=classifier)
-    switch(s4, name, False)
+    for k in kinds:
+        switch(s4, k, False)
     n = len(alerts(s4))
     assert report(c, code, problem, in_danger="yes").status_code == 200
     d = opened(s4)
     assert d["sticker"]["in_danger"] == "yes" and d["urgency"] == "high" and "safety" not in d["flags"]
     assert [a["title"] for a in alerts(s4)[n:]] == [NEW]
+
+
+@pytest.mark.parametrize("classifier", ["rules", "off"])
+@pytest.mark.parametrize("kind_off", ["U-electric", "U-fire"])
+@pytest.mark.parametrize("answer, urgency, title", [(None, "urgent", NEW), ("no", "high", NEW), ("yes", "urgent", URGENT)])
+def test_sparks_are_asked_about_and_a_yes_rings_while_one_of_the_two_kinds_is_on(s4, classifier, kind_off, answer, urgency, title):  # noqa: F811
+    code, c = place(s4, "power", classifier=classifier)
+    switch(s4, kind_off, False)
+    n = len(alerts(s4))
+    assert card(c, code).json()["ask_danger"] == ["sparks"]
+    assert report(c, code, "sparks", **({"in_danger": answer} if answer else {})).status_code == 200
+    d = opened(s4)
+    assert (d["sticker"]["in_danger"], d["urgency"], "safety" in d["flags"]) == (answer or "unanswered", urgency, answer == "yes")
+    assert [a["title"] for a in alerts(s4)[n:]] == [title]
 
 
 def test_a_yes_passes_the_limits_of_a_phone_as_words_of_danger_do(s4):  # noqa: F811

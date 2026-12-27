@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // ONVIF-UI-2500: one MOCKED backend for "חיפוש מצלמות ברשת" (the NVR settings page, its "cameras without a recorder" card and the
 // discovery wizard). The routes and shapes are those of routers/camera_discovery.py and the preview form of POST /cameras/source/test
@@ -287,5 +288,5 @@ export async function openApp(page: Page, hash: string, query = ''): Promise<voi
   // SW_SCHEME=dark: the app takes its scheme from ?scheme= (src/design/apply.ts), not from the browser's prefers-color-scheme
   const scheme = process.env.SW_SCHEME === 'dark' ? '&scheme=dark' : '';
   await page.goto(`/?design=a${scheme}${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }

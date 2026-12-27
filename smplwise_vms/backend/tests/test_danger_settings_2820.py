@@ -3,8 +3,11 @@ no WhatsApp and no network."""
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
+from functools import lru_cache
 
 import pytest
+from conftest import bind
 from tickets_world import API, MAINT, build
 
 from smplwise.db import Database
@@ -18,10 +21,13 @@ ONE_EACH = {
 }
 
 
+@lru_cache(maxsize=1)
+def shipped() -> rules.Lexicon:
+    return rules.seed_lexicon()
+
+
 def urgent(text: str, *off: str) -> bool:
-    lex = rules.seed_lexicon()
-    lex.off = frozenset(off)
-    return "safety" in rules.suggest(text, lex)["flags"]
+    return "safety" in rules.suggest(text, replace(shipped(), off=frozenset(off)))["flags"]
 
 
 # ---------------------------------------------------------------- the words
@@ -29,6 +35,7 @@ def urgent(text: str, *off: str) -> bool:
 def test_the_types_are_the_groups_of_the_words():
     seed = rules._seed()
     assert set(rules.URGENT_TYPES) == {g for name in ("safety", "safety_exact", "safety_wide", "lift_doubt", "help_alone") for g in seed[name]} | {"U-marked"} == {*ONE_EACH, "U-marked"}
+    assert set(seed["known"]["safety"]) | set(seed["fallen"]) | set(seed["no_answer"]) <= set(rules.URGENT_TYPES)
     assert set(rules.LIFE_TYPES) == set(rules.URGENT_TYPES) - {"U-flood", "U-security"}
 
 
@@ -38,6 +45,16 @@ def test_a_type_that_is_off_is_not_urgent_and_the_others_are(kind):
         assert urgent(text), text
         assert urgent(text, kind) is (other != kind), (kind, text)
         assert danger_words.is_danger("", text, frozenset({kind})) is (other != kind), (kind, text)
+
+
+@pytest.mark.parametrize("kind", ONE_EACH)
+def test_no_word_of_a_type_is_urgent_when_it_is_off(kind):
+    """Every phrase of the type, the ones of 2.81.1 and "fell and does not move" among them."""
+    seed = rules._seed()
+    texts = [" ".join(e.tokens).replace("*", "") for name in ("safety", "safety_exact", "safety_wide", "fallen", "no_answer") for e in rules.seed_entries(name) if e.target == kind]
+    texts += seed["known"]["safety"].get(kind, [])
+    others = [k for k in rules.URGENT_TYPES if k != kind]
+    assert [t for t in texts if urgent(t, kind, *others)] == [] and [t for t in texts if not urgent(t, *others)] == []
 
 
 def test_a_text_with_two_dangers_stays_urgent_by_the_one_that_is_on():
@@ -50,6 +67,12 @@ def test_the_doubt_about_people_in_an_elevator_follows_its_type():
     assert urgent(text) and not urgent(text, "U-trapped")
     assert danger_words.is_danger("elevator", text) and not danger_words.is_danger("elevator", text, frozenset({"U-trapped"}))
     assert urgent("תעזרו לי") and not urgent("תעזרו לי", "U-help")
+
+
+def test_a_negation_of_a_type_that_is_off_still_quiets_its_words():
+    for text, kind in (("אין ריח גז", "U-gas"), ("אין עשן", "U-fire"), ("אין הצפה", "U-flood")):
+        on, off = (rules.suggest(text, replace(shipped(), off=frozenset(k)))["urgency"]["value"] for k in ((), (kind,)))
+        assert on == off == "normal", (text, on, off)
 
 
 # ---------------------------------------------------------------- the setting
@@ -75,9 +98,16 @@ def test_every_type_is_on_at_first_and_the_life_ones_are_named(w):
 
 
 def test_only_who_manages_the_system_reads_and_changes(w):
-    for user in ("mona", "cara"):
+    bind(w.c, w.settings, "nora", "tickets_configure", "installation", "*")
+    for user in ("mona", "cara", "nora"):
         assert w.c.get(URL, headers=w.h(user)).status_code in (403, 404)
         assert put(w, {"U-flood": False}, {"U-flood": True}, user=user).status_code in (403, 404)
+        assert put(w, {"U-fire": False}, {"U-fire": True}, user=user, confirm_life=True).status_code in (403, 404)
+    count = "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'system.configure' AND decision = 'denied' AND reason = 'no_permission'"
+    before = rows(w, count)[0]["n"]
+    assert w.c.get(URL, headers=w.h("nora")).json()["details"]["permission"] == "system.configure"
+    assert rows(w, count)[0]["n"] == before + 1
+    assert all(t["on"] for t in w.c.get(URL, headers=w.h("joni")).json()["types"])
     assert rows(w, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ticket.intake.urgent_types' AND decision = 'allowed'")[0]["n"] == 0
 
 
@@ -93,7 +123,7 @@ def test_a_change_is_kept_recorded_and_taken_back(w):
 @pytest.mark.parametrize("kind", rules.LIFE_TYPES)
 def test_a_life_type_is_not_turned_off_without_a_confirmation(w, kind):
     r = put(w, {kind: False, "U-flood": False}, {kind: True, "U-flood": True})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "confirm_life_types" and r.json()["error"]["details"]["types"] == [kind]
+    assert r.status_code == 409 and r.json()["code"] == "confirm_life_types" and r.json()["details"]["types"] == [kind]
     assert all(t["on"] for t in w.c.get(URL, headers=w.h("joni")).json()["types"]), "nothing was saved"
     assert put(w, {kind: False}, {kind: True}, confirm_life=True).status_code == 200
     assert put(w, {kind: True}, {kind: False}).status_code == 200, "turning it on asks nothing"

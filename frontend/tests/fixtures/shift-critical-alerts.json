@@ -1,0 +1,182 @@
+[
+ {
+  "key": "sensor.leak",
+  "label": "דליפת מים",
+  "category": "safety",
+  "kind": "leaks"
+ },
+ {
+  "key": "sensor.smoke",
+  "label": "עשן",
+  "category": "safety",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "sensor.gas",
+  "label": "גז",
+  "category": "safety",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "sensor.co",
+  "label": "פחמן חד־חמצני",
+  "category": "safety",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "alarm.triggered",
+  "label": "אזעקה הופעלה",
+  "category": "safety",
+  "kind": "break_in"
+ },
+ {
+  "key": "nvr.offline",
+  "label": "מקליט לא זמין",
+  "category": "device_faults",
+  "kind": "recorders"
+ },
+ {
+  "key": "nvr.storage",
+  "label": "אחסון המקליט",
+  "category": "device_faults",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.unreachable",
+  "label": "מקליט לא עונה",
+  "category": "device_faults",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.disk",
+  "label": "דיסק במקליט",
+  "category": "device_faults",
+  "kind": "recorders"
+ },
+ {
+  "key": "elevator.fire_service",
+  "label": "מעלית: פיקוד כבאים",
+  "category": "device_faults",
+  "kind": "elevators"
+ },
+ {
+  "key": "temperature.alarm",
+  "label": "טמפרטורה: אזעקה",
+  "category": "device_faults",
+  "kind": "temperature"
+ },
+ {
+  "key": "temperature.escalation",
+  "label": "טמפרטורה: הסלמת אזעקה",
+  "category": "device_faults",
+  "kind": "temperature"
+ },
+ {
+  "key": "water.leak",
+  "label": "מים: דליפה חשודה",
+  "category": "device_faults",
+  "kind": "leaks"
+ },
+ {
+  "key": "door.relock_unconfirmed",
+  "label": "חלון פתיחה: חזרה למצב רגיל לא אושרה",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.started",
+  "label": "מצב חירום בדלתות",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.partial",
+  "label": "חירום: לא כל הדלתות אישרו",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.verify",
+  "label": "חירום: יש לאמת מול מערכת הכניסה",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.link_lost",
+  "label": "חירום: אין קשר עם מערכת הכניסה",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.release_failed",
+  "label": "חירום: השחרור נכשל",
+  "category": "doors",
+  "kind": "doors"
+ },
+ {
+  "key": "incident.opened",
+  "label": "אירוע חי נפתח",
+  "category": "security",
+  "kind": "break_in"
+ },
+ {
+  "key": "generator.fail_to_start",
+  "label": "גנרטור: כשל התנעה",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.low_oil_pressure",
+  "label": "גנרטור: לחץ שמן נמוך",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.high_coolant_temp",
+  "label": "גנרטור: טמפרטורת נוזל קירור גבוהה",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.overspeed",
+  "label": "גנרטור: מהירות יתר",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.emergency_stop",
+  "label": "גנרטור: עצירת חירום",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.unexpected_stop",
+  "label": "גנרטור: עצירה לא מתוכננת",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.fuel_shutdown",
+  "label": "גנרטור: דלק אזל - השבתה",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.ats_fail",
+  "label": "גנרטור: כשל מתג העברה",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_shutdown",
+  "label": "גנרטור: השבתה בבקר הגנרטור",
+  "category": "device_faults",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_trip",
+  "label": "גנרטור: הפלה חשמלית",
+  "category": "device_faults",
+  "kind": "generator"
+ }
+]

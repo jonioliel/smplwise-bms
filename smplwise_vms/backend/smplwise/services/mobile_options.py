@@ -10,6 +10,10 @@ back as an object; each true value asks the phone UI (viewport narrower than 768
   hide_permissions      the permissions and roles screen                                                                        (default off)
   hide_control_images   the floor map's "תמונות בקרה" export button                                                             (default on)
 
+and one that shapes the phone's bottom menu (SHIFT-NAV-2820, owner 2026-12-24):
+
+  menu_one_row          every area in one row; off = the first five and "עוד"                                                  (default off)
+
 A UX guard only: no permission depends on it, the server still enforces every permission on every write, and a wide
 window (or a phone browser's desktop mode) reaches the same screens. The frontend (shell/phone.ts) keeps the same keys.
 Unknown keys and non-boolean values are refused (422), never dropped silently; keys left out keep their default."""
@@ -24,6 +28,7 @@ DEFAULT: dict[str, bool] = {
     "hide_settings_writes": False,
     "hide_permissions": False,
     "hide_control_images": True,
+    "menu_one_row": False,
 }
 
 

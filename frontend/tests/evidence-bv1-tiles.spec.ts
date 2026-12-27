@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBv1Mock, bv1Config, BV1_NOW, type Bv1MockState } from './bv1-mocks';
 import { skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BUBBLE-FREEZE-295: this whole file exercises the frozen bubble skin; it skips itself while the skin is frozen (baselines/PNGs stay).
 skipIfFrozen('bubble');
@@ -22,7 +23,7 @@ async function open(page: Page, hash: string, query = '') {
   await page.clock.setFixedTime(new Date(BV1_NOW));
   await page.goto('about:blank');
   await page.goto(`/?design=a&home_info=cards${query}#${hash}`); // POLISH-295: these specs read the widget cards (the default is the thin header bar)
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(900);
   await page.evaluate(() => document.fonts.ready);
 }

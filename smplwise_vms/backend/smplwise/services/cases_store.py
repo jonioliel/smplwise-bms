@@ -5,6 +5,7 @@ read / write connection) hands it."""
 from __future__ import annotations
 
 import sqlite3
+from itertools import islice
 from typing import Any
 
 Rows = list[sqlite3.Row]
@@ -15,8 +16,9 @@ def case(conn: sqlite3.Connection, case_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
 
 
-def list_cases(conn: sqlite3.Connection, status: str | None, q: str | None, limit: int) -> Rows:
-    """Newest first, filtered by status and a free text over title, description and tags."""
+def list_cases(conn: sqlite3.Connection, status: str | None, q: str | None, limit: int, hidden: set[str] | frozenset[str] = frozenset()) -> Rows:
+    """Newest first, filtered by status and a free text over title, description and tags. `hidden` (services/case_scope.py) is left out
+    before the limit counts."""
     where: list[str] = []
     args: list[Any] = []
     if status:
@@ -26,14 +28,30 @@ def list_cases(conn: sqlite3.Connection, status: str | None, q: str | None, limi
         like = f"%{q.strip()}%"
         where.append("(title LIKE ? OR description LIKE ? OR tags_json LIKE ?)")
         args += [like, like, like]
-    sql = "SELECT * FROM cases" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY updated_at DESC LIMIT ?"
-    return conn.execute(sql, (*args, limit)).fetchall()
+    sql = "SELECT * FROM cases" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY updated_at DESC"
+    if not hidden:
+        return conn.execute(sql + " LIMIT ?", (*args, limit)).fetchall()
+    return list(islice((r for r in conn.execute(sql, args) if r["id"] not in hidden), limit))
+
+
+# where an item belongs (services/case_scope.py), over case_items ci LEFT JOIN events e
+ITEM_PLACE = "ci.camera_id, ci.origin_json IS NOT NULL AS imported, CASE WHEN e.camera_id IS NULL THEN e.recorder_id END AS recorder_id"
+
+
+def placed_items(conn: sqlite3.Connection, but_owner: str | None, case_id: str | None = None) -> Rows:
+    """The places of the items (notes left out) of every case that is not `but_owner`'s, or of the one case: each place once."""
+    one = " AND c.id = ?" if case_id is not None else ""
+    return conn.execute(f"SELECT DISTINCT ci.case_id, {ITEM_PLACE}, cam.id IS NOT NULL AS known_camera FROM case_items ci JOIN cases c ON c.id = ci.case_id "
+                        "LEFT JOIN events e ON e.id = ci.event_id LEFT JOIN cameras cam ON cam.id = ci.camera_id "
+                        f"WHERE ci.kind != 'note' AND c.owner_user_id IS NOT ?{one}", (but_owner, *(() if case_id is None else (case_id,)))).fetchall()
 
 
 def item_count_rows(conn: sqlite3.Connection, case_ids: list[str]) -> Rows:
-    """(case_id, kind, file_path, job_state, payload_json) of every item of the given cases."""
+    """(case_id, kind, file_path, job_state, payload_json) of every item of the given cases, and where it belongs: camera_id, imported, and the
+    recorder_id of an event without a camera."""
     q = ",".join("?" * len(case_ids))
-    return conn.execute(f"SELECT ci.case_id, ci.kind, ci.file_path, ej.state AS job_state, ej.payload_json FROM case_items ci LEFT JOIN export_jobs ej ON ej.id = ci.export_job_id WHERE ci.case_id IN ({q})", case_ids).fetchall()
+    return conn.execute(f"SELECT ci.case_id, ci.kind, ci.file_path, ej.state AS job_state, ej.payload_json, {ITEM_PLACE} FROM case_items ci "
+                        f"LEFT JOIN export_jobs ej ON ej.id = ci.export_job_id LEFT JOIN events e ON e.id = ci.event_id WHERE ci.case_id IN ({q})", case_ids).fetchall()
 
 
 def insert_case(conn: sqlite3.Connection, case_id: str, title: str, description: str, status: str, tags_json: str, owner_user_id: str | None, owner_username: str | None,

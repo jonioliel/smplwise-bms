@@ -4,6 +4,7 @@ import { install, newMock } from './wiskey-people-mock';
 import { installWrites, newWrites } from './wiskey-writes-mock';
 import { skinsUnderTest } from './helpers/frozen-skins';
 import { pickOption } from './helpers/wk-choose';
+import { appBoots } from './helpers/app-ready';
 
 // CR-036 S11: the layout guard over the person WRITES of the native people screen - the actions dialog (the menu, a question with a
 // reason, a result, the cards with a removal question and the add form, the photo), the result line under the person's page header,
@@ -134,7 +135,7 @@ test.describe('layout guard: the person writes', () => {
         await page.setViewportSize({ width, height: height(width) });
         await page.goto('about:blank');
         await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/wiskey/people`);
-        await page.waitForSelector('sw-app');
+        await appBoots(page);
         await expect(page.locator(`${SCREEN} sw-page`)).toHaveAttribute('data-people-phase', 'ready', { timeout: 20_000 });
         await page.evaluate(() => document.fonts.ready);
         await page.evaluate(() => document.documentElement.style.setProperty('--sw-touch-desktop', '32'));

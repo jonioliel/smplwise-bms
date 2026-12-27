@@ -11,8 +11,8 @@ import { bubbleChrome } from '../../styles/bubble-chrome';
 
 /**
  * METER-SUM-SETTINGS-2800: how a sum of meters is shown on the screens: main meters nobody placed, and the numbers of the meters page when a place is
- * chosen. A choice changes what is written and never what is counted, so it is saved as it is made. It stands under "which meter feeds which", where
- * the first of the two is settled for good. A server without these settings draws nothing.
+ * chosen, and whether whoever only watches sees the name of a customer or his number (OPERATOR-CUSTOMER-NAMES-2820). A choice changes what is written and never what is counted, so it is saved as it is made. It stands under "which meter feeds which", where
+ * the first of them is settled for good. A server without these settings draws nothing.
  */
 @customElement('elec-settings-meter-sums')
 export class ElecSettingsMeterSums extends LitElement {

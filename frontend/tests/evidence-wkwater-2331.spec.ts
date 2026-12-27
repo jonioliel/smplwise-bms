@@ -1,6 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { installStationsMock, newMock, openStations } from './wiskey-stations-mocks';
 import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // WKWATER-POLISH-2331: the evidence of the polish wave on the stations and doors screen and the seven water pages - against mocked
 // backends only (tests/wiskey-stations-mocks.ts, tests/wkwater-mocks.ts: invented stations and meters, no device). Every project
@@ -42,7 +43,7 @@ async function water(page: Page, hash: string, opts: WaterMockOptions = {}) {
   await installWaterMock(page, opts);
   await page.goto('about:blank');
   await page.goto(waterUrl(hash));
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }
 
 // the shared workstation runs many builds at once: a shot waits longer than the default 60 s test budget

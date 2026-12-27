@@ -194,9 +194,13 @@ def test_the_load_of_a_meter_against_the_meters_it_feeds(world):
     world.tree({1: None, 2: 1, 3: 1, 4: 2, 5: 3})
     assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 50.0, "gap_kw": 10.0, "gap_pct": 16.7, "missing": 0, "count": 2}
     assert world.of(4)["gap"] is None
+    world.put(5, total_power="unavailable")
     world.put(3, total_power="unavailable")
     assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 30.0, "gap_kw": 30.0, "gap_pct": 50.0, "missing": 1, "count": 2}
-    world.put(2, total_power="unavailable")
+    world.put(5, total_power="20000.0")  # METERS-DIAGRAM-ALL-2830 (the owner, 24.12): a silent board stands for the meters under it
+    assert world.of(1)["gap"] == {"own_kw": 60.0, "sum_kw": 50.0, "gap_kw": 10.0, "gap_pct": 16.7, "missing": 0, "count": 2}
+    for n in (2, 4, 5):
+        world.put(n, total_power="unavailable")
     assert world.of(1)["gap"] is None, "no meter under it has a value: there is nothing to compare"
 
 
@@ -207,14 +211,15 @@ def test_the_address_and_the_model_of_a_meter(world):
     assert "SERIAL-SECRET-1" not in json.dumps(world.control(), ensure_ascii=False) and "ACME-SECRET-MAKER" not in json.dumps(world.control(), ensure_ascii=False)
 
 
-def test_the_name_of_a_customer_only_for_who_may_know_it(world):
+def test_the_name_of_a_customer_and_the_limit_of_it(world):
     building(world)
     world.customer(4, "חנות 3", "מאפייה לדוגמה")
     m = world.of(4)
-    assert (m["customer"], m["accounts"]) == ({"id": "c-מאפייה לדוגמה", "name": "מאפייה לדוגמה"}, [{"id": "a-חנות 3", "name": "חנות 3"}])
+    assert (m["customer"], m["accounts"]) == ({"id": world.customer_id("מאפייה לדוגמה"), "name": "מאפייה לדוגמה"}, [{"id": "a-חנות 3", "name": "חנות 3"}])
     bind(world.c, world.settings, "lior", "operator", "installation", "*")  # energy.view alone
-    text = json.dumps(world.control("lior"), ensure_ascii=False)
-    assert "מאפייה לדוגמה" not in text and world.control("lior")["customers_visible"] is False
+    assert "מאפייה לדוגמה" in json.dumps(world.control("lior"), ensure_ascii=False)
+    assert world.c.patch(f"{ENERGY}/settings", json={"energy.viewer_names": "number"}).status_code == 200  # OPERATOR-CUSTOMER-NAMES-2820
+    assert "מאפייה לדוגמה" not in json.dumps(world.control("lior"), ensure_ascii=False) and world.control("lior")["customers_visible"] is False
     world.customer(4, "עוד חשבון", "לקוח שני")
     assert world.of(4)["customer"] is None and len(world.of(4)["accounts"]) == 2, "two customers on one meter: none of them is its customer"
 

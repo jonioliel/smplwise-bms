@@ -81,4 +81,5 @@ export interface IntercomCallsRoutes {
   "GET /api/v1/intercom/calls": IntercomCallsCallLog;
   "GET /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
   "PUT /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
+  "PATCH /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
 }

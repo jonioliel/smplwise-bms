@@ -65,7 +65,7 @@ from .delayed_worker import DelayedWorker
 from . import notify_mail_people as mail_people
 from . import notify_mail_unsent as mail_unsent
 from . import notify_settings as nsettings
-from . import secret_files
+from . import secret_files, shared_edit
 from . import white_label
 from .notify_channels import Channel, Dispatch, Target, record_outcome, register
 from .notify_delivery_lang import address_langs, note_in, resolve_text_in, severity_label, word
@@ -91,7 +91,7 @@ MAX_MAILS_PER_MIN = 6                              # per installation; the rest 
 RATE_WINDOW_S = 60.0
 DIGEST_DELAY_S = 65.0                              # a digest goes out when the window has surely freed
 DIGEST_RETRY_S = 20.0                              # a digest that finds the window still full tries again after this long
-MAX_HOLD_S = 900.0                                 # a held condition older than this is dropped as `rate_limited`
+MAX_HOLD_S = 900.0                                 # a held condition older than this is dropped as `rate_limited`, unless it is critical
 MAX_DIGEST_LINES = 20
 MAX_RECIPIENTS = 10
 MAX_ADDRESS = 254
@@ -441,12 +441,11 @@ def load_config(conn: Any, data_dir: Path | None = None) -> MailConfig | None:
 
 def email_view(conn: Any, data_dir: Path) -> dict[str, Any]:
     """GET /notify/email: the settings block (never the password: `password_set`), the optional `link_base`, and which addresses are of people."""
-    base = _raw(conn).get("link_base")
-    return {**nsettings.view(conn, data_dir)["email"], "link_base": base if isinstance(base, str) else ""}
+    return nsettings.view(conn, data_dir)["email"]
 
 
 _READ_ONLY_KEYS = {"configured", "password_set", "last_test", "people"}
-_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "waiting", "link_base", "by_person"}
+_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "waiting", "link_base", "by_person", "revision"}
 
 
 def _invalid(message: str, field_: str) -> nsettings.SettingsInvalid:
@@ -480,13 +479,18 @@ def clear_password(data_dir: Path) -> None:
 def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id: str) -> tuple[dict[str, Any], list[str], bool]:
     """PUT /notify/email: validate and store host / port / security / user / from / recipients (the settings row) and, when sent, the
     password (the secret file; omitted or empty = unchanged; a cleared `user` clears it too). The settings REVISION is left alone - this
-    route has no revision of its own, and bumping it would turn the settings tab's next save into a stale-revision conflict.
+    route has its own (`revision`, a stamp of the block), and bumping it would turn the settings tab's next save into a stale-revision conflict.
     Returns (the block as the API shows it, the changed field names, whether the password changed). Raises SettingsInvalid(email_invalid)."""
     if not isinstance(body, dict):
         raise _invalid("בקשה לא תקינה.", "body")
     unknown = sorted(set(body) - _WRITABLE_KEYS - _READ_ONLY_KEYS)
     if unknown:
         raise nsettings.SettingsInvalid("email_invalid", "שדה לא מוכר.", details={"fields": unknown})
+    sent = body.get("revision")  # LOST-EDITS-2820: of the mail block alone; absent = an older page
+    if sent is not None:
+        if not isinstance(sent, str):
+            raise _invalid("בקשה לא תקינה.", "revision")
+        shared_edit.expect(sent, email_view(conn, data_dir)["revision"])
     host = body.get("host")
     if not isinstance(host, str) or not host.strip() or len(host.strip()) > 253 or not HOST_RE.match(host.strip()):
         raise _invalid("שם שרת הדואר אינו תקין.", "host")
@@ -1102,7 +1106,7 @@ class DigestJob:
         fresh: dict[str, list[HeldItem]] = {}
         for address, items in held.items():
             for it in items:
-                if now - it.held_at > MAX_HOLD_S:
+                if now - it.held_at > MAX_HOLD_S and it.severity != "critical":  # WA-DANGER-LIMIT-2820: a critical one waits as long as it takes
                     _record(db, [it.delivery_id], "skipped", "rate_limited", 1)
                 else:
                     fresh.setdefault(address, []).append(it)
