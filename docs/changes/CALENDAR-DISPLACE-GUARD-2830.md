@@ -44,7 +44,13 @@ Tests, written before the code: `tests/test_calendar_displace_guard_2830.py` (se
 
 - A date that holds two rooms gives up the room that was named, as a single booking does; the other room stays held. A maintenance window over both
   rooms leaves one row for that date. No migration: the room of one date is a `cal_event_rooms` row of the override itself, which nothing wrote before.
-  A date that was displaced before this row keeps its meaning (all of it). A date that is moved follows the series again.
+  A date that was displaced before this row keeps its meaning (all of it). What the date did not give up follows the series, also a room that still
+  waits for its approval.
+- A date that is moved has the room again only when a new booking of it, at that time and by that person, would be confirmed at once. Otherwise it stays
+  given up.
+- A series that is rejected, withdrawn, expired or cancelled frees what its dates held. Reopening it brings them back.
+- An approval compares such a date too: the expanded series does not show it. A date that is left out of the approval does not take that calendar.
+- The request lists hold whole bookings, never a date.
 - An approval of a series and repeating maintenance are also compared with the bookings past the cache window, as a new booking already was. A series that
   is too long to be checked is refused (`series_check_failed`, the text that exists).
 - The maintenance drawer says how many bookings were sent, not how many the server had to touch.
@@ -57,7 +63,12 @@ Status, run on the PC on 27.12:
   role that reads every calendar. The role in the test changed, what it expects did not. NOT_RUN after that and after the second part.
 - Screens at a3301759fa, desktop and phone: 31 passed, 10 skipped, 9 FAILED. Three tests of a series (both sizes) asked for dates that the demo data does not
   have; one on the phone pressed a key before its list was open; two are of CALENDAR-LOAD-FAILED-2830. The tests changed and were NOT_RUN again.
+- `tests/test_calendar_date_rooms_2830.py` (every other place that reads or writes the room rows, and the points above): NOT_RUN, neither on the code
+  before the fix nor on it. The planner test also asks as a site manager now, who does read the title: NOT_RUN.
 - NOT_RUN: the other calendar tests of the server, the screens at this head, types, eslint, the design ratchet after the px values of the list became
-  tokens, the pixel comparison, a live server. The second part was not read by a reviewer yet.
+  tokens, the pixel comparison, a live server. A reviewer read the second part at 5cc44940d0 and found two defects
+  (a room that stayed held after the series ended, and two approved bookings after a move); the fix was not read yet.
+- Separate rows, all in 2.82 too: "cancel the series" from a displaced date cancels that date only; archiving a room leaves its bookings in the other
+  calendars; moving a date does not check the rooms it still holds; "this and following" drops the dates that were changed one by one.
 - Open from the review: the lanes show the bookings in the hours of the opened request, not of the picked one (the server refuses and lists them all, so
   nothing unseen is displaced).
