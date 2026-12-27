@@ -138,6 +138,7 @@ test('an automatic bill that stayed a draft says why, in the list and on its pag
   const held = { b4: { origin: 'auto', waits_for: 'meter_climb' } };
   await installWaterMock(page, { bill: held, events: { b4: [{ at: '2026-11-01T06:05:00Z', action: 'auto_held', actor: { kind: 'system', display_name: null }, details: { why: ['meter_climb'] } }] } });
   await page.goto(waterUrl('/infra/water/bills'));
+  await page.locator('[data-filter="draft"]').click(); // on a low window it is on the second page of all the bills (BILLS-MEASURED-2830)
   await expect(page.locator('[data-waits]').first()).toContainText('עלייה פתאומית של מונה');
   await noOverflow(page);
   await page.goto(waterUrl('/infra/water/bills/b4'));
