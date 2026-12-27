@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -27,6 +28,7 @@ from .backup_offbox import CREDENTIAL_FIELDS, Destination, OffboxError, Retentio
 log = logging.getLogger("smplwise.backup.offbox")
 
 SOURCE = "backup.offbox_failed"
+_STAMP = re.compile(r"-(\d{8}-\d{6})")  # when an archive was made, in its name (backup.write_zip)
 _LOCK = threading.Lock()
 # tests inject transports here (a fake S3 / SFTP client factory); None = the real ones
 S3_CLIENT: Callable[[Any], Any] | None = None
@@ -197,15 +199,18 @@ def run_check(db: Database, settings: Settings, target_id: str, *, trigger: str 
         _LOCK.release()
 
 
-def after_backup(db: Database, settings: Settings, archive_name: str | None = None) -> list[dict[str, Any]]:
-    """Called by the daily backup loop: push the new archive to every enabled target. Never raises."""
+def after_backup(db: Database, settings: Settings, archive_name: str | None = None, *, only: list[str | None] | None = None) -> list[dict[str, Any]]:
+    """Called by the daily backup loop: push the new archive to every enabled target. `only` (BACKUP-CHECKED-2830, another attempt): the targets it
+    failed at, without one that has this archive by now; None among them: the targets themselves could not be read. Never raises."""
     out: list[dict[str, Any]] = []
     try:
         with db.connection(mode="read", label="offbox.targets") as conn:
             targets = offbox_store.list_targets(conn, enabled_only=True)
-    except Exception:  # noqa: BLE001 - a database before migration 0136, or a locked moment: the next day tries again
+            if only is not None:
+                targets = [t for t in targets if (None in only or t["id"] in only) and not _has(conn, t["id"], archive_name)]
+    except Exception:  # noqa: BLE001 - a database before migration 0136, or a locked moment: the loop tries again
         log.warning("off-box targets could not be read", exc_info=True)
-        return out
+        return [{"target": None, "ok": False, "error": "targets_unread"}]
     archive = backup_svc.backups_dir(settings) / archive_name if archive_name else None
     for t in targets:
         try:
@@ -214,6 +219,23 @@ def after_backup(db: Database, settings: Settings, archive_name: str | None = No
             log.warning("off-box push to target %s failed: %s", t["id"], type(exc).__name__)
             out.append({"target": t["id"], "ok": False, "error": getattr(exc, "code", "push_failed")})
     return out
+
+
+def _has(conn: Any, target_id: str, archive_name: str | None) -> bool:
+    """This archive, or a newer one made here with everything in it, arrived at the target after the last failure there (somebody sent it by hand
+    meanwhile): sending it again would only write over a good copy. What arrived before a failure is not counted: a failed transfer of the same archive
+    replaces and removes it."""
+    if not archive_name:
+        return False
+    this, made = re.compile(re.escape(Path(archive_name).stem) + r"(-arx[0-9a-f]+)?(-without-[a-z-]+)?\.zip\."), _STAMP.search(archive_name)
+    for r in offbox_store.runs(conn, target_id, 20, "push"):
+        if not (r["ok"] or r["verified"]):  # newest first
+            return False
+        name = r["object"] or ""
+        sent = _STAMP.search(name)
+        if this.match(name) or (made and sent and sent[1] > made[1] and not name.startswith("upload-") and "-without-" not in name):
+            return True
+    return False
 
 
 def fetch_latest_copy(db: Database, settings: Settings, target_id: str, dest_dir: Path) -> dict[str, Any]:

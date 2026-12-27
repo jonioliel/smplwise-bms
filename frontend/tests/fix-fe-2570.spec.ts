@@ -58,7 +58,7 @@ test.describe('FIX-FE-2570 FE-02 the home administration switches after a refuse
       await expect(el.locator('.msg.err'), sel).toBeVisible();
       await expect(state(sw), sel).toHaveAttribute('aria-checked', 'false');
     }
-    expect(sent.map((s) => JSON.stringify(s.body))).toEqual(['{"home_only":true}', '{"guests":true}']);
+    expect(sent.map((s) => s.body)).toEqual([{ changes: { home_only: true }, was: { home_only: false } }, { changes: { guests: true }, was: { guests: false } }]);
   });
 
   test('the visitor-invitation switch and the wall-panel rest / night switches stay off when the save fails', async ({ page }) => {

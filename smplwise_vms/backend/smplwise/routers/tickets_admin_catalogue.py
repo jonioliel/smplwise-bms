@@ -14,13 +14,14 @@ from ..audit import audit
 from ..auth import current_principal, get_conn
 from ..errors import ApiError
 from ..rbac import Principal
+from ..services import shared_edit
 from ..services.tickets import model, sla, store, templates
 from ..services.tickets.access import text
 from ._common import rid as _rid
 from ._tickets_common import invalid, invalid_fields
 from .tickets import ID, module_gate
 from .tickets_admin_base import DOMAIN, _clean, _configurer
-from .tickets_admin_departments import _department_dict, _dept_or_404
+from .tickets_admin_departments import _department_dict, _dept_or_404, domains_of
 
 router = APIRouter(dependencies=[Depends(module_gate)])
 
@@ -36,6 +37,11 @@ class CategoryBody(BaseModel):
     active: bool | None = None
     # slice 2: device domains / types that preselect this category from a device (slice 3 reads them), e.g. ["climate", "fan"]
     domains: list[Annotated[str, Field(pattern=DOMAIN)]] | None = Field(default=None, max_length=20)
+
+
+class CategoryChange(CategoryBody):
+    """`was`: what each of the sent fields was when the form was opened (LOST-EDITS-REST-C-2830). Without it, as an older page sends, the change is stored as it is."""
+    was: dict[str, Any] | None = Field(default=None, max_length=10)
 
 
 def _category_fields(conn: sqlite3.Connection, body: CategoryBody, dept_id: str, category_id: str | None, *, creating: bool) -> dict[str, Any]:
@@ -84,10 +90,13 @@ def _category_or_404(conn: sqlite3.Connection, category_id: str) -> dict[str, An
 
 
 @router.patch("/tickets/admin/categories/{category_id}")
-def patch_category(body: CategoryBody, request: Request, category_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+def patch_category(body: CategoryChange, request: Request, category_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     viewer = _configurer(conn, principal)
     c = _category_or_404(conn, category_id)
+    if body.was is not None:
+        stored = {**{k: c.get(k) for k in ("name", "parent_id", "default_priority_id", "sort_order")}, "active": bool(c["active"]), "domains": domains_of(c)}
+        shared_edit.merge(stored, body.was, body.model_dump(include=body.model_fields_set - {"was"}))  # refuses what somebody else changed meanwhile
     fields = _category_fields(conn, body, c["department_id"], category_id, creating=False)
     store.update_category(conn, category_id, fields)
     audit(conn, actor=principal, action="ticket.category.update", decision="allowed", resource_type="ticket_category", resource_id=category_id,

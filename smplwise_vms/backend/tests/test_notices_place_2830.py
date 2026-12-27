@@ -126,7 +126,8 @@ def test_a_board_of_a_building_is_run_by_who_may_there(w, boards):
 # ---------------------------------------------------------------- the slides, and every route of a board
 
 PICTURE = {"file": ("a.png", b"not a picture", "image/png")}
-BODIES = {("PUT", "/notices/boards/{board_id}/items"): {"notice_ids": []}, ("PATCH", "/notices/promo-slides/{slide_id}"): {"title": "אחר"}}
+BODIES = {("PUT", "/notices/boards/{board_id}/items"): {"notice_ids": []}, ("PATCH", "/notices/boards/{board_id}/items"): {"changes": {"notice_ids": []}, "was": {"notice_ids": []}},
+          ("PATCH", "/notices/promo-slides/{slide_id}"): {"title": "אחר"}}
 
 
 @pytest.fixture()

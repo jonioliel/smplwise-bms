@@ -282,6 +282,10 @@ export class LiveCamera extends LitElement {
     }
   }
 
+  /** LOST-EDITS-REST-C-2830: what the recorder held when each edit was opened. */
+  private schedWas: CameraSchedules | null = null;
+  private smartWas: CameraSmart | null = null;
+
   private startSchedEdit() {
     const s = this.sched;
     if (!s) return;
@@ -289,6 +293,7 @@ export class LiveCamera extends LitElement {
     const days = (kind === 'record' ? s.record?.days : s.arming[kind]) ?? Array.from({ length: 7 }, () => []);
     this.schedMsg = '';
     if (!this.cam) return;
+    this.schedWas = s;
     this.schedEdit = { camId: this.cam.id, kind, days: days.map((d) => d.map((r) => ({ ...r }))), schedule_enabled: s.record?.schedule_enabled ?? null, enabled: s.record?.enabled };
   }
 
@@ -312,16 +317,25 @@ export class LiveCamera extends LitElement {
     const gen = this.camGen;
     this.schedBusy = true;
     this.schedConfirm = false;
+    const record = this.schedWas?.record;
     try {
       const rec = e.kind === 'record'
-        ? await setRecordSchedule(cam.id, { days: e.days, ...(e.schedule_enabled !== null && e.schedule_enabled !== this.sched?.record?.schedule_enabled ? { schedule_enabled: e.schedule_enabled ?? undefined } : {}) })
-        : await setArming(cam.id, e.kind, e.days);
+        ? await setRecordSchedule(cam.id, {
+          days: e.days, ...(e.schedule_enabled !== null && e.schedule_enabled !== record?.schedule_enabled ? { schedule_enabled: e.schedule_enabled ?? undefined } : {}),
+          ...(record ? { was: { days: record.days, schedule_enabled: record.schedule_enabled } } : {}),
+        })
+        : await setArming(cam.id, e.kind, e.days, this.schedWas?.arming[e.kind] ?? Array.from({ length: 7 }, () => []));
       if (gen !== this.camGen) return;
       this.schedMsg = rec.status === 'unchanged' ? tr('המקליט כבר היה במצב הזה — לא נכתב דבר.') : tr('הלוח נכתב למקליט ונרשם (ניתן להחזרה מרשימת השינויים בהגדרות ‹ חיבורים).');
       this.schedEdit = null;
       await this.loadSchedules();
     } catch (err) {
-      if (gen === this.camGen) this.schedMsg = describeError(err);
+      if (gen !== this.camGen) return;
+      this.schedMsg = describeError(err);
+      if (err instanceof ApiError && err.code === 'changed_meanwhile') { // nothing was written: what the recorder holds now is shown, and is edited from there
+        this.schedEdit = null;
+        await this.loadSchedules();
+      }
     } finally {
       if (gen === this.camGen) this.schedBusy = false;
     }
@@ -407,6 +421,7 @@ export class LiveCamera extends LitElement {
   private startSmartEdit() {
     const sm = this.smart;
     if (!sm || !this.cam) return;
+    this.smartWas = sm;
     const camId = this.cam.id;
     this.smartMsg = '';
     const line = sm.line ? { enabled: sm.line.enabled, lines: sm.line.lines.map((l) => ({ ...l, points: l.points.map((p) => [...p]) })) } : null;
@@ -449,6 +464,7 @@ export class LiveCamera extends LitElement {
       const body: Parameters<typeof setSmart>[1] = {};
       if (ed.line) body.line = { enabled: ed.line.enabled, lines: ed.line.lines.filter((l) => l.points.length === 2) };
       if (ed.field) body.field = { enabled: ed.field.enabled, regions: ed.field.regions.filter((r) => r.points.length === 0 || r.points.length >= 4) };
+      if (this.smartWas) body.was = { line: this.smartWas.line, field: this.smartWas.field };
       const res = await setSmart(cam.id, body);
       if (gen !== this.camGen) return;
       const st = Object.values(res).map((r) => r.status);
@@ -461,7 +477,12 @@ export class LiveCamera extends LitElement {
       this.smartEdit = null;
       await Promise.all([this.loadSchedules(), this.loadZones(true)]);
     } catch (err) {
-      if (gen === this.camGen) this.smartMsg = describeError(err);
+      if (gen !== this.camGen) return;
+      this.smartMsg = describeError(err);
+      if (err instanceof ApiError && err.code === 'changed_meanwhile') {
+        this.smartEdit = null;
+        await this.loadSchedules();
+      }
     } finally {
       if (gen === this.camGen) this.smartBusy = false;
     }

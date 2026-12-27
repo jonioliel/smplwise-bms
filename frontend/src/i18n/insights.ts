@@ -281,6 +281,7 @@ const he = {
   pairEdit: 'עריכת זוג',
   pairRemove: 'הסרה',
   pairAdd: 'הוספה',
+  pairTaken: 'לדלת הזו כבר יש זוג ברשימה. אפשר לערוך אותו שם.',
   pairsLoadError: 'רשימת ההתקנים לא נטענה',
   thresholds: 'ספים',
   fMinOpen: 'פתיחה מינימלית (שנ׳)',

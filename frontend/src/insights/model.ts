@@ -371,12 +371,17 @@ export function toForm(s: InsightSettings): SettingsForm {
   return { nums, nightFrom: s.waste.night_from, nightTo: s.waste.night_to, domains: [...s.waste.domains], pairs: s.doors.pairs.map((p) => ({ ...p, rex_entity_ids: [...p.rex_entity_ids] })) };
 }
 
+/** What was typed as a number; NaN for nothing at all, so the server names the field. */
+export function numberOf(typed: string): number {
+  const raw = typed.trim().replace(',', '.');
+  return raw === '' ? Number.NaN : Number(raw);
+}
+
 /** The document the server validates whole. A non-numeric field is left as NaN so the server names it (422) like any other bad value. */
 export function fromForm(f: SettingsForm, base: InsightSettings): InsightSettings {
   const doc: InsightSettings = { doors: { ...base.doors, pairs: f.pairs }, waste: { ...base.waste, domains: f.domains, night_from: f.nightFrom, night_to: f.nightTo }, generator: { ...base.generator }, report: base.report };
   for (const [k, b] of Object.entries(BOUNDS) as [NumKey, (typeof BOUNDS)[NumKey]][]) {
-    const raw = f.nums[k].trim().replace(',', '.');
-    (doc[b.group] as unknown as Record<string, number>)[k] = raw === '' ? Number.NaN : Number(raw);
+    (doc[b.group] as unknown as Record<string, number>)[k] = numberOf(f.nums[k]);
   }
   return doc;
 }

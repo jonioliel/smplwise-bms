@@ -303,3 +303,20 @@ def replace_tags(conn: sqlite3.Connection, entity_ids: list[str], actor_id: str 
     for e in removed:
         conn.execute("DELETE FROM presence_building_sensors WHERE entity_id = ?", (e,))
     return added, removed
+
+
+def change_tags(conn: sqlite3.Connection, add: list[str], remove: list[str], actor_id: str | None) -> tuple[list[str], list[str]]:
+    """Tag and untag only the sensors that are named (LOST-EDITS-REST-B-2830): what somebody else tagged meanwhile stays. Returns (added, removed)."""
+    current = set(tagged_ids(conn))
+    added = sorted(set(add) - current)
+    removed = sorted((set(remove) - set(add)) & current)
+    known = _rows(conn, added)
+    bad = [e for e in added if e not in known or known[e]["domain"] != "binary_sensor"]
+    if bad:
+        raise LookupError(bad[0])
+    if len(current) + len(added) - len(removed) > MAX_SENSORS:
+        raise ValueError("too_many")
+    ts = now_iso()
+    conn.executemany("INSERT INTO presence_building_sensors(entity_id, added_by, added_at) VALUES(?,?,?)", [(e, actor_id, ts) for e in added])
+    conn.executemany("DELETE FROM presence_building_sensors WHERE entity_id = ?", [(e,) for e in removed])
+    return added, removed

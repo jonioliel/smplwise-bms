@@ -414,6 +414,6 @@ class DepartmentCostsInstallation(WireModel):
 
 
 class DepartmentCostsAnswer(WireModel):
-    """`GET / PUT /tickets/costs/departments...`."""
+    """`GET / PUT / PATCH /tickets/costs/departments...`."""
     departments: list[DepartmentCosts]
     installation: DepartmentCostsInstallation

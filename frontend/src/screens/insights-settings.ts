@@ -9,17 +9,23 @@ import '../components/sw-icon';
 import '../components/sw-state-panel';
 import '../components/sw-table';
 import '../insights/viewing-delivery';
+import { SharedEdit, part } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
+import { noRow, yesNo } from '../components/edit-words';
+import type { RowForm } from '../components/shared-rows';
+import { DELIVERY_FIELDS, deliveryForm, type DeliveryForm, type DeliveryKey } from '../insights/delivery-edit';
 import type { TableColumn } from '../components/sw-table';
 import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { listEntities, type HaEntity } from '../api/ha';
 import {
-  fieldErrors, getDelivery, getSettings, isOff, isSetupIncomplete, putDelivery, putSettings, retryDelivery, RUNS_MODES, SECTION_IDS, sendDeliveryTest, SWITCH_KEYS,
-  type DeliveryAnswer, type DeliveryEdit, type DeliveryLogRow, type DeliveryRecipient, type DeliveryTestResult, type DoorPair, type RunsMode, type SectionId,
+  fieldErrors, getDelivery, getSettings, changeDelivery, changeSettings, isOff, isSetupIncomplete, putSwitches, retryDelivery, RUNS_MODES, SECTION_IDS, sendDeliveryTest, switchDelivery, SWITCH_KEYS,
+  type DeliveryAnswer, type DeliveryLogRow, type DeliveryRecipient, type DeliveryTestResult, type DoorPair, type RunsMode, type SectionId,
   type SettingsAnswer, type SwitchKey,
 } from '../api/insights';
 import { refreshInsightsVisibility } from '../insights/access';
-import { BOUNDS, fieldHint, fmtWhen, fromForm, hasField, logRowView, monthLabel, numErrors, reasonWords, toForm, type NumKey, type SettingsForm } from '../insights/model';
+import { BOUNDS, fieldHint, fmtWhen, hasField, logRowView, monthLabel, numErrors, reasonWords, type NumKey } from '../insights/model';
+import { draftOf, editSettings, numOf, openSettings, pairTaken, readSettings, savedSettings, settingsBody, withPair, type PairEdit, type SettingsDraft, type SettingsEdit } from '../insights/settings-edit';
 import { insightCss } from '../insights/styles';
 import { retryMonths, unknownMonths } from '../insights/viewing-delivery-logic';
 import { ix, type IxKey } from '../i18n/insights';
@@ -51,18 +57,22 @@ const label = (e: HaEntity | undefined): string => (e ? [e.name || e.original_na
 export class InsightsSettings extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @state() private ans: SettingsAnswer | null = null;
-  @state() private form: SettingsForm | null = null;
-  @state() private sections: Set<SectionId> = new Set(SECTION_IDS);
+  /** LOST-EDITS-REST-B-2830: the open form of the thresholds, the pairs and the sections; it stands on `ans` as it was last read */
+  private edit: SettingsEdit | null = null;
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private phase: 'loading' | 'ready' | 'error' | 'forbidden' = 'loading';
   @state() private bad: string[] = [];
   @state() private note: { tone: 'ok' | 'bad'; text: string } | null = null;
   @state() private busy = false;
   @state() private entities: HaEntity[] | null = null;
   @state() private entitiesError = false;
-  @state() private editing: { index: number; pair: DoorPair } | null = null;
-  @state() private runsMode: RunsMode = 'report_readers';
+  @state() private editing: PairEdit | null = null;
   @state() private del: DeliveryAnswer | null = null;
-  @state() private delEdit: DeliveryEdit = {};
+  /** LOST-EDITS-REST-2830: the delivery's open form; it stands on `del` as it was last read */
+  private delForm: SharedEdit<DeliveryForm, DeliveryKey> | null = null;
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private delStale = false;
   @state() private delBusy = false;
   @state() private delBad: string[] = [];
   @state() private delNote: { tone: 'ok' | 'bad'; text: string } | null = null;
@@ -85,9 +95,8 @@ export class InsightsSettings extends LitElement {
     this.phase = 'loading';
     try {
       this.ans = await getSettings();
-      this.form = toForm(this.ans.settings);
-      this.sections = new Set(this.ans.settings.report.sections);
-      this.runsMode = this.ans.settings.report.generator_runs;
+      this.edit = openSettings(this.ans.settings);
+      this.stale = false;
       this.phase = 'ready';
       void this.loadEntities();
       void this.loadDelivery();
@@ -99,8 +108,8 @@ export class InsightsSettings extends LitElement {
   /** The delivery card exists only while the report is switched on (a switched-off part answers the uniform 404). */
   private async loadDelivery() {
     try {
-      this.del = await getDelivery();
-      this.delEdit = {};
+      this.delForm = null;
+      this.showDelivery(await getDelivery());
     } catch (e) {
       this.del = null;
       if (!isOff(e)) this.delNote = { tone: 'bad', text: ix('errorTitle') };
@@ -132,24 +141,41 @@ export class InsightsSettings extends LitElement {
     return id ? this.entities?.find((e) => e.entity_id === id) : undefined;
   }
 
-  private async save(extra: { switches?: Partial<Record<SwitchKey, boolean>> } = {}) {
-    if (!this.ans || !this.form || this.busy) return;
+  private get form(): SettingsDraft | null {
+    return this.edit && draftOf(this.edit);
+  }
+
+  private change(p: Partial<SettingsDraft>) {
+    if (!this.edit) return;
+    editSettings(this.edit, { ...draftOf(this.edit), ...p });
+    this.stale = false;
+    this.requestUpdate();
+  }
+
+  private async save() {
+    const edit = this.edit;
+    if (!this.ans || !edit || edit.both.length || this.busy) return;
+    const [sent, body] = [edit.draft, settingsBody(edit)];
     this.busy = true;
+    this.stale = false;
     this.note = null;
     this.bad = [];
     try {
-      const doc = fromForm(this.form, this.ans.settings);
-      // review 11: `known` = every section this screen lists, so the server knows the choice covers them all
-      doc.report = { sections: SECTION_IDS.filter((s) => this.sections.has(s)), generator_runs: this.runsMode, known: [...SECTION_IDS] };
-      this.ans = await putSettings({ settings: doc, ...extra });
-      this.form = toForm(this.ans.settings);
-      this.runsMode = this.ans.settings.report.generator_runs;
+      this.ans = await changeSettings(body.changes, body.was);
+      savedSettings(edit, sent, this.ans.settings);
       this.note = { tone: 'ok', text: ix('saved') };
       void refreshInsightsVisibility();
       void this.refreshHeld();
     } catch (e) {
-      this.bad = fieldErrors(e);
-      this.note = { tone: 'bad', text: ix('saveFailed') };
+      const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getSettings().catch(() => null) : null;
+      if (now) {
+        this.ans = now;
+        readSettings(edit, now.settings);
+        this.stale = true; // the page says what was changed and what to choose
+      } else {
+        this.bad = fieldErrors(e);
+        this.note = { tone: 'bad', text: ix('saveFailed') };
+      }
     } finally {
       this.busy = false;
     }
@@ -159,7 +185,8 @@ export class InsightsSettings extends LitElement {
     if (!this.ans) return;
     this.busy = true;
     try {
-      this.ans = await putSettings({ switches: { [key]: on } });
+      this.ans = await putSwitches({ [key]: on });
+      if (this.edit) readSettings(this.edit, this.ans.settings);
       void refreshInsightsVisibility();
       if (key === 'reports.building.enabled') void this.loadDelivery();
     } catch {
@@ -170,7 +197,7 @@ export class InsightsSettings extends LitElement {
   }
 
   private setNum(k: NumKey, v: string) {
-    if (this.form) this.form = { ...this.form, nums: { ...this.form.nums, [k]: v } };
+    if (this.form) this.change({ nums: { ...this.form.nums, [k]: v } });
   }
   private toggleIn(list: string[], v: string): string[] {
     return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
@@ -189,14 +216,14 @@ export class InsightsSettings extends LitElement {
     const f = this.form!;
     const err = hasField(this.bad, 'doors.pairs');
     return html`<div class="card" data-pairs><div class="ch-h"><h2>${ix('pairsTitle')}</h2>
-        <button class="btn" data-pair-new @click=${() => (this.editing = { index: -1, pair: { sensor_entity_id: '', lock_entity_id: null, rex_entity_ids: [], invert: false } })}><sw-icon name="plus"></sw-icon>${ix('newPair')}</button></div>
+        <button class="btn" data-pair-new @click=${() => (this.editing = { door: '', pair: { sensor_entity_id: '', lock_entity_id: null, rex_entity_ids: [], invert: false } })}><sw-icon name="plus"></sw-icon>${ix('newPair')}</button></div>
       ${err ? html`<div class="pad ferr">${ix('fieldInvalid')}</div>` : nothing}
       ${f.pairs.length ? html`<div class="tw"><table><thead><tr><th>${ix('pairDoor')}</th><th>${ix('pairLock')}</th><th class="hide-m">${ix('pairRex')}</th><th></th></tr></thead>
-        <tbody class="click">${f.pairs.map((p, i) => html`<tr class="hit" data-pair-row tabindex="0" aria-label=${ix('pairEdit')} @click=${() => (this.editing = { index: i, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } })}
-          @keydown=${(e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); this.editing = { index: i, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } }; } }}>
+        <tbody class="click">${f.pairs.map((p, i) => html`<tr class="hit" data-pair-row tabindex="0" aria-label=${ix('pairEdit')} @click=${() => (this.editing = { door: p.sensor_entity_id, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } })}
+          @keydown=${(e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); this.editing = { door: p.sensor_entity_id, pair: { ...p, rex_entity_ids: [...p.rex_entity_ids] } }; } }}>
           <td class="title">${label(this.byId(p.sensor_entity_id))}</td><td>${p.lock_entity_id ? label(this.byId(p.lock_entity_id)) : html`<span class="muted">-</span>`}</td>
           <td class="hide-m">${p.rex_entity_ids.length ? p.rex_entity_ids.map((r) => label(this.byId(r))).join(', ') : html`<span class="muted">-</span>`}</td>
-          <td class="n"><button class="btn icon" data-pair-remove aria-label=${ix('pairRemove')} title=${ix('pairRemove')} @click=${(e: Event) => { e.stopPropagation(); this.form = { ...f, pairs: f.pairs.filter((_, j) => j !== i) }; }}><sw-icon name="trash" size="16"></sw-icon></button></td></tr>`)}</tbody></table></div>` : nothing}</div>`;
+          <td class="n"><button class="btn icon" data-pair-remove aria-label=${ix('pairRemove')} title=${ix('pairRemove')} @click=${(e: Event) => { e.stopPropagation(); this.change({ pairs: f.pairs.filter((_, j) => j !== i) }); }}><sw-icon name="trash" size="16"></sw-icon></button></td></tr>`)}</tbody></table></div>` : nothing}</div>`;
   }
 
   private thresholds() {
@@ -206,22 +233,42 @@ export class InsightsSettings extends LitElement {
     return html`<div class="card" data-thresholds><div class="ch-h"><h2>${ix('thresholds')}</h2></div><div class="fields">
       ${NUM_ORDER.map(({ k, label: l }) => html`<label>${ix(l)}<input class="inp ${errs.has(k) ? 'err' : ''}" data-field=${k} inputmode="decimal" .value=${f.nums[k]} aria-invalid=${errs.has(k)}
         @input=${(e: Event) => this.setNum(k, (e.target as HTMLInputElement).value)} />${errs.has(k) ? html`<span class="ferr" data-field-error=${k}>${fieldHint(k)}</span>` : nothing}</label>`)}
-      <label class="wide2">${ix('fNight')}<span class="row" style="gap:6px"><input class="inp ${nightBad ? 'err' : ''}" type="time" lang=${dateInputLang()} data-field="night_from" .value=${f.nightFrom} @input=${(e: Event) => (this.form = { ...f, nightFrom: (e.target as HTMLInputElement).value })} />
-        <span class="muted">-</span><input class="inp ${nightBad ? 'err' : ''}" type="time" lang=${dateInputLang()} data-field="night_to" .value=${f.nightTo} @input=${(e: Event) => (this.form = { ...f, nightTo: (e.target as HTMLInputElement).value })} /></span>
+      <label class="wide2">${ix('fNight')}<span class="row" style="gap:6px"><input class="inp ${nightBad ? 'err' : ''}" type="time" lang=${dateInputLang()} data-field="night_from" .value=${f.nightFrom} @input=${(e: Event) => this.change({ nightFrom: (e.target as HTMLInputElement).value })} />
+        <span class="muted">-</span><input class="inp ${nightBad ? 'err' : ''}" type="time" lang=${dateInputLang()} data-field="night_to" .value=${f.nightTo} @input=${(e: Event) => this.change({ nightTo: (e.target as HTMLInputElement).value })} /></span>
         ${nightBad ? html`<span class="ferr" data-field-error="night">${ix('fieldInvalid')}</span>` : nothing}</label>
-      <label class="wide2">${ix('fDomains')}<span class="checks">${WASTE_DOMAINS.map((d) => html`<label><input type="checkbox" data-domain=${d} .checked=${f.domains.includes(d)} @change=${() => (this.form = { ...f, domains: this.toggleIn(f.domains, d) })} />${ix(`dom_${d}` as IxKey)}</label>`)}</span>
+      <label class="wide2">${ix('fDomains')}<span class="checks">${WASTE_DOMAINS.map((d) => html`<label><input type="checkbox" data-domain=${d} .checked=${f.domains.includes(d)} @change=${() => this.change({ domains: this.toggleIn(f.domains, d) })} />${ix(`dom_${d}` as IxKey)}</label>`)}</span>
         ${hasField(this.bad, 'waste.domains') ? html`<span class="ferr">${ix('fieldInvalid')}</span>` : nothing}</label></div></div>`;
   }
 
   private sectionsCard() {
     // review 2: one quiet line while sections a newer version added wait for this choice (the monthly mail does not send them before)
+    const { sections, runs } = this.form!;
     const held = this.del?.held_sections.length ? html`<div class="muted sections-new" data-sections-new>${ix('sectionsNew')}</div>` : nothing;
     return html`<div class="card" data-default-sections><div class="ch-h"><h2>${ix('sectionsGroup')}</h2></div><div class="pad">${held}<span class="checks">${SECTION_IDS.map(
-      (s) => html`<label><input type="checkbox" data-section=${s} .checked=${this.sections.has(s)} @change=${() => { const n = new Set(this.sections); if (n.has(s)) n.delete(s); else n.add(s); if (n.size) this.sections = n; this.requestUpdate(); }} />${ix(`sec_${s}` as IxKey)}</label>`,
+      (s) => html`<label><input type="checkbox" data-section=${s} .checked=${sections.includes(s)} @change=${() => { const n = this.toggleIn(sections, s) as SectionId[]; if (n.length) this.change({ sections: n }); else this.requestUpdate(); }} />${ix(`sec_${s}` as IxKey)}</label>`,
     )}</span>
-      <label class="formrow" style="margin-block-start:12px">${ix('runsModeTitle')}<select class="inp" data-runs-mode @change=${(e: Event) => (this.runsMode = (e.target as HTMLSelectElement).value as RunsMode)}>
-        ${RUNS_MODES.map((m) => html`<option value=${m} ?selected=${m === this.runsMode}>${ix(`runs_${m}` as IxKey)}</option>`)}</select>
+      <label class="formrow" style="margin-block-start:12px">${ix('runsModeTitle')}<select class="inp" data-runs-mode @change=${(e: Event) => this.change({ runs: (e.target as HTMLSelectElement).value as RunsMode })}>
+        ${RUNS_MODES.map((m) => html`<option value=${m} ?selected=${m === runs}>${ix(`runs_${m}` as IxKey)}</option>`)}</select>
         ${hasField(this.bad, 'report.generator_runs') ? html`<span class="ferr">${ix('fieldInvalid')}</span>` : nothing}</label></div></div>`;
+  }
+
+  /** What somebody else saved meanwhile, under the heading and above the cards: the save key of the page is there. */
+  private meanwhile(e: SettingsEdit) {
+    if (!e.theirs.length && !e.both.length && !this.stale) return nothing;
+    const text: Record<string, IxKey> = { 'waste.night_from': 'fNight', 'waste.night_to': 'fNight', 'waste.domains': 'fDomains', 'report.sections': 'sectionsGroup', 'report.generator_runs': 'runsModeTitle' };
+    const labelOf = (f: string): string => {
+      return e.isPlain(f) ? ix(text[f] ?? NUM_ORDER.find((n) => n.k === numOf(f))!.label) : label(this.byId(e.named(f)!.sensor_entity_id));
+    };
+    const value = (f: string, of: RowForm): string => {
+      if (e.isPlain(f)) {
+        const v = of[f];
+        if (Array.isArray(v)) return v.map((x: string) => ix(`${f === 'waste.domains' ? 'dom' : 'sec'}_${x}` as IxKey)).join(', ');
+        return f === 'report.generator_runs' ? ix(`runs_${v as RunsMode}` as IxKey) : String(v);
+      }
+      const p = e.row(f, of);
+      return p ? `${ix('pairLock')}: ${label(this.byId(p.lock_entity_id))} · ${ix('pairRex')}: ${p.rex_entity_ids.map((r) => label(this.byId(r))).join(', ') || '-'} · ${ix('pairInvert')}: ${yesNo(p.invert)}` : noRow();
+    };
+    return html`<div style="margin-block-end:14px" data-settings-meanwhile>${conflictBox(e, { label: labelOf, value, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() })}</div>`;
   }
 
   private pairDialog() {
@@ -232,11 +279,13 @@ export class InsightsSettings extends LitElement {
     const locks = ents.filter((e) => e.domain === 'lock');
     const rex = ents.filter((e) => REX_DOMAINS.includes(e.domain) && e.entity_id !== ed.pair.sensor_entity_id);
     const set = (patch: Partial<DoorPair>) => (this.editing = { ...ed, pair: { ...ed.pair, ...patch } });
-    const ok = !!ed.pair.sensor_entity_id;
+    const taken = pairTaken(this.form!.pairs, ed);
+    const ok = !!ed.pair.sensor_entity_id && !taken;
     return html`<sw-dialog open heading=${ix('pairEdit')} @close=${() => (this.editing = null)}>
       ${this.entitiesError ? html`<div class="banner bad" role="alert">${ix('pairsLoadError')}</div>` : nothing}
-      <div class="formrow">${ix('pairDoor')}<select class="inp" data-pair-door aria-label=${ix('pairDoor')} @change=${(e: Event) => set({ sensor_entity_id: (e.target as HTMLSelectElement).value })}>
-        <option value="" ?selected=${!ed.pair.sensor_entity_id}></option>${doors.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.sensor_entity_id}>${label(d)}</option>`)}</select></div>
+      <div class="formrow">${ix('pairDoor')}<select class="inp ${taken ? 'err' : ''}" data-pair-door aria-label=${ix('pairDoor')} aria-invalid=${taken} aria-describedby=${taken ? 'pair-taken' : nothing} @change=${(e: Event) => set({ sensor_entity_id: (e.target as HTMLSelectElement).value })}>
+        <option value="" ?selected=${!ed.pair.sensor_entity_id}></option>${doors.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.sensor_entity_id}>${label(d)}</option>`)}</select>
+        ${taken ? html`<span class="ferr" id="pair-taken" role="alert" data-pair-taken>${ix('pairTaken')}</span>` : nothing}</div>
       <div class="formrow">${ix('pairLock')}<select class="inp" data-pair-lock aria-label=${ix('pairLock')} @change=${(e: Event) => set({ lock_entity_id: (e.target as HTMLSelectElement).value || null })}>
         <option value="" ?selected=${!ed.pair.lock_entity_id}>${ix('pairNoLock')}</option>${locks.map((d) => html`<option value=${d.entity_id} ?selected=${d.entity_id === ed.pair.lock_entity_id}>${label(d)}</option>`)}</select></div>
       <div class="formrow">${ix('pairRex')}<div class="checks scrollbox">${rex.map((d) => html`<label><input type="checkbox" data-pair-rex .checked=${ed.pair.rex_entity_ids.includes(d.entity_id)}
@@ -244,37 +293,51 @@ export class InsightsSettings extends LitElement {
         @change=${() => set({ rex_entity_ids: this.toggleIn(ed.pair.rex_entity_ids, d.entity_id) })} />${label(d)}</label>`)}</div></div>
       <label class="checks"><span><sw-toggle size="sm" labelHidden in-label label=${ix('pairInvert')} data-pair-invert .checked=${ed.pair.invert} @change=${(e: Event) => set({ invert: toggled(e) })}></sw-toggle> ${ix('pairInvert')}</span></label>
       <div slot="footer" class="row"><button class="btn pri" data-pair-ok ?disabled=${!ok} @click=${() => {
-        const f = this.form!;
-        const pairs = ed.index < 0 ? [...f.pairs, ed.pair] : f.pairs.map((p, i) => (i === ed.index ? ed.pair : p));
-        this.form = { ...f, pairs };
+        this.change({ pairs: withPair(this.form!.pairs, ed) });
         this.editing = null;
       }}>${ix('pairAdd')}</button><button class="btn" @click=${() => (this.editing = null)}>${ix('close')}</button></div></sw-dialog>`;
   }
 
   // ---------------------------------------------------------------- the scheduled monthly delivery
 
-  private dv<K extends Exclude<keyof DeliveryEdit, 'viewing' | 'viewing_users'>>(k: K): NonNullable<DeliveryEdit[K]> {
-    return (this.delEdit[k] ?? this.del!.config[k]) as NonNullable<DeliveryEdit[K]>;
+  private dv<K extends DeliveryKey>(k: K): DeliveryForm[K] {
+    return this.delForm!.draft[k];
   }
-  private setDel(patch: DeliveryEdit) {
-    this.delEdit = { ...this.delEdit, ...patch };
+  private setDel(change: Partial<DeliveryForm>) {
+    this.delForm?.set(change);
+    this.delStale = false;
     this.delNote = null;
+    this.requestUpdate();
   }
-  /** MONTHLY-REPORT-EMAIL-2650: WhatsApp is on exactly when someone is picked for it (no separate channel switch to forget). */
-  private setWhatsapp(users: string[]) {
-    this.setDel({ users, whatsapp: users.length > 0 });
+  /** What is saved now, whenever it is read: with something unsaved on the screen it comes in under it (LOST-EDITS-REST-2830). */
+  private showDelivery(d: DeliveryAnswer) {
+    this.del = d;
+    if (this.delForm && (this.delForm.changed.length || this.delForm.both.length)) this.delForm.moved(deliveryForm(d));
+    else this.delForm = new SharedEdit(DELIVERY_FIELDS, deliveryForm(d));
   }
 
+  /** `enabled` = the switch, which is locked while something is unsaved; otherwise only what the form changed is sent. */
   private async saveDelivery(enabled?: boolean) {
-    if (!this.del || this.delBusy) return;
+    const form = this.delForm;
+    if (!this.del || !form || this.delBusy || (enabled === undefined && !form.ready)) return;
     this.delBusy = true;
     this.delNote = null;
+    this.delStale = false;
     this.delBad = [];
     try {
-      this.del = await putDelivery({ config: this.delEdit, ...(enabled === undefined ? {} : { enabled }) });
-      this.delEdit = {};
+      if (enabled === undefined) {
+        const [sent, which] = [form.draft, form.changed];
+        this.del = await changeDelivery(part(DELIVERY_FIELDS, which, sent), part(DELIVERY_FIELDS, which, form.base));
+        form.saved(sent, deliveryForm(this.del));
+      } else this.showDelivery(await switchDelivery(enabled));
       this.delNote = { tone: 'ok', text: ix(enabled === true ? 'deliveryTurnedOn' : enabled === false ? 'deliveryTurnedOff' : 'deliverySaved') };
     } catch (e) {
+      const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getDelivery().catch(() => null) : null;
+      if (now) {
+        this.showDelivery(now);
+        this.delStale = true; // the form says what was changed and what to choose
+        return;
+      }
       this.delBad = fieldErrors(e);
       this.delNote = { tone: 'bad', text: ix(isSetupIncomplete(e) ? 'deliverySetupMissing' : 'deliveryFailed') };
     } finally {
@@ -288,15 +351,29 @@ export class InsightsSettings extends LitElement {
     this.setDel({ viewing: on });
     await this.saveDelivery();
     if (this.delNote?.tone === 'ok') this.delNote = { tone: 'ok', text: ix(on ? 'viewingTurnedOn' : 'viewingTurnedOff') };
-    else this.delEdit = {};
+    else this.delForm?.set({ viewing: this.delForm.base.viewing });
+  }
+
+  private deliveryMeanwhile(d: DeliveryAnswer) {
+    const label: Record<DeliveryKey, string> = {
+      dom: ix('deliveryDom'), at: ix('deliveryAt'), lang: ix('deliveryLang'), email: ix('deliveryNotifyAddresses'), attach_pdf: ix('deliveryAttach'), attach_certificate: ix('deliveryCertificate'),
+      users: ix('chWhatsapp'), email_users: ix('colOwnMail'), viewing: ix('viewingTitle'), viewing_users: `${ix('viewingTitle')} · ${ix('deliveryRecipients')}`,
+    };
+    const names = new Map([...d.recipients, ...(d.viewing?.recipients ?? [])].map((u) => [u.id, u.name]));
+    const value = (f: DeliveryKey, v: DeliveryForm): string => {
+      const x = v[f];
+      if (f === 'lang') return x === 'recipient' ? ix('deliveryLangRecipient') : x === 'he' ? 'עברית' /* i18n-keep: the Hebrew language's own name */ : 'English';
+      return Array.isArray(x) ? x.map((id) => names.get(id) ?? id).join(', ') : typeof x === 'boolean' ? yesNo(x) : String(x);
+    };
+    return conflictBox(this.delForm!, { label: (f) => label[f], value, disabled: this.delBusy, refused: this.delStale, chosen: () => this.requestUpdate() });
   }
 
   private viewingPart(d: DeliveryAnswer, dirty: boolean) {
     if (!d.viewing) return nothing;
-    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.delEdit.viewing_users ?? d.viewing.users} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
+    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.dv('viewing_users')} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
       .meEmail=${d.me_email} @viewing-users=${(e: CustomEvent<{ users: string[] }>) => this.setDel({ viewing_users: e.detail.users })}
       @viewing-switch=${(e: CustomEvent<{ on: boolean }>) => void this.saveViewing(e.detail.on)}
-      @viewing-tested=${() => void getDelivery().then((x) => (this.del = x), () => undefined)}></viewing-delivery>`;
+      @viewing-tested=${() => void getDelivery().then((x) => this.showDelivery(x), () => undefined)}></viewing-delivery>`;
   }
 
   private async sendTest() {
@@ -305,7 +382,8 @@ export class InsightsSettings extends LitElement {
     this.testResult = null;
     try {
       this.testResult = await sendDeliveryTest(this.testTo);
-      this.del = await getDelivery().catch(() => this.del);
+      const now = await getDelivery().catch(() => null);
+      if (now) this.showDelivery(now);
     } catch (e) {
       const code = e instanceof ApiError ? String(e.body.code ?? '') : '';
       this.testResult = { error: code === 'rate_limited' || code === 'no_address' || code === 'email_not_configured' || code === 'not_permitted' ? code : 'failed' };
@@ -322,7 +400,7 @@ export class InsightsSettings extends LitElement {
     try {
       const ans = await retryDelivery(month, includeUnknown);
       const { queued, ...view } = ans;
-      this.del = view;
+      this.showDelivery(view);
       this.delNote = { tone: 'ok', text: ix('logRetried', { n: queued }) };
     } catch {
       this.delNote = { tone: 'bad', text: ix('logRetryFailed') };
@@ -360,7 +438,7 @@ export class InsightsSettings extends LitElement {
         render: (u) => {
           const picked = this.dv('users').includes(u.id);
           return html`<sw-checkbox data-delivery-user=${u.id} .checked=${picked} ?disabled=${u.reach === 'no_permission' && !picked} label=${ix('chWhatsappOf', { name: u.name })} labelHidden
-              @change=${(e: Event) => this.setWhatsapp(checkedOf(e) ? [...new Set([...this.dv('users'), u.id])] : this.dv('users').filter((x) => x !== u.id))}></sw-checkbox>
+              @change=${(e: Event) => this.setDel({ users: checkedOf(e) ? [...new Set([...this.dv('users'), u.id])] : this.dv('users').filter((x) => x !== u.id) })}></sw-checkbox>
             ${u.reach === 'ok' ? nothing : html`<span class="mut">${ix(`reach_${u.reach}` as IxKey)}</span>`}`;
         },
       },
@@ -426,8 +504,9 @@ export class InsightsSettings extends LitElement {
 
   private deliveryCard() {
     const d = this.del;
-    if (!d) return nothing;
-    const dirty = Object.keys(this.delEdit).length > 0;
+    const form = this.delForm;
+    if (!d || !form) return nothing;
+    const dirty = form.changed.length > 0 || form.both.length > 0;
     const on = d.config.enabled;
     const last = d.last
       ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) + (d.last.unknown ? ix('deliveryUnknown', { n: d.last.unknown }) : '') // CU3-09
@@ -441,6 +520,7 @@ export class InsightsSettings extends LitElement {
         <span class="sw" style="padding:0"><span class="muted" data-delivery-state>${on ? ix('deliveryOn', { day: d.config.dom, time: d.config.at }) : ix('deliveryOff')}</span>
           <sw-toggle controlled data-delivery-switch .checked=${on} ?disabled=${!d.can_enable || this.delBusy || dirty || (!on && d.problems.length > 0)} label=${ix('deliveryEnable')} labelHidden
             @change=${(e: CustomEvent<{ checked: boolean }>) => void this.saveDelivery(e.detail.checked)}></sw-toggle></span></div>
+      ${form.theirs.length || form.both.length || this.delStale ? html`<div class="pad">${this.deliveryMeanwhile(d)}</div>` : nothing}
       <div class="pad muted" data-delivery-what>${ix(attach ? 'deliveryMonthlyPdf' : 'deliveryMonthly')}${on && d.next_send ? html` <span class="num" data-delivery-next>${ix('deliveryNext', { t: fmtWhen(d.next_send) })}</span>` : nothing}</div>
       ${this.delNote ? html`<div class="banner ${this.delNote.tone}" data-delivery-note role=${this.delNote.tone === 'bad' ? 'alert' : 'status'} style="margin:0 14px 10px">${this.delNote.text}${this.delNote.tone === 'bad' && this.delBad.length ? ` ${this.delBad.map((p) => this.problemText(p)).join(' · ')}` : ''}</div>` : nothing}
       ${!on && d.problems.length ? html`<div class="pad ferr" data-delivery-problems>${ix('deliverySetupMissing')} ${d.problems.map((p) => this.problemText(p)).join(' · ')}</div>` : nothing}
@@ -469,7 +549,7 @@ export class InsightsSettings extends LitElement {
       <div class="ch-h sub"><h3>${ix('logTitle')}</h3></div>
       ${this.logTable(d)}
       <div class="pad set-foot"><span class="muted" data-delivery-last>${last}</span>
-        <button class="btn pri" data-delivery-save ?disabled=${!dirty || this.delBusy} @click=${() => void this.saveDelivery()}>${ix('deliverySave')}</button></div></div>`;
+        <button class="btn pri" data-delivery-save ?disabled=${!form.ready || this.delBusy} @click=${() => void this.saveDelivery()}>${ix('deliverySave')}</button></div></div>`;
   }
 
   render() {
@@ -479,8 +559,9 @@ export class InsightsSettings extends LitElement {
     }
     if (this.phase === 'forbidden') return html`<sw-state-panel state="forbidden" data-state="forbidden"></sw-state-panel>`;
     if (this.phase === 'error' || !this.ans || !this.form) return html`<div class="card"><div class="blank" data-state="error"><sw-icon class="bad" name="warning"></sw-icon><b>${ix('errorTitle')}</b><span class="muted">${ix('errorBody')}</span><button class="btn pri" data-retry @click=${() => void this.load()}>${ix('retry')}</button></div></div>`;
-    return html`<div class="head lead-head"><h1>${ix('setTitle')}</h1><button class="btn pri" data-save ?disabled=${this.busy} aria-busy=${this.busy ? 'true' : 'false'} @click=${() => void this.save()}><sw-icon name="check" size="16"></sw-icon>${ix('save')}</button></div>
+    return html`<div class="head lead-head"><h1>${ix('setTitle')}</h1><button class="btn pri" data-save ?disabled=${this.busy || !!this.edit?.both.length} aria-busy=${this.busy ? 'true' : 'false'} @click=${() => void this.save()}><sw-icon name="check" size="16"></sw-icon>${ix('save')}</button></div>
       ${this.note ? html`<div class="banner ${this.note.tone}" data-note role=${this.note.tone === 'bad' ? 'alert' : 'status'} style="margin-block-end:14px">${this.note.text}</div>` : nothing}
+      ${this.edit ? this.meanwhile(this.edit) : nothing}
       <div class="set">${this.switchesCard()}${this.pairsCard()}${this.thresholds()}${this.sectionsCard()}${this.deliveryCard()}
         <div class="card"><div class="ch-h"><h2>${ix('protectedTitle')}</h2><a class="btn" href="#/system?tab=devices">${ix('protectedOpen')}</a></div></div></div>
       ${this.pairDialog()}`;

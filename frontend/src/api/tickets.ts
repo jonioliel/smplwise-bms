@@ -289,6 +289,7 @@ export interface AssigneesList { users: Eligible[]; handlers?: Handler[] }
 
 // ---------------------------------------------------------------- settings (the module's own screen)
 
+export interface CategoryPatch { name?: string; active?: boolean; default_priority_id?: string | null; parent_id?: string | null; domains?: string[] }
 export interface AdminCategory { id: string; name: string; parent_id: string | null; default_priority_id: string | null; domains: string[]; sort_order: number; active: boolean }
 export type PriorityKey = 'urgent' | 'high' | 'normal' | 'low';
 interface SendHours { from: string; to: string }
@@ -452,7 +453,8 @@ export interface TicketsBackend {
   /** owner 2026-10-14: a soft-deleted department back with everything under it (a taken key is replaced: `key_changed`) */
   restoreDepartment(id: string): Promise<AdminDepartment & { key_changed?: boolean }>;
   createCategory(departmentId: string, name: string): Promise<AdminDepartment>;
-  patchCategory(id: string, body: { name?: string; active?: boolean; default_priority_id?: string | null; parent_id?: string | null; domains?: string[] }): Promise<AdminDepartment>;
+  /** `was`: what each sent field was when the form was opened; 409 `changed_meanwhile` when somebody else changed it since */
+  patchCategory(id: string, body: CategoryPatch & { was?: CategoryPatch }): Promise<AdminDepartment>;
   deleteCategory(id: string): Promise<AdminDepartment>;
   patchPriority(id: string, body: { name?: string; is_default?: boolean; active?: boolean; notify_severity?: Severity }): Promise<AdminDepartment>;
   /** slice 2: rows of the SLA grid (all or nothing; 409 sla_stale names the rows whose revision moved) */

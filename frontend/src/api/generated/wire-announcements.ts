@@ -260,6 +260,7 @@ export interface AnnouncementsRoutes {
   "POST /api/v1/announcements/translate": AnnouncementsTranslate;
   "GET /api/v1/announcements/templates": AnnouncementsTemplates;
   "PUT /api/v1/announcements/templates": AnnouncementsPutTemplates;
+  "PATCH /api/v1/announcements/templates": AnnouncementsPutTemplates;
   "POST /api/v1/announcements/test": AnnouncementsTestAnnouncement;
   "POST /api/v1/announcements/{announcement_id}/screens/stop": AnnouncementsStopScreens;
   "GET /api/v1/announcements/history": AnnouncementsHistory;

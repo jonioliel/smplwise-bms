@@ -266,7 +266,7 @@ export interface DepartmentCosts {
   allowed_line_kinds: string[] | null;
 }
 
-/** `GET / PUT /tickets/costs/departments...`. */
+/** `GET / PUT / PATCH /tickets/costs/departments...`. */
 export interface DepartmentCostsAnswer {
   departments: DepartmentCosts[];
   installation: DepartmentCostsInstallation;
@@ -398,4 +398,5 @@ export interface TicketsCostsRoutes {
   "POST /api/v1/tickets/{ticket_id}/costs": TicketCosts;
   "GET /api/v1/tickets/costs/departments": DepartmentCostsAnswer;
   "PUT /api/v1/tickets/costs/departments/{dept_id}": DepartmentCostsAnswer;
+  "PATCH /api/v1/tickets/costs/departments/{dept_id}": DepartmentCostsAnswer;
 }

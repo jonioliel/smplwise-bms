@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { url } from './access-control-mocks';
 import { installExternalMock, XNOW } from './access-external-mocks';
 import { settlePage } from './pixel-settle';
+import { MOVED, sharedSave } from './shared-edit-mock';
 
 // SECFIX2-295 (owner decisions 2026-10-21) against a mocked backend (invented names, no phone number anywhere):
 //   - the external-access screen's panel of technicians vendors typed on the public page that nobody decided (name, vendor, the request as
@@ -54,10 +55,12 @@ async function extraRoutes(page: Page, o: { pending?: 'rows' | 'empty' | 'forbid
   await page.route('**/api/v1/access-grants/settings', async (route) => {
     const req = route.request();
     if (o.policy === 'forbidden') return json(route, { code: 'not_system_admin', user_message: '', retryable: false, correlation_id: 'mock', details: {} }, 403);
-    if (req.method() === 'PUT') {
-      const body = JSON.parse(req.postData() ?? '{}') as Record<string, number>;
-      calls.policyPuts.push(body);
-      Object.assign(policy, body);
+    if (req.method() === 'PATCH') {
+      const body = JSON.parse(req.postData() ?? '{}') as Parameters<typeof sharedSave>[1];
+      calls.policyPuts.push(body.changes);
+      const s = sharedSave(policy, body);
+      if (s.refused.length) return json(route, { ...MOVED, details: { fields: s.refused } }, 409);
+      Object.assign(policy, s.save);
     }
     return json(route, { external_grants: 'off', go_live_permitted: false, max_days: 14, max_days_cap: 14, max_doors: 4, phone_fresh_days: 180, code_hour: 18, local_approvers: 'off',
       digest_channel: 'app', digest_day: 0, digest_hour: 8, name_sync: 'manual', placement: 'access', ...policy });
@@ -175,6 +178,35 @@ test('public interface settings: the three groups, the defaults, validation and 
   await p.locator('[data-public-switch="uniform_404"]').click();
   await expect.poll(() => calls.patches).toEqual([{ 'access.unknown_person_uniform_404': 'true' }]);
   expect(errors).toEqual([]);
+});
+
+test('public interface settings: a number that another administrator changed is not put back, and the same number waits for a choice', async ({ page }) => {
+  const { calls } = await boot(page, '/system/security/public');
+  const p = page.locator('sw-app system-security-public');
+  const [days, cap, save] = [p.locator('[data-public-retention]'), p.locator('[data-public-cap]'), p.locator('[data-public-save]')];
+  await expect(days).toHaveValue('90', { timeout: 30_000 });
+  const other = (changes: Record<string, number>, was: Record<string, number>) => page.evaluate(async (body) => {
+    const r = await fetch('/api/v1/access-grants/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(`the other administrator was refused: ${r.status}`);
+  }, { changes, was });
+  await other({ pending_retention_days: 30 }, { pending_retention_days: 90 });
+  await cap.fill('5');
+  await save.click();
+  await expect(p.locator('[data-public-saved]')).toBeVisible();
+  expect(calls.policyPuts.at(-1)).toEqual({ pending_max_per_vendor: 5 });
+  await expect(days).toHaveValue('30');
+  await other({ pending_max_per_vendor: 7 }, { pending_max_per_vendor: 5 });
+  await cap.fill('8');
+  await save.click();
+  const ask = p.locator('[data-conflict="cap"]');
+  await expect(ask).toContainText('7');
+  await expect(cap).toHaveValue('7');
+  await expect(save).toHaveAttribute('disabled', '');
+  await ask.locator('[data-take="mine"]').click();
+  await save.click();
+  await expect(p.locator('[data-public-saved]')).toBeVisible();
+  expect(calls.policyPuts.at(-1)).toEqual({ pending_max_per_vendor: 8 });
+  await noOverflow(page);
 });
 
 test('public interface settings: a caller who is not a system administrator does not get the retention group', async ({ page }, info) => {

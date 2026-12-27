@@ -90,7 +90,7 @@ test.describe('HOME-PERMS-WARN-2550 site-wide data warning', () => {
     await page.unroute('**/api/v1/home/policies');
     await page.route('**/api/v1/home/policies', (r) => ok(r, { users: [person({ siteWide: ['bills'], modules: ALL.filter((m) => m !== 'bills') })], modules: ALL, seed: {}, kiosk_code_set: true, shared_scope: SITE }));
     await detail.locator('label.chk', { hasText: 'חשבון חשמל' }).locator('input').uncheck();
-    await expect.poll(() => saved).toEqual({ modules: ALL.filter((m) => m !== 'bills') });
+    await expect.poll(() => saved).toMatchObject({ changes: { modules: ALL.filter((m) => m !== 'bills') } });
     await expect(el.locator('[data-home-detail] [data-home-site-wide]')).toHaveCount(0);
   });
 

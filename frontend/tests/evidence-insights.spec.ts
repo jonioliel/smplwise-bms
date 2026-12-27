@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { groupDoc } from './shared-rows-mock';
+import { MOVED, sharedSave } from './shared-edit-mock';
 
 // CR-INSIGHT215 evidence + layout: סקירה ודוחות (the building report, doors, waste) and Settings › תשתיות › תובנות ודוחות from the REAL build against a
 // mocked backend (fake, deterministic data only; the wire contract of routers/insights.py).
@@ -6,6 +8,8 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const err = (route: Route, status: number, code: string, msg: string, details: Record<string, unknown> = {}) =>
   json(route, { code, user_message: msg, retryable: false, correlation_id: 'mock', details }, status);
+/** LOST-EDITS-REST-2830: what the delivery card saved - only what was changed, each with the value it had. */
+const deliverySaves = (m: { calls: { method: string; path: string; body: unknown }[] }) => m.calls.filter((c) => c.method === 'PATCH' && c.path === 'reports/building/delivery').map((c) => c.body);
 const url = (hash: string, scheme: 'light' | 'dark' = 'light') => `/?design=a&skin=classic&scheme=${scheme}#${hash}`;
 
 const ALL = ['reports.building', 'insights.read', 'insights.manage', 'system.configure', 'energy.view', 'devices.read', 'generator.view', 'events.read'];
@@ -158,11 +162,15 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
     mock.calls.push({ method, path: p + u.search, body });
     if (p === 'insights/status') return json(route, o.status ?? { doors: true, waste: true, report: true });
     if (p === 'insights/settings') {
-      if (method === 'PUT' && o.saveError) return err(route, 422, 'validation', 'ערך לא תקין.', { fields: ['waste.min_waste_min'] });
+      if (method === 'PATCH' && o.saveError) return err(route, 422, 'validation', 'ערך לא תקין.', { fields: ['waste.min_waste_min'] });
       if (method === 'PUT') {
-        const b = body as { settings?: typeof SETTINGS.settings & { report?: { known?: string[] } }; switches?: Record<string, boolean> };
-        if (b.settings?.report?.known?.length === SECS.length) held = []; // review 2: the choice now covers every section
-        return json(route, { ...SETTINGS, settings: b.settings ?? SETTINGS.settings, switches: { ...SETTINGS.switches, ...(b.switches ?? {}) } });
+        const b = body as { switches?: Record<string, boolean> };
+        return json(route, { ...SETTINGS, switches: { ...SETTINGS.switches, ...(b.switches ?? {}) } });
+      }
+      if (method === 'PATCH') { // LOST-EDITS-REST-B-2830: only what the page changed, and always the sections
+        const { changes } = body as { changes: Record<string, unknown> };
+        if ('report.sections' in changes) held = []; // review 2: the choice now covers every section
+        return json(route, { ...SETTINGS, settings: groupDoc(SETTINGS.settings, changes) });
       }
       return json(route, SETTINGS);
     }
@@ -182,6 +190,12 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       return json(route, { ...delView(), queued: n });
     }
     if (p === 'reports/building/delivery') {
+      if (method === 'PATCH') {
+        const r = sharedSave(del, body as Parameters<typeof sharedSave>[1], ['users', 'email_users']);
+        if (r.refused.length) return json(route, { ...MOVED, details: { fields: r.refused } }, 409);
+        Object.assign(del, r.save);
+        del.whatsapp = del.users.length > 0;
+      }
       if (method === 'PUT') {
         const b = body as { config?: Partial<typeof del>; enabled?: boolean };
         Object.assign(del, b.config ?? {});
@@ -698,8 +712,8 @@ test.describe('insights - settings', () => {
     await box.uncheck();
     await page.locator('[data-save]').click();
     await expect.poll(() => m.calls.some((c) => {
-      const r = c.method === 'PUT' && c.path === 'insights/settings' ? (c.body as { settings: { report: { sections: string[]; known: string[] } } }).settings.report : null;
-      return !!r && !r.sections.includes('recording') && r.sections.includes('uptime') && r.known.includes('recording');
+      const r = c.method === 'PATCH' && c.path === 'insights/settings' ? (c.body as { changes: Record<string, string[]>; was: Record<string, string[]> }) : null;
+      return !!r && !r.changes['report.sections'].includes('recording') && r.changes['report.sections'].includes('uptime') && r.was['report.sections'].includes('recording');
     })).toBe(true);
   });
 
@@ -718,7 +732,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-delivery-dom]').selectOption('5');
     await page.locator('[data-delivery-at]').fill('09:30');
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && c.path === 'reports/building/delivery' && JSON.stringify(c.body) === '{"config":{"email":true,"dom":5,"at":"09:30"}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { email: true, dom: 5, at: '09:30' }, was: { email: false, dom: 1, at: '08:00' } }]);
     await expect(page.locator('[data-delivery-state]')).toHaveText('כבויה');
     expect(m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('"enabled":true'))).toBe(false);
     // the explicit switch
@@ -747,7 +761,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-delivery-save]').click();
     await expect(page.locator('[data-delivery-note]')).toContainText('ההגדרה נשמרה');
     await expect(page.locator('[data-delivery-problems]')).toHaveCount(0);
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"email_users":["u1"],"users":["u1"],"whatsapp":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { email_users: ['u1'], users: ['u1'] }, was: { email_users: [], users: [] } }]);
   });
 
   test('the PDF attachment is a choice and the card says what is sent', async ({ page }) => {
@@ -758,7 +772,7 @@ test.describe('insights - settings', () => {
     await expect(page.locator('[data-delivery-what]')).toContainText('זמין להורדה');
     await page.locator('[data-delivery-email]').check();
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_pdf":false,"email":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { attach_pdf: false, email: true }, was: { attach_pdf: true, email: false } }]);
   });
 
   test('re-review M3: no recording-certificate switch in a build without the certificate', async ({ page }) => {
@@ -778,7 +792,7 @@ test.describe('insights - settings', () => {
     await expect(sw).not.toHaveAttribute('disabled', '');
     await sw.click();
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_certificate":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { attach_certificate: true }, was: { attach_certificate: false } }]);
     await expect(sw).toHaveAttribute('checked', '');
     // it goes only with the PDF: with the file off the switch is locked and says why
     await page.locator('[data-delivery-attach]').click();
@@ -880,8 +894,8 @@ test.describe('insights - settings', () => {
     await expect(line).toHaveText('נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם');
     await expect(line).not.toHaveClass(/banner/);
     await page.locator('[data-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && c.path === 'insights/settings'
-      && JSON.stringify((c.body as { settings: { report: { known?: string[] } } }).settings.report.known) === JSON.stringify(SECS))).toBe(true);
+    await expect.poll(() => m.calls.some((c) => c.method === 'PATCH' && c.path === 'insights/settings'
+      && JSON.stringify((c.body as { changes: Record<string, unknown> }).changes['report.sections']) === JSON.stringify(SECS))).toBe(true);
     await expect(line).toHaveCount(0);
   });
 
@@ -906,7 +920,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-field="min_run_s"]').fill('120');
     await page.locator('[data-runs-mode]').selectOption('generator_viewers');
     await page.locator('[data-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && c.path === 'insights/settings' && JSON.stringify(c.body).includes('"min_run_s":120') && JSON.stringify(c.body).includes('"generator_runs":"generator_viewers"'))).toBe(true);
+    await expect.poll(() => m.calls.some((c) => c.method === 'PATCH' && c.path === 'insights/settings' && JSON.stringify(c.body).includes('"generator.min_run_s":120') && JSON.stringify(c.body).includes('"report.generator_runs":"generator_viewers"'))).toBe(true);
   });
 
   test('switches, pairs, thresholds and the 422 field error', async ({ page }) => {
@@ -919,7 +933,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-save]').click();
     await expect(page.locator('[data-field-error="min_waste_min"]')).toContainText('5');
     await expect(page.locator('[data-note]')).toBeVisible();
-    expect(m.calls.some((c) => c.method === 'PUT' && c.path === 'insights/settings')).toBe(true);
+    expect(m.calls.some((c) => c.method === 'PATCH' && c.path === 'insights/settings')).toBe(true);
   });
 
   test('a switch is its own save and a pair is added through the dialog', async ({ page }) => {
@@ -928,9 +942,34 @@ test.describe('insights - settings', () => {
     await page.locator('[data-switch="insights.waste.enabled"]').click();
     await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('insights.waste.enabled'))).toBe(true);
     await page.locator('[data-pair-new]').click();
-    await page.locator('[data-pair-door]').selectOption('binary_sensor.back');
+    await page.locator('[data-pair-door]').selectOption('binary_sensor.back_exit');
     await page.locator('[data-pair-ok]').click();
     await expect(page.locator('[data-pair-row]')).toHaveCount(2);
+  });
+
+  // LOST-EDITS-REST-B-2830: a pair is known by its door. A second pair of the same door took the place of the first, and nothing said so
+  test('a door that has a pair cannot get another one, in a new pair or in place of the door of another', async ({ page }) => {
+    const m = await install(page);
+    await page.goto(url('/system/infra/insights'));
+    const [door, ok, taken, rows] = ['[data-pair-door]', '[data-pair-ok]', '[data-pair-taken]', '[data-pair-row]'].map((s) => page.locator(s));
+    await page.locator('[data-pair-new]').click();
+    await door.selectOption('binary_sensor.back');
+    await expect(taken).toBeVisible();
+    await expect(ok).toBeDisabled();
+    await door.selectOption('binary_sensor.back_exit');
+    await expect(taken).toHaveCount(0);
+    await ok.click();
+    await expect(rows).toHaveCount(2);
+    await rows.nth(1).click();
+    await expect(ok).toBeEnabled();
+    await door.selectOption('binary_sensor.back');
+    await expect(taken).toBeVisible();
+    await expect(ok).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-save]').click();
+    await expect.poll(() => m.calls.filter((c) => c.method === 'PATCH' && c.path === 'insights/settings').length).toBe(1);
+    const sent = m.calls.find((c) => c.method === 'PATCH' && c.path === 'insights/settings')!.body as { changes: Record<string, { sensor_entity_id: string; lock_entity_id: string | null }[]> };
+    expect(sent.changes['doors.pairs']!.map((p) => [p.sensor_entity_id, p.lock_entity_id])).toEqual([['binary_sensor.back', 'lock.back'], ['binary_sensor.back_exit', null]]);
   });
 });
 

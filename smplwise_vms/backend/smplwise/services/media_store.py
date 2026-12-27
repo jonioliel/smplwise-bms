@@ -22,7 +22,7 @@ from ..db import get_setting, has_column, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Decision, Principal, authorize, permissions_anywhere
 from . import bridge_keys as bk
-from . import ha_scope, ha_sync, media_layout, media_model as mm, media_profiles as profiles
+from . import ha_scope, ha_sync, media_layout, media_model as mm, media_profiles as profiles, shared_edit
 from .timeutil import zone as _zone
 from ..test_reset import register_reset
 from ..error_text import tpl
@@ -620,6 +620,11 @@ def installation_remote(conn: sqlite3.Connection) -> dict[str, Any]:
     return media_layout.default_remote()
 
 
+def remote_revision(item: Item) -> str:
+    """A stamp of what the remote editor of a screen saves (LOST-EDITS-REST-C-2830); what the screen itself reports is not in it."""
+    return shared_edit.revision({k: item.row.get(k) for k in ("remote_json", "sources_json", "apps_json")})
+
+
 def remote_of(conn: sqlite3.Connection, item: Item) -> dict[str, Any]:
     raw = _loads(item.row.get("remote_json"))
     if raw:
@@ -722,7 +727,8 @@ def device_detail(conn: sqlite3.Connection, cat: Catalog, item: Item, access: Ac
     if curation:
         full = lambda items: [{"id": i["id"], "label": i["label"], "kind": i["kind"], "glyph": i["glyph"], "hue": i["hue"], "hidden": bool(i["hidden"]),  # noqa: E731
                                "default_label": mm.default_label(i["id"], "source" if i["kind"] in ("source", "channel") else "app")} for i in items]
-        return {**base, "sources": full(sources), "apps": full(apps), "recent": mm.recent_items(item.view), "remote": remote_of(conn, item), "model_keys": list(item.view.model_keys)}
+        return {**base, "sources": full(sources), "apps": full(apps), "recent": mm.recent_items(item.view), "remote": remote_of(conn, item), "model_keys": list(item.view.model_keys),
+                "edit_revision": remote_revision(item)}
     pub = lambda items: [{"id": i["id"], "label": i["label"], "kind": i["kind"], "glyph": i["glyph"], "hue": i["hue"]} for i in items if not i["hidden"]]  # noqa: E731
     return {**base, "sources": pub(sources), "apps": pub(apps), "recent": mm.recent_items(item.view), "remote": remote_of(conn, item), "model_keys": list(item.view.model_keys)}
 
