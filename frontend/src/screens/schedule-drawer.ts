@@ -9,6 +9,7 @@ import { aIcon } from '../components/automation-icons';
 import { automationsStyles } from '../styles/automations-glass';
 import { applyAutomationsGlass } from '../styles/glass';
 import { ApiError } from '../api/client';
+import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
 import { isApi } from '../api/session';
 import { DEMO_SUN } from '../api/schedules-mock';
 import {
@@ -210,15 +211,21 @@ export class ScheduleActions extends LitElement {
         this.emit('deleted', { trashId: r.trash_id, name: d.s.display_name, scheduleId: d.s.id });
       } else if (d.kind === 'copy') {
         const r = await copySchedule(d.s.id, d.name.trim() || tr('העתק של {name}', { name: d.s.display_name }));
+        if (isScheduleUnknown(r)) {
+          this.dialog = { ...d, busy: false, error: scheduleUnknownText() };
+          this.emit('changed', { schedule: null });
+          return;
+        }
         this.dialog = null;
         this.emit('copied', { schedule: r.schedule });
         this.result(tr('שוכפל'));
       }
     } catch (err) {
       const stale = err instanceof ApiError && err.code === 'schedule_changed';
-      if (stale) this.emit('changed', { schedule: null });
+      const unsure = d.kind === 'copy' && isScheduleUnknown(err);
+      if (stale || unsure) this.emit('changed', { schedule: null });
       const cur = this.dialog;
-      if (cur) this.dialog = { ...cur, busy: false, error: stale ? tr('התזמון שונה במקום אחר. הגרסה העדכנית נטענה; בדקו ונסו שוב.') : scheduleErrorText(err) } as Dialog;
+      if (cur) this.dialog = { ...cur, busy: false, error: unsure ? scheduleUnknownText() : stale ? tr('התזמון שונה במקום אחר. הגרסה העדכנית נטענה; בדקו ונסו שוב.') : scheduleErrorText(err) } as Dialog;
     }
   }
 

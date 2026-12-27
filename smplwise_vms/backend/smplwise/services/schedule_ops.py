@@ -6,9 +6,11 @@ Each operation: the permission before the body, the audited refusals, the caller
 NEW draft (`schedule_view.action_reasons`), the safety validation (`schedule_model.validate_draft`), the explicit
 confirmations, the creator's own alarm code verified and discarded (`routers/alarm.verify_code_for`), an op row before
 anything is sent (idempotent per `client_request_id`), the bridge call (never retried), a fresh re-read, the owner of
-record and the audit row. A call whose outcome is unknown is recorded as such and never re-sent."""
+record and the audit row. A call whose outcome is unknown is recorded as such and never re-sent: the schedules are read
+again, and what the read proves is finished as usual (SCHEDULE-CREATE-UNKNOWN-2830)."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -36,6 +38,7 @@ from ..error_text import tpl
 WRITES_PER_MIN = 30
 PREVIEWS_PER_MIN = 60
 RUN_MIN_GAP_S = 10.0
+CREATE_HOLD_S = 90  # SCHEDULE-CREATE-UNKNOWN-2830: how long a create without an answer may still arrive; the device card waits as long
 _RATE: dict[tuple[str, str], list[float]] = {}
 _LAST_RUN: dict[str, float] = {}
 _RATE_LOCK = threading.Lock()
@@ -105,6 +108,8 @@ class W:
         self.request = request  # SCHED-NESTED-2580: the HTTP request (the step-up of a run-now); None = the request `conn` serves, if any
         self.ctx = view.Ctx(conn, principal)
         self.details: dict[str, Any] = {}
+        self.guessed: str | None = None  # a schedule taken for this request's own by its name and content alone (the answer was lost)
+        self.settles = True  # a lost answer is settled here by a read; False = the caller has its own rule (services/committee_schedules.py)
 
     # -- audit
 
@@ -146,7 +151,9 @@ class W:
         if self.ctx.cfg["schedules.enabled"] != "true":
             raise ApiError(409, "feature_disabled", "התזמונים כבויים בהגדרות המערכת.")
 
-    def writable(self) -> None:
+    def writable(self, again: bool = False) -> None:
+        if again:  # the schedules were read since the first look
+            self.ctx._write = None
         ok, block = self.ctx.write_state()
         if not ok:
             raise BRIDGE_UNAVAILABLE[block or "ha_unavailable"]
@@ -348,10 +355,11 @@ def _safe(text: Any) -> str:
 
 
 _UNKNOWN_RUN: set[str] = set()  # R6AD-04: schedules whose last run-now may or may not have run (the next one asks a fresh confirmation)
+WRITE_UNKNOWN_TEXT = "רכיב התזמונים לא ענה בזמן; ייתכן שהשינוי נשמר. רעננו לפני ניסיון נוסף."  # the sentence of ha_client.call_bridge_schedule
 RUN_UNKNOWN_TEXT = "לא ידוע אם ההרצה בוצעה: הקשר נפסק אחרי שהבקשה נשלחה. בדקו את מצב ההתקנים לפני הרצה נוספת."
 
 
-def _maybe_ran(exc: ApiError) -> bool:
+def _maybe_sent(exc: ApiError) -> bool:
     """R6AD-04: a transport error after the connection was made, or a 5xx status answered after the request left."""
     from .automation_ops import NOT_SENT_TRANSPORT_ERRORS
 
@@ -361,10 +369,20 @@ def _maybe_ran(exc: ApiError) -> bool:
     return exc.code == "bridge_error" and int(det.get("status") or 0) >= 500
 
 
+def outcome_unknown(exc: ApiError) -> bool:
+    return (exc.details or {}).get("outcome") == "unknown"
+
+
+def _unknown_error(op: str, error: Any) -> ApiError:
+    return ApiError(504, "scheduler_timeout", RUN_UNKNOWN_TEXT if op == "run" else WRITE_UNKNOWN_TEXT, retryable=False, details={"outcome": "unknown", "error": error})
+
+
 def bridge_call(w: W, op: str, op_id: str, *, schedule_id: str | None = None, schedule_entity_id: str | None = None, payload: dict[str, Any] | None = None, name: str | None = None,
                 time_: str | None = None, skip_conditions: bool = False, sensitive: bool = False) -> dict[str, Any]:
     """One signed `smplwise_bridge.schedule` call, made with the request's write lock released. Never retried. A transport
-    failure or an `ok: false` answer settles the op and raises (504 `scheduler_timeout` leaves it `unknown`)."""
+    failure or an `ok: false` answer settles the op and raises. A request that may have reached the component (a time-out, a link that
+    dropped after the send, a 5xx status, an answer that cannot be read) leaves the op `unknown` - it keeps its name / fingerprint, so a
+    later pull may adopt what was made - and raises 504 `scheduler_timeout` with `outcome: unknown`, never retryable."""
     secret = ha_bridge.signing_key(w.conn)
     # USR2 P3: a local (Arx-only) principal acts through the service identity (`schedules` feature); refused = ApiError before the call
     subj = service_identity.subject(w.conn, w.principal, "schedules", bridge_service="schedule", item=op, request_id=w.request_id)
@@ -377,22 +395,23 @@ def bridge_call(w: W, op: str, op_id: str, *, schedule_id: str | None = None, sc
             resp = tr.bridge(signed)
     except ApiError as exc:
         if exc.code == "scheduler_timeout":
-            store.finish_op(w.conn, op_id, "unknown")  # the op keeps its name / fingerprint: the next pull may adopt what was made
-        elif op == "run" and _maybe_ran(exc):
-            # R6AD-04: the link dropped after the request left, or a 5xx status came back (a proxy, Home Assistant restarting): the slot may have
-            # run - unknown, never "failed", never retryable
             store.finish_op(w.conn, op_id, "unknown")
-            raise ApiError(504, "scheduler_timeout", RUN_UNKNOWN_TEXT, retryable=False,
-                           details={"outcome": "unknown", "error": (exc.details or {}).get("error") or f"http_{(exc.details or {}).get('status')}"}) from None
-        else:
-            store.finish_op(w.conn, op_id, "failed", error=exc.code)
+            exc.details = {**(exc.details or {}), "outcome": "unknown"}
+            raise
+        if _maybe_sent(exc):  # R6AD-04 for a run, SCHEDULE-CREATE-UNKNOWN-2830 for every write
+            store.finish_op(w.conn, op_id, "unknown")
+            raise _unknown_error(op, (exc.details or {}).get("error") or f"http_{(exc.details or {}).get('status')}") from None
+        store.finish_op(w.conn, op_id, "failed", error=exc.code)
         raise
     finally:
         signed = None  # noqa: F841
-    if not isinstance(resp, dict) or not resp.get("ok"):
-        err = _safe((resp or {}).get("error") if isinstance(resp, dict) else "bad_answer")
+    if not isinstance(resp, dict) or not resp:  # the service ran and its answer is empty or cannot be read (ha_client: `{}`)
+        store.finish_op(w.conn, op_id, "unknown")
+        raise _unknown_error(op, "bad_answer")
+    if not resp.get("ok"):
+        err = _safe(resp.get("error"))
         store.finish_op(w.conn, op_id, "failed", error=err)
-        raise ApiError(502, "scheduler_refused", "רכיב התזמונים דחה את השינוי.", details={"error": err, "path": (resp or {}).get("path") if isinstance(resp, dict) else None})
+        raise ApiError(502, "scheduler_refused", "רכיב התזמונים דחה את השינוי.", details={"error": err, "path": resp.get("path")})
     return resp
 
 
@@ -419,19 +438,136 @@ def learn(w: W, resp: dict[str, Any], expected: dict[str, Any], before: set[str]
     return sid, entity
 
 
-def _learn_by_diff(w: W, expected: dict[str, Any], before: set[str]) -> tuple[str, str | None] | None:
+def _learn_by_diff(w: W, expected: dict[str, Any], before: set[str], lost: str | None = None) -> tuple[str, str | None] | None:
     """The component's add / copy return nothing (no `return_response`, verified), so a new id is learned by DIFF: the
     component's own list (WS `scheduler`) shows the new item immediately, faster than the registry. The ONE new item whose
-    content is what Arx sent is that schedule; none or several is `id_unknown`."""
+    content is what Arx sent is that schedule; none or several is `id_unknown`. `lost`: the op whose answer did not come - then no
+    other request of Arx may be waiting for the same schedule (the fingerprint holds the name too)."""
     try:
         store.MIRROR.pull(w.conn, "learn")
     except ApiError:
         return None
     fp = model.fingerprint(expected)
     found = [r for r in store.cache_rows(w.conn) if r["schedule_id"] not in before and model.fingerprint(store.item_of(r)) == fp]
+    if lost is not None and store.waiting_for(w.conn, expected.get("name") or "", fp, besides=lost):
+        return None
     if len(found) != 1:
         return None
     return found[0]["schedule_id"], found[0]["entity_id"]
+
+
+def _make(w: W, op: str, op_id: str, expected: dict[str, Any], before: set[str], **call: Any) -> tuple[str, str | None] | None:
+    """An `add` / `copy` and the (id, entity) it made; None = made, but its id is not known (`_unknown`). When the answer is lost the list is
+    read once: the new schedule with exactly the content Arx sent is this one. Not there = the 504 of `bridge_call`: it may still arrive."""
+    try:
+        resp = bridge_call(w, op, op_id, **call)
+    except ApiError as exc:
+        if not outcome_unknown(exc):
+            raise
+        store.finish_op(w.conn, op_id, "pending")  # the caller is still here: the pull inside must not adopt it as an abandoned one
+        learned = _learn_by_diff(w, expected, before, op_id)
+        if learned is None:
+            store.finish_op(w.conn, op_id, "unknown")
+            raise
+        w.guessed = learned[0]
+        return learned
+    return learn(w, resp, expected, before)
+
+
+def _read_back(w: W, schedule_id: str) -> tuple[bool, dict[str, Any] | None]:
+    """(whether the component answered, the schedule as it is now or None when it is gone)."""
+    try:
+        return True, store.MIRROR.fetch_item(schedule_id, w.conn)
+    except ApiError:
+        return False, None
+
+
+def _change(w: W, op: str, op_id: str, done: Any, **call: Any) -> None:
+    """A write to a schedule that exists. When the answer is lost the schedule is read once, and `done(item or None)` says whether the change
+    is in it; otherwise the 504 of `bridge_call` goes on (it may still be applied). Nothing is sent again."""
+    try:
+        bridge_call(w, op, op_id, **call)
+    except ApiError as exc:
+        if not outcome_unknown(exc) or not w.settles:
+            raise
+        answered, item = _read_back(w, call["schedule_id"])
+        if not answered or not done(item):
+            raise
+
+
+def _is(enabled: bool) -> Any:
+    return lambda item: item is not None and model.normalize(item)["enabled"] is enabled
+
+
+def _edited(old: dict[str, Any], payload: dict[str, Any]) -> Any:
+    """The schedule changed and holds what the edit asked for (a change by someone else beside it is not proof)."""
+    want = {**old, **payload}
+
+    def done(item: dict[str, Any] | None) -> bool:
+        if item is None or model.revision(item) == model.revision(old) or model.fingerprint(item) != model.fingerprint(want):
+            return False
+        a, b = model.normalize(item), model.normalize(want)
+        return all(a[k] == b[k] for k in ("start_date", "end_date", "repeat", "tags"))
+
+    return done
+
+
+def _left_enabled(w: W, schedule_id: str | None) -> list[dict[str, str]]:
+    """The warning of a schedule that was asked for disabled and is enabled now (the review names it as `requested_disabled`)."""
+    row = store.cache_row(w.conn, schedule_id) if schedule_id else None
+    return [dict(view.NOT_DISABLED)] if row is not None and model.normalize(store.item_of(row))["enabled"] else []
+
+
+def _disable_made(w: W, op_id: str, schedule_id: str, entity_id: str | None, sensitive: bool) -> list[dict[str, str]]:
+    """A new schedule that was asked for disabled: a failure is never silent (CD2-11) - audited, and a warning in the answer. One that was only
+    taken for this request's own is not switched off: it may be somebody else's, so the person is told and decides."""
+    if schedule_id == w.guessed:
+        return _left_enabled(w, schedule_id)
+    try:
+        _change(w, "disable", op_id, _is(False), schedule_id=schedule_id, schedule_entity_id=entity_id, sensitive=sensitive)
+        return []
+    except ApiError as exc:
+        _audit_disable(w, schedule_id, exc)
+        return [dict(view.NOT_DISABLED)]
+
+
+def _audit_disable(w: W, schedule_id: str, exc: ApiError) -> None:
+    if outcome_unknown(exc):
+        w.audit("schedule.disable", "allowed", schedule_id, exc.code, outcome="unknown")
+    else:
+        w.audit("schedule.disable", "denied", schedule_id, exc.code)
+
+
+def _lost_create(w: W, meta: dict[str, Any]) -> sqlite3.Row | None:
+    """The last create of this person within the adoption hour whose answer was lost (still `unknown`, or found later) and that has `meta`."""
+    rows = w.conn.execute("SELECT * FROM schedule_ops WHERE principal_user_id = ? AND op = 'create' AND status IN ('unknown', 'ok') AND requested_at >= ? "
+                          "ORDER BY requested_at DESC, rowid DESC", (w.principal.user_id, store._iso(store.MIRROR.now() - dt.timedelta(hours=1)))).fetchall()
+    return next((r for r in rows if (r["status"] == "unknown" or store._op_field(r, "adopted")) and all(store._op_field(r, k) == v for k, v in meta.items())), None)
+
+
+def _same_create(w: W, meta: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
+    """Another press (a new key) for a create of this person whose answer was lost, within the adoption hour: never a second schedule. The list
+    is read first. The schedule is there = that one is the answer. Not there, or not readable, and it may still arrive = `unknown` again.
+    A read that worked CREATE_HOLD_S after it was asked for and does not show it = it was not made: None, and this request makes it."""
+    now, op = store.MIRROR.now(), _lost_create(w, meta)
+    if op is None:
+        return None
+    read = "error" not in store.MIRROR.pull(w.conn, "retry")
+    op = w.conn.execute("SELECT * FROM schedule_ops WHERE id = ?", (op["id"],)).fetchone()
+    if op["status"] == "ok":
+        row = store.cache_row(w.conn, op["schedule_id"])
+        if row is None or model.fingerprint(store.item_of(row)) != meta["fp"]:
+            return None  # deleted or changed since: this is a new schedule
+        if meta["enabled"] and not model.normalize(store.item_of(row))["enabled"]:
+            return None  # switched off since: an active one is asked for, and is made
+        w.audit("schedule.create", "allowed", op["schedule_id"], "already_made", op_id=op["id"])
+        return _created(w, row, op["id"], [] if meta["enabled"] else _left_enabled(w, op["schedule_id"]))
+    asked = store._parse(op["requested_at"])
+    if read and asked is not None and (now - asked).total_seconds() >= CREATE_HOLD_S:
+        store.finish_op(w.conn, op["id"], "failed", error="not_made")
+        return None
+    w.audit("schedule.create", "allowed", None, "outcome_unknown", op_id=op["id"], outcome="unknown")
+    return replay(w, op, "create", "create")
 
 
 def _unknown(w: W, op_id: str, meta: dict[str, Any], action: str) -> tuple[int, dict[str, Any]]:
@@ -450,14 +586,16 @@ def keep_disabled(w: W, op_id: str, schedule_id: str, entity_id: str | None, sen
     row = store.cache_row(w.conn, schedule_id)
     if row is None or not model.normalize(store.item_of(row))["enabled"]:
         return []
+    if schedule_id == w.guessed:
+        return _left_enabled(w, schedule_id)
     sub_id, _ = store.begin_op(w.conn, w.principal, f"{op_id}:keep-disabled", "keep_disabled", schedule_id)  # its own record: a refusal must not overwrite the parent op
     try:
-        bridge_call(w, "disable", sub_id, schedule_id=schedule_id, schedule_entity_id=entity_id, sensitive=sensitive)
+        _change(w, "disable", sub_id, _is(False), schedule_id=schedule_id, schedule_entity_id=entity_id, sensitive=sensitive)
         store.finish_op(w.conn, sub_id, "ok", schedule_id=schedule_id)
         reread(w, schedule_id)
         return []
     except ApiError as exc:
-        w.audit("schedule.disable", "denied", schedule_id, exc.code)
+        _audit_disable(w, schedule_id, exc)
         return [{"path": "enabled", "code": "not_disabled", "message": "התזמון היה מושבת אך נשאר פעיל אחרי השינוי; השביתו אותו ידנית."}]
 
 
@@ -583,6 +721,8 @@ def replay(w: W, prev: sqlite3.Row, shape: str, op: str, schedule_id: str | None
     sched = visible_view(w, row)
     if shape == "enable":
         return 200, {"schedule": sched, "changed": True}
+    if shape == "create" and store._op_field(prev, "enabled") is False:
+        sched["warnings"] = sched["warnings"] + _left_enabled(w, prev["schedule_id"])
     return (201 if shape == "create" else 200), {"schedule": sched, "op_id": prev["id"]}
 
 
@@ -624,7 +764,8 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         if prev is not None:
             return replay(w, prev, "create", "create")
         w.rate()
-        w.writable()
+        if _lost_create(w, {"name": draft.get("name") or ""}) is None:
+            w.writable()  # a failed read blocks every write; a second press for a lost create is answered by `_same_create`, which reads again
         ev = evaluate(w, draft, None, creating=True)
         if ev.errors:
             raise problem_error(ev.errors)
@@ -640,22 +781,19 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         alarm_code = None
         payload = model.to_component_payload(draft, None)
         meta = {"name": draft.get("name") or "", "fp": model.fingerprint(payload), "enabled": bool(enabled)}
+        same = _same_create(w, meta)
+        if same is not None:
+            return same
+        w.writable(again=True)
         op_id, again = _begin(w, client_request_id, "create", None, "create", meta)
         if again:
             return again
         before = _known_ids(w)
-        resp = bridge_call(w, "add", op_id, payload=payload, sensitive=ev.sensitive)
-        learned = learn(w, resp, payload, before)
+        learned = _make(w, "add", op_id, payload, before, payload=payload, sensitive=ev.sensitive)
         if learned is None:
             return _unknown(w, op_id, meta, "schedule.create")
         sid, entity = learned
-        warnings: list[dict[str, str]] = []
-        if not enabled:
-            try:
-                bridge_call(w, "disable", op_id, schedule_id=sid, schedule_entity_id=entity, sensitive=ev.sensitive)
-            except ApiError as exc:
-                warnings.append({"path": "enabled", "code": "not_disabled", "message": "התזמון נוצר אך לא הושבת; השביתו אותו ידנית."})
-                w.audit("schedule.disable", "denied", sid, exc.code)
+        warnings = [] if enabled else _disable_made(w, op_id, sid, entity, ev.sensitive)
         row = reread(w, sid)
         store.finish_op(w.conn, op_id, "ok", schedule_id=sid)
         store.note_arx_write(w.conn, sid, w.principal, created=True)
@@ -706,7 +844,7 @@ def update(w: W, schedule_id: str, draft: dict[str, Any], base_revision: str, cl
         op_id, again = _begin(w, client_request_id, "update", schedule_id, "update", None if core["enabled"] else {"enabled": False})
         if again:
             return again
-        bridge_call(w, "edit", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], payload=payload, sensitive=ev.sensitive)
+        _change(w, "edit", op_id, _edited(item, payload), schedule_id=schedule_id, schedule_entity_id=core["entity_id"], payload=payload, sensitive=ev.sensitive)
         new_row = reread(w, schedule_id)
         warnings = [] if core["enabled"] else keep_disabled(w, op_id, schedule_id, core["entity_id"], ev.sensitive)
         new_row = store.cache_row(w.conn, schedule_id) or new_row
@@ -760,7 +898,7 @@ def set_enabled(w: W, schedule_id: str, enable: bool, client_request_id: str, co
         op_id, again = _begin(w, client_request_id, "enable" if enable else "disable", schedule_id, "enable")
         if again:
             return again
-        bridge_call(w, "enable" if enable else "disable", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], sensitive=cls["sensitive"])
+        _change(w, "enable" if enable else "disable", op_id, _is(enable), schedule_id=schedule_id, schedule_entity_id=core["entity_id"], sensitive=cls["sensitive"])
         new_row = reread(w, schedule_id)
         store.finish_op(w.conn, op_id, "ok", schedule_id=schedule_id)
         store.note_arx_write(w.conn, schedule_id, w.principal)
@@ -1047,15 +1185,21 @@ def split(w: W, schedule_id: str, base_revision: str, days: list[str], name: str
         if again:
             return again
         before = _known_ids(w)
-        added = bridge_call(w, "add", op_id, payload=new_payload, sensitive=cls["sensitive"])
-        learned = learn(w, added, new_payload, before)
+        learned = _make(w, "add", op_id, new_payload, before, payload=new_payload, sensitive=cls["sensitive"])
         if learned is None:
             _unknown(w, op_id, meta, "schedule.split")
             raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.", details={"original_id": schedule_id, "created_id": None})
         new_id, new_entity = learned
+        rest = {"weekdays": remaining, "start_date": core["start_date"], "end_date": core["end_date"]}  # an edit without the dates wipes them
         try:
-            bridge_call(w, "edit", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], payload={"weekdays": remaining, "start_date": core["start_date"], "end_date": core["end_date"]}, sensitive=cls["sensitive"])  # an edit without the dates wipes them
+            _change(w, "edit", op_id, _edited(item, rest), schedule_id=schedule_id, schedule_entity_id=core["entity_id"], payload=rest, sensitive=cls["sensitive"])
         except ApiError as exc:
+            if outcome_unknown(exc):  # the original may have lost the moved days: the new schedule stays (removing it would lose them for good)
+                raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.",
+                               details={"original_id": schedule_id, "created_id": new_id, "outcome": "unknown"}) from None
+            if new_id == w.guessed:  # it may be somebody else's: never removed on a guess
+                store.finish_op(w.conn, op_id, "failed", error="split_incomplete")
+                raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.", details={"original_id": schedule_id, "created_id": new_id}) from None
             try:
                 bridge_call(w, "remove", op_id, schedule_id=new_id, schedule_entity_id=new_entity, sensitive=cls["sensitive"])
                 store.finish_op(w.conn, op_id, "failed", error=exc.code)
@@ -1065,13 +1209,7 @@ def split(w: W, schedule_id: str, base_revision: str, days: list[str], name: str
                 raise ApiError(502, "split_incomplete", "הפיצול לא הושלם; בדקו את שני התזמונים.", details={"original_id": schedule_id, "created_id": new_id}) from None
             raise
         orig_warnings: list[dict[str, str]] = []
-        new_warnings: list[dict[str, str]] = []
-        if not core["enabled"]:
-            try:
-                bridge_call(w, "disable", op_id, schedule_id=new_id, schedule_entity_id=new_entity, sensitive=cls["sensitive"])
-            except ApiError as exc:  # CD2-11: never silent - audited, and said in the answer
-                w.audit("schedule.disable", "denied", new_id, exc.code)
-                new_warnings.append({"path": "enabled", "code": "not_disabled", "message": "התזמון נוצר אך לא הושבת; השביתו אותו ידנית."})
+        new_warnings = [] if core["enabled"] else _disable_made(w, op_id, new_id, new_entity, cls["sensitive"])
         orig_row, new_row = reread(w, schedule_id), reread(w, new_id)
         if not core["enabled"]:  # both halves keep the source's state
             orig_warnings = keep_disabled(w, op_id, schedule_id, core["entity_id"], cls["sensitive"])
@@ -1123,9 +1261,9 @@ def delete(w: W, schedule_id: str, base_revision: str, confirm: bool, client_req
             return again
         trash_id, expires = store.trash_put(w.conn, item, meta, snapshot_entities(w, core), cls["sensitive"], w.principal)
         try:
-            bridge_call(w, "remove", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], sensitive=cls["sensitive"])
+            _change(w, "remove", op_id, lambda now: now is None, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], sensitive=cls["sensitive"])
         except ApiError as exc:
-            if exc.code != "scheduler_timeout":  # a definite refusal: nothing was removed, the snapshot goes too (a timeout keeps it)
+            if not outcome_unknown(exc):  # a definite refusal: nothing was removed, the snapshot goes too (else it waits, unseen while the schedule lives)
                 w.conn.execute("DELETE FROM schedule_trash WHERE id = ?", (trash_id,))
             raise
         store.MIRROR.drop(w.conn, schedule_id)
@@ -1177,8 +1315,7 @@ def copy(w: W, schedule_id: str, name: str, client_request_id: str, confirm_lowe
         if again:
             return again
         before = _known_ids(w)
-        resp = bridge_call(w, "copy", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], name=name, sensitive=cls["sensitive"])
-        learned = learn(w, resp, expected, before)
+        learned = _make(w, "copy", op_id, expected, before, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], name=name, sensitive=cls["sensitive"])
         if learned is None:
             return _unknown(w, op_id, meta, "schedule.copy")
         sid, _entity = learned
@@ -1245,7 +1382,7 @@ def restore(w: W, trash_id: str, client_request_id: str, confirm_lowering: bool,
         prev = _prev(w, client_request_id)
         if prev is not None:
             return replay(w, prev, "create", "restore", None, {"trash": trash_id})
-        t = w.conn.execute("SELECT * FROM schedule_trash WHERE id = ? AND restored_at IS NULL AND expires_at > ?", (trash_id, store.stamp())).fetchone()
+        t = next((r for r in store.trash_rows(w.conn) if r["id"] == trash_id), None)
         if t is None or not trash_visible(w, t):
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
         w.rate()
@@ -1280,22 +1417,15 @@ def restore(w: W, trash_id: str, client_request_id: str, confirm_lowering: bool,
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
         before = _known_ids(w)
         try:
-            resp = bridge_call(w, "add", op_id, payload=payload, sensitive=ev.sensitive)
+            learned = _make(w, "add", op_id, payload, before, payload=payload, sensitive=ev.sensitive)
         except ApiError as exc:
-            w.conn.execute("UPDATE schedule_trash SET restored_at = ? WHERE id = ?", (None if exc.code != "scheduler_timeout" else f"~unknown:{store.stamp()}", trash_id))
+            w.conn.execute("UPDATE schedule_trash SET restored_at = ? WHERE id = ?", (None if not outcome_unknown(exc) else f"~unknown:{store.stamp()}", trash_id))
             raise
-        learned = learn(w, resp, payload, before)
         if learned is None:
             w.conn.execute("UPDATE schedule_trash SET restored_at = ? WHERE id = ?", (f"~unknown:{store.stamp()}", trash_id))  # released after the adoption window, or finalised by an adoption
             return _unknown(w, op_id, meta, "schedule.restore")
         sid, entity = learned
-        warnings: list[dict[str, str]] = []
-        if not core["enabled"]:
-            try:
-                bridge_call(w, "disable", op_id, schedule_id=sid, schedule_entity_id=entity, sensitive=ev.sensitive)
-            except ApiError as exc:  # CD2-11: never silent - audited, and said in the answer (as create says it)
-                w.audit("schedule.disable", "denied", sid, exc.code)
-                warnings.append({"path": "enabled", "code": "not_disabled", "message": "התזמון נוצר אך לא הושבת; השביתו אותו ידנית."})
+        warnings = [] if core["enabled"] else _disable_made(w, op_id, sid, entity, ev.sensitive)
         row = reread(w, sid)
         store.finish_op(w.conn, op_id, "ok", schedule_id=sid)
         store.note_arx_write(w.conn, sid, w.principal, created=True)

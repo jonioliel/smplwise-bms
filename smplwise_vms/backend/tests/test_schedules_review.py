@@ -164,8 +164,9 @@ def test_adoption_needs_the_name_and_the_content(sched_app, monkeypatch):
         assert conn.execute("SELECT status FROM schedule_ops WHERE op = 'create' ORDER BY rowid DESC LIMIT 1").fetchone()[0] == "ok"  # the true one was adopted
 
 
-def test_the_timeout_keeps_the_ops_identity_so_the_schedule_can_still_be_adopted(sched_app):
+def test_the_timeout_keeps_the_ops_identity_so_the_schedule_can_still_be_adopted(sched_app, monkeypatch):
     app, s, c, fake, tr = sched_app
+    monkeypatch.setattr(schedule_ops, "_learn_by_diff", lambda w, expected, before, lost=None: None)  # SCHEDULE-CREATE-UNKNOWN-2830: the read after the time-out finds nothing yet
     fake.timeout_next.add("add")
     fake.hide_new_id = False
     body = {"draft": draft_of("Slow one"), "enabled": True, "client_request_id": rid()}

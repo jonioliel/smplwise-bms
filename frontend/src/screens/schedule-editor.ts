@@ -60,6 +60,7 @@ import {
   type ScheduleStatus,
   type SunTimes,
 } from '../api/schedules';
+import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
 import { navigate, parseRoute } from '../router';
 import { devicesStyleTokens } from './devices-style';
 import { mediaGlassKnobs, mediaBubbleKnobs } from '../styles/media-glass';
@@ -192,6 +193,8 @@ export class ScheduleEditor extends LitElement {
   @state() private showErrors = false;
   @state() private saving = false;
   @state() private saveError = '';
+  /** Not known whether the new schedule was made: the editor stays open and says so (SCHEDULE-CREATE-UNKNOWN-2830). */
+  @state() private unsure = '';
   @state() private note = '';
   @state() private pickerOpen = false;
   @state() private copyOpen = false;
@@ -1375,7 +1378,7 @@ export class ScheduleEditor extends LitElement {
   private async persist(confirmed = false, alarmCode: string | null = null) {
     const draft = this.currentDraft();
     this.saving = true;
-    this.saveError = '';
+    this.saveError = this.unsure = '';
     try {
       const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6);
       this.previewFor = draft;
@@ -1396,14 +1399,12 @@ export class ScheduleEditor extends LitElement {
       if (this.creating) {
         const r = await createSchedule(draft, { enabled: this.enabledNew, ...wire });
         this.lowering = null;
-        this.savedOk = true;
-        this.dispatchEvent(new CustomEvent('saved', { detail: { id: 'schedule' in r ? r.schedule.id : '' }, bubbles: true, composed: true }));
-        if ('schedule' in r) {
+        if (isScheduleUnknown(r)) this.unsure = scheduleUnknownText();
+        else {
+          this.savedOk = true;
+          this.dispatchEvent(new CustomEvent('saved', { detail: { id: r.schedule.id }, bubbles: true, composed: true }));
           this.note = tr('התזמון נוצר.');
           this.go(`#/devices/schedules/${encodeURIComponent(r.schedule.id)}`);
-        } else {
-          this.note = r.message;
-          this.go('#/devices/schedules');
         }
       } else {
         const r = await updateSchedule(this.scheduleId, draft, this.baseRevision, wire);
@@ -1421,6 +1422,11 @@ export class ScheduleEditor extends LitElement {
   }
 
   private handleSaveError(e: unknown, kind: 'save' | 'split') {
+    if (kind === 'save' && this.creating && isScheduleUnknown(e)) {
+      this.lowering = null;
+      this.unsure = scheduleUnknownText();
+      return;
+    }
     if (e instanceof ApiError) {
       const details = (e.body.details ?? {}) as Record<string, unknown>;
       if (e.code === 'schedule_changed' && details.current) {
@@ -1467,11 +1473,17 @@ export class ScheduleEditor extends LitElement {
       return;
     }
     this.saving = true;
-    this.saveError = '';
+    this.saveError = this.unsure = '';
     const wire = { confirm_lowering: lowers, alarm_code: alarmCode };
     let stage = 'split';
     try {
       const s = await splitSchedule(this.scheduleId, this.baseRevision, plan.days, name.trim() || null);
+      if (isScheduleUnknown(s)) {
+        this.lowering = this.splitDialog = null;
+        this.unsure = scheduleUnknownText();
+        this.saving = false;
+        return;
+      }
       stage = 'update';
       if (plan.originalUpdate) await updateSchedule(s.original.id, plan.originalUpdate, s.original.revision, wire);
       await updateSchedule(s.created.id, { ...plan.created, name: name.trim() || s.created.name }, s.created.revision, wire);
@@ -1654,6 +1666,7 @@ export class ScheduleEditor extends LitElement {
       ${this.saveError
         ? html`<div class="banner err" role="alert" data-save-error><sw-icon name="warning" size="16"></sw-icon><span><b>${tr('השמירה לא הושלמה.')}</b> ${this.saveError}</span><span class="sp"></span><sw-button size="sm" data-save-retry @click=${() => this.onSave()}>${tr('ניסיון נוסף')}</sw-button></div>`
         : nothing}
+      ${this.unsure ? html`<div class="banner warn" role="alert" data-save-unsure><sw-icon name="warning" size="16"></sw-icon><span>${this.unsure}</span></div>` : nothing}
       ${this.note ? html`<div class="banner ok" role="status" data-note>${this.note}</div>` : nothing}
       ${this.stash
         ? html`<div class="banner info" data-stash-banner><sw-icon name="info" size="16"></sw-icon><span>${tr('נמצאה טיוטה שלא נשמרה מהעריכה הקודמת.')}</span><span class="sp"></span><sw-button size="sm" data-stash-restore @click=${() => this.restoreStash()}>${tr('שחזור')}</sw-button><sw-button size="sm" variant="ghost" @click=${() => this.dropStash()}>${tr('התעלמות')}</sw-button></div>`

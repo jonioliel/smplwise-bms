@@ -824,6 +824,7 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
             raise ops.reason_error(reasons[0])
         return stop("authority_lost", "authority_lost", item)
     w = ops.W(conn, principal, store.MIRROR.settings, f"committee-{ch['id']}", request=request)
+    w.settles = False  # a lost answer is decided by `_settle_read`, which never sends anything - not even a disable (row UNKNOWN-2750)
     if not standing:
         ops.check_lowering(bool(cls["lowering"]), confirm_lowering)  # his explicit confirmation, before anything moves
         w.feature_on()
