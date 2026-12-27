@@ -27,7 +27,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter, shared_edit
+from ..services import building_filter, catalog_store, shared_edit
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -376,9 +376,13 @@ class PreviewIn(BaseModel):
 
 
 def _kept_from(conn: sqlite3.Connection, principal: Principal, permission: str, board: dict[str, Any] | None) -> bool:
-    """NOTICES-PLACE-2830: the board belongs to a building where `permission` is refused to him."""
+    """NOTICES-PLACE-2830: the board belongs to a building where `permission` is refused to him, or where he holds it on no floor either."""
     building = (board or {}).get("building_id")
-    return bool(building) and authorize(conn, principal, permission, ("building", building)).reason == "explicit_deny"
+    if not building:
+        return False
+    there = authorize(conn, principal, permission, ("building", building))
+    return not there.allowed and (there.reason == "explicit_deny" or not any(
+        authorize(conn, principal, permission, ("floor", f["id"])).allowed for f in catalog_store.building_floors(conn, building)))
 
 
 def _need_at(conn: sqlite3.Connection, principal: Principal, permission: str, board_ids: Iterable[str]) -> None:
@@ -387,6 +391,11 @@ def _need_at(conn: sqlite3.Connection, principal: Principal, permission: str, bo
         board = store.get_board(conn, board_id)
         if board is not None and _kept_from(conn, principal, permission, board):
             require(conn, principal, permission, ("building", board["building_id"]))
+
+
+def _need_shown(conn: sqlite3.Connection, principal: Principal, notice_id: str) -> None:
+    """What a notice says or its state is changed by who manages the notices at every board that shows it, as `_need_slide` for a slide."""
+    _need_at(conn, principal, PERM_MANAGE, store.boards_of(conn, [notice_id])[notice_id])
 
 
 def _need_boards(conn: sqlite3.Connection, principal: Principal, request: Request) -> Principal:
@@ -484,7 +493,8 @@ def list_boards(principal: Principal = Depends(current_principal_ro), conn: sqli
     can = _can(conn, principal)
     if not can["boards"]:
         _need_anywhere(conn, principal, PERM_MANAGE)
-        return {"boards": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "enabled": bool(b["enabled"])} for b in store.list_boards(conn)], "full": False}
+        return {"boards": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "enabled": bool(b["enabled"])} for b in store.list_boards(conn)
+                           if not _kept_from(conn, principal, PERM_MANAGE, b)], "full": False}
     counts = store.item_counts(conn)
     s = store.settings(conn)
     out: dict[str, Any] = {"boards": [_board_out(b, counts) for b in store.list_boards(conn) if not _kept_from(conn, principal, PERM_BOARDS, b)], "full": True, "max": s["boards_max"], "remote": s["boards_remote"]}
@@ -626,7 +636,7 @@ def put_items(board_id: str, body: ItemsIn, request: Request, principal: Princip
     b = _board_or_404(conn, board_id)
     _need_at(conn, principal, PERM_MANAGE, [b["id"]])
     try:
-        store.set_board_items(conn, b["id"], body.notice_ids)
+        store.set_board_items(conn, b["id"], body.notice_ids, may_add=lambda n: _manages(conn, principal, n))
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.board.items", decision="allowed", resource_type="notice_board", resource_id=b["id"], request_id=_rid(request),
@@ -960,8 +970,10 @@ def patch_notice(notice_id: str, body: NoticePatch, request: Request, principal:
         raise _invalid(exc)
     if "audience" in data:
         _require_manage(conn, principal, data["audience"], notice_id)
-    if "boards" in data:  # NOTICES-PLACE-2830: a board that is put on or taken off; one that stays as it was is not asked
-        _need_at(conn, principal, PERM_MANAGE, sorted({*store.boards_of(conn, [notice_id])[notice_id]} ^ {*data["boards"]}))
+    # NOTICES-PLACE-2830: what it says is asked at every board that shows it (as a slide); a change of the boards alone, at those put on or taken off
+    before = {*store.boards_of(conn, [notice_id])[notice_id]}
+    after = {*data["boards"]} if "boards" in data else before
+    _need_at(conn, principal, PERM_MANAGE, sorted(before | after if store.says_other(n, data) else before ^ after))
     if body.push is not None and n["status"] == "draft":  # a published notice never pushes again: its tick is no longer editable
         _need_push(conn, principal, body.push, notice_id)
         data["push_requested"] = body.push
@@ -979,6 +991,7 @@ def publish(notice_id: str, request: Request, body: PublishIn | None = None, pri
     n = _managed(conn, principal, notice_id)
     if n["status"] != "draft":
         raise ApiError(409, "not_draft", "רק טיוטה מתפרסמת.")
+    _need_shown(conn, principal, notice_id)
     _expect(conn, n, body.revision if body is not None else None)
     store.validate_window(n["severity"], model.parse_iso(n["starts_at"]) or store.utcnow(), model.parse_iso(n["ends_at"]))
     sent_tick = body.push if body is not None else None
@@ -1018,6 +1031,7 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
 @router.post("/notices/{notice_id}/archive", **wire(W.NoticeOne))
 def archive(notice_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     before = _managed(conn, principal, notice_id)
+    _need_shown(conn, principal, notice_id)
     store.archive(conn, notice_id, principal.user_id)
     if before["pushed_at"]:
         npush.resolve(conn, notice_id, int(before["push_generation"] or 0), "archived")  # the inbox does not keep a dead notice as unread
@@ -1035,6 +1049,7 @@ def delete_notice(notice_id: str, request: Request, confirm_live: bool = False, 
     `notices.delete` too; one that is on air needs `confirm_live=true` (the screen's extra explicit step); an URGENT one that is on air is
     refused unless the caller also holds the emergency right (`emergency.manage`). One content-free audit row: who, when, the notice id, its status."""
     n = _managed(conn, principal, notice_id)
+    _need_shown(conn, principal, notice_id)
     state = model.effective_state(n, store.utcnow())
     if n["status"] != "draft":
         if PERM_DELETE not in permissions_anywhere(conn, principal):

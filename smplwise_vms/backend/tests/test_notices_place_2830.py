@@ -198,7 +198,7 @@ def test_a_notice_is_put_on_and_taken_off_a_board_by_who_may_there(w, boards):
     save = lambda **body: c.patch(f"{API}/notices/{n}", json=body, headers=h).status_code  # noqa: E731
     on = lambda: set(c.get(f"{API}/notices/{n}").json()["notice"]["boards"])  # noqa: E731
     assert (save(boards=[]), save(boards=[site])) == (403, 403) and on() == {inside}
-    assert save(title="אחר", boards=[inside]) == 200, "an ordinary save is not refused for a board that stays"
+    assert save(title="הודעה", boards=[inside]) == 200, "a save that changes nothing"
     assert save(boards=[inside, site]) == 200 and on() == {inside, site}, "her own board, beside it"
 
 
@@ -228,3 +228,69 @@ def test_a_notice_of_a_board_alone_is_managed_where_the_board_is(w, boards):
         assert (kept["title"], kept["state"]) == (name, "draft")
     assert c.patch(f"{API}/notices/{ids['site']}", json={"title": "שלה"}, headers=h).status_code == 200
     assert c.delete(f"{API}/notices/{ids['both']}", headers=as_user("free")).status_code == 200
+
+
+def test_what_a_notice_says_is_changed_by_who_may_at_every_board_that_shows_it(w, boards):
+    """The rule of the slides: the text, the times, the audience, publishing, archiving and deleting are of every board that shows the notice."""
+    c, h, inside, site = w["c"], as_user("bina"), boards["inside"], boards["site"]
+    ids = {name: _write(w, "free", {"everyone": True}, title=name, boards=[boards[b] for b in on]).json()["notice"]["id"] for name, on in
+           (("inside", ["inside"]), ("both", ["inside", "site"]), ("site", ["site"]))}
+    for name in ("inside", "both"):
+        url = f"{API}/notices/{ids[name]}"
+        before = c.get(url).json()["notice"]
+        same = {k: before[k] for k in ("title", "body", "severity", "pinned", "starts_at", "ends_at", "audience", "boards")}
+        for body in ({"title": "אחר"}, {"title": "אחר", "audience": {}}, {"audience": {}}, {"audience": {"roles": ["viewer"]}}, {"body": "אחר"}, {"severity": "alert"},
+                     {"pinned": True}, {"dwell_s": 20}, {"when_text": "מחר"}, {"until_archived": True}, {"starts_at": _iso(24)}, {"title": "אחר", "boards": [site]}):
+            r = c.patch(url, json=body, headers=h)
+            assert (r.status_code, r.json()["code"]) == (403, "forbidden"), (name, body, r.text)
+        for r in (c.post(f"{url}/publish", headers=h), c.post(f"{url}/archive", headers=h), c.delete(url, headers=h)):
+            assert (r.status_code, r.json()["code"]) == (403, "forbidden"), (name, r.request.method, r.request.url, r.text)
+        assert c.patch(url, json=same, headers=h).status_code == 200, "a save that changes nothing"
+        kept = c.get(url).json()["notice"]
+        assert {k: kept[k] for k in same} == same and kept["state"] == "draft"
+    url = f"{API}/notices/{ids['site']}"
+    for r in (c.patch(url, json={"title": "שלה"}, headers=h), c.post(f"{url}/publish", headers=h), c.post(f"{url}/archive", headers=h)):
+        assert r.status_code == 200, r.text
+    assert c.patch(f"{API}/notices/{ids['both']}", json={"title": "אחר"}, headers=as_user("free")).status_code == 200
+
+
+def test_a_notice_is_added_to_a_board_from_the_board_by_who_manages_it(w, boards):
+    """`rina` may run every board. A notice she does not manage is answered as one that is not there; one that is on the board already stays."""
+    c, h, url = w["c"], as_user("rina"), f"{API}/notices/boards/{boards['site']}/items"
+    closed, hers = (_write(w, "free", {"floors": [w[f]]}).json()["notice"]["id"] for f in ("f2", "f3"))
+    said = lambda r: (r.status_code, {k: v for k, v in r.json().items() if k != "correlation_id"})  # noqa: E731
+    put = lambda *ids, by=h: c.put(url, json={"notice_ids": list(ids)}, headers=by)  # noqa: E731
+    assert said(put(closed)) == said(put("no-such-notice")) and put(closed).status_code == 422
+    assert said(put(hers, closed)) == said(put(hers, "no-such-notice"))
+    assert put(hers).json()["notice_ids"] == [hers]
+    assert put(closed, hers, by=as_user("free")).status_code == 200
+    assert put(hers, closed).json()["notice_ids"] == [hers, closed], "the order of what is on the board"
+    alone = _write(w, "free", {}, boards=[boards["inside"]]).json()["notice"]["id"]
+    assert said(put(alone, by=as_user("bina"))) == said(put("no-such-notice", by=as_user("bina"))), "it is managed where its board is"
+
+
+def test_the_boards_that_are_offered_to_a_manager_are_those_he_may_use(w, boards):
+    c = w["c"]
+    bind(c, w["s"], "dana", "notices_manage", "installation", "*")
+    _deny(w["app"], "dana", "notices_manage", ("building", boards["building"]))
+    offered = lambda user: c.get(f"{API}/notices/boards", headers=as_user(user)).json()  # noqa: E731
+    assert (offered("dana")["full"], [b["name"] for b in offered("dana")["boards"]]) == (False, ["site"])
+    assert {b["name"] for b in offered("rina")["boards"]} == {"inside", "site"}, "one floor alone is refused to her"
+
+
+def test_a_manager_of_a_floor_uses_the_boards_of_its_building(w, boards):
+    """And those of the whole site, as before; a board of a building he has no part in is not his."""
+    c = w["c"]
+    other = c.post(f"{API}/sites/{w['ids']['site']}/buildings", json={"name": "מבנה ב"}).json()["id"]
+    assert c.post(f"{API}/buildings/{other}/floors", json={"name": "קומה 1", "level": 1}).status_code < 300
+    there = c.post(f"{API}/notices/boards", json={"name": "there", "slug": "there"}).json()["board"]["id"]
+    assert c.patch(f"{API}/notices/boards/{there}", json={"building_id": other}).status_code == 200
+    bind(c, w["s"], "flora", "notices_manage", "floor", w["f3"])
+    bind(c, w["s"], "tamar", "notices_manage", "building", boards["building"])
+    for user in ("flora", "tamar"):
+        make = lambda *on: _write(w, user, {"floors": [w["f3"]]}, boards=list(on))  # noqa: B023,E731
+        assert make(boards["inside"], boards["site"]).status_code == 200 and make(there).status_code == 403, user
+        n = make(boards["site"]).json()["notice"]["id"]
+        assert c.put(f"{API}/notices/boards/{there}/items", json={"notice_ids": [n]}, headers=as_user(user)).status_code == 403
+        assert {b["name"] for b in c.get(f"{API}/notices/boards", headers=as_user(user)).json()["boards"]} == {"inside", "site"}
+    assert _write(w, "free", {"everyone": True}, boards=[there]).status_code == 200

@@ -7,6 +7,7 @@ import json
 import logging
 import secrets
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from ...db import get_setting, new_id, now_iso, set_setting
@@ -118,6 +119,18 @@ def update_notice(conn: sqlite3.Connection, notice_id: str, actor: str, data: di
         set_notice_boards(conn, notice_id, data["boards"])
     touch_boards_of(conn, notice_id)
     return get_notice(conn, notice_id)  # type: ignore[return-value]
+
+
+def says_other(n: dict[str, Any], data: dict[str, Any]) -> bool:
+    """NOTICES-PLACE-2830: the save changes the notice itself, and not only which boards show it or the push tick of its author."""
+    def same(k: str) -> bool:
+        if k in ("starts_at", "ends_at"):
+            return model.parse_iso(data[k]) == model.parse_iso(n[k])
+        if k == "audience":
+            return json.dumps(data[k], ensure_ascii=False) == n["audience_json"]  # as `update_notice` writes it
+        return (data[k] or None) == (n[k] or None)
+
+    return any(not same(k) for k in data if k not in ("boards", "push_requested"))
 
 
 def publish(conn: sqlite3.Connection, notice_id: str, actor: str) -> None:
@@ -265,12 +278,13 @@ def delete_board(conn: sqlite3.Connection, board_id: str, actor: str) -> None:
     slides.drop_board(conn, board_id)
 
 
-def set_board_items(conn: sqlite3.Connection, board_id: str, notice_ids: list[str]) -> None:
+def set_board_items(conn: sqlite3.Connection, board_id: str, notice_ids: list[str], *, may_add: Callable[[dict[str, Any]], bool]) -> None:
+    """`may_add` is asked about each notice that is not on the board yet; one it refuses is answered as one that is not there."""
     known = {r[0] for r in conn.execute("SELECT id FROM notices WHERE deleted_at IS NULL AND status != 'archived'").fetchall()}
     # NOTICEREMOVE-295: archive leaves the board link in place, so an archived notice that is already on this board is still part of the
     # list the screen sends back; it is kept (or dropped) like any other id. Only NEW archived/unknown ids are refused.
-    known |= {r[0] for r in conn.execute("SELECT i.notice_id FROM notice_board_items i JOIN notices n ON n.id = i.notice_id WHERE i.board_id = ? AND n.deleted_at IS NULL", (board_id,)).fetchall()}
-    if any(n not in known for n in notice_ids):
+    here = {r[0] for r in conn.execute("SELECT i.notice_id FROM notice_board_items i JOIN notices n ON n.id = i.notice_id WHERE i.board_id = ? AND n.deleted_at IS NULL", (board_id,)).fetchall()}
+    if any(n not in here and (n not in known or not may_add(get_notice(conn, n) or {})) for n in dict.fromkeys(notice_ids)):
         raise Invalid("notice_ids", "הודעה לא נמצאה.")
     conn.execute("DELETE FROM notice_board_items WHERE board_id = ?", (board_id,))
     for pos, nid in enumerate(dict.fromkeys(notice_ids)):
