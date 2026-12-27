@@ -49,8 +49,8 @@ stands inside a field, and a mark that was there before the press is not taken f
 | What | Result |
 |---|---|
 | `unit-required-field-seen-2830.spec.ts`, "what stays as it was", on the code before that change | 10 failed, 9 passed |
-| The whole file and `unit-form-error-seen-2820.spec.ts` on the code after it | NOT_RUN |
-| `evidence-accessreq-293.spec.ts`, types, eslint | NOT_RUN |
+| The whole file and `unit-form-error-seen-2820.spec.ts` on the code after it, on the test server at `4c0e664d37` | 37 and 24 passed. The two cases of the motion measured for 1.5 s; now they measure until the field stands still: NOT_RUN |
+| `evidence-accessreq-293.spec.ts`, types, eslint, on the test server at `4c0e664d37` | 27 passed, clean, clean |
 
 ## 4. Open
 
