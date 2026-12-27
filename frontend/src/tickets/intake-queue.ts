@@ -12,6 +12,10 @@ import { intakeApi, type IntakeDraft, type IntakeDraftRow, type IntakeEditKey, t
 import { itx, type IntakeKey } from '../i18n/intake';
 import { allEvidence, fieldValue, flagKeys, PAGE_SIZE, pager, segments, urgencyTone } from './intake-model';
 import { errLineStyles } from '../styles/fragments';
+import './sticker-report';
+import '../components/sw-icon';
+import { tr as st } from '../i18n/msg/stickers';
+import { dangerAnswer } from './sticker-words';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -45,6 +49,8 @@ export class TicketsIntakeChip extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: contents; }
     .chip { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
+    .tag.st { display: inline-flex; align-items: center; gap: var(--sw-s-1); color: var(--sw-accent-text); border-color: var(--sw-accent); max-inline-size: 12rem; }
+    .tag.st bdi { overflow: hidden; text-overflow: ellipsis; }
     .list { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: min(34rem, 80vw); }
     .item { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border);
       border-radius: var(--sw-r-sm); background: var(--sw-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -170,12 +176,20 @@ export class TicketsIntakeChip extends LitElement {
     return html`<span class="tag" data-tone=${urgencyTone(r.urgency)}>${this.urgencyLabel(r.urgency)}</span>`;
   }
 
+  /** A row says only what may need somebody now: a "no" is told inside the draft. */
+  private dangerTag(r: IntakeDraftRow) {
+    const v = r.sticker?.in_danger;
+    return v === 'yes' || v === 'unanswered' ? html`<span class="tag" data-tone=${v === 'yes' ? 'danger' : 'warning'} title=${dangerAnswer(v)} data-intake-danger=${v}>${v === 'yes' ? st('אדם בסכנה') : st('לא ענו אם יש סכנה')}</span>` : nothing;
+  }
+
   private listView() {
     const p = pager(this.total, this.offset, this.rows.length);
     return html`<div class="list" data-intake-list>
       ${this.rows.length ? this.rows.map((r) => html`<button type="button" class="item" data-intake-row=${r.id} @click=${() => void this.openDraft(r.id)}>
-        ${this.rowTag(r)}<span class="line" dir="auto">${r.first_line}</span>
-        <span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>
+        ${this.rowTag(r)}${this.dangerTag(r)}<span class="line" dir="auto">${r.first_line}</span>
+        ${r.sticker ? html`<span class="tag st" title=${st('ממדבקה')} data-intake-from="sticker"><sw-icon name="qr" size="12"></sw-icon><bdi>${r.sticker.name}</bdi></span>
+          ${(r.report_count ?? 1) > 1 ? html`<span class="tag" data-intake-reports>${st('{n} דיווחים', { n: r.report_count ?? 1 })}</span>` : nothing}`
+          : html`<span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>`}
         ${r.message_count > 1 ? html`<span class="tag">${r.message_count} ${itx('more')}</span>` : nothing}</button>`)
         : html`<div class="meta" data-intake-empty>${itx('empty')}</div>`}
       ${this.total > PAGE_SIZE ? html`<div class="pager"><sw-button size="sm" ?disabled=${p.prev === null} data-intake-prev @click=${() => p.prev !== null && void this.loadPage(p.prev)}>${itx('prev')}</sw-button>
@@ -194,8 +208,9 @@ export class TicketsIntakeChip extends LitElement {
     const cats = this.deptOptions().find((x) => x.id === dept)?.categories ?? [];
     const flags = flagKeys(d.flags);
     return html`<div data-intake-detail style="display:flex;flex-direction:column;gap:var(--sw-s-3)">
-      <div class="meta"><span dir="auto">${d.requester ? `${d.requester.name}${d.requester.org ? ' · ' + d.requester.org : ''}` : itx('unknownRequester')}</span>
-        <bdi dir="ltr">${d.requester?.phone_masked ?? ''}</bdi>${d.message_count > 1 ? html`<span>${d.message_count} ${itx('more')}</span>` : nothing}
+      ${d.sticker ? html`<tickets-sticker-report .draft=${d}></tickets-sticker-report>` : nothing}
+      <div class="meta">${d.sticker ? nothing : html`<span dir="auto">${d.requester ? `${d.requester.name}${d.requester.org ? ' · ' + d.requester.org : ''}` : itx('unknownRequester')}</span>
+        <bdi dir="ltr">${d.requester?.phone_masked ?? ''}</bdi>`}${d.message_count > 1 ? html`<span>${d.message_count} ${itx('more')}</span>` : nothing}
         ${d.duplicates.ticket_numbers.length || d.duplicates.drafts.length ? html`<span data-intake-dup>${itx('duplicates')}: ${d.duplicates.ticket_numbers.map((n) => `#${n}`).join(' ')}</span>` : nothing}</div>
       ${flags.length ? html`<div class="flags">${flags.map((k) => html`<span class="tag" data-tone=${k === 'safety' ? 'danger' : 'warning'}>${itx(k)}</span>`)}</div>` : nothing}
       ${this.text(d)}
@@ -216,7 +231,7 @@ export class TicketsIntakeChip extends LitElement {
       ${this.rejectOpen ? html`<div class="bar" data-intake-reject-bar>
         ${REASONS.map((r) => html`<sw-button size="sm" ?disabled=${this.busy} data-intake-reason=${r}
           @click=${() => void this.run(async () => { await intakeApi.reject(d, r, this.block); return itx('rejected'); })}>${itx(`reason_${r}` as IntakeKey)}</sw-button>`)}
-        <label class="bar"><sw-toggle size="sm" labelHidden in-label label=${itx('block')} data-intake-block .checked=${this.block} @change=${(e: Event) => (this.block = toggled(e))}></sw-toggle>${itx('block')}</label></div>` : nothing}
+        ${d.sticker ? nothing : html`<label class="bar"><sw-toggle size="sm" labelHidden in-label label=${itx('block')} data-intake-block .checked=${this.block} @change=${(e: Event) => (this.block = toggled(e))}></sw-toggle>${itx('block')}</label>`}</div>` : nothing}
       <div class="bar">
         <sw-button variant="primary" ?disabled=${this.busy || !dept} data-intake-approve
           @click=${() => void this.run(async () => { const r = await intakeApi.approve(d); return `${itx('approved')} #${r.number}`; })}>${itx('approve')}</sw-button>

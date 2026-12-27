@@ -90,6 +90,7 @@ import * as t85 from './en/i18n/msg/plan-view-card';
 import * as t86 from './en/i18n/msg/plan-wizard';
 import * as t87 from './en/i18n/msg/screens';
 import * as t88 from './en/i18n/msg/shell';
+import * as t2830s from './en/i18n/msg/stickers';
 import * as t89 from './en/i18n/msg/system-a';
 import * as t90 from './en/i18n/msg/system-b';
 import * as t185 from './en/i18n/msg/customer-card'; // CUSTOMER-CARD-2780 (mockup)
@@ -284,6 +285,7 @@ export const PACK: LangPack = {
   'i18n/msg/screens': t87,
   'i18n/msg/shift-area': t2820s,
   'i18n/msg/shell': t88,
+  'i18n/msg/stickers': t2830s,
   'i18n/msg/system-a': t89,
   'i18n/msg/system-b': t90,
   'i18n/msg/customer-card': t185,
