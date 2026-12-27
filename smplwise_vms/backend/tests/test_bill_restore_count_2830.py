@@ -173,10 +173,11 @@ def test_a_copy_from_outside_says_it_too(w, tmp_path):
     share.mkdir()
     tid = w.api("POST", f"{url}/targets", {"name": "USB", "kind": "local", "enabled": True, "config": {"path": str(share)}}, 201)["id"]
     b = bill(w, "/energy")
-    name = w.api("POST", "/backups", {}, 201)["name"]
+    w.api("POST", "/backups", {}, 201)
     assert offbox_runtime.run_push(w.g.db, w.g.settings, tid, trigger="manual")["ok"]
+    [copy] = share.glob("*.swxb")  # its name is the destination's to say
     pay(w, "/energy", b, "40.00")
-    p = w.api("POST", f"{url}/restore/prepare", {"target_id": tid, "object": name + ".swxb"})
+    p = w.api("POST", f"{url}/restore/prepare", {"target_id": tid, "object": copy.name})
     assert p["payments_lost"] == lost(1, "40.00")
     r = w.api("POST", f"{url}/restore", {"stage_id": p["id"], "confirm": "RESTORE", "mode": "replace", "scope": "project"})
     assert r["payments_lost"] == lost(1, "40.00")
