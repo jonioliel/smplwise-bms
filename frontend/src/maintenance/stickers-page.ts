@@ -11,6 +11,7 @@ import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import type { DropdownItem } from '../components/sw-dropdown';
 import type { SegmentedChange } from '../components/sw-segmented';
+import { ReadBack } from '../components/read-back';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { liftRef } from '../components/top-layer';
 import { ToastController } from '../components/toast-controller';
@@ -27,6 +28,8 @@ import { blockedBy, GAP, printable, rowsOf, sheetHtml, sheetsOf, SIZES, STICKER_
 
 type Filter = 'every' | 'all' | 'team';
 interface Thing { id: string; label: string; group: string; kind: StickerKind; name: string; place: string; entity?: string }
+/** What a write says once the list that was read shows it. `also`: what goes with the words. */
+interface Done { text: string; holds: () => boolean; also?: () => void }
 interface Draft { scan: 'all' | 'team'; thing: string; name: string; place: string; kind: StickerKind; department: string; target: string; medium: TagMedium }
 const NEW: Draft = { scan: 'all', thing: '', name: '', place: '', kind: 'elevator', department: '', target: '', medium: 'qr' };
 
@@ -60,6 +63,7 @@ export class MaintStickersPage extends CustomerScreen {
   @state() private formError = '';
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
+  private readonly back = new ReadBack(this, () => this.load());
 
   static styles = css`
     :host { display: flex; flex-direction: column; flex: 1; min-block-size: 0; inline-size: 100%; box-sizing: border-box; gap: var(--sw-s-3); }
@@ -137,7 +141,7 @@ export class MaintStickersPage extends CustomerScreen {
       this.layout = w < 640 ? 'phone' : w < 1080 ? 'mid' : 'wide';
     });
     this.sizer.observe(this);
-    void this.load();
+    void this.load().then((why) => { if (why && this.ready) this.toaster.show(why); });
   }
 
   disconnectedCallback() {
@@ -149,14 +153,18 @@ export class MaintStickersPage extends CustomerScreen {
     return this.got ?? this.first;
   }
 
-  private async load(): Promise<void> {
+  /** '' when it read, else why it did not. The list of before stays on the screen. */
+  private async load(): Promise<string> {
     try {
       const [s, t, tasks] = await Promise.all([this.ready ? maintApi.stickers() : this.first, maintApi.tags(), maintApi.tasks({ include_inactive: false }).catch(() => ({ items: [] as Task[] }))]);
       Object.assign(this, { got: s, tags: t.items, base: t.base_url, tasks: tasks.items, error: '', ready: true });
     } catch (e) {
-      if (this.ready) this.toaster.show(describeError(e));
-      else this.error = describeError(e);
+      const why = describeError(e);
+      if (!this.ready) this.error = why;
+      return why;
     }
+    this.back.landed();
+    return '';
   }
 
   private targetText(t: Tag): string {
@@ -264,20 +272,21 @@ export class MaintStickersPage extends CustomerScreen {
         ? (await maintApi.createSticker({ name, place: d.place.trim(), kind: d.kind, department_id: d.department, entity_id: this.things.find((t) => t.id === d.thing)?.entity })).id
         : `tag:${(await maintApi.createTag({ target_kind: kind === 'entity' ? 'entity' : 'task', target_id: rest.join(':'), label: name || undefined, medium: d.medium })).id}`;
       this.adding = false;
-      this.mark([id], true);
-      return tr('המדבקה נוצרה וסומנה להדפסה.');
+      return { text: tr('המדבקה נוצרה וסומנה להדפסה.'), holds: () => this.rows.some((r) => r.id === id), also: () => this.mark([id], true) };
     });
   }
 
-  /** One write at a time; the list is read again after it. */
-  private async run(act: () => Promise<string>): Promise<void> {
+  /** One write at a time. What it did is said only with the list that shows it. */
+  private async run(act: () => Promise<Done>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     this.formError = '';
     try {
-      const text = await act();
-      this.toaster.show(text);
-      await this.load();
+      const done = await act();
+      await this.back.confirm(() => {
+        done.also?.();
+        this.toaster.show(done.text);
+      }, done.holds);
     } catch (e) {
       this.formError = describeError(e);
     } finally {
@@ -323,13 +332,23 @@ export class MaintStickersPage extends CustomerScreen {
   private openDialog(r: Row): TemplateResult {
     const close = () => { this.openId = ''; this.ask = null; this.formError = ''; };
     const s = r.sticker;
-    const done = (act: () => Promise<unknown>, text: string, after?: () => void) => () => void this.run(async () => { await act(); after?.(); close(); return text; });
+    const done = (act: () => Promise<unknown>, text: string, holds: () => boolean, also?: () => void) => () => void this.run(async () => { await act(); close(); return { text, holds, also }; });
+    const now = () => this.stickers.items.find((x) => x.id === r.id);
     const error = this.formError ? html`<p class="err" role="alert">${this.formError}</p>` : nothing;
     if (this.ask) {
       const replace = this.ask === 'replace';
       const text = r.tag ? mt('tagRevokeConfirm', { l: r.name }) : replace ? tr('המדבקה המודפסת תפסיק לעבוד מיד, ויהיה צריך להדביק חדשה במקומה.') : tr('המדבקה תוסר ולא תעבוד יותר. אי אפשר להחזיר אותה.');
-      const go = replace && s ? done(() => maintApi.replaceSticker(s.id), tr('נוצר קוד חדש וסומן להדפסה. הישן כבר לא עובד.'), () => this.mark([r.id], true))
-        : done(() => (s ? maintApi.removeSticker(s.id) : maintApi.revokeTag(r.tag?.id ?? '')), tr('המדבקה הוסרה.'), () => this.mark([r.id], false));
+      const go = replace && s ? done(async () => {
+        await maintApi.replaceSticker(s.id);
+        this.mark([r.id], false); // the code on the screen is dead: it is marked again with the new one
+      }, tr('נוצר קוד חדש וסומן להדפסה. הישן כבר לא עובד.'), () => {
+        const n = now();
+        return !!n && (n.url !== s.url || n.replaced_at !== s.replaced_at);
+      }, () => this.mark([r.id], true))
+        : done(async () => {
+          await (s ? maintApi.removeSticker(s.id) : maintApi.revokeTag(r.tag?.id ?? ''));
+          this.mark([r.id], false);
+        }, tr('המדבקה הוסרה.'), () => !this.rows.some((x) => x.id === r.id));
       return html`<sw-dialog open heading=${replace ? tr('החלפת הקוד') : tr('הסרה')} subheading=${r.name} data-sticker-ask=${this.ask} @close=${close}><p class="p">${text}</p>${error}
         <sw-button slot="footer" @click=${() => { this.ask = null; this.formError = ''; }}>${tr('ביטול')}</sw-button>
         <sw-button slot="footer" variant=${replace ? 'primary' : 'danger'} ?disabled=${this.busy} data-sticker-yes @click=${go}>${replace ? tr('החלפת הקוד') : tr('הסרה')}</sw-button></sw-dialog>`;
@@ -342,7 +361,7 @@ export class MaintStickersPage extends CustomerScreen {
       ${s && !s.department_active ? html`<p class="err">${tr('המחלקה כבויה, ולכן המדבקה לא פעילה.')}</p>` : nothing}${error}
       <sw-button slot="footer" variant="danger" data-sticker-remove @click=${() => { this.ask = 'remove'; }}>${r.tag ? mt('tagRevoke') : tr('הסרה')}</sw-button>
       ${s ? html`<sw-button slot="footer" icon="refresh" data-sticker-replace @click=${() => { this.ask = 'replace'; }}>${tr('החלפת הקוד')}</sw-button>
-        <sw-button slot="footer" variant=${s.on ? 'secondary' : 'primary'} ?disabled=${this.busy} data-sticker-switch @click=${done(() => maintApi.switchSticker(s.id, !s.on), s.on ? tr('המדבקה כובתה. מי שסורק רואה שאינה פעילה.') : tr('המדבקה פועלת שוב.'))}>${s.on ? tr('כיבוי') : tr('הפעלה')}</sw-button>` : nothing}</sw-dialog>`;
+        <sw-button slot="footer" variant=${s.on ? 'secondary' : 'primary'} ?disabled=${this.busy} data-sticker-switch @click=${done(() => maintApi.switchSticker(s.id, !s.on), s.on ? tr('המדבקה כובתה. מי שסורק רואה שאינה פעילה.') : tr('המדבקה פועלת שוב.'), () => now()?.on === !s.on)}>${s.on ? tr('כיבוי') : tr('הפעלה')}</sw-button>` : nothing}</sw-dialog>`;
   }
 
   // ---------------------------------------------------------------- the page
@@ -372,6 +391,7 @@ export class MaintStickersPage extends CustomerScreen {
         ${phone && rows.length ? html`<sw-button iconOnly icon="qr" label=${tr('הדפסה')} data-sticker-print-open @click=${() => { this.printing = true; }}></sw-button>` : nothing}
         ${rows.length ? html`<sw-button variant="primary" icon="plus" data-sticker-add @click=${add}>${tr('מדבקה חדשה')}</sw-button>` : nothing}</header>
       ${stop ? html`<div class="notice" role="status" data-sticker-stop=${stop}><sw-icon name="warning" size="16"></sw-icon>${stop === 'intake' ? tr('קליטת הפניות כבויה בהגדרות, ולכן הדיווחים לא יגיעו.') : tr('הדף הציבורי עוד לא מוכן, ולכן המדבקות לא יעבדו.')}</div>` : nothing}
+      ${this.back.note()}
       ${rows.length ? html`<div class="body">${this.listCard(rows)}${phone ? nothing : html`<section class="card" aria-label=${tr('הדפסה')} data-sticker-print>${this.printBody(rows)}</section>`}</div>`
         : html`<sw-state-panel icon="qr" state="empty" heading=${tr('עוד אין מדבקות')} hint=${tr('מדביקים על מעלית, שער או ארון, ומי שסורק מדווח על תקלה.')}><sw-button variant="primary" icon="plus" data-sticker-add @click=${add}>${tr('מדבקה ראשונה')}</sw-button></sw-state-panel>`}
       ${this.adding ? this.newDialog() : nothing}${open ? this.openDialog(open) : nothing}

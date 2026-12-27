@@ -468,6 +468,29 @@ test('a new sticker, its code replaced, turned off and on, and removed', async (
   expect(site.calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual(['POST ', 'POST a2/replace', 'POST a2/state', 'DELETE a2']);
 });
 
+test('a new code whose list was not read again is not said to be there, and the dead one is not marked for printing', async ({ page }) => {
+  const site = await installStickers(page);
+  await app(page, 'he', TAGS);
+  const mark = page.locator('[data-sticker="a2"] [role="checkbox"]');
+  await mark.click();
+  await expect(mark).toBeChecked();
+  let broken = true;
+  await page.route('**/api/v1/maintenance/stickers', (r) => (broken && r.request().method() === 'GET' ? r.fulfill({ status: 500, json: {} }) : r.fallback()));
+  await page.locator('[data-sticker="a2"] sw-button').click();
+  await page.locator('[data-sticker-replace]').click();
+  await page.locator('[data-sticker-yes]').click();
+  const note = page.locator('[data-unverified]');
+  await expect(note).toBeVisible();
+  await expect(page.locator(`${PAGE} .toast`)).toHaveCount(0);
+  await expect(mark).not.toBeChecked();
+  broken = false;
+  await note.getByRole('button').click();
+  await expect(page.locator(`${PAGE} .toast`)).toContainText('נוצר קוד חדש');
+  await expect(note).toHaveCount(0);
+  await expect(mark).toBeChecked();
+  expect(site.calls.filter((c) => c.method === 'POST')).toHaveLength(1); // reading again never sends the action again
+});
+
 test('the paper: real millimetres on an A4, one page after another', async ({ page }, info) => {
   test.skip(info.project.name === 'tablet', 'the same paper');
   await installStickers(page, 'worst');
