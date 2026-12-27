@@ -480,11 +480,7 @@ export class AccessRequestDialog extends LitElement {
   private async submit(): Promise<void> {
     this.f = { ...this.f, tried: true };
     const e = validate(this.f, this.ctx());
-    if (Object.keys(e).length) {
-      await this.updateComplete;
-      this.renderRoot.querySelector('[data-err]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return;
-    }
+    if (Object.keys(e).length) return; // the first field that is marked is brought into view by components/first-fault.ts
     this.busy = true;
     this.error = '';
     try {
