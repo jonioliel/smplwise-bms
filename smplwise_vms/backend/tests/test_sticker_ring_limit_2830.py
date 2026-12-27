@@ -41,7 +41,7 @@ class House:
         return len(self.rings()) > before
 
     def rings(self) -> list[dict]:
-        return self.n.rows("SELECT * FROM notifications WHERE source = ? AND severity = 'critical' AND dedupe_key NOT LIKE 'ticket-intake-stickers%'", NEW)
+        return self.n.rows("SELECT * FROM notifications WHERE source = ? AND severity = 'critical' AND dedupe_key NOT LIKE 'ticket-intake-stickers%' ORDER BY rowid", NEW)
 
     def notes(self, sticker: str | None = None) -> list[dict]:
         """What the staff was told of the limit: of one sticker, or of all of them together."""
@@ -121,56 +121,118 @@ def test_a_decision_does_not_start_the_count_again(h, what):
     for i in range(2, 12):
         h.decide(what)
         h.report(h.a, i * (rs.RING_AGAIN_MIN + 1))
-    assert len(h.rings()) == rs.RINGS_PER_STICKER[0] and len(h.notes(h.a)) == 1
+    assert len(h.rings()) == rs.RINGS_PER_STICKER and len(h.notes(h.a)) == 1
+
+
+@pytest.mark.parametrize("what", ["reject", "approve", None])
+def test_somebody_else_rings_at_once_a_moment_after_a_ring(h, what):
+    assert h.report(h.a, 0, phone="p", net="n")
+    if what:
+        h.decide(what)
+    assert h.report(h.a, 5, words=TRAPPED, phone="q", net="m")
+    h.n.send()
+    assert statuses(h.n.log(h.rings()[-1]["id"]))["webpush"] == ("sent", None)
 
 
 @pytest.mark.parametrize("what", ["reject", "approve"])
-def test_a_danger_that_came_a_moment_after_a_ring_rings_when_the_quarter_is_over(h, what):
+def test_the_same_phone_after_a_decision_rings_once_when_the_quarter_is_over(h, what):
     assert h.report(h.a, 0, phone="p", net="n")
     h.decide(what)
-    assert not h.report(h.a, 5, words=TRAPPED, phone="q", net="m") and not h.report(h.a, 6, "noise", words=TRAPPED, phone="q", net="m")
+    assert not h.report(h.a, 5, words=TRAPPED, phone="p", net="n") and not h.report(h.a, 6, "noise", words=TRAPPED, phone="p", net="n")
     assert not h.minute(14)
     assert h.minute(rs.RING_AGAIN_MIN + 1) and not h.minute(rs.RING_AGAIN_MIN + 2) and not h.minute(3 * rs.RING_AGAIN_MIN), "one ring for all that waited"
     h.n.send()
     assert len(h.rings()) == 2 and statuses(h.n.log(h.rings()[-1]["id"]))["webpush"] == ("sent", None)
 
 
-def test_what_was_decided_or_joined_the_draft_that_rang_does_not_ring_later(h):
+def test_when_the_rings_for_others_are_used_somebody_else_waits_for_the_quarter(h):
+    assert [h.report(h.a, i, phone=f"p{i}", net=f"n{i}") for i in range(4)] == [True, True, True, False]
+    assert not h.minute(10) and h.minute(18), "also in a draft that rang: he is not one of those who rang"
+
+
+def test_what_was_decided_before_its_ring_does_not_ring(h):
     assert h.report(h.a, 0) and not h.report(h.a, 1)
-    assert not h.minute(20), "somebody was rung for this very request"
-    assert h.report(h.a, 30) and not h.report(h.a, 31, "noise", words=TRAPPED)
     h.decide("reject")
-    assert not h.minute(50) and h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'") == []
+    assert not h.minute(20) and h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'") == []
+
+
+@pytest.mark.parametrize("who", [("p", "n"), ("q", "m")])
+def test_a_danger_that_joined_a_moment_ago_is_seen_before_the_draft_is_decided(h, who):
+    assert h.report(h.a, 0, phone="p", net="n")
+    seen, = h.open()
+    h.report(h.a, 1, words=TRAPPED, phone=who[0], net=who[1])
+    url = f"{API}/tickets/intake/drafts/{seen['id']}/reject"
+    r = h.n.c.post(url, json={"revision": seen["revision"], "reason": "spam"})
+    assert r.status_code == 409 and r.json()["code"] == "draft_changed"
+    again, = h.open()
+    for i in range(20):
+        h.report(h.a, 2 + i / 10, words=TRAPPED, phone=f"x{i}", net=who[1])
+    assert h.open()[0]["revision"] <= again["revision"] + 1, "and a flood does not hold the decision back"
+    now, = h.open()
+    assert h.n.c.post(url, json={"revision": now["revision"], "reason": "spam"}).status_code == 200
+    assert not h.minute(20)
+
+
+@pytest.mark.parametrize("how", ["off", "removed", "stickers", "module"])
+def test_what_is_turned_off_does_not_ring_later(h, how):
+    assert h.report(h.a, 0) and not h.report(h.a, 5, "noise", words=TRAPPED)
+    if how == "off":
+        h.n.ok(h.n.c.post(f"{API}/maintenance/stickers/{h.a}/state", json={"on": False}))
+    elif how == "removed":
+        h.n.ok(h.n.c.delete(f"{API}/maintenance/stickers/{h.a}"))
+    elif how == "stickers":
+        h.n.intake(stickers=False)
+    else:
+        h.n.ok(h.n.c.patch(f"{API}/settings", json={"maintenance.enabled": "false"}))
+    assert not h.minute(20) and h.n.rows("SELECT * FROM report_sticker_rings WHERE kind = 'wait'") == []
+
+
+def test_who_waits_again_after_a_ring_for_somebody_else_still_rings(h):
+    assert h.report(h.a, 0, phone="p", net="n") and not h.report(h.a, 1, phone="p", net="n")
+    assert h.report(h.a, 2, phone="q", net="m") and not h.report(h.a, 3, phone="p", net="n")
+    assert not h.minute(16) and h.minute(18) and not h.minute(40)
 
 
 def test_what_waits_is_under_the_same_limits(h):
     for i in range(40):
         h.report(h.a, i * 4, mode="separate", words=TRAPPED)
         h.minute(i * 4 + 1)
-    assert len(h.rings()) == rs.RINGS_PER_STICKER[0] and len(h.notes(h.a)) == 1
+    assert len(h.rings()) == rs.RINGS_PER_STICKER and len(h.notes(h.a)) == 1
 
 
-def test_the_worker_rings_what_waits_every_minute(h):
+def test_the_worker_rings_what_waits_every_minute(h, monkeypatch):
     from smplwise.services.tickets import messaging
 
     assert h.report(h.a, -20) and not h.report(h.a, -10, "noise", words=TRAPPED)
     before = len(h.rings())
-    rt = messaging.RUNTIME
-    assert rt.db is not None
-    rt.ring_waiting(START)
+    monkeypatch.setattr(messaging.RUNTIME, "db", h.n.db)
+    monkeypatch.setattr(messaging.RUNTIME, "_last_watch", 0.0)
+    assert messaging.RUNTIME.outbox is not None
+    messaging.RUNTIME.run_once(START)
     assert len(h.rings()) == before + 1
 
 
 # ---------------------------------------------------------------- a night
 
 
-def test_somebody_from_another_network_rings_at_a_sticker_that_is_over_its_limit(h):
+def test_somebody_else_rings_at_a_sticker_that_is_over_its_limit_and_then_the_staff_is_told_again(h):
     for i in range(10):
         h.report(h.a, i * 16, phone=f"p{i}", net="n")
     assert len(h.rings()) == 4 and len(h.notes(h.a)) == 1
-    assert h.report(h.a, 200, phone="q", net="m") and not h.report(h.a, 220, phone="q", net="m")
-    assert h.report(h.a, 240, phone="r", net="k") and not h.report(h.a, 260, phone="s", net="j"), "and that has an end too"
-    assert len(h.notes(h.a)) == 1
+    assert h.report(h.a, 200, phone="q", net="m") and h.report(h.a, 201, phone="r", net="k"), "at once"
+    assert len(h.rings()) == rs.RINGS_PER_STICKER + rs.RINGS_FOR_OTHERS == 6
+    seen = []
+    for at, net in ((230, "j"), (240, "i"), (260, "j"), (295, "i"), (300, "j"), (400, "j"), (470, "n"), (480, "n")):
+        assert not h.report(h.a, at, phone=net, net=net)
+        seen.append(len(h.notes(h.a)))
+    assert seen == [2, 2, 2, 3, 3, 3, 3, 4], "not silence, and not more than once an hour, or in three hours for the same network"
+
+
+def test_changing_the_network_has_an_end(h):
+    for i in range(700):
+        h.report(h.a, i, phone=f"p{i}", net=f"n{i}")
+        h.minute(i + 0.5)
+    assert len(h.rings()) <= rs.RINGS_PER_STICKER + rs.RINGS_FOR_OTHERS and len(h.notes(h.a)) <= 12
 
 
 def test_a_second_alert_of_a_sticker_is_not_closed_by_the_end_of_the_first(h):
@@ -183,12 +245,13 @@ def test_a_second_alert_of_a_sticker_is_not_closed_by_the_end_of_the_first(h):
     assert [x["state"] for x in h.notes(h.a)] == ["resolved", "open"]
 
 
-def test_a_night_of_one_sticker_has_an_end_and_the_staff_is_told_once(h):
+def test_a_night_of_one_sticker_has_an_end_and_the_staff_is_told(h):
     kinds = ("between", "noise", "door", "light")
     for i in range(47):  # every quarter of an hour, twelve hours
         h.report(h.a, i * 15.2, kinds[i % 4], words=TRAPPED, phone=f"p{i}")
-    assert len(h.rings()) == rs.RINGS_PER_STICKER[0] == 4
-    note, = h.notes(h.a)
+    assert len(h.rings()) == rs.RINGS_PER_STICKER == 4
+    note = h.notes(h.a)[-1]
+    assert len(h.notes(h.a)) <= 4, "and again only after three hours"
     assert note["severity"] == "critical" and "מעלית 1" in note["title"] and note["link"] == rs.STICKERS_LINK and "לכבות" in note["body"] and h.notes() == []
     assert sum(d["report_count"] for d in h.open()) == 47 and all(d["urgency_key"] == "urgent" for d in h.open()), "every report is in the queue"
     assert h.report(h.a, 47 * 15.2 + 60), "and the next night rings"
@@ -197,7 +260,7 @@ def test_a_night_of_one_sticker_has_an_end_and_the_staff_is_told_once(h):
 def test_what_the_staff_is_told_rings_and_reaches_the_manager_of_the_department(h):
     h.n.managers_too(True)
     h.n.joni_manages()
-    for i in range(rs.RINGS_PER_STICKER[0] + 1):
+    for i in range(rs.RINGS_PER_STICKER + 1):
         h.report(h.a, i * 16, mode="separate")
     h.n.send()
     note, = h.notes(h.a)
@@ -207,7 +270,7 @@ def test_what_the_staff_is_told_rings_and_reaches_the_manager_of_the_department(
 
 
 def test_the_count_is_in_the_database(h):
-    for i in range(rs.RINGS_PER_STICKER[0]):
+    for i in range(rs.RINGS_PER_STICKER):
         assert h.report(h.a, i * 16)
     with h.n.db.connection() as conn:  # the drafts and their reports are gone, as after their retention
         conn.execute("DELETE FROM report_sticker_reports")
@@ -266,13 +329,16 @@ def test_a_first_danger_over_the_limit_of_all_reaches_the_staff_and_the_reporter
 
 
 def test_what_is_told_of_a_sticker_goes_out_once_and_not_for_every_report(h):
-    for i in range(rs.RINGS_PER_STICKER[0]):
+    for i in range(rs.RINGS_PER_STICKER):
         assert h.report(h.a, i * 16)
     for i in range(30):
-        assert not h.report(h.a, 80 + i * 15.5, ("between", "noise", "door")[i % 3], words=TRAPPED, mode=("join", "separate")[i % 2])
+        at = 80 + i * 5.5
+        assert not h.report(h.a, at, ("between", "noise", "door")[i % 3], words=TRAPPED, mode=("join", "separate")[i % 2])
         assert len(h.notes(h.a)) == 1
+    assert not h.report(h.a, 262) and len(h.notes(h.a)) == 2, "three hours later: another person on the same network looks the same"
+    assert not h.report(h.a, 300) and len(h.notes(h.a)) == 2
     h.n.send()
-    assert h.notes(h.a)[0]["count"] == 1 and h.n.log(h.notes(h.a)[0]["id"])[("webpush", "joni")] == ("sent", None)
+    assert h.notes(h.a)[-1]["count"] == 1 and h.n.log(h.notes(h.a)[-1]["id"])[("webpush", "joni")] == ("sent", None)
 
 
 def test_a_new_start_of_the_server_does_not_start_the_count_again(settings):
@@ -316,7 +382,8 @@ def test_the_most_a_night_can_ring(h):
     for t in range(0, 700, 16):
         for i, s in enumerate(lifts):
             h.report(s, t + i / 60, phone=f"p{t}-{i}")
-    assert len(h.rings()) <= rs.RINGS_IN_ALL[1] and len(h.notes()) <= 12
+    told = h.n.rows("SELECT COUNT(*) AS n FROM report_sticker_rings WHERE kind IN ('many', 'full')")[0]["n"]
+    assert len(h.rings()) <= rs.RINGS_IN_ALL[1] and told <= rs.TOLD_FREE + 12
 
 
 # ---------------------------------------------------------------- what the manager does
@@ -325,7 +392,7 @@ def test_the_most_a_night_can_ring(h):
 def test_turning_a_sticker_off_closes_what_was_told_and_a_new_code_rings_again(h):
     b = h.sticker("מעלית 2")
     for s in (h.a, b):
-        for i in range(rs.RINGS_PER_STICKER[0] + 1):
+        for i in range(rs.RINGS_PER_STICKER + 1):
             h.report(s, i * 16)
     h.n.ok(h.n.c.post(f"{API}/maintenance/stickers/{h.a}/state", json={"on": False}))
     h.n.ok(h.n.c.post(f"{API}/maintenance/stickers/{b}/replace"))
@@ -386,3 +453,28 @@ def test_a_phone_is_kept_only_as_a_keyed_hash_and_is_the_same_at_every_sticker(m
 
 
 from test_report_sticker_2820 import s4  # noqa: E402, F401 - a fixture
+
+
+# ---------------------------------------------------------------- a new start (last: another installation takes the place of the one above)
+
+
+def test_what_waits_still_rings_after_a_new_start_of_the_server(settings):
+    from fastapi.testclient import TestClient
+    from smplwise.main import create_app
+
+    def put(app, at: float, problem: str) -> None:
+        with app.state.db.connection() as conn:
+            rs.submit(conn, "h1", rs.Report(problem, "join", TRAPPED, None, "he", str(uuid.uuid4())), None, START + dt.timedelta(minutes=at), who=("p", "n"))
+
+    with TestClient(create_app(settings)) as c:
+        c.patch(f"{API}/settings", json={"maintenance.enabled": "true"})
+        with c.app.state.db.connection() as conn:
+            conn.execute("INSERT INTO report_stickers(id, code, code_hash, name, place, kind, department_id, created_by, created_at) VALUES ('s1','c','h1','מעלית','','elevator',?,'t',?)", (MAINT, "2026-01-01T00:00:00Z"))
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('tickets.enabled', 'true')")
+        rev = c.get(f"{API}/tickets/settings").json()["revision"]
+        assert c.put(f"{API}/tickets/settings", json={"revision": rev, "intake": {"enabled": True, "stickers": True, "default_department": MAINT}}).status_code == 200
+        put(c.app, 0, "between")
+        put(c.app, 5, "noise")
+    with TestClient(create_app(settings)) as c, c.app.state.db.connection() as conn:
+        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=10)) == 0
+        assert rs.ring_waiting(conn, START + dt.timedelta(minutes=16)) == 1

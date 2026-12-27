@@ -700,7 +700,7 @@ class MessagingRuntime:
         if self.db is None:
             return
         with obs.Access(self.db).read("tickets.sticker.rings") as conn:
-            if not access.module_on(conn) or not report_stickers.rings_wait(conn):
+            if not report_stickers.rings_wait(conn):
                 return
         with self.db.connection(label="tickets.sticker.rings") as conn:
             report_stickers.ring_waiting(conn, now)

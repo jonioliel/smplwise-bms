@@ -67,13 +67,16 @@ PHOTOS_PER_DRAFT = 5
 # stored and marked as before; only its alert is an ordinary one. The numbers and their reasons: docs/changes/STICKER-RING-CAP-2830.md
 NIGHT = dt.timedelta(hours=12)  # longer than any night of quiet hours, and midnight does not start it again
 RING_AGAIN_MIN = 15  # between two rings of one sticker, whatever the problem
+RINGS_PER_STICKER = 4
+RINGS_FOR_OTHERS = 2  # above those, for reports from networks that did not ring at the sticker: at once, also within the quarter of an hour
 # each is (usual, new): the second for the first ring of a sticker, and for a report from a network that did not ring at it. What is between the two is
 # kept for them, so whoever used up the first does not silence somebody else
-RINGS_PER_STICKER = (4, 6)
 RINGS_PER_PHONE = (6, 8)
 RINGS_PER_NETWORK = (8, 12)
 RINGS_IN_ALL = (12, 24)
-FULL_AGAIN = dt.timedelta(hours=1)  # over the last three the staff is told of new ones once an hour, for all the stickers together
+TOLD_AGAIN = dt.timedelta(hours=1)  # over a limit the staff is told of somebody new again after this
+TOLD_SAME = dt.timedelta(hours=3)  # and of the same ones after this: another person on their network looks the same
+TOLD_FREE = 2  # so many of these in the window at any time, of all the stickers; the next ones once in TOLD_AGAIN
 Keys = tuple[str | None, str | None]  # who reported, for these limits: the phone, the network
 STICKERS_LINK = "#/tickets/maintenance/tags"
 KNOWN_DAYS = 7  # how long an approved report's open request still answers "already reported"
@@ -480,7 +483,7 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
                                            iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN))))
     if draft is not None and not fresh and (not may_keep or _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day) >= (
             JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if serious else 0))):
-        _joined(conn, draft, danger, False, at)  # past the cap a report is counted and takes no row
+        _joined(conn, draft, danger, False, at, new=verdict == "wait")  # past the cap a report is counted and takes no row
         _tell_limit(conn, s, did, verdict)
         return Stored(False, False)
     phone = rep.phone if room_for_phone else None
@@ -492,7 +495,7 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
                   rep.in_danger or ("unanswered" if rep.problem in asked_about(conn, s["kind"]) else None), words or None, phone, phone[-4:] if phone else None,
                   rep.lang, *((image.rel_path, image.sha256, image.bytes, image.width, image.height) if keep else (None,) * 5), at))
     if draft is not None:
-        _joined(conn, draft, danger, rang, at)
+        _joined(conn, draft, danger, rang, at, new=verdict in ("ring", "wait"))
         _tell_limit(conn, s, did, verdict)
     REFUSALS.flush(conn)
     return Stored(keep, draft is None, draft is not None, did if room and not serious and (words or phone) else None)
@@ -517,29 +520,47 @@ _FULL_KEY = "ticket-intake-stickers-all"
 
 
 def _ring_verdict(conn: sqlite3.Connection, s: Mapping[str, Any], draft_id: str, who: Keys, now: dt.datetime) -> str:
-    """The ring limit, for one report of danger: `ring` - it rings, and is counted here | `wait` - its sticker rang a moment ago; when that was for another
-    draft, this one rings after the quarter of an hour (`ring_waiting`) | `many`, `full` - over the limit of the sticker, or of the phone, the network or all
-    the stickers, and the staff is told of it now | `over` - and it was told already. The caller holds the write transaction, so two reports at once are judged in turn."""
-    last = conn.execute("SELECT sticker_id, draft_id, phone_key, net_key, kind, at FROM report_sticker_rings WHERE at > ? ORDER BY at", (iso_s(now - NIGHT),)).fetchall()
+    """The ring limit, for one report of danger: `ring` - it rings, and is counted here | `wait` - its sticker rang a moment ago, and it rings after the quarter
+    of an hour (`ring_waiting`) | `waiting` - as `wait`, and its draft waits already | `many`, `full` - over the limit of the sticker, or of the phone,
+    the network or all the stickers, and the staff is told of it now | `over` - and it was told already. Somebody else than those who rang at the sticker does not wait
+    while a ring for others is left. The caller holds the write transaction, so two reports at once are judged in turn."""
+    last = conn.execute("SELECT * FROM report_sticker_rings WHERE at > ? ORDER BY id", (iso_s(now - NIGHT),)).fetchall()
     rings = [r for r in last if r["kind"] == "ring"]
-    mine = [r for r in rings if r["sticker_id"] == s["id"]]
+    here = [r for r in last if r["sticker_id"] == s["id"]]
+    mine = [r for r in here if r["kind"] == "ring"]
+    phone, net = who
 
-    def note(kind: str) -> str:
-        conn.execute("INSERT INTO report_sticker_rings(sticker_id, draft_id, phone_key, net_key, kind, at) VALUES (?,?,?,?,?,?)", (s["id"], draft_id, *who, kind, iso_s(now)))
+    def note(kind: str, other: bool = False) -> str:
+        conn.execute("INSERT INTO report_sticker_rings(sticker_id, draft_id, phone_key, net_key, kind, other, at) VALUES (?,?,?,?,?,?,?)",
+                     (s["id"], draft_id, phone, net, kind, int(other), iso_s(now)))
         return kind
 
+    others = sum(r["other"] for r in mine)
+    stranger = bool(mine) and net is not None and all(r["net_key"] != net for r in mine)
+    kept = stranger and others < RINGS_FOR_OTHERS
+    new = not mine or stranger
+    full = (len(rings) >= RINGS_IN_ALL[new] or (phone is not None and sum(r["phone_key"] == phone for r in rings) >= RINGS_PER_PHONE[new])
+            or (net is not None and sum(r["net_key"] == net for r in rings) >= RINGS_PER_NETWORK[new]))
     if mine and mine[-1]["at"] > iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)):
-        known = any(r["draft_id"] == draft_id and r["kind"] in ("ring", "wait") for r in last)
-        return "wait" if known else note("wait")
-    phone, net = who
-    new = not mine or (net is not None and all(r["net_key"] != net for r in mine))  # nobody rang here yet, or nobody from there
-    if len(mine) >= RINGS_PER_STICKER[new]:
-        return "over" if any(r["kind"] == "many" and r["sticker_id"] == s["id"] for r in last) else note("many")
-    if (len(rings) >= RINGS_IN_ALL[new] or (phone and sum(r["phone_key"] == phone for r in rings) >= RINGS_PER_PHONE[new])
-            or (net and sum(r["net_key"] == net for r in rings) >= RINGS_PER_NETWORK[new])):
-        since = iso_s(now - FULL_AGAIN) if new else ""
-        return "over" if any(r["kind"] == "full" and r["at"] > since for r in last) else note("full")
-    return note("ring")
+        if kept and not full:
+            return note("ring", other=True)
+        return "waiting" if any(r["draft_id"] == draft_id and r["kind"] == "wait" and r["id"] > mine[-1]["id"] for r in here) else note("wait")
+    told = [r for r in last if r["kind"] in ("many", "full")]
+
+    def tell(kind: str, same: bool, before: list[sqlite3.Row]) -> str:
+        """Once, and again after a while; of all the stickers together at most once an hour after the first ones."""
+        since, hour = iso_s(now - (TOLD_SAME if same else TOLD_AGAIN)), iso_s(now - TOLD_AGAIN)
+        if any(r["at"] > since for r in before) or (len(told) >= TOLD_FREE and any(r["at"] > hour for r in told)):
+            return "over"
+        return note(kind)
+
+    usual = len(mine) - others < RINGS_PER_STICKER
+    if not usual and not kept:
+        many = [r for r in here if r["kind"] == "many"]
+        return tell("many", not stranger or any(r["net_key"] == net for r in many), many)
+    if full:
+        return tell("full", not new, [r for r in told if r["kind"] == "full"])
+    return note("ring", other=not usual)
 
 
 def rings_wait(conn: sqlite3.Connection) -> bool:
@@ -549,17 +570,21 @@ def rings_wait(conn: sqlite3.Connection) -> bool:
 
 def ring_waiting(conn: sqlite3.Connection, now: dt.datetime) -> int:
     """The dangers that came a moment after a ring of their sticker, once its quarter of an hour is over: one ring for all that still wait at the sticker,
-    within the same limits. A decision about the draft that rang does not silence them, and a draft that was decided or rang meanwhile waits no more."""
+    within the same limits. A decision about the draft that rang does not silence them. A draft that was decided meanwhile does not ring, and a ring of the sticker
+    after they came was for them too."""
+    if not is_on(conn):
+        conn.execute("DELETE FROM report_sticker_rings WHERE kind = 'wait'")
+        return 0
     n, done = 0, set()
     for r in conn.execute("SELECT * FROM report_sticker_rings WHERE kind = 'wait' ORDER BY id").fetchall():
         sid, did = r["sticker_id"], r["draft_id"]
-        rang = conn.execute("SELECT 1 FROM report_sticker_rings WHERE kind = 'ring' AND draft_id = ?", (did,)).fetchone()
-        s = conn.execute("SELECT id, name FROM report_stickers WHERE id = ?", (sid,)).fetchone()
+        rang = conn.execute("SELECT 1 FROM report_sticker_rings WHERE kind = 'ring' AND sticker_id = ? AND id > ?", (sid, r["id"])).fetchone()
+        s = conn.execute("SELECT id, name FROM report_stickers WHERE id = ? AND disabled_at IS NULL AND removed_at IS NULL", (sid,)).fetchone()
         if sid in done or s is None or rang or not store_stickers.is_open(conn, did):
             conn.execute("DELETE FROM report_sticker_rings WHERE id = ?", (r["id"],))
             continue
         verdict = _ring_verdict(conn, s, did, (r["phone_key"], r["net_key"]), now)
-        if verdict == "wait":
+        if verdict == "waiting":
             continue
         conn.execute("DELETE FROM report_sticker_rings WHERE id = ?", (r["id"],))
         done.add(sid)
@@ -625,15 +650,18 @@ def _suggestion(conn: sqlite3.Connection, s: Mapping[str, Any], label: str, body
     return sug
 
 
-def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, rang: bool, at: str) -> None:
+def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, rang: bool, at: str, *, new: bool = False) -> None:
     """Count, time - and danger. The draft's text and `revision` stay: otherwise a flood of joins would refuse every decision a handler makes,
-    and he would approve words he never saw. The joined words are listed beside the draft."""
+    and he would approve words he never saw. The joined words are listed beside the draft. Only a danger that rings, or is the first to wait for its
+    ring, moves the revision (`new`): whoever decides without having seen it is asked to look again, and the ring limit keeps that rare."""
     store_stickers.count_join(conn, draft["id"], at)
     if not danger:
         return
     flags = json.loads(draft["flags"] or "[]")
     if "safety" not in flags:
         store_stickers.mark_urgent(conn, draft["id"], intake._dumps([*flags, "safety"]))
+    if new:
+        store_stickers.moved(conn, draft["id"])
     if rang:
         intake.notify_danger(conn, draft["id"], sticker=True)  # its own alert: the "new draft" one is still open and would swallow it
 

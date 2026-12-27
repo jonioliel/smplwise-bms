@@ -104,6 +104,13 @@ def rows(s4, sql: str, *args) -> list[dict]:
         return [dict(r) for r in conn.execute(sql, args)]
 
 
+def quarter(s4) -> int:
+    """The quarter of an hour of the ring limit is over, and the worker's minute comes: how many rings that waited went out."""
+    with s4.db.connection() as conn:
+        conn.execute("UPDATE report_sticker_rings SET at = strftime('%Y-%m-%dT%H:%M:%SZ', at, '-16 minutes')")
+        return rs.ring_waiting(conn, dt.datetime.now(dt.timezone.utc))
+
+
 def tickets(s4) -> int:
     return rows(s4, "SELECT COUNT(*) AS n FROM tickets")[0]["n"]
 
@@ -658,12 +665,10 @@ def test_danger_alerts_again_on_a_draft_that_was_already_urgent_and_with_the_cla
     d = drafts(s4)[0]
     assert d["urgency"] == "urgent"
     n = len(alerts(s4))
-    fill(s4, code, 1, details="יש אדם לכוד")
-    assert len(alerts(s4)) == n + 1
-    fill(s4, code, 5, details="יש אדם לכוד")
-    assert len(alerts(s4)) == n + 1, "once in a quarter of an hour, not one per report"
-    with s4.db.connection() as conn:
-        conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+    fill(s4, code, 6, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n, "the same phone: once in a quarter of an hour, not one per report"
+    assert quarter(s4) == 1 and len(alerts(s4)) == n + 1, "and then it rings by itself"
+    assert quarter(s4) == 0 and len(alerts(s4)) == n + 1
     fill(s4, code, 2, details="יש אדם לכוד")
     assert len(alerts(s4)) == n + 2, "a false danger does not silence a true one for good"
     assert sum(a["state"] != "resolved" for a in alerts(s4)) == 2, "the new draft and the last danger"
@@ -711,7 +716,8 @@ def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
     n, before = len(drafts(s4)), len(alerts(s4))
     assert report(c, code, "between", ua="b", in_danger="yes").status_code == 200
     assert report(c, code, "other", details="אדם לכוד בפנים", ua="c").status_code == 200
-    assert len(drafts(s4)) == n and len(alerts(s4)) == before + 2, "another problem rings at once"
+    assert len(drafts(s4)) == n and len(alerts(s4)) == before + 1, "somebody else rings at once, also where he can only join"
+    assert quarter(s4) == 1 and len(alerts(s4)) == before + 2, "and his next one rings when the quarter of an hour is over"
     d = next(one(s4, x["id"]).json() for x in drafts(s4) if x["report_count"] == 3)
     assert d["urgency"] == "urgent" and "safety" in d["flags"]
     assert [(r["problem"], r["details"], r["danger"]) for r in d["reports"][1:]] == [("between", "", True), ("other", "אדם לכוד בפנים", True)]
@@ -740,6 +746,8 @@ def test_a_danger_rings_again_after_the_team_read_the_first_one(s4):
     with s4.db.connection() as conn:
         conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
     fill(s4, code, 1, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n, "the same phone waits for the quarter of an hour"
+    assert quarter(s4) == 1
     assert len(alerts(s4)) == n + 1 and alerts(s4)[-1]["state"] == "open"
 
 

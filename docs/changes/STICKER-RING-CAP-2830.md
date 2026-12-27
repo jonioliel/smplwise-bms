@@ -12,25 +12,32 @@ Counted over a rolling window of 12 hours (`report_stickers.NIGHT`): longer than
 | Limit | Number | Why |
 |---|---|---|
 | Between two rings of one sticker | 15 minutes, whatever the problem | Whoever was rung a moment ago goes to look at this sticker anyway. Counted for the sticker, not for the draft, so a decision about a draft does not start it again |
-| One sticker | 4; up to 6 for a network that did not ring there | The first ring and three reminders, 45 minutes at least. Whoever did not wake up by then is reached by the reminders of the alert itself, not by a fifth one |
+| One sticker | 4, and 2 more for somebody else | The first ring and three reminders, 45 minutes at least. Whoever did not wake up by then is reached by the reminders of the alert itself, not by a fifth one |
 | One phone, all stickers | 6; up to 8 | One person seldom meets more than one or two dangers in a night |
 | One network, all stickers | 8; up to 12 | Two phones side by side. Half of the places of the installation always stay for other networks |
 | All stickers together | 12; up to 24 | 12 is three stickers at their full number. The other 12 are kept for whoever did not ring yet |
 
-The second number is for the first ring of a sticker in the window, and for a report from a network that did not ring at that sticker.
+The rule behind them: somebody else is always heard, and nobody wakes the staff without an end. The second number of a line is for the first ring of a sticker in the window, and
+for a report from a network that did not ring at that sticker.
 
-- **A danger that comes within the quarter of an hour** and is not in the draft that rang waits for the end of the quarter and rings then, one ring for all that wait at the
-  sticker, within the same limits. The worker looks once a minute. A draft that was decided meanwhile does not ring.
-
+- **Somebody else**, a report from a network that did not ring at the sticker, rings at once, also within the quarter of an hour and also after the 4. There are 2 such rings for a sticker.
+- **Whoever rang already**, and somebody else when those 2 are used, waits for the end of the quarter of an hour, and one ring goes out then for all that wait at the sticker,
+  within the same limits. The worker looks once a minute, with or without a WhatsApp account, and the waiting is in the database, so a restart does not lose it. A request that
+  was decided meanwhile does not ring; nor does a sticker, or a module, that was turned off.
+- A danger that joins a request and rings, or is the first to wait there, moves the revision of the request. Whoever decides from a page that does not show it yet is
+  asked to load it again. The ring limit keeps this rare, so many reports do not hold a decision back.
 - **The first danger of a sticker rings at once**, in every setting and whatever ordinary reports came before it. A sticker at its limit takes nothing from another one.
-- The phone is told apart by its network and browser string, so two alike phones on one Wi-Fi are one phone. That is why the first ring of a sticker has more room.
+- The phone is told apart by its network and browser string, so two alike phones on one Wi-Fi are one phone, and two people on one Wi-Fi are one network. The report of the second enters the
+  queue at once, urgent, and one ring goes out at the end of the quarter.
 
 ## When a limit is met
 
-- **A sticker over its 4:** one critical alert, "ריבוי דיווחים מהמדבקה ...", once in the window: most of the next ones wait in the queue and do not ring. It leads to the
-  page where the sticker is turned off. The managers of the department get it too, with a link to the queue.
+- **A sticker over its rings:** one critical alert, "ריבוי דיווחים מהמדבקה ...": most of the next ones wait in the queue and do not ring. A report from one more network
+  brings it again after an hour, and reports of the same network after three: another person there looks the same to the server. It leads to the page where the sticker is
+  turned off. The managers of the department get it too, with a link to the queue.
 - **The phone, the network, or all the stickers together:** one critical alert for all of them, "ריבוי דיווחי סכנה ממדבקות". While dangers go on coming from stickers, or networks, that
   did not ring in the window, it rings again at most once an hour. So also over the limit of the installation the staff hears within the hour that a danger waits.
+- Of all these alerts together two may come at any time, and the next ones once an hour: 14 at the most in 12 hours, beside the 24 rings.
 - **What is seen then:** the staff gets that critical alert, and beside it the ordinary alert of the request ("פנייה דחופה ממתינה לאישור"), which the quiet hours hold back.
   In the queue the request is urgent and marked as a danger. The reporter reads the same as after every report: it was received, and the staff will look at it.
   Nothing on the page says that somebody was alerted: "already reported" gives only the time of the first report (until now it went on "and the team knows"),
@@ -60,14 +67,20 @@ Critical alerts of stickers have an allowance of their own (over WA-DANGER-LIMIT
 
 ## Data
 
-Migration **0282**, `report_sticker_rings`: sticker, kind (`ring`, `wait`, `many`, `full`), draft, time, and two keyed hashes of 16 characters as in
+Migration **0282**, `report_sticker_rings`: sticker, kind (`ring`, `wait`, `many`, `full`), whether it was a ring for somebody else, draft, time, and two keyed hashes of 16 characters as in
 `ticket_link_access`: of the network with the browser string, and of the network alone. Neither the network nor the string is stored. Kind `wait` is a danger that rings later. A row is deleted by the hourly step after 12 hours. Not in the project backup, and listed among the
 product's own work there. Rollback: an older version ignores the table.
 
+## Before it is turned on
+
+The networks are told apart by the client address that the public listener gets. Behind a proxy that does not pass it on, all the phones are one network, and the places that
+are kept for somebody else do not work: the sticker then has its 4 rings, and the next ones wait. Check the address before the stickers are turned on.
+
 ## Verification
 
-On the PC, on 55b30ab5c3: `test_sticker_ring_limit_2830.py` 32 passed. After it came the ring that waits, the limit of a network and the page's sentence: the test file as it is now, the
-related files and the page's specs are NOT_RUN on this head and go to the runner: `test_sticker_rings_2820`, `test_sticker_danger_ask_2830`, `test_sticker_danger_managers_2830`,
-`test_sticker_flood_2820` and `test_migration_numbers_2830` (changed here), `test_report_sticker_2820`, `test_report_sticker_erase_2820`, `test_sticker_near_2830`, `test_sticker_unread_2830`,
-`test_intake_urgent_managers_2820`, `test_intake_urgent_rings_2811`, `test_wa_danger_limit_2820`, `test_notify_whatsapp`, `test_send_ledger_contract_2820`, `test_backup_left_out_2820`,
-the tests of the worker (`test_ticket_queue_alone_2830`, `test_tickets_outbox*`), `unit-report-sticker-2820`, `unit-sticker-danger-2830`, `unit-stickers-2820` and `report-sticker-2820`.
+The first head of this change, 55b30ab5c3: 32 of 32 of `test_sticker_ring_limit_2830.py` passed on the PC; on the runner 24 of 26 files passed. Four cases, in
+`test_report_sticker_2820` and `test_sticker_flood_2820`, asked for a ring at once after every danger; they now ask for it at once from another network, and at the end of the
+quarter from the same phone.
+
+This head (the ring that waits, the places for somebody else, the limit of a network, the page's sentence): NOT_RUN as it is. A version on the way ran on the PC with 7 failures:
+one was a rule that was replaced, the others were in the new tests, and they are corrected here. The same 26 files, the queue tests, the page's specs and the language checks go to the runner.
