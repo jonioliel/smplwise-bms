@@ -49,6 +49,10 @@ export const en = {
     micAt: { talking: 'The microphone is open at {name}', muted: 'The microphone is muted at {name}' },
     disconnect: 'Disconnect',
   },
+  screen: {
+    ringing: 'Ringing at {name}',
+    pictureAlt: 'Picture from the entrance',
+  },
   log: {
     title: 'Recent calls',
     empty: 'No calls in the log',
@@ -91,5 +95,19 @@ export const en = {
     retry: 'Try again',
     readOnly: 'Only a system administrator can change this',
     needRole: 'Choose at least one role',
+  },
+  screens: {
+    title: 'Calls on wall displays and kiosks',
+    sub: 'Off on every screen until it is switched on',
+    none: 'There is no wall display or kiosk account yet',
+    kind: { wall: 'Wall display', kiosk: 'Kiosk', person: 'Staff account' },
+    showOn: 'Show calls on {name}',
+    picture: 'Picture of the visitor',
+    pictureText: 'Everyone in front of the screen will see it',
+    add: 'Add a staff account',
+    addText: 'For a desk that opens the kiosk page, such as a reception',
+    choose: 'Choose an account',
+    remove: 'Remove',
+    removeName: 'Remove {name} from the list',
   },
 };

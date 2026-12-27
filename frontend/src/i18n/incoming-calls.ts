@@ -54,6 +54,11 @@ const he = {
     micAt: { talking: 'המיקרופון פתוח ב{name}', muted: 'המיקרופון מושתק ב{name}' },
     disconnect: 'נתק',
   },
+  /** CALL-ON-WALL-KIOSK-2830: a wall display and the kiosk page - what everybody in front of it may read. */
+  screen: {
+    ringing: 'מצלצלים ב{name}',
+    pictureAlt: 'תמונה מהכניסה',
+  },
   log: {
     title: 'שיחות אחרונות',
     empty: 'אין שיחות ביומן',
@@ -96,6 +101,20 @@ const he = {
     retry: 'נסה שוב',
     readOnly: 'רק מנהל מערכת יכול לשנות',
     needRole: 'יש לבחור לפחות תפקיד אחד',
+  },
+  screens: {
+    title: 'שיחות על מסך קיר וקיוסק',
+    sub: 'כבוי בכל מסך עד שמפעילים אותו',
+    none: 'אין עדיין מסך קיר או חשבון קיוסק',
+    kind: { wall: 'מסך קיר', kiosk: 'קיוסק', person: 'חשבון של עובד' },
+    showOn: 'הצגת שיחות במסך {name}',
+    picture: 'תמונת המבקר',
+    pictureText: 'כל מי שעומד מול המסך יראה אותה',
+    add: 'הוספת חשבון של עובד',
+    addText: 'לעמדה שפותחת את דף הקיוסק, למשל קבלה',
+    choose: 'בחירת חשבון',
+    remove: 'הסרה',
+    removeName: 'הסרת {name} מהרשימה',
   },
 };
 

@@ -75,6 +75,13 @@ def camera_snapshot(
     if station is None or not ia.Authority(conn, principal).station(READ, station_id):  # CR-036 S3: off the chain = not found
         raise ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה ב־WisKey.")
     require_recorder(conn, principal, None, "video.live")  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder
+    return station_still(settings, conn, principal, station)
+
+
+def station_still(settings: Any, conn: sqlite3.Connection, principal: Principal, station: dict[str, Any], since: float | None = None) -> Response:
+    """The still itself, for a caller whose right to it the route has already decided. `since` (epoch seconds): a kept copy that is older
+    than this is not served, neither as fresh nor as the last one known (CALL-ON-WALL-KIOSK-2830: the visitor before this one)."""
+    station_id = station["id"]
     if not station.get("camera_entity"):
         raise ApiError(404, "intercom_no_camera", tpl("לעמדה {name} אין מצלמה ב־WisKey.", name=station['name']))
     from ..services import wiskey_auto_install as wai
@@ -110,6 +117,8 @@ def camera_snapshot(
     max_age = setting_value(conn, "snapshots.max_age_s")
     path = _still_path(settings, station_id)
     cached = _read_still(path)
+    if cached is not None and since is not None and cached[1] < since:
+        cached = None
     if cached is not None and time.time() - cached[1] < max_age:
         age = int(time.time() - cached[1])
         return Response(cached[0], media_type="image/jpeg", headers={"Cache-Control": f"private, max-age={max(1, max_age - age)}", "X-Snapshot-Age": str(age)})

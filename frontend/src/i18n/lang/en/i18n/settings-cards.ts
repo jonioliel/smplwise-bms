@@ -47,6 +47,8 @@ export const en = {
     phrasesBuiltIn: 'Built-in phrases',
     phrases: '{n} phrases',
     callsOff: 'Off',
+    callsOffStaff: 'Off for staff',
+    callsOnScreens: 'Wall displays and kiosks: {n}',
     callsEveryone: 'Everyone who may answer',
     callsRoles: 'Chosen roles ({n})',
     callsStationsAll: 'All stations',

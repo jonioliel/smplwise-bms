@@ -137,6 +137,21 @@ export function callsSummary(mode: 'off' | 'everyone' | 'roles', roles: number, 
   return [mode === 'roles' ? fill(t.callsRoles, { n: roles }) : t.callsEveryone, stations ? fill(t.callsStations, { n: stations }) : t.callsStationsAll, sound ? t.callsRing : t.callsQuiet].join(' · ');
 }
 
+/** CALL-ON-WALL-KIOSK-2830: what the second setting of the calls card says to its line: the screens that show a call (saved), and its unsaved changes.
+ * `on: null` = not known: the list was not read yet, or could not be read. */
+export interface CallScreensState {
+  on: number | null;
+  dirty: boolean;
+}
+
+/** The line of the calls card: `staff` (`callsSummary`), and the screens that show a call. "Off" alone is said only when it is known that no screen does. */
+export function callsLine(staff: string, screens: CallScreensState): string {
+  const t = sct().sum;
+  const only = screens.on !== 0 && staff.endsWith(t.callsOff) ? staff.slice(0, -t.callsOff.length) + t.callsOffStaff : staff;
+  const line = screens.on ? `${only} · ${fill(t.callsOnScreens, { n: screens.on })}` : only;
+  return withUnsaved(line, screens.dirty && !staff.startsWith(t.unsaved));
+}
+
 /** "בדיקה ידנית צד לצד": the ticked items. */
 export function checklistSummary(done: number, all: number): string {
   return fill(sct().sum.checklist, { done, all });

@@ -52,6 +52,7 @@ import {
   type AccessCardId,
   type AccessLayout,
   type FoldSummaryDetail,
+  type CallScreensState,
 } from '../access-control/settings-cards-logic';
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
@@ -264,6 +265,7 @@ export class SystemDiagnostics extends LitElement {
   @state() accessWide = true;
   @state() foldSummary: Partial<Record<AccessCardId, string>> = {};
   @state() foldPresent: Partial<Record<AccessCardId, boolean>> = {};
+  @state() callScreens: CallScreensState = { on: null, dirty: false }; // CALL-ON-WALL-KIOSK-2830: the second setting of the calls card
   private accessLink: AccessCardId | null = null;
   @state() health: { discovery?: Record<string, unknown>; video_codecs?: VideoCodecs; remote?: { live_streams?: number } } | null = null;
 
