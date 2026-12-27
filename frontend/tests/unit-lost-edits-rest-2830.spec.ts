@@ -8,7 +8,7 @@ import { beginEdit, draftOf, flatDraft, widen } from '../src/messaging/accounts-
 import type { Draft } from '../src/messaging/accounts-model';
 
 // LOST-EDITS-REST-2830: the forms of the row as flat forms of components/shared-edit.ts. Every name is invented.
-const PACING = { min_gap_s: 5, jitter_s: 2, per_hour: 20, per_day: 100, per_recipient_hour: 3, hold_when_down_min: 30 };
+const PACING = { min_gap_s: 5, jitter_s: 2, per_hour: 20, per_day: 100, per_recipient_hour: 3, per_recipient_danger_hour: 20, hold_when_down_min: 30 };
 const DRAFT: Draft = {
   accounts: [{ key: 'entry:A', kind: 'discovered', label: 'Office', shared_outside: false, pacing: PACING },
     { key: 'manual:b', kind: 'manual', label: '', shared_outside: true, pacing: PACING, account: '123', status_entity_id: null }],
