@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -85,6 +85,7 @@ class RuleIn(BaseModel):
 
 class Shown(BaseModel):
     """The cameras and the devices of the scope as the editor was given them."""
+    model_config = ConfigDict(extra="forbid")
     camera_ids: list[str] = Field(max_length=200)
     entity_ids: list[str] = Field(max_length=200)
 
