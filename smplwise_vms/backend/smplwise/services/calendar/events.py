@@ -19,7 +19,7 @@ from ..tickets.hours import _local_instant
 from . import guests, model, notices, occ
 from .access import Ctx, Denied, detail_level, get_visible, scope_of
 from .calendars import new_id, user_label
-from .recurrence import LOCAL_FMT, RuleError, parse_rule, series_end
+from .recurrence import LOCAL_FMT, RuleError, dates_before, parse_rule, series_end
 
 UTC = dt.timezone.utc
 
@@ -57,6 +57,7 @@ class Draft:
     guests: list[dict[str, str]]
     automation_hold: bool
     occs: list[Any] = field(default_factory=list)
+    exdates: list[str] = field(default_factory=list)  # a series that is split: the dates that stay out of the new one
 
 
 def _times(body: dict[str, Any], tz: str, all_day: bool) -> tuple[dt.datetime, dt.datetime, dt.datetime, dt.datetime]:
@@ -173,15 +174,17 @@ def name_conflicts(ctx: Ctx, conflicts: list[dict[str, Any]]) -> list[dict[str, 
 
 
 def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, exclude: set[str] = frozenset(), skip_rule_checks: bool = False,
-             kept_start: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
+             kept_start: bool = False, split: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
     """Applies hours, holidays, duration, step, lead, horizon, capacity, conflicts and approval. Raises 422 for a hard rule; returns the
     per-holder plan and the soft findings (outside_hours, holiday_hits, capacity_ok). `kept_start`: a booking whose start did not change - how long
-    ahead a room must be booked was settled when it was."""
+    ahead a room must be booked was settled when it was. `split`: the dates that were left of a series that exists."""
     conn = ctx.conn
     ev_like = {"id": "", "local_start": d.local_start.strftime(LOCAL_FMT), "local_end": d.local_end.strftime(LOCAL_FMT), "tz": d.tz, "rrule": d.rrule,
-               "exdates_json": "[]", "holiday_skip": int(d.holiday_skip)}
+               "exdates_json": json.dumps(d.exdates), "holiday_skip": int(d.holiday_skip)}
     try:
         d.occs = occ.event_occurrences(conn, ev_like, settings, now)  # type: ignore[arg-type]
+        if not d.occs and split:  # it goes on past the window: its first dates there
+            d.occs = occ.event_occurrences(conn, ev_like, settings, now, window=(d.starts, d.starts + dt.timedelta(days=settings["series_horizon_days"])))  # type: ignore[arg-type]
     except RuleError as exc:
         raise _422(exc.code, "הסדרה ארוכה מדי." if exc.code == "series_too_large" else "חוק החזרתיות אינו נתמך.") from None
     if not d.occs:
@@ -617,7 +620,15 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if scope == "occurrence" and ev["rrule"]:
         merged.pop("rrule", None)
         merged.pop("holiday_skip", None)
+    split = scope == "following" and bool(ev["rrule"]) and str(ostart)[:10] > ev["local_start"][:10]
+    if split:
+        if not _series_has(conn, ev, settings, str(ostart), now):
+            raise ApiError(404, "not_found", "המועד לא נמצא בסדרה.")
+        merged = _from_date(ev, body, merged, str(ostart))
     d = draft_from(ctx, settings, {**merged, "calendar_id": target_cal["id"]}, target_cal, target_role or "view")
+    if split:  # a date that was taken out stays out, also at the new hours
+        by = d.local_start - dt.datetime.strptime(str(ostart), LOCAL_FMT)
+        d.exdates = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in json.loads(ev["exdates_json"] or "[]") if x >= str(ostart))
     held = occ.held_of(ev)
     if held and ev["state"] == "pending" and scope == "series" and not ev["rrule"] and _on_slot(d, target_cal, held):
         # the change is taken back (the grid's undo, or the organizer moved it home): the approved booking returns at once
@@ -649,7 +660,7 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if _inside(ev, d, was, scope):  # nothing is asked for beyond what the room already gave
         rooms = {k: v for k, v in rooms.items() if v[1] != "confirmed"}
     d.rooms = [r for r, _ in rooms.values()]
-    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time, kept_start=d.starts == was)
+    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time, kept_start=d.starts == was, split=split)
     # a room that was approved and would have to wait at the new time; one that still waited goes on waiting
     lost_room = any(pl.state == "pending" and rooms[pl.cal["id"]][1] == "confirmed" for pl in plans[1:])
     new_held: dict[str, Any] | None = held if ev["state"] == "pending" else None
@@ -701,24 +712,17 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             _insert_event(conn, row)
         occ.rebuild(conn, eid, settings, now)
     elif scope == "following" and ev["rrule"]:
-        if not _series_has(conn, ev, settings, ostart, now):
+        if not split and not _series_has(conn, ev, settings, ostart, now):
             raise ApiError(404, "not_found", "המועד לא נמצא בסדרה.")
-        first = dt.datetime.strptime(ev["local_start"], LOCAL_FMT).date()
         target = eid
-        if dt.datetime.strptime(ostart, LOCAL_FMT).date() > first:
+        if split:
             target = new_id("evt")
-            if not time_change or "start" not in body:  # the new series starts at the chosen occurrence, same wall-clock times unless moved
-                dur = dt.datetime.strptime(ev["local_end"], LOCAL_FMT) - dt.datetime.strptime(ev["local_start"], LOCAL_FMT)
-                ls = dt.datetime.strptime(ostart, LOCAL_FMT).replace(hour=d.local_start.hour, minute=d.local_start.minute)
-                d.local_start, d.local_end = ls, ls + dur
-                d.starts, d.ends = _parse_start_utc(ev, ls.strftime(LOCAL_FMT)), _local_instant((ls + dur).date(), (ls + dur).time(), ZoneInfo(ev["tz"]))
             _cut_before(conn, ev, ostart, p.user_id, stamp)
-            cols = _cols(d, new_state, p.user_id, stamp)
-            cols["rrule"] = d.rrule if "rrule" in body else ev["rrule"]
+            cols = _cols(d, new_state, p.user_id, stamp)  # the series that was compared, date for date
             sup = series_end(parse_rule(cols["rrule"]), d.local_start, d.local_end, d.tz, 400) if cols["rrule"] else None
             cols["series_until"] = model.iso(sup) if sup else None
             row = {"id": target, "calendar_id": ev["calendar_id"], "kind": ev["kind"], "organizer_user_id": ev["organizer_user_id"], "source": "arx", "created_by": p.user_id,
-                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": "[]", **cols}
+                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": json.dumps(d.exdates), **cols}
             _insert_event(conn, row)
             moved = {pl.cal["id"]: (pl.state, int(pl.contested)) for pl in plans[1:]}
             for r in conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (eid,)).fetchall():
@@ -866,6 +870,25 @@ def _merged_body(ev: sqlite3.Row, body: dict[str, Any]) -> dict[str, Any]:
         if k in body:
             base[k] = body[k]
     return base
+
+
+def _from_date(ev: sqlite3.Row, body: dict[str, Any], merged: dict[str, Any], ostart: str) -> dict[str, Any]:
+    """CALENDAR-COUNT-SPLIT-2830: the proposed values of a series that is split at `ostart`, as they will be stored - so that what is compared with the
+    bookings that exist is the new series and not the old one. It starts at that date unless the user moved it, and a rule with a COUNT goes on
+    counting: every date of the rule before the split was one of them, also one that was taken out or moved. A number that the user changed holds."""
+    ls = dt.datetime.strptime(ostart, LOCAL_FMT)
+    le = ls + (dt.datetime.strptime(ev["local_end"], LOCAL_FMT) - dt.datetime.strptime(ev["local_start"], LOCAL_FMT))
+    out = {**merged, "start": body.get("start", model.iso(_parse_start_utc(ev, ostart))),
+           "end": body.get("end", model.iso(_local_instant(le.date(), le.time(), ZoneInfo(ev["tz"]))))}
+    was, text = parse_rule(ev["rrule"]), merged["rrule"]
+    try:
+        same = was.count is not None and parse_rule(text).count == was.count
+    except (RuleError, AttributeError):
+        same = False  # no rule, or one that `draft_from` refuses
+    if same:
+        left = was.count - dates_before(was, dt.datetime.strptime(ev["local_start"], LOCAL_FMT), ls)
+        out["rrule"] = ";".join(f"COUNT={left}" if x.strip().upper().startswith("COUNT=") else x for x in text.strip().upper().removeprefix("RRULE:").split(";"))
+    return out
 
 
 def _cols(d: Draft, state: str, who: str, stamp: str) -> dict[str, Any]:
