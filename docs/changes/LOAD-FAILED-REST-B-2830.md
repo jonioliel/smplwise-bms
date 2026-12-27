@@ -25,3 +25,12 @@ Status, run on the PC at 6fb7cc39a6 (over TRAIN-2820 at f61778741c):
 - Neighbours, desktop only: device activity, device cards, reminder log layout, calendar views, camera wall, tickets overview, WisKey schedule writes, home, maintenance: passed (3 skipped).
 - Pictures were looked at in Hebrew, desktop and phone. The phone has no events panel beside the large camera.
 - NOT_RUN: the build, the types of the whole project, the pixel comparison, the tablet, English pictures, a live server.
+
+After the review of 12c6cdc5b9 (the auto-off and the off key of a device), run on the PC at e18f947264:
+
+- The seven new tests of the device card failed on the code of 12c6cdc5b9; "turns nothing on" also failed on 7a8c2e98f6, the fix before the last one.
+- The whole file passes with the change: 13 on desktop. The device tests were also run on the phone, in the copy that takes the pictures.
+- Types, eslint and 54 unit tests (load state, translations, device activity, tickets of a device): passed.
+- Neighbours, desktop only: device activity (1 skipped), device cards and their verification, tickets of a device: passed. The other neighbours above were not run again.
+- Pictures were looked at in Hebrew, light, desktop and phone.
+- Known: while the state of the device is read for the first time, the card shows its loading look and has no off key yet.
