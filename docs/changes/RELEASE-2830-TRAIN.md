@@ -72,8 +72,10 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 57 | BACKUP-CHECKED-2830 | `af24233096` | with LOST-EDITS-REST-C-2830 |
 | 58 | BACKUP-ROWS-2830 | `1c8d13f6b8` | with LOST-EDITS-REST-C-2830 |
 | 59 | LOST-EDITS-REST-2830 | `70428fead6` | with LOST-EDITS-REST-C-2830 |
-| 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec` | with LOST-EDITS-REST-C-2830 |
+| 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec`, `7d6632532c` | with LOST-EDITS-REST-C-2830, `893a47abd5` |
 | 61 | LOST-EDITS-REST-C-2830 | `a53b319396`, `9eea50c076` | `6e193b21fd` |
+| 62 | CALENDAR-COUNT-SPLIT-2830 | `aa08112412`, `9798cb17a5` | `9d21d755e5`, `38f6a8d475` |
+| 63 | LANG-LOADS-ONCE-2830 | `8b2b56917f` | `2e7a2703e7`, `8b2b56917f` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -134,6 +136,8 @@ What each one is:
 - BACKUP-CHECKED-2830: an archive is read back before it counts, and a copy outside the computer that failed is sent again
 - BACKUP-ROWS-2830: the approval of the texts of the backup (documents)
 - LOST-EDITS-REST-2830, -B, -C: more forms and lists that two people have open at once keep what both saved
+- CALENDAR-COUNT-SPLIT-2830: a series with a number of dates that is edited from a date on keeps its number, and is compared on the dates that are stored
+- LANG-LOADS-ONCE-2830: the specs that look at a page in English open it in English, with one load (tests only)
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -149,8 +153,9 @@ alone, and the other rooms went along as approved:
 
 Rows: CALENDAR-ROOM-MOVE-2830 and CALENDAR-DISPLACE-GUARD-2830. The upgrade does not look for rooms that were already booked twice and does not change them.
 
-Left for CALENDAR-REST-2850, in 2.82 too: "from a date on" with a change of the title alone brings back the dates that were taken out, and a change of the holiday rule or of the time zone, are not compared (no
-screen sends them); repeating maintenance that expired and is reopened by one room brings its approved room back without a comparison.
+CALENDAR-COUNT-SPLIT-2830: "from a date on" no longer adds dates at the end of a series with a number of dates, and a date that was taken out stays out.
+
+Left for CALENDAR-REST-2850, in 2.82 too: a change of the holiday rule or of the time zone is not compared (no screen sends them); repeating maintenance that expired and is reopened by one room brings its approved room back without a comparison.
 
 ## 2. Migrations
 
@@ -203,7 +208,7 @@ The rows 51 to 61 were left out of the table of the branches and were found on t
 
 ## 5. What a person sees
 
-- **Bookings:** when a booking is moved, made longer or brought back, one date or a series, its other rooms are compared too, and a taken room refuses the change. Whoever approves sees every booking that gives way, and only those give way. What did not load is not shown as free.
+- **Bookings:** when a booking is moved, made longer or brought back, one date or a series, its other rooms are compared too, and a taken room refuses the change. Whoever approves sees every booking that gives way, and only those give way. A series that is changed from a date on keeps the number of its dates. What did not load is not shown as free.
 - **Bills:** a payment is written with its sum and can be taken back; what was paid above a bill comes off the next one; a payment has a day that makes sense; a bill for a part of the period waits for a
   person; days that no bill will have are told; before a bill is issued the screen says when it does not tell how to pay.
 - **Meters:** the opening reading of a water or an electricity meter is typed in the draft of the bill, a corrected bill too; what it adds is said before it is saved.
