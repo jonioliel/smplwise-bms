@@ -233,6 +233,10 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   @state() protected compact = false;
   private compactMq?: MediaQueryList;
   private readonly onCompact = () => (this.compact = !!this.compactMq?.matches);
+  /** The least room, up to 1023 px: the tree is narrower too. */
+  @state() protected tight = false;
+  private tightMq?: MediaQueryList;
+  private readonly onTight = () => (this.tight = !!this.tightMq?.matches);
   private stopAccess?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
@@ -291,6 +295,9 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     this.compactMq = globalThis.matchMedia?.('(max-width: 1365px)');
     this.compactMq?.addEventListener('change', this.onCompact);
     this.onCompact();
+    this.tightMq = globalThis.matchMedia?.('(max-width: 1023px)');
+    this.tightMq?.addEventListener('change', this.onTight);
+    this.onTight();
     void this.load(true);
     this.poller.every('rows', POLL_MS, () => this.load(false));
   }
@@ -298,6 +305,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   disconnectedCallback() {
     this.narrowMq?.removeEventListener('change', this.onNarrow);
     this.compactMq?.removeEventListener('change', this.onCompact);
+    this.tightMq?.removeEventListener('change', this.onTight);
     this.stopAccess?.();
     super.disconnectedCallback();
   }
