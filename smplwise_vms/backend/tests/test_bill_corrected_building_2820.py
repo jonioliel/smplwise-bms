@@ -25,7 +25,7 @@ def corrected(w, base: str, bill: dict, before: str, now: str) -> dict:  # noqa:
             conn.execute(f"UPDATE {table} SET total = ? WHERE id = ?", (total, bid))
 
     of(bill["id"], before)
-    w.ask("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-09-10"})
+    w.ask("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-09-10", "before_issue": True})
     new = w.issue(w.ask("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=201), base)
     of(new["id"], now)
     return new
@@ -47,7 +47,7 @@ def test_each_building_is_told_its_own_difference(two):  # noqa: F811
     assert said(w, "rona") == ({"to_pay": "0.00", "to_refund": "283.20"},) * 2
     assert said(w, "tamir") == ({"to_pay": "50.00", "to_add": "50.00"},) * 2
     assert said(w, None) == ({"to_pay": "350.00", "to_refund": "283.20", "to_add": "50.00"},) * 2
-    w.ask("POST", f"{ENERGY}/bills/{first['id']}/paid", {"at": "2026-09-12"})
+    w.ask("POST", f"{ENERGY}/bills/{first['id']}/paid", {"at": "2026-09-12", "before_issue": True})
     assert said(w, "rona") == ({"to_pay": "0.00", "refund_marked": "283.20"},) * 2
     assert said(w, "tamir") == ({"to_pay": "50.00", "to_add": "50.00"},) * 2, "nothing of the refund of the other building"
 
@@ -58,7 +58,7 @@ def test_the_tile_and_the_customers_of_the_water(two, water, marked):  # noqa: F
     w = two  # noqa: F811
     new = corrected(w, WATER, w.issue(w.draft(water["id"], DAYS, WATER), WATER), "743.40", "460.20")
     if marked:
-        w.ask("POST", f"{WATER}/bills/{new['id']}/paid", {"at": "2026-09-12"})
+        w.ask("POST", f"{WATER}/bills/{new['id']}/paid", {"at": "2026-09-12", "before_issue": True})
     mine = {"open": "0.00", "paid": "460.20", "refund_marked": "283.20"} if marked else {"open": "0.00", "paid": "743.40", "corrected": {"paid": "460.20", "to_refund": "283.20"}}
     assert w.ask("GET", f"{WATER}/bills", user="rona")["sums"] == mine
     assert w.ask("GET", f"{WATER}/bills", user="tamir")["sums"] == {"open": "0.00", "paid": "0.00"}

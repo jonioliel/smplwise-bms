@@ -509,6 +509,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | backup | GET | `/api/v1/backups/{name}` |  |
 | backup | GET | `/api/v1/backups/{name}/download` |  |
 | backup | POST | `/api/v1/backups/{name}/restore` |  |
+| backup | GET | `/api/v1/backups/{name}/restore-check` | BILL-RESTORE-COUNT-2830: what a `replace` restore of this backup deletes and does not bring back. Changes nothing. |
 | calendar | GET | `/api/v1/calendar/attendee-settings` |  |
 | calendar | PUT | `/api/v1/calendar/attendee-settings` |  |
 | calendar | GET | `/api/v1/calendar/attendees/directory` | The picker's search: users (holders of calendar.book) and residents (holders of calendar.book_for_others / calendar.manage). Names only. |
@@ -766,6 +767,8 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | energy | POST | `/api/v1/energy/bills/{bid}/jumps` | Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays. |
 | energy | POST | `/api/v1/energy/bills/{bid}/jumps/preview` | What the bill would come to after it. Writes nothing. |
 | energy | POST | `/api/v1/energy/bills/{bid}/paid` |  |
+| energy | POST | `/api/v1/energy/bills/{bid}/paid/cancel` | Take back a mark that has no sum. |
+| energy | POST | `/api/v1/energy/bills/{bid}/payments/{pid}/cancel` |  |
 | energy | GET | `/api/v1/energy/bills/{bid}/pdf` | The file of the bill. `lang=en`: its English translation, for whoever may have the bill itself. The translation is drawn at every request, it is |
 | energy | POST | `/api/v1/energy/bills/{bid}/recalculate` |  |
 | energy | POST | `/api/v1/energy/bills/{bid}/sent` |  |
@@ -1153,6 +1156,8 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | infra | POST | `/api/v1/infra/water/bills/{bid}/jumps` | Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays. |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/jumps/preview` | What the bill would come to after it. Writes nothing. |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/paid` |  |
+| infra | POST | `/api/v1/infra/water/bills/{bid}/paid/cancel` | Take back a mark that has no sum. |
+| infra | POST | `/api/v1/infra/water/bills/{bid}/payments/{pid}/cancel` |  |
 | infra | GET | `/api/v1/infra/water/bills/{bid}/pdf` | The water bill on the paper of the electricity bill, drawn from its sealed snapshot at every request: a draft and a cancelled bill say so |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/recalculate` |  |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/sent` |  |

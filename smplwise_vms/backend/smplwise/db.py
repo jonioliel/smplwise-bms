@@ -74,10 +74,12 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # METER-CONTROL-SERVER-2780: 0262 (which meter feeds which, the alerts of the meters; 0264 on its branch until the order of release was set)
 # TURNOVER-HOUR-AND-CARD-2800: 0267 (the hours of a stay); the train of 2.80 gives the final number
 # VIRTUAL-METER-2810: 0269 (the virtual meters; provisional until the order of release is set)
+# RELEASE-2830-TRAIN: BILL-PAID-AMOUNT-2830 and BILL-CREDIT-NEXT-2830 numbered theirs 0283 and 0284 on their branches; after the stickers (0276 to 0279)
+# they are 0280 and 0281. A database that ran a branch recorded these numbers for other files, so both are guarded.
 # TRIAL-2820: SHIFT-ROSTER, SHIFT-ALERT and TENANT-DOCUMENTS numbered theirs 0271, 0272 and 0275 on their branches; here they are 0270 to 0272,
 # because the sequence has no gap. A database that ran a branch recorded these numbers for other files, so all three are guarded
 # (tests/test_migration_numbers_2820.py)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268", "0269", "0270", "0271", "0272", "0273", "0274", "0275")
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268", "0269", "0270", "0271", "0272", "0273", "0274", "0275", "0280", "0281")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

@@ -67,7 +67,7 @@ export interface Bill {
   /** '' : no due date was stored, so the bill is never late. */
   due: string;
   amount: number;
-  /** What is left to pay of a corrected bill, as the server counted it; of any other bill it is `amount`. */
+  /** What is left to pay of a corrected bill, and of one that was paid in part, as the server counted it; of any other bill it is `amount`. */
   left?: number;
   /** Of a bill that corrects a paid one, also when it is to pay as any bill: to what was paid before it, below 0 to refund. */
   difference?: number;

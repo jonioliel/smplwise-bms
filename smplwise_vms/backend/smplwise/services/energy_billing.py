@@ -36,9 +36,11 @@ from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
 from . import bill_catch_up
+from . import bill_credit
 from . import bill_part_measured
 from . import bill_ledger as bl
 from . import bill_readings
+from . import bill_payments
 from . import bill_removed
 from . import bill_rounds
 from . import how_to_pay
@@ -138,6 +140,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
     "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
+    "overpaid": bill_credit.NEXT_BILL,  # BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, or is only shown
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -182,6 +185,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["part_measured"] = {"hold": out["part_measured"]["hold"] is not False}
     out["silent"] = {"tell": out["silent"]["tell"] is True}
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
+    out["overpaid"] = bill_credit.SHOW if out["overpaid"] == bill_credit.SHOW else bill_credit.NEXT_BILL
     return out
 
 
@@ -247,6 +251,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "paid_correction_to_pay" in patch:
         cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
         changed.append("paid_correction_to_pay")
+    if "overpaid" in patch:
+        cur["overpaid"] = patch["overpaid"]
+        changed.append("overpaid")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
@@ -1449,9 +1456,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
-    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
-    if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
+    said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if said:  # first, so that it is never the one that has no place left
+        notes.insert(0, bill_note("paid_before", said[0], text_in=said[1]))
+    off = bill_credit.expected(KIND, conn, settings, customer["id"], totals["total"], replaces)
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1476,7 +1484,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
+        **how_to_pay.for_paper(settings, off["credit"]["to_pay"] if off else totals["total"], bool(before) and not said), **before, **off,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1763,7 +1771,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
-    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else set()  # the payments behind the corrected bills once, not per period
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed, removals=off)
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
@@ -1797,7 +1805,7 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
     return ["pdf"]
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: set[str] | None = None) -> dict[str, Any]:
     """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM energy_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
@@ -1867,7 +1875,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
         "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
         "actions": bill_actions(row),
         "pdf": pdf_state(conn, row),
-        **bl.about_customer(KIND, conn, row),
+        **bill_payments.of(KIND, conn, row, snapshot), **bl.about_customer(KIND, conn, row),
     })
     return out
 
@@ -1948,8 +1956,9 @@ def mark_sent(conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, 
     bl.mark_sent(KIND, conn, bid, at, how, note, actor, request_id, row_version)
 
 
-def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
-    bl.mark_paid(KIND, conn, bid, at, reference, actor, request_id, row_version)
+def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None,
+              amount: str | None = None, client_request_id: str | None = None) -> None:
+    bill_payments.pay(KIND, conn, bid, amount, at, reference, actor, request_id, row_version, client_request_id)
 
 
 def void_bill(conn: sqlite3.Connection, bid: str, reason: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:

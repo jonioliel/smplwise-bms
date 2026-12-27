@@ -79,15 +79,15 @@ export class ResidentBillsDesk extends LitElement {
   }
 
   private async answer(r: BillReport, arrived: boolean) {
-    const said = { number: r.number, name: own(r.customer_name), sum: money(r.total), date: day(dayOf(r.reported_at)) };
+    const said = { number: r.number, name: own(r.customer_name), sum: money(r.left), date: day(dayOf(r.reported_at)) };
     const sure = arrived
-      ? await confirmDialog({ heading: tr('התשלום התקבל?'), body: [tr('חשבון {number} של {name}, {sum}, יסומן כשולם בתאריך {date}. הדייר יראה באפליקציה אישור תשלום.', said), reportedPaidText(r.paid_total, r.difference)].filter(Boolean).join(' '), confirmLabel: tr('סימון כשולם') })
+      ? await confirmDialog({ heading: tr('התשלום התקבל?'), body: [tr('חשבון {number} של {name}: יירשם תשלום של {sum} בתאריך {date}, והחשבון יסומן כשולם. הדייר יראה באפליקציה אישור תשלום. אם התקבל סכום אחר, רושמים אותו בעמוד החשבון.', said), reportedPaidText(r.paid_total, r.difference)].filter(Boolean).join(' '), confirmLabel: tr('סימון כשולם') })
       : await confirmDialog({ heading: tr('התשלום לא התקבל?'), body: tr('חשבון {number} של {name}, {sum}, יישאר לתשלום. הדייר יראה שהתשלום לא אושר ויוכל לדווח שוב.', said), confirmLabel: tr('לא התקבל') });
     if (!sure || this.busy) return;
     this.busy = r.bill_id;
     this.error = '';
     try {
-      if (arrived) await confirmReport(r, dayOf(r.reported_at));
+      if (arrived) await confirmReport(r, dayOf(r.reported_at), `rb-${r.bill_id}-${r.row_version}`);
       else await declineReport(r);
       this.reports = this.reports.filter((x) => x.bill_id !== r.bill_id);
       this.dispatchEvent(new CustomEvent('resident-bills-changed'));
@@ -106,7 +106,7 @@ export class ResidentBillsDesk extends LitElement {
     return html`<li data-report=${r.bill_id}><span class="tx"><b><bdi>${r.customer_name}</bdi></b>
       <span class="no"><a class="bit" href=${billHref({ id: r.bill_id, utility: r.kind })}><bdi>${r.number}</bdi></a> · <span class="bit">${day(r.period.start)} - ${day(r.period.end)}</span></span>
       <small>${how.map((x, i) => html`${i ? ' · ' : ''}<span class="bit">${x}</span>`)}</small></span>
-      <span class="sum"><bdi>${money(r.total)}</bdi></span>
+      <span class="sum"><bdi>${money(r.left)}</bdi></span>
       <span class="acts"><sw-button size="sm" variant="primary" data-received description=${what} ?disabled=${!!this.busy} @click=${() => void this.answer(r, true)}>${tr('התקבל')}</sw-button>
         <sw-button size="sm" data-not-received description=${what} ?disabled=${!!this.busy} @click=${() => void this.answer(r, false)}>${tr('לא התקבל')}</sw-button></span></li>`;
   }

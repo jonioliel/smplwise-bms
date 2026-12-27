@@ -358,9 +358,11 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[s
 
     subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
     full = [b for b in allowed if b not in bound]
+    from .messages import _OPEN  # BILL-PAYMENT-TELL-2830: the title of a message about a bill is in the history of the bill only
+
     titles = {r["id"]: r["title"] for r in (conn.execute(
         f"SELECT m.id, m.title, m.building_id, {MESSAGE_SEEN} AS seen FROM tenant_messages m WHERE m.id IN ({','.join('?' * len(want['msg']))}) "
-        f"AND m.building_id IN ({','.join('?' * len(allowed))})", [*sorted(want["msg"]), *allowed]).fetchall() if want["msg"] and allowed else [])
+        f"AND m.building_id IN ({','.join('?' * len(allowed))}) AND {_OPEN}", [*sorted(want["msg"]), *allowed]).fetchall() if want["msg"] and allowed else [])
         if r["seen"] or r["building_id"] in full}
     charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
     here = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",

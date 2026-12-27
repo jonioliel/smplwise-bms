@@ -165,18 +165,6 @@ def test_a_round_nobody_went_on_with_begins_again(real, kind, monkeypatch, clock
 
 
 @BOTH
-def test_days_without_a_bill_are_told_at_the_end_of_a_round_only(real, kind, monkeypatch, clock):  # noqa: F811
-    """DAYS-NOT-BILLED-ALERT-2830 beside the parts of a round: a round that was dropped in a pause tells nothing of them either."""
-    told: list = []
-    monkeypatch.setattr(KINDS[kind], "_days_not_billed", lambda *a: told.append(1))
-    real_account(real[0], kind, "acc-1")
-    slow(monkeypatch, kind, clock, 6.0)
-    assert janitor(kind, real) is None and told == []
-    clock.more += 3600
-    assert janitor(kind, real).created == 1 and told == [1]
-
-
-@BOTH
 def test_an_account_that_changed_in_the_pause_is_left_for_the_next_round(real, kind, monkeypatch, clock):  # noqa: F811
     db, _settings = real
     real_account(db, kind, "acc-1")
@@ -221,3 +209,17 @@ def test_the_waiting_drafts_are_read_in_parts_and_go_on_waiting(real, kind, monk
             assert bill["state"] == "draft" and bill[QTY[kind]] == "1"
             assert before_issue.waits_for(KINDS[kind].KIND, c, bill) == "meter_reading"
     assert janitor(kind, real) is None and read == names + names[:2], "and then all of them again, from the first"
+
+
+@BOTH
+def test_the_days_without_a_bill_are_looked_for_by_a_round_that_ended(real, kind, monkeypatch, clock):  # noqa: F811
+    """DAYS-NOT-BILLED-ALERT-2830: once a day, and not by a round that was dropped in a pause: the bills it did not make yet are no days without a bill."""
+    db, _settings = real
+    m, looked = KINDS[kind], []
+    monkeypatch.setattr(m, "_bills_failed", lambda d: None)
+    monkeypatch.setattr(m, "_days_not_billed", lambda d, *a: looked.append(counts(d, kind)))
+    real_account(db, kind, "acc-1")
+    slow(monkeypatch, kind, clock, 6.0)
+    assert janitor(kind, real) is None and looked == [], "a part of the round"
+    clock.more += 3600
+    assert janitor(kind, real).created == 1 and looked == [(3, 3)], "the dropped round looked for nothing, the one after it did"
