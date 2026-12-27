@@ -291,8 +291,8 @@ export function wallMaxOf(raw: unknown): number {
   return Number.isFinite(n) ? Math.min(WALL_PAGE_LIMIT, Math.max(4, Math.round(n))) : WALL_PAGE_LIMIT;
 }
 
-/** The rows of the list view that fit the room without a scroll (the header row included), at least 3. */
-export const listRowsFit = (roomH: number, rowH: number, headH: number): number => Math.max(3, Math.floor((roomH - headH) / rowH));
+/** The rows of the list view that fit the room without a scroll (the header row included), at least one: the first guess, before rows are drawn. */
+export const listRowsFit = (roomH: number, rowH: number, headH: number): number => Math.max(1, Math.floor((roomH - headH) / rowH));
 
 /** `ui.wall_arrival_badge`: the "how the video arrives" badge on a wall tile - `issue` (default: only when there is a problem) | `always`. */
 export const wallArrivalForm = (raw: unknown): 'issue' | 'short' => (raw === 'always' ? 'short' : 'issue');
