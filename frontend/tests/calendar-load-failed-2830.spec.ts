@@ -132,14 +132,14 @@ test.describe('an approval, on a computer and on a phone', () => {
     test(`an approval does not displace a booking that the approver was not shown: it ${how}`, async ({ page }) => {
       await open(page, '/calendars/approvals');
       await expect(page.locator(`${V} [data-req]`).first()).toBeVisible();
-      // the demo's own data: one request alone in its window, over one approved booking
-      const id = await page.locator(P).evaluate(async (el, mode) => {
+      // the demo's own data: the first in line for a window that one approved booking holds
+      const { id, holders } = await page.locator(P).evaluate(async (el, mode) => {
         const w = window as unknown as { cal: Calls; states: () => Promise<string[]> };
         const host = el as HTMLElement & { api: Record<string, (...a: unknown[]) => Promise<never>>; requestUpdate(): void };
         const api = host.api;
         type Row = { event_id: string; start: string; end: string; state: string; kind: string; calendar_id: string };
-        const { requests } = (await api['requests']!()) as unknown as { requests: (Row & { conflicts_now: number; competing_count: number; room_calendar_id: string | null; calendar: { id: string } })[] };
-        const r = requests.find((q) => q.conflicts_now === 1 && q.competing_count === 1)!;
+        const { requests } = (await api['requests']!()) as unknown as { requests: (Row & { conflicts_now: number; suggested: boolean; room_calendar_id: string | null; calendar: { id: string } })[] };
+        const r = requests.find((q) => q.conflicts_now === 1 && q.suggested)!;
         const day = [new Date(new Date(r.start).getTime() - 864e5).toISOString(), new Date(new Date(r.end).getTime() + 864e5).toISOString()];
         const read = async () => ((await api['occurrences']!(day[0], day[1], [r.room_calendar_id ?? r.calendar.id])) as unknown as { occurrences: Row[] }).occurrences;
         const over = (o: Row) => o.state === 'confirmed' && o.start < r.end && o.end > r.start;
@@ -153,9 +153,11 @@ test.describe('an approval, on a computer and on a phone', () => {
           }) });
           host.requestUpdate();
         }
-        return r.event_id;
+        return { id: r.event_id, holders: holders.length };
       }, seen);
-      expect(await page.evaluate(() => (window as unknown as { cal: Calls }).cal.log.length)).toBeGreaterThan(0);
+      expect(holders).toBe(1);
+      const next = page.locator(`${V} [data-pager]`).getByRole('button', { name: 'הבא' });
+      for (let i = 0; i < 6 && !(await page.locator(`${V} [data-req="${id}"]`).isVisible()); i += 1) await next.click();
       await page.locator(`${V} [data-req="${id}"]`).click();
       await expect(page.locator(`${V} [data-lane-id="${id}"]`)).toBeVisible();
       await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(0);
