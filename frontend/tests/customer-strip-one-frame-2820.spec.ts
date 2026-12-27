@@ -83,20 +83,23 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         strip.height(h);
         await strip.pick('u401');
         await strip.rest();
-        const opened = strip.pick('u412');
+        let done = false;
+        const opened = strip.pick('u412').then(() => { done = true; });
         const frames: Look[] = [];
-        // until nothing changed for 45 frames and the customer was read: a busy machine may take longer, and one who never comes is a fault
-        for (let still = 0, t0 = performance.now(); (still < 45 || frames.at(-1)!.line === 'none') && performance.now() - t0 < 15_000;) {
+        // until the customer, the card and what the card reads are here and nothing changed for 45 frames: a busy machine may take longer
+        const busy = () => !done || frames.at(-1)?.line === 'none' || strip.find('tenants-resident-card')?.hasAttribute('data-reading') !== false; // no card yet is busy too
+        let still = 0;
+        for (const t0 = performance.now(); (still < 45 || busy()) && performance.now() - t0 < 15_000;) {
           await strip.painted();
           frames.push(strip.look());
           still = JSON.stringify(frames.at(-1)) === JSON.stringify(frames.at(-2)) ? still + 1 : 0;
         }
-        await opened;
         const end = frames.at(-1)!;
-        if (end.line === 'none') {
-          bad.push(`${h}: the customer did not come in 15 s: ${strip.find('customer-unit-strip')?.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? 'no line at all'}`);
+        if (still < 45 || busy()) {
+          bad.push(`${h}: did not come to rest in 15 s, ${JSON.stringify(end)}: ${strip.find('customer-unit-strip')?.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? 'no line at all'}`);
           break;
         }
+        await opened;
         ends.add(end.line);
         const said = frames.map((f) => `${f.line}/${f.cut}`).filter((x, i, all) => x !== all[i - 1]).join(' ');
         if (frames.some((f, i) => f.line === 'closed' && frames[i - 1]?.line === 'open')) bad.push(`${h}: opened and closed again: ${said}`);

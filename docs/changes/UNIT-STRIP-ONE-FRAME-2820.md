@@ -37,7 +37,7 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 | `customer-strip-one-frame-2820.spec.ts` in the round of the merged tree (7689dbf6c6), three sizes | failed: opened and closed again (desktop, tablet), cut at 460, 484 and 508 px (phone), and the widths reached one side only |
 | The same with item 5 (9c087311fb, PC, built app), three sizes | 25 passed, 2 failed: the cut of item 6, Hebrew and English. No line opened and closed again, and the widths reached both sides |
 | The same in 57f6a9dee4 (without item 6) and in 44a7f844cb (with it), on the test server | 27 passed; 26 passed and 1 failed: tablet, English, at some height the customer had not come after 45 drawings |
-| The same after the test waits for the customer, up to 15 s, and names the height | NOT_RUN. If he does not come at all it is a fault of the page |
+| The same after the test waits for the customer, the card and what the card reads, up to 15 s, and names the height | NOT_RUN. If the customer does not come at all it is a fault of the page |
 | Types of 9c087311fb | PASS |
 
 Two things in the test changed with item 5:
