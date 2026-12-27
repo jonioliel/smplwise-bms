@@ -43,6 +43,12 @@ says what changed when they met 2.81, and what was added.
 9. **Nothing is left out in silence.** Two periods without a bill have a line each and the others are counted. Consumption has the thirteen months of the
    app. A kind that nothing was read of is there too, and says that the app writes "no data".
 
+10. **The sum of a bill** (RESIDENT-VIEW-SUMS-2830). The panel showed the total of a bill, and the app what is left to pay of it. The panel now shows the
+   sum that the app shows, and under the bill the app's own lines about a credit, a part that was received and a payment that was taken back. The two
+   screens are two bundles that share no module, so the rule is written on each side, and `unit-resident-view-2810.spec.ts` holds the office's to the page's
+   (`moneyNotes` in `frontend/src/resident/bills-logic.ts`), sums, lines and words. The server's answer and who gets it did
+   not change: it had these fields already.
+
 ## Limits
 
 The panel shows the list of bills and the consumption. It does not show the page of a bill, its file or the report "I paid" as the resident sees
@@ -56,6 +62,9 @@ them; a press on a bill opens the office's own bill.
 
 `tests/test_customer_resident_view_2830.py`: every test of the hour of a turnover and the tests of the corrections run again with each answer of the
 app compared with the office's; one person is taken through 17 states; the buildings; and every table of the database before and after looking.
+
+`tests/test_customer_resident_view_sums_2830.py`: the office's answer and the resident's, for a regular bill, a credit, a part, a payment that was taken
+back and a correction with a refund, electricity and water. `customer-resident-view-2810.spec.ts` reads the sums and the lines in Hebrew and English.
 
 ## Results
 

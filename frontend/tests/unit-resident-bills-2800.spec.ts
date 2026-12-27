@@ -148,11 +148,11 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
     expect(L.minorOf('1234567.89')).toBe(123456789);
   });
 
-  test('a sum of a bill has its agorot also when it is whole, in every language', () => {
-    for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
-      const point = lang === 'ru' ? ',' : '.';
-      for (const [sum, whole] of [['10.00', '10'], ['60', '60'], ['0.00', '0']]) expect(L.sumText(lang, sum), lang).toContain(`${whole}${point}00`);
-      expect(L.sumText(lang, '424.80'), lang).toContain(`424${point}80`);
+  test('a sum of a bill has its agorot also when it is whole', () => {
+    // Arabic and Russian, which wait for their words: unit-resident-lang-2750.spec.ts
+    for (const lang of ['he', 'en'] as const) {
+      for (const [sum, whole] of [['10.00', '10'], ['60', '60'], ['0.00', '0']]) expect(L.sumText(lang, sum), lang).toContain(`${whole}.00`);
+      expect(L.sumText(lang, '424.80'), lang).toContain('424.80');
       expect(L.sumText(lang, '424.80'), lang).toContain('₪');
     }
   });

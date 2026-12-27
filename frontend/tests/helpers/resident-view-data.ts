@@ -80,6 +80,16 @@ export const SETTLED: OneOfThem = { ...MOVED_IN, id: 'c2-p7', name: 'נועם ב
     appBill({ id: 's2', month: '2026-10', total: '301.00', state: 'paid', can_report: false, corrected: ONLY_THE_DIFFERENCE, receipt: { paid_on: '2026-12-12', total: '301.00', name: 'ברקת', means: null } }),
   ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 396])] } };
 
+/** RESIDENT-VIEW-SUMS-2830: one bill for each thing that can happen to its money. */
+export const SUMS: OneOfThem = { ...MOVED_IN, id: 'c2-p8', name: 'יעל ברקת', view: { ...MOVED_IN.view, bills: between(5, '2026-07-01', '2026-11-30') },
+  one: { bills: seen([
+    appBill({ id: 'q1', month: '2026-11', total: '424.80', credit: '10.00', left: '414.80' }),
+    appBill({ id: 'q2', month: '2026-10', total: '100.00', received: '40.00', received_on: '2026-12-09', left: '60.00' }),
+    appBill({ id: 'q3', month: '2026-09', total: '100.00', received: '0.00', left: '100.00', payment_cancelled: true }),
+    appBill({ id: 'q4', month: '2026-08', total: '90.00', state: 'corrected_after_payment', due_on: null, can_report: false, corrected: { number: '2026-08-1067A', paid_total: '110.00', paid_on: '2026-12-09', difference: '-20.00', settles: null } }),
+    appBill({ id: 'q5', month: '2026-07', total: '100.00', left: '100.00' }),
+  ], '2026-07-01'), usage: [usageOf('electricity', [212, 402, 396])] } };
+
 export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, starts_on: null, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });
 export const cardView = (people: readonly OneOfThem[], over: Partial<CustomerResidentView> = {}): CustomerResidentView =>
   ({ customer_id: 'c2', kinds: ['electricity', 'water'], without: [], app_on: true, issued: 3, people: people.map(personView), elsewhere: false, hidden: [], ...over });

@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, differenceText, hiddenText, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
-import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
+import { en as english } from '../src/i18n/lang/en/i18n/msg/customer-card';
+import type { BillRow } from '../src/resident/api';
+import { askedText, billState, differenceText, hiddenText, moneyTexts, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
+import { day } from '../src/customer-card/words';
+import { askedOf, isNil, moneyNotes, sumText } from '../src/resident/bills-logic';
+import { fill } from '../src/resident/text';
+import { FAMILY, SUMS, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
 const some = (count: number) => ({ count, first: '2026-10-01', last: '2026-11-30' });
@@ -35,12 +40,41 @@ test('a bill says its days and its difference as the app does', () => {
   expect(periodText({ start: '2026-11-12', end: '2026-11-30', start_time: '14:30' })).toBe('12.11.2026 בשעה 14:30 עד 30.11.2026');
   expect(periodText({ start: '2026-11-01', end: '2026-11-30', end_time: '14:30' })).toBe('01.11.2026 עד 30.11.2026 בשעה 14:30');
   expect(periodText({ start: '2026-11-12', end: '2026-11-12' })).toBe('12.11.2026');
-  const gap = (difference: string) => differenceText({ corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference, settles: null } });
+  const gap = (difference: string) => differenceText({ corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference, settles: null } }).replace(/\u00a0/g, ' '); // METERS-WIDTH-2820: the shekel sign stays beside its amount, as in the app
   expect([gap('-12.40'), gap('7.00'), gap('0.00'), differenceText({ corrected: null })]).toEqual(['להחזר 12.40 ₪', 'להשלמה 7.00 ₪', 'אין הפרש', '']);
   const settles = { he: 'מסדירים רק את ההפרש', en: 'only the difference', ar: '', ru: '' };
   const to_pay = { corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference: '-12.40', settles } };
   expect([settlesText(to_pay), differenceText(to_pay)], 'the sum is said once').toEqual(['מסדירים רק את ההפרש', '']);
   expect([settlesText({ corrected: null }), settlesText({ corrected: { ...to_pay.corrected, settles: null } })]).toEqual(['', '']);
+});
+
+test('RESIDENT-VIEW-SUMS-2830: the sum is what the app asks for, with the lines that it says beside it', () => {
+  const b = (over: object) => appBill({ id: 'b', month: '2026-11', total: '100.00', left: '100.00', ...over });
+  const keys = (over: object) => moneyTexts(b(over)).map((n) => n.key);
+  const sum = (over: object) => askedText(b(over)).replace(/\s/g, ' ');
+  expect([sum({}), keys({})]).toEqual(['100.00 ₪', []]);
+  expect([sum({ credit: '10.00', left: '90.00' }), keys({ credit: '10.00', left: '90.00' })]).toEqual(['90.00 ₪', ['credit']]);
+  const part = { received: '40.00', received_on: '2026-12-09', left: '60.00' };
+  expect([sum(part), keys(part)]).toEqual(['60.00 ₪', ['part']]);
+  expect(keys({ received: '0.00', payment_cancelled: true })).toEqual(['taken-back']);
+  expect([sum({ ...part, state: 'paid', left: null }), keys({ ...part, state: 'paid', left: null })], 'a paid bill says its own sum').toEqual(['100.00 ₪', []]);
+  expect(billState(b({ left: '0.00' }), '2026-12-22').text, 'nothing is left of it').toBe('אין מה לשלם');
+});
+
+test('RESIDENT-VIEW-SUMS-2830: the office and the residents\' page, two bundles, say the same sum and the same lines', () => {
+  const plain = (t: string) => t.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s/g, ' ');
+  // a day is written as in each of the two: the office has 09.12.2026
+  const page = (b: BillRow) => ({ sum: plain(sumText('he', askedOf(b))), nil: isNil(b), notes: moneyNotes(b, { say: (w, vars) => fill(w.he, vars), money: (s) => sumText('he', s), day }).map((n) => ({ ...n, text: plain(n.text) })) });
+  const office = (b: BillRow) => ({ sum: plain(askedText(b)), nil: billState(b, '2026-12-22').text === 'אין מה לשלם', notes: moneyTexts(b).map((n) => ({ ...n, text: plain(n.text) })) });
+  const more = [{ total: '1234.5', left: '1234.5' }, { credit: '100.00', left: '0.00' }, { credit: '10.00', received: '30.00', received_on: '2026-12-09', left: '60.00', payment_cancelled: true },
+    { credit: '10.00', received: '0.00', left: '90.00' }, { state: 'paid' as const, left: null, received: '100.00', received_on: '2026-12-09', credit: '10.00' }, { total: '-12.40', left: null }];
+  const all = [...SUMS.one!.bills!.items, ...more.map((o, i) => appBill({ id: `x${i}`, month: '2026-11', total: '100.00', ...o }))];
+  for (const b of all) expect(office(b), b.id).toEqual(page(b));
+  // the English of the lines is the page's English
+  const en: Record<string, string> = {};
+  for (const b of all) moneyNotes(b, { say: (w) => { en[w.he] = w.en; return w.he; }, money: (s) => s, day: (d) => d });
+  expect(Object.keys(en)).toHaveLength(3);
+  for (const [he, words] of Object.entries(en)) expect((english as Record<string, string>)[he], he).toBe(words);
 });
 
 test('the periods without a bill that have no line here are counted', () => {
