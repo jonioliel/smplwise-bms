@@ -4,6 +4,10 @@ A room that is free moves along. An approved room that is taken at the new time,
 booking itself does (409 change_needs_new_request); a request that still waits goes on waiting."""
 from __future__ import annotations
 
+import datetime as dt
+
+import pytest
+from smplwise.routers import calendar as cal_router
 from test_calendar_date_rooms_2830 import act, ev_row, home_cal, listed, rooms_of
 from test_calendar_displace_guard_2830 import ask, ev_of, state
 from test_calendar_displace_scope_2830 import WEEKLY, on
@@ -12,14 +16,14 @@ from test_calendar_engine_2300 import API, T, _app, book, cc, enable, members, o
 NEW = "change_needs_new_request"
 
 
-def booked(cc, who=None, mode="none", home=None, **kw):  # noqa: F811
-    """(ann, room, home, booking): a booking of `home` on 3 November 10-11 that holds a room."""
+def booked(cc, who=None, mode="none", home=None, empty=False, **kw):  # noqa: F811
+    """(ann, room, home, booking): a booking of `home` on 3 November 10-11 that holds a room. `empty`: the calendars only."""
     enable(cc)
     ann = user(cc, "ann")
     a, h = room(cc, "room a", approval_mode=mode), home_cal(cc, **(home or {}))
     for c in (a, h):
         members(cc, c, [{"subject_kind": "user", "subject_id": "dev-ann", "cal_role": "book"}])
-    return ann, a, h, ev_of(book(cc, h, T(3, 10), T(3, 11), ann if who == "ann" else None, title="held", rooms=[a["id"]], **kw))
+    return ann, a, h, None if empty else ev_of(book(cc, h, T(3, 10), T(3, 11), ann if who == "ann" else None, title="held", rooms=[a["id"]], **kw))
 
 
 def move(cc, eid, start, end, who=None, **kw):  # noqa: F811
@@ -76,6 +80,43 @@ def test_a_request_that_moves_onto_a_taken_room_waits_for_the_room_too(cc):  # n
     ok(move(cc, held["id"], T(3, 14), T(3, 15), ann))
     assert (state(cc, held["id"]), rooms_of(cc, held["id"])) == ("pending", {a["id"]: "pending"})
     assert sorted((e, r or "") for e, r in listed(cc, "pending")) == [(held["id"], ""), (held["id"], a["id"])]
+
+
+# ---------------------------------------------------------------- a meeting that already runs
+
+@pytest.fixture()
+def running(cc, monkeypatch):  # noqa: F811
+    """Ann edits the team's calendar and only books the room; it is half past ten. Returns the start of such a meeting."""
+    def start(mode="none"):
+        ann, a, h, _ = booked(cc, mode=mode, empty=True)
+        members(cc, h, [{"subject_kind": "user", "subject_id": "dev-ann", "cal_role": "edit"}])
+        held = ev_of(book(cc, h, T(3, 10), T(3, 11), ann, title="held", rooms=[a["id"]]))
+        if mode == "always":
+            ok(ask(cc, ev_row(cc, held["id"]), room_calendar_id=a["id"]))
+        assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed"}
+        other = ev_of(book(cc, a, T(3, 11, 30), T(3, 12), title="other"))
+        monkeypatch.setattr(cal_router, "_now", lambda: dt.datetime(2026, 11, 3, 10, 30, tzinfo=dt.timezone.utc))
+        return ann, a, held, other
+    return start
+
+
+@pytest.mark.parametrize("mode", ["none", "always"])
+def test_a_meeting_that_runs_can_end_earlier(cc, running, mode):  # noqa: F811
+    ann, a, held, _ = running(mode)
+    assert ok(move(cc, held["id"], T(3, 10), T(3, 10, 45), ann))["event"]["end"] == T(3, 10, 45)
+    assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed"} and on(cc, a) == {T(3, 10): "confirmed"}
+
+
+def test_a_meeting_that_runs_can_end_later_while_the_room_is_free(cc, running):  # noqa: F811
+    ann, a, held, other = running()
+    assert ok(move(cc, held["id"], T(3, 10), T(3, 11, 30), ann))["event"]["end"] == T(3, 11, 30)
+    assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed"}
+
+
+def test_a_meeting_that_runs_does_not_go_on_into_the_next_booking_of_the_room(cc, running):  # noqa: F811
+    ann, a, held, other = running()
+    refused_as_new(move(cc, held["id"], T(3, 10), T(3, 11, 45), ann))
+    assert ev_row(cc, held["id"])["ends_at"] == T(3, 11) and state(cc, other["id"]) == "confirmed"
 
 
 # ---------------------------------------------------------------- a series
