@@ -47,6 +47,18 @@ def _no_reads(monkeypatch, tr):
     return lambda: setattr(tr, "ws", real)
 
 
+def _not_listed_yet(monkeypatch, tr, name):
+    """The component's list answers, without the schedules of that name: they were made and are not loaded yet. Returns the way back."""
+    real = tr.ws
+
+    def ws(kind, **kw):
+        out = real(kind, **kw)
+        return {**out, "result": [i for i in out["result"] if i.get("name") != name]} if kind == "scheduler" else out
+
+    tr.ws = ws
+    return lambda: setattr(tr, "ws", real)
+
+
 def _create(c, name, enabled=True, key=None):
     return c.post(f"{API}/schedules", json={"draft": draft_of(name), "enabled": enabled, "client_request_id": key or rid()})
 
@@ -295,7 +307,7 @@ def test_an_older_lost_request_does_not_take_and_switch_off_the_schedule_that_is
 
 def test_two_lost_requests_for_the_same_schedule_leave_nothing_on_in_silence(sched_app, monkeypatch):
     app, s, c, fake, tr = sched_app
-    back = _no_reads(monkeypatch, tr)
+    back = _not_listed_yet(monkeypatch, tr, "Twins")
     for enabled in (True, False):
         _lose(monkeypatch, tr, "add", made=True)
         _is_unknown(_create(c, "Twins", enabled=enabled))
