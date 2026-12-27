@@ -662,6 +662,15 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         orphans = sorted(r["override_start"] for r in conn.execute("SELECT override_start FROM cal_events WHERE override_of = ? AND state <> 'cancelled'", (eid,)).fetchall() if r["override_start"] not in valid)
         if orphans and body.get("accept_orphans") is not True:
             raise ApiError(409, "orphaned_overrides", "שינויים בודדים יאבדו.", details={"orphans": orphans, "count": len(orphans)})
+    whole = scope == "series" or scope == "following" and str(ostart)[:10] <= ev["local_start"][:10]
+    if changed_time and whole and ev["rrule"] and ev["state"] == "pending" and new_state == "confirmed":
+        # the dates with a row of their own keep their hours and are confirmed with the series (`follow_series`): they are compared too
+        dates = [x for x in occ.waiting_dates(conn, ev, ev["calendar_id"]) if x["override_start"] not in orphans]
+        met = name_conflicts(ctx, occ.blockers(conn, target_cal, occ.date_spans(dates), settings, exclude=exclude, now=now))
+        if met and settings["contested_requests"] == "reject":
+            raise ApiError(409, "conflict", "הזמן תפוס.", details={"conflicts": met, "suggestions": []})
+        if met:
+            plans[0].contested, plans[0].state, new_state = True, "pending", "pending"
     target = eid
     if scope == "occurrence" and ev["rrule"]:
         if not _series_has(conn, ev, settings, ostart, now):
