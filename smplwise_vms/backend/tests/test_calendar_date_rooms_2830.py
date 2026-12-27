@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 from smplwise.services.calendar import attendee_notices, jobs
 from test_calendar_displace_guard_2830 import ask, ev_of, named, refused
 from test_calendar_displace_scope_2830 import WEEKLY, on, overrides, two_rooms
@@ -164,6 +165,58 @@ def test_a_rejected_series_that_is_reopened_and_approved_has_the_date_again(cc):
     ok(act_on(cc, held["id"], "reopen"))
     ok(ask(cc, ev_row(cc, held["id"])))
     assert (on(cc, home)[THIRD], on(cc, a)[THIRD], on(cc, b)[THIRD]) == ("confirmed", "displaced", "confirmed")
+
+
+@pytest.mark.parametrize("day", [3, 10])
+def test_a_room_that_was_booked_meanwhile_waits_again_after_a_reopening(cc, day):  # noqa: F811
+    """Day 3 has a row of its own, day 10 is a date of the series."""
+    ann, a, b, home, held, oid = waiting(cc)
+    ok(act_on(cc, held["id"], "decide", decision="reject"))
+    other = ev_of(book(cc, b, T(day, 10), T(day, 11), title="other"))
+    assert other["state"] == "confirmed"
+    ok(act_on(cc, held["id"], "reopen"))
+    assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed", b["id"]: "pending"} and set(on(cc, b).values()) == {"pending"}
+    assert (held["id"], b["id"]) in listed(cc, "pending")
+    ok(ask(cc, ev_row(cc, held["id"])))
+    shown = refused(ask(cc, ev_row(cc, held["id"]), room_calendar_id=b["id"]), "slot_held")
+    assert named(shown) == [{"event_id": other["id"], "calendar_id": b["id"], "start": T(day, 10)}]
+
+
+def test_a_single_booking_that_is_reopened_does_not_take_a_room_that_was_booked_meanwhile(cc):  # noqa: F811
+    enable(cc)
+    ann = user(cc, "ann")
+    a, b, home = room(cc, "room a"), room(cc, "room b", color="rose"), home_cal(cc, approval_mode="always")
+    for c in (a, b, home):
+        members(cc, c, [{"subject_kind": "user", "subject_id": "dev-ann", "cal_role": "book"}])
+    held = ev_of(book(cc, home, T(3, 10), T(3, 11), ann, title="held", rooms=[a["id"], b["id"]]))
+    ok(act_on(cc, held["id"], "decide", decision="reject"))
+    assert ev_of(book(cc, b, T(3, 10, 30), T(3, 11, 30), title="other"))["state"] == "confirmed"
+    ok(act_on(cc, held["id"], "reopen"))
+    assert rooms_of(cc, held["id"]) == {a["id"]: "confirmed", b["id"]: "pending"}  # the room that is free is held as before
+
+
+def shortened(cc, busy):  # noqa: F811
+    """A series 10-12 that waits for a booking 11-12 on day `busy`; its first date gave a room up; then the series is cut to 10-11."""
+    enable(cc)
+    a, home = room(cc, "room a"), home_cal(cc)
+    other = ev_of(book(cc, home, T(busy, 11), T(busy, 12), title="other"))
+    held = ev_of(book(cc, home, T(3, 10), T(3, 12), title="held", rooms=[a["id"]], rrule=WEEKLY))
+    assert (held["state"], rooms_of(cc, held["id"])) == ("pending", {a["id"]: "confirmed"})
+    give_up(cc, a)
+    r = cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "series", "start": T(3, 10), "end": T(3, 11)})
+    return home, other, held, ok(r)["event"]
+
+
+def test_a_shorter_series_waits_while_one_of_its_dates_still_meets_a_booking(cc):  # noqa: F811
+    home, other, held, new = shortened(cc, 3)
+    assert (new["state"], new["contested"]) == ("pending", True) and on(cc, home)[THIRD] == "pending"
+    shown = refused(ask(cc, ev_row(cc, held["id"])), "slot_held")
+    assert named(shown) == [{"event_id": other["id"], "calendar_id": home["id"], "start": T(3, 11)}]
+
+
+def test_a_shorter_series_that_meets_nothing_is_confirmed_with_its_date(cc):  # noqa: F811
+    home, other, held, new = shortened(cc, 10)
+    assert new["state"] == "confirmed" and set(on(cc, home).values()) == {"confirmed"}
 
 
 def test_a_room_that_still_waits_when_the_home_half_is_given_up_follows_its_own_decision(cc):  # noqa: F811
