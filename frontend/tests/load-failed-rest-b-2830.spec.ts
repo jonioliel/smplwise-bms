@@ -275,6 +275,89 @@ test.describe('the schedules of a device', () => {
       await expect(a.locator('[data-card-auto-off-waiting]')).toHaveCount(0);
     });
   }
+  /** The tries that look for a sent auto-off come one after the other, and are counted; every other timer keeps its time. */
+  const fastTries = (page: Page) => page.addInitScript(() => {
+    const real = window.setTimeout.bind(window);
+    const w = window as unknown as { tries: number[] };
+    w.tries = [];
+    window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => {
+      if (!String(f).includes('loadSched(true)')) return real(f, ms, ...rest);
+      w.tries.push(ms ?? 0);
+      return real(f, 60, ...rest);
+    }) as typeof window.setTimeout;
+  });
+  const tries = (page: Page) => page.evaluate(() => (window as unknown as { tries: number[] }).tries);
+  const NOT_FOUND = 'הכיבוי האוטומטי לא נמצא ברשימה. אפשר לקבוע שוב.';
+  test('an auto-off that never reached the list: it is said after a minute and a half, the minutes come back, and a late one is shown beside the second', async ({ page }) => {
+    await fastTries(page);
+    const st = await installDevhistMock(page);
+    let cut = false;
+    await page.route(/\/api\/v1\/schedules$/, (r) => (cut && r.request().method() === 'POST' ? r.abort() : r.fallback()));
+    const a = await boiler(page);
+    await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-card-auto-off]')).toBeVisible();
+    const kept = st.created[0]!;
+    await a.locator('[data-card-auto-off-cancel]').click();
+    await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+    cut = true;
+    await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
+    await expect(a.locator('[data-card-auto-off-waiting]')).toHaveCount(0);
+    await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+    const waited = (await tries(page)).filter((ms) => ms === 5000).length * 5;
+    expect(waited).toBeGreaterThanOrEqual(60);
+    expect(waited).toBeLessThanOrEqual(120);
+    cut = false;
+    await a.locator('[data-card-timer="60"]').click();
+    await expect(a.locator('[data-card-auto-off]')).toHaveCount(1);
+    await expect(a.locator('[data-timer-note]')).toHaveCount(0);
+    st.created.push(kept); // the first one was made after all
+    await expect(a.locator('[data-card-auto-off]')).toHaveCount(2);
+    await expect(a.locator('[data-card-timers]')).toHaveCount(0);
+    await a.locator('[data-card-auto-off-cancel]').last().click();
+    await expect(a.locator('[data-card-auto-off]')).toHaveCount(1);
+    expect(st.deleted).toHaveLength(2);
+  });
+  test('an auto-off that comes after it was given up is shown, and the line about it goes', async ({ page }) => {
+    await fastTries(page);
+    const st = await installDevhistMock(page);
+    let cut = false;
+    await page.route(/\/api\/v1\/schedules$/, (r) => (cut && r.request().method() === 'POST' ? r.abort() : r.fallback()));
+    const a = await boiler(page);
+    await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-card-auto-off]')).toBeVisible();
+    const kept = st.created[0]!;
+    await a.locator('[data-card-auto-off-cancel]').click();
+    await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+    cut = true;
+    await a.locator('[data-card-timer="30"]').click();
+    await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
+    st.created.push(kept);
+    await expect(a.locator('[data-card-auto-off]')).toHaveCount(1);
+    await expect(a.locator('[data-timer-note]')).toHaveCount(0);
+    await expect(a.locator('[data-card-timers]')).toHaveCount(0);
+  });
+  for (const [how, answer] of [
+    ['does not load', refuse],
+    ['the server could not refresh', (r: Route) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[],"total":0,"offset":0,"limit":50,"status":{"available":"ha_unavailable","stale":true,"last_sync_at":null}}' })],
+  ] as const) {
+    test(`an auto-off that is looked for in a list that ${how}: it stays unconfirmed, and is given up only after the list is read again`, async ({ page }) => {
+      await fastTries(page);
+      await installDevhistMock(page);
+      let down = false;
+      await page.route(LISTS, (r) => (down ? answer(r) : r.fallback()));
+      await page.route(/\/api\/v1\/schedules$/, (r) => { down = true; return r.abort(); });
+      const a = await boiler(page);
+      await a.locator('[data-card-timer="30"]').click();
+      await expect.poll(async () => (await tries(page)).length).toBeGreaterThan(40);
+      await expect(a.locator('[data-card-auto-off-waiting]')).toBeVisible();
+      await expect(a.locator('[data-card-timers]')).toHaveCount(0);
+      await expect(a.locator('[data-timer-note]')).toHaveCount(0);
+      down = false;
+      await expect(a.locator('[data-timer-note]')).toHaveText(NOT_FOUND);
+      await expect(a.locator('[data-card-timer="30"]')).toBeEnabled();
+    });
+  }
   test('schedules that still do not load while an auto-off is looked for: the line stays, it does not blink', async ({ page }) => {
     await installDevhistMock(page);
     let down = false;
