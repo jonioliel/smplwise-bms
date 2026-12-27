@@ -106,6 +106,20 @@ test.describe('the approvals', () => {
     await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
     await expect(page.locator(V).locator(`[data-detail] ${FAILED}`)).toHaveCount(0);
   });
+  test('the approve key stays readable under the mouse', async ({ page }) => {
+    await open(page, '/calendars/approvals');
+    const key = page.locator(`${V} [data-apply]`);
+    await expect(key).toBeEnabled();
+    const accent = await key.evaluate((el) => {
+      const probe = el.parentElement!.appendChild(document.createElement('i'));
+      probe.style.background = 'var(--sw-accent-hover)';
+      const c = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return c;
+    });
+    await key.hover();
+    await expect.poll(() => key.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(accent);
+  });
   test('a late answer of the request before does not replace the one that is open', async ({ page }) => {
     await open(page, '/calendars/approvals');
     await expect(page.locator(`${V} [data-lane="holder"]`)).toHaveCount(1);
