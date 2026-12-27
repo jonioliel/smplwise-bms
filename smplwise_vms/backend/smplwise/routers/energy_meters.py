@@ -403,6 +403,7 @@ class ManualReadingBody(_Body):
     unit: Literal["kWh", "Wh", "MWh"] = "kWh"
     note: str | None = Field(None, max_length=500)
     dry_run: bool = False
+    corrected_bill: bool = False  # OPENING-READING-CORRECTED-2830: typed in the draft of a corrected bill, in place of the opening reading that is there
 
 
 class CalibrationBody(_Body):
@@ -439,15 +440,17 @@ def add_manual_reading(meter_id: str, request: Request, principal: Principal = D
                        conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """A reading of the physical meter at an instant (energy.manage). Validated (not in the future, not before the meter, never lower
     than an earlier manual reading of the same counter, a known unit); `dry_run` answers what it would do without saving. It closes
-    or re-splits a reporting gap when it can, else it is kept for comparison (`effect`, `effect_reason`, `message`)."""
+    or re-splits a reporting gap when it can, else it is kept for comparison (`effect`, `effect_reason`, `message`). An opening reading of days
+    that were billed counts while every bill of them is being corrected (services/opening_reading.py); `other_bill`: one that is not."""
     body: ManualReadingBody = _parse(request, raw, ManualReadingBody)
     require(conn, principal, MANAGE, INSTALLATION)
     at = _instant(body.read_at, "read_at")
     p = _provider(request, conn)
     meter = meters.require(conn, meter_id)
+    named = authorize(conn, principal, es.BILLS, INSTALLATION).allowed
     try:
-        out = ecal.save_reading(conn, p.store, p.tz, meter, read_at=int(at.timestamp()), value=body.value, unit=body.unit, note=body.note,
-                                actor=principal.user_id, now=_now_s(), dry_run=body.dry_run)
+        out, look = ecal.save_reading(conn, p.store, p.tz, meter, read_at=int(at.timestamp()), value=body.value, unit=body.unit, note=body.note,
+                                      actor=principal.user_id, now=_now_s(), dry_run=body.dry_run, correct=body.corrected_bill, named=named)
     except ApiError as exc:
         if not body.dry_run:
             audit(conn, actor=principal, action="energy.meter.manual_reading", decision="refused", resource_type="energy_meter", resource_id=meter_id,
@@ -455,11 +458,11 @@ def add_manual_reading(meter_id: str, request: Request, principal: Principal = D
         raise
     explain = billing.read_settings(conn)["explain_unused_reading"]
     if body.dry_run:
-        return {"dry_run": True, "reading": out, "explain": explain}
+        return {"dry_run": True, "reading": out, "explain": explain, "other_bill": look.other(named)}
     audit(conn, actor=principal, action="energy.meter.manual_reading", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reading_id": out["id"], "read_at": out["read_at"], "value_wh": out["value_wh"], "unit": body.unit, "effect": out["effect"],
-                   "effect_reason": out["effect_reason"]})
-    return {"dry_run": False, "reading": out, "explain": explain, "log": _log(request, conn, meter_id)}
+                   "effect_reason": out["effect_reason"], **({"replaced": look.gone} if look.gone else {})})
+    return {"dry_run": False, "reading": out, "explain": explain, "other_bill": look.other(named), "log": _log(request, conn, meter_id)}
 
 
 @router.post("/energy/meters/{meter_id}/manual-readings/{reading_id}/undo", **wire(W.EnergyReadingLog))

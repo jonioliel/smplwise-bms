@@ -41,7 +41,7 @@ test.describe('the opening reading of a bill', () => {
         (window as unknown as InPage).sent.push(body);
         const r = await keep(id, { ...body, dry_run: true });
         const use = (table as Record<string, EnergyReadingUse>)[body.value];
-        return { reading: { ...r.reading, effect: 'allocation', effect_reason: 'head_gap', ...(body.dry_run ? { use } : {}) }, log: null };
+        return { reading: { ...r.reading, effect: 'allocation', effect_reason: 'head_gap', ...(body.dry_run ? { use } : {}) }, log: null, explain: true, other_bill: null };
       };
     }, ['/src/api/electricity-readings.ts', uses] as const);
     await page.locator('[data-card="opening"] [data-opening-enter]').first().click();
@@ -109,7 +109,7 @@ test.describe('an opening reading that counts nothing', () => {
           if (!body.dry_run) saved.push(body.value);
           const r = await keep(id, { ...body, dry_run: true });
           const counts = body.value === '700';
-          return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: (counts ? 'head_gap' : no) as 'reported', use: null }, log: null, explain: true };
+          return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: (counts ? 'head_gap' : no) as 'reported', use: null }, log: null, explain: true, other_bill: null };
         };
       }, ['/src/api/electricity-readings.ts', reason] as const);
       const dialog = page.locator('[data-dialog="opening"]');
@@ -126,6 +126,41 @@ test.describe('an opening reading that counts nothing', () => {
       await expect.poll(saved).toEqual(['700']);
     });
   }
+});
+
+// OPENING-READING-CORRECTED-2830
+test('in a corrected bill a typed opening reading can be changed, and another issued bill of the same days is named', async ({ page }) => {
+  type Sent = { value: string; dry_run?: boolean; corrected_bill?: boolean };
+  await open(page, `${EL}/bills/b101`, { ctl: { opening: true } });
+  await screen(page, 'bill');
+  await page.evaluate(async (path) => {
+    const { readings } = (await import(path)) as typeof import('../src/api/electricity-readings');
+    const at = readings();
+    const keep = at.addReading.bind(at);
+    const sent: Sent[] = ((window as unknown as { sent: Sent[] }).sent = []);
+    at.addReading = async (id, body) => {
+      sent.push(body);
+      const r = await keep(id, { ...body, dry_run: true });
+      const counts = body.value === '700';
+      return { reading: { ...r.reading, effect: counts ? 'allocation' : 'record', effect_reason: counts ? 'head_gap' : 'billed', use: null }, log: null, explain: false, other_bill: counts ? null : { number: '2026-0014' } };
+    };
+  }, '/src/api/electricity-readings.ts');
+  await page.locator('elec-bill-page').evaluate((el) => {
+    const at = el as unknown as { bill: { replaces_bill_id: string | null; snapshot: { meters: { start: object }[] } } };
+    const [first, ...rest] = at.bill.snapshot.meters;
+    at.bill = { ...at.bill, replaces_bill_id: 'b1', snapshot: { ...at.bill.snapshot, meters: [{ ...first, start: { ...first.start, kind: 'manual' } }, ...rest] } };
+  });
+  const change = page.locator('[data-card="opening"] [data-opening-enter]').first();
+  await expect(change).toContainText('שינוי');
+  await change.click();
+  const dialog = page.locator('[data-dialog="opening"]');
+  const sent = () => page.evaluate(() => (window as unknown as { sent: Sent[] }).sent.map((b) => [b.value, !!b.dry_run, b.corrected_bill]));
+  await dialog.locator('[data-opening-value]').fill('12');
+  await dialog.locator('[data-confirm] button').click();
+  await expect(dialog).toContainText('הזמן הזה נמצא גם בחשבון 2026-0014 שהונפק. פתחו גם לו חשבון מתוקן');
+  await dialog.locator('[data-opening-value]').fill('700');
+  await dialog.locator('[data-confirm] button').click();
+  await expect.poll(sent).toEqual([['12', true, true], ['700', true, true], ['700', false, true]]);
 });
 
 test.describe('a manual reading of an electricity meter', () => {

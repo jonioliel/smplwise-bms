@@ -32,6 +32,7 @@ from . import energy_counter as ec
 from . import energy_store as st
 from . import final_reading
 from . import meter_ratio as mr
+from . import opening_reading
 from .timeutil import iso_from_epoch_or_none, parse_utc
 from ..error_text import tpl
 
@@ -449,17 +450,17 @@ def valued(r: Any, line: mr.Line | None) -> Any:
     return dict(r) | {"value_wh": primary_wh(typed_wh(r), line.at(int(parse_utc(r["read_at"]).timestamp())).ratio)}
 
 
-def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, face_wh: int) -> None:
+def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, face_wh: int, but: Sequence[str] = ()) -> None:
     """Readings of the same physical meter (counter life) never go down in time; one reading per instant. Compared as they are written on
-    the meter (`face_wh`): its ratio may have been corrected between two of them."""
-    at = _iso(ts)
-    same = conn.execute("SELECT 1 FROM energy_meter_manual_readings WHERE meter_id = ? AND read_at = ? AND voided_at IS NULL", (meter_id, at)).fetchone()
+    the meter (`face_wh`): its ratio may have been corrected between two of them. `but`: the readings this one takes the place of."""
+    at, left = _iso(ts), f"AND id NOT IN ({','.join('?' * len(but))}) "
+    same = conn.execute("SELECT 1 FROM energy_meter_manual_readings WHERE meter_id = ? AND read_at = ? AND voided_at IS NULL " + left, (meter_id, at, *but)).fetchone()
     if same:
         raise conflict("reading_exists", "כבר נשמרה קריאה למונה הזה באותו זמן.", fields=["read_at"])
     prev = conn.execute("SELECT read_at, value_wh, typed_value, typed_unit FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at < ? "
-                        "ORDER BY read_at DESC LIMIT 1", (meter_id, epoch_id, at)).fetchone()
+                        f"{left}ORDER BY read_at DESC LIMIT 1", (meter_id, epoch_id, at, *but)).fetchone()
     nxt = conn.execute("SELECT read_at, value_wh, typed_value, typed_unit FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at > ? "
-                       "ORDER BY read_at LIMIT 1", (meter_id, epoch_id, at)).fetchone()
+                       f"{left}ORDER BY read_at LIMIT 1", (meter_id, epoch_id, at, *but)).fetchone()
     line = mr.corrected(conn, meter_id)
     if prev is not None and face_wh < typed_wh(prev):
         raise ApiError(422, "reading_not_monotonic", "הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.",
@@ -469,10 +470,18 @@ def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, 
                        details={"fields": ["value"], "neighbour": {"read_at": nxt["read_at"], "value_kwh": _kwh(valued(nxt, line)["value_wh"])}})
 
 
+ANCHORED = "כיול מבוסס על הקריאה הזו. בטלו קודם את הכיול."
+
+
+def anchors_calibration(conn: sqlite3.Connection, reading_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM energy_meter_calibrations WHERE anchor_reading_id = ? AND voided_at IS NULL", (reading_id,)).fetchone() is not None
+
+
 def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, read_at: int, value: Any, unit: str,
-                 note: str | None, actor: str | None, now: int, dry_run: bool) -> dict[str, Any]:
+                 note: str | None, actor: str | None, now: int, dry_run: bool, correct: bool = False, named: bool = False) -> tuple[dict[str, Any], opening_reading.Look]:
     """Validate a typed reading, work out what it does, and - unless dry_run - store it (energy.db first, then the row). `typed_value`
-    keeps what the person read off the meter, `value_wh` is the energy it stands for (primary_wh)."""
+    keeps what the person read off the meter, `value_wh` is the energy it stands for (primary_wh). `correct`: it is typed in the draft of a
+    corrected bill, and takes the place of the opening reading that is there (services/opening_reading.py); `named`: whoever types may see the bills."""
     if meter["status"] == "retired":
         raise conflict("meter_retired", "המונה הוצא משימוש.")
     face_wh, typed = reading_wh(value, unit)
@@ -487,21 +496,24 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     ratio = line.at(read_at).ratio
     max_kw = line.counted_max_kw(float(meter["max_kw"]))
     value_wh = primary_wh(face_wh, ratio)
-    _monotonic(conn, meter["id"], epoch["id"], read_at, face_wh)
     segs = segments(conn, meter["id"])
     seg = segment_at(segs, read_at)
     counter_wh = seg.counter(value_wh)
-    sys_raw, exact = raw_reading_at(conn, store, meter["id"], read_at)
-    billed = billed_until(conn, meter["id"])
+    tail = None if hi is None else st.Tail(hi)
+    look = opening_reading.look(conn, opening_reading.ELECTRICITY, store, meter["id"], epoch["id"], at=str(_iso(read_at)), ts=read_at, raw_wh=counter_wh,
+                                billed_until=billed_until(conn, meter["id"]), correct=correct, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi, tz=tz, tail=tail)
+    _monotonic(conn, meter["id"], epoch["id"], read_at, face_wh, [r["id"] for r in look.old])
     if before_meter:
         # BILL-start-reading: before the meter was added only an opening reading (before the counter's first reading) is accepted
-        head = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi,
-                                    billed_until=billed, tz=tz, dry_run=True)
-        if head.reason != "head_gap":
-            raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"]})
-    tail = None if hi is None else st.Tail(hi)
-    plan = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi,
-                                billed_until=billed, tz=tz, dry_run=dry_run, tail=tail)
+        if look.plan.reason != "head_gap":
+            raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"], "reason": look.plan.reason, "other_bill": look.other(named)})
+    if any(anchors_calibration(conn, rid) for rid in look.gone):
+        raise conflict("reading_anchors_calibration", ANCHORED)
+    if not dry_run and look.plan.effect == "record" and any(r["read_at"] == _iso(read_at) for r in look.old):
+        raise conflict("reading_exists", "כבר נשמרה קריאה למונה הזה באותו זמן.", fields=["read_at"])
+    # what the system had then: never the typed number that is replaced
+    sys_raw, exact = (None, False) if look.gone else raw_reading_at(conn, store, meter["id"], read_at)
+    plan = look.plan if dry_run else look.write()
     system_wh = seg.physical(sys_raw)
     span_from = None
     if plan.effect == "allocation":
@@ -515,9 +527,10 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     }
     if dry_run:
         use = store.manual_use(meter["id"], plan, ts=read_at, raw_wh=counter_wh, tz=tz, energy=_energy_of(segs, seg))
-        return reading_out(row, seg_physical=system_wh, now=now, names={}) | ({} if ratio == 1 else {"ratio": ratio}) | {"use": None if use is None else {
+        out = reading_out(row, seg_physical=system_wh, now=now, names={}) | ({} if ratio == 1 else {"ratio": ratio}) | {"use": None if use is None else {
             "from": _iso(use.start), "to": _iso(use.end), "kwh": _kwh(use.wh), "typical_daily_kwh": _kwh(use.typical_daily_wh), "expected_kwh": _kwh(use.expected_wh),
             "unusual": use.unusual, "divided": use.divided}}
+        return out, look
     rid = new_id()
     row["id"] = rid
     try:
@@ -526,12 +539,14 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
                system_exact, effect, effect_reason, span_from, span_to, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (rid, row["meter_id"], row["epoch_id"], row["read_at"], value_wh, typed, unit, counter_wh, sys_raw, row["system_exact"], plan.effect, plan.reason,
              row["span_from"], row["span_to"], row["note"], actor, row["created_at"]))
+        if plan.effect == "allocation":
+            opening_reading.mark_gone(conn, opening_reading.ELECTRICITY, look, row["created_at"], actor)
         _follow_tail(conn, meter["id"], tail, tz)
     except sqlite3.Error:
         if plan.effect == "allocation":  # keep energy.db and the main database in step
-            store.undo_manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, epoch_lo=lo, epoch_hi=hi, tz=tz)
+            look.back()
         raise
-    return reading_out(row, seg_physical=system_wh, now=now, names=_user_names(conn, {actor} if actor else set()))
+    return reading_out(row, seg_physical=system_wh, now=now, names=_user_names(conn, {actor} if actor else set())), look
 
 
 def _energy_of(segs: Sequence[Segment], seg: Segment) -> st.Energy | None:
@@ -576,9 +591,8 @@ def undo_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
         raise conflict("already_undone", "הקריאה כבר בוטלה.")
     if now > int(parse_utc(r["created_at"]).timestamp()) + UNDO_WINDOW_S:
         raise conflict("undo_window_passed", "עבר הזמן שבו אפשר לבטל את הקריאה (24 שעות).")
-    anchored = conn.execute("SELECT 1 FROM energy_meter_calibrations WHERE anchor_reading_id = ? AND voided_at IS NULL", (reading_id,)).fetchone()
-    if anchored:
-        raise conflict("reading_anchors_calibration", "כיול מבוסס על הקריאה הזו. בטלו קודם את הכיול.")
+    if anchors_calibration(conn, reading_id):
+        raise conflict("reading_anchors_calibration", ANCHORED)
     if r["effect"] == "allocation":
         # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter (its own
         # end point), not by their period end - a meter silent since before the last period end was billed only up to its last report

@@ -10,7 +10,7 @@ from pydantic import Field
 
 from . import WireModel
 from .energy_connect import MeterPlace
-from .energy_meters import MeterCaughtUp
+from .energy_meters import MeterCaughtUp, OtherBill
 
 NO_JSON: frozenset[str] = frozenset({"GET /infra/water/consumption.csv", "GET /infra/water/events.csv"})  # files
 
@@ -289,6 +289,7 @@ class WaterManualReadingResult(WireModel):
     litres: float | None
     dry_run: bool
     explain: bool = Field(description="As in `EnergyManualReadingSaved`.")
+    other_bill: OtherBill | None = Field(description="As in `EnergyManualReadingSaved`.")
     id: str = None
     use: WaterReadingUse | None = Field(default=None, description="Only in a dry run; null when the reading counts nothing.")
 

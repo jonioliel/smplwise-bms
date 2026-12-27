@@ -71,7 +71,7 @@ def test_what_the_meter_showed_on_the_first_makes_the_bill_whole(late):
     assert typed(c, mid, FIRST, "100")["effect"] == "allocation"
     assert c.get(f"{API}/bills/{b['id']}").json()["m3"] == "18.650", "nothing changes by itself"
     b = again(c, b)
-    assert start(b) == ("reading", FIRST, "36.000") and "opening_first_reading" not in codes(b)
+    assert start(b) == ("manual", FIRST, "36.000") and "opening_first_reading" not in codes(b)
 
 
 def test_a_reading_of_the_tenth_moves_the_beginning_to_the_tenth(late):
