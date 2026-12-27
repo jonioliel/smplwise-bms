@@ -39,8 +39,14 @@ Status, run on the PC at 07bc048f32:
 - NOT_RUN: the key under the mouse, the rooms by hour, the maintenance window and the resident, which came after this run; the build, the types of the whole project, the pixel comparison, English and dark pictures,
   a live server.
 
-Paused 2026-12-27, local branch, code at b7761c4789 (tests 89c01e66de):
+Status of the rest, run on the PC on 27.12 at 52249956d9 against a production build, desktop, tablet and phone: 31 passed, 20 skipped, 3 FAILED. The code
+did not change after that; the tests did, and were not run again:
 
-- Review of fb27fcb6a2: the rooms by hour are fixed here, not run and not read again. The dates of a series after a refusal are solved only in
-  CALENDAR-DISPLACE-GUARD-2830, so the two rows go in together.
-- NOT_RUN: every test and every fix after 07bc048f32, also that the new tests fail on the older code; types and eslint of them.
+- "a refresh that failed keeps the rooms" (tablet and phone): the failure line takes the place of a room or two, which move to the next page. The test
+  counted the rooms on the page; it now looks at the first one.
+- "a late answer of the ended bookings" (phone): the keys are not drawn while a list is read, so the test could not press one. It now opens the coming
+  bookings as a new booking does.
+
+- The dates of a series after a refusal are solved only in CALENDAR-DISPLACE-GUARD-2830, so the two rows go in together.
+- NOT_RUN: this file after the two changes, the neighbours at this head, types and eslint, that the later tests fail on the older code, the pixel
+  comparison, English and dark pictures, a live server.
