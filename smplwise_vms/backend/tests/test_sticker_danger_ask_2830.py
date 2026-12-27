@@ -139,6 +139,11 @@ def test_a_yes_that_joins_makes_the_approved_request_urgent_unless_a_handler_cho
         rev += 1
     report(c, code, "between", in_danger="yes", ua="b")
     r = s4.c.post(f"{url}/approve", json={"revision": rev})
+    assert r.status_code == 409 and r.json()["code"] == "draft_changed", "the danger joined after the handler read it"
+    assert rows(s4, "SELECT COUNT(*) AS n FROM tickets") == [{"n": 0}]
+    now = opened(s4)
+    assert now["revision"] == rev + 1 and now["danger_answers"]["yes"] == 1
+    r = s4.c.post(f"{url}/approve", json={"revision": now["revision"]})
     assert r.status_code == 200, r.text
     assert rows(s4, "SELECT p.key FROM tickets t JOIN ticket_priorities p ON p.id = t.priority_id WHERE t.id = ?", r.json()["ticket_id"]) == [{"key": priority}]
 
@@ -164,13 +169,13 @@ def test_never_keeps_the_place_in_the_queue_and_changes_the_alert_only(s4, mode)
 # ---------------------------------------------------------------- the setting moved while the page was open
 
 
-@pytest.mark.parametrize("mode, problem", [("never", "between"), ("always", "between"), ("ask", "noise")])
-def test_a_yes_that_was_not_asked_for_is_kept_and_rings(s4, mode, problem):  # noqa: F811
+@pytest.mark.parametrize("mode, problem, urgent, title", [("never", "between", True, NEW), ("always", "between", True, URGENT), ("ask", "noise", False, NEW)])
+def test_a_yes_that_was_not_asked_for_is_kept_and_decides_nothing(s4, mode, problem, urgent, title):  # noqa: F811
     code, c = place(s4, sticker_night_ring=mode)
     n = len(alerts(s4))
     assert report(c, code, problem, in_danger="yes").status_code == 200
     d = opened(s4)
-    assert d["sticker"]["in_danger"] == "yes" and d["urgency"] == "urgent" and [a["title"] for a in alerts(s4)[n:]] == [URGENT]
+    assert d["sticker"]["in_danger"] == "yes" and (d["urgency"] == "urgent") is urgent and [a["title"] for a in alerts(s4)[n:]] == [title]
 
 
 @pytest.mark.parametrize("classifier", ["rules", "off"])
@@ -201,13 +206,13 @@ def test_sparks_are_asked_about_and_a_yes_rings_while_one_of_the_two_kinds_is_on
     assert [a["title"] for a in alerts(s4)[n:]] == [title]
 
 
-def test_a_yes_passes_the_limits_of_a_phone_as_words_of_danger_do(s4):  # noqa: F811
+def test_words_of_danger_and_a_serious_problem_pass_the_limits_of_a_phone_and_an_answer_does_not(s4):  # noqa: F811
     from smplwise.services.tickets import report_stickers as rs
 
     code, c = place(s4)
     assert [report(c, code, "noise").status_code for _ in range(rs.PHONE_PER_HOUR + 1)] == [200] * rs.PHONE_PER_HOUR + [429]
-    assert report(c, code, "noise", in_danger="no").status_code == 429
-    assert report(c, code, "noise", in_danger="yes").status_code == 200
+    assert [report(c, code, "noise", in_danger=x).status_code for x in ("no", "yes")] == [429, 429]
+    assert report(c, code, "noise", details="יש אדם לכוד").status_code == report(c, code, "between", in_danger="yes").status_code == 200
 
 
 # ---------------------------------------------------------------- the setting

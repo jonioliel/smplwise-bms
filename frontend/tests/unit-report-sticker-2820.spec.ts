@@ -115,6 +115,13 @@ test('four languages: every key, the same placeholders, every problem named, no 
   expect(rt('he', 'manyBody', { n: 1 })).not.toContain('{');
 });
 
+test('no sentence of the page says that somebody was told: the answer of a report does not say whether it rang', () => {
+  const told: Record<string, RegExp> = { he: /יודע|קיבל|הותרע|הוזעק|בדרך/, en: /knows|alerted|notified|on the way/i, ar: /على علم|تم إبلاغ|في الطريق/, ru: /знают|оповещ|уведомл|в пути/i };
+  for (const lang of LANGS) for (const key of ['knownTitle', 'knownBody', 'sentTitle', 'sentBody', 'sentPhone', 'manyTitle', 'manyBody'] as const)
+    expect(rt(lang, key), `${lang} ${key}`).not.toMatch(told[lang]);
+  expect(rt('he', 'knownBody', { when: 'היום ב־13:40' })).toBe('הדיווח הראשון הגיע היום ב־13:40.');
+});
+
 test('the page keeps its code in memory, sends it in the header only, and builds no link and no markup', () => {
   const dir = path.join(SRC, 'report');
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts'))) {

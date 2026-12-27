@@ -461,7 +461,7 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
 
 
 def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
-            severity: str | None = None, kind: str = "system", resolution: str | None = None) -> None:
+            severity: str | None = None, kind: str = "system", resolution: str | None = None, link: str = "#/tickets?intake=1", sticker: bool = False) -> None:
     from .. import notify
 
     try:
@@ -470,7 +470,7 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
                                                  params={"resolution": resolution} if resolution else {}))
         else:
             notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=subject_id, dedupe_key=dedupe, severity=severity,
-                                                 params={"title": title, "body": body}, link="#/tickets?intake=1"))
+                                                 params={"title": title, "body": body}, link=link, origin={"sticker": True} if sticker else {}))
     except Exception:  # noqa: BLE001 - a notification never loses a draft
         log.warning("intake notification failed", exc_info=True)
 
@@ -478,17 +478,19 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
 DANGER = "critical"  # INTAKE-URGENT-MANAGERS-2820: a danger found in the words rings in the quiet hours, whatever a department says of its urgent requests
 
 
-def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
+def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any], *, rings: bool = True, sticker: bool = False) -> None:
+    """`rings` false: a danger over the ring limit of the stickers (report_stickers._ring_verdict), told as an ordinary request is."""
     safety = "safety" in sug.get("flags", [])
-    severity = DANGER if safety else None
+    severity = DANGER if safety and rings else None
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
-            severity=severity)
-    if safety:
-        _tell_managers(conn, draft_id)
+            severity=severity, sticker=sticker)
+    if safety and rings:
+        _tell_managers(conn, draft_id, sticker=sticker)
 
 
-def _tell_managers(conn: sqlite3.Connection, draft_id: str) -> None:
+def _tell_managers(conn: sqlite3.Connection, draft_id: str, *, sticker: bool = False, key: str | None = None, title: str = "פנייה דחופה ממתינה לאישור",
+                   body: str = "לאישור בתור הפניות") -> None:
     """INTAKE-URGENT-MANAGERS-2820: the managers of the department, after `ticket.intake_new`, which says who knows already."""
     from . import intake_managers
 
@@ -498,8 +500,7 @@ def _tell_managers(conn: sqlite3.Connection, draft_id: str) -> None:
         log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
         return
     if anyone:
-        _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-                severity=DANGER, kind=intake_managers.SUBJECT)
+        _signal(conn, intake_managers.SOURCE, draft_id, key or intake_managers.dedupe(draft_id), title, body, severity=DANGER, kind=intake_managers.SUBJECT, sticker=sticker)
 
 
 RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
@@ -518,7 +519,7 @@ def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: st
                                        "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-managers:{r['id']}", f"ticket-intake-danger:{r['id']}", since))}
 
 
-def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
+def notify_danger(conn: sqlite3.Connection, draft_id: str, *, sticker: bool = False) -> None:
     """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
     without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined). The
     severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too, and the managers of the department are told as of a new one."""
@@ -526,9 +527,25 @@ def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
 
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-            severity=DANGER)
+            severity=DANGER, sticker=sticker)
     _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
-    _tell_managers(conn, draft_id)
+    _tell_managers(conn, draft_id, sticker=sticker)
+
+
+def notify_many(conn: sqlite3.Connection, draft_id: str, key: str, title: str, body: str, link: str) -> None:
+    """STICKER-RING-CAP-2830: the stickers are over their ring limit. It rings, because the next reports may not; the caller counts how often. To the
+    administrators, with the way to turn a sticker off, and to the managers of the department of `draft_id`, whose link is the queue."""
+    end_many(conn, key)
+    _signal(conn, NOTIFY_NEW, key, key, title, body, severity=DANGER, link=link, sticker=True)
+    _tell_managers(conn, draft_id, sticker=True, key=f"{key}:managers", title=title, body=body)
+
+
+def end_many(conn: sqlite3.Connection, key: str) -> None:
+    """Closed without a word."""
+    from . import intake_managers
+
+    _signal(conn, NOTIFY_NEW, None, key, "", "", resolve=True, resolution="superseded")
+    _signal(conn, intake_managers.SOURCE, None, f"{key}:managers", "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)

@@ -35,7 +35,6 @@ def test_a_danger_that_joins_a_quiet_report_rings_the_manager_too(wall, problem,
 def test_a_danger_that_joins_later_rings_the_manager_again(wall):
     did = wall.report("between", in_danger="yes")
     assert len(managers(wall, did)) == 1
-    wall.report("between", in_danger="yes")
     before = wall.n.ringing()
     wall.report("between", in_danger="yes")
     assert wall.n.ringing() == before, "once in a quarter of an hour"

@@ -55,6 +55,8 @@ CHANNEL = "whatsapp"
 USE_KEY = "notifications.whatsapp"
 WAITING_SHOWN_S = 2 * 3600                       # a critical alert that waits longer is shown in Settings (`waiting_alerts`)
 DANGER_KEY, = ma.DANGER_USES                    # WA-DANGER-LIMIT-2820: the ledger's use of a critical alert; the account is that of USE_KEY
+STICKER_KEY, = ma.STICKER_USES                  # STICKER-RING-CAP-2830: the same, of a critical alert about reports of a sticker
+STICKER_PCT = 20                                # their share of the hourly and the daily budget of the number
 MODULE = "notifications"
 SETTING_KEY = "notify.whatsapp"
 OPT_IN_PREF = "notify.whatsapp.opt_in"        # user_prefs row of the user's OWN opt-in: {"h": HMAC of the number they confirmed} (review F1)
@@ -546,6 +548,7 @@ class Job:
     down_since: float | None = None
     line: str = field(default="", repr=False)   # what it says inside a joined message
     lang: str = "he"
+    sticker: bool = False                  # STICKER-RING-CAP-2830: about reports of a sticker, with an allowance of its own
     joined: list[Job] = field(default_factory=list, repr=False)  # WA-DANGER-LIMIT-2820: those that wait with it for one message
 
     @property
@@ -557,9 +560,9 @@ class Job:
         return self.severity in URGENT and self.mode != "resolved"
 
     @property
-    def group(self) -> tuple[str, bool] | None:
+    def group(self) -> tuple[str, bool, bool] | None:
         """Which waiting ones it joins: the critical alerts of a person, or the notices that critical alerts ended. None = it waits alone, and gives up."""
-        return (self.digits, self.mode == "resolved") if self.severity in URGENT else None
+        return (self.digits, self.mode == "resolved", self.sticker) if self.severity in URGENT else None
 
     def all(self) -> list[Job]:
         return [self, *self.joined]
@@ -581,7 +584,7 @@ class Worker(DelayedWorker):
     def __init__(self, db: Any) -> None:
         super().__init__(db, name="whatsapp-notify", queue_max=QUEUE_MAX, log=log, what="whatsapp notification")
         self.gate = ma.PacingGate(mr.DbSendLedger(db))
-        self.together: dict[tuple[str, bool], Job] = {}  # WA-DANGER-LIMIT-2820: Job.group -> the waiting job the next ones join (the worker's thread only)
+        self.together: dict[tuple[str, bool, bool], Job] = {}  # WA-DANGER-LIMIT-2820: Job.group -> the waiting job the next ones join (the worker's thread only)
         self._start()
 
     def submit(self, jobs: list[Job]) -> bool:
@@ -732,13 +735,16 @@ def _iso_ms(moment: dt.datetime) -> str:
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, never_dropped: bool = False) -> dt.datetime | None:
+def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, never_dropped: bool = False,
+                sticker: bool = False) -> dt.datetime | None:
     """Review F3: notifications may use only `budget_pct` (critical / escalation: `budget_critical_pct`) of the account's hourly and daily
     budget, counted over THIS use's ledger rows; the rest stays for the tickets module (messages, verification codes). None = within the
-    share, else when a slot of the share frees."""
+    share, else when a slot of the share frees. STICKER-RING-CAP-2830: the critical alerts of stickers have a share of their own (`STICKER_PCT`), outside
+    that of the others, and never more than the others leave."""
     with db.connection(mode="read", label="notify.whatsapp.budget") as conn:
         cfg = load_config(conn)
-        pct = cfg["budget_critical_pct"] if urgent else cfg["budget_pct"]
+        pct = min(STICKER_PCT, 100 - cfg["budget_critical_pct"]) if sticker else cfg["budget_critical_pct"] if urgent else cfg["budget_pct"]
+        uses = (STICKER_KEY, STICKER_KEY) if sticker else (USE_KEY, DANGER_KEY)
         waits: list[dt.datetime] = []
         for limit, span in ((pacing.per_hour, dt.timedelta(hours=1)), (pacing.per_day, dt.timedelta(days=1))):
             cap = limit * pct // 100  # re-review R4: no round-up - a share of 0 slots means notifications always wait
@@ -748,7 +754,7 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
                 waits.append(now + span)
                 continue
             times = [r[0] for r in conn.execute("SELECT at FROM messaging_send_ledger WHERE account_key = ? AND use_key IN (?, ?) AND at > ? ORDER BY at",
-                                                (account_key, USE_KEY, DANGER_KEY, _iso_ms(now - span))).fetchall()]
+                                                (account_key, *uses, _iso_ms(now - span))).fetchall()]
             if len(times) >= cap:
                 waits.append(dt.datetime.fromisoformat(times[len(times) - cap].replace("Z", "+00:00")) + span)
     return max(waits) if waits else None
@@ -813,12 +819,13 @@ def run_job(worker: Worker, job: Job) -> None:
     job.down_since = None
     rkey = mr.recipient_key(_messaging_key(db), job.digits)
     now = dt.datetime.now(dt.timezone.utc)
-    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, never_dropped=job.group is not None)
+    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, never_dropped=job.group is not None,
+                               sticker=job.sticker and job.danger)
     if budget_until is not None:  # review F3: notifications have used their share of the account's budget - ticket messages keep the rest
         _wait(worker, job, max(0.5, (budget_until - now).total_seconds()), "budget", account.key)
         return
-    decision, held = worker.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=DANGER_KEY if job.danger else USE_KEY, recipient_key=rkey, kind="message",
-                                         now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
+    use = USE_KEY if not job.danger else STICKER_KEY if job.sticker else DANGER_KEY
+    decision, held = worker.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=use, recipient_key=rkey, kind="message", now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
         _wait(worker, job, max(0.5, (decision.not_before - now).total_seconds()), "rate_limited", account.key, gap=decision.reason == "gap")
         return
@@ -976,7 +983,8 @@ class WhatsAppNotifyChannel(Channel):
 
     def send(self, notifier: Any, d: Dispatch, targets: list[Target]) -> None:
         """On the notifier thread: only hands the targets to the channel's worker (no HA call, no wait)."""
-        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity, d.in_care, lang=t.data["lang"], line=t.data["line"]) for t in targets if t.status == "queued"]
+        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity, d.in_care, lang=t.data["lang"], line=t.data["line"],
+                    sticker=(d.n.get("origin") or {}).get("sticker") is True) for t in targets if t.status == "queued"]
         if not jobs:
             return
         with _LOCK:

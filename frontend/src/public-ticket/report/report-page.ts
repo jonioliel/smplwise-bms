@@ -363,7 +363,7 @@ class ReportPage {
 
   private message(ic: string, ok: boolean, title: ReportKey, lines: (string | null)[], ...buttons: (HTMLElement | null)[]): HTMLElement {
     const c = this.view === 'off' ? null : this.card; // a dead sticker says nothing about what it once stood on
-    return centerScreen('page', this.top(), [this.view === 'many' || this.view === 'unreached' || (this.view === 'sent' && this.inDanger) ? this.urgent() : null,
+    return centerScreen('page', this.top(), [this.view === 'known' || this.view === 'many' || this.view === 'unreached' || (this.view === 'sent' && this.inDanger) ? this.urgent() : null,
       h('div', { class: `msg-icon${ok ? ' ok' : ''}` }, icon(ic)), h('h1', { class: 'msg-title', attrs: { tabindex: -1, 'data-view': this.view } }, this.t(title)),
       ...lines.map((l) => (l ? h('p', { class: 'msg-body' }, l) : null)),
       c ? h('p', { class: 'where' }, icon('pin'), h('span', { attrs: { dir: 'auto' } }, [c.name, c.place].filter(Boolean).join(', '))) : null,

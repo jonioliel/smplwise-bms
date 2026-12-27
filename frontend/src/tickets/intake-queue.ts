@@ -15,7 +15,7 @@ import { errLineStyles } from '../styles/fragments';
 import './sticker-report';
 import '../components/sw-icon';
 import { tr as st } from '../i18n/msg/stickers';
-import { dangerAnswer } from './sticker-words';
+import { dangerAnswer, moreDanger } from './sticker-words';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -138,29 +138,74 @@ export class TicketsIntakeChip extends LitElement {
       this.dispatchEvent(new CustomEvent('ticket-changed', { bubbles: true, composed: true }));
     } catch (e) {
       this.error = e instanceof ApiError && e.status === 409 ? itx('changed') : describeError(e);
-      if (e instanceof ApiError && e.status === 409) {
-        this.draft = null;
-        await this.loadPage();
-      }
+      if (e instanceof ApiError && e.status === 409) await this.reread();
     } finally {
       this.busy = false;
     }
   }
 
-  private async saveEdit(key: IntakeEditKey, value: string): Promise<void> {
+  /** The request changed under the decision: it is read again and stays open, unless somebody decided it. STICKER-RING-CAP-2830: a report of danger that
+   * joined meanwhile is said in words, and is the one that is shown. */
+  private async reread(): Promise<void> {
+    const was = this.draft;
+    await this.loadPage();
+    const now = was ? await intakeApi.draft(was.id).catch(() => null) : null;
+    this.draft = now?.state === 'open' ? now : null;
+    this.rejectOpen = false;
+    this.error = was && this.draft && moreDanger(was, this.draft) ? st('הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה.') : itx('changed');
+    await this.showSaved();
+  }
+
+  /** One field after the other: a second one that is left while the first is being saved is saved too. */
+  private saveEdit(key: IntakeEditKey, value: string): Promise<void> {
+    const id = this.draft?.id;
+    this.saving = this.saving.then(() => (this.draft?.id === id ? this.saveField(key, value) : undefined));
+    return this.saving;
+  }
+  private saving: Promise<void> = Promise.resolve();
+
+  private async saveField(key: IntakeEditKey, value: string): Promise<void> {
     const d = this.draft;
-    if (!d || this.busy || fieldValue(d, key) === value) return;
+    if (!d || fieldValue(d, key) === value) return;
+    if (this.busy) return this.showSaved(key); // a decision is on its way
     this.busy = true;
     this.error = '';
+    const values: Partial<Record<IntakeEditKey, string | null>> = { [key]: value || null };
+    if (key === 'department_id') values.category_id = null; // a category belongs to one department
     try {
-      const values: Partial<Record<IntakeEditKey, string | null>> = { [key]: value || null };
-      if (key === 'department_id') values.category_id = null; // a category belongs to one department
       this.draft = await intakeApi.edit(d, values);
     } catch (e) {
-      this.error = describeError(e);
-      await this.openDraft(d.id);
+      if (e instanceof ApiError && e.status === 409) {
+        await this.reread();
+        const now = this.draft;
+        if (now && fieldValue(now, key) !== fieldValue(d, key)) { // somebody else set this field: his value stands, and it is said
+          if (this.error !== itx('changed')) this.error += ` ${itx('changed')}`;
+        } else if (now) { // something else changed: what was typed is saved on the request as it is now
+          try {
+            this.draft = await intakeApi.edit(now, values);
+          } catch (again) {
+            this.error = describeError(again);
+          }
+        }
+      } else {
+        await this.openDraft(d.id);
+        this.error = describeError(e);
+      }
+      await this.showSaved(key);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /** The fields show what the server has, because that is what an approval opens. A value that did not change between two renders is not written again, so what
+   * was typed would stay on the screen. A field that somebody is typing in now is left alone (it is saved when he leaves it), unless it is `key`. */
+  private async showSaved(key?: IntakeEditKey): Promise<void> {
+    await this.updateComplete;
+    const d = this.draft;
+    if (!d) return;
+    for (const el of this.renderRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-intake-field]')) {
+      const k = el.dataset.intakeField as IntakeEditKey;
+      if (k === key || el !== (this.renderRoot as ShadowRoot).activeElement) el.value = fieldValue(d, k);
     }
   }
 

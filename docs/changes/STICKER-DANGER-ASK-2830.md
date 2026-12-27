@@ -26,8 +26,8 @@ Now the page asks "is a person in danger now?", and the answer decides.
 - On the sticker of an elevator "ליד" is read as a hand ("ל" + "יד"), a sign of a trapped person, and rings. It is "near" only when a known place stands right after it and
   every word of the message is on a closed list of plain words ("יש לכלוך ליד הדלת", "הכפתור ליד הדלת לא עובד"). "עובד" is on it only right after "לא", and a picture is no plain word. One word that is not on the list, and it
   rings as in 2.82: a needless ring is better than a hand in the door that nobody hears of. Written requests are read as before.
-- A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
-- The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.
+- A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and shown, and decides nothing (STICKER-RING-CAP-2830).
+- The limits treat a serious report as before, whatever was answered. How often dangers ring: [STICKER-RING-CAP-2830.md](STICKER-RING-CAP-2830.md).
 
 ## The setting
 

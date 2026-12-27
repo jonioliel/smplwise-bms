@@ -3,6 +3,7 @@ counted apart from reporting; a report of danger is kept past the limits; a refu
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import json
 
 import pytest
@@ -235,11 +236,11 @@ def test_the_joins_of_a_day_are_counted_past_their_cap_and_take_no_room(w, monke
     assert w.stored() == 4 and drafts(w.s4)[0]["report_count"] == 5
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
     assert drafts(w.s4)[0]["urgency"] == "urgent"
-    for _ in range(2):  # a problem of its own opens a draft, and the first one that joins it rings
+    for _ in range(2):  # a problem of its own opens a draft
         assert report(w.b, w.code, "between", in_danger="yes").status_code == 200
     n = w.stored()
-    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "rang a moment ago"
-    assert w.stored() == n == 7 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
+    assert report(w.b, w.code, "between", in_danger="yes").status_code == 200, "words of a danger were kept a moment ago"
+    assert w.stored() == n == 6 and sorted(d["report_count"] for d in drafts(w.s4)) == [3, 6]
 
 
 def test_one_network_opens_a_part_of_the_drafts_of_the_installation_only(w, monkeypatch):
@@ -398,16 +399,23 @@ def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
 
     def later() -> None:
         with w.s4.db.connection() as conn:
-            conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+            conn.execute("UPDATE report_sticker_rings SET at = strftime('%Y-%m-%dT%H:%M:%SZ', at, '-16 minutes')")
+
+    def waits() -> bool:
+        with w.s4.db.connection() as conn:
+            return bool(rs.ring_waiting(conn, dt.datetime.now(dt.timezone.utc)))
 
     later()
     assert report(w.b, w.code, "between").status_code == 200
     assert len(alerts(w.s4)) == n + 1 and [d["urgency"] for d in drafts(w.s4)] == ["urgent"]
     assert report(w.b, w.code, "between", ua="b").status_code == 200
-    assert len(alerts(w.s4)) == n + 1, "once in a quarter of an hour"
+    assert len(alerts(w.s4)) == n + 1 and not waits(), "the same network: once in a quarter of an hour"
+    assert report(w.a, w.code, "between", ua="c").status_code == 200
+    assert len(alerts(w.s4)) == n + 2 and not waits(), "somebody else rings at once, for whoever waited too"
+    assert report(w.b, w.code, "between", ua="b").status_code == 200
+    assert len(alerts(w.s4)) == n + 2
     later()
-    assert report(w.b, w.code, "between", ua="c").status_code == 200
-    assert len(alerts(w.s4)) == n + 2 and len(drafts(w.s4)) == 1
+    assert waits() and not waits() and len(alerts(w.s4)) == n + 3 and len(drafts(w.s4)) == 1, "and the one that waited rings by itself"
     assert report(w.b, w.code, "noise").status_code == 200 and report(w.b, w.code, "noise", ua="d").status_code == 200
     assert not any(x["danger"] for x in rows(w.s4, "SELECT danger FROM report_sticker_reports WHERE problem_key = 'noise'"))
 

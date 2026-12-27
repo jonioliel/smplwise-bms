@@ -102,6 +102,7 @@ A 429 of `report` means that nothing was kept.
 | Installation, stickers only, ordinary drafts | 60 new an hour, 200 a day, 200 open |
 | Installation, stickers only, serious drafts | counted apart: 40 new an hour, 120 a day, 120 open |
 | Danger only, above the sticker's caps | 2 open drafts, 5 new drafts and 20 joins a day |
+| Rings of dangers | since 2.83 by [STICKER-RING-CAP-2830.md](STICKER-RING-CAP-2830.md): a quarter of an hour between two rings of a sticker, 4 in 12 hours |
 | Typed phone number (keyed hash) | 1 message a day |
 | Messages to typed numbers | 50 a day in all; by the setting: 3 numbers a draft in the send hours only (default), or every number at any hour |
 | Danger past the limits of attempts, phone and network | its body is still read: 60 a minute per network, 600 in total |
@@ -122,7 +123,7 @@ A 429 of `report` means that nothing was kept.
   kinds are all off is `high` and does not ring again; the limits below treat it as before. When its reserve, or its
   network's part of new drafts, is used up, it joins the open draft of the same problem, or else any open draft of the sticker; with none open it opens one whatever the caps say.
   Past the attempts, phone and network limits the text is read first, and a danger is kept, without its photo (`photo_saved: false`). Past the
-  joined reports of a day it is counted and rings again after the usual quarter of an hour, and only then keeps its words. A danger is
+  joined reports of a day it is counted, and keeps its words once in a quarter of an hour. A danger is
   **still refused** (429) past the "still read" windows of the table, and while its network has 4 bodies on the way or the upload memory is full
   (`busy`, seconds). The refusal carries the emergency number.
 - While a network, or the whole installation, waits after failed codes, a live sticker still answers (last row of the table). A code that is

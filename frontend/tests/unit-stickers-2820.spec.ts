@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import type { PublicSticker, StickerList, Tag } from '../src/api/maintenance';
 import { blockedBy, printable, rowsOf, sheetHtml, sheetsOf, SIZES, STICKER_CSS, stickersOn, topOf, type Row } from '../src/maintenance/stickers-model';
 import { STICKER_PROBLEMS } from '../src/i18n/msg/stickers';
@@ -21,6 +22,16 @@ test('off by the setting or the module, or an older server: the tags page stays 
   expect(stickersOn(list([]))).toBe(true);
   expect(stickersOn(list(['address']))).toBe(true);
   expect([blockedBy([]), blockedBy(['address', 'key']), blockedBy(['intake_off', 'key'])]).toEqual([null, 'page', 'intake']);
+});
+
+test('the limits a sticker shows are the ones the server keeps', () => {
+  const read = (p: string): string => readFileSync(new URL(p, import.meta.url), 'utf-8');
+  const py = read('../../smplwise_vms/backend/smplwise/services/tickets/report_stickers.py');
+  const limit = (name: string): string => new RegExp(`^${name} = (\\d+)`, 'm').exec(py)![1];
+  const [hour, day] = [limit('PHONE_PER_HOUR'), limit('DRAFTS_PER_STICKER_DAY')];
+  const he = `${hour} בשעה מאותו טלפון, ${day} ביום לכל מדבקה`;
+  expect(read('../src/maintenance/stickers-page.ts')).toContain(`tr('${he}')`);
+  expect(read('../src/i18n/lang/en/i18n/msg/stickers.ts')).toContain(`'${he}': '${hour} an hour from one phone, ${day} a day for each sticker'`);
 });
 
 test('one list: public stickers and live team tags; a dead one is never printed', () => {

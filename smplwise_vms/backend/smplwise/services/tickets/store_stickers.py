@@ -1,5 +1,5 @@
 """REPORT-STICKER-2820: the reads and writes report_stickers.py makes in the tables of the tickets module (departments, categories, places, the
-drafts of the approval queue, the outbox). Its own two tables (0276, 0278) stay with it. Nothing here writes a request: the one read of `tickets`
+drafts of the approval queue, the outbox). Its own tables (0276, 0278, 0282) stay with it. Nothing here writes a request: the one read of `tickets`
 asks whether a request that a person opened from a sticker is still being handled."""
 from __future__ import annotations
 
@@ -36,6 +36,14 @@ def sticker_by_code(conn: sqlite3.Connection, code_hash: str) -> sqlite3.Row | N
 def open_draft(conn: sqlite3.Connection, sticker_id: str, problem: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND problem_key = ? AND state = 'open' ORDER BY received_at LIMIT 1",
                         (sticker_id, problem)).fetchone()
+
+
+def is_open(conn: sqlite3.Connection, draft_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM ticket_intake_drafts WHERE id = ? AND state = 'open'", (draft_id,)).fetchone() is not None
+
+
+def moved(conn: sqlite3.Connection, draft_id: str) -> None:
+    conn.execute("UPDATE ticket_intake_drafts SET revision = revision + 1 WHERE id = ?", (draft_id,))
 
 
 def any_open_draft(conn: sqlite3.Connection, sticker_id: str) -> sqlite3.Row | None:

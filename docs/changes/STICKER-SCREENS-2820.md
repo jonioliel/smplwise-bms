@@ -42,6 +42,9 @@ code, no permission. Everything was developed against invented data; nothing was
 their words or calls changed. `public-ticket.html` starts `boot.ts`, which loads `main.ts`. `i18n/lang/en.ts` has two
 lines more (`t2820s`), written by hand so that the numbered list does not move.
 
+FIX-STICKER-LIMIT-TEXT-2830: the window of one sticker said "3 an hour from one phone, 20 a day" while the server keeps 6 an hour. It now says "6 an hour from one phone, 20 a day for each
+sticker", and `unit-stickers-2820.spec.ts` compares both numbers, in both languages, with `services/tickets/report_stickers.py`.
+
 ## Open
 
 - Arabic and Russian were written by the developer and are marked on the page as a preliminary translation.
