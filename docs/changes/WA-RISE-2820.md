@@ -17,7 +17,8 @@ had been called for the warning was not called for the danger.
 - Each step of the ordinary escalation carries the same mark, and is skipped only for a person to whom that step went.
 - The severity of an alert never goes down while it is open, so it becomes critical once. A condition that jumps between warning and danger is still one message.
 - The same dispatch, run again after a restart, finds the row of the first run and is skipped.
-- A warning that did not leave before the rise is written with the new severity. It is then the message about the danger, and there is no second one.
+- A warning that was not planned yet at the rise is written with the new severity. It is then the message about the danger, and there is no second one. One that is
+  planned and waits for the pace of the number goes out with its own words, and the danger after it.
 
 ## Not changed
 

@@ -39,7 +39,8 @@ class Rise:
         return nid
 
     def danger(self, nid: str) -> None:
-        self.w.at += dt.timedelta(minutes=10)
+        window = notify_policy.BY_KEY[self.key[0].split("@")[0]].window_s
+        self.w.at += dt.timedelta(minutes=min(10, window / 60 - 1) if window else 10)  # a rule folds for five minutes; later it is a new alert
         self.row = self.w.rows("SELECT COALESCE(MAX(rowid), 0) AS n FROM notification_deliveries")[0]["n"]
         assert self.w.emit(*self.key, severity="critical") == nid
         self.phones.tick()
@@ -113,19 +114,41 @@ def test_a_danger_that_reached_nobody_goes_to_whoever_got_the_warning(r, monkeyp
     assert r.got(nid, "dana") == [1, 1], "once"
 
 
-def test_a_backup_and_a_manager_who_were_called_for_the_warning_are_called_for_the_danger(r, monkeypatch):
-    """An alert type may escalate as a warning too. Those messages do not count as steps of the danger."""
-    r.reach("tamar", "joni")
+@pytest.mark.parametrize("on_shift", [True, False], ids=["lost", "nobody"])
+def test_a_rule_that_fires_again_after_its_window_is_a_new_alert_and_it_reaches_whoever_got_the_first(r, monkeypatch, on_shift):
+    """It does not rise: the warning is closed and a critical alert opens, which has no earlier message."""
+    monkeypatch.setattr(notify_visibility.Reach, "can_see", lambda self, n: True)
+    r.source("rule.alert", "camera", "x1")
+    r.w.run("UPDATE notify_policies SET recipients_json = ? WHERE source = 'rule.alert'", json.dumps({"rule": "users", "user_ids": [r.w.ids["dana"]]}))
+    r.reach("dana")
     r.w.subscribe("shay")
+    r.w.join(r.w.crew(*(["shay"] if on_shift else []), kinds=("cameras",)), "omer")
+    first = r.warning()
+    assert r.got(first, "dana") == [1, 1]
+    r.w.at += dt.timedelta(minutes=10)
+    nid = r.w.emit(*r.key, severity="critical")
+    assert nid != first
+    r.phones.tick()
+    if on_shift:
+        assert r.got(nid, "shay", "webpush") == [1] and r.got(nid, "dana") == [0, 0]
+        r.lose(nid, "shay")
+        for _ in range(3):
+            r.phones.tick()
+    assert r.got(nid, "dana") == [1, 1]
+
+
+def test_people_who_were_called_for_the_warning_are_called_for_the_danger(r, monkeypatch):
+    """An alert type may escalate as a warning too. Those messages do not count as steps of the danger."""
+    r.reach("shay", "tamar", "joni")
     r.w.crew("shay")
     nid = r.warning()
     with monkeypatch.context() as m:
-        m.setattr(notify, "escalation_targets", lambda conn, esc, n: [r.w.ids["tamar"], r.w.ids["joni"]])
+        m.setattr(notify, "escalation_targets", lambda conn, esc, n: [r.w.ids[u] for u in ("shay", "tamar", "joni")])
         r.w.run("UPDATE notifications SET escalate_at = '2026-01-01T00:00:00Z' WHERE id = ?", nid)
         r.phones.tick()
-    assert [r.got(nid, u) for u in ("tamar", "joni")] == [[2, 2], [2, 2]], "the warning, and its step"
+    assert [r.got(nid, u) for u in ("shay", "tamar", "joni")] == [[2, 2]] * 3, "the warning, and its step"
     r.danger(nid)
-    assert [r.got(nid, u) for u in ("shay", "tamar", "joni")] == [[1, 0], [0, 0], [0, 0]]
+    assert [r.got(nid, u) for u in ("shay", "tamar", "joni")] == [[1, 1], [0, 0], [0, 0]]
     r.phones.tick(6)
     assert r.got(nid, "tamar") == [1, 1]
     r.phones.tick(30)

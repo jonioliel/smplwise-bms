@@ -8,8 +8,8 @@ An alert opens as a warning and goes to everybody it concerns. Minutes later it 
 cannot be reached, the alert has to go to everybody it would have gone to without a team. Whoever had got the warning was counted as already told, so nobody got the
 danger, by push or by WhatsApp. It is a fault of the shift layer, which is new in 2.82.
 
-WhatsApp had a second one of the same kind. It counts the steps that a person was sent. A backup or a manager who had been called for the warning (an alert type may
-escalate as a warning too) was not called for the danger.
+WhatsApp had a second one of the same kind. It counts the steps that a person was sent. A person on duty who had been called for the warning (an alert type may
+escalate as a warning too) was not called for the danger: the first step of the shift looked like the step they had got.
 
 ## What changed
 

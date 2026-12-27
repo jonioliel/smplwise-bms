@@ -448,7 +448,7 @@ def test_a_step_of_the_warning_is_not_a_step_of_the_danger(w):
         with w.db.connection() as conn:
             conn.execute("UPDATE notifications SET escalate_at = '2026-01-01T00:00:00Z' WHERE id = ?", (nid,))
             assert notify.escalation_tick(conn) == 1
-            item = json.loads(conn.execute("SELECT payload_json FROM notify_outbox WHERE notification_id = ? ORDER BY id DESC LIMIT 1", (nid,)).fetchone()[0])
+            item = json.loads(conn.execute("SELECT payload_json FROM notify_outbox WHERE notification_id = ? AND kind = 'dispatch' ORDER BY id DESC LIMIT 1", (nid,)).fetchone()[0])
         w.age_ledger()
         w.outbox()
         return item
