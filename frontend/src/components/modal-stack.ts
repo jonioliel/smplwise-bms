@@ -92,6 +92,14 @@ export function isTopLayer(layer: object): boolean {
   return topLayer() === layer;
 }
 
+/** CALL-OVER-DRAWER-2820: the mark of the card of an incoming call while it is inside a window (call-cover.ts). */
+export const IN_WINDOW = 'data-call-in-window';
+
+/** Whether a key was pressed in a card that is inside a window: it is the call's, so it never answers or closes that window. */
+export function callKey(e: object): boolean {
+  return !!(e as Partial<Event>).composedPath?.().some((n) => (n as Partial<Element>).hasAttribute?.(IN_WINDOW));
+}
+
 /**
  * Whether `layer` answers this Escape press: it is the top layer and no other layer has answered the same event.
  *
@@ -101,7 +109,7 @@ export function isTopLayer(layer: object): boolean {
  * (and does nothing), so the press never falls through to the layer below.
  */
 export function takesEscape(layer: object, event: object): boolean {
-  if (ANSWERED.has(event) || topLayer() !== layer) return false;
+  if (ANSWERED.has(event) || topLayer() !== layer || callKey(event)) return false; // CALL-OVER-DRAWER-2820: a key of the call's card
   ANSWERED.add(event);
   return true;
 }

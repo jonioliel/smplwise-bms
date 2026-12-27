@@ -86,6 +86,9 @@ export class TenantsResidentCard extends LitElement {
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
   private loadedFor = '';
+  /** UNIT-STRIP-ONE-FRAME-2820: lines of the card that are still being read. The line of the customer above does not open into the room they will take. */
+  private onWay = new Set<'phones' | 'number'>();
+  private phonesRead = 0;
 
   static styles = [residentsCss, css`
     :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
@@ -222,6 +225,9 @@ export class TenantsResidentCard extends LitElement {
     const pager = card.querySelector<HTMLElement>('.lpager');
     const first = lines[0];
     if (!pager || !first) return;
+    // UNIT-STRIP-ONE-FRAME-2820: the keys of the pager are drawn just after the card, and until then it is lower than it will be
+    const keys = pager.querySelector<LitElement>('sw-pager');
+    if (keys && keys.hasUpdated === false) return void keys.updateComplete.then(() => this.split && this.fit());
     const end = card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0);
     const room = end - first.getBoundingClientRect().top - pager.offsetHeight;
     const pages: HTMLElement[][] = [[]];
@@ -332,7 +338,14 @@ export class TenantsResidentCard extends LitElement {
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
+  private reads(what: 'phones' | 'number', on: boolean) {
+    if (on) this.onWay.add(what);
+    else this.onWay.delete(what);
+    this.toggleAttribute('data-reading', this.onWay.size > 0);
+  }
+
   private numberSaid({ reading, read, shown, written }: NewNumberSaid) {
+    this.reads('number', reading);
     this.wordBelow = reading || shown;
     if (reading) return;
     this.numberRow = shown;
@@ -404,6 +417,7 @@ export class TenantsResidentCard extends LitElement {
       const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}:${this.canManage ? 'm' : ''}` : '';
       const prev = changed.get('card') as TenantCardDetail | null | undefined;
       if (changed.has('card') && (!prev || !this.card || prev.id !== this.card.id)) {
+        this.reads('number', false); // the row says it again when it reads for this card
         this.shown = '';
         this.revealError = '';
         this.sameError = '';
@@ -430,12 +444,15 @@ export class TenantsResidentCard extends LitElement {
    * a number (a phone may wait for approval and a number may be paused with no paired phone: the card's count is of active phones). */
   private async loadDevices() {
     const c = this.card;
+    const turn = ++this.phonesRead;
+    this.reads('phones', false);
     this.devicesError = '';
     this.pairing = NO_PAIRING;
     if (!c || (c.app.devices <= 0 && !(this.canManage && c.phone_masked))) {
       this.devices = null;
       return;
     }
+    this.reads('phones', true);
     try {
       const view = await deviceSource().view(c.id);
       if (this.card?.id === c.id) this.take(view);
@@ -444,6 +461,8 @@ export class TenantsResidentCard extends LitElement {
         this.devices = [];
         this.devicesError = describeError(e);
       }
+    } finally {
+      if (turn === this.phonesRead) this.reads('phones', false);
     }
   }
 

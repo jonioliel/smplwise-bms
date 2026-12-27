@@ -3,9 +3,7 @@
 CR-SPLIT-ACCESS-CONTROL-2440 (review 05:P2-08): moved unchanged out of routers/access_control.py, which still exports every name."""
 from __future__ import annotations
 
-import asyncio
 import json
-import queue
 import time
 from typing import Any
 
@@ -47,13 +45,11 @@ async def intercom_ws(websocket: WebSocket) -> None:
         return json.dumps({"version": 1, "type": kind, "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": payload}, ensure_ascii=False, default=str)
 
     gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the entry pages closed = this socket closes
+    line = page_sources.PushLine(websocket, q, gate)
     try:
         await websocket.accept()
         while True:
-            try:
-                msg = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
-            except (asyncio.TimeoutError, queue.Empty):
-                msg = None
+            msg = await line.next()  # FOLLOWUPS-2406: no executor thread held per socket
             if msg is page_sources.CLOSED:
                 await websocket.close(code=4403)
                 return
@@ -64,9 +60,9 @@ async def intercom_ws(websocket: WebSocket) -> None:
                 last_check = time.time()
             seq += 1
             if msg is None:
-                await websocket.send_text(envelope("heartbeat", {"sync": intercom_sync.STATE.as_dict()}))
+                await line.send(envelope("heartbeat", {"sync": intercom_sync.STATE.as_dict()}))
             else:
-                await websocket.send_text(envelope(str(msg.get("type")), msg))
+                await line.send(envelope(str(msg.get("type")), msg))
     except Exception as exc:  # noqa: BLE001 - the socket ended (a disconnect is the usual way); review 02:P3-3: no longer silent
         log.debug("entry-center socket ended (%s)", type(exc).__name__)
     finally:

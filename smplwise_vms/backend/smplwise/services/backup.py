@@ -14,10 +14,11 @@ import io
 import json
 import logging
 import re
-import shutil
 import sqlite3
+import struct
 import time
 import zipfile
+import zlib
 from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ from .. import __version__
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
-from . import safe_paths
+from . import backup_left_out, backup_measured, backup_space, restore_files, safe_paths
 
 log = logging.getLogger("smplwise.backup")
 
@@ -93,6 +94,10 @@ PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
 from .tenants import backup_lists as _tenants_backup  # noqa: E402
 
 PROJECT_TABLES = PROJECT_TABLES + [t for t in _tenants_backup.PROJECT if t not in PROJECT_TABLES]
+# SHIFT-ROSTER-2820: the teams and their plan (services/shifts/backup_lists.py says what travels, what does not and why)
+from .shifts import backup_lists as _shift_backup  # noqa: E402
+
+PROJECT_TABLES = PROJECT_TABLES + _shift_backup.PROJECT
 # RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
 # records (migration 0237) are evidence of the site and travel in every project archive - an off-box copy: the stored PDFs
 # (recording_certificates/<id>-<lang>.pdf) travel as files (_file_refs), and each certificate and PDF can be checked offline with the site's
@@ -178,6 +183,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    # one and a restore can never bring a withdrawn link back
                                    "evidence_links", "evidence_link_files", "evidence_link_transfers", "evidence_link_events"})
 NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS-CORE-2690: pairings never travel (security document T19)
+NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _shift_backup.NEVER  # SHIFT-ROSTER-2820: what happened on a shift stays where it happened
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -187,6 +193,7 @@ KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an ol
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _shift_backup.KEEP_WHEN_ABSENT  # SHIFT-ROSTER-2820: an older archive does not forget the teams
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -296,6 +303,15 @@ RESTORABLE_ROOTS = ("plans/", "ui_backgrounds/") + _energy_backup.RESTORABLE_ROO
 # its own, disjoint from every other module's. The ticket tables are operational data and are not in PROJECT_TABLES, so a project
 # archive references no ticket file today: the root is what the spec asks, and it lets a later archive kind carry the photos.
 RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tickets/",)
+FILE_COLUMNS["tenant_document_files"] = ["path"]  # TENANT-DOCUMENTS-2820: the originals travel; the page pictures are made again
+RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tenants/documents/",)
+# BACKUP-NOT-INCLUDED-2820: the rows of these pictures were always carried and the pictures were not. A photo of a resident's inquiry goes by the usual
+# rule. The three columns of PICTURES may be empty, and an unsafe value empties them (safe_paths.RESTORE_SHAPES) instead of dropping the row: what
+# is before the stored value on the disk, and what the value starts with. An imported case (`imported/`) stays out: it is brought in again from its file.
+FILE_COLUMNS["tenant_inquiry_files"] = ["path"]
+PICTURES = (("case_items", "file_path", "", "cases/"), ("sites", "image_path", "catalog_images/", "site-"), ("buildings", "image_path", "catalog_images/", "building-"))
+JPEG_ROOTS = ("cases/", "catalog_images/", "tenants/inquiries/")  # Arx writes nothing but JPEG there
+RESTORABLE_ROOTS = RESTORABLE_ROOTS + JPEG_ROOTS
 # RECORDING-CERT-2650: recording_certificates/ is NOT a restorable root - the stored certificate PDFs are export only (N1, above)
 _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|-shm$|-journal$|\.key$)", re.IGNORECASE)
 # CR-020 S2C security review finding 4: runtime state of the multi-camera batches (the batch record with who started it and
@@ -371,6 +387,7 @@ SETTINGS_KEEP_PREFIXES = SETTINGS_KEEP_PREFIXES + ("wiskey.managed.",)
 # never turn a customer site into a lab
 SETTINGS_KEEP_PREFIXES = SETTINGS_KEEP_PREFIXES + ("wiskey.package.",)
 # OFFBOX-RESTORE-2300 (owner 2026-10-30): the restore defaults and the local safety-archive switch are this installation's policy
+SETTINGS_KEEP = SETTINGS_KEEP | {"bootstrap_state"}  # OFFBOX-OWN-COPIES-2820: a restore does not carry the installation's first-run mark
 SETTINGS_KEEP = SETTINGS_KEEP | {"backup.offbox_restore_scope", "backup.local_restore_scope", "backup.safety_before_local_restore"}
 # WXH-LEFTOVERS-2405 (CR-034 section 7): who is "the owner" for the bridge-key notices is security policy (an archive must never redirect
 # them), and the watchdog's record of what it reported plus the bridge's last reported key generation are runtime state of THIS box
@@ -416,6 +433,11 @@ SETTINGS_KEEP = SETTINGS_KEEP | {DAILY_STATE_KEY}
 # PRE-UPGRADE-COPY-2800: {"to", "at", "reason"} of an upgrade that went on without its safety copy; speaks of the files of THIS installation
 PRE_UPGRADE_KEY = "backup.pre_upgrade.failed"
 SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
+# BACKUP-SIZE-2820: {"at", "kind", "reason", "needed_bytes", "free_bytes"} of the last daily or manual copy that was not written, until the next good one
+LAST_FAILED_KEY = "backup.last_failed"
+SETTINGS_KEEP = SETTINGS_KEEP | {LAST_FAILED_KEY}
+# RESTORE-SAFE-2820: which restores of THIS installation were committed (their files are settled by it)
+SETTINGS_KEEP = SETTINGS_KEEP | {restore_files.MARK_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
@@ -499,6 +521,12 @@ MAX_UPLOAD = 200 * 1024 * 1024
 MANIFEST_MAX_BYTES = 1024 * 1024
 TABLE_MEMBER_MAX_BYTES = 256 * 1024 * 1024
 FILE_MEMBER_MAX_BYTES = 512 * 1024 * 1024
+# BACKUP-SIZE-2820: zipfile builds an object for every line of the contents list, about ten times its size, so an uploaded file is judged by
+# its end record first. Far above a real installation as well.
+MEMBERS_MAX = 100_000
+DIRECTORY_MAX_BYTES = 16 * 1024 * 1024
+AHEAD_MAX_S = 2 * 86400  # a backup dated further ahead than this was not made by a computer with a right clock
+WORD_MAX, NOTE_MAX = 40, 1000  # characters the list shows of a manifest's kind and version, and of its note
 
 
 def read_member_capped(z: zipfile.ZipFile, name: str, cap: int) -> bytes:
@@ -552,6 +580,7 @@ def snapshot(conn: sqlite3.Connection, include_access: bool = True, include_audi
     for t, cols in NEVER_EXPORTED_COLUMNS.items():
         if t in out:
             out[t] = [{k: v for k, v in r.items() if k not in cols} for r in out[t]]
+    _shift_backup.export(conn, out)
     from . import support_windows
 
     support = support_windows.support_user_ids(conn)
@@ -564,13 +593,11 @@ def snapshot(conn: sqlite3.Connection, include_access: bool = True, include_audi
 
 
 def _file_refs(data: dict[str, list[dict[str, Any]]]) -> list[str]:
-    refs: list[str] = []
+    refs: dict[str, None] = {}  # in order, each once
     for table, cols in FILE_COLUMNS.items():
         for row in data.get(table, []):
-            for c in cols:
-                v = row.get(c)
-                if v and v not in refs:
-                    refs.append(str(v))
+            refs.update((str(v), None) for c in cols if (v := row.get(c)))
+    refs.update((rel, None) for table, *_rest in PICTURES for row in data.get(table, []) if (rel := _picture(table, row)))
     # CRY (2026-10-10): the background pictures are referenced by a settings row (`ui.background_images`, the stamp of each uploaded
     # slot), not by a table column: a slot with a stamp travels with the archive and comes back with a restore
     from ..routers.ui_background import STAMPS_KEY, rel_path, stored_stamps
@@ -578,13 +605,35 @@ def _file_refs(data: dict[str, list[dict[str, Any]]]) -> list[str]:
     for row in data.get("settings", []):
         if row.get("key") == STAMPS_KEY:
             for slot, stamp in stored_stamps(row.get("value")).items():
-                if stamp and rel_path(slot) not in refs:
-                    refs.append(rel_path(slot))
+                if stamp:
+                    refs[rel_path(slot)] = None
     # RECORDING-CERT-2650: the stored PDF of every certificate and language with a file record (well-formed names only)
     from .recording_certificate import backup_refs
 
-    refs.extend(r for r in backup_refs(data.get("recording_certificate_files", [])) if r not in refs)
-    return refs
+    refs.update((r, None) for r in backup_refs(data.get("recording_certificate_files", [])))
+    return list(refs)
+
+
+def _picture(table: str, row: dict[str, Any]) -> str | None:
+    """Where the picture of a case item, a site or a building is, from the data directory; None when the row has none that Arx could have written."""
+    column, before, starts = next(p[1:] for p in PICTURES if p[0] == table)
+    v = row.get(column)
+    return before + v if isinstance(v, str) and v.startswith(starts) and safe_paths.RESTORE_SHAPES[(table, column)].fullmatch(v) else None
+
+
+def _pictures_here(settings: Settings, conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> set[str]:
+    """A merge leaves a row that is here as it is, so its picture too: the same path in an archive may hold other bytes. Only a picture the row of today
+    names, and whose file is gone, comes back. A row of the archive that is new here does not write over the picture of another one either."""
+    kept: set[str] = set()
+    for table, column, before in (*(p[:3] for p in PICTURES), ("tenant_inquiry_files", "path", "")):
+        rows = data.get(table, [])
+        now = {r[0]: r[1] for r in conn.execute(f"SELECT id, {column} FROM {table}").fetchall()} if rows else {}
+        named = set(now.values())
+        for r in rows:
+            if isinstance(r, dict) and isinstance(v := r.get(column), str) and isinstance(rid := r.get("id"), str):
+                if now.get(rid, v) != v or (v in named and (settings.data_dir / (before + v)).exists()):
+                    kept.add(before + v)
+    return kept
 
 
 def _rel(settings: Settings, ref: str) -> str | None:
@@ -632,11 +681,35 @@ def _whole(out: Path) -> Iterator[Path]:
         raise
 
 
+def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energy_history: bool, water_history: bool) -> int:
+    """What the files of an archive weigh before they are compressed (most of them hardly shrink). A measurement database counts twice: it is
+    copied beside before it goes in."""
+    refs = {rel for rel in (_rel(settings, ref) for ref in _file_refs(data)) if rel}
+    stores = (["energy.db", "measure.db"] if energy_history else []) + (["water.db"] if water_history else [])
+    return sum(backup_space.size_of(settings.data_dir / rel) for rel in refs) + 2 * sum(backup_space.size_of(settings.data_dir / n) for n in stores)
+
+
+def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
+    """What a restore adds to the disk while it runs, as far as the sizes tell (`Swap.differing` asks again, by content): every file that is not here, and the
+    measurement databases, which are unpacked beside."""
+    grow = 0
+    for info in z.infolist():
+        if info.filename.startswith("files/"):
+            rel = info.filename[len("files/"):]
+            grow += info.file_size if restorable(rel) and info.file_size != backup_space.size_of(settings.data_dir / rel) else 0
+        elif info.filename.endswith(".db"):
+            grow += 2 * info.file_size
+    return grow
+
+
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
-              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None) -> Path:
+              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None,
+              with_files: bool = True, not_included: list[str] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
-    left out and the manifest says so (`sensitive.state = omitted`)."""
+    left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
+    in the manifest (`without_files`): a way back on the installation whose files are still there. BACKUP-NOT-INCLUDED-2820: `not_included`, what is
+    here and stays out of every archive (backup_left_out.topics), in the manifest and in words."""
     now = dt.datetime.now(dt.timezone.utc)
     created_at = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
     data, payload = sens.split(data)
@@ -651,25 +724,32 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
+    was = backup_measured.before(settings, data)  # BACKUP-HONEST-2820: the measurements the last archive had
+    heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
+    reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
+    backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
     with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
-        for ref in _file_refs(data):
+        backup_space.require(out.parent, heavy, reserve)
+        for ref in _file_refs(data) if with_files else ():
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None
             if rel and src and src.is_file():
-                z.write(src, f"files/{rel}")
+                z.write(src, f"files/{rel}", zipfile.ZIP_STORED if rel.startswith(JPEG_ROOTS) else None)  # a JPEG does not get smaller
                 files += 1
             else:
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()))
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()), was=was.get("energy", frozenset()))
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()))
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()), was=was.get("water", frozenset()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
+        if not_included is not None:
+            z.writestr(backup_left_out.TEXT_MEMBER, backup_left_out.text(not_included, with_files))
         manifest = {
             "format": FORMAT,
             "app_version": __version__,
@@ -680,6 +760,8 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "tables": {t: len(rows) for t, rows in data.items()},
             "files": files,
             "missing_files": missing[:50],
+            **({} if with_files else {"without_files": True}),
+            **({} if not_included is None else {"not_included": not_included}),
             "energy": energy,
             "water": water,
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),
@@ -698,26 +780,102 @@ def read_manifest(path: Path) -> dict[str, Any]:
     return m
 
 
+def _of(m: dict[str, Any], key: str, kind: type) -> Any:
+    """A field of a manifest, None when it is not of its kind (True is no number), or a text that no answer can carry (`_sendable`)."""
+    v = m.get(key)
+    return v if type(v) is kind and (kind is not str or _sendable(v)) else None
+
+
+def _sendable(text: str) -> bool:
+    """JSON may hold half a pair of characters ("\\ud800"), which UTF-8 cannot write: one such text would fail the whole answer."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _date(value: Any) -> str | None:
+    """The date of a manifest as Arx writes it (UTC, seconds, "Z"): the list is sorted by it and its age is counted from it. None for one that has no
+    zone, cannot be read or is far ahead of the clock."""
+    try:
+        at = dt.datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) and len(value) <= 40 else None
+        if at is None or at.tzinfo is None or at.timestamp() > time.time() + AHEAD_MAX_S:
+            return None
+        return at.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def _check_manifest(m: Any) -> None:
+    """The fields the list and a restore read are of their kind (ValueError names the first that is not). One that is missing is no fault: archives
+    of earlier versions have fewer."""
+    if not isinstance(m, dict) or type(m.get("format")) is not int or m["format"] != FORMAT:
+        raise ValueError("unsupported backup format")
+    for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int)):
+        if m.get(key) is not None and _of(m, key, kind) is None:
+            raise ValueError(f"the manifest is damaged ({key})")
+    if not all(type(n) is int and _sendable(t) for t, n in (m.get("tables") or {}).items()):
+        raise ValueError("the manifest is damaged (tables)")
+    if m.get("created_at") is not None and _date(m["created_at"]) is None:
+        raise ValueError("the manifest is damaged, or its date has no time zone or is ahead of this computer's clock (created_at)")
+
+
+def check_directory(f: Any) -> None:
+    """The contents list of an uploaded file is not longer than a backup's, read from the end record before `ZipFile` loads the list. The record
+    is found by zipfile's own function, so both see the same list; it goes by the bytes of the list and not by the count, so the lines are
+    counted there too."""
+    try:
+        end = zipfile._EndRecData(f)  # type: ignore[attr-defined]
+    except (OSError, struct.error):
+        end = None
+    if not end:
+        raise ValueError("not a zip file")
+    size, start = end[zipfile._ECD_SIZE], end[zipfile._ECD_LOCATION] - end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+    if end[zipfile._ECD_SIGNATURE] == zipfile.stringEndArchive64:  # type: ignore[attr-defined]
+        start -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator  # type: ignore[attr-defined]
+    if start < 0:
+        raise ValueError("not a zip file")
+    lines = end[zipfile._ECD_ENTRIES_TOTAL]  # type: ignore[attr-defined]
+    if size <= DIRECTORY_MAX_BYTES:
+        f.seek(start)
+        lines = max(lines, f.read(size).count(zipfile.stringCentralDir))  # type: ignore[attr-defined]
+    f.seek(0)
+    if size > DIRECTORY_MAX_BYTES or lines > MEMBERS_MAX:
+        raise ValueError(f"the contents list of the archive is too long (at most {MEMBERS_MAX} files)")
+
+
 def entry(path: Path) -> dict[str, Any]:
     st = path.stat()
     try:
         m = read_manifest(path)
-    except (ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError):
+    except Exception:  # noqa: BLE001 - one file that cannot be read is shown as such and never takes the list down
         m = {}
-    kind = m.get("kind") or ("upload" if path.name.startswith("upload-") else "manual")
+    kind = _of(m, "kind", str)
+    if not kind or len(kind) > WORD_MAX:
+        kind = "upload" if path.name.startswith("upload-") else "manual"
+    tables = _of(m, "tables", dict) or {}
     return {
         "name": path.name,
         "bytes": st.st_size,
-        "created_at": m.get("created_at") or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "created_at": _date(m.get("created_at")) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "kind": kind,
-        "note": m.get("note", ""),
-        "app_version": m.get("app_version"),
-        "schema_version": m.get("schema_version"),
-        "tables": m.get("tables", {}),
-        "files": m.get("files", 0),
+        "note": (_of(m, "note", str) or "")[:NOTE_MAX],
+        "app_version": (_of(m, "app_version", str) or "")[:WORD_MAX] or None,
+        "schema_version": _of(m, "schema_version", int),
+        "tables": {t: n for t, n in tables.items() if type(n) is int and _sendable(t)},
+        "files": _of(m, "files", int) or 0,
         "valid": bool(m),
+        "without_files": m.get("without_files") is True,
+        "missing_parts": [p for p in ("energy", "water") if (_of(m, p, dict) or {}).get("error") is True],
+        "not_included": backup_left_out.said(m),
         "sensitive": _sensitive_summary(m),
     }
+
+
+def not_included_now(conn: sqlite3.Connection) -> list[str]:
+    """What a backup made now would leave out (backup_left_out)."""
+    return backup_left_out.topics(conn, energy_history=_energy_backup.include_history(conn), water_history=_water_backup.include_history(conn))
 
 
 def _sensitive_summary(m: dict[str, Any]) -> dict[str, Any] | None:
@@ -741,15 +899,47 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
     return items
 
 
+def complete(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The backups of the list (`list_backups`) that bring everything back. What asks "is there a backup, and how old is it" counts these alone: a
+    copy of the tables that was made before an upgrade on a full disk (`without_files`) is the way back from that upgrade and nothing more."""
+    return [b for b in backups if b.get("valid", True) and not b.get("without_files")]
+
+
+def own(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The complete backups that were made here. A file somebody uploaded may be of another installation or of another year: it says nothing about
+    whether this one is backed up. One that is dated ahead of the clock was written before the clock went back, and says nothing either."""
+    now = time.time() + CLOCK_SLACK_S
+    return [b for b in complete(backups) if not b["name"].startswith("upload-") and (_iso_epoch(b["created_at"]) or 0) <= now]
+
+
+def latest(settings: Settings) -> Path | None:
+    """The archive the monthly drill and the off-box copy take by themselves: the newest complete one made here, or an uploaded one when there is no other."""
+    backups = list_backups(settings)
+    e = next(iter(own(backups) or complete(backups)), None)
+    return backups_dir(settings) / e["name"] if e else None
+
+
 def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
     """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
     dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays.
-    PRE-UPGRADE-COPY-KEEP-2810: the files named in `held` count among the N before all the others (`_way_back`)."""
+    PRE-UPGRADE-COPY-KEEP-2810: the files named in `held` count among the N before all the others (`_way_back`).
+    BACKUP-HONEST-2820: the copies of the tables alone are counted by themselves (N of them too), so they never push out one that has its files. And
+    beyond every count stay the newest one with everything in it and the newest one with measurements of each kind, however many without them came
+    after it: they are what the measurements are brought back from."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
-        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: (p.name in held, (m := p.stat().st_mtime) <= ahead, m), reverse=True)
-        for p in rows[keep:]:
+        age = {p: ((m := p.stat().st_mtime) <= ahead, m) for p in backups_dir(settings).glob(f"{kind}-*.zip")}
+        rows = sorted(age, key=lambda p: (p.name in held, *age[p]), reverse=True)
+        if len(rows) <= keep:
+            continue
+        made = {p: entry(p) for p in rows}
+        light = [p for p in rows if made[p]["without_files"]]
+        full = [p for p in rows if not made[p]["without_files"]]
+        newest = sorted(full, key=age.__getitem__, reverse=True)
+        stay = {next((p for p in newest if made[p]["valid"] and not made[p]["missing_parts"]), None)}
+        stay |= {next((p for p in newest if backup_measured.has_days(p, part)), None) for part in backup_measured.PARTS}
+        for p in [p for p in full[keep:] if p not in stay] + light[keep:]:
             try:
                 p.unlink()
                 removed.append(p.name)
@@ -774,8 +964,11 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
     min_chars = sens.min_chars(conn)
     if backup_password is not None:
         sens.password_bytes(backup_password, min_chars)  # refuse a weak / oversized password before the snapshot is taken
-    return {"data": snapshot(conn, include_access, include_audit, include_events), "kind": kind, "schema": schema_version(conn), "note": note,
-            "energy_history": energy_backup.include_history(conn), "water_history": water_backup.include_history(conn),
+    data = snapshot(conn, include_access, include_audit, include_events)
+    energy_history, water_history = energy_backup.include_history(conn), water_backup.include_history(conn)
+    return {"data": data, "kind": kind, "schema": schema_version(conn), "note": note,
+            "energy_history": energy_history, "water_history": water_history,
+            "not_included": backup_left_out.topics(conn, data, energy_history=energy_history, water_history=water_history),
             "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn)}
 
 
@@ -783,7 +976,7 @@ def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, An
     """CORE-05: the archive of a `prepare` snapshot - no database connection is used here."""
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
-                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"])
+                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"], not_included=p["not_included"])
     return entry(out)
 
 
@@ -1015,21 +1208,31 @@ def _fill_missing_hashes(data: dict[str, list[dict[str, Any]]], current: dict[st
 
 
 def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str = "replace", scope: str = "project", actor_user_id: str | None = None,
-            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True) -> dict[str, Any]:
+            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True, safety: str | None = None) -> dict[str, Any]:
+    """`_restore`, with everything it changes outside the caller's transaction tied to that transaction (RESTORE-SAFE-2820, restore_files.py).
+    After `restore_files.RestoreFailed` the files are back and the caller rolls its rows back. `safety`: the name of the safety archive, for the words."""
+    if mode not in ("replace", "merge"):
+        raise ValueError("mode must be replace | merge")
+    if scope not in ("project", "project+access"):
+        raise ValueError("scope must be project | project+access")
+    with restore_files.swap(settings, conn, path.name, mode, safety) as files:
+        out = _restore(settings, conn, path, files, mode, scope, actor_user_id, backup_password, skip_sensitive, process_hooks)
+        files.done(conn)
+        return out
+
+
+def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: restore_files.Swap, mode: str, scope: str, actor_user_id: str | None,
+             backup_password: str | None, skip_sensitive: bool, process_hooks: bool) -> dict[str, Any]:
     """Load a backup into the current database inside the caller's transaction. `process_hooks=False` (DATASTORE-295, the
     restore drill into a scratch directory): the process-wide capture-lease revocation and stream reset are NOT triggered - the
     live installation's database was not touched, so its live leases stay valid. `replace` empties every table of
     the scope first, also one the archive does not have (a backup older than the table): the restored project equals
     the backup, and no row is left pointing at a parent row being replaced (R-T7-1) - except KEEP_WHEN_ABSENT (CR-019's
     switch protection): an archive without them keeps the current rows (`kept_current` in the answer). Identity rows of
-    the acting user are kept. `merge` only adds missing rows. Files are written before the commit; a failure rolls the rows back.
+    the acting user are kept. `merge` only adds missing rows. Files change before the commit, through `swap`.
     BACKUP-HASH-ENC: an encrypted sensitive section needs `backup_password` (sens.SensitiveError otherwise, raised before anything
     is written) unless `skip_sensitive` - then the section is not restored (`_fill_missing_hashes`; the current values of
     SENSITIVE_SETTINGS are kept)."""
-    if mode not in ("replace", "merge"):
-        raise ValueError("mode must be replace | merge")
-    if scope not in ("project", "project+access"):
-        raise ValueError("scope must be project | project+access")
     manifest = read_manifest(path)
     current_schema = schema_version(conn)
     if int(manifest.get("schema_version") or 0) > current_schema:
@@ -1044,6 +1247,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): before any row is deleted
+        backup_space.require(settings.data_dir, _restore_bytes(settings, z))  # BACKUP-SIZE-2820
         for t in tables:
             member = f"data/{t}.json"
             if member in names:
@@ -1088,6 +1292,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
             customers_left_out["residents"] = erased
+        shifts_damaged, shifts_left_out = _shift_backup.take_in(conn, data, merge=mode == "merge")  # SHIFT-ROSTER-2820
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1109,20 +1314,24 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
+                    sensitive_kept |= {"energy.viewer_names"} - brought  # OPERATOR-CUSTOMER-NAMES-2820: an archive that does not say it keeps today's choice
                     with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
+                    with_teams = _shift_backup.KEPT_SETTINGS if "shift_teams" in kept_current else ()  # SHIFT-ROSTER-2820
                     gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
-                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]
+                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers) and r[0] not in with_teams]
                     for i in range(0, len(gone), 400):
                         part = gone[i:i + 400]
                         conn.execute(f"DELETE FROM settings WHERE key IN ({', '.join('?' * len(part))})", part)
                 else:
                     conn.execute(f"DELETE FROM {t}")
         skipped = _unsafe_rows(settings, data)
+        skipped.update({t: skipped.get(t, 0) + n for t, n in shifts_damaged.items()})
         if settings_invalid:  # counted with the unsafe rows (the drill's row count subtracts them) and named in the answer
             skipped["settings"] = skipped.get("settings", 0) + len(settings_invalid)
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
         counts: dict[str, int] = {}
+        kept_pictures = _pictures_here(settings, conn, data) if mode == "merge" else set()
         from .tenants import unit_types
 
         untyped = unit_types.without_types(conn, data.get("tenant_units") or [])
@@ -1152,18 +1361,23 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         files = 0
         files_skipped = 0
         # review F1: only the files the archive's own (kept) rows reference, each inside the restorable set
-        wanted = {rel for rel in (_rel(settings, ref) for ref in _file_refs(data)) if rel is not None and restorable(rel)}
-        for member in names:
+        wanted = {rel for rel in (_rel(settings, ref) for ref in _file_refs(data)) if rel is not None and restorable(rel)} - kept_pictures
+        rels: list[str] = []
+        for member in sorted(names):
             if not member.startswith("files/") or member.endswith("/"):
                 continue
             rel = member[len("files/"):]
             if rel not in wanted or not restorable(rel):
                 files_skipped += 1
+            elif safe_paths.inside(settings.data_dir, settings.data_dir / rel) is not None:  # re-review 2a: never outside the data dir, whatever the name
+                rels.append(rel)
+        differing = swap.differing(z, rels)
+        rejected: list[Path] = []
+        for rel in rels:
+            if rel not in differing:
+                files += 1
                 continue
-            dest = settings.data_dir / rel
-            if safe_paths.inside(settings.data_dir, dest) is None:  # re-review 2a: never write outside the data dir, whatever the name
-                continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            member = f"files/{rel}"
             if rel.startswith(BACKGROUND_ROOT):
                 # SEC246 I2: an archive is unsigned - a background picture gets the upload's content guarantee again (pixel budget,
                 # re-encoded as a fresh JPEG); one that fails it is not written and the slot's old file is removed
@@ -1175,16 +1389,26 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                 try:
                     clean = ui_background.reencode(raw)
                 except ApiError as exc:
-                    dest.unlink(missing_ok=True)
+                    rejected.append(settings.data_dir / rel)
                     backgrounds_rejected.append({"file": rel, "code": exc.code})
                     files_skipped += 1
                     continue
-                ui_background.write_atomic(dest, clean)
+                swap.stage(rel, io.BytesIO(clean))
                 files += 1
                 continue
-            with z.open(member) as src, open(dest, "wb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)  # LOWS-BACKEND-2550 (CORE-09): streamed, never the whole member in memory
+            with z.open(member) as src:
+                if rel.startswith(JPEG_ROOTS):
+                    head = src.read(3)
+                    if head != b"\xff\xd8\xff":
+                        files_skipped += 1
+                        continue
+                    src.seek(0)
+                swap.stage(rel, src)
             files += 1
+        swap.apply(conn)
+        for old in rejected:
+            swap.remove(old)
+        swap.keep_stores(names if {"energy_meters", "water_meters"} & set(tables) else set())
         energy: dict[str, Any] = {}
         if "energy_meters" in tables:  # CR-023: the allow-listed energy.db part, only for meters the restored project has
             from . import energy_backup
@@ -1229,6 +1453,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
         customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
     unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
+    shifts = _shift_backup.after_restore(conn, shifts_left_out, _RestoreActor(actor_user_id) if actor_user_id else None, tell=process_hooks)  # SHIFT-ROSTER-2820
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
@@ -1238,21 +1463,21 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
-    swept = skins_store.sweep_orphans(settings, conn) if "plan_skin_controls" in existing else 0
+    swept = skins_store.sweep_orphans(settings, conn, swap.remove) if "plan_skin_controls" in existing else 0
     from . import plan_bakes
 
-    bakes_swept = plan_bakes.sweep_orphans(settings, conn)  # CR-029 S3: bakes of floors the restored project no longer has
+    bakes_swept = plan_bakes.sweep_orphans(settings, conn, swap.remove)  # CR-029 S3: bakes of floors the restored project no longer has
     if skipped:
         log.warning("restore skipped %s row(s) with an unsafe id or path", sum(skipped.values()))
     if files_skipped:
         log.warning("restore skipped %s archive file(s) outside the restorable set", files_skipped)
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
-            "kept_current": kept_current, "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": manifest.get("app_version"), "created_at": manifest.get("created_at"),
+            "kept_current": kept_current, "not_included": backup_left_out.said(manifest), "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients, "shifts": shifts}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:
@@ -1469,25 +1694,45 @@ def _prune_role_permissions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return out
 
 
-def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
-    if len(content) > MAX_UPLOAD:
-        raise ValueError("backup file too large")
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as z:
-            if "manifest.json" not in z.namelist():
-                raise ValueError("not a SMPLWISE backup (manifest.json missing)")
-            check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
-            m = json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
-    except zipfile.BadZipFile as exc:
-        raise ValueError("not a zip file") from exc
-    if m.get("format") != FORMAT:
-        raise ValueError("unsupported backup format")
+def check_upload(source: Any) -> None:
+    """An uploaded file (a path or a file object) is an Arx backup, or ValueError. Only its contents list and its manifest are read."""
+    with open(source, "rb") if isinstance(source, Path) else contextlib.nullcontext(source) as f:
+        check_directory(f)
+        try:
+            m = _uploaded_manifest(f)
+        except ValueError:
+            raise
+        except (zipfile.BadZipFile, zlib.error, struct.error, EOFError, KeyError, RuntimeError) as exc:  # RuntimeError: locked, or nested too deep
+            raise ValueError(f"not a zip file ({type(exc).__name__})") from None
+    _check_manifest(m)
+
+
+def _uploaded_manifest(f: Any) -> Any:
+    with zipfile.ZipFile(f) as z:
+        if "manifest.json" not in z.namelist():
+            raise ValueError("not a SMPLWISE backup (manifest.json missing)")
+        if any(i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in z.infolist()):
+            raise ValueError("a member of the archive is packed in a way Arx does not use")
+        check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
+        return json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
+
+
+def upload_name(settings: Settings) -> Path:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     out = backups_dir(settings) / f"upload-{stamp}.zip"
     n = 1
     while out.exists():
         n += 1
         out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
+    return out
+
+
+def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
+    if len(content) > MAX_UPLOAD:
+        raise ValueError("backup file too large")
+    check_upload(io.BytesIO(content))
+    out = upload_name(settings)
+    backup_space.require(out.parent, len(content))
     with _whole(out) as tmp:
         tmp.write_bytes(content)
     return entry(out)
@@ -1501,7 +1746,7 @@ def pre_upgrade(settings: Settings) -> Path | None:
     return pre_upgrade_copy(settings)[0]
 
 
-def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | None]:
+def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, Any] | None]:
     """Before migrations run: if the stored application version differs from this build, write a backup of the
     existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed; and, when it was needed and
     could not be written, what `record_version` keeps of that (PRE-UPGRADE-COPY-2800). Nobody else writes archives yet: a part of one
@@ -1520,17 +1765,27 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | 
             stored = get_setting(conn, "app.version")
             if stored == __version__:
                 return None, None
-            data = snapshot(conn)
-            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}",
-                            split=_energy_backup.split_days(conn))
+            data, schema, split = snapshot(conn), schema_version(conn), _energy_backup.split_days(conn)
+            left_out = backup_left_out.topics(conn, data)
         finally:
             conn.close()
+        note = f"before upgrade {stored or 'unknown'} -> {__version__}"
+        try:
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, not_included=left_out)
+        except (OSError, sqlite3.Error) as exc:
+            if not backup_space.is_full(exc):
+                raise
+            # BACKUP-SIZE-2820: the tables alone are still the way back on this installation, whose files stay where they are. It is said like a
+            # missing copy, and the older ones, which have their files, all stay
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False, not_included=left_out)
+            log.warning("pre-upgrade backup written without the stored files: %s", exc)
+            return out, {"to": __version__, "at": now_iso(), "reason": "no_space", "without_files": True, **backup_space.numbers(exc)}
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
             prune(settings, {out.name} | _way_back(settings, stored))
         return out, None
     except Exception as exc:  # noqa: BLE001 - never block start-up because of the safety copy
         log.warning("pre-upgrade backup skipped: %s", exc)
-        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc)}
+        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc), **backup_space.numbers(exc)}
 
 
 def _way_back(settings: Settings, stored: str | None) -> set[str]:
@@ -1556,14 +1811,14 @@ def _way_back(settings: Settings, stored: str | None) -> set[str]:
 
 def _why(exc: Exception) -> str:
     """The kind of a failed write, for the texts `health.pre_upgrade.<kind>`; the error itself, with its paths, is only in the log."""
-    if getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+    if backup_space.is_full(exc):
         return "no_space"
     if getattr(exc, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "denied"
     return "unread" if isinstance(exc, sqlite3.Error) else "failed"
 
 
-def record_version(db: Database, failed: dict[str, str] | None = None) -> None:
+def record_version(db: Database, failed: dict[str, Any] | None = None) -> None:
     """The version that ran, and with it whether its upgrade had a safety copy (`failed` of `pre_upgrade_copy`): one write, so the start
     that did not get here asks for the copy again."""
     with db.connection() as conn:
@@ -1579,11 +1834,36 @@ def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]])
     """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
     try:
         r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
-        if not r or any(b["created_at"] >= r["at"] and b.get("valid", True) and not b["name"].startswith("upload-") for b in backups):
+        if not r or any(b["created_at"] >= r["at"] for b in own(backups)):
             return None
-        return {"to": str(r["to"]), "reason": r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"}
+        reason = r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"
+        return {"to": str(r["to"]), "reason": "without_files" if r.get("without_files") is True else reason}
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def note_failure(conn: sqlite3.Connection, kind: str, exc: Exception) -> None:
+    """BACKUP-SIZE-2820: the copy that was not written, for the list and for the words of the notification."""
+    set_setting(conn, LAST_FAILED_KEY, json.dumps({"at": now_iso(), "kind": kind, "reason": _why(exc), **backup_space.numbers(exc)}, sort_keys=True))
+
+
+def forget_failure(conn: sqlite3.Connection) -> None:
+    conn.execute("DELETE FROM settings WHERE key = ?", (LAST_FAILED_KEY,))
+
+
+def last_failure(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The newest copy that is missing: of the daily and the manual ones, or the one before the upgrade (`backups`: list_backups)."""
+    found = []
+    for key, kind in ((LAST_FAILED_KEY, None), (PRE_UPGRADE_KEY, "auto-pre-upgrade" if no_pre_upgrade_copy(conn, backups) else "")):
+        try:
+            r = json.loads(get_setting(conn, key) or "null")
+        except (ValueError, TypeError):
+            continue
+        if isinstance(r, dict) and kind != "" and isinstance(r.get("at"), str):
+            sizes = {k: r[k] if isinstance(r.get(k), int) else None for k in ("needed_bytes", "free_bytes")}
+            found.append({"at": r["at"], "kind": kind or str(r.get("kind")), "reason": r["reason"] if r.get("reason") in ("no_space", "denied", "unread") else "failed", **sizes,
+                          "without_files": r.get("without_files") is True})
+    return max(found, key=lambda r: r["at"], default=None)
 
 
 DAILY_START_DELAY_S = 600  # CORE-02: the first look after start-up - a restart loop never writes a copy per start
@@ -1593,7 +1873,7 @@ DAILY_CHECK_S = 3600  # CORE-02: how often the loop looks whether the daily copy
 def _iso_epoch(value: Any) -> float | None:
     try:
         return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OSError, OverflowError):  # a date the computer's calendar does not reach (Windows: before 1970)
         return None
 
 
@@ -1622,9 +1902,11 @@ def daily_state(db: Database, settings: Settings) -> dict[str, Any]:
     return out
 
 
-def _store_daily_state(db: Database, state: dict[str, Any]) -> None:
+def _store_daily_state(db: Database, state: dict[str, Any], made: bool = False) -> None:
     with db.connection(label="backup.daily_state_write") as conn:
         set_setting(conn, DAILY_STATE_KEY, json.dumps({k: state.get(k) for k in ("last_at", "archive", "offbox_for")}, sort_keys=True))
+        if made:
+            forget_failure(conn)
 
 
 def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = DAILY_SECONDS) -> dict[str, Any]:
@@ -1645,11 +1927,15 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("daily backup failed: %s", exc)
             did["failed"] = True
+            with contextlib.suppress(sqlite3.Error), db.connection(label="backup.failed") as conn:
+                note_failure(conn, "auto-daily", exc)
             notify_sources.backup_failed(db)  # CR-018: the administrators hear about a failed automatic backup (resolved by the next good one)
             return did
         state.update(last_at=now, archive=e["name"])
-        _store_daily_state(db, state)
+        _store_daily_state(db, state, made=True)
         did["backup"] = e["name"]
+        if e.get("missing_parts"):  # there is a copy, and it has not everything: said like one that failed, until the next one that has
+            notify_sources.backup_failed(db, e["missing_parts"])
     if state["archive"] and state["archive"] != state["offbox_for"] and (backups_dir(settings) / state["archive"]).is_file():
         did["offbox"] = offbox_runtime.after_backup(db, settings, state["archive"])  # DATASTORE-295 phase 2 (enabled targets only; never raises)
         state["offbox_for"] = state["archive"]

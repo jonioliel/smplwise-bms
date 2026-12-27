@@ -9,6 +9,7 @@
   "screens/explore-plan-editor.ts ExplorePlanEditor.useRender": "the error of the read is checked before the message (SCREEN-FIXES-2780)",
   "screens/system-notices.ts SystemNotices.rotate": "the new link comes in the answer of the action itself and is shown once in its dialog; the list only follows",
   "screens/wiskey-people.ts WiskeyPeople.watchDelete": "follows the deletion by its own reads of the job and says what they show",
+  "tenants/tenants-documents.ts TenantsDocuments.putBack": "the message is built from the answer of the action itself (the document as the server brought it back), not from the list",
   "tenants/tenants-inbox.ts TenantsInbox.purge": "the message is the count in the answer of the action itself, not the list"
  },
  "before": [

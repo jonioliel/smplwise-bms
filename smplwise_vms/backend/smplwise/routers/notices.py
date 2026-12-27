@@ -26,7 +26,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter
+from ..services import building_filter, shared_edit
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -659,6 +659,12 @@ class NoticeIn(BaseModel):
 class PublishIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     push: bool | None = None
+    revision: str | None = Field(default=None, max_length=64)  # LOST-EDITS-2820: the notice the person saw; omitted = whatever is stored
+
+
+class ResendIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str | None = Field(default=None, max_length=64)
 
 
 class NoticePatch(BaseModel):
@@ -676,6 +682,7 @@ class NoticePatch(BaseModel):
     audience: dict[str, Any] | None = None
     boards: list[str] | None = Field(default=None, max_length=50)
     push: bool | None = None  # a draft remembers the tick (push_requested)
+    revision: str | None = Field(default=None, max_length=64)  # LOST-EDITS-2820: the notice the form was opened on; omitted = whatever is stored
 
 
 class AudienceIn(BaseModel):
@@ -704,6 +711,17 @@ def _notice_brief(n: dict[str, Any]) -> dict[str, Any]:
     return {"id": n["id"], "title": n["title"], "severity": n["severity"], "starts_at": n["starts_at"], "ends_at": n["ends_at"], "pinned": bool(n["pinned"])}
 
 
+def _revision(n: dict[str, Any], boards: list[str]) -> str:
+    """LOST-EDITS-2820: what the compose dialog edits, and whether it is a draft (services/shared_edit.py)."""
+    return shared_edit.revision({**{k: n[k] for k in ("title", "body", "severity", "status", "starts_at", "ends_at", "dwell_s", "when_text")}, "pinned": bool(n["pinned"]),
+                                 "audience": aud.parse(n["audience_json"]), "boards": sorted(boards)})
+
+
+def _expect(conn: sqlite3.Connection, n: dict[str, Any], sent: str | None) -> None:
+    if sent is not None:
+        shared_edit.expect(sent, _revision(n, store.boards_of(conn, [n["id"]])[n["id"]]))
+
+
 def _notice_out(n: dict[str, Any], now: dt.datetime, boards: list[str], *, manager: bool, read: bool | None = None, reads: int | None = None) -> dict[str, Any]:
     out = {**_notice_brief(n), "body": n["body"], "state": model.effective_state(n, now), "dwell_s": n["dwell_s"], "when_text": n["when_text"],
            "published_at": n["published_at"], "updated_at": n["updated_at"], "boards": boards}
@@ -715,6 +733,7 @@ def _notice_out(n: dict[str, Any], now: dt.datetime, boards: list[str], *, manag
         out["created_at"] = n["created_at"]
         out["push_requested"] = bool(n["push_requested"])
         out["pushed_at"] = n["pushed_at"]
+        out["revision"] = _revision(n, boards)
         out["push_generation"] = int(n.get("push_generation") or 0)  # BOARD-MGMT-2381: how many times "שלח שוב" was used
         if reads is not None:
             out["reads"] = reads
@@ -868,6 +887,7 @@ def patch_notice(notice_id: str, body: NoticePatch, request: Request, principal:
     n = _managed(conn, principal, notice_id)
     if n["status"] == "archived":
         raise ApiError(409, "archived", "הודעה בארכיון אינה נערכת.")
+    _expect(conn, n, body.revision)
     data: dict[str, Any] = {}
     try:
         if body.title is not None:
@@ -922,6 +942,7 @@ def publish(notice_id: str, request: Request, body: PublishIn | None = None, pri
     n = _managed(conn, principal, notice_id)
     if n["status"] != "draft":
         raise ApiError(409, "not_draft", "רק טיוטה מתפרסמת.")
+    _expect(conn, n, body.revision if body is not None else None)
     store.validate_window(n["severity"], model.parse_iso(n["starts_at"]) or store.utcnow(), model.parse_iso(n["ends_at"]))
     sent_tick = body.push if body is not None else None
     _need_push(conn, principal, sent_tick, notice_id)
@@ -932,7 +953,7 @@ def publish(notice_id: str, request: Request, body: PublishIn | None = None, pri
 
 
 @router.post("/notices/{notice_id}/resend", **wire(W.NoticeWithPush))
-def resend(notice_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def resend(notice_id: str, request: Request, body: ResendIn | None = None, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """BOARD-MGMT-2381 (owner 03.11, answer 6A): the manual "שלח שוב" - the notice as it is now, to its audience, once more. Never automatic.
     Needs what an explicit push tick needs: notices.manage on the notice's audience and notices.push. Only a published notice that is
     still on (active or scheduled); at most once a minute; a notice without recipients (TV only) is refused. Audited (content-free)."""
@@ -946,6 +967,7 @@ def resend(notice_id: str, request: Request, principal: Principal = Depends(curr
     wait = npush.resend_wait_s(conn, n, now)
     if wait:
         raise ApiError(429, "resend_too_soon", "ההודעה נשלחה לפני רגע. אפשר לשלוח שוב בעוד דקה.", retryable=True, details={"retry_after_s": wait})
+    _expect(conn, n, body.revision if body is not None else None)
     res = npush.resend(conn, n, principal.user_id)
     if not res["recipients"]:
         raise ApiError(409, "no_recipients", "להודעה אין נמענים: היא מוצגת רק בלוחות.")

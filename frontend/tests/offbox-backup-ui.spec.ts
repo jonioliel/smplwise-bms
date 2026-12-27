@@ -99,7 +99,10 @@ async function setup(page: Page): Promise<Mock> {
     const weakErr = () => json(route, { code: 'safety_password_weak', user_message: 'weak', retryable: false, correlation_id: 'mock', details: { can_skip: false, min_chars: 12 } }, 422);
     if (p === 'backups/offbox/restore' && method === 'POST') {
       if (weak(body)) return weakErr();
-      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3 });
+      if (st.settings['test.restore'] === 'stops') {
+        return json(route, { code: 'restore_failed', user_message: 'השחזור נעצר באמצע (בדיקה).', retryable: false, correlation_id: 'mock', details: { reason: 'failed', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY.name } }, 500);
+      }
+      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3, not_included: ['tickets'] });
     }
     if (p === `backups/${LOCAL_BACKUP.name}/restore` && method === 'POST') {
       if (weak(body)) return weakErr();
@@ -185,8 +188,11 @@ test('connection test answers in words; the drill starts', async ({ page }) => {
   const card = await open(page);
   await card.locator('[data-offbox-target="t2"] [data-offbox-test]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText('פרטי הכניסה נדחו');
+  // the answer is on the screen before the list is read again, and until then the button takes no click (sw-button: a custom element, so the click itself does not wait)
+  await expect(card.locator('[data-offbox-target="t1"] [data-offbox-test]')).not.toHaveAttribute('disabled');
   await card.locator('[data-offbox-target="t1"] [data-offbox-test]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText('החיבור תקין');
+  await expect(card.locator('[data-drill-run-target="t1"]')).not.toHaveAttribute('disabled');
   await card.locator('[data-drill-run-target="t1"]').click();
   await expect.poll(() => mock.calls.some((c) => c.path === 'backups/drill' && (c.body as { target_id?: string })?.target_id === 't1')).toBe(true);
 });
@@ -218,9 +224,24 @@ test('restore from a copy: the scope starts from the setting, the safety passwor
   await shot(page, 'offbox-restore-safety');
   await dlg.locator('[data-offbox-restore-go]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText(SAFETY.name);
+  await expect(card.locator('[data-offbox-left-out] summary')).toHaveText('לא היה בגיבוי ולכן לא חזר: קריאות שירות'); // BACKUP-NOT-INCLUDED-2820
   const sent = mock.calls.filter((c) => c.path === 'backups/offbox/restore');
   expect(sent.at(-1)?.body).toMatchObject({ scope: 'project', safety_backup_password: SAFETY_PW, confirm: 'RESTORE' });
   expect(await page.content()).not.toContain(SAFETY_PW);
+});
+
+test('RESTORE-SAFE-2820: a restore from a copy that stopped is told in the words of the server, with the safety backup, and the list is read again', async ({ page }) => {
+  const mock = await setup(page);
+  mock.settings['test.restore'] = 'stops';
+  const card = await open(page);
+  await card.locator('[data-offbox-target="t1"] [data-offbox-restore-open]').click();
+  const dlg = card.locator('[data-offbox-restore-dialog]');
+  await dlg.locator('[data-offbox-prepare]').click();
+  await dlg.locator('[data-offbox-restore-confirm]').fill('RESTORE');
+  const again = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/v1/backups'));
+  await dlg.locator('[data-offbox-restore-go]').click();
+  await again;
+  await expect(dlg.locator('[data-offbox-restore-err]')).toHaveText(`השחזור נעצר באמצע (בדיקה). גיבוי הביטחון נשמר: ${SAFETY.name}`);
 });
 
 test('the scope default is a switch saved at once', async ({ page }) => {

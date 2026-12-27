@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import replace
 from typing import Any
 
 Rows = list[sqlite3.Row]
@@ -71,6 +72,9 @@ def alert_scope_clause(sc: Any) -> tuple[str, list[Any]]:
     one the installation-wide grant (T055 M3) and the recorder that sent its event (`alert_recorder`). Everything = no fragment."""
     if sc.everything:
         return "1 = 1", []
+    if sc.entities_hidden:  # SCOPE-LISTS-2820: the alerts about an entity this person is not shown
+        rest, args = alert_scope_clause(replace(sc, entities_hidden=frozenset()))
+        return f"({rest} AND COALESCE(a.entity_id, '') NOT IN (SELECT value FROM json_each(?)))", [*args, json.dumps(sorted(sc.entities_hidden))]
     parts: list[str] = []
     params: list[Any] = []
     cams = sc.cameras

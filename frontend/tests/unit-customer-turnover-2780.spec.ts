@@ -97,6 +97,12 @@ test('what is missing is one line for each meter, with one manual reading', () =
   for (const code of codesOf('missing')) expect(missingOf(preview({ missing: [{ code, text: 'x' }] }))).toHaveLength(1);
 });
 
+test('a draft that waits for a person is opened from its sentence', () => {
+  const p = preview({ missing: ['draft_waits', 'final_waits', 'final_failed', 'not_reported'].map((code) => ({ code, text: code, bill_id: 'b-1' })) });
+  expect(missingOf(p).map((m) => [m.texts[0], m.opens])).toEqual([
+    ['draft_waits', { bill: 'b-1' }], ['final_waits', { bill: 'b-1' }], ['final_failed', { bill: 'b-1' }], ['not_reported', null]]);
+});
+
 test('a resident who is nobody\'s stands beside the confirmation, and waits for an answer', () => {
   const p = preview({ missing: [{ code: 'resident_unlinked', text: 'כרטיס', card_id: 'card-9' }, ...previewExample().missing] });
   expect(missingOf(p).map((m) => m.cardId)).toEqual(['', 'card-9']);

@@ -68,6 +68,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "CameraDiscovery": ("wire-camera-discovery.ts", ("camera_discovery",)),  # ONVIF-API-2500
     # RFQ-FIX6-2580 (R6RA-01): only `GET /tickets/rfqs/counts` is modelled so far; the other routes stay on the ratchet
     "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
+    # DANGER-SETTINGS-2820: only `tickets/intake/urgent-types`; the other routes stay on the ratchet
+    "TicketsIntake": ("wire-tickets-intake.ts", ("tickets_intake",)),
     # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
     "Insights": ("wire-insights.ts", ("insights",)),
 }
@@ -190,7 +192,11 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "ShiftEvents": ("wire-shift-events.ts", ("shift_events",)),  # SHIFT-ROSTER-2820: the events and the end of a shift
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
+    "ShiftAlert": ("wire-shift-alert.ts", ("shift_alerts",)),  # SHIFT-ALERT-2820: an alert to the whole shift
+    "ShiftRoster": ("wire-shift-roster.ts", ("shift_roster",)),  # SHIFT-ROSTER-2820: the shift area
+    "ShiftTasks": ("wire-shift-tasks.ts", ("shift_tasks",)),  # SHIFT-MAINTENANCE-2820: the person on shift does the tasks of the team
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
     "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves
@@ -203,6 +209,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
+    "TenantsDocuments": ("wire-tenants-documents.ts", ("tenants_documents",)),  # TENANT-DOCUMENTS-2820: documents for the residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link
     "TenantsInquiries": ("wire-tenants-inquiries.ts", ("tenants_inquiries",)),  # TENANTS-INBOX-2690: residents' inquiries, conversation, canned replies
     "TenantsPayments": ("wire-tenants-payments.ts", ("tenants_payments",)),  # TENANTS-PAY-2690: payment demands, unit rows, the building picture

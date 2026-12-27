@@ -17,6 +17,11 @@ from ..rbac import INSTALLATION, Decision, Evaluator, Principal, _active_binding
 from . import page_access
 
 
+def event_entity(ev: dict[str, Any]) -> str | None:
+    """The entity an event is about, None when it is about none (an event of a recorder, of the product)."""
+    return (ev.get("details") or {}).get("entity_id") if ev.get("source") == "ha" else None
+
+
 @dataclass(frozen=True)
 class CameraScope:
     """The cameras one caller reaches with one permission, computed once per request (never cached across requests:
@@ -144,10 +149,12 @@ class RowScope:
     cameras: CameraScope
     camera_less: bool
     recorders: frozenset[str] | None = None
+    # SCOPE-LISTS-2820: entities whose own events and alerts this person is not shown (ha_scope.event_scope fills it; empty elsewhere)
+    entities_hidden: frozenset[str] = frozenset()
 
     @property
     def everything(self) -> bool:
-        return self.cameras.everything and self.camera_less and self.recorders is None
+        return self.cameras.everything and self.camera_less and self.recorders is None and not self.entities_hidden
 
     def allows_recorder(self, recorder_id: str | None) -> bool:
         return self.recorders is None or recorder_id is None or recorder_id in self.recorders
@@ -155,6 +162,10 @@ class RowScope:
     def allows_row(self, camera_id: str | None, recorder_id: str | None) -> bool:
         """`recorder_id` is the row's own (`events.recorder_id`) and has no default: a caller that does not know it must say so."""
         return self.cameras.allows(camera_id) if camera_id else self.camera_less and self.allows_recorder(recorder_id)
+
+    def allows_event(self, ev: dict[str, Any]) -> bool:
+        """One stored event (events_ingest.row_to_event): its row, and the entity it is about."""
+        return self.allows_row(ev.get("camera_id"), ev.get("recorder_id")) and event_entity(ev) not in self.entities_hidden
 
     def any(self) -> bool:
         return self.camera_less or self.cameras.any()

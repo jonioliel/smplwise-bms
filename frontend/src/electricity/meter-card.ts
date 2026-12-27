@@ -9,13 +9,17 @@ import '../components/sw-state-panel';
 import './meter-readings';
 import './ratio-dialog';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterUse, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
 import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { seen } from '../components/seen';
 import { placeIds, placeKey, ratioOf } from './connect-logic';
-import { placeGroups } from './connect-words';
+import { placeGroups, placeKeyText } from './connect-words';
+import { SharedEdit, type EditFields } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
 import './place-gap';
+import type { MeterCaughtUp } from '../api/generated/wire-consumption';
+import { gapMark, gapNote } from './meter-gap-note';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import './silent-dialog';
@@ -39,12 +43,16 @@ export const STATUS_CLASS: Record<MeterStatus, string> = { reporting: 'c-ok', st
 
 type Range = MeterRange;
 const RANGE_LABEL: Record<Range, string> = { hours: tr('24 שעות'), days: tr('30 ימים'), months: tr('12 חודשים') };
+/** The place dialog as a form: each of the two is one thing to a person. */
+interface PlaceForm { place: string; main: boolean }
+const PLACE_FIELDS: EditFields<PlaceForm, keyof PlaceForm> = { place: { of: ['place'] }, main: { of: ['main'] } };
+const placeForm = (d: MeterDetail): PlaceForm => ({ place: placeKey(d.place), main: !!d.main });
 const REASON_LABEL: Record<string, string> = { install: tr('התקנה'), reset: tr('איפוס'), replace: tr('החלפת מונה'), source_change: tr('שינוי מקור') };
 
 /** A bar chart of kWh: the oldest bar at the start side (right in RTL). Data-viz rules (MEDIA-polish): thin bars (at most 24 px), the
  * latest period in the accent and the rest in the soft tint, a value only on the latest and the highest bar (every value is in the
  * bar's own title and in the readings table). */
-function barChart(data: { label: string; value: number }[], ariaLabel: string) {
+function barChart(data: { label: string; value: number; mark?: string }[], ariaLabel: string) {
   const W = 640;
   const H = 170;
   const pad = 26;
@@ -62,7 +70,7 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
       const bh = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (H - 44));
       const x = chartBandX(i, bw, W, pad, ltr) + (bw - barW) / 2;
       const last = i === data.length - 1;
-      return svg`<rect class=${last ? 'bar hi' : 'bar'} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.label}: ${fmtKwh(d.value)}</title></rect>
+      return svg`<rect class=${last ? 'bar hi' : 'bar'} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.label}: ${fmtKwh(d.value)}${d.mark ?? ''}</title></rect>
         ${i % labelEvery === 0 || last ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
         ${last || i === hi ? svg`<text x=${x + barW / 2} y=${H - 27 - bh} text-anchor="middle" class="val">${Math.round(d.value)}</text>` : nothing}`;
     })}
@@ -79,6 +87,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
+  @state() private gaps: MeterCaughtUp[] = [];
   /** EL6: manual readings and calibrations of the meter, and the dialog's target */
   @state() private log: ReadingLog | null = null;
   @state() private logError = '';
@@ -93,8 +102,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   @state() private note = '';
   @state() private replaceError = '';
   @state() private places: ConnectPlaces | null = null;
-  @state() private newPlace = '';
-  @state() private newMain = false;
+  /** LOST-EDITS-2820: the place and the mark as they are chosen, over the meter they were read from (`placeOf`) */
+  @state() private place: SharedEdit<PlaceForm, keyof PlaceForm> | null = null;
+  private placeOf: MeterDetail | null = null;
+  private placeRefused = false;
   @state() private placeError = '';
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do (shown before it is saved), and the explicit confirmation of an outlier */
   @state() private replacePv: ReplacePreview | null = null;
@@ -168,10 +179,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected async fetchSeries(range: Range, step: SeriesStep, from: string, to: string) {
-    let pts = await meterSeries(this.meterId, step, from, to);
-    if (range === 'months') pts = monthly(pts);
+    const use = await meterUse(this.meterId, step, from, to);
+    const pts = range === 'months' ? monthly(use.points) : use.points;
     return () => {
       this.points = pts;
+      this.gaps = use.gaps;
     };
   }
 
@@ -306,27 +318,39 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   private openPlace() {
     const d = this.detail;
     if (!d) return;
-    this.newPlace = placeKey(d.place);
-    this.newMain = !!d.main;
+    this.place = new SharedEdit(PLACE_FIELDS, placeForm(d));
+    this.placeOf = d;
+    this.placeRefused = false;
     this.placeError = '';
     this.dlg = 'place';
     void connectPlaces().then((p) => (this.places = p), (err: unknown) => (this.placeError = describeError(err)));
   }
 
+  private setPlace(part: Partial<PlaceForm>) {
+    this.place?.set(part);
+    this.requestUpdate();
+  }
+
   private async savePlace() {
-    const d = this.detail;
-    if (!d || !this.places || this.busy) return;
+    const [d, e] = [this.placeOf, this.place];
+    if (!d || !e || !this.isOn(d) || !this.places || this.busy || e.both.length) return;
+    const { changed, draft } = e;
+    if (!changed.length) return this.closeDialog(d);
     this.busy = true;
     this.placeError = '';
     try {
-      await placeMeter(d, { ...placeIds(this.newPlace, this.places), main: this.newMain });
+      const main = changed.includes('main') ? { main: draft.main } : {};
+      await placeMeter(d, changed.includes('place') ? { ...placeIds(draft.place, this.places), ...main } : main);
       this.closeDialog(d);
       this.fire('changed');
       await this.refresh();
     } catch (err) {
       if (!this.isOn(d)) return;
-      this.placeError = describeError(err);
-      if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
+      const refused = err instanceof ApiError && err.code === 'revision_conflict';
+      if (refused) await this.refresh();
+      if (this.detail && this.isOn(this.detail) && this.detail !== d) e.moved(placeForm((this.placeOf = this.detail)));
+      this.placeRefused = refused; // after any other failure nobody knows that it was not saved, and pressing again does not help who may not
+      if (!refused || (!e.theirs.length && !e.both.length)) this.placeError = describeError(err); // after a refusal what changed is said
     } finally {
       this.busy = false;
     }
@@ -488,6 +512,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ${d.place && d.area_name ? html`<dt>${tr('אזור')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
+        ${d.waits_until && Date.parse(d.waits_until) > Date.now() ? html`<dt>${tr('צריכה')}</dt><dd data-meter-waits>${tr('ממתינה לבירור, עד {t} לכל היותר', { t: fmtDateTime(d.waits_until) })}</dd>` : nothing}
         ${d.silent_after ? html`<dt>${tr('לא מדווח אחרי')}</dt><dd data-meter-silent-after>${silentText(d.silent_after)}</dd>` : nothing}
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
         ${d.max_kw ? html`<dt>${tr('מגבלת הספק')}</dt><dd data-meter-limit-now><span class="num">${d.max_kw.toLocaleString('en-US')}</span> ${tr('קילוואט')}</dd>` : nothing}
@@ -497,10 +522,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderUse(): TemplateResult {
-    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
+    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh, mark: gapMark(p.gap) }));
+    const silent = this.detail?.status === 'stale' && this.detail.last_report_at ? fmtDateTime(this.detail.last_report_at) : null;
     return html`<div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
         ${this.rangeSeg(tr('טווח'), (r) => RANGE_LABEL[r])}</div>
-      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}`;
+      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : html`${barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}${gapNote(this.gaps, silent)}`}`;
   }
 
   protected renderEpochs(d: MeterDetail): TemplateResult {
@@ -574,14 +600,15 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'place'} heading=${tr('מיקום המונה')} data-meter-place-dialog @close=${() => (this.dlg = '')}>
         <sw-field class="fld" label=${tr('יחידה או קומה')}>
-          <select id="pl" data-place-select ?disabled=${!this.places?.floors.length} @change=${(e: Event) => (this.newPlace = (e.target as HTMLSelectElement).value)}>
-            <option value="" ?selected=${!this.newPlace}>${this.places ? tr('בלי מיקום') : tr('טוען…')}</option>
-            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === this.newPlace}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
+          <select id="pl" data-place-select ?disabled=${this.busy || !this.places?.floors.length} @change=${(e: Event) => this.setPlace({ place: (e.target as HTMLSelectElement).value })}>
+            <option value="" .selected=${!this.place?.draft.place}>${this.places ? tr('בלי מיקום') : tr('טוען…')}</option>
+            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} .selected=${o.key === this.place?.draft.place}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
         <elec-place-gap .places=${this.places} back=${tr('חזרה למונה')}></elec-place-gap>
         ${this.places?.units.length ? html`<div class="mut">${tr('מונה בלי יחידה הוא משותף, למשל מעלית או תאורת מדרגות.')}</div>` : nothing}
-        <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${this.newMain} @change=${(e: Event) => (this.newMain = checkedOf(e))}></sw-checkbox>
+        <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${!!this.place?.draft.main} ?disabled=${this.busy} @change=${(e: Event) => this.setPlace({ main: checkedOf(e) })}></sw-checkbox>
+        ${this.place ? conflictBox(this.place, { label: (f) => (f === 'place' ? tr('יחידה או קומה') : tr('מונה ראשי')), value: (f, m) => (f === 'main' ? (m.main ? tr('כן') : tr('לא')) : (this.places && placeKeyText(m.place, this.places)) || tr('בלי מיקום')), disabled: this.busy, refused: this.placeRefused, chosen: () => this.requestUpdate() }) : nothing}
         ${this.placeError ? html`<div class="alert err" role="alert" data-place-error ${seen(this.placeError)}>${this.placeError}</div>` : nothing}
-        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
+        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places || !!this.place?.both.length} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
       ${this.dlg === 'silent' && d

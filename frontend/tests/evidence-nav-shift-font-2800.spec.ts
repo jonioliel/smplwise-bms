@@ -53,7 +53,7 @@ async function shell(page: Page): Promise<void> {
   }));
 }
 
-for (const [name, address, tag, label] of [['shift', '/live/shift', 'live-shift', 'משמרת'], ['announce', '/devices/announce', 'devices-announce', 'הכרזות'],
+for (const [name, address, tag, label] of [['announce', '/devices/announce', 'devices-announce', 'הכרזות'],
   ['map', '/explore', 'explore-floor-map', 'מפת קומה']] as const) {
   test(`the ${name} page marks its own tab`, async ({ page }, info) => {
     await shell(page);

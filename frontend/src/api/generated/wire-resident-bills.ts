@@ -24,6 +24,8 @@ export interface BillReport {
   means: "app" | "cash" | "cheque" | "other" | "transfer" | null;
   reported_at: string;
   row_version: number;
+  paid_total: string | null;
+  difference: string | null;
 }
 
 /** Local calendar days, both included. */

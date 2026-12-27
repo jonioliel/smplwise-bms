@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -128,6 +129,16 @@ def load(data_dir: Path, *, create: bool = False) -> Keyring:
         if changed:
             _write(kr)
         return kr
+
+
+def not_exported(conn: sqlite3.Connection, data_dir: Path) -> str | None:
+    """OFFBOX-OWN-COPIES-2820: the id of the key that seals the copies while nobody holds it outside this computer - with the disk goes the only
+    thing that opens them. None: no off-box target, no key yet (the first copy makes it), or the ACTIVE key was exported; a replaced key that was
+    exported says nothing about the one in use. Raises OffboxError when the keyring does not read."""
+    if conn.execute("SELECT 1 FROM backup_offbox_targets LIMIT 1").fetchone() is None:
+        return None
+    kr = load(data_dir)
+    return kr.active if kr.active and not kr.keys[kr.active].get("exported_at") else None
 
 
 def rotate(data_dir: Path) -> Keyring:

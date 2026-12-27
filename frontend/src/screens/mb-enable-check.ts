@@ -215,7 +215,7 @@ export class MbEnableCheck extends LitElement {
             ${r.findings.length ? orderedFindings(r).map((f) => this.renderFinding(f)) : html`<div class="ok" data-mb-clean>${tr('לא נמצא שום דבר שדורש בדיקה.')}</div>`}
           </div>
           ${gate.blocked
-            ? html`<div class="err" role="alert" data-mb-blocked>${tr('יש ממצא חוסם. תקנו אותו במפה או במיפוי, ואז בדקו שוב. מנהל הרשאות יכול גם להגדיר לדלג על הבדיקה.')}</div>`
+            ? html`<div class="err" role="alert" data-mb-blocked>${tr('יש ממצא חוסם. תקנו אותו במפה או במיפוי, ואז בדקו שוב. מנהל מערכת יכול גם להגדיר לדלג על הבדיקה.')}</div>`
             : html`<sw-toggle class="ack" data-mb-ack .checked=${this.ack} label=${tr('עברתי על הממצאים')} @change=${(e: CustomEvent<{ checked: boolean }>) => { e.stopPropagation(); this.ack = e.detail.checked; }}></sw-toggle>`}`
         : this.error ? nothing : html`<div class="msg">${tr('בודק…')}</div>`}
       ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}

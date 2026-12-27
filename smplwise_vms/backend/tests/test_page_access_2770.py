@@ -359,9 +359,9 @@ def test_read_save_conflict_and_clear(fresh):
     assert {(s["kind"], s["id"], s["mode"], s["open"], s["recordings"]) for s in c.get(URL).json()["subjects"]} == {("user", "dev-dana", "only", 2, False)}
     with Database(w["settings"].db_path).connection() as conn:  # a recorder and a page that came after the choice
         conn.execute("INSERT INTO recorders(id, name, created_at) VALUES ('nvr-3', 'חדש', ?)", (now_iso(),))
-        conn.execute("UPDATE page_access SET decided_pages_json = ?", (json.dumps([h for h in page_routes.catalogue().pages if h != "#/live/shift"]),))
+        conn.execute("UPDATE page_access SET decided_pages_json = ?", (json.dumps([h for h in page_routes.catalogue().pages if h != "#/shift/now"]),))
     d = c.get(f"{URL}/user/dev-dana").json()
-    assert d["new_recorders"] == ["nvr-3"] and d["new_pages"] == ["#/live/shift"]
+    assert d["new_recorders"] == ["nvr-3"] and d["new_pages"] == ["#/shift/now"]
     with _read(w) as conn:
         row = conn.execute("SELECT details_json FROM audit_log WHERE action = 'page_access.save' AND decision = 'allowed'").fetchone()
         assert json.loads(row[0])["before"] is None and json.loads(row[0])["after"]["open"] == sorted([WALL, EVENTS])

@@ -96,6 +96,8 @@ GOLDEN = [
     ("services.generator_runtime:janitor", ("db",), "generator janitor failed", False),
     ("services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed", False),
     ("services.shift_delivery:janitor", ("db",), "shift delivery janitor failed", False),  # SHIFT-AUTO-2670
+    ("services.shifts.jobs:janitor", ("db", "settings"), "shift area janitor failed", False),  # SHIFT-ROSTER-2820
+    ("services.shifts.unmanned:janitor", ("db",), "shift tasks janitor failed", False),  # SHIFT-TASK-NOBODY-2820
     ("services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", True),  # RECORDING-CERT-2650
     ("services.elevators_runtime:janitor", ("db",), "elevators janitor failed", False),
     ("services.temperature_runtime:janitor", ("db",), "temperature janitor failed", False),
@@ -130,6 +132,8 @@ GOLDEN = [
     ("services.tickets.messaging:RUNTIME.janitor", ("db",), "tickets messaging janitor failed", False),
     ("services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed", False),
     ("services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed", False),
+    ("services.tenants.document_files:janitor", ("db", "data_dir"), "tenants documents janitor failed", False),
+    ("services.tenants.document_arrivals:janitor", ("db",), "tenants document arrivals janitor failed", False),
     ("services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed", False),
     ("services.storage:warm", ("db", "settings"), None, True),
     ("services.nvr_write:stop_expired_manual", ("db", "settings"), None, True),

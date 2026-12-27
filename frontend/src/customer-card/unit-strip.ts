@@ -33,8 +33,10 @@ export class CustomerUnitStrip extends LitElement {
   private frame = 0;
   private seen: ShadowRoot | null = null;
   private number: Element | null = null;
-  /** The height it takes with everything in it, once it was drawn that way for this unit. */
+  /** The height it takes with everything in it, once it was drawn that way for this unit and this width. */
   private full = 0;
+  private wide = 0;
+  private turn = 0;
 
   static styles = [residentsCss, css`
     :host { flex: none; inline-size: auto; }
@@ -73,11 +75,11 @@ export class CustomerUnitStrip extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.ro = new ResizeObserver(() => this.plan());
+    this.ro = new ResizeObserver(() => void this.fit()); // after the layout and before the paint
     this.mo = new MutationObserver(() => this.plan());
     if (this.parentElement) {
       this.ro.observe(this.parentElement);
-      this.mo.observe(this.parentElement, { childList: true, subtree: true });
+      this.mo.observe(this.parentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-reading'] });
     }
   }
 
@@ -101,6 +103,7 @@ export class CustomerUnitStrip extends LitElement {
     this.data = null;
     this.error = '';
     this.full = 0;
+    this.tight = true; // a line until its height is known
     this.turning = '';
     if (!this.unitId) return;
     try {
@@ -113,19 +116,26 @@ export class CustomerUnitStrip extends LitElement {
 
   private plan() {
     cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => this.fit());
+    this.frame = requestAnimationFrame(() => void this.fit());
   }
 
   /** Everything, while the resident's card below keeps all its rows; else one line. */
-  private fit() {
+  private async fit() {
+    const turn = ++this.turn;
     const inside = this.parentElement?.querySelector('tenants-resident-card')?.shadowRoot ?? null;
     if (inside && inside !== this.seen) this.mo?.observe(inside, { childList: true, subtree: true }); // his phones and dates come after his name
     this.seen = inside;
     const number = inside?.querySelector('new-number-bills') ?? null;
-    if (number && number !== this.number) this.ro?.observe(number); // the row of the earlier bills is drawn after a reading of its own
+    if (number && number !== this.number) { // the row of the earlier bills is drawn after a reading of its own, and an error can stand there without it
+      this.ro?.observe(number);
+      if (number.shadowRoot) this.mo?.observe(number.shadowRoot, { childList: true, subtree: true });
+    }
     this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
+    const wide = Math.round(this.getBoundingClientRect().width);
+    if (wide !== this.wide) this.full = 0; // at another width it takes other lines
+    this.wide = wide;
     if (!this.tight) this.full = this.getBoundingClientRect().height;
     if (!card) { // nobody lives there: everything; the residents are still being read: a line, so nothing jumps under a pointer
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
@@ -135,17 +145,29 @@ export class CustomerUnitStrip extends LitElement {
       this.tight = true;
       return;
     }
+    // UNIT-STRIP-ONE-FRAME-2820: his phones, or the row of the earlier bills, are still being read and will take room: it does not open to close again
+    if (this.tight && inside?.host.hasAttribute('data-reading')) return;
     // UNIT-STRIP-RESTLESS-2810: what the card takes, with its margins and its fractions of a pixel, and one pixel to spare for the rounding of its own
     // measure. The line opens only where the card then stays whole, so one height has one answer; they used to open and close in turn in every frame.
     const px = (v: string) => Number.parseFloat(v) || 0;
-    const rows = ([...card.children] as HTMLElement[]).filter((r) => r.getClientRects().length); // a row that is not drawn takes no gap
+    // what has no box of its own gives its place to what is inside it; a row that is not drawn takes no gap
+    const rows = ([...card.children] as HTMLElement[]).flatMap((r) => (getComputedStyle(r).display === 'contents' ? [...(r.shadowRoot ?? r).children] as HTMLElement[] : [r]))
+      .filter((r) => r.getClientRects().length);
     const look = getComputedStyle(card);
     const needs = rows.reduce((sum, r) => {
       const { marginTop, marginBottom } = getComputedStyle(r);
       return sum + (r.scrollHeight > r.clientHeight + 1 ? r.scrollHeight : r.getBoundingClientRect().height) + px(marginTop) + px(marginBottom);
     }, px(look.paddingTop) + px(look.paddingBottom) + px(look.rowGap) * Math.max(0, rows.length - 1));
     const room = card.getBoundingClientRect().height + this.getBoundingClientRect().height - needs;
-    this.tight = !this.full ? false : room < this.full + (this.tight ? 1 : 0); // drawn whole once, to know what it takes; a pixel between opening and closing
+    const spare = this.tight ? 1 : 0; // a pixel between opening and closing
+    if (!this.full) {
+      // drawn whole once, to know what it takes, and closed again before the paint where it has no room
+      this.tight = false;
+      await this.updateComplete;
+      if (turn !== this.turn || !this.isConnected) return;
+      this.full = this.getBoundingClientRect().height;
+    }
+    this.tight = room < this.full + spare;
   }
 
   private figures(d: UnitCustomer) {
@@ -154,6 +176,8 @@ export class CustomerUnitStrip extends LitElement {
     const power = d.use.power;
     return html`<dl>
       ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
+        ${d.bills.to_refund ? html`<div data-difference><dt>${tr('להחזר')}</dt><dd><bdi>${money(d.bills.to_refund)}</bdi></dd></div>` : nothing}${d.bills.to_add ? html`<div data-difference><dt>${tr('מתוכם להשלמה')}</dt><dd><bdi>${money(d.bills.to_add)}</bdi></dd></div>` : nothing}
+        ${d.bills.refund_marked ? html`<div data-difference><dt>${tr('להחזר, סומן כשולם')}</dt><dd><bdi>${money(d.bills.refund_marked)}</bdi></dd></div>` : nothing}${d.bills.paid_voided ? html`<div data-difference><dt>${tr('סומן כשולם ובוטל')}</dt><dd><bdi>${money(d.bills.paid_voided)}</bdi></dd></div>` : nothing}
         <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
       ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthBrief(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
       ${meter ? html`<div class="of-meter"><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd>${seesMeters(meter.utility) ? html`<a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a>` : html`<span title=${meter.name}>${meter.name}</span>`}</dd></div>` : nothing}
@@ -192,7 +216,7 @@ export class CustomerUnitStrip extends LitElement {
     const bills = show === 'sum' ? this.data?.bills : null;
     return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
-      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
+      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${bills.to_refund && !Number(bills.to_pay) ? tr('להחזר {sum}', { sum: money(bills.to_refund) }) : tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
       ${this.data?.turns.includes(c.id) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }

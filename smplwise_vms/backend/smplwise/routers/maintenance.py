@@ -70,6 +70,8 @@ class TaskBody(_Body):
     vendor_id: str | None = Field(default=None, max_length=128)
     doc_type: str | None = Field(default=None, max_length=40)
     owner_user_id: str | None = Field(default=None, max_length=255)
+    owner_team_id: str | None = Field(default=None, max_length=64)  # SHIFT-MAINTENANCE-2820: whoever of the team is on shift, in place of a person
+    due_time: str | None = Field(default=None, max_length=5)  # the local hour of a round or a plan; none = by the day
     interval: dict[str, Any] | None = None
     anchor_date: str | None = Field(default=None, max_length=10)
     due_date: str | None = Field(default=None, max_length=10)

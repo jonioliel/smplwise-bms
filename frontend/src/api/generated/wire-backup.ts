@@ -9,13 +9,17 @@ export interface BackupBackup {
   created_at: string;
   kind: string;
   note: string;
-  app_version: string;
-  schema_version: number;
+  app_version: string | null;
+  schema_version: number | null;
   tables: Record<string, number>;
   files: number;
   valid: boolean;
-  sensitive: BackupCreateBackupSensitive;
-  manifest: BackupBackupManifest;
+  without_files: boolean;
+  missing_parts: string[];
+  not_included: string[] | null;
+  sensitive: BackupCreateBackupSensitive | null;
+  manifest: BackupBackupManifest | null;
+  error?: string;
 }
 
 export interface BackupBackupManifest {
@@ -28,6 +32,7 @@ export interface BackupBackupManifest {
   tables: Record<string, number>;
   files: number;
   missing_files: unknown[];
+  not_included?: string[];
   energy: BackupBackupManifestEnergy;
   water: BackupBackupManifestEnergy;
   sensitive: BackupBackupManifestSensitive;
@@ -63,6 +68,11 @@ export interface BackupBackupsApi {
   policy: Record<string, number>;
   bytes: number;
   schema_version: number;
+  max_upload_bytes: number;
+  free_bytes: number | null;
+  failed: BackupBackupsApiFailed | null;
+  restore_interrupted: BackupBackupsApiRestoreInterrupted | null;
+  not_included: string[];
 }
 
 export interface BackupBackupsApiBackup {
@@ -71,17 +81,40 @@ export interface BackupBackupsApiBackup {
   created_at: string;
   kind: string;
   note: string;
-  app_version: string;
-  schema_version: number;
+  app_version: string | null;
+  schema_version: number | null;
   tables: Record<string, number>;
   files: number;
   valid: boolean;
-  sensitive: BackupBackupsApiBackupSensitive;
+  without_files: boolean;
+  missing_parts: string[];
+  not_included: string[] | null;
+  sensitive: BackupBackupsApiBackupSensitive | null;
 }
 
 export interface BackupBackupsApiBackupSensitive {
   state: string;
   counts?: Record<string, unknown>;
+}
+
+export interface BackupBackupsApiFailed {
+  at: string;
+  kind: string;
+  reason: string;
+  needed_bytes: number | null;
+  free_bytes: number | null;
+  without_files: boolean;
+}
+
+export interface BackupBackupsApiRestoreInterrupted {
+  at: string;
+  archive: string;
+  safety: string | null;
+  reason: string;
+  undone: boolean;
+  left: string[];
+  left_count: number;
+  retry: boolean;
 }
 
 export interface BackupCreateBackup {
@@ -95,6 +128,9 @@ export interface BackupCreateBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  without_files: boolean;
+  missing_parts: string[];
+  not_included: string[] | null;
   sensitive: BackupCreateBackupSensitive;
 }
 
@@ -223,11 +259,12 @@ export interface BackupRestoreBackup {
   bakes_swept: number;
   skipped_unsafe: Record<string, unknown>;
   kept_current: string[];
+  not_included: string[] | null;
   roles_pruned: unknown[];
   door_automations: BackupRestoreBackupDoorAutomations;
   energy: BackupRestoreBackupEnergy;
   water: BackupRestoreBackupEnergy;
-  app_version: string;
+  app_version: string | null;
   created_at: string;
   update_apply_enabled: BackupRestoreBackupUpdateApplyEnabled;
   backgrounds_rejected: unknown[];
@@ -235,6 +272,7 @@ export interface BackupRestoreBackup {
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
   mail_recipients: BackupRestoreMailRecipients;
+  shifts: BackupRestoreBackupShifts;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
@@ -281,6 +319,18 @@ export interface BackupRestoreBackupSensitive {
 }
 
 /**
+ * SHIFT-ROSTER-2820: the open teams after the restore. `unlinked`: people of a team who have no account here; they keep their place and their name until
+ * a manager puts somebody there. `uncovered`: teams without one active member - their alerts go to whoever receives them without a team. `left_out`: teams
+ * of a merge that were not added, because a team with that name is here.
+ */
+export interface BackupRestoreBackupShifts {
+  teams: number;
+  unlinked: BackupRestoreShiftPerson[];
+  uncovered: BackupRestoreShiftTeam[];
+  left_out: string[];
+}
+
+/**
  * TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
  * whose re-erasure failed (the next hourly retention pass tries them again). TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed` -
  * residents who left after the archive was made, removed again at the time they left.
@@ -303,6 +353,18 @@ export interface BackupRestoreBackupUpdateApplyEnabled {
 export interface BackupRestoreMailRecipients {
   left: number;
   waiting: number;
+}
+
+export interface BackupRestoreShiftPerson {
+  team_id: string;
+  team_name: string;
+  name: string;
+  role: "backup" | "manager" | "member";
+}
+
+export interface BackupRestoreShiftTeam {
+  id: string;
+  name: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

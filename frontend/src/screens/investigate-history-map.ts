@@ -8,6 +8,7 @@ import '../components/sw-card';
 import '../components/sw-icon';
 import '../components/sw-field';
 import '../components/sw-state-panel';
+import { loadFailed, readLoad } from '../components/load-state';
 import '../components/sw-timeline';
 import '../components/sw-case-picker';
 import { clipAround, type NewCaseItem } from '../api/cases';
@@ -104,6 +105,8 @@ export class InvestigateHistoryMap extends LitElement {
   @state() private tree: CatalogTree | null = null;
   @state() private bundle: MapBundle | null = null;
   @state() private events: VmsEvent[] = [];
+  /** LOAD-FAILED-2820: the day's events were not read; the card and the count say so instead of "none". */
+  @state() private eventsUnread: { error: unknown } | null = null;
   @state() private recordings = new Map<string, RecordingsResponse | null>();
   @state() private selectedId: string | null = null;
   @state() private loading = false;
@@ -1107,11 +1110,12 @@ export class InvestigateHistoryMap extends LitElement {
     const camIds = b.anchors.filter((a) => a.resource_type === 'camera').map((a) => a.resource_id);
     const current = this.dayReads.begin(); // 06:RACE-2: two dates picked quickly - the later one's day is the one shown
     const [ev, recs] = await Promise.all([
-      listEvents({ date: this.date, limit: 1000 }).then((r) => r.events.filter((e) => e.camera_id && camIds.includes(e.camera_id))).catch(() => [] as VmsEvent[]),
+      readLoad(async () => (await listEvents({ date: this.date, limit: 1000 })).events.filter((e) => e.camera_id && camIds.includes(e.camera_id))),
       Promise.allSettled(camIds.map((id) => recordingsForDay(id, this.date))),
     ]);
     if (!current()) return;
-    this.events = ev;
+    this.events = ev.at === 'ready' ? ev.value : [];
+    this.eventsUnread = ev.at === 'failed' ? { error: ev.error } : null;
     const m = new Map<string, RecordingsResponse | null>();
     camIds.forEach((id, i) => {
       const r = recs[i];
@@ -1459,7 +1463,7 @@ export class InvestigateHistoryMap extends LitElement {
           <dt>${tr('מצלמה נבחרת')}</dt><dd data-history-camera>${cam ? cam.camera?.name ?? cam.resource_id : tr('לחץ על מצלמה במפה')}</dd>
           ${cam
             ? html`<dt>${tr('הקלטה')}</dt><dd>${recs === undefined ? tr('טוען…') : recs === null ? tr('לא ניתן לבדוק מול המקליט') : cov?.segment ? html`${tr('יש הקלטה')} · ${minuteLabel(cov.segment.startMin)}–${minuteLabel(cov.segment.endMin)} · ${cov.segment.kind === 'continuous' ? tr('רציף') : tr('תנועה')}` : tr('אין הקלטה בזמן זה (פער)')}</dd>
-                <dt>${tr('אירועים ±5 דק׳')}</dt><dd>${this.eventsNear(cam.resource_id, 5).length}</dd>`
+                <dt>${tr('אירועים ±5 דק׳')}</dt><dd>${this.eventsUnread ? '-' : this.eventsNear(cam.resource_id, 5).length}</dd>`
             : nothing}
           <dt>${tr('התקנים')}</dt><dd data-history-entities>${x ? x.entities : this.renderEntityStates(b)}</dd>
           ${x ? x.rows : nothing}
@@ -1476,7 +1480,9 @@ export class InvestigateHistoryMap extends LitElement {
       <sw-card heading=${tr('אירועים סביב הזמן')} subheading=${`${tr('±{n} דקות', { n: NEAR_MIN })} · ${tr('מצלמות הקומה')}`}>
         ${near.length
           ? html`<div class="evl" data-history-events>${near.slice(0, 8).map((e) => html`<a data-content class=${cam && e.camera_id === cam.resource_id ? 'hit' : ''} href=${`#/investigate/events/${e.id}`}><span>${EVENT_LABEL[e.type] ?? e.type} · ${e.camera_name ?? e.channel ?? ''}<div class="s">${e.confidence === 'inferred' ? tr('נגזר מהקלטה') : tr('התראה מהמקליט')}${e.acked_at ? ` · ${tr('טופל')}` : ''}</div></span><span class="ltr">${this.fmt(e.occurred_at)}</span></a>`)}</div>`
-          : html`<div class="note">${x?.eventsOff ?? tr('אין אירועים בחלון הזה.')}</div>`}
+          : this.eventsUnread && !x?.eventsOff
+            ? loadFailed({ heading: tr('האירועים לא נטענו'), error: this.eventsUnread.error, retry: () => this.loadDay() })
+            : html`<div class="note">${x?.eventsOff ?? tr('אין אירועים בחלון הזה.')}</div>`}
       </sw-card>`;
   }
 

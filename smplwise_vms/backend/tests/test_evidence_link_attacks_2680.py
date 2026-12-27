@@ -11,7 +11,7 @@ import threading
 
 import pytest
 from conftest import as_user
-from evidence_link_world import API, CAMERA, MP4, PART, PUBLIC, T0, Device, gone, w  # noqa: F401 - w is the fixture
+from evidence_link_world import API, CAMERA, MP4, PART, PUBLIC, T0, UNIFORM_404, Device, add, gone, w  # noqa: F401 - w is the fixture
 
 from smplwise.services import evidence_links as E, evidence_package as pkg
 from smplwise.services.tickets import links, public_evidence as PE
@@ -376,8 +376,12 @@ def test_a_new_code_needs_the_cameras_of_the_package(w):
           "VALUES ('deny-cam', 'user', ?, 'operator', 'camera', ?, 'deny', 1, '2026-01-01T00:00:00Z')", uid, w.cam)
     sam = as_user("sam")
     r = w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam)
-    assert r.status_code == 403, r.text
+    assert r.status_code == 404, r.text  # SCOPE-LISTS-2820: every item of the file is out of reach, so the file is not shown
+    assert w.rows("SELECT reason FROM audit_log WHERE decision = 'denied' AND actor_user_id = ? AND resource_id = ?", uid, w.case) == [{"reason": "case_out_of_scope"}]
     assert w.rows("SELECT code_state, code_failures FROM evidence_links") == [{"code_state": "active", "code_failures": 0}], "the old code still works"
+    # with one item in reach the file is shown, and the footage of the package is still asked for
+    add(w, w.case, kind="clip", camera_id=w.cam2, from_at="2026-09-14T10:00:00Z", to_at="2026-09-14T10:01:00Z")
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam).status_code == 403
     # removing the item from the case afterwards does not open the way
     assert w.c.delete(f"{API}/cases/{w.case}/items/{w.clip}").status_code in (200, 204)
     assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam).status_code == 403
@@ -386,6 +390,33 @@ def test_a_new_code_needs_the_cameras_of_the_package(w):
     assert seen.status_code == 200 and CAMERA not in seen.text and CAMERA in w.c.get(f"{API}/cases/{w.case}/links/{link.id}").text
     assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/withdraw", headers=sam).status_code == 200
     assert gone(Device(w, link).look())
+
+
+def test_who_made_a_link_ends_it_after_the_file_is_out_of_his_reach(w):
+    """The package is open to its recipient until somebody ends it, so its maker keeps that one action; everything else of the file is closed."""
+    w.turn_on()
+    mine, last, other = w.made(w.clip, user="sam"), w.made(w.clip, user="sam"), w.made(w.clip)
+    uid = w.rows("SELECT id FROM users WHERE username = 'sam'")[0]["id"]
+    # the events of the camera alone: without the right to export its footage the link would have ended by itself
+    w.sql("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('ev', 'x', '[\"events.read\"]', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
+    w.sql("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, created_at) "
+          "VALUES ('deny-ev', 'user', ?, 'ev', 'camera', ?, 'deny', 1, '2026-01-01T00:00:00Z')", uid, w.cam)
+    assert Device(w, mine).look().content != UNIFORM_404, "still open to its recipient"
+    sam, links = as_user("sam"), f"{API}/cases/{w.case}/links"
+    assert w.c.get(links, headers=sam).status_code == 404 and w.c.get(f"{links}/{mine.id}", headers=sam).status_code == 404
+    assert w.c.post(f"{links}/{mine.id}/code", headers=sam).status_code == 404
+    assert w.c.post(f"{links}/{other.id}/withdraw", headers=sam).status_code == 404, "a link of somebody else"
+    r = w.c.post(f"{links}/{mine.id}/withdraw", headers=sam)
+    assert r.status_code == 200 and r.json()["changed"] is True and CAMERA not in r.text, r.text
+    assert gone(Device(w, mine).look()) and Device(w, other).look().content != UNIFORM_404
+    # another person who is shown the file ends the other one
+    assert w.c.post(f"{links}/{other.id}/withdraw").status_code == 200
+    # nothing of the events is left to him: the link he made is still his to end
+    w.sql("UPDATE bindings SET scope_type = 'installation', scope_id = '*' WHERE id = 'deny-ev'")
+    assert w.c.get(links, headers=sam).status_code == 403
+    assert w.c.post(f"{links}/{last.id}/withdraw", headers=sam).status_code == 200 and gone(Device(w, last).look())
+    w.sql("DELETE FROM bindings WHERE subject_id = ? AND effect = 'allow'", uid)
+    assert w.c.post(f"{links}/{mine.id}/withdraw", headers=sam).status_code in (403, 404), "without the permission nothing is ended"
 
 
 def test_deleting_the_investigation_file_ends_its_links(w):

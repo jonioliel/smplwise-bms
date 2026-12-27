@@ -67,7 +67,7 @@ A virtual meter is a sum and feeds nothing: it is not in the tree, and the modul
 The server decides (`meter_control.sees_whole_tree`), and the screen follows its answer. The limit is the page permission that was there (`services/page_access.py`), of a person or of a role; there is no
 new permission and no new setting. It closes the page of meter control with all its views, not the tree alone. The page is closed only when no role of the person opens it. A test asks as every role of the catalogue.
 
-There is no money in the tree and in its answer: loads, energy and differences only. The name of a customer is sent as before, only for `energy.bills` or `energy.manage`; an operator gets `customer: null`. The
+There is no money in the tree and in its answer: loads, energy and differences only. The name of a customer is sent to an operator too, unless the site limits it (`OPERATOR-CUSTOMER-NAMES-2820`). The
 name of an account is in the answer of the page for everyone with `energy.view`, as before this row; the tree does not show it. The name of a meter is what the site wrote.
 
 ## Keyboard and readers

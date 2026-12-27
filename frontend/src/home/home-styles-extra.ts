@@ -158,4 +158,10 @@ export const homeExtraStyles = css`
     --sw-offline-soft: var(--hs-offline-soft); --sw-offline-text: var(--hs-offline-text); --sw-toggle-on: var(--hs-accent); }
   .acc-body:focus-visible { outline: var(--sw-focus-w) solid var(--hs-focus); outline-offset: var(--sw-focus-offset); }
   .acc-body > .muted { padding-block: var(--sw-s-3); }
+  /* HOME-SECOND-CALL-2820: the calls behind the one in front, and an open microphone behind it, lie on the picture */
+  .call-video .call-next { position: absolute; inset-block-start: max(var(--sw-s-3h), env(safe-area-inset-top, 0px)); inset-inline-end: var(--sw-s-5); }
+  .call-mic { position: absolute; inset-inline: var(--sw-s-5); inset-block-end: var(--sw-s-5); display: flex; align-items: center; gap: var(--sw-s-3); padding: var(--sw-s-2); padding-inline-start: var(--sw-s-4h); border-radius: 24px; background: var(--hs-scrim); color: var(--hs-white); font-weight: 600; line-height: 1.3; }
+  .call-mic > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  .call-mic > .hi, .call-mic .call-cut { flex: none; }
+  .ovl .call-mic .hbtn.call-cut, .ovl .call-mic .hbtn.call-cut:not(.strong):not(.quiet):hover { background: var(--hs-danger-soft); color: var(--hs-danger-text); }
 `;

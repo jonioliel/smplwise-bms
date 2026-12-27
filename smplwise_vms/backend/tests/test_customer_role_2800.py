@@ -46,7 +46,7 @@ OPENS: dict[str, set[str]] = {
     "POST /energy/accounts": {MANAGE}, "PATCH /energy/accounts/{aid}": {MANAGE}, "DELETE /energy/accounts/{aid}": SHUT,
     "POST /energy/formula/check": {MANAGE}, "POST /energy/formula/preset": {MANAGE},
     "GET /energy/accounts/{aid}/bills": {BILLS}, "POST /energy/accounts/{aid}/bills": {BILLS},
-    "GET /energy/bills": {BILLS}, "GET /energy/bills/state": {BILLS}, "GET /energy/bills/{bid}": {BILLS}, "GET /energy/bills/{bid}/events": {BILLS},
+    "GET /energy/bills": {BILLS}, "GET /energy/bills/state": {BILLS}, "GET /energy/bills/not-made": {BILLS}, "GET /energy/bills/{bid}": {BILLS}, "GET /energy/bills/{bid}/events": {BILLS},
     "GET /energy/bills/{bid}/pdf": {BILLS}, "POST /energy/bills/{bid}/recalculate": {BILLS}, "DELETE /energy/bills/{bid}": {BILLS},
     "POST /energy/bills/{bid}/issue": {BILLS}, "POST /energy/bills/{bid}/sent": {BILLS},
     # BILL-JUMP-REMOVE-2800: what stands in the way of a bill is asked, and a false jump is taken off, by whoever issues it
@@ -80,7 +80,7 @@ OPENS: dict[str, set[str]] = {
     "GET /infra/water/accounts": BOTH, "GET /infra/water/accounts/{aid}": BOTH, "GET /infra/water/accounts/{aid}/status": BOTH,
     "GET /infra/water/accounts/{aid}/history": BOTH, "POST /infra/water/accounts": {MANAGE}, "PATCH /infra/water/accounts/{aid}": {MANAGE},
     "DELETE /infra/water/accounts/{aid}": SHUT, "POST /infra/water/formula/preset": {MANAGE},
-    "GET /infra/water/accounts/{aid}/bills": {BILLS}, "POST /infra/water/accounts/{aid}/bills": {BILLS}, "GET /infra/water/bills": {BILLS},
+    "GET /infra/water/accounts/{aid}/bills": {BILLS}, "POST /infra/water/accounts/{aid}/bills": {BILLS}, "GET /infra/water/bills": {BILLS}, "GET /infra/water/bills/not-made": {BILLS},
     "GET /infra/water/bills/{bid}": {BILLS}, "GET /infra/water/bills/{bid}/events": {BILLS}, "GET /infra/water/bills/{bid}/pdf": {BILLS},
     "POST /infra/water/bills/{bid}/recalculate": {BILLS}, "DELETE /infra/water/bills/{bid}": {BILLS}, "POST /infra/water/bills/{bid}/issue": {BILLS},
     "POST /infra/water/bills/{bid}/sent": {BILLS}, "GET /infra/water/bills/{bid}/before-issue": {BILLS},
@@ -96,7 +96,7 @@ OPENS: dict[str, set[str]] = {
         "GET /infra/water/meters/{meter_id}/readings", "GET /infra/water/consumption", "GET /infra/water/consumption.csv",
         "GET /infra/water/meters/{meter_id}/manual-readings", "POST /infra/water/meters/{meter_id}/manual-readings",
         "POST /infra/water/meters/{meter_id}/manual-readings/{reading_id}/undo", "GET /infra/water/settings", "PUT /infra/water/settings",
-        "GET /infra/water/events", "GET /infra/water/events/summary", "POST /infra/water/events/{event_id}/ack", "POST /infra/water/meters/{meter_id}/mute",
+        "GET /infra/water/events", "GET /infra/water/events.csv", "GET /infra/water/events/summary", "POST /infra/water/events/{event_id}/ack", "POST /infra/water/meters/{meter_id}/mute",
         "DELETE /infra/water/meters/{meter_id}/mute", "POST /infra/water/events/{event_id}/snooze", "DELETE /infra/water/events/{event_id}/snooze",
         "GET /infra/water/alerts", "PUT /infra/water/alerts")},
 }

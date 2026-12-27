@@ -25,10 +25,15 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .background_jobs import JOBS
+
 log = logging.getLogger("smplwise")  # the logger janitor_tick always logged on: the warnings keep their logger and their text
 
 
 # ---------------------------------------------------------------- the throttle
+
+_ASKED = threading.local()  # what the clocks (`Every`) a step asked said: None = it asked none, False = nothing was due (JOBS-FAIL-SILENT-2820)
+
 
 class Every:
     """A per-process throttle: `due()` is True at most once per `seconds` (the first call always), thread-safe.
@@ -49,10 +54,11 @@ class Every:
     def due(self, now: float | None = None) -> bool:
         with self._lock:
             t = self._now() if now is None else float(now)
-            if self.last and t - self.last < self.seconds:
-                return False
-            self.last = t
-            return True
+            yes = not (self.last and t - self.last < self.seconds)
+            if yes:
+                self.last = t
+        _ASKED.due = yes or getattr(_ASKED, "due", None) or False
+        return yes
 
     def mark(self, now: float | None = None) -> None:
         with self._lock:
@@ -100,6 +106,7 @@ class Step:
     needs: tuple[str, ...] = ()  # the call's arguments, in order: db | settings | data_dir | values | @<setting key>
     failure: str | None = None  # the warning logged when the step raises; None = not guarded (the exception ends the pass)
     nvr_only: bool = False  # skipped in NVR-less mode (mode.is_ha_only)
+    idle: bool = False  # it has a clock of its own that is no `Every`, and answers None while it is not due: that is no success (services/background_jobs.py)
 
     def resolve(self) -> Callable[..., Any]:
         """The callable, looked up now (a test that patches the module attribute is honoured)."""
@@ -175,7 +182,7 @@ STEPS: tuple[Step, ...] = (
     # MU2: announcement log rows older than 90 days; ANNOUNCE-295: held announcements released after the quiet hours
     Step("announcements", _announcements, (), "announcements janitor failed"),
     # CR-023 P2: automatic electricity bills at the end of each period (throttled to every 5 minutes; idempotent)
-    Step("energy billing", "services.energy_billing:janitor", ("db", "settings"), "energy billing janitor failed"),
+    Step("energy billing", "services.energy_billing:janitor", ("db", "settings"), "energy billing janitor failed", idle=True),
     # CR-QUIET103: stamp quiet windows whose end instant has passed (the dispatch decides by the clock, not by this sweep; no device call)
     Step("quiet windows", "services.quiet_windows:janitor", ("db",), "quiet windows janitor failed"),
     # NEEDSREVIEW (2.8.0): the yearly "needs review" reminder (January, once, throttled to an hourly check; never a door-system call)
@@ -193,18 +200,20 @@ STEPS: tuple[Step, ...] = (
     # CAMERA-STREAM-SOURCES-2410: delete `smplwise_cam_` streams no manual source wants (throttled; nothing outside that shape)
     Step("camera sources reconcile", "services.camera_sources:reconcile", ("db", "settings"), "camera sources reconcile failed"),
     # CR-023: electricity retention (hourly inside; energy.db only, its own gate)
-    Step("energy", "services.energy_sampler:janitor", ("db", "settings"), "energy janitor failed"),
+    Step("energy", "services.energy_sampler:janitor", ("db", "settings"), "energy janitor failed", idle=True),
     # CR-WATER78: water retention (hourly inside; water.db only, its own gate; nothing while the module is off)
-    Step("water", "services.water_sampler:janitor", ("db", "settings"), "water janitor failed"),
+    Step("water", "services.water_sampler:janitor", ("db", "settings"), "water janitor failed", idle=True),
     # CR-WATER78 slice 2: the leak evaluator, once per closed 15-minute bucket (water.db read-only; nothing while the module is off; never a device action)
-    Step("water alerts", "services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed"),
+    Step("water alerts", "services.water_runtime:janitor", ("db", "settings"), "water alerts evaluator failed", idle=True),
     # CR-WATER78 slice 3: automatic water bills at the end of each period (every 5 min inside) and bill retention (the shared keys)
-    Step("water billing", "services.water_billing:janitor", ("db", "settings"), "water billing janitor failed"),
+    Step("water billing", "services.water_billing:janitor", ("db", "settings"), "water billing janitor failed", idle=True),
     # CR-031: generator history and closed alerts past their retention (hourly inside; no Home Assistant call)
     Step("generator", "services.generator_runtime:janitor", ("db",), "generator janitor failed"),
     # CR-INSIGHT215 slice 3: the scheduled monthly building report (OFF until set up and enabled; self-throttled to once a minute)
     Step("insights delivery", "services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed"),
     Step("shift delivery", "services.shift_delivery:janitor", ("db",), "shift delivery janitor failed"),  # SHIFT-AUTO-2670
+    Step("shift area", "services.shifts.jobs:janitor", ("db", "settings"), "shift area janitor failed"),  # SHIFT-ROSTER-2820: old events, swaps and one-slot changes (hourly inside)
+    Step("shift tasks", "services.shifts.unmanned:janitor", ("db",), "shift tasks janitor failed"),  # SHIFT-TASK-NOBODY-2820: once a minute inside
     # RECORDING-CERT-2650: the previous month's signed recording certificate on the 1st (self-throttled to 5 minutes)
     Step("recording certificate", "services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", nvr_only=True),
     # CR-INFRA-ELEVATORS 2.8.0: the elevators' state history past its retention (hourly inside; no Home Assistant call)
@@ -271,6 +280,9 @@ STEPS: tuple[Step, ...] = (
     Step("tenants inquiry photos", "services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed"),  # TENANTS-INBOX-2690: unused photos
     # TENANTS-PRIVACY-2690: the residents' data retention pass (hourly inside) and the WhatsApp opt-out subscription following the module
     Step("tenants retention", "services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed"),
+    Step("tenants documents", "services.tenants.document_files:janitor", ("db", "data_dir"), "tenants documents janitor failed"),  # TENANT-DOCUMENTS-2820
+    # TENANT-DOCUMENTS-2820: "a new document" to whoever's first day came after it was published (every 10 min inside)
+    Step("tenants document arrivals", "services.tenants.document_arrivals:janitor", ("db",), "tenants document arrivals janitor failed"),
     # TENANTS-COMMITTEE-SCHEDULES-2740: committee requests nothing took, unapproved ones expire after a day, unknown outcomes settled by a read
     Step("tenants committee schedules", "services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed"),
     # NVR-less mode: no NVR storage report to keep warm, no NVR recording to stop (these two were never guarded)
@@ -309,10 +321,15 @@ def run_steps(steps: tuple[Step, ...] | list[Step], p: Pass) -> None:
         if step.failure is None:
             step.run(p)
             continue
+        _ASKED.due = None
         try:
-            step.run(p)
+            answer = step.run(p)
         except Exception:  # noqa: BLE001 - one failing housekeeping step never stops the others
+            JOBS.failed(step.name)
             log.warning(step.failure, exc_info=True)
+        else:
+            if answer is not None or not (step.idle or _ASKED.due is False):
+                JOBS.done(step.name)
 
 
 def run_pass(db: Any, settings: Any) -> None:

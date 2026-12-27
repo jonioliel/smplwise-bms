@@ -619,11 +619,15 @@ def test_gate_modules_import_allow_list():
     per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo | request_line,
                                      "gate_links.py": logo, "gate_committee_items.py": committee_items,
                                      # RESIDENT-BILLS-2790: the bills as a resident may see them (no operator identity, no rbac in it)
-                                     "gate_bills.py": {"smplwise.services.resident_bills"}}
+                                     "gate_bills.py": {"smplwise.services.resident_bills"},
+                                     # TENANT-DOCUMENTS-2820: the page pictures' folder, confined
+                                     "gate_document_store.py": {"smplwise.services.safe_paths"}}
     # TENANTS-COMMITTEE-MODE-2740: committee mode reads the seat (committee) and sends a building message through the messages module's
     # own interface (audience, delivery, messages) - none of them imports the operator identity, a router or rbac; for these two files alone
     committee_mode = {"committee", "audience", "delivery", "messages"}
-    per_file_tenants: dict[str, set[str]] = {"gate_committee.py": committee_mode, "gate_committee_store.py": {"committee"}}
+    per_file_tenants: dict[str, set[str]] = {"gate_committee.py": committee_mode, "gate_committee_store.py": {"committee"},
+                                            # TENANT-DOCUMENTS-2820: who sees a document is the messages' own audience rule
+                                            "gate_document_store.py": {"audience"}}
     assert not allowed_tenants & set().union(*per_file_tenants.values()), "a per-file allowance is never in the common list"
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}

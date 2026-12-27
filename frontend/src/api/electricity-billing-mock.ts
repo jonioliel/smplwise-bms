@@ -402,6 +402,8 @@ let settings: BillingSettings = {
   business: { name: 'נכסי הדוגמה בע״מ', registration_no: '510000000', address: 'רחוב הדוגמה 12, עיר לדוגמה', phone: '03-0000000', email: 'billing@example.co.il', accent_color: '#2767ed', footer_note: 'התשלום בהעברה בנקאית לפי פרטי ההסכם.' },
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6, hold_climb: true },
+  catch_up: { hold: false, tell: true },
+  silent: { tell: false },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
   pay_on_paper: true,
@@ -574,6 +576,10 @@ function seedBills(): void {
   pushBill({ a: 'a4', from: '2026-08-01', to: '2026-08-31', kwh: 13104.9, state: 'paid', issued: '2026-09-02', number: '2026-08-0004', events: ev(['2026-09-02T09:12', 'הונפק']) });
   pushBill({ a: 'a1', from: '2026-07-01', to: '2026-07-31', kwh: 845.0, state: 'paid', issued: '2026-08-03', number: '2026-07-0001', events: ev(['2026-08-03T09:12', 'הונפק']) });
   pushBill({ a: 'a2', from: '2026-07-01', to: '2026-07-31', kwh: 2120.8, state: 'paid', issued: '2026-08-03', number: '2026-07-0002', events: ev(['2026-08-03T09:12', 'הונפק']) });
+  for (let i = 1; i <= (demoControl().history ?? 0); i++) {
+    const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10);
+    pushBill({ a: 'a1', from: `${last.slice(0, 7)}-01`, to: last, kwh: 800, state: 'paid', issued: last, number: `OLD-${String(i).padStart(4, '0')}`, events: [] });
+  }
   if (demoControl().opening) seedOpening(bills[0].snapshot);
   if (demoControl().ratio) seedRatio(bills[0].snapshot);
 }
@@ -647,7 +653,8 @@ const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
-  return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
+  if (t?.readings.some((s) => s.kind === 'subtracted_silent' || s.kind === 'subtracted_opening')) return 'meter_silent';
+  return t?.billed.length ? ('billed_days' as const) : t?.payments ? ('payment_marked' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
 };
 const waiting = (b: StoredBill): Pick<BillSummary, 'waits_for' | 'waits_for_period'> => {
   const why = waitsFor(b);
@@ -704,6 +711,7 @@ function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
   if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
   if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (ctl === 'payment') return { ...NOTHING_TOLD, revision: 'demo-payment', payments: [{ number: '2026-09-0004', total: '743.40', on: '2026-10-02', from: '2026-09-01', to: '2026-09-30' }] };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
@@ -711,14 +719,21 @@ function toldOf(id: string): BeforeIssue {
   const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
   if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
   if (ctl === 'climb') return { ...NOTHING_TOLD, small: [step({ kind: 'climbed' })] };
-  const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
+  const completed = { stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '405.00', fits: true, can_take_off: true, before: null } }; // METER-CATCH-UP-HOLD-2820: the number did not move for three days, and then came with their use
+  if (ctl === 'caughtUpTold' || ctl === 'caughtUpHidden') return { ...NOTHING_TOLD, small: [step(completed)] };
+  const others = ctl === 'readings' || ctl === 'caughtUp' || ctl === 'stoodStill' || ctl === 'lowLimit' || ctl === 'silent' || ctl === 'silentTold' || ctl === 'openedLate' ? 0 : ctl === 'many' || ctl === 'both' || ctl === 'caughtUpBoth' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
     meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
   }));
-  const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
-    ? [...(off ? [] : [step({ take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
-    : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
+  const caughtUp = ctl.startsWith('caughtUp');
+  const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both' || ctl === 'stoodStill' || caughtUp
+    ? [...(off ? [] : [step(caughtUp ? completed
+      : ctl === 'stoodStill' ? { take_off: '411.60', stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '24.78', fits: false, can_take_off: true, before: null } }
+        : { take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
+    : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })]
+      : ctl === 'silent' || ctl === 'silentTold' ? [step({ kind: 'subtracted_silent', at: '2026-09-12T04:15:00Z', day: '2026-09-12', last_day: '2026-09-12', amount: null, subtracted: true })]
+        : ctl === 'openedLate' ? [step({ kind: 'subtracted_opening', at: '2026-09-12T04:15:00Z', day: '2026-09-12', last_day: '2026-09-12', amount: null, subtracted: true })] : [];
   const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null, decided: null }] : [];
   return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }
@@ -743,6 +758,20 @@ const getAccWire = (id: string): MA => {
   if (!a) throw err(404, 'not_found', 'קבוצת המונים לא נמצאה.');
   return a;
 };
+/** METER-CATCH-UP-HOLD-2820: the note about a completion, for the customer or for the office only. BILL-SUBTRACTED-SILENT-2820: and that of a silent meter that is taken off. */
+function noted(b: Bill): Bill {
+  const ctl = demoControl().sameDays;
+  if (ctl === 'silent' || ctl === 'silentTold') {
+    const m = b.snapshot.meters[0];
+    const said = `המונה ${m.name} מוחסר בחשבון הזה, והוא לא מדווח מאז 12.09.2026 07:15. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי.`;
+    const own = { code: 'meter_not_reporting', meter_id: m.meter_id, text_he: said, ...(ctl === 'silent' ? { staff_only: true } : {}) };
+    return { ...b, snapshot: { ...b.snapshot, notes: [...b.snapshot.notes, own] }, notes: [...(b.notes ?? b.snapshot.notes.map((x) => ({ ...x, text: x.text_he }))), { ...own, text: said }] };
+  }
+  if (ctl !== 'caughtUpTold' && ctl !== 'caughtUpHidden') return b;
+  const he = `הצריכה של המונה ${b.snapshot.meters[0].name} מ-07.09.2026 עד 10.09.2026, 412.50 קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.`;
+  const note = { code: 'catch_up', text_he: he, ...(ctl === 'caughtUpHidden' ? { staff_only: true } : {}) };
+  return { ...b, snapshot: { ...b.snapshot, notes: [...b.snapshot.notes, note] }, notes: [...(b.notes ?? b.snapshot.notes.map((x) => ({ ...x, text: x.text_he }))), { ...note, text: he }] };
+}
 const getBillRaw = (id: string): StoredBill => {
   const b = bills.find((x) => x.id === id);
   if (!b) throw err(404, 'not_found', 'החשבון הזה לא נמצא.');
@@ -796,13 +825,17 @@ function validateCustomer(c: { name: string; email?: string; customer_number?: s
 
 /** BILL-DRAFT-CLEANUP-2800: the days of the cancelled bills that no other bill covers, without those that were given up */
 const givenUp = new Map<string, Wire.EnergyDaysGivenUp[]>();
+/** BILL-DAYS-NOT-BILLED-2820, demo control `days_lost`: five months from before the group a1 was made */
+const LOST: Wire.EnergyBillingGap[] = [['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31'], ['2026-04-01', '2026-04-30'], ['2026-05-01', '2026-05-31'], ['2026-06-01', '2026-06-30']]
+  .map(([from, to]) => ({ from, to, cancelled: false, why: 'before' }));
 const missingDays = (accountId: string): Wire.EnergyMissingDays => {
   const mine = bills.filter((b) => b.account_id === accountId);
   const covered = [...mine.filter((b) => b.state !== 'void').map((b) => b.period), ...(givenUp.get(accountId) ?? [])];
   return {
     billing_gaps: mine
       .filter((b) => b.state === 'void' && !covered.some((p) => p.from <= b.period.to && b.period.from <= p.to))
-      .map((b) => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .map((b): Wire.EnergyBillingGap => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .concat(accountId === 'a1' && demoControl().days_lost ? LOST.filter((g) => !(givenUp.get(accountId) ?? []).some((p) => p.from <= g.to && g.from <= p.to)) : [])
       .sort((x, y) => x.from.localeCompare(y.from)),
     days_given_up: givenUp.get(accountId) ?? [],
   };
@@ -841,7 +874,7 @@ export const mockBackend: ElecBackend = {
       const w = statusWire(a);
       const row: AccountRow = { account: wireAccount(a), kwh: w.kwh_so_far === null ? null : Number(w.kwh_so_far), stale: w.meters.some((m) => !m.reporting) };
       if (w.amount_so_far !== undefined) row.amount = w.amount_so_far;
-      return row;
+      return demoControl().status_fail === a.id ? { account: row.account, kwh: null, stale: false, failed: true } : row;
     });
   },
   async getAccount(id) {
@@ -1086,23 +1119,39 @@ export const mockBackend: ElecBackend = {
     vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
   },
+  async billsNotMade() {
+    await tick();
+    guardMoney();
+    failIf('not_made');
+    const why = ['tariff_missing', 'formula_negative', 'internal'];
+    return { items: accounts.slice(0, demoControl().not_made ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: { from: '2026-08-01', to: '2026-08-31' }, periods: i === 0 ? 2 : 1,
+      reason: why[i % why.length], attempts: 2 + i, next_try_at: `${MOCK_TODAY}T15:00:00Z`,
+    })), unbilled: accounts.slice(0, demoControl().unbilled ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: i === 1 ? { from: '2026-08-16', to: '2026-08-31' } : { from: '2026-07-01', to: '2026-07-31' },
+      periods: i === 0 ? 2 : 1, why: (['before', 'part', 'deleted'] as const)[i % 3],
+    })) };
+  },
   async listBills(q: BillsQuery = {}): Promise<BillList> {
     await tick();
     guardMoney();
     failIf('bills');
-    if (demoControl().empty) return { items: [], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 } };
+    if (demoControl().empty) return { items: [], total: 0, next: null, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, months: [] };
     const s = (q.q ?? '').trim();
     const base = bills.filter((b) => (!q.account_id || b.account_id === q.account_id) && (!q.customer_id || b.customer.id === q.customer_id)
-      && (!q.from || b.period.to >= q.from) && (!q.to || b.period.to <= q.to) && (!s || (b.number ?? '').includes(s) || b.customer.name.includes(s) || b.account_name.includes(s)));
+      && (!q.from || b.period.to >= q.from) && (!q.to || b.period.to <= q.to) && (!q.month || b.period.to.startsWith(q.month)) && (!s || (b.number ?? '').includes(s) || b.customer.name.includes(s) || b.account_name.includes(s)));
     const counts = { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 } as Record<BillState, number>;
     for (const b of base) counts[b.state] += 1;
     const items = base.filter((b) => !q.state || b.state === q.state).sort((x, y) => (x.period.to < y.period.to ? 1 : x.period.to > y.period.to ? -1 : x.id < y.id ? 1 : -1));
-    return { items: items.map(summary), total: items.length, counts };
+    const months = [...new Set(base.map((b) => b.period.to.slice(0, 7)))].sort().reverse();
+    const from = q.after ? items.findIndex((b) => b.id === q.after) + 1 : (q.offset ?? 0);
+    const to = from + (q.limit ?? 500);
+    return { items: items.slice(from, to).map(summary), total: items.length, next: to < items.length ? items[to - 1].id : null, counts, months };
   },
   async getBill(id) {
     await tick();
     guardMoney();
-    return full(getBillRaw(id));
+    return noted(full(getBillRaw(id)));
   },
   async billEvents(id) {
     await tick();
@@ -1175,7 +1224,9 @@ export const mockBackend: ElecBackend = {
   async beforeIssue(id) {
     await tick();
     guardMoney();
-    return toldOf(id);
+    const b = getBillRaw(id);
+    const left = b.state === 'issued' || b.state === 'sent' ? beforeOf(b, '0').paid_before : undefined;
+    return { ...toldOf(id), ...(left ? { payments: [{ number: left.number, total: left.total, on: left.on, from: b.period.from, to: b.period.to }] } : {}) }; // BILL-VOID-AFTER-PAID-2820
   },
   async previewJump(s, c) {
     await tick();
@@ -1218,7 +1269,7 @@ export const mockBackend: ElecBackend = {
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
-    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings, ...(reason ? { reason } : {}) }, actor: { kind: 'user', display_name: 'דנה' } }));
+    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings, payments: found.payments, ...(reason ? { reason } : {}) }, actor: { kind: 'user', display_name: 'דנה' } }));
     if (orig && orig.state !== 'void') {
       orig.state = 'void';
       orig.replaced_by_bill_id = b.id;
@@ -1314,7 +1365,7 @@ export const mockBackend: ElecBackend = {
     }
     const auto = { ...settings.auto, ...b.auto };
     if (!(auto.delay_hours >= 0 && auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
-    if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
+    if (b.business?.accent_color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
     const moves: PayMove[] = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
     const [noteWas, note] = [settings.business.footer_note.trim(), (b.business?.footer_note ?? settings.business.footer_note).trim()];
@@ -1322,7 +1373,7 @@ export const mockBackend: ElecBackend = {
     const { pay_confirmed, ...sent } = b;
     if (moves.length && settings.pay_confirm !== 'log' && pay_confirmed !== JSON.stringify(moves)) throw err(409, 'pay_details_need_confirm', 'שינוי של פרטי התשלום צריך אישור.', { changes: moves, confirm: JSON.stringify(moves) });
     const how_to_pay = b.how_to_pay ? { ...b.how_to_pay, updated_at: new Date().toISOString(), updated_by: 'מנהל לדוגמה' } : settings.how_to_pay;
-    settings = { ...settings, ...sent, auto, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
+    settings = { ...settings, ...sent, auto, catch_up: { ...settings.catch_up, ...b.catch_up }, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
     return JSON.parse(JSON.stringify(settings)) as BillingSettings;
   },
   async uploadLogo(file) {

@@ -100,7 +100,9 @@ test('sw-dialog: the backdrop is a manual popover shown after the opener is kept
   expect(upd.indexOf('this.layer(true)')).toBeGreaterThan(upd.indexOf('this.opener = a'));
   expect(upd.indexOf('requestAnimationFrame')).toBeGreaterThan(upd.indexOf('this.layer(true)'));
   expect(upd).toMatch(/changed\.has\('open'\) && !this\.open\) this\.layer\(false\)/);
-  expect(s).toMatch(/setTopLayer\(this\.renderRoot\.querySelector\('\.backdrop'\), show\);\s*if \(show\) raiseLifted\(\);/);
+  // CALL-OVER-DRAWER-2820: the card of a call moves into the open dialog after the dialog is in the top layer (a popover shown earlier would be
+  // under it) and before the toasts are raised (they stay above the card too)
+  expect(s).toMatch(/setTopLayer\(this\.renderRoot\.querySelector\('\.backdrop'\), show\);\s*const box = this\.renderRoot\.querySelector\('\.box'\);\s*coversCalls\(this, show && box \? \(\) => \[box, null\] : null\);[^\n]*\s*if \(show\) raiseLifted\(\);/);
   const conn = s.slice(s.indexOf('  connectedCallback()'), s.indexOf('  disconnectedCallback()'));
   expect(conn).toMatch(/this\.track\(true\);\s*this\.layer\(true\)/);
   // Escape, the stack and the trap are the element's own, as before

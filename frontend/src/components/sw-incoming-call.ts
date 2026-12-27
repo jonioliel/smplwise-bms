@@ -1,23 +1,27 @@
-import { LitElement, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
+import { LitElement, adoptStyles, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
-import { ApiError, ApiUnreachable, describeError } from '../api/client';
+import { ApiUnreachable, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
 import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
-import { getStationMedia, newRequestId, startTalk, stopTalk, talkSocketUrl, type StationMedia, type StationMediaTalk } from '../api/station-media';
+import { getStationMedia, newRequestId, stopTalk, talkSocketUrl, type StationMedia, type StationMediaTalk } from '../api/station-media';
 import { fill, ict } from '../i18n/incoming-calls';
 import { smt } from '../i18n/wiskey-station-media';
 import { onRouteChange, parseRoute, type RouteState } from '../router';
 import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
+import { endOutgoing, outgoingTalk, startPageTalk, talksClosed, watchOutgoing } from '../wiskey/page-talks';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, STUCK_READ_MS, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
+import { callSpot, onCallSpot, within } from './call-cover';
+import { IN_WINDOW, deepActive, focusLost } from './modal-stack';
+import { setTopLayer } from './top-layer';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
@@ -26,32 +30,8 @@ import { canCall, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../ac
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
 
-/** RING-DURING-READ-2820: the server holds one talk per user, and lets go of it a moment after it was ended. The next talk waits for that, this long. */
-const TALK_CLOSE_MS = 5_000;
 /** The details of a station end after this: answer and decline are busy while a pressed answer waits for them. */
 const DETAILS_DEADLINE_MS = 8_000;
-const TALK_ASK_MS = 300;
-/** The talks this page asked for and does not know to be over (the server's id; null: none was given). Of the page, not of the element: the staff
- * banner and the home sheet replace each other. */
-const openTalks = new Set<Promise<string | null>>();
-const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
-
-/** Whether the server let go of every one of them. Only its 404 says so: the 200 of a stop means "asked to", any other failure means nothing. */
-async function talksClosed(): Promise<boolean> {
-  const until = performance.now() + TALK_CLOSE_MS;
-  const all = async () => {
-    for (const talk of [...openTalks]) {
-      const id = await talk;
-      while (id && !(await stopTalk(id).then(() => false, (err) => err instanceof ApiError && err.code === 'intercom_talk_not_found'))) {
-        if (performance.now() >= until) return false;
-        await pause(TALK_ASK_MS);
-      }
-      openTalks.delete(talk);
-    }
-    return true;
-  };
-  return Promise.race([all(), pause(TALK_CLOSE_MS).then(() => false)]);
-}
 
 /** DOOR-RESULT-2630: door - the door release's outcome when the note is one (api/door-result.ts), on the line as data-door-outcome. */
 type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorOutcome };
@@ -128,12 +108,41 @@ export class SwIncomingCall extends LitElement {
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
   protected askedAt = Number.NEGATIVE_INFINITY; // performance.now()
+  /** STREAM-HEARTBEAT-2820: the reads by number - the last one asked, the newest one answered - and how many are open (two at most). */
+  protected asked = 0;
+  protected answered = 0;
+  protected open = 0;
   /** The reads a notice is still worth while they fail (a long outage goes back to the usual pace). */
   protected tries = 0;
+
+  /** CALL-OVER-DRAWER-2820: the card is drawn in a box of its own, which moves into the window that would cover it (call-cover.ts). The home
+   * interface opens no such window: its sheet is drawn as before. */
+  protected moves = true;
+  protected box: HTMLElement | null = null;
+  /** WINDOW-OVER-CALL-2820: on a phone the card is a sheet at the bottom, where a window's form is: that window stands on the card while it is
+   * there (sw-dialog, sw-drawer read --sw-call-room). The window that has the room now, and what watches the card's height. */
+  protected raised: HTMLElement | null = null;
+  protected height: ResizeObserver | null = null;
+  protected measured: Element | null = null;
+  /** What had the focus in that window before the card was pressed. */
+  protected back: HTMLElement | null = null;
 
   static styles: CSSResultGroup = css`
     :host {
       display: contents;
+    }
+    /* the box while it is inside a window: in the top layer, without the browser's own [popover] look; the card places itself */
+    :host([data-call-in-window]) {
+      display: block;
+      position: fixed;
+      inset: 0 auto auto 0;
+      inline-size: 0;
+      block-size: 0;
+      margin: 0;
+      border: 0;
+      padding: 0;
+      overflow: visible;
+      background: none;
     }
     .sheet {
       position: fixed;
@@ -349,6 +358,45 @@ export class SwIncomingCall extends LitElement {
       .pic {
         max-block-size: 34vh;
       }
+      /* WINDOW-OVER-CALL-2820: a low screen (the on-screen keyboard is open) with a form above the card - the form gets the picture's room */
+      @media (max-height: 700px) {
+        :host([data-call-in-window]) .pic {
+          max-block-size: 20vh;
+        }
+        :host([data-call-in-window]) .pic img {
+          object-fit: contain;
+        }
+      }
+      @media (max-height: 560px) {
+        /* a door is opened from here, and who stands at it can change after the answer: the picture stays, small, beside the buttons */
+        :host([data-call-in-window]) .sheet {
+          grid-template-columns: min(calc(var(--sw-s-10) * 4), 45%) minmax(0, 1fr);
+        }
+        :host([data-call-in-window]) .sheet > * {
+          grid-column: 1 / -1;
+        }
+        :host([data-call-in-window]) .sheet > .pic {
+          grid-column: 1;
+          order: 1;
+          align-self: start;
+          max-block-size: none;
+        }
+        :host([data-call-in-window]) .sheet > .doors {
+          grid-column: 2;
+          grid-template-columns: minmax(0, 1fr);
+          order: 3;
+        }
+        :host([data-call-in-window]) .sheet > .foot {
+          order: 4;
+        }
+        :host([data-call-in-window]) .sheet[data-state='in_call'] > .pic {
+          grid-row: span 2;
+        }
+        :host([data-call-in-window]) .sheet[data-state='in_call'] > .acts:not(.doors) {
+          grid-column: 2;
+          order: 2;
+        }
+      }
     }
     @media (prefers-color-scheme: dark) {
       .sheet {
@@ -357,9 +405,75 @@ export class SwIncomingCall extends LitElement {
     }
   `;
 
+  protected createRenderRoot(): HTMLElement | DocumentFragment {
+    const own = super.createRenderRoot() as ShadowRoot;
+    if (!this.moves) return own;
+    const box = (this.box = document.createElement('div'));
+    const root = box.attachShadow({ mode: 'open' });
+    // every sheet of an element's own root (the skin, the focus ring, the closed links), not only the styles above
+    if (own.adoptedStyleSheets?.length) root.adoptedStyleSheets = [...own.adoptedStyleSheets];
+    else {
+      adoptStyles(root, (this.constructor as typeof LitElement).elementStyles);
+      this.renderOptions.renderBefore = root.firstChild;
+    }
+    // a key pressed on the card is the call's: Escape never closes the window it is in, with its form (Tab stays with that window's ring)
+    box.addEventListener('keydown', (e) => {
+      if (!box.hasAttribute(IN_WINDOW) || e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Escape') e.preventDefault();
+    });
+    box.addEventListener('pointerdown', () => {
+      if (box.hasAttribute(IN_WINDOW) && !root.activeElement && !focusLost()) this.back = deepActive();
+    });
+    own.appendChild(box);
+    return root;
+  }
+
+  /** The card goes into the window that covers it, and comes back when that window closes. When the call leaves an open window, the field that
+   * was written in has the focus again; a window that closes gives it to its own opener. */
+  protected place(): void {
+    const { box, shadowRoot: own } = this;
+    if (!box || !own) return;
+    const spot = this.started && this.shown().length ? callSpot() : null;
+    const [parent, before] = spot ?? [own, null];
+    if (box.parentNode === parent) return;
+    const held = box.shadowRoot!.activeElement ? deepActive() : null;
+    parent.insertBefore(box, before);
+    box.toggleAttribute(IN_WINDOW, !!spot);
+    if (spot) box.setAttribute('popover', 'manual');
+    else box.removeAttribute('popover');
+    setTopLayer(box, !!spot);
+    if (spot) held?.focus({ preventScroll: true });
+    else if (held || focusLost()) (this.back?.isConnected ? this.back : held)?.focus({ preventScroll: true });
+    if (!spot) this.back = null;
+    this.lift();
+  }
+
+  /** WINDOW-OVER-CALL-2820: the window the card is in learns how high the card is, on a phone alone; every other window has no such value. */
+  protected lift(): void {
+    if (!this.box) return;
+    const card = this.box.shadowRoot!.querySelector<HTMLElement>('.sheet');
+    if (card !== this.measured) {
+      this.height?.disconnect();
+      this.measured = card;
+      if (card) (this.height ??= new ResizeObserver(() => this.lift())).observe(card);
+    }
+    const inside = this.box.hasAttribute(IN_WINDOW) && window.matchMedia('(max-width: 600px)').matches;
+    const room = inside && card ? `${card.offsetHeight}px` : '';
+    const to = room ? this.box.parentElement : null;
+    if (this.raised !== to) this.raised?.style.removeProperty('--sw-call-room');
+    this.raised = to;
+    if (!to || to.style.getPropertyValue('--sw-call-room') === room) return;
+    to.style.setProperty('--sw-call-room', room);
+    // the field that is being written in stays in sight
+    const field = deepActive();
+    if (field && !focusLost() && within(field, to) && !this.box.shadowRoot!.activeElement) field.scrollIntoView({ block: 'nearest' });
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
     armRingTone();
+    this.stops.push(onCallSpot(() => this.place()));
     try {
       for (const id of JSON.parse(sessionStorage.getItem(HIDDEN_KEY) || '[]') as string[]) this.hiddenCalls.add(String(id));
     } catch {
@@ -368,6 +482,7 @@ export class SwIncomingCall extends LitElement {
     this.route = parseRoute();
     this.stops.push(onRouteChange((r) => ((this.route = r), this.requestUpdate())));
     this.stops.push(onSession(() => this.maybeStart()));
+    this.stops.push(watchOutgoing(() => this.requestUpdate()));
     this.maybeStart();
   }
 
@@ -385,6 +500,7 @@ export class SwIncomingCall extends LitElement {
     for (const s of this.sessions.values()) s.dispose();
     this.sessions.clear();
     this.started = false;
+    this.place(); // the card never stays behind in a window
     this.left += 1;
   }
 
@@ -407,37 +523,46 @@ export class SwIncomingCall extends LitElement {
   }
 
   /** Something changed at the stations (the notice says no more than that): the list is read now, or in a moment when notices come close
-   * together. While a read is on its way the notice is kept: one more read follows it, however many notices came. */
+   * together. While a read is on its way the notice is kept: one more read follows it, however many notices came - or goes beside it, when
+   * that read is open for STUCK_READ_MS (a line that hangs would hold the ring back until its deadline). */
   protected notice(): void {
     this.missed = true;
     this.tries = RETRY_READS;
-    if (!this.loading) this.schedule();
+    this.schedule();
   }
 
   protected schedule(): void {
     window.clearTimeout(this.pollTimer);
+    if (this.loading && (!this.missed || this.open > 1)) return; // the end of a read comes here again
     const a = this.active;
-    const wait = this.missed ? noticeWait(performance.now() - this.askedAt) : retryWait(this.unread ? this.tries : 0, pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
+    const since = performance.now() - this.askedAt;
+    const usual = retryWait(this.unread ? this.tries : 0, pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
+    const wait = this.loading ? Math.max(0, STUCK_READ_MS - since) : this.missed ? noticeWait(since) : usual;
     if (wait) this.pollTimer = window.setTimeout(() => void this.refresh(), wait);
     else void this.refresh();
   }
 
   protected async refresh(): Promise<void> {
-    if (this.loading) {
-      this.missed = true;
+    if (this.loading && (this.open > 1 || performance.now() - this.askedAt < STUCK_READ_MS)) {
+      this.notice();
       return;
     }
+    const n = ++this.asked;
+    this.open += 1;
     this.loading = true;
     this.missed = false;
     this.askedAt = performance.now();
     try {
-      const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
       const answer = await getActiveCalls();
       if (!this.started) return; // it left the page meanwhile: a list set now would still draw - and ring - in the element nobody sees
+      if (n < this.answered) return; // a newer read was answered first
+      this.answered = n;
+      const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
       this.active = answer;
       this.fetchedAt = Date.now();
       this.unread = false;
-      if (!this.missed) this.tries = 0;
+      if (n < this.asked) this.missed ||= !this.loading; // the newer read failed, and this answer may be older than its notice: one more read. The quick tries stay
+      else if (!this.missed) this.tries = 0;
       const now = new Set(this.active.calls.map((c) => c.call_id));
       for (const id of prev) if (!now.has(id)) this.ended(id);
       const live = new Set(this.active.calls.map((c) => c.station_id));
@@ -445,6 +570,7 @@ export class SwIncomingCall extends LitElement {
       for (const c of this.active.calls) void this.mediaOf(c.station_id);
       if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
+      if (n < this.answered) return;
       const failure = pollFailure(err);
       this.tries = Math.max(0, this.tries - 1);
       this.unread = failure === 'unread'; // the last list stays, its buttons live (owner: LOWS-FRONTEND-2550 Q2 a); the banner says so
@@ -455,7 +581,8 @@ export class SwIncomingCall extends LitElement {
         this.active = null;
       }
     } finally {
-      this.loading = false;
+      this.open -= 1;
+      if (n === this.asked) this.loading = false;
       if (this.started) {
         // not when it left the page meanwhile (disconnectedCallback): no timer and no tone of an element nobody sees
         this.schedule();
@@ -519,6 +646,7 @@ export class SwIncomingCall extends LitElement {
   /** PHYSICAL-CONFIRM-2540 (SCR-11): keeps the front call by id; when another call comes to the front by itself (the front one ended
    * or was hidden), it ignores taps for a moment and an open door question of the call that left is dropped. */
   protected willUpdate(): void {
+    this.place();
     const c = frontCall(this.shown(), this.frontId);
     const id = c?.call_id ?? null;
     if (id === this.frontId) return;
@@ -543,6 +671,7 @@ export class SwIncomingCall extends LitElement {
 
   protected updated(): void {
     if (!this.started) return; // an element off the page still updates when something it waited for arrives
+    this.lift();
     this.ringer.set(shouldRing(this.active, this.shown(), this.muted));
     setCallScreenUp(!!this.renderRoot.querySelector('[data-incoming-call]')); // ALARM-PROCEDURE-2660 RM3: the incident jump waits for it
   }
@@ -564,11 +693,7 @@ export class SwIncomingCall extends LitElement {
     if (have) return have;
     const frameBytes = Math.max(80, Math.round(((t.sample_rate ?? 8000) * (t.frame_ms ?? 20)) / 1000));
     const deps: TalkDeps = {
-      start: (id, rid) => {
-        const reply = startTalk(id, rid);
-        openTalks.add(reply.then((r) => r.session, () => null));
-        return reply;
-      },
+      start: (id, rid) => startPageTalk(id, rid),
       stop: (s) => stopTalk(s),
       socket: (path) => new WebSocket(talkSocketUrl(path)) as unknown as ReturnType<TalkDeps['socket']>,
       mic: (codec, bytes, onFrame) => openMic(codec, bytes, onFrame),
@@ -614,13 +739,12 @@ export class SwIncomingCall extends LitElement {
     // one talk at a time: the other one ends, and this call is answered once the server let go of it - answered earlier it had no sound,
     // while the first station went on hearing
     for (const s of this.sessions.values()) s.end();
-    if (openTalks.size) {
-      const closed = await talksClosed();
-      if (off()) return this.setBusy(c.call_id, null);
-      if (!closed) {
-        this.note(c.call_id, { text: smt().talk.problems.user_busy, tone: 'error' });
-        return this.setBusy(c.call_id, null);
-      }
+    endOutgoing(); // TALK-OUT-THEN-RING-2820: "talk to the entrance" and the station's drawer too
+    const closed = await talksClosed();
+    if (off()) return this.setBusy(c.call_id, null);
+    if (!closed) {
+      this.note(c.call_id, { text: smt().talk.problems.user_busy, tone: 'error' });
+      return this.setBusy(c.call_id, null);
     }
     const session = this.talkFor(c, media!.talk!);
     this.talking.add(c.call_id);
@@ -752,13 +876,33 @@ export class SwIncomingCall extends LitElement {
     return null;
   }
 
-  protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
-    const e = this.talkElsewhere(front);
-    if (!e) return nothing;
+  /** The same in words, with its end. HOME-SECOND-CALL-2820: the staff card and the home sheet say it alike, each in its own look. */
+  protected micBehind(front: IncomingCall): { id: string; text: string; end: string; busy: boolean; stop: () => void } | null {
     const t = ict().banner;
-    return html`<div class="talk" data-call-elsewhere=${e.call.call_id}>
-      <span class="line" role="status" data-tone="warn">${fill(e.muted ? t.micAt.muted : t.micAt.talking, { name: e.call.station_name })}</span>
-      <wk-action-button tone="danger" icon="hangup" data-call-disconnect ?disabled=${!!this.busy[e.call.call_id]} @click=${() => void this.signal(e.call, 'hangUp')}>${t.disconnect}</wk-action-button>
+    const said = (muted: boolean, name: string) => ({ text: fill(muted ? t.micAt.muted : t.micAt.talking, { name }), end: t.disconnect });
+    const e = this.talkElsewhere(front);
+    if (e) return { ...said(e.muted, e.call.station_name), id: e.call.call_id, busy: !!this.busy[e.call.call_id], stop: () => void this.signal(e.call, 'hangUp') };
+    const out = outgoingTalk(); // TALK-OUT-THEN-RING-2820: no call of a station, so nothing is sent to one: the talk ends, as with its own button
+    return out && { ...said(out.session.muted, out.name), id: `out-${out.session.stationId}`, busy: false, stop: () => out.session.end() };
+  }
+
+  /** The calls behind the one in front, and the way to the next of them (null: there is none). `rings`: somebody waits there. `said`: SECOND-CALL-SPOKEN-2820,
+   * the words for a screen reader, with the entrance that rings ('' when only a talk is behind: its own line says it). */
+  protected moreCalls(shown: readonly IncomingCall[], front: IncomingCall): { text: string; label: string; rings: boolean; said: string; go: () => void } | null {
+    const others = shown.filter((x) => x.call_id !== front.call_id);
+    if (!others.length) return null;
+    const t = ict().banner;
+    const text = fill(t.more, { n: others.length });
+    const rings = others.find((x) => x.state === 'ringing' && !x.answered_by_me && !this.talking.has(x.call_id));
+    return { text, label: `${text}, ${t.next}`, rings: !!rings, said: rings ? `${text}: ${t.ringing} ${fill(t.from, { name: rings.station_name })}` : '', go: () => this.showNext(shown, front) };
+  }
+
+  protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
+    const m = this.micBehind(front);
+    if (!m) return nothing;
+    return html`<div class="talk" data-call-elsewhere=${m.id}>
+      <span class="line" role="status" data-tone="warn">${m.text}</span>
+      <wk-action-button tone="danger" icon="hangup" data-call-disconnect ?disabled=${m.busy} @click=${m.stop}>${m.end}</wk-action-button>
     </div>`;
   }
 
@@ -824,9 +968,10 @@ export class SwIncomingCall extends LitElement {
     const busy = this.busy[c.call_id];
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
     const n = this.notes[c.call_id];
-    const others = shown.length - 1;
+    const more = this.moreCalls(shown, c);
     return html`<section class="sheet" role="region" aria-label=${t.region} data-incoming-call=${c.call_id} data-station=${c.station_id} data-state=${st}>
       <span class="sr" role="status">${st === 'ringing' ? `${t.ringing} ${fill(t.from, { name: c.station_name })}` : ''}</span>
+      <span class="sr" role="status" data-call-more-said>${more?.said ?? ''}</span>
       <div class="head">
         <span class="ring">${st === 'ringing' ? html`<sw-icon name="bell" size=${18}></sw-icon>` : wkIcon('phone', 18)}</span>
         <span class="ttl"><small>${st === 'ringing' ? t.ringing : t.inCall}</small><b data-call-station>${c.station_name}</b></span>
@@ -848,7 +993,7 @@ export class SwIncomingCall extends LitElement {
       ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
-        ${others > 0 ? html`<button class="link" data-call-next aria-label=${t.next} @click=${() => this.showNext(shown, c)}>${fill(t.more, { n: others })}</button>` : nothing}
+        ${more ? html`<button class="link" data-call-next aria-label=${more.label} @click=${more.go}>${more.text}</button>` : nothing}
       </div>
     </section>`;
   }

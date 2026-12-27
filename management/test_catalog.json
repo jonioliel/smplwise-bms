@@ -37068,5 +37068,2213 @@
     ],
     "executed_at": "2026-12-26",
     "notes": "Registered 2026-12-26 for 2.81.2. | 2026-12-26: PASS recorded from the release gate at aec24108c."
+  },
+  {
+    "id": "AT-DOCUMENTS-APP-2820-1",
+    "requirement_ids": [
+      "R-DOCUMENTS-APP-2820-1"
+    ],
+    "task_ids": [
+      "DOCUMENTS-APP-2820"
+    ],
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "kind": "unit/ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-documents-2820.spec.ts",
+      "npm run build:resident && npx playwright test -c playwright.resident-documents.config.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
+  },
+  {
+    "id": "AT-TENANT-DOCUMENTS-2820-1",
+    "requirement_ids": [
+      "R-TENANT-DOCUMENTS-2820-1"
+    ],
+    "task_ids": [
+      "TENANT-DOCUMENTS-2820"
+    ],
+    "title": "Documents for residents: files, versions, audience, confirmations, reminders, access, backup",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "poppler (pdfinfo, pdftoppm) is installed"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_tenant_documents_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
+  },
+  {
+    "id": "AT-DOCUMENTS-OFFICE-2820-1",
+    "requirement_ids": [
+      "R-DOCUMENTS-OFFICE-2820-1"
+    ],
+    "task_ids": [
+      "DOCUMENTS-OFFICE-2820"
+    ],
+    "title": "Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo",
+    "kind": "unit/ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-documents-office-2820.spec.ts",
+      "npx playwright test tests/evidence-tenants-documents-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-24 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
+  },
+  {
+    "id": "AT-BACKUP-SIZE-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-SIZE-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-SIZE-2820"
+    ],
+    "title": "Backup size: the message, the free space, the copy before an upgrade",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_size_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-25 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
+  },
+  {
+    "id": "AT-BACKUP-NOT-INCLUDED-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-NOT-INCLUDED-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-NOT-INCLUDED-2820"
+    ],
+    "title": "What a backup leaves out, and the pictures of its rows",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_left_out_2820.py",
+      "npx playwright test tests/backup-left-out-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-25 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155.",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27"
+  },
+  {
+    "id": "AT-BACKUP-SHARED-FILES-2830-1",
+    "requirement_ids": [
+      "R-BACKUP-SHARED-FILES-2830-1"
+    ],
+    "task_ids": [
+      "BACKUP-SHARED-FILES-2830"
+    ],
+    "title": "Shared files of the automatic backups",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-25 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-CLOCK-JUMP-2800-1",
+    "requirement_ids": [
+      "R-METER-CLOCK-JUMP-2800-1"
+    ],
+    "task_ids": [
+      "METER-CLOCK-JUMP-2800"
+    ],
+    "title": "The clock of the server is corrected forward and back while meters report, in electricity and in water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-CLOCK-JUMP-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-REPLAY-2820-1",
+    "requirement_ids": [
+      "R-METER-REPLAY-2820-1"
+    ],
+    "task_ids": [
+      "METER-REPLAY-2820"
+    ],
+    "title": "Old readings that are sent once more, and counters that really fell, up to the bill",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py tests/test_meter_replay_alerts_2820.py tests/test_stops_as_2810_2820.py tests/test_auto_as_2810_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-DIRTY-DATA-2820-1",
+    "requirement_ids": [
+      "R-METERS-DIRTY-DATA-2820-1"
+    ],
+    "task_ids": [
+      "METERS-DIRTY-DATA-2820"
+    ],
+    "title": "Reports that come twice, late, out of order, wrong or not at all, up to the bill",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -q tests/test_meters_dirty_data_2820.py tests/test_elec_climb_hold_2810.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-LIST-SLOW-2820-1",
+    "requirement_ids": [
+      "R-METERS-LIST-SLOW-2820-1"
+    ],
+    "task_ids": [
+      "METERS-LIST-SLOW-2820"
+    ],
+    "title": "The meters lists with a companion read that never answers, that fails, and that is tried again",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/meters-list-slow-2820.spec.ts --project=desktop --project=tablet",
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_totals_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-TABLE-FIT-2820-1",
+    "requirement_ids": [
+      "R-METERS-TABLE-FIT-2820-1"
+    ],
+    "task_ids": [
+      "METERS-TABLE-FIT-2820"
+    ],
+    "title": "The tables of the electricity and water meters fit their cards at every width",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meters-table-fit-2820.spec.ts tests/unit-meters-rows-tall-2820.spec.ts",
+      "npx playwright test --project=desktop tests/water-meters-table-fit-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-RESIDENT-ROWS-2820-1",
+    "requirement_ids": [
+      "R-RESIDENT-ROWS-2820-1"
+    ],
+    "task_ids": [
+      "RESIDENT-ROWS-2820"
+    ],
+    "title": "My bookings at 21 heights and two widths, with entries of unlike height: the list settles and cuts nothing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-resident-rows-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-STRUCTURE-SAVE-LOST-2820-1",
+    "requirement_ids": [
+      "R-STRUCTURE-SAVE-LOST-2820-1"
+    ],
+    "task_ids": [
+      "STRUCTURE-SAVE-LOST-2820"
+    ],
+    "title": "The two fields of a unit with held answers of the server: nothing typed is lost",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-structure-2690.spec.ts -g STRUCTURE-SAVE-LOST-2820"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-TEST-LOAD-SENSITIVE-2820-1",
+    "requirement_ids": [
+      "R-TEST-LOAD-SENSITIVE-2820-1"
+    ],
+    "task_ids": [
+      "TEST-LOAD-SENSITIVE-2820"
+    ],
+    "title": "The tests that failed under load pass when they are repeated beside other jobs",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_db_gate.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-read-back-2780.spec.ts tests/unit-resident-2690.spec.ts tests/unit-arx-resilience-2540.spec.ts --repeat-each=10",
+      "cd frontend && npx playwright test tests/elec-existing-abilities-2780.spec.ts:320 --project=tablet --repeat-each=8",
+      "cd frontend && npx playwright test tests/pixel-access-status.spec.ts --project=desktop --project=mobile"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-UNIT-STRIP-ONE-FRAME-2820-1",
+    "requirement_ids": [
+      "R-UNIT-STRIP-ONE-FRAME-2820-1"
+    ],
+    "task_ids": [
+      "UNIT-STRIP-ONE-FRAME-2820"
+    ],
+    "title": "Every painted frame of a unit that is opened, a new width, an error alone, and a link to a unit",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-RELEASE-2820-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2820-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2820-TRAIN"
+    ],
+    "title": "The full release gate of 2.82.0 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2820 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-ALERTS-REACH-2820-1",
+    "requirement_ids": [
+      "R-ALERTS-REACH-2820-1"
+    ],
+    "task_ids": [
+      "ALERTS-REACH-2820"
+    ],
+    "title": "An alert about a danger reaches somebody, or says that it did not",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_alerts_night_2820.py smplwise_vms/backend/tests/test_alerts_reach_2820.py smplwise_vms/backend/tests/test_shift_review_2820.py smplwise_vms/backend/tests/test_doorwin_watch.py smplwise_vms/backend/tests/test_notify_sensors.py smplwise_vms/backend/tests/test_water_alerts_s2.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alerts-reach-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BACKUP-HONEST-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-HONEST-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-HONEST-2820"
+    ],
+    "title": "Nobody is told that there is a good backup when there is none (server)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_honest_2820.py smplwise_vms/backend/tests/test_notify_sources.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BACKUP-SIZE-SMALL-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-SIZE-SMALL-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-SIZE-SMALL-2820"
+    ],
+    "title": "The backup page tells the size, the limit, and when there is no room",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-backup-size-2820.spec.ts",
+      "cd frontend && npx playwright test tests/backup-restore-stopped-2820.spec.ts tests/backup-size-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-ASK-ONCE-2820-1",
+    "requirement_ids": [
+      "R-BILL-ASK-ONCE-2820-1"
+    ],
+    "task_ids": [
+      "BILL-ASK-ONCE-2820"
+    ],
+    "title": "A step of a meter is asked in one bill",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_ask_once_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-CORRECTED-LIST-2820-1",
+    "requirement_ids": [
+      "R-BILL-CORRECTED-LIST-2820-1"
+    ],
+    "task_ids": [
+      "BILL-CORRECTED-LIST-2820"
+    ],
+    "title": "What was paid, the sum after the correction, and what is to refund or to add",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_corrected_list_2820.py smplwise_vms/backend/tests/test_water_billing_s3.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-CORRECTION-PAID-2820-1",
+    "requirement_ids": [
+      "R-BILL-CORRECTION-PAID-2820-1"
+    ],
+    "task_ids": [
+      "BILL-CORRECTION-PAID-2820"
+    ],
+    "title": "The sentence about the difference does not push the graph to a second page",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_sentence_page_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-DAYS-NOT-BILLED-2820-1",
+    "requirement_ids": [
+      "R-BILL-DAYS-NOT-BILLED-2820-1"
+    ],
+    "task_ids": [
+      "BILL-DAYS-NOT-BILLED-2820"
+    ],
+    "title": "Days that no bill will ever have are said at once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_days_not_billed_2820.py smplwise_vms/backend/tests/test_data_rules_2_billing_2550.py",
+      "cd frontend && npx playwright test tests/bill-days-not-billed-2820.spec.ts tests/bill-fail-shown-2820.spec.ts tests/bill-gaps-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-FAIL-SHOWN-2820-1",
+    "requirement_ids": [
+      "R-BILL-FAIL-SHOWN-2820-1"
+    ],
+    "task_ids": [
+      "BILL-FAIL-SHOWN-2820"
+    ],
+    "title": "An automatic bill that was not made is said",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_fail_shown_2820.py smplwise_vms/backend/tests/test_bill_ledger_lifecycle_b.py smplwise_vms/backend/tests/test_energy_billing_api.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-PAID-DIFFERENCE-2820-1",
+    "requirement_ids": [
+      "R-BILL-PAID-DIFFERENCE-2820-1"
+    ],
+    "task_ids": [
+      "BILL-PAID-DIFFERENCE-2820"
+    ],
+    "title": "A corrected bill of a paid bill is a debt of the difference, not of its whole sum",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_paid_difference_2820.py smplwise_vms/backend/tests/test_bill_correction_paid_2810.py smplwise_vms/backend/tests/test_elec_climb_hold_2810.py smplwise_vms/backend/tests/test_energy_billing_api.py smplwise_vms/backend/tests/test_water_billing_s3.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-REMOVED-CHAIN-2820-1",
+    "requirement_ids": [
+      "R-BILL-REMOVED-CHAIN-2820-1"
+    ],
+    "task_ids": [
+      "BILL-REMOVED-CHAIN-2820"
+    ],
+    "title": "Each hour of false numbers is counted once, whoever had the meter then",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_removed_twice_2820.py smplwise_vms/backend/tests/test_bills_together_2810.py smplwise_vms/backend/tests/test_late_bill_words_2810.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-REMOVED-NEIGHBOUR-2820-1",
+    "requirement_ids": [
+      "R-BILL-REMOVED-NEIGHBOUR-2820-1"
+    ],
+    "task_ids": [
+      "BILL-REMOVED-NEIGHBOUR-2820"
+    ],
+    "title": "What a neighbour on the same meter took off is not off my bills",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_removed_neighbour_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-REMOVED-TWICE-2820-1",
+    "requirement_ids": [
+      "R-BILL-REMOVED-TWICE-2820-1"
+    ],
+    "task_ids": [
+      "BILL-REMOVED-TWICE-2820"
+    ],
+    "title": "Two bills do not take off more than false numbers added",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_removed_twice_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-SUBTRACTED-SILENT-2820-1",
+    "requirement_ids": [
+      "R-BILL-SUBTRACTED-SILENT-2820-1"
+    ],
+    "task_ids": [
+      "BILL-SUBTRACTED-SILENT-2820"
+    ],
+    "title": "A meter that is taken off and did not report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_two_readings_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-BILL-VOID-AFTER-PAID-2820-1",
+    "requirement_ids": [
+      "R-BILL-VOID-AFTER-PAID-2820-1"
+    ],
+    "task_ids": [
+      "BILL-VOID-AFTER-PAID-2820"
+    ],
+    "title": "A payment that no bill in force remembers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_void_after_paid_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-COMMITTEE-ROLE-NOTE-2820-1",
+    "requirement_ids": [
+      "R-COMMITTEE-ROLE-NOTE-2820-1"
+    ],
+    "task_ids": [
+      "COMMITTEE-ROLE-NOTE-2820"
+    ],
+    "title": "One line in the two dialogs that end a committee member",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-committee-2740.spec.ts tests/evidence-tenants-residents-2690.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-COMMITTEE-WORDS-2820-1",
+    "requirement_ids": [
+      "R-COMMITTEE-WORDS-2820-1"
+    ],
+    "task_ids": [
+      "COMMITTEE-WORDS-2820"
+    ],
+    "title": "A message sent by a committee member",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_committee_words_2820.py smplwise_vms/backend/tests/test_page_routes_2770.py smplwise_vms/backend/tests/test_residents_page_2811.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-CONTRACT-EXAMPLES-2820-1",
+    "requirement_ids": [
+      "R-CONTRACT-EXAMPLES-2820-1"
+    ],
+    "task_ids": [
+      "CONTRACT-EXAMPLES-2820"
+    ],
+    "title": "Every example of the contract fits its model",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_contract_examples_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-CONTRACT-SCHEMAS-CATCH-UP-2820-1",
+    "requirement_ids": [
+      "R-CONTRACT-SCHEMAS-CATCH-UP-2820-1"
+    ],
+    "task_ids": [
+      "CONTRACT-SCHEMAS-CATCH-UP-2820"
+    ],
+    "title": "Four schemas say what the server answers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_contract_schemas_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-DANGER-SETTINGS-2820-1",
+    "requirement_ids": [
+      "R-DANGER-SETTINGS-2820-1"
+    ],
+    "task_ids": [
+      "DANGER-SETTINGS-2820"
+    ],
+    "title": "The manager chooses which requests are urgent",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_danger_settings_2820.py smplwise_vms/backend/tests/test_danger_words_2820.py smplwise_vms/backend/tests/test_i18n_errors_en_2520.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-urgent-types-2820.spec.ts tests/unit-intake.spec.ts",
+      "cd frontend && npx playwright test tests/urgent-types-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-DANGER-WORDS-2820-1",
+    "requirement_ids": [
+      "R-DANGER-WORDS-2820-1"
+    ],
+    "task_ids": [
+      "DANGER-WORDS-2820"
+    ],
+    "title": "Which free texts are a danger",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_danger_words_2820.py smplwise_vms/backend/tests/test_intake_rules_098.py smplwise_vms/backend/tests/test_intake_service_098.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-EXPORTS-CUT-SILENT-2820-1",
+    "requirement_ids": [
+      "R-EXPORTS-CUT-SILENT-2820-1"
+    ],
+    "task_ids": [
+      "EXPORTS-CUT-SILENT-2820"
+    ],
+    "title": "A file has everything that its filter shows",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_exports_whole_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-exports-whole-2820.spec.ts tests/unit-lows-frontend-2550-settings.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-GUEST-UNTIL-HOUR-2820-1",
+    "requirement_ids": [
+      "R-GUEST-UNTIL-HOUR-2820-1"
+    ],
+    "task_ids": [
+      "GUEST-UNTIL-HOUR-2820"
+    ],
+    "title": "In the invitation of a guest, each title stays beside its own hour",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/guest-until-hour-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-GUIDE-BACKUP-2820-1",
+    "requirement_ids": [
+      "R-GUIDE-BACKUP-2820-1"
+    ],
+    "task_ids": [
+      "GUIDE-BACKUP-2820"
+    ],
+    "title": "The backup guides say one thing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python scripts/build_guide.py",
+      "python -m pytest smplwise_vms/backend/tests/test_role_name_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-HOME-SECOND-CALL-2820-1",
+    "requirement_ids": [
+      "R-HOME-SECOND-CALL-2820-1"
+    ],
+    "task_ids": [
+      "HOME-SECOND-CALL-2820"
+    ],
+    "title": "A second entrance that rings during a talk is seen on the home call sheet",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-home-second-call-2820.spec.ts tests/evidence-second-call-spoken-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-INCIDENT-SENSOR-2820-1",
+    "requirement_ids": [
+      "R-INCIDENT-SENSOR-2820-1"
+    ],
+    "task_ids": [
+      "INCIDENT-SENSOR-2820"
+    ],
+    "title": "An incident opens from an event without a camera (version 2.82)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_incident_from_sensor_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-INTAKE-URGENT-MANAGERS-2820-1",
+    "requirement_ids": [
+      "R-INTAKE-URGENT-MANAGERS-2820-1"
+    ],
+    "task_ids": [
+      "INTAKE-URGENT-MANAGERS-2820"
+    ],
+    "title": "An urgent request that waits is told to the department's managers too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_intake_urgent_managers_2820.py smplwise_vms/backend/tests/test_bill_ledger_lifecycle_b.py smplwise_vms/backend/tests/test_i18n_backend_2490b.py smplwise_vms/backend/tests/test_i18n_backend_2490c.py smplwise_vms/backend/tests/test_intake_urgent_rings_2811.py smplwise_vms/backend/tests/test_notify_core.py smplwise_vms/backend/tests/test_notify_recipients.py smplwise_vms/backend/tests/test_tickets_rfq_notify.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-JOBS-FAIL-SILENT-2820-1",
+    "requirement_ids": [
+      "R-JOBS-FAIL-SILENT-2820-1"
+    ],
+    "task_ids": [
+      "JOBS-FAIL-SILENT-2820"
+    ],
+    "title": "Work in the background that fails is told, and one item with an error costs the others nothing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_jobs_fail_silent_2820.py smplwise_vms/backend/tests/test_one_item_alone_2820.py smplwise_vms/backend/tests/test_water_one_meter_2811.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-LAYOUT-BOOT-LIMIT-2820-1",
+    "requirement_ids": [
+      "R-LAYOUT-BOOT-LIMIT-2820-1"
+    ],
+    "task_ids": [
+      "LAYOUT-BOOT-LIMIT-2820"
+    ],
+    "title": "A long sweep whose application did not start says so after a minute",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/layout-update-screens.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-LINK-OPENS-ITS-UNIT-2820-1",
+    "requirement_ids": [
+      "R-LINK-OPENS-ITS-UNIT-2820-1"
+    ],
+    "task_ids": [
+      "LINK-OPENS-ITS-UNIT-2820"
+    ],
+    "title": "A link to a unit opens that unit, and reads nobody else",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/link-opens-its-unit-2820.spec.ts tests/bills-new-number-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-LOAD-FAILED-2820-1",
+    "requirement_ids": [
+      "R-LOAD-FAILED-2820-1"
+    ],
+    "task_ids": [
+      "LOAD-FAILED-2820"
+    ],
+    "title": "A read that failed is told as such",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-failed-2820.spec.ts tests/unit-load-state-2820.spec.ts tests/unit-tickets-prefs-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-LOST-EDITS-2820-1",
+    "requirement_ids": [
+      "R-LOST-EDITS-2820-1"
+    ],
+    "task_ids": [
+      "LOST-EDITS-2820"
+    ],
+    "title": "A form that somebody else may be saving too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_lost_edits_2820.py smplwise_vms/backend/tests/test_shared_edit_2820.py smplwise_vms/backend/tests/test_i18n_errors_en_2520.py",
+      "cd frontend && npx playwright test tests/lost-edits-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-LOST-EDITS-METERS-CONTACTS-2820-1",
+    "requirement_ids": [
+      "R-LOST-EDITS-METERS-CONTACTS-2820-1"
+    ],
+    "task_ids": [
+      "LOST-EDITS-METERS-CONTACTS-2820"
+    ],
+    "title": "The forms of a meter, a contact and the business that wiped what somebody else saved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-lost-edits-forms-2820.spec.ts tests/unit-shared-edit-2820.spec.ts",
+      "cd frontend && npx playwright test tests/lost-edits-meters-contacts-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-MAP-LIVE-STATE-2820-1",
+    "requirement_ids": [
+      "R-MAP-LIVE-STATE-2820-1"
+    ],
+    "task_ids": [
+      "MAP-LIVE-STATE-2820"
+    ],
+    "title": "An open floor map stays true",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_camera_one_state_2820.py smplwise_vms/backend/tests/test_contract_schemas_2820.py smplwise_vms/backend/tests/test_map_live_state_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-map-live-2820.spec.ts tests/unit-floor-map-state.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-map-live-2820.spec.ts tests/evidence-plan-studio-4.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METER-CATCH-UP-HOLD-2820-1",
+    "requirement_ids": [
+      "R-METER-CATCH-UP-HOLD-2820-1"
+    ],
+    "task_ids": [
+      "METER-CATCH-UP-HOLD-2820"
+    ],
+    "title": "A completion in a bill is told as a completion, and the bill goes out",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_catch_up_hold_2820.py smplwise_vms/backend/tests/test_meter_catch_up_setting_2820.py",
+      "cd frontend && npx playwright test tests/bill-catch-up-hold-2820.spec.ts tests/bill-catch-up-setting-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METER-GAP-CAUGHT-UP-2820-1",
+    "requirement_ids": [
+      "R-METER-GAP-CAUGHT-UP-2820-1"
+    ],
+    "task_ids": [
+      "METER-GAP-CAUGHT-UP-2820"
+    ],
+    "title": "A meter that was silent for days and came back with everything it measured",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_gap_caught_up_2820.py",
+      "cd frontend && npx playwright test tests/meter-gap-note-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-TILE-UNIT-LINE-2820-1",
+    "requirement_ids": [
+      "R-METERS-TILE-UNIT-LINE-2820-1"
+    ],
+    "task_ids": [
+      "METERS-TILE-UNIT-LINE-2820"
+    ],
+    "title": "The load of a tile stays on one line in larger letters",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-diagram-tile-line-2820.spec.ts tests/unit-diagram-all-pages-2830.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-WIDTH-2820-1",
+    "requirement_ids": [
+      "R-METERS-WIDTH-2820-1"
+    ],
+    "task_ids": [
+      "METERS-WIDTH-2820"
+    ],
+    "title": "Large numbers and long names on the screens of the meters and the bills",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-width-pages-2820.spec.ts tests/unit-money-together-2820.spec.ts tests/unit-home-v3-p3-logic.spec.ts tests/unit-response-models-followup-2450.spec.ts tests/unit-water-billing.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-OFFBOX-OWN-COPIES-2820-1",
+    "requirement_ids": [
+      "R-OFFBOX-OWN-COPIES-2820-1"
+    ],
+    "task_ids": [
+      "OFFBOX-OWN-COPIES-2820"
+    ],
+    "title": "An installation keeps to its own copies outside the computer",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_offbox_own_copies_2820.py",
+      "cd frontend && npx playwright test tests/offbox-own-copies-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-OPERATOR-CUSTOMER-NAMES-2820-1",
+    "requirement_ids": [
+      "R-OPERATOR-CUSTOMER-NAMES-2820-1"
+    ],
+    "task_ids": [
+      "OPERATOR-CUSTOMER-NAMES-2820"
+    ],
+    "title": "An operator sees whose a meter is",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_operator_customer_names_2820.py smplwise_vms/backend/tests/test_operator_customer_names_everywhere_2820.py smplwise_vms/backend/tests/test_operator_customer_names_restore_2820.py smplwise_vms/backend/tests/test_customer_doors_2780.py smplwise_vms/backend/tests/test_customer_role_2800.py smplwise_vms/backend/tests/test_customer_role_building_2800.py smplwise_vms/backend/tests/test_customer_turnover_2780.py smplwise_vms/backend/tests/test_customers_speed_2790.py smplwise_vms/backend/tests/test_diagram_all_2830.py smplwise_vms/backend/tests/test_energy_billing_api.py smplwise_vms/backend/tests/test_meter_control_server_2780.py smplwise_vms/backend/tests/test_meter_sum_settings_2800.py smplwise_vms/backend/tests/test_water_billing_s3.py",
+      "cd frontend && npx playwright test tests/meter-sum-settings-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-PAYMENT-ASK-ONCE-2820-1",
+    "requirement_ids": [
+      "R-PAYMENT-ASK-ONCE-2820-1"
+    ],
+    "task_ids": [
+      "PAYMENT-ASK-ONCE-2820"
+    ],
+    "title": "A demand for payment is opened once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_payment_ask_once_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-PLACE-DENY-2830-1",
+    "requirement_ids": [
+      "R-PLACE-DENY-2830-1"
+    ],
+    "task_ids": [
+      "PLACE-DENY-2830"
+    ],
+    "title": "A deny on a place, for a holder of the whole installation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_place_deny_2830.py smplwise_vms/backend/tests/test_place_grant_2830.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-RESTORE-SAFE-2820-1",
+    "requirement_ids": [
+      "R-RESTORE-SAFE-2820-1"
+    ],
+    "task_ids": [
+      "RESTORE-SAFE-2820"
+    ],
+    "title": "A restore happens whole or not at all (server)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_restore_safe_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-ROLE-NAME-2820-1",
+    "requirement_ids": [
+      "R-ROLE-NAME-2820-1"
+    ],
+    "task_ids": [
+      "ROLE-NAME-2820"
+    ],
+    "title": "One name for the system administrator (version 2.82)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_role_name_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SCOPE-LISTS-2820-1",
+    "requirement_ids": [
+      "R-SCOPE-LISTS-2820-1"
+    ],
+    "task_ids": [
+      "SCOPE-LISTS-2820"
+    ],
+    "title": "Lists, counts and open pages follow one scope",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_scope_lists_2820.py smplwise_vms/backend/tests/test_bundle_import.py",
+      "cd frontend && npx playwright test tests/evidence-alarm-on-map-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SHIFT-AREA-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-AREA-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-AREA-2820"
+    ],
+    "title": "The \"Shift\" area: the server contract",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_alerts_2820.py smplwise_vms/backend/tests/test_shift_backup_2820.py smplwise_vms/backend/tests/test_shift_end_2820.py smplwise_vms/backend/tests/test_shift_events_2820.py smplwise_vms/backend/tests/test_shift_review_2820.py smplwise_vms/backend/tests/test_shift_roster_2820.py smplwise_vms/backend/tests/test_shift_rotation_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SHIFT-MAINTENANCE-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-MAINTENANCE-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-MAINTENANCE-2820"
+    ],
+    "title": "An hour and a team for the tasks of the maintenance",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_maintenance_2820.py smplwise_vms/backend/tests/test_shift_planned_2820.py smplwise_vms/backend/tests/test_shift_tasks_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-maintenance-2820.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-shift-maintenance-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SHIFT-NAV-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-NAV-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-NAV-2820"
+    ],
+    "title": "The shift as an area of the main menu",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_nav_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-nav-2820.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-shift-nav-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SHIFT-SCREENS-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-SCREENS-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-SCREENS-2820"
+    ],
+    "title": "The pages of the shift area",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-screens-2820.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-nvr-cameras.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-STREAM-HEARTBEAT-2820-1",
+    "requirement_ids": [
+      "R-STREAM-HEARTBEAT-2820-1"
+    ],
+    "task_ids": [
+      "STREAM-HEARTBEAT-2820"
+    ],
+    "title": "One heartbeat for the push sockets, and no event lost at a reconnect",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_stream_heartbeat_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-sockets-2439.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-events-reconnect-2820.spec.ts tests/evidence-ring-during-read-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-TALK-OUT-THEN-RING-2820-1",
+    "requirement_ids": [
+      "R-TALK-OUT-THEN-RING-2820-1"
+    ],
+    "task_ids": [
+      "TALK-OUT-THEN-RING-2820"
+    ],
+    "title": "An entrance rings during a talk this person opened",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-talk-out-then-ring-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-TURNOVER-WAITING-DRAFT-2820-1",
+    "requirement_ids": [
+      "R-TURNOVER-WAITING-DRAFT-2820-1"
+    ],
+    "task_ids": [
+      "TURNOVER-WAITING-DRAFT-2820"
+    ],
+    "title": "The last bill waits because its automatic issue went wrong",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_turnover_waiting_draft_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WA-DANGER-LIMIT-2820-1",
+    "requirement_ids": [
+      "R-WA-DANGER-LIMIT-2820-1"
+    ],
+    "task_ids": [
+      "WA-DANGER-LIMIT-2820"
+    ],
+    "title": "Critical alerts have an hourly WhatsApp allowance of their own",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_wa_danger_limit_2820.py smplwise_vms/backend/tests/test_messaging_accounts.py smplwise_vms/backend/tests/test_messaging_accounts_api.py smplwise_vms/backend/tests/test_messaging_accounts_runtime.py smplwise_vms/backend/tests/test_notify_email.py smplwise_vms/backend/tests/test_notify_whatsapp.py smplwise_vms/backend/tests/test_tenants_wa_budget_2690.py smplwise_vms/backend/tests/test_wa_pacing.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-messaging-accounts.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WATER-BILLS-200-2820-1",
+    "requirement_ids": [
+      "R-WATER-BILLS-200-2820-1"
+    ],
+    "task_ids": [
+      "WATER-BILLS-200-2820"
+    ],
+    "title": "The bills are counted by the server, and their lists go page by page",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bills_count_all_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-bill-paid-difference-2820.spec.ts tests/unit-water-billing.spec.ts",
+      "cd frontend && npx playwright test tests/bills-pages-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WATER-METER-MID-MONTH-2820-1",
+    "requirement_ids": [
+      "R-WATER-METER-MID-MONTH-2820-1"
+    ],
+    "task_ids": [
+      "WATER-METER-MID-MONTH-2820"
+    ],
+    "title": "A water meter that was added in the middle of the month",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_water_meter_mid_month_2820.py smplwise_vms/backend/tests/test_water_billing_s3.py smplwise_vms/backend/tests/test_water_meters_s1.py smplwise_vms/backend/tests/test_water_opening_reading_2830.py",
+      "cd frontend && npx playwright test tests/water-meter-mid-month-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-26 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-CALL-OVER-DRAWER-2820-1",
+    "requirement_ids": [
+      "R-CALL-OVER-DRAWER-2820-1"
+    ],
+    "task_ids": [
+      "CALL-OVER-DRAWER-2820"
+    ],
+    "title": "A call that comes while a drawer or a dialog is open is seen and answered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-call-over-windows-2820.spec.ts tests/evidence-talk-out-then-ring-2820.spec.ts tests/pixel-incoming-call.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WINDOW-OVER-CALL-2820-1",
+    "requirement_ids": [
+      "R-WINDOW-OVER-CALL-2820-1"
+    ],
+    "task_ids": [
+      "WINDOW-OVER-CALL-2820"
+    ],
+    "title": "On a phone a form that is opened over a call does not hide the call",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-window-over-call-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-PERMISSION-CHECKS-2820-1",
+    "requirement_ids": [
+      "R-PERMISSION-CHECKS-2820-1"
+    ],
+    "task_ids": [
+      "PERMISSION-CHECKS-2820"
+    ],
+    "title": "The new routes follow the common permission rules",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_permission_checks_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-MONEY-REDS-2820-1",
+    "requirement_ids": [
+      "R-MONEY-REDS-2820-1"
+    ],
+    "task_ids": [
+      "MONEY-REDS-2820"
+    ],
+    "title": "The bill tests of the merged tree, and a note about a meter that did not report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_unbilled_change_2820.py smplwise_vms/backend/tests/test_contract_examples_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-METERS-ROUND-2820-1",
+    "requirement_ids": [
+      "R-METERS-ROUND-2820-1"
+    ],
+    "task_ids": [
+      "METERS-ROUND-2820"
+    ],
+    "title": "The meter tests of the merged tree",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_control_server_2780.py smplwise_vms/backend/tests/test_meter_sum_settings_2800.py smplwise_vms/backend/tests/test_meter_totals_2790.py smplwise_vms/backend/tests/test_wire_ratchet_2480.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WA-LEDGER-KEYS-2820-1",
+    "requirement_ids": [
+      "R-WA-LEDGER-KEYS-2820-1"
+    ],
+    "task_ids": [
+      "WA-LEDGER-KEYS-2820"
+    ],
+    "title": "Every ledger of sent messages answers the same question",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_send_ledger_contract_2820.py smplwise_vms/backend/tests/test_vendorq_294_reports.py smplwise_vms/backend/tests/test_tickets_s5b_channel.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-SHIFT-FIXES-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-FIXES-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-FIXES-2820"
+    ],
+    "title": "The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts tests/evidence-shift-maintenance-2820.spec.ts tests/evidence-shift-nav-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WATER-TABLES-FIT-2830-1",
+    "requirement_ids": [
+      "R-WATER-TABLES-FIT-2830-1"
+    ],
+    "task_ids": [
+      "WATER-TABLES-FIT-2830"
+    ],
+    "title": "The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-SPECS-IN-GATE-2830-1",
+    "requirement_ids": [
+      "R-PAGE-SPECS-IN-GATE-2830-1"
+    ],
+    "task_ids": [
+      "PAGE-SPECS-IN-GATE-2830"
+    ],
+    "title": "The unit specs that open a page run with every release",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83; found when the page specs ran whole for the first time (docs/changes/METERS-WIDTH-2820.md).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RISE-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RISE-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RISE-2820"
+    ],
+    "title": "Whoever got the warning gets the danger when the shift cannot be reached",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_rise_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-WA-RISE-2820-1",
+    "requirement_ids": [
+      "R-WA-RISE-2820-1"
+    ],
+    "task_ids": [
+      "WA-RISE-2820"
+    ],
+    "title": "A warning that becomes critical is sent by WhatsApp inside the de-duplication window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_notify_whatsapp.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
+  },
+  {
+    "id": "AT-RESIDENT-CARD-LOW-PHONE-2830-1",
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2830-1"
+    ],
+    "task_ids": [
+      "RESIDENT-CARD-LOW-PHONE-2830"
+    ],
+    "title": "The resident's card of a unit is whole on a low phone screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-FOLLOWUPS-SCREENS-2830-1",
+    "requirement_ids": [
+      "R-SHIFT-FOLLOWUPS-SCREENS-2830-1"
+    ],
+    "task_ids": [
+      "SHIFT-FOLLOWUPS-SCREENS-2830"
+    ],
+    "title": "The screens of the shift follow-ups, and a row for every kind of alert that is not critical",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-shift-screens-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-27 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RING-WHATSAPP-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RING-WHATSAPP-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RING-WHATSAPP-2820"
+    ],
+    "title": "Every ring of a shift is one WhatsApp message to each person",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_ring_whatsapp_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "bf89c2155",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2820-TRAIN.md section 8; tag v2.82.0"
+    ],
+    "executed_at": "2026-12-27",
+    "notes": "Registered 2026-12-27 for 2.82. | 2026-12-27: PASS recorded from the release gate at bf89c2155."
   }
 ]

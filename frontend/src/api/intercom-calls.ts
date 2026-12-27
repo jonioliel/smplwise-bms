@@ -8,7 +8,7 @@
  * Nothing here acts on a station: answer / reject / hang up stay on `signalIntercomCall` (api/intercom.ts), the door on
  * `releaseIntercomDoor`, talk on `startTalk` (api/station-media.ts) - each with its own server-side checks and audit.
  */
-import { get, put } from './client';
+import { get, patch } from './client';
 import { noteServerTime } from './server-clock';
 import type { IntercomCallsRoutes } from './generated/wire-intercom-calls';
 import type { WireFit, WireFits } from './wire-fit';
@@ -96,7 +96,7 @@ const CALLS_DEADLINE_MS = 8_000;
 
 /** SCR-13: the banner's poll also sets the server's time line (its `server_time_ms` was ignored, so answer / reject from the banner
  * stamped `expires_at` from the device clock). RING-DURING-READ-2820: its own deadline - a ring waits for the read that is on its way, and
- * a read that hangs held it for the minute of a plain read. */
+ * a read that hangs held it for the minute of a plain read. It also keeps the read apart from another one that is open (STREAM-HEARTBEAT-2820). */
 export async function getActiveCalls(): Promise<ActiveCalls> {
   const sentAt = Date.now();
   const r = await get<ActiveCalls>('intercom/calls/active', { timeoutMs: CALLS_DEADLINE_MS });
@@ -112,7 +112,8 @@ export function getCallLog(stationId: string | null, limit = 10, before?: string
 }
 
 export const getCallBannerSettings = () => get<CallBannerSettingsView>('intercom/calls/settings');
-export const putCallBannerSettings = (s: CallBannerSettings) => put<CallBannerSettingsView>('intercom/calls/settings', s);
+/** LOST-EDITS-2820: only what this form changed, each with the value it had when the form was opened (409 `changed_meanwhile`). */
+export const changeCallBannerSettings = (changes: Partial<CallBannerSettings>, was: Partial<CallBannerSettings>) => patch<CallBannerSettingsView>('intercom/calls/settings', { changes, was });
 
 /** The station screen's drawer of a station (the native screen, or the embedded panel where the native one is off). */
 export const stationDrawerHref = (stationId: string): string => `#/wiskey/devices?station=${encodeURIComponent(stationId)}`;
@@ -125,5 +126,6 @@ export type WireContract = WireFits<
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls'], CallLogPage>,
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
     WireFit<IntercomCallsRoutes['PUT /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
+    WireFit<IntercomCallsRoutes['PATCH /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
   ]
 >;

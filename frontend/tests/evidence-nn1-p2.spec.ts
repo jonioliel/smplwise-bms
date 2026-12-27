@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { COMBOS, installInstallationMock, type Combo, type HaState } from './nn1-p2-mocks';
 import { inPageCheck, type Finding } from './layout-guard';
 import { SKINS_UNDER_TEST as SKIN_IDS, drawnSkin } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // NN1 P2 (docs/architecture/CAPABILITIES.md section 4): the shell reacts to the installation's capabilities. Mocked backend
 // (tests/nn1-p2-mocks.ts), no device, no NVR, no media server, no Home Assistant. Four installations:
@@ -83,7 +84,7 @@ const BRAND = /Home Assistant|Ingress|Companion|\bHA\b|הום אסיסטנט/;
 async function open(page: Page, hash: string, query = '') {
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(700);
 }
 

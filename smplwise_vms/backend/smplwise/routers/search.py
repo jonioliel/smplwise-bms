@@ -26,10 +26,9 @@ DOMAIN_LABEL = {"lock": "מנעול", "light": "תאורה", "binary_sensor": "�
 
 
 def _visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> set[str] | None:
-    """None = installation-wide; otherwise the floors the caller may read with `permission`."""
-    if authorize(conn, principal, permission, INSTALLATION).allowed:
-        return None
-    return {f["id"] for f in store.live_floor_ids(conn) if authorize(conn, principal, permission, ("floor", f["id"])).allowed}
+    """None = every floor; otherwise the floors the caller may read with `permission` (a deny on a floor counts for everybody)."""
+    wide, floors = ha_scope.visible_floors(conn, principal, permission)
+    return None if wide else set(floors)
 
 
 def search_allowed(conn: sqlite3.Connection, principal: Principal) -> bool:
@@ -153,10 +152,13 @@ def search(
     # HA entities: everything for installation-wide readers, only placed entities on visible floors otherwise
     ent_floors = _visible_floors(conn, principal, "entity.state.read")
     # round 14 (owner 02.11): a building binding also reaches the entities the home mapping puts in its building (services/ha_scope)
-    ent_mapped = ha_scope.visible_floors(conn, principal, "entity.state.read")[1].mapped if ent_floors is not None else frozenset()
+    ent_reach = ha_scope.visible_floors(conn, principal, "entity.state.read")[1]
+    ent_mapped = ent_reach.mapped if ent_floors is not None else frozenset()
+    ent_out = ha_scope.out_of_reach(conn, principal, "entity.state.read") if ent_reach.everywhere else None  # PLACE-DENY-2830
     from ..rbac import permissions_anywhere
 
     alarm_view = "alarm.view" in permissions_anywhere(conn, principal)
+    alarm_hidden = ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820: the alarm's own rows, as in the lists
     ent_placed = {r["resource_id"]: r["floor_id"] for r in store.placed_entities(conn)}
     denied_homes = {f["id"] for f in store.live_floor_ids(conn)
                     if authorize(conn, principal, "entity.state.read", ("floor", f["id"])).reason == "explicit_deny"} if mirrored and ent_floors is not None else set()
@@ -171,8 +173,13 @@ def search(
         if not (_contains(e["name"], needle) or _contains(e["original_name"], needle) or _contains(e["entity_id"], needle) or _contains(e["area_name"], needle)
                 or _contains(e["friendly_name"] if isinstance(e["friendly_name"], str) else None, needle)):
             continue
+        if e["entity_id"] in alarm_hidden:
+            continue
         fid = ent_placed.get(e["entity_id"])
-        if ent_floors is not None and (fid is None or fid not in ent_floors) and e["entity_id"] not in ent_mapped:
+        if ent_out is not None:
+            if e["entity_id"] in ent_out:
+                continue
+        elif ent_floors is not None and (fid is None or fid not in ent_floors) and e["entity_id"] not in ent_mapped:
             continue
         f = floors.get(fid) if fid else None
         sub = DOMAIN_LABEL.get(e["domain"], e["domain"]) + (f" · {e['area_name']}" if e["area_name"] else "") + (f" · {f['building_name']} · {f['name']}" if f else " · לא מוצבת על תוכנית")

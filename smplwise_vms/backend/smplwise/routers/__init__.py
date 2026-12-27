@@ -249,6 +249,10 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("energy_virtual", "energy"),  # VIRTUAL-METER-2810: a sum of meters with a name and a place
     Mount("energy_connect", "energy"),  # METERS-EASY-CONNECT-2780: meters found, several connected at once, every measurement of a meter
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
+    Mount("shift_roster", "shift"),  # SHIFT-ROSTER-2820: the shift area - who works now, the board, teams, absences, swaps, people, settings
+    Mount("shift_tasks", "shift"),  # SHIFT-MAINTENANCE-2820: a person of the running shift does the maintenance tasks of the own team
+    Mount("shift_alerts", "shift"),  # SHIFT-ALERT-2820: an alert to the whole shift - who was told, taking it, passing it on, done
+    Mount("shift_events", "shift"),  # SHIFT-ROSTER-2820: the events of a shift, their photo, the end of a shift
     Mount("shift_handover", "reports"),  # SHIFT-HANDOVER-2640: the shift handover (write, acknowledge, history; on the summary's switch)
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)
     Mount("site_handover", "reports"),  # SITE-HANDOVER-2640: the site handover report PDF and the equipment register
@@ -353,6 +357,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_residents", "tenants"),  # TENANTS-RESIDENTS-2690: the residents screen's building picture and card list (404 while off)
     Mount("tenants_devices", "tenants"),  # TENANTS-GATE-2690: residents' paired phones, the pairing pause, the building's residents' link
     Mount("tenants_messages", "tenants"),  # TENANTS-MSG-2690: messages to residents (preview, send, receipts, reminder, withdraw)
+    Mount("tenants_documents", "tenants"),  # TENANT-DOCUMENTS-2820: the building's documents for its residents, versions, who read
     Mount("tenants_link", "tenants"),  # TENANTS-LINK-2690: the building's app link, its replacement, sending it (preview + send)
     Mount("tenants_inquiries", "tenants"),  # TENANTS-INBOX-2690: residents' inquiries - the inbox, replies, canned replies, "open a service ticket"
     Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export

@@ -19,7 +19,7 @@ import '../components/notify-whatsapp-mine'; // NOTIFWA review F2: the user's ow
 import { waNotify, type WaNotifyView } from '../api/notify-whatsapp';
 import {
   CENTER_LAYOUTS, CENTER_LAYOUT_LABEL, CHANNEL_LABEL, DELIVERY_STATUS_LABEL, FAILURES_AUDIENCES, FAILURE_SOURCES, LOCKSCREEN_LABEL, LOCKSCREEN_LEVELS, RECIPIENT_LABEL, RETENTION_CHOICES,
-  BILL_SOURCES, SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
+  BILL_SOURCES, SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, REACH_SOURCES, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
   policyBody, recipientsRuleFor, relativeTime, settingsBody, validateSettings, parseRecipients, NOTIFY_ERROR_LABEL,
   type CenterLayout, type Channel, type Delivery, type EmailSecurity, type EscalationSettings, type FailuresAudience, type LockscreenLevel, type NotifyPolicy,
   type NotifySettings, type NotifyStats, type RetentionDays, type Severity, type Weekday,
@@ -31,12 +31,15 @@ import { listSubscriptions } from '../pwa/push';
 import { mediaGlassStyles } from '../styles/media-glass';
 import { mediaPageStyles } from '../styles/media-page';
 import { nIcon } from '../components/notify-icons';
+import '../shift/escalation'; // SHIFT-SCREENS-2820: with teams, every step to somebody else; the card of today is its slot
 import { notifyControls, notifyKnobs } from '../components/notify-css';
 import {
-  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, mailWaitingDone, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
+  enabledCount, escalationLines, MAIL_PARTS, mailDraftAfterReload, mailDraftOf, mailFormError, mailGetsLines, mailResultText, mailShown, mailTyped, mailValues, mailWaitingDone, notifySection, type MailBody, type MailDraft, type MailPart, type MailValues, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
   type MatrixGroup,
 } from '../components/notify-logic';
 import { applyNotifyGlass, notifyStore } from '../components/notify-store';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit } from '../components/shared-edit';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { subscribeClock } from '../api/clock-ticker';
@@ -46,6 +49,7 @@ import { qwt } from '../i18n/quiet-windows';
 import { ltrIsolate } from '../i18n/bidi';
 import { tr } from '../i18n/msg/system-b';
 import '../components/sw-field';
+import '../shift/ring-mark'; // SHIFT-SCREENS-2820
 
 type SecId = NotifySectionId; // CR-WISKEY-NOTIF-2443: the ids live in components/notify-logic.ts (with the guard `notifySection`)
 const SECTIONS: { id: SecId; label: string; icon: string }[] = [
@@ -99,10 +103,14 @@ export class SystemNotifications extends LitElement {
   @state() private phone = window.matchMedia('(max-width: 1099px)').matches;
   @state() private toast: { text: string; bad: boolean } | null = null;
   @state() private invalid: string | null = null;
+  private mailForm: SharedEdit<MailValues, MailPart> | null = null;
+  private mailRev: string | undefined;
   @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '', waiting: '', byPerson: true };
   @state() private mailBusy: 'save' | 'test' | null = null;
   @state() private mailResult: MailTestResult | null = null;
   @state() private mailError = '';
+  /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
+  @state() private mailStale = false;
   @state() private picker: { target: 'esc' | string; selected: string[] } | null = null;
   @state() private now = Date.now();
   /** CLOCK-293: the screen's clock minus the wall clock (zero live; the demo's fixed mock clock keeps its own base), so the relative times age. */
@@ -360,6 +368,15 @@ export class SystemNotifications extends LitElement {
         font-size: var(--sw-fs-md);
         vertical-align: -2px;
         margin-inline-end: 6px;
+      }
+      /* a row that only holds the mark of a shift is there while there is something to mark */
+      .mark:has(> td > shift-ring-mark[hidden]),
+      .mark:has(> shift-ring-mark[hidden]) {
+        display: none;
+      }
+      .mark .nm b,
+      .scard.mark .top b {
+        white-space: normal;
       }
       .mx tr.off td:not(.keep) {
         opacity: 0.45;
@@ -954,7 +971,11 @@ export class SystemNotifications extends LitElement {
       this.now = clock.now;
       this.clockOffset = clock.now - Date.now();
       this.tz = clock.tz;
-      this.mail = mailDraftAfterReload(this.mail, before, s); // CR-WISKEY-NOTIF-2443: a conflict reload keeps an unsaved mail form as typed
+      if (this.mailForm && before) this.followMail(s);
+      else {
+        this.mail = mailDraftAfterReload(this.mail, before, s);
+        this.standOn(s.email);
+      }
       this.mailResult = null;
       this.phase = 'ready';
     } catch (err) {
@@ -1053,28 +1074,75 @@ export class SystemNotifications extends LitElement {
 
   // ---------------------------------------------------------------------------------------------- the mail form
 
+  /** LOST-EDITS-2820: the form starts again on what is saved. */
+  private standOn(e: NotifySettings['email']) {
+    this.mailForm = new SharedEdit(MAIL_PARTS, mailValues(mailDraftOf({ email: e })));
+    this.mailRev = e.revision;
+  }
+  /** What is saved now comes in under the open form (CR-WISKEY-NOTIF-2443: what was typed stays). */
+  private followMail(s: Pick<NotifySettings, 'email'>) {
+    const form = this.mailForm;
+    if (!form) return;
+    mailTyped(form, this.mail);
+    const now = mailDraftOf(s);
+    form.moved(mailValues(now));
+    this.mailRev = s.email.revision;
+    this.mail = { ...mailShown(form, this.mail), ...(this.mail.password ? {} : { pwEdit: now.pwEdit }) };
+  }
+  private setMail(m: MailDraft) {
+    this.mailStale = false;
+    this.mail = m;
+    if (this.mailForm) mailTyped(this.mailForm, m);
+  }
+  private mailMeanwhile(form: SharedEdit<MailValues, MailPart>) {
+    const label: Record<MailPart, string> = { host: tr('שרת'), port: tr('פורט'), security: tr('אבטחה'), user: tr('משתמש'), from: tr('מאת'), recipients: tr('נמענים'), waiting: tr('כתובות שמחכות לאישור'), link_base: tr('כתובת Arx לקישור'), by_person: tr('לפי ההרשאות של המשתמש') };
+    const value = (f: MailPart, v: MailValues): string => (f === 'by_person' ? (v.by_person ? tr('כן') : tr('לא')) : f === 'security' ? (v.security === 'none' ? tr('ללא') : v.security.toUpperCase()) : f === 'recipients' || f === 'waiting' ? v[f].join(', ') : String(v[f]));
+    return conflictBox(form, { label: (f) => label[f], value, disabled: this.mailBusy !== null, refused: this.mailStale, chosen: () => {
+      this.mail = mailShown(form, this.mail);
+      if (!form.both.length) this.mailError = '';
+    } });
+  }
+
   private mailBody(): MailBody | null {
     const m = this.mail;
-    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), waiting: parseRecipients(m.waiting), link_base: m.linkBase.trim(), by_person: m.byPerson };
+    const body: MailBody = { ...mailValues(m), ...(this.mailRev ? { revision: this.mailRev } : {}) };
     if (m.pwEdit && m.password) body.password = m.password;
     return mailFormError(body) ? null : body;
   }
   private async saveMail() {
+    const form = this.mailForm;
+    if (form?.both.length) return;
+    const typed = this.mail;
     const body = this.mailBody();
     if (!body) {
       this.mailError = NOTIFY_ERROR_LABEL.email_invalid;
       return;
     }
     this.mailError = '';
+    this.mailStale = false;
     this.mailBusy = 'save';
     try {
       const saved = await notify().saveEmail(body);
       if (this.settings) this.settings = { ...this.settings, email: saved };
       this.mailResult = null; // a result belongs to the settings it tested
+      if (form) {
+        mailTyped(form, this.mail);
+        form.saved(mailValues(typed), mailValues(mailDraftOf({ email: saved })));
+        this.mail = mailShown(form, this.mail);
+      }
+      this.mailRev = saved.revision;
       this.mail = { ...this.mail, password: '', pwEdit: !saved.password_set };
       this.say(tr('הגדרות הדואר נשמרו'));
     } catch (err) {
       this.mailError = notifyErrorText(err);
+      if (errorCode(err) === 'changed_meanwhile') {
+        const s = await notify().settings().catch(() => null);
+        if (s && this.settings) {
+          this.settings = { ...this.settings, email: s.email };
+          this.followMail(s);
+          this.mailStale = true;
+        }
+      }
     } finally {
       this.mailBusy = null;
     }
@@ -1155,7 +1223,12 @@ export class SystemNotifications extends LitElement {
   private renderSources() {
     // NN1: the recorder's own sources (recorder offline, recorder storage, camera lost) are not offered without an NVR
     const shown = cap('nvr') ? this.policies : this.policies.filter((p) => !needsNvrSource(p.source));
-    const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES, ...BILL_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
+    const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...REACH_SOURCES, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES, ...BILL_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
+    // SHIFT-FIXES-2820: a critical alert that this page has no controls for can still be marked for everybody. Its name comes from the server; it is chosen elsewhere who gets it
+    const listed = new Set(groups.flatMap((g) => g.rows.map((x) => x.policy.source)));
+    const bare = shown.filter((p) => p.severity === 'critical' && !listed.has(p.source));
+    const marks = (g: MatrixGroup) => bare.filter((p) => (groups.find((x) => x.category === p.category) ?? groups[groups.length - 1]) === g);
+    const mark = (p: NotifyPolicy) => html`<shift-ring-mark key=${p.source} name=${p.label ?? p.source}></shift-ring-mark>`;
     const total = shown.length;
     const ruleOnly = (src: string) => src === 'rule.alert' || SOURCE_CATALOG.find((s) => s.key === src)?.rulesOnly === true;
     const s = this.settings as NotifySettings;
@@ -1167,13 +1240,16 @@ export class SystemNotifications extends LitElement {
           <td class="keep"><span class="nm"><span class="ring">${nIcon(info.icon)}</span><b>${info.label}</b></span></td>
           <td class="c keep">${this.polToggle(p)}</td>
           <td>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</td>
-          <td>${this.whoSel(p)}</td><td>${this.chans(p)}</td></tr>`)}`)}</tbody></table></div>`;
+          <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}${marks(g).map((p) => html`<tr class="mark" data-mark-row=${p.source}>
+          <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${mark(p)}</td></tr>`)}`)}</tbody></table></div>`;
     } else {
-      body = html`<div class="scards">${groups.flatMap((g) => g.rows).map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
+      body = html`<div class="scards">${groups.map((g) => html`${g.rows.map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
         <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>
         <div class="ln"><small>${tr('חומרה')}</small>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</div>
         <div class="ln"><small>${tr('מי מקבל')}</small>${this.whoSel(p)}</div>
-        <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}</div>`;
+        <shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark>
+        <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}${marks(g).map((p) => html`<section class="glass scard mark" data-mark-row=${p.source}>
+        <div class="top"><span class="nm"><span class="ring">${nIcon(g.icon)}</span></span><b>${p.label ?? p.source}</b></div>${mark(p)}</section>`)}`)}</div>`;
     }
     return html`<section class="glass sec" data-set-section="sources" id="sec-sources"><header><h2>${nIcon('list')}${SECTIONS[0].label}</h2><div class="sp"><span class="tag soon">${nIcon('phone')}${tr('Companion – בקרוב')}</span><span class="tag" data-pol-count>${tr('{n} מתוך {total} פעילים', { n: enabledCount(this.policies), total })}</span></div></header>
       <div class="frow"><div class="l"><b>${tr('כשל בתזמון או באוטומציה מגיע אל')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('כשל בתזמון או באוטומציה')} value=${s.failures_audience} @change=${(ev: CustomEvent<SegmentedChange>) => this.patchSettings({ failures_audience: ev.detail.value as FailuresAudience })}
@@ -1207,7 +1283,7 @@ export class SystemNotifications extends LitElement {
     const users = e.to !== 'managers';
     const set = (patch: Partial<EscalationSettings>) => this.patchSettings({ escalation: { ...e, ...patch } });
     const lines = escalationLines(e, 14 * 60 + 2, this.nameOf);
-    return html`<section class="glass sec" data-set-section="esc" id="sec-esc"><header><h2>${nIcon('escal')}${SECTIONS[2].label}</h2><div class="sp">${this.tog(e.enabled, 'esc-on', tr('הסלמה'), () => set({ enabled: !e.enabled }))}</div></header>
+    return html`<shift-escalation><section class="glass sec" data-set-section="esc" id="sec-esc"><header><h2>${nIcon('escal')}${SECTIONS[2].label}</h2><div class="sp">${this.tog(e.enabled, 'esc-on', tr('הסלמה'), () => set({ enabled: !e.enabled }))}</div></header>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('אחרי')}</b><small>${tr('קריטי בלי אישור')}</small></div><div class="r"><span class="stp"><button type="button" data-esc-step="-1" aria-label=${tr('פחות')} @click=${() => this.patchSettings({ escalation: stepAfterMin(e, -1) })}>${nIcon('minus')}</button><span class="vv" data-esc-min><span class="n">${e.after_min}</span><small>${tr('דק׳')}</small></span><button type="button" data-esc-step="1" aria-label=${tr('יותר')} @click=${() => this.patchSettings({ escalation: stepAfterMin(e, 1) })}>${nIcon('plus')}</button></span></div></div>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('שלבים')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('שלבים')} value=${String(e.steps)} @change=${(ev: CustomEvent<SegmentedChange>) => set({ steps: Number(ev.detail.value) })}
         .options=${[1, 2, 3].map((v) => ({ value: String(v), label: String(v), attrs: { 'data-esc-steps': String(v) } }))}></sw-segmented></div></div>
@@ -1215,7 +1291,7 @@ export class SystemNotifications extends LitElement {
         .options=${[{ value: 'managers', label: tr('מנהלי התראות'), attrs: { 'data-esc-to': 'managers' } }, { value: 'users', label: tr('משתמשים נבחרים'), attrs: { 'data-esc-to': 'users' } }]}></sw-segmented>${users ? html`<span class="tag" data-esc-names>${this.nameOf(e.to)}</span>` : nothing}</div></div>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('נעצרת באישור')}</b></div><div class="r"><span class="tag ok">${nIcon('lock')}${tr('תמיד')}</span></div></div>
       ${this.invalid === 'escalation_invalid' ? html`<div class="errline" data-set-error>${NOTIFY_ERROR_LABEL.escalation_invalid}</div>` : nothing}
-      <div class="escprev ${dis ? 'dis' : ''}" data-esc-preview><div class="tl">${lines.map((l) => html`<div class="ev ${l.kind}"><span class="t">${l.clock}</span><span class="d"><i></i></span><span class="b"><b>${l.title}</b><small>${l.sub}</small></span></div>`)}</div></div></section>`;
+      <div class="escprev ${dis ? 'dis' : ''}" data-esc-preview><div class="tl">${lines.map((l) => html`<div class="ev ${l.kind}"><span class="t">${l.clock}</span><span class="d"><i></i></span><span class="b"><b>${l.title}</b><small>${l.sub}</small></span></div>`)}</div></div></section></shift-escalation>`;
   }
 
   private lockPhone(level: LockscreenLevel, sel: boolean) {
@@ -1247,12 +1323,13 @@ export class SystemNotifications extends LitElement {
     const s = this.settings as NotifySettings;
     const m = this.mail;
     const e = s.email;
-    const set = (patch: Partial<MailDraft>) => (this.mail = { ...this.mail, ...patch });
+    const set = (patch: Partial<MailDraft>) => this.setMail({ ...this.mail, ...patch });
     const head = this.mailResult
       ? this.mailResult.ok ? html`<span class="tag ok" data-mail-result="ok">${nIcon('check')}${mailResultText(this.mailResult)}</span>` : html`<span class="tag bad" data-mail-result="bad">${nIcon('warning')}${mailResultText(this.mailResult)}</span>`
       : e.last_test ? html`<span class="tag ${e.last_test.ok ? 'ok' : 'bad'}" data-mail-last>${nIcon(e.last_test.ok ? 'check' : 'warning')}${e.last_test.ok ? `${tr('נבדק {time}', { time: clockText(e.last_test.at, this.tz) })} · ${tr('תקין')}` : `${tr('הבדיקה נכשלה')} · ${e.last_test.detail}`}</span>`
       : html`<span class="tag" data-mail-last>${e.configured ? tr('לא נבדק') : tr('לא מוגדר')}</span>`;
     return html`<section class="glass sec" data-set-section="mail" id="sec-mail"><header><h2>${nIcon('mail')}${SECTIONS[5].label}</h2><div class="sp">${head}</div></header>
+      ${this.mailForm ? this.mailMeanwhile(this.mailForm) : nothing}
       <div class="fgrid">
         <label>${tr('שרת')}<input class="inp ltr" data-mail-host .value=${m.host} @input=${(ev: Event) => set({ host: (ev.target as HTMLInputElement).value })} /></label>
         <label>${tr('פורט')}<input class="inp ltr" inputmode="numeric" data-mail-port .value=${m.port} @input=${(ev: Event) => set({ port: (ev.target as HTMLInputElement).value })} /></label>
@@ -1266,14 +1343,14 @@ export class SystemNotifications extends LitElement {
       ${parseRecipients(m.waiting).map((a) => this.renderMailWaiting(a))}
       <div class="frow"><div class="l"><b>${tr('לפי ההרשאות של המשתמש')}</b><small>${tr('כתובת של משתמש ב־Arx מקבלת רק התראות שפתוחות לו')}</small></div><div class="r">${this.tog(m.byPerson, 'mail-by-person', tr('לפי ההרשאות של המשתמש'), () => set({ byPerson: !m.byPerson }))}</div></div>
       ${this.mailError ? html`<div class="errline" data-mail-error role="alert">${this.mailError}</div>` : nothing}
-      <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
+      <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null || !!this.mailForm?.both.length} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
   }
 
   /** RESTORE-KEEPS-REMOVED-2810: an address of a backup, that may have been taken off since. */
   private renderMailWaiting(address: string) {
     const shown = ltrIsolate(address);
     const done = (approved: boolean) => {
-      this.mail = mailWaitingDone(this.mail, address, approved);
+      this.setMail(mailWaitingDone(this.mail, address, approved));
       this.renderRoot.querySelector<HTMLElement>('[data-mail-recipients]')?.focus();
     };
     return html`<div class="frow" data-mail-waiting=${address}><div class="l"><b style="overflow-wrap:anywhere">${shown}</b><small>${tr('חזרה מהגיבוי ומחכה לאישור. עד אז לא נשלחות אליה התראות.')}</small></div>

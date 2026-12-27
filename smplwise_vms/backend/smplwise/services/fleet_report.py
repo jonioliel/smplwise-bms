@@ -258,7 +258,7 @@ def collect(settings: Settings, conn: sqlite3.Connection, health: dict[str, Any]
     age_s = bk.get("last_age_s")
     alerts = {"info": 0, "alert": 0, "critical": 0}
     if _table(conn, "notifications"):
-        for sev, n in conn.execute("SELECT severity, COUNT(*) FROM notifications WHERE state = 'open' GROUP BY severity").fetchall():
+        for sev, n in conn.execute("SELECT severity, COUNT(*) FROM notifications WHERE state = 'open' AND source NOT IN ('notify.morning', 'sensor.offline_many') GROUP BY severity").fetchall():
             if sev in alerts:
                 alerts[sev] = _bounded(n)
     check = get_setting(conn, "update.check_result") or "unknown"

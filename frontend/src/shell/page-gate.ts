@@ -33,6 +33,7 @@ const EXACT: Readonly<Record<string, Owners>> = {
   '#/investigate': ['#/investigate/playback'],
   '#/security': ['#/live', '#/live/*', '#/investigate/*', '#/security/alarm'],
   '#/devices': ['#/devices/building'],
+  '#/shift': ['#/shift/*'],
   '#/infra': ['#/infra/*'],
   '#/infra/electricity': ['#/infra/electricity/*'],
   '#/infra/water': ['#/infra/water/*'],
@@ -64,7 +65,11 @@ const UNDER: Readonly<Record<string, Owners>> = {
   '#/live/cameras': [WALL, VIEWS],
   [WALL]: [WALL],
   [VIEWS]: [VIEWS],
-  '#/live/shift': ['#/live/shift'],
+  '#/live/shift': ['#/shift/now'], // SHIFT-NAV-2820: its address before 2.82
+  '#/shift': [],
+  '#/shift/now': ['#/shift/now'],
+  '#/shift/board': ['#/shift/board'],
+  '#/shift/team': ['#/shift/team'],
   '#/kiosk': [WALL],
   '#/kiosk/synoptic': ['#/devices/synoptic'],
   '#/investigate/playback/sync': ['#/investigate/playback/sync'],
@@ -119,6 +124,7 @@ const UNDER: Readonly<Record<string, Owners>> = {
   '#/wiskey/door-windows': ['#/wiskey/door-windows'],
   // the settings: `#/system/x` is its own page (an open one stands for what is under it); these stand under another one
   '#/system/audit/viewing': ['#/system/audit/viewing'],
+  '#/system/shift': ['#/system/security/shift'], // SHIFT-SCREENS-2820: the page is kept by its address of before 2.82
   '#/system/devices': ['#/investigate/health'],
   '#/system/readiness?tab=handover': ['#/system/handover'],
   '#/system/wiskey-validation': ['#/system/access-control', '#/wiskey/tools'],

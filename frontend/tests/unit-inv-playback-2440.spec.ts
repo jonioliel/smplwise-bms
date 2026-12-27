@@ -188,7 +188,7 @@ test('06:RACE-5: the playback screen\'s source - the applied camera is remembere
   expect((p.match(/this\.appliedCamera = /g) ?? []).length).toBe(2);
   const load = p.slice(p.indexOf('private async loadRecordings() {'), p.indexOf('private get markers()'));
   expect(load).toMatch(/const current = this\.recReads\.begin\(\);\s*this\.loadingRec = true;/);
-  expect(load).toMatch(/\]\);\s*if \(!current\(\)\) return;\s*this\.dayEvents = ev\.events;/);
+  expect(load).toMatch(/\]\);\s*if \(!current\(\)\) return;\s*this\.dayEvents = ev\?\.events \?\? \[\];\s*this\.dayEventsUnread = !ev;/); // LOAD-FAILED-2820: a failed read is kept apart
   expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;/);
   expect(load).toMatch(/finally \{\s*if \(current\(\)\) this\.loadingRec = false;/);
   // 06:PERF-1 in the same file: the three lists through the memo, one query for the master player, one transport read per render
@@ -221,7 +221,7 @@ test('06:RACE-2: two dates, reversed answers - the events and recordings shown a
   const h = code('screens/investigate-history-map.ts');
   const day = h.slice(h.indexOf('private async loadDay() {'), h.indexOf('private get instant()'));
   expect(day).toMatch(/const current = this\.dayReads\.begin\(\);\s*const \[ev, recs\] = await Promise\.all\(\[/);
-  expect(day).toMatch(/\]\);\s*if \(!current\(\)\) return;\s*this\.events = ev;/);
+  expect(day).toMatch(/\]\);\s*if \(!current\(\)\) return;\s*this\.events = ev\.at === 'ready' \? ev\.value : \[\];\s*this\.eventsUnread = /); // LOAD-FAILED-2820: a failed read is kept apart
   const init = h.slice(h.indexOf('private async init() {'), h.indexOf('private setPlanImage('));
   expect(init).toMatch(/const current = this\.initReads\.begin\(\);\s*this\.loading = true;/);
   expect((init.match(/if \(!current\(\)\) return;/g) ?? []).length).toBe(3); // after the settings, after the map, in the catch

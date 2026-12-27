@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { installBubbleMock } from './bubble-mocks';
 import { skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BUBBLE-FREEZE-295: this whole file exercises the frozen bubble skin; it skips itself while the skin is frozen (baselines/PNGs stay).
 skipIfFrozen('bubble');
@@ -54,7 +55,7 @@ async function open(page: Page, hash: string, theme: string, outer: string, inne
     await page.evaluate((v) => localStorage.setItem('sw.devices.layout', v), view);
     await page.reload();
   }
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(([o, i]) => !!document.querySelector('sw-app')?.shadowRoot?.querySelector(o)?.shadowRoot?.querySelector(i), [outer, inner] as const, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(250);

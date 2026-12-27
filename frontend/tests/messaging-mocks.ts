@@ -30,8 +30,8 @@ export interface WaMock {
   calls: { method: string; path: string; body: unknown }[];
 }
 
-const PACE = { min_gap_s: 15, jitter_s: 10, per_hour: 30, per_day: 150, per_recipient_hour: 4, hold_when_down_min: 15 };
-const RANGES = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 200], per_day: [1, 1000], per_recipient_hour: [1, 30], hold_when_down_min: [1, 240] };
+const PACE = { min_gap_s: 15, jitter_s: 10, per_hour: 30, per_day: 150, per_recipient_hour: 4, per_recipient_danger_hour: 20, hold_when_down_min: 15 };
+const RANGES = { min_gap_s: [5, 600], jitter_s: [0, 300], per_hour: [1, 200], per_day: [1, 1000], per_recipient_hour: [1, 30], per_recipient_danger_hour: [4, 60], hold_when_down_min: [1, 240] };
 
 export function baseView(o: WaMockOptions, manage: boolean) {
   const on = o.ticketsOn ?? true;

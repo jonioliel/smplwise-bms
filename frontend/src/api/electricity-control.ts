@@ -43,8 +43,8 @@ export interface LimitSettings {
   editable: boolean;
 }
 
-/** METER-SUM-SETTINGS-2800: how a sum of meters is shown; the first choice of each is what the screens do until somebody chooses. */
-export const SUM_CHOICES = { unplaced_mains: ['units', 'dash'], place_sums: ['place', 'building'] } as const;
+/** METER-SUM-SETTINGS-2800: how a sum of meters is shown, and (OPERATOR-CUSTOMER-NAMES-2820) whose name a person who only watches sees; the first choice of each is what the screens do until somebody chooses. */
+export const SUM_CHOICES = { unplaced_mains: ['units', 'dash'], place_sums: ['place', 'building'], viewer_names: ['name', 'number'] } as const;
 export type SumKey = keyof typeof SUM_CHOICES;
 export interface SumSettings {
   values: Record<SumKey, string>;

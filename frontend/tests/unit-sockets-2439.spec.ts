@@ -143,6 +143,29 @@ test.describe('/events/ws (api/events.ts subscribeEvents)', () => {
     f.advance(600_000);
     expect(f.sockets.length).toBe(n);
   });
+
+  test('STREAM-HEARTBEAT-2820: two busy minutes on one socket; the screen is told to read again only after the socket was away', () => {
+    const f = fakeEnv();
+    const events: string[] = [];
+    let again = 0;
+    const stop = withDocument(() => subscribeEvents((e) => events.push(String((e as { id: string }).id)), undefined, f.env, () => (again += 1)));
+    f.last().open();
+    for (let s = 0; s < 120; s += 30) {
+      f.advance(30_000);
+      f.last().send('heartbeat', { ingest: { ok: true } }); // the server's word when nothing else was sent for 30 s
+      f.last().send('event_added', { id: `e${s}` });
+    }
+    expect(f.sockets).toHaveLength(1);
+    expect(events).toEqual(['e0', 'e30', 'e60', 'e90']);
+    expect(again).toBe(0);
+    f.last().drop();
+    f.advance(3_000);
+    expect(f.sockets).toHaveLength(2);
+    expect(again).toBe(0); // connecting is not open
+    f.last().open();
+    expect(again).toBe(1);
+    stop();
+  });
 });
 
 test.describe('/intercom/ws (api/intercom.ts subscribeIntercom)', () => {

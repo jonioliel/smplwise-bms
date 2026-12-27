@@ -206,7 +206,7 @@ export class WkStationLive extends LitElement {
       ${!this.talkHere
         ? nothing
         : talk?.available
-        ? html`<wk-talk-button .stationId=${this.stationId} .talk=${talk} .live=${this.live} data-wk-talk="native" @talk-floor=${this.onFloor}></wk-talk-button>`
+        ? html`<wk-talk-button .stationId=${this.stationId} .stationName=${this.stationName} .talk=${talk} .live=${this.live} data-wk-talk="native" @talk-floor=${this.onFloor}></wk-talk-button>`
         : this.classicHref
           ? html`<wk-action-button tone="dashed" icon="window" block size="lg" href=${this.classicHref} data-wk-talk="classic">${this.classicLabel}</wk-action-button>`
           : nothing}

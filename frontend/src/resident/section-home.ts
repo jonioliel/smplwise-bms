@@ -6,6 +6,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { writeRefusal } from './flow';
+import { documentsScreen, leaveDocuments } from './section-documents'; // DOCUMENTS-APP-2820
 import { partsFor, registerHomePart, registerSection, type SectionCtx } from './registry';
 import { WORDS, text, type Key } from './text';
 
@@ -111,7 +112,10 @@ registerSection({
   feature: null,
   label: WORDS.tabHome,
   icon: ICONS.home,
+  leave: leaveDocuments,
   render: (ctx) => {
+    const doc = documentsScreen(ctx); // DOCUMENTS-APP-2820: an open document stands in place of home (no tab of its own)
+    if (doc) return doc;
     const first = (ctx.me.cards[0]?.name ?? '').trim().split(/\s+/)[0] ?? '';
     const parts = partsFor(ctx.me);
     const nodes: Node[] = [];

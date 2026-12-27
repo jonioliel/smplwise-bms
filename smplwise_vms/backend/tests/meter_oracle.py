@@ -439,7 +439,10 @@ class Counter:
         self.spans += spans
 
     def restart(self) -> None:
-        self.state = type(self.state)(**json.loads(json.dumps(dataclasses.asdict(self.state))))
+        def tuples(x: Any) -> Any:  # the state has tuples, a file has lists
+            return tuple(tuples(y) for y in x) if isinstance(x, list) else x
+
+        self.state = type(self.state)(**{k: tuples(v) for k, v in json.loads(json.dumps(dataclasses.asdict(self.state))).items()})
 
     def replace(self, at: int, start: int | None, final: int | None) -> None:
         """services/energy_store.start_epoch."""

@@ -211,14 +211,15 @@ def test_the_address_and_the_model_of_a_meter(world):
     assert "SERIAL-SECRET-1" not in json.dumps(world.control(), ensure_ascii=False) and "ACME-SECRET-MAKER" not in json.dumps(world.control(), ensure_ascii=False)
 
 
-def test_the_name_of_a_customer_only_for_who_may_know_it(world):
+def test_the_name_of_a_customer_and_the_limit_of_it(world):
     building(world)
     world.customer(4, "חנות 3", "מאפייה לדוגמה")
     m = world.of(4)
-    assert (m["customer"], m["accounts"]) == ({"id": "c-מאפייה לדוגמה", "name": "מאפייה לדוגמה"}, [{"id": "a-חנות 3", "name": "חנות 3"}])
+    assert (m["customer"], m["accounts"]) == ({"id": world.customer_id("מאפייה לדוגמה"), "name": "מאפייה לדוגמה"}, [{"id": "a-חנות 3", "name": "חנות 3"}])
     bind(world.c, world.settings, "lior", "operator", "installation", "*")  # energy.view alone
-    text = json.dumps(world.control("lior"), ensure_ascii=False)
-    assert "מאפייה לדוגמה" not in text and world.control("lior")["customers_visible"] is False
+    assert "מאפייה לדוגמה" in json.dumps(world.control("lior"), ensure_ascii=False)
+    assert world.c.patch(f"{ENERGY}/settings", json={"energy.viewer_names": "number"}).status_code == 200  # OPERATOR-CUSTOMER-NAMES-2820
+    assert "מאפייה לדוגמה" not in json.dumps(world.control("lior"), ensure_ascii=False) and world.control("lior")["customers_visible"] is False
     world.customer(4, "עוד חשבון", "לקוח שני")
     assert world.of(4)["customer"] is None and len(world.of(4)["accounts"]) == 2, "two customers on one meter: none of them is its customer"
 

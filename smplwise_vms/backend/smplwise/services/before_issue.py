@@ -10,7 +10,9 @@ does one in which something unexpected went wrong (`failed`). A reading that the
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
 
 WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
-otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
+otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning.
+
+BILL-VOID-AFTER-PAID-2820: a payment that was marked on a bill for the same days, and whose bills were all voided, is told too: the new bill asks for its whole sum."""
 from __future__ import annotations
 
 import datetime as dt
@@ -24,27 +26,32 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
-from .bill_readings import LOW_LIMIT, Readings
+from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
+
+log = logging.getLogger("smplwise.before_issue")
 
 HELD = "auto_held"  # the event of an automatic bill that stayed a draft
 WAITS = "reading_waits"  # the event of a draft with an unusual reading, however it was made; with an empty list: not any more
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
+METER_SILENT = "meter_silent"  # BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report, so the bill may be too high
 CLIMB = "meter_climb"  # WATER-CLIMB-WARN-2810: only of an automatic bill that was held for it
 CLIMB_TOLD = "climb_told"  # the event of a bill that was issued automatically with a doubtful climb, one for each meter
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
+PAYMENT_MARKED = "payment_marked"  # BILL-VOID-AFTER-PAID-2820: its days were paid by a bill that was voided since
 AUTO_FAILED = "auto_failed"  # something unexpected went wrong while the bill was issued automatically: a person issues it
 KEPT_LINES = 20  # of the readings, in the history of a bill and in the audit log
 
 register("before_issue", {
-    "confirm": ("לפני ההנפקה יש מה לראות: ימים שכבר חויבו בחשבון אחר, או קריאה חריגה של מונה. יש לעבור על הרשימה ולהחליט.",
-                "There is something to see before the bill is issued: days already billed in another bill, or an unusual reading of a meter. Look at the list and decide."),
+    "confirm": ("לפני ההנפקה יש מה לראות: ימים שכבר חויבו בחשבון אחר, תשלום שכבר סומן, או קריאה חריגה של מונה. יש לעבור על הרשימה ולהחליט.",
+                "There is something to see before the bill is issued: days already billed in another bill, a payment that was already marked, or an unusual reading of a meter. Look at the list and decide."),
     "reason": ("יש לכתוב למה מנפיקים את החשבון למרות הקריאה החריגה.", "Write why the bill is issued although a reading of the meter is unusual."),
+    "reason_silent": ("יש לכתוב למה מנפיקים את החשבון למרות שמונה שמוחסר בו לא דיווח.", "Write why the bill is issued although a meter that it subtracts did not report."),
 })
 
 
@@ -55,11 +62,14 @@ class Found:
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
     hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
     also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
+    payments: list[dict[str, str]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
+    also_unchecked: bool = False  # the bills beside an issued one could not be compared: unknown, which is not "none", and says nothing of `payments`
+    draft: bool = True  # an issued bill has nothing left to decide on: what is said of it is said before its void
     named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
     @property
     def why(self) -> list[str]:
-        return [BILLED_DAYS] * bool(self.billed) + _why(self.readings)
+        return [BILLED_DAYS] * bool(self.billed) + [PAYMENT_MARKED] * bool(self.payments and self.draft) + _why(self.readings)
 
     @property
     def revision(self) -> str | None:
@@ -67,11 +77,14 @@ class Found:
             return None
         exact = [[i["bill_id"], i["from"], i["to"], i["multiplied"], sorted(m["id"] for m in i["meters"])] for i in self.billed]
         exact += [[r["meter"]["id"], r["kind"], r["at"], r["amount"]] for r in self.readings.odd]
+        exact += [[p["number"], p["total"], p["on"]] for p in self.payments]
         return hashlib.sha256(json.dumps(exact).encode()).hexdigest()[:16]
 
     def api(self) -> dict[str, Any]:
         return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
-                "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also}
+                "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also,
+                **({"payments": self.payments} if self.payments else {}),
+                **({"also_unchecked": True} if self.also_unchecked else {})}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -81,7 +94,7 @@ class Found:
         if self.why and self.revision != seen:
             raise self.refusal()
         if self.readings.odd and not (reason or "").strip():
-            raise ApiError(422, "issue_reason_required", t("before_issue.reason"), details={"fields": ["reason"]})
+            raise ApiError(422, "issue_reason_required", t("before_issue.reason_silent" if {r["kind"] for r in self.readings.odd} <= {SILENT, OPENING} else "before_issue.reason"), details={"fields": ["reason"]})
 
 
 def _nameless(billed: list[dict[str, Any]], named: frozenset[str] | None) -> list[dict[str, Any]]:
@@ -105,7 +118,7 @@ def as_read(kind: BillKind, conn: sqlite3.Connection, action: str, details: dict
 
 def _why(readings: Readings) -> list[str]:
     kinds = {r["kind"] for r in readings.odd}
-    return [METER_READING] * bool(kinds - {LOW_LIMIT}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
+    return [METER_SILENT] * bool(kinds & {SILENT, OPENING}) + [METER_READING] * bool(kinds - {LOW_LIMIT, SILENT, OPENING}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
 
 
 def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> Readings:
@@ -127,18 +140,25 @@ def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) 
 def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings, hours: list[dict[str, Any]] | None = None,
          named: frozenset[str] | None = None) -> Found:
     """`readings` are those of the computation (Computed.readings), read before the write lock, and so are `hours`. `named`: as in `Found`."""
+    from . import bill_ledger as bl
+
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
-    return Found(billed, _asked_before(kind, conn, readings), parts, hours or [], named=named)
+    return Found(billed, _asked_before(kind, conn, readings), parts, hours or [], payments=bl.payments_left(kind, conn, bill), named=named)
 
 
 def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool, *,
             named: frozenset[str] | None = None) -> Found:
     """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`, which
-    names another bill only to whoever corrects bills everywhere (`corrects`)."""
+    names another bill only to whoever corrects bills everywhere (`corrects`), and the payment that nothing remembers once it is voided."""
     from . import bill_ledger as bl
 
     if bill["state"] != "draft":
-        return Found(also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
+        payments = bl.payments_left(kind, conn, bill)
+        try:
+            return Found(also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects), payments=payments, draft=False)
+        except Exception:  # it reads the meters again; whether there is a payment is known without them, and has to be said before the void
+            log.exception("the bills beside an issued bill were not checked", extra={"bill_id": bill["id"]})
+            return Found(payments=payments, also_unchecked=True, draft=False)
     try:
         bl.refuse_days(kind, conn, bill)
     except ApiError:
@@ -167,6 +187,8 @@ def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found,
     said = {"bills": [b for n, b in enumerate(bills) if b not in bills[:n]],
             "readings": [{"meter_id": r["meter"]["id"], "kind": r["kind"], "at": r["at"], "amount": r["amount"], "count": r["count"], "pace": r["pace"]}
                          for r in sorted(odd, key=lambda r: r["kind"] != LOW_LIMIT)[:KEPT_LINES]]}
+    if found.payments:
+        said["payments"] = found.payments
     if len(odd) > KEPT_LINES:
         said["more_readings"] = len(odd) - KEPT_LINES
     why = (reason or "").strip() if odd else ""
@@ -226,8 +248,10 @@ def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: R
     readings = _asked_before(kind, conn, readings)
     climb = readings.doubtful and CLIMB in _last(kind, conn, bill_id, HELD)["why"]
     said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb]}
-    if readings.odd and len(readings.jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
-        said["jumps"] = [[meter_id, *jump.steps] for (meter_id, _at), jump in sorted(readings.jumps.items())]
+    asked = {(r["meter"]["id"], r["at"]) for r in readings.odd}
+    jumps = [[meter_id, *jump.steps] for (meter_id, at), jump in sorted(readings.jumps.items()) if (meter_id, at) in asked]  # a completion that is only told is not asked about
+    if readings.odd and len(jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
+        said["jumps"] = jumps
     return said if said != _waits(kind, conn, bill_id) else None
 
 
@@ -243,7 +267,9 @@ def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readi
 def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> None:
     """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
     settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway.
-    A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled."""
+    A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled. METER-REPLAY-2820: a draft that
+    waits for a reading, and has one that this version asks about by itself, is not computed as in 2.81.0 as well: it would wait all the same.
+    Not when a meter that is taken off reports by now, or stopped: the draft then says something else."""
     with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
         waiting_now = [r["id"] for r in rconn.execute(
             f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
@@ -255,8 +281,14 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
                 if bill is None:
                     continue
                 taken = bill_removed.elsewhere(kind, rconn, bill["account_id"], bill_id, bill["replaces_bill_id"])  # as the computation reads it
-                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken)
-                if readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
+                said = _waits(kind, rconn, bill_id)
+                kept = METER_READING in said["why"] and "jumps" not in said  # a jump may be off the bill before, and a limit may have been approved
+                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken,
+                                              first=bill_removed.first(kind, rconn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])),
+                                              hold_catch_up=bill_catch_up.choice(kind, rconn).hold,
+                                              enough=lambda r, kept=kept, why=said["why"]: kept and set(_why(r)) - {METER_LIMIT} == set(why) & {METER_SILENT, METER_READING}
+                                              and any(x["kind"] not in (LOW_LIMIT, "jump", SILENT, OPENING) for x in r.odd))
+                if readings is None or readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:
                 if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ? AND state = 'draft' AND row_version = ?", (bill_id, bill["row_version"])).fetchone():
@@ -272,6 +304,8 @@ def waits_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> st
 
 def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict[str, Any]:
     """`waits_for`, and the period of the bill it waits for when it is one (for a summary of a bill)."""
+    from . import bill_ledger as bl
+
     def said(why: str | None, other: sqlite3.Row | None = None) -> dict[str, Any]:
         return {"waits_for": why, "waits_for_period": {"from": other["period_start"], "to": (dt.date.fromisoformat(other["period_end"]) - dt.timedelta(days=1)).isoformat()} if other is not None else None}
 
@@ -281,6 +315,8 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
     otherwise = AUTO_FAILED if AUTO_FAILED in held else None  # what a person has to approve is said first
     if BILLED_DAYS in held and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
         return said(BILLED_DAYS)
+    if PAYMENT_MARKED in held and bl.payments_left(kind, conn, bill):
+        return said(PAYMENT_MARKED)
     last = _waits(kind, conn, bill["id"])
     if "jumps" in last:
         if bill_removed.done(kind, conn, bill, last["jumps"]):

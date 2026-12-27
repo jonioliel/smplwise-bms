@@ -82,7 +82,7 @@ and the all-caps "SMPLWISE" no longer name the product on screen.
 |---|---|
 | "VMS", "ה־VMS", "SMPLWISE" as the product | "Arx" (or "המערכת" when the sentence reads better without a name) |
 | "SMPLWISE VMS" as the add-on's name (settings screens only) | "SmplWise Arx" - the name Home Assistant lists |
-| "מנהל מערכת VMS" / "מנהל VMS" / "מנהל ה־VMS" (the `system_admin` role) | "מנהל מערכת" / "מנהל המערכת" |
+| "מנהל מערכת VMS" / "מנהל VMS" / "מנהל ה־VMS" / "מנהל Arx" / "מנהל הרשאות" / "מנהל ראשון" (the `system_admin` role; ROLE-NAME-2820) | "מנהל מערכת" / "מנהל המערכת" |
 | "תפקיד VMS" | "תפקיד במערכת" |
 | "גשר SMPLWISE" inside הגדרות › מערכת | "גשר Arx" |
 | "גשר SMPLWISE" outside the settings screens | "הגשר" (or dropped: "הפעולות רצות בזהות המשתמש") |

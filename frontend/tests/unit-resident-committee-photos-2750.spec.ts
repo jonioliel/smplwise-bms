@@ -86,9 +86,10 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     expect(srcs).toEqual(['url']);
     expect(c).toMatch(/url\.startsWith\('blob:'\)/);
     expect(c).not.toMatch(/\bctx\.saved\b|localStorage|sessionStorage|indexedDB|caches\.|FileReader|toDataURL/);
-    // no other module of the page draws a picture from a variable address: the developer's logo (dom.ts) and the committee photo only
+    // no other module of the page draws a picture from a variable address: the developer's logo (dom.ts), the committee photo and a
+    // document's page (DOCUMENTS-APP-2820: documents.ts, the same rule - unit-resident-documents-2820) only
     for (const f of readdirSync(RES).filter((n) => n.endsWith('.ts'))) {
-      if (f === 'dom.ts' || f === 'committee-mode.ts') continue;
+      if (f === 'dom.ts' || f === 'committee-mode.ts' || f === 'documents.ts') continue;
       expect(code(f), f).not.toMatch(/\.src\s*=|createObjectURL/);
     }
     // the sections' API carries the picture door, and the page hands the gate client's own to every section

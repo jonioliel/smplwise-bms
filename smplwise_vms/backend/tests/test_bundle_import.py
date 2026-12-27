@@ -360,11 +360,11 @@ def test_permissions_are_checked_before_the_body(settings, monkeypatch, tmp_path
     r = b.post("/api/v1/cases/bundles/import", content=data, headers={**as_user("dan"), **ZIP})
     assert r.status_code == 201
     cid = r.json()["case"]["id"]
-    # the scoped operator sees the imported case but not its items (they belong to no camera of hers)
-    d = b.get(f"/api/v1/cases/{cid}", headers=as_user("sara")).json()
-    assert d["items"] == [] and d["hidden_items"] == 4
+    # SCOPE-LISTS-2820: the imported items belong to no camera of the scoped operator, so the case is not among hers
+    assert b.get(f"/api/v1/cases/{cid}", headers=as_user("sara")).status_code == 404
+    assert cid not in [x["id"] for x in b.get("/api/v1/cases", headers=as_user("sara")).json()["cases"]]
     snap = next(i for i in b.get(f"/api/v1/cases/{cid}").json()["items"] if i["kind"] == "snapshot")
-    assert b.get("/" + snap["file_url"], headers=as_user("sara")).status_code == 403
+    assert b.get("/" + snap["file_url"], headers=as_user("sara")).status_code == 404
     with b.app.state.db.connection() as conn:
         denied = conn.execute("SELECT COUNT(*) FROM audit_log WHERE decision = 'denied' AND action IN ('events.read', 'cases.manage')").fetchone()[0]
     assert denied >= 5 and _staging_empty(sb)

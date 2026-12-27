@@ -75,9 +75,9 @@ test('06:RACE-3: a late failure of an earlier filter does not put an error over 
 test('06:RACE-3 / 06:EVT-2: the list\'s source - the guard, the read on a route change, the timers cleared on leaving', () => {
   const e = code('screens/investigate-events.ts');
   const load = e.slice(e.indexOf('private async load() {'), e.indexOf('private onSearchInput('));
-  expect(load).toMatch(/const current = this\.reads\.begin\(\);\s*this\.loadedFor = \{ cameraId: this\.cameraId, date: this\.date \};/);
+  expect(load).toMatch(/const current = this\.reads\.begin\(\);[^\n]*\s*(?:const told[^\n]*\s*)?this\.loadedFor = \{ cameraId: this\.cameraId, date: this\.date \};/);
   expect(load).toMatch(/const r = await listEvents\(\{[^\n]*\}\);\s*if \(!current\(\)\) return;\s*this\.events = r\.events;/);
-  expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*this\.error = describeError\(err\);/);
+  expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*(?:this\.toldMeanwhile = null;\s*)?this\.error = describeError\(err\);/);
   expect(e).toMatch(/protected willUpdate\(changed: PropertyValues\) \{\s*if \(!\(changed\.has\('cameraId'\) \|\| changed\.has\('date'\)\) \|\| !this\.loadedFor \|\| !isApi\(\)\) return;\s*if \(this\.loadedFor\.cameraId !== this\.cameraId \|\| this\.loadedFor\.date !== this\.date\) void this\.load\(\);/);
   const off = e.slice(e.indexOf('disconnectedCallback() {'), e.indexOf('protected willUpdate('));
   for (const line of ['this.thumbs.stop();', 'window.clearTimeout(this.qTimer);', 'window.clearTimeout(this.rowPreviewTimer);', 'window.clearTimeout(this.pushReloadTimer);', 'this.reads.cancel();']) expect(off, line).toContain(line);
@@ -128,7 +128,8 @@ test('06:EVT-1: the four tests the screen always made are unchanged - day, camer
   const e = code('screens/investigate-events.ts');
   const pushed = e.slice(e.indexOf('private onPushed('), e.indexOf('private fmt('));
   expect(pushed).toMatch(/const action = pushedAction\(/);
-  expect(pushed).toMatch(/if \(action === 'drop'\) return;\s*if \(action === 'reload'\) \{\s*window\.clearTimeout\(this\.pushReloadTimer\);\s*this\.pushReloadTimer = window\.setTimeout\(\(\) => void this\.load\(\), 1000\);\s*return;/);
+  expect(pushed).toMatch(/if \(action === 'drop'\) return;\s*if \(action === 'reload'\) \{\s*this\.reloadSoon\(\);\s*return;/);
+  expect(pushed).toMatch(/private reloadSoon\(\) \{\s*window\.clearTimeout\(this\.pushReloadTimer\);\s*this\.pushReloadTimer = window\.setTimeout\(\(\) => void this\.load\(\), 1000\);/);
 });
 
 // ---------------------------------------------------------------- 06:EVT-2 the pending thumbnail
@@ -321,7 +322,9 @@ test('06:RACE-4 / 06:RACE-7: the sources - the event page and the case page chec
   expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*this\.error = describeError\(err\);/);
   expect(d).toMatch(/const route = await getEventRoute\(id\);\s*if \(!this\.showing\(id\)\) return;\s*this\.route = route;/);
   expect(d).toMatch(/const corr = await getCorrelation\(id\);\s*if \(this\.showing\(id\)\) this\.corr = corr;/);
-  expect(d).toMatch(/if \(this\.showing\(ev\.id\)\) this\.nearby = r\.events\.filter/);
+  // LOAD-FAILED-2820: the nearby read keeps its failure too, so both ends leave before they write anything
+  expect(d).toMatch(/const r = await listEvents\([^\n]*\);\s*if \(!this\.showing\(ev\.id\)\) return;\s*this\.nearby = r\.events\.filter/);
+  expect(d).toMatch(/catch \(error\) \{\s*if \(!this\.showing\(ev\.id\)\) return;\s*this\.nearby = \[\];\s*this\.nearbyUnread = \{ error \};/);
   expect(d).toMatch(/const b = await loadMap\(floorId\);\s*if \(this\.ev\?\.id !== evId\) return;/);
   expect(d).toMatch(/if \(this\.showing\(ev\.id\)\) this\.playerError = describeError\(err\);/);
   const c = code('screens/investigate-cases.ts');

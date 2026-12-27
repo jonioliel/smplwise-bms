@@ -125,6 +125,7 @@ export interface TenantChargePreview {
   count: number;
   total_minor: number;
   problems: number;
+  same: TenantChargeSame[];
   units: TenantChargePreviewUnit[];
 }
 
@@ -154,6 +155,18 @@ export interface TenantChargeReporter {
   name: string;
   at: string;
   note?: string;
+}
+
+/**
+ * PAYMENT-ASK-ONCE-2820: a demand of the building that is there already and asks some of the same units for the same: title, prices and
+ * due date, or a monthly one that is open.
+ */
+export interface TenantChargeSame {
+  id: string;
+  title: string;
+  state: "closed" | "open";
+  recurrence: "monthly" | "once";
+  created_at: string;
 }
 
 /**

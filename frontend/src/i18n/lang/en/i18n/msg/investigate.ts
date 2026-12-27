@@ -923,4 +923,6 @@ export const en = {
   // FIX-VD4-2572
   'חלק מהקבצים בשעה שחוזרת במעבר לשעון חורף: המקליט מציין אותם בשעון קיר בלבד, ולכן זמניהם בייצוא משוערים ועשויים לסטות בשעה.': 'Some files lie in the hour repeated by the change to winter time: the recorder names them in wall-clock time only, so their times in the export are a guess and may be an hour off.',
   'הטווח מתחיל או מסתיים בשעה שחוזרת במעבר לשעון חורף: המקליט אינו מבחין בין שני המופעים שלה, ולכן אי אפשר לקבוע אם יש בה הקלטה.': 'The range starts or ends in the hour repeated by the change to winter time: the recorder cannot tell its two occurrences apart, so whether it holds a recording cannot be stated.',
+  'האירועים לא נטענו': 'The events did not load',
+  'לנסות שוב': 'Try again',
 };

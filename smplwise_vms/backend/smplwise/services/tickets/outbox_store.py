@@ -252,9 +252,9 @@ class BoundSendLedger:
         ma.SqliteSendLedger(self._io.write()).forget(row_id)
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]:
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]:
         with self._io.read("messaging.ledger") as conn:
-            return ma.SqliteSendLedger(conn).times(since=since, account_key=account_key, recipient_key=recipient_key, kinds=kinds)
+            return ma.SqliteSendLedger(conn).times(since=since, account_key=account_key, recipient_key=recipient_key, kinds=kinds, use_keys=use_keys)
 
     def last_at(self, account_key: str) -> dt.datetime | None:
         with self._io.read("messaging.ledger") as conn:

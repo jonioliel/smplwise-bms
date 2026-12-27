@@ -209,7 +209,8 @@ def test_issue_numbers_in_the_shared_space_then_sent_paid_correct(app):
     orig = c.get(f"{API}/bills/{b['id']}").json()
     assert orig["state"] == "void" and orig["replaced_by_bill_id"] == d["id"]
     lst = c.get(f"{API}/bills").json()
-    assert lst["counts"]["void"] == 1 and lst["counts"]["issued"] == 1 and lst["sums"]["open"] == "649.95"
+    assert lst["counts"]["void"] == 1 and lst["counts"]["issued"] == 1
+    assert lst["sums"]["open"] == "0.00", "649.95 were paid and the correction is 649.95: nothing is left (BILL-PAID-DIFFERENCE-2820)"
 
 
 def test_overlap_draft_exists_and_void_needs_a_reason(app):

@@ -48,6 +48,7 @@
     "החדרים נשמרו, אבל {n} מהם נשארו בלי סוג או קישור לאזור ({names}): {error}. שמירה נוספת תחליף אותם, בלי כפילות.": "rooms - \"מהם\" tells the masculine",
     "החודש האחרון: {month} · {sent} נשלחו": "recipients of the monthly report (נמענים, masculine)",
     "הייבוא הסתיים: הועתקו {n} כינויים, {m} נשארו כמו שהם.": "aliases (כינויים, masculine)",
+    "הימים {from} - {to} לא ייכנסו לחשבון אוטומטי, כי כבר הוכן חשבון לחלק מהתקופה. כשהתקופה תסתיים אפשר יהיה להכין להם טיוטה כאן.": "dates, not a count: the days from one to the other (ימים, masculine)",
     "הערכים של {name} השתנו ב־NVR. נטען מחדש.": "not a count: a name",
     "השוואת מצבים אחרונה ({at}): {read} נקראו · {repaired} תוקנו · {older} חדשים יותר נשמרו · {live} עודכנו בזמן אמת · {failed} לא נכתבו": "states (מצבים, masculine)",
     "השינוי בוטל חלקית - {fields} לא הוחזרו": "not a count: a list of names",

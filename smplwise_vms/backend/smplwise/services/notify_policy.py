@@ -24,11 +24,11 @@ from . import notify_policy_text, values
 SEVERITIES = ("info", "alert", "critical")
 SEVERITY_RANK = {"info": 0, "alert": 1, "critical": 2}
 CATEGORIES = ("safety", "alerts", "doors", "device_faults", "automations", "system", "security", "tickets", "maintenance", "building")  # building: NOTICEPUSH-295 (the notice board's push, services/notices/push.py); tickets: CR-038 (services/tickets/notify_sources.py); maintenance: CR-MAINT215 (owner answer 24.10 q20)
-RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "ticket_managers", "ticket_assignee", "rfq_managers", "elevator", "temperature", "energy_bills", "water", "maintenance", "scenario", "notice", "calendar_attendee", "bridge_key_owner")  # bridge_key_owner: WXH-LEFTOVERS-2405 (services/bridge_key_notice.py: the owner contacts and every system administrator); calendar_attendee: CAL-ATTENDEES-2343 (services/calendar/attendee_notices.py); notice: NOTICEPUSH-295 (the notice's audience, services/notices/push.py); scenario: XSCENARIO109-295; maintenance: CR-MAINT215 (services/maintenance/reminders.py)  # water: CR-WATER78 slice 2 (services/water_alerts.py)  # energy_bills: ELECBILL77 (holders of energy.bills); elevator: the recipients chosen in Settings > Infrastructure > Elevators (services/elevator_alerts.py)  # rfq_managers: TKRFQ5 (services/tickets/rfq_notify.py); ticket_*: CR-038 (services/tickets/notify_bridge.py); generator: the routing saved on the generator screen (services/generator_alerts.py)
+RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "ticket_managers", "ticket_assignee", "rfq_managers", "elevator", "temperature", "energy_bills", "water", "maintenance", "scenario", "notice", "calendar_attendee", "bridge_key_owner", "intake_managers")  # bridge_key_owner: WXH-LEFTOVERS-2405 (services/bridge_key_notice.py: the owner contacts and every system administrator); calendar_attendee: CAL-ATTENDEES-2343 (services/calendar/attendee_notices.py); notice: NOTICEPUSH-295 (the notice's audience, services/notices/push.py); scenario: XSCENARIO109-295; maintenance: CR-MAINT215 (services/maintenance/reminders.py)  # water: CR-WATER78 slice 2 (services/water_alerts.py)  # energy_bills: ELECBILL77 (holders of energy.bills); elevator: the recipients chosen in Settings > Infrastructure > Elevators (services/elevator_alerts.py)  # rfq_managers: TKRFQ5 (services/tickets/rfq_notify.py); ticket_*: CR-038 (services/tickets/notify_bridge.py); generator: the routing saved on the generator screen (services/generator_alerts.py)
 CHANNELS_V1 = ("inbox", "webpush", "email", "app", "announce", "whatsapp")  # app = the SmplWise Arx phone app through the push relay (CR-027); announce = a spoken announcement (ANN2, services/announce_channel.py); whatsapp = the user's own number through the tickets module's WhatsApp infrastructure (NOTIFWA, services/notify_whatsapp.py)
 CHANNELS_RESERVED = ("ha_mobile",)
-NO_WHATSAPP_SOURCES = ("notify.whatsapp_number",)  # NOTIFWA re-review R2: a notice about the WhatsApp number never goes to WhatsApp
-SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
+NO_WHATSAPP_SOURCES = ("notify.whatsapp_number", "shift.whatsapp_asked")  # NOTIFWA re-review R2: a notice about the WhatsApp number never goes to WhatsApp
+SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
 
@@ -64,6 +64,14 @@ SOURCES: tuple[Source, ...] = (
     _s("sensor.gas", "גז", "safety", "critical", "גז", "{name} זיהה גז.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("sensor.co", "פחמן חד־חמצני", "safety", "critical", "פחמן חד־חמצני", "{name} זיהה פחמן חד־חמצני.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("alarm.triggered", "אזעקה הופעלה", "safety", "critical", "אזעקה הופעלה", "{name} עבר למצב \"הופעלה\".", resolve_notice=True, subject="alarm_panel", resolve_text="האזעקה כובתה"),
+    # ALERTS-REACH-2820: a detector or a panel that cannot be reached cannot warn. Pushed, unlike `device.unavailable`; told again every 12 hours while it
+    # lasts, so what quiet hours held back (they are not sent later) is told during the day
+    _s("sensor.offline", "גלאי בטיחות לא מדווח", "safety", "alert", "גלאי בטיחות לא מדווח", "{name} לא מדווח, ולכן לא יזהיר מפני סכנה.", after_s=900, window_s=43200, resolve_notice=True,
+       resolve_text="הגלאי חזר לדווח"),
+    _s("sensor.offline_many", "כמה גלאי בטיחות לא מדווחים", "safety", "alert", "כמה גלאי בטיחות לא מדווחים", "{number} גלאי בטיחות לא מדווחים, ולכן לא יזהירו מפני סכנה.", window_s=43200,
+       resolve_notice=True, subject="area", resolve_text="הגלאים חזרו לדווח"),
+    _s("alarm.offline", "לוח האזעקה לא מדווח", "safety", "alert", "לוח האזעקה לא מדווח", "{name} לא מדווח, ולכן אזעקה לא תגיע לכאן.", after_s=900, window_s=43200, resolve_notice=True,
+       subject="alarm_panel", resolve_text="לוח האזעקה חזר לדווח"),
     _s("alarm.arm_failed", "דריכת האזעקה נכשלה", "safety", "alert", "דריכת האזעקה נכשלה", "{name} לא אישר את הדריכה.", window_s=60, subject="alarm_panel", resolves=False),
     _s("alarm.state", "דריכה וניטרול של האזעקה", "doors", "info", "מצב האזעקה השתנה", "{name}: {state}.", window_s=60, push=False, enabled=False, subject="alarm_panel", resolves=False),
     # ---- faults
@@ -140,6 +148,9 @@ SOURCES: tuple[Source, ...] = (
     # keeps only water.bills holders while the water module is on). Period only, never an amount, a customer or an account name.
     _s("water.bill_draft", "חשבונות מים: טיוטה מוכנה", "system", "info", "טיוטת חשבון מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="water_bills", resolves=False, app=True),
+    # BILL-FAIL-SHOWN-2820 (services/energy_notify.bills_failed): automatic bills failed a second time - to the people of the drafts. A count alone.
+    _s("water.bill_failed", "חשבונות מים: חשבון לא הופק", "system", "alert", "חשבונות מים לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
+       who="energy_bills", subject="water_bills", resolves=False, app=True),
     # XSCENARIO109-295 (CR-SCENARIO109 sections 4 and 8, owner Q7 = 216 a): a scenario's notify action. Two rows per fire: the detailed one to
     # the addressed people who may see every module the scenario reads, the generic one (no values) to the other addressed people. The
     # recipients are the action's own list (rule `scenario`, chosen in the editor; default list in Settings). Listed only while the module is on.
@@ -234,6 +245,11 @@ SOURCES: tuple[Source, ...] = (
     # ---- automations
     _s("schedule.not_confirmed", "תזמון לא בוצע", "automations", "alert", "תזמון לא בוצע", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule", resolve_text="הריצה הבאה אושרה"),
     _s("automation.failed", "אוטומציה נכשלה", "automations", "alert", "אוטומציה נכשלה", "{name}: {detail}.", window_s=600, who="managers", subject="automation", resolves=False),
+    # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
+    _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות משעות השקט", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=1,
+       subject="scenario", resolves=False),
+    # SYSTEM-DOWN-2820 (services/was_down.py)
+    _s("system.was_down", "המערכת לא פעלה", "system", "alert", "המערכת לא פעלה", "המערכת לא פעלה מ־{since} עד {until}. בזמן הזה לא נשלחו התראות.", who="managers", subject="system", resolves=False),
     _s("automation.notify", "הודעה מאוטומציה", "automations", "alert", "הודעה מאוטומציה", "{name}.", window_s=600, subject="automation", resolves=False),
     # WA-CONSENT-LINK (services/intercom_consent.py): a message held for a person's consent was not sent (declined / no answer / ...) - to the
     # SENDER only, in the app; no person name, no text, no number
@@ -241,6 +257,21 @@ SOURCES: tuple[Source, ...] = (
        push=False, subject="session", resolves=False),
     _s("bulk.partial", "תוצאת פעולה קבוצתית / סצנה", "automations", "info", "פעולה קבוצתית", "{name}: {detail}.", window_s=3600, who="initiator", push=False, subject="bulk_job", resolves=False),
     # ---- security
+    # SHIFT-ROSTER-2820 (services/shifts/tell.py): a worker about the own shifts, to that person only
+    _s("shift.assigned", "שובצת למשמרת", "automations", "info", "שובצת למשמרת", "{team}: {when}.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.changed", "השיבוץ שלך השתנה", "automations", "info", "השיבוץ שלך השתנה", "{team}: {when}.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.swap_asked", "בקשה להחלפת משמרת", "automations", "info", "מבקשים ממך להחליף משמרת", "{team}: {when}. אפשר לאשר או לסרב במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.swap_agreed", "החלפת משמרת אושרה", "automations", "info", "ההחלפה אושרה", "{team}: {when}.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.swap_declined", "החלפת משמרת נדחתה", "automations", "info", "ההחלפה לא אושרה", "{team}: {when}. המשמרת נשארת שלך.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.alert_passed", "התראה הועברה לטיפולך", "automations", "alert", "התראה הועברה לטיפולך", "צוות {team}. הפרטים במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.team_joined", "צורפת לצוות", "automations", "info", "צורפת לצוות משמרת", "צורפת לצוות {team}. מנהל הצוות רואה מתי המשמרות שלך ואיך להשיג אותך.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.swap_for_you", "ביקשו החלפה בשבילך", "automations", "info", "ביקשו להחליף אותך במשמרת", "{team}: {when}. מנהל הצוות ביקש, וההחלפה תלויה בתשובה.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.alerts_waiting", "התראות פתוחות בתחילת משמרת", "automations", "alert", "{count} התראות פתוחות מהמשמרת הקודמת", "{critical} מהן קריטיות.{rules} הרשימה במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.safety_waiting", "הרבה התראות בטיחות מאותו סוג בתחילת משמרת", "automations", "alert", "בטיחות: {name}, {count} התראות", "{count} התראות פתוחות שאיש לא לקח. מקום: {place}. הרשימה במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.event_waiting", "התראה שפתחה אירוע חי, בתחילת משמרת", "automations", "alert", "{name}, ונפתח אירוע חי", "{what}. בעקבות ההתראה נפתח אירוע חי: {event}. איש לא לקח אותם. הרשימה במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.people_missing", "אנשי צוות בלי חשבון אחרי שחזור", "automations", "alert", "חסרים אנשים בצוות אחרי שחזור", "צוות {team}: {count} בלי חשבון במערכת הזאת. השמות במסך הצוות, ושם בוחרים מי במקומם.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.task_nobody", "אין איש במשמרת בזמן של משימת תחזוקה", "automations", "alert", "אין איש במשמרת בזמן של משימת תחזוקה", "{name}, {when}. צוות {team}. אפשר לשבץ עובד בלוח המשמרות.", who="initiator", subject="session", resolve_text="הסתיים"),
+    _s("shift.whatsapp_asked", "בקשה לחבר וואטסאפ", "automations", "info", "בקשה לחבר וואטסאפ", "צוות {team} מבקש לשלוח לך התראות בוואטסאפ. אפשר לאשר בהגדרות › התראות.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("security.new_signin", "כניסה חדשה / גישה מרחוק", "security", "alert", "כניסה חדשה לחשבון", "כניסה ממכשיר חדש. אם זה לא אתה - נתק את הכניסה.", window_s=3600, who="initiator", subject="session", resolves=False),
     # NOTIFWA re-review R2: the number behind the user's own WhatsApp opt-in changed - told in the app (and by push / the phone app),
     # NEVER on WhatsApp (that would reach the new number); no digits in it
@@ -365,6 +396,8 @@ SOURCES: tuple[Source, ...] = (
     # Listed only while the installation has billing accounts (services/energy_notify.listed); phone app on by default, WhatsApp off.
     _s("energy.bill_draft", "חשבונות חשמל: טיוטה מוכנה", "system", "info", "טיוטת חשבון חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="energy_bills", resolves=False, app=True),
+    _s("energy.bill_failed", "חשבונות חשמל: חשבון לא הופק", "system", "alert", "חשבונות חשמל לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
+       who="energy_bills", subject="energy_bills", resolves=False, app=True),  # BILL-FAIL-SHOWN-2820, as `water.bill_failed`
     # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
     # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
     # the bridge key's. Who and which details, never a number or a link. Listed and sent only while the billing settings say so.

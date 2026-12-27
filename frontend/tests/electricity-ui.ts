@@ -16,6 +16,12 @@ export interface Ctl {
   resident_bills?: boolean;
   empty?: boolean;
   fail?: string;
+  /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; the account whose status does not load */
+  not_made?: number;
+  /** BILL-DAYS-NOT-BILLED-2820: how many groups have days on no bill; and those of the group a1 */
+  unbilled?: number;
+  days_lost?: 'before';
+  status_fail?: string;
   pdf_failed?: boolean;
   pdf_error?: string;
   create_error?: string;
@@ -27,7 +33,9 @@ export interface Ctl {
   /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  /** WATER-BILLS-200-2820: this many older bills, a month each */
+  history?: number;
 }
 export interface Opts {
   skin?: SkinId;

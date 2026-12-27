@@ -207,7 +207,7 @@ def can_and_reasons(ctx: scope.Ctx, env: Env, row: Row, rd: dict[str, Any] | Non
     if env.code_view and rd is not None:
         ents = facts["targets"]
         a = ctx.access
-        code_ok = a.wide(scope.CODE_VIEW) or (bool(ents) and all(a.allowed(scope.CODE_VIEW, e) for e in ents))
+        code_ok = all(a.allowed(scope.CODE_VIEW, e) for e in ents) if ents else a.whole(scope.CODE_VIEW)
     can = {"edit": edit, "code_view": code_ok, "toggle": toggle_ok, "run": run_ok, "delete": delete_ok, "copy": edit and not (kind == "scene" and row.source == "integration")}
     shown = [{k: v for k, v in r.items() if not k.startswith("_") and k != "path"} for r in reasons]
     return can, shown

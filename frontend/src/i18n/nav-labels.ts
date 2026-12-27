@@ -549,6 +549,37 @@ const NAV_MC: Record<Lang4, Record<NavMcKey, string>> = {
   },
 };
 
+/** SHIFT-NAV-2820: the shift area and its pages. ar, ru: an initial translation - needs a native review (dev-marked). */
+type NavShKey = 'area' | 'now' | 'board' | 'team';
+const NAV_SH: Record<Lang4, Record<NavShKey, string>> = {
+  he: {
+    // i18n-keep-start: the Hebrew side of a table whose English is beside it
+    area: 'משמרת',
+    now: 'עכשיו',
+    board: 'לוח',
+    team: 'צוות',
+    // i18n-keep-end
+  },
+  en: {
+    area: 'Shift',
+    now: 'Now',
+    board: 'Board',
+    team: 'Team',
+  },
+  ar: {
+    area: 'الوردية',
+    now: 'الآن',
+    board: 'الجدول',
+    team: 'الفريق',
+  },
+  ru: {
+    area: 'Смена',
+    now: 'Сейчас',
+    board: 'График',
+    team: 'Команда',
+  },
+};
+
 /** ELEC-ONE-PLACE-2780: the parts of an electricity or a water account, of the water settings and of the infrastructure settings. */
 type NavIrKey = 'status' | 'history' | 'bills' | 'waterPrices' | 'waterAlerts' | 'prices' | 'calendar' | 'business' | 'meter-tree' | 'meter-alerts' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'insights';
 const NAV_IR: Record<Lang2, Record<NavIrKey, string>> = {
@@ -636,4 +667,6 @@ export const navPt = (key: NavPtKey, vars?: Vars, lang: Lang2 = lang2()): string
 export const navIt = (key: NavItKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IT, lang, key, vars);
 /** METER-CONTROL-2780 (four columns). */
 export const navMc = (key: NavMcKey, vars?: Vars, lang: Lang4 = lang4()): string => col(NAV_MC, lang, key, vars);
+/** SHIFT-NAV-2820 (four columns). */
+export const navSh = (key: NavShKey, vars?: Vars, lang: Lang4 = lang4()): string => col(NAV_SH, lang, key, vars);
 export const navIr = (key: NavIrKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IR, lang, key, vars);

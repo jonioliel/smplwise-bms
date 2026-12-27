@@ -24,7 +24,8 @@
         "ended",
         "expired",
         "failed",
-        "closed"
+        "closed",
+        "revoked"
       ]
     },
     "requested_at": {
@@ -83,7 +84,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Null today: no verified media anchor is measured yet."
     },
     "time_precision": {
       "enum": [
@@ -131,6 +133,31 @@
         "frame_step",
         "supported_speeds"
       ]
+    },
+    "playback_end_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "username": {
+      "type": "string"
+    },
+    "bytes_down": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "moved_to_next_segment": {
+      "type": "boolean",
+      "description": "Create and seek only: there was no recording at the asked time and the session starts at the next one."
+    },
+    "clock_change_note": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Create and seek only, when the start is in the hour that the autumn clock change repeats."
     }
   },
   "required": [
@@ -145,9 +172,14 @@
     "time_precision",
     "media_handle",
     "expires_at",
-    "capabilities"
+    "capabilities",
+    "playback_end_at",
+    "username",
+    "bytes_down",
+    "seconds"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:smplwise:schema:playback:1.0",
-  "title": "Planned playback API response; media handle is scoped and not a raw source URL"
+  "$id": "urn:smplwise:schema:playback:1.1",
+  "title": "Playback session as the server answers it; the media handle is scoped and not a raw source URL",
+  "description": "What /playback/sessions answers (services/playback.to_dict, wire/playback.PlaybackSession). Gap against MASTER_SPEC_HE.md chapter 24, open until the owner decides: the specification also puts source_start and transport in a session, and the server answers neither."
 }

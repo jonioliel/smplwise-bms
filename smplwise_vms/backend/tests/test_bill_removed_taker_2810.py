@@ -177,7 +177,8 @@ def test_what_a_neighbour_took_off_is_not_of_who_had_the_meter_before(world):  #
 
 
 def test_who_entered_took_it_off_first(world):  # noqa: F811
-    """The last bill of who left was issued as it was, and who entered took off 19, all that was too much. A correction of the last bill has nothing left to take off."""
+    """The last bill of who left was issued as it was, and who entered took off 19, all that was too much. A correction of the last bill has nothing left to take off.
+    METER-REPLAY-2820: it says as well what it has of the false numbers itself. The two bills together are right, and this one is not."""
     world.false, world.jumps = [(225, 350, 330)], [230, 300]
     world.until(349)
     new = _hand_over(world, dt.date(2026, 10, 11))
@@ -185,7 +186,9 @@ def test_who_entered_took_it_off_first(world):  # noqa: F811
     last = _bill(world, world.aid, A)
     world.until(504)
     _bill(world, new, SHORT, 19)
-    assert [(r["kind"], r["take_off"]) for r in world.said(world.correct(last))["readings"] if r["kind"] != "level_down"] == [("offset", None)]
+    said = [(r["kind"], r["amount"], r["take_off"]) for r in world.said(world.correct(last))["readings"] if r["kind"] != "level_down"]
+    assert [(kind, off) for kind, _amount, off in said] == [("offset", None), ("overcounted", None)]
+    assert said[1][1] == world.text(19), "its own part, also when another bill took all of it off"
 
 
 def test_a_turnover_that_was_done_says_who_was_before_and_after(w):  # noqa: F811

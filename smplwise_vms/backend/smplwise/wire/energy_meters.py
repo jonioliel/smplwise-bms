@@ -111,6 +111,7 @@ class EnergyHeld(WireModel):
     """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
     at: str
     value_kwh: float
+    until: str | None  # METER-REPLAY-2820: numbers that are probably old wait, until then at the latest; null when it waits for the next reading
 
 
 class EnergyMeter(WireModel):
@@ -361,6 +362,14 @@ class EnergySeriesPoint(WireModel):
     wh: int | None
     kwh: float | None
     coverage: Coverage
+    gap: Literal["split", "added"] = Field(default=None, description="With `gaps=true`, a day: a share of a gap, or the whole of one.")
+
+
+class MeterCaughtUp(WireModel):
+    """METER-GAP-CAUGHT-UP-2820: a day or more in which the meter was not read, by the local days, and it brought everything afterwards. `added_day` null: divided evenly over these days."""
+    first_day: str
+    last_day: str
+    added_day: str | None = Field(description="The day that has all of it, because the sensor went on showing its last number.")
 
 
 class EnergySeries(WireModel):
@@ -368,6 +377,7 @@ class EnergySeries(WireModel):
     step: Literal["15m", "1h", "1d"]
     unit: Literal["kWh"]
     items: list[EnergySeriesPoint]
+    gaps: list[MeterCaughtUp] = Field(default=None, description="Only when asked for (`gaps=true`).")
 
 
 class EnergyReading(WireModel):

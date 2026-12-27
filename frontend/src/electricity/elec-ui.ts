@@ -111,6 +111,11 @@ export class ElecDialog extends LitElement {
       gap: 14px;
       min-inline-size: 0;
     }
+    @media (max-width: 1100px) {
+      :host([row]) .body {
+        gap: 10px;
+      }
+    }
     @media (max-width: 767px) {
       .act {
         flex-direction: column;

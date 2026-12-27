@@ -56,6 +56,15 @@ export interface Task {
   generator_name?: string | null;
   entity_name?: string | null;
   owner_name?: string;
+  /** SHIFT-MAINTENANCE-2820: the local hour ('HH:MM') of a round or a plan; none = by the day */
+  due_time?: string | null;
+  /** the team whose running shift is responsible, in place of a person; who that is changes with the shift */
+  owner_team_id?: string | null;
+  /** `name` null: a team of a place that is closed to this person (`known`), or a team that does not exist here */
+  owner_team?: { id: string; name: string | null; known?: boolean } | null;
+  on_shift?: string[];
+  /** a team is responsible and nobody of it is on shift */
+  unassigned?: boolean;
   /** rounds only */
   open_run?: RunSummary | null;
   last_run?: LastRun | null;
@@ -90,6 +99,8 @@ export interface MaintRecord {
   kind: 'completion' | 'run';
   status: 'open' | 'done' | 'cancelled';
   started_by_name: string;
+  /** who finished a round that another person started; empty on older records */
+  finished_by_name?: string | null;
   started_at: string;
   finished_at: string | null;
   performed_on: string | null;
@@ -104,6 +115,12 @@ export interface MaintRecord {
   revision: number;
 }
 
+/** Where a round is read and saved: the maintenance itself, or the page of a shift (SHIFT-MAINTENANCE-2820), which cannot cancel or open requests. */
+export interface RunSource {
+  run: (runId: string) => Promise<Run>;
+  answers: (runId: string, answers: Record<string, Answer>, revision?: number) => Promise<Run>;
+  finish: (runId: string, note?: string) => Promise<Run>;
+}
 export interface Run extends MaintRecord {
   task: { id: string; title: string; entity_id: string | null; department_id?: string | null };
   can: { write: boolean; open_request: boolean };
@@ -124,6 +141,7 @@ export interface VendorRow { id: string; name: string; state: 'expired' | 'expir
 export interface VendorCard { vendor_id: string; name: string; state: VendorRow['state']; documents: Task[]; tasks: Task[] }
 
 interface FormPlace { kind: 'site' | 'building' | 'floor'; id: string; name: string; parent_id: string | null }
+export interface OwnerTeam { id: string; name: string; building_id: string | null }
 export interface Options {
   places: FormPlace[];
   /** what a certificate / plan can be attached to (MAINT215B) */
@@ -133,6 +151,8 @@ export interface Options {
   vendors: VendorRow[];
   departments: { id: string; name: string }[];
   people: { id: string; name: string }[];
+  /** the teams a task may be given to; `building_id`: a team of one building does the tasks of that building only */
+  teams?: OwnerTeam[];
   categories: string[];
   doc_types: string[];
   defaults: {
@@ -178,6 +198,8 @@ export interface TaskBody {
   vendor_id?: string | null;
   doc_type?: DocType | null;
   owner_user_id?: string | null;
+  owner_team_id?: string | null;
+  due_time?: string | null;
   entity_id?: string | null;
   elevator_id?: string | null;
   generator_id?: string | null;

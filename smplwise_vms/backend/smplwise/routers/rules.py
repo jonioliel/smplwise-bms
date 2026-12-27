@@ -15,7 +15,8 @@ from ..errors import ApiError, conflict, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import rules as svc
 from ..services import rules_store as store
-from ..services.access import require_camera, row_scope
+from ..services.access import require_camera
+from ..services.ha_scope import entity_events_hidden, event_scope
 from ..services.page_sources import Sources
 from ..wire import wire
 from ..wire.rules import AlarmRule, AlarmRuleList, RuleAlertList, RuleAlertRow, RuleDryRun
@@ -177,7 +178,7 @@ def list_alerts(principal: Principal = Depends(current_principal_ro), conn: sqli
     in the caller's scope (CR-013: the shell's red dot and the user menu's count) - never installation-wide. Read-only:
     the shell polls it."""
     # T055 M3: a camera alert follows the camera scope, a camera-less one the installation-wide grant
-    sc = row_scope(conn, principal, "events.read")
+    sc = event_scope(conn, principal, "events.read")
     if not sc.any():
         require(conn, principal, "events.read", INSTALLATION)
     where, params = _alert_scope_sql(sc)
@@ -191,7 +192,7 @@ def list_alerts(principal: Principal = Depends(current_principal_ro), conn: sqli
 def ack_alert(alert_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "events.ack", INSTALLATION)
     a = store.alert(conn, alert_id)
-    if not a:
+    if not a or entity_events_hidden(conn, principal, a["entity_id"]):  # SCOPE-LISTS-2820: as in the list
         raise not_found("ההתראה לא נמצאה.")
     if a["camera_id"]:
         require_camera(conn, principal, a["camera_id"], "events.ack")  # T055: a camera deny holds past the installation grant
@@ -223,7 +224,7 @@ def dry_run(body: DryRunIn, principal: Principal = Depends(current_principal), c
         rule = svc.row_to_rule(_get(conn, body.rule_id))
     else:
         raise ApiError(422, "validation", "יש לשלוח חוק או מזהה חוק.")
-    return {"rule_name": rule["name"], **svc.dry_run(conn, rule, body.hours, setting_value(conn, "time.zone"), reads=row_scope(conn, principal, "events.read"))}
+    return {"rule_name": rule["name"], **svc.dry_run(conn, rule, body.hours, setting_value(conn, "time.zone"), reads=event_scope(conn, principal, "events.read"))}
 
 
 @router.get("/rules/{rule_id}", **wire(AlarmRule))

@@ -22,6 +22,7 @@ from . import ha_sync
 from . import meter_alerts as ma
 from . import meter_history as mh
 from . import meter_measurements as mm
+from .background_jobs import JOBS
 from . import meter_tree
 from .energy_provider import EnergyProvider
 
@@ -53,6 +54,7 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
             return {"skipped": "no_schema"}
         rows = em.list_rows(conn)
         if not rows and not standing:
+            JOBS.only(ma.JOB, [])
             return {"skipped": "no_meters"}
         active = {r["id"] for r in rows if r["status"] == "active"}
         limits = ma.Limits.of(es.values(conn))
@@ -69,7 +71,7 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
         failed = exc
     shown = {i["meter_id"]: ma.Shown(i, t) for i in items}
     loads = ma.loads_of(shown, tree)  # with the paused meters that are still read, as on the page: they are in the sums, and are neither judged nor kept
-    begins, ends = ma.changes(str(db.path), standing, rows, states, {m: ma.judge(shown, m, loads, limits) for m in active}, limits, t)
+    begins, ends = ma.changes(str(db.path), standing, rows, states, ma.verdicts_of(shown, active, loads, limits), limits, t)
     ma.write(db, begins, ends, {r["id"]: r["display_name"] for r in rows}, t)
     out.update(began=len(begins), ended=len(ends))
     if failed is not None:

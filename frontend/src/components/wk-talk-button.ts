@@ -2,10 +2,11 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import './sw-icon';
 import './wk-action-button';
-import { newRequestId, startTalk, stopTalk, talkSocketUrl, type StationMediaTalk } from '../api/station-media';
+import { newRequestId, stopTalk, talkSocketUrl, type StationMediaTalk } from '../api/station-media';
 import { clock, fill, smt } from '../i18n/wiskey-station-media';
 import { wkIcon } from '../screens/wiskey-stations-icons';
 import { micPermission, openMic } from '../wiskey/talk-mic';
+import { noteOutgoing, startPageTalk } from '../wiskey/page-talks';
 import { TalkSession, type TalkDeps, type TalkProblem } from '../wiskey/talk-session';
 
 /**
@@ -27,6 +28,8 @@ import { TalkSession, type TalkDeps, type TalkProblem } from '../wiskey/talk-ses
 @customElement('wk-talk-button')
 export class WkTalkButton extends LitElement {
   @property() stationId = '';
+  /** TALK-OUT-THEN-RING-2820: a call that rings meanwhile says where the microphone is open. */
+  @property() stationName = '';
   @property({ attribute: false }) talk: StationMediaTalk | null = null;
   /** The feed is live and the station online: nothing is offered on a last-known copy. */
   @property({ type: Boolean }) live = true;
@@ -168,6 +171,7 @@ export class WkTalkButton extends LitElement {
     super.disconnectedCallback();
     this.session?.dispose();
     this.session = null;
+    noteOutgoing(this, null);
     window.clearInterval(this.timer);
   }
 
@@ -184,7 +188,7 @@ export class WkTalkButton extends LitElement {
     const t = this.talk;
     const frameBytes = Math.max(80, Math.round(((t?.sample_rate ?? 8000) * (t?.frame_ms ?? 20)) / 1000));
     const base: TalkDeps = {
-      start: (id, rid) => startTalk(id, rid),
+      start: (id, rid) => startPageTalk(id, rid),
       stop: (s) => stopTalk(s),
       socket: (path) => new WebSocket(talkSocketUrl(path)) as unknown as ReturnType<TalkDeps['socket']>,
       mic: (codec, bytes, onFrame) => openMic(codec, bytes, onFrame),
@@ -202,6 +206,7 @@ export class WkTalkButton extends LitElement {
   private onChange(): void {
     this.tick += 1;
     const s = this.session;
+    noteOutgoing(this, s && { session: s, name: this.stationName });
     window.clearInterval(this.timer);
     if (s && (s.phase === 'open' || s.phase === 'talking')) this.timer = window.setInterval(() => (this.tick += 1), 1000);
     this.dispatchEvent(new CustomEvent('talk-state', { detail: { phase: s?.phase ?? 'idle', problem: s?.problem ?? null, outcome: s?.outcome ?? null }, bubbles: true, composed: true }));

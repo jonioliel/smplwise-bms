@@ -849,7 +849,7 @@ const FILES = readdirSync(RES).filter((f) => f.endsWith('.ts'));
 
 test.describe('RESIDENT-SAME-PERSON-2780 the guard over every request of the page', () => {
   /** the client's methods that speak for nobody on the page: before a sign-in, the question who is here, and its own workings */
-  const FREE = ['constructor', 'inApp', 'useTimeouts', 'answerWaitMs', 'now', 'sleep', 'call', 'building', 'pairStart', 'pairVerify', 'openSession', 'exchange',
+  const FREE = ['constructor', 'inApp', 'useTimeouts', 'answerWaitMs', 'pictureWaitMs', 'now', 'sleep', 'call', 'building', 'pairStart', 'pairVerify', 'openSession', 'exchange',
     'hasSession', 'forget', 'authed', 'write', 'me'];
 
   test('every method of the gate client is known here: it speaks for nobody, or it is proven above to keep to its device', () => {

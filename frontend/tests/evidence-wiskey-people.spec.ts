@@ -79,7 +79,12 @@ test.describe('the people screen without Home Assistant (no_ha_backend.py)', () 
     await open(page, '/live', 'a');
     const bottom = page.locator(BOTTOM);
     await expect(bottom).toBeVisible({ timeout: 30000 });
-    await bottom.locator('a[href="#/wiskey/overview"]').click();
+    // SHIFT-NAV-2820: with one more area in the menu WisKey is behind "more" on a phone; the way there is part of what is checked
+    const more = bottom.locator('[data-nav-more]');
+    if (await more.count()) await more.click();
+    const area = page.locator(`${BOTTOM} a[href="#/wiskey/overview"], sw-app .moreareas a[href="#/wiskey/overview"]`);
+    await expect(area).toHaveCount(1);
+    await area.click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/wiskey/overview');
     const tab = page.locator(`sw-tabs a[href="${HREF}"]`);
     await expect(tab).toBeVisible({ timeout: 30000 });

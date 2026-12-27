@@ -16,12 +16,12 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
+import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
-import { billCustomerNotes } from './bill-customer-note';
+import { billCustomerNotes, staffNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
-import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
+import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -37,6 +37,8 @@ const HOW: Record<SentHow, string> = { email: tr('דוא״ל'), hand: tr('מסי
 @customElement('elec-bill-page')
 export class ElecBillPage extends ElecBase {
   @property() billId = '';
+  /** the list it was opened from is of this customer alone ('' = of everybody) */
+  @property() customer = '';
   @state() private st: LoadState = 'loading';
   @state() private bill: Bill | null = null;
   @state() private events: BillEvent[] = [];
@@ -58,7 +60,8 @@ export class ElecBillPage extends ElecBase {
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
-  @state() private also: BeforeIssue['also'] = [];
+  /** what is said of this bill once it is issued */
+  @state() private about: About = { also: [] };
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'energy', {
     preview: (c) => elec().previewJump(this.bill as Bill, c),
@@ -77,6 +80,10 @@ export class ElecBillPage extends ElecBase {
     }
   }
 
+  private get listPath(): string {
+    return this.customer ? `${route.bills()}?customer=${encodeURIComponent(this.customer)}` : route.bills();
+  }
+
   /** FIX-CU5-2573 (review CU5-13): only the newest load writes the page - moving from bill A to bill B while A still loads never leaves
    *  A's bill under B's address */
   private loadSeq = 0;
@@ -87,11 +94,11 @@ export class ElecBillPage extends ElecBase {
     this.pdfFail = null;
     try {
       const [b, e] = await Promise.all([elec().getBill(id), elec().billEvents(id).catch(() => [] as BillEvent[])]);
-      const also = await this.readAlso(b);
+      const about = await this.readAbout(b);
       if (my !== this.loadSeq) return;
       this.bill = b;
       this.events = e;
-      this.also = also;
+      this.about = about;
       this.st = 'ready';
     } catch (e) {
       if (my !== this.loadSeq) return;
@@ -99,8 +106,15 @@ export class ElecBillPage extends ElecBase {
       this.st = elecErrorCode(e) === 'forbidden' ? 'forbidden' : 'error';
     }
   }
-  private async readAlso(b: Bill): Promise<BeforeIssue['also']> {
-    return b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? ((await elec().beforeIssue(b.id).catch(() => null))?.also ?? []) : [];
+  private readAbout(b: Bill): Promise<About> {
+    return aboutOf(b, () => elec().beforeIssue(b.id));
+  }
+  /** A check that failed is tried once more: the dialog says so until it is answered. */
+  private async openVoid(b: Bill) {
+    this.open('void');
+    if (!this.about.failed) return;
+    const about = await this.readAbout(b);
+    if (this.bill?.id === b.id) this.about = about;
   }
   /** The correction of this bill or of another one: the draft that is there, or a new one. */
   private openCorrection(c: Correction) {
@@ -141,7 +155,10 @@ export class ElecBillPage extends ElecBase {
     } catch (e) {
       const found = beforeIssueOf(e, this.told); // something came up since the dialog opened: it is shown, and the person decides
       if (found) this.told = found;
-      else this.error = elecErrorText(e);
+      else {
+        this.error = elecErrorText(e);
+        if (elecErrorCode(e) === 'draft_stale') this.bill = await elec().getBill(this.billId).catch(() => this.bill); // the draft that is there now, to look at and issue
+      }
     } finally {
       this.busy = false;
     }
@@ -160,10 +177,10 @@ export class ElecBillPage extends ElecBase {
     const b = this.bill as Bill;
     void this.act(async () => {
       const done = await elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
-      this.also = await this.readAlso(done);
+      this.about = await this.readAbout(done);
       return done;
     }, () => {
-      if (this.also.length) this.open('also'); // what is left to do is said where the bill was issued
+      if (this.about.also.length) this.open('also'); // what is left to do is said where the bill was issued
       // the first PDF is rendered when the bill is issued: a failure is shown at once, the bill stays issued
       // (CR-FE-PROMISES-2442: pdf() never rejects - a failed render is the PDF note of this page, `pdfFail`)
       void this.pdf('check');
@@ -202,7 +219,7 @@ export class ElecBillPage extends ElecBase {
         ? html`<sw-button data-act="pdf" @click=${() => void this.pdf('view')}>${tr('תצוגת PDF')}</sw-button>`
         : html`<sw-button data-act="pdf" @click=${() => void this.pdf('download')}>${tr('הורדת PDF')}</sw-button><sw-button data-act="pdf-en" @click=${() => void this.pdf('download', 'en')}>${tr('PDF באנגלית')}</sw-button>`;
       case 'correct': return html`<sw-button data-act="correct" @click=${() => this.open('correct')}>${tr('תיקון')}</sw-button>`;
-      case 'void': return html`<sw-button variant="danger" data-act="void" @click=${() => this.open('void')}>${tr('ביטול')}</sw-button>`;
+      case 'void': return html`<sw-button variant="danger" data-act="void" @click=${() => void this.openVoid(b)}>${tr('ביטול')}</sw-button>`;
       case 'delete': return html`<sw-button variant="danger" data-act="delete" @click=${() => this.open('delete')}>${tr('מחיקת טיוטה')}</sw-button>`;
       default: return nothing;
     }
@@ -212,15 +229,15 @@ export class ElecBillPage extends ElecBase {
     if (!energyAccess().bills) return html`<div class="page" data-elec="bill" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחשבונות'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="bill" data-state="loading">${skeleton(4)}</div>`;
     if (this.st !== 'ready' || !this.bill)
-      return html`<div class="page" data-elec="bill" data-state=${this.st}><div class="row"><a class="btn ghost sm" href=${href.bills()}>${tr('→ חשבונות')}</a></div>${stateBox(this.st === 'forbidden' ? 'forbidden' : 'error', this.st === 'forbidden' ? 'lock' : 'warning', this.error || tr('לא ניתן לטעון את החשבון'), this.st === 'error' ? { label: tr('נסה שוב'), run: () => void this.load() } : undefined)}</div>`;
+      return html`<div class="page" data-elec="bill" data-state=${this.st}><div class="row"><a class="btn ghost sm" href=${`#${this.listPath}`}>${tr('→ חשבונות')}</a></div>${stateBox(this.st === 'forbidden' ? 'forbidden' : 'error', this.st === 'forbidden' ? 'lock' : 'warning', this.error || tr('לא ניתן לטעון את החשבון'), this.st === 'error' ? { label: tr('נסה שוב'), run: () => void this.load() } : undefined)}</div>`;
     const b = this.bill;
     const s = b.snapshot;
     // i18n-keep: the bill document is issued in Hebrew (the watermark text is compared in elec-bill-paper)
     const wm = b.state === 'draft' ? 'טיוטה' : b.state === 'void' ? 'בוטל' : '';
     const actions = html`${b.actions.map((a) => this.btn(a, b))}`;
     // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language; the paper below keeps the sealed Hebrew (like the PDF)
-    const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes;
-    const warnings = b.state === 'draft' ? notes.filter((x) => x.code === 'meter_not_reporting' || x.code === 'carried_in') : [];
+    const notes: { code: string; text_he: string; text?: string; staff_only?: boolean }[] = b.notes ?? s.notes;
+    const warnings = b.state === 'draft' ? notes.filter((x) => (x.code === 'meter_not_reporting' || x.code === 'carried_in') && !x.staff_only) : [];
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('קבוצת מונים')}</dt><dd><a data-content class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
         <dt>${tr('תקופה')}</dt><dd>${n(fmtDate(b.period.from))} - ${n(fmtDate(b.period.to))}</dd>
@@ -232,7 +249,7 @@ export class ElecBillPage extends ElecBase {
       ${this.touCard(s)}
       <div class="card"><div class="hd"><b class="h3">${tr('יומן')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at, s.period.timezone)}</span><span>${e.text}</span></div>`)}</div></div>`;
     return html`<div class="page" data-elec="bill" data-state="ready" data-bill-state=${b.state} data-bill-id=${b.id}>
-      <div class="row"><a class="btn ghost sm" href=${href.bills()} data-back>${tr('→ חשבונות')}</a></div>
+      <div class="row"><a class="btn ghost sm" href=${`#${this.listPath}`} data-back>${tr('→ חשבונות')}</a></div>
       <div class="row"><b class="h2 num" data-bill-number>${b.number ?? tr('טיוטה')}</b>${billChip(b.state)}
         ${b.replaces_bill_id && s.bill.replaces ? html`<span class="mut">${tr('מחליף את')} <a class="lnk num" href=${href.bill(b.replaces_bill_id)}>${s.bill.replaces.number}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<span class="mut">${tr('הוחלף בחשבון')} <a class="lnk" href=${href.bill(b.replaced_by_bill_id)}>${tr('המתוקן')}</a></span>` : nothing}
@@ -242,9 +259,10 @@ export class ElecBillPage extends ElecBase {
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b, 'energy'))}</div>` : nothing}
       ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', e.text)}</div>`)}
-      ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
+      ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.about.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
+      ${staffNotes(notes)}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
       ${this.dialogs(b)}
@@ -317,7 +335,7 @@ export class ElecBillPage extends ElecBase {
       { key: 'band', label: tr('פס'), render: (x) => html`<b>${touName('bands', x.band, t.names_en)}</b>` },
       { key: 'hours', label: tr('שעות'), kind: 'num', render: (x) => f2(x.hours) },
       { key: 'kwh', label: tr('קוט״ש'), kind: 'num', render: (x) => f2(x.kwh) },
-      { key: 'amount', label: tr('לפני מע״מ'), kind: 'num', render: (x) => `${f2(x.amount_ex_vat)} ₪` },
+      { key: 'amount', label: tr('לפני מע״מ'), kind: 'num', render: (x) => `${f2(x.amount_ex_vat)}\u00a0₪` },
     ];
   }
   /** CR-CMP2-TABLES-CONSUMPTION-2450: the daily table - the date, the day type (+ the special day's name as an info chip), one column per
@@ -370,7 +388,7 @@ export class ElecBillPage extends ElecBase {
   }
 
   private alsoOf(b: Bill) {
-    return alsoNotice(this.also, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+    return alsoOfIssued(this.about, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
   // ---------------------------------------------------------------- dialogs
@@ -392,7 +410,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חשבון {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
-        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>
+        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>${voidNotice(this.about)}
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>
           <textarea id="vr" data-reason class="${reasonEmpty && this.reasonTouched ? 'err' : ''}" aria-required="true" placeholder=${tr('חובה')} .value=${this.reason} @input=${(e: Event) => { this.reason = (e.target as HTMLTextAreaElement).value; this.reasonTouched = true; }} @blur=${() => (this.reasonTouched = true)}></textarea>
           ${reasonEmpty && this.reasonTouched ? html`<div class="msg" role="alert" data-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>${err}
@@ -411,7 +429,7 @@ export class ElecBillPage extends ElecBase {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markSent(b.id, { at: this.date, how: this.how, note: '', row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('סימון כשולם')} ?open=${this.dlg === 'paid'} data-dialog="paid" @close=${() => this.close()}>
-        <div class="form">
+        ${markPaidNotice(b.snapshot.paid_before)}<div class="form">
           <div class="fld"><label for="pd">${tr('תאריך תשלום')}</label><input id="pd" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.date) ? '' : 'err'}" data-date .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value)} /></div>
           <div class="fld"><label for="pr">${tr('אסמכתה (לא חובה)')}</label><input id="pr" class="ltr" data-reference placeholder=${tr('לא חובה')} .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
         </div>${err}
@@ -428,7 +446,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       <elec-dialog heading=${tr('מחיקת טיוטה')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => this.close()}>
         <div>${tr('הטיוטה תימחק. אפשר ליצור אחרת מעמוד קבוצת המונים.')}</div>${err}
-        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await elec().deleteDraft(b); go(route.bills()); })}>${tr('מחיקה')}</sw-button>${cancel()}
+        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await elec().deleteDraft(b); go(this.listPath); })}>${tr('מחיקה')}</sw-button>${cancel()}
       </elec-dialog>`;
   }
 }

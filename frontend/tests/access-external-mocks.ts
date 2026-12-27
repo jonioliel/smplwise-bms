@@ -208,6 +208,7 @@ export async function installExternalMock(page: Page, o: ExternalOptions = {}): 
           cards: o.cards ? 'on' : 'off', card_capture: 'off' },
       });
     }
+    if (method === 'GET' && p === 'access-grants/pending-contacts') return json(route, { pending: [], retention_days: 30, max_per_vendor: 5, tickets_on: true });
     if (method === 'GET' && p === 'access-grants/digest') return json(route, { digest: DIGEST });
     if (method === 'GET' && p === 'access-grants/drift') return json(route, { drift: enabled ? (o.noDrift ? { ...DRIFT, rows: [], in_sync: 7 } : DRIFT) : { ...DRIFT, enabled: false, rows: [], in_sync: 0 } });
     if (method === 'GET' && p === 'access-grants/export.csv') {

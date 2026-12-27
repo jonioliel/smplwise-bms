@@ -72,6 +72,9 @@ const NOTICE_GAP_MS = 500;
 /** How long a read asked for by a notice waits, `sinceMs` after the last one began: at once, unless notices come close together. */
 export const noticeWait = (sinceMs: number): number => Math.max(0, NOTICE_GAP_MS - Math.max(0, sinceMs));
 
+/** STREAM-HEARTBEAT-2820: a read of the calls that is open this long is taken for stuck when a notice waits for it. */
+export const STUCK_READ_MS = 5_000;
+
 /** RING-DURING-READ-2820: a read that failed after a notice is tried again after this long, so many reads in all; then the usual pace. */
 const RETRY_READ_MS = 4_000;
 export const RETRY_READS = 5;

@@ -152,7 +152,9 @@
         "due_on": "2030-03-16",
         "means": "transfer",
         "reported_at": "2030-03-05T09:12:00Z",
-        "row_version": 2
+        "row_version": 2,
+        "paid_total": null,
+        "difference": null
       }
     ]
   },

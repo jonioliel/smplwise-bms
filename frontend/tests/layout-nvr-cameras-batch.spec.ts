@@ -3,6 +3,7 @@ import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { newMock } from './nvr-cameras-write-mock';
 import { batchCameras, installBatch, newBatchMock } from './nvr-batch-mock';
 import { skinsUnderTest } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-020 S2 phase C: the layout guard (tests/layout-guard.ts) over the multi-camera change - the SVC dialog with its extra button, the checklist
 // (a list with its own scroll), the ONE confirmation with the names under "פרטים", the progress dialog (running), the strip while the dialog is
@@ -91,7 +92,7 @@ test.describe('layout guard: the multi-camera change', () => {
         await page.setViewportSize({ width: w, height: height(w) });
         await page.goto('about:blank');
         await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/system/security/cameras`);
-        await page.waitForSelector('sw-app');
+        await appBoots(page);
         await expect(page.locator(`${PAGE} [data-nvr-cameras]`)).toHaveAttribute('data-state', 'ready');
         await page.evaluate(() => document.fonts.ready);
         const cards = w < 900;

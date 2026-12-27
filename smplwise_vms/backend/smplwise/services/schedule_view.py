@@ -100,6 +100,17 @@ class Access:
     def wide(self, perm: str) -> bool:
         return bool(self.reach.get(perm, (False, set()))[0])
 
+    def whole(self, perm: str) -> bool:
+        """PLACE-DENY-2830: held on the installation, with or without a denied place: what an item that names no device asks. `wide` stays
+        the question of an item whose devices are not known."""
+        wide, floors = self.reach.get(perm, (False, set()))
+        return bool(wide or getattr(floors, "everywhere", False))
+
+    def holds_trashed(self, perm: str, entities_json: str | None) -> bool:
+        """PLACE-DENY-2830: held on the installation, and no device of the deleted item stands in a denied place."""
+        ids = [e["entity_id"] for e in json.loads(entities_json or "[]") if isinstance(e, dict)]
+        return self.whole(perm) and all(self.allowed(perm, e) for e in ids)
+
     def anywhere(self, perm: str) -> bool:
         wide, floors = self.reach.get(perm, (False, set()))
         return bool(wide or floors)
@@ -538,7 +549,7 @@ def is_visible(ctx: Ctx, core: dict[str, Any]) -> bool:
     a = ctx.access
     eids = item_entities(core)
     if not eids:
-        return a.wide(VIEW) or a.wide(MANAGE)
+        return a.whole(VIEW) or a.whole(MANAGE)
     for e in eids:
         if not (a.allowed(VIEW, e) or a.allowed(MANAGE, e)):
             return False
@@ -617,6 +628,8 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
     a = ctx.access
     name = ctx.name_of(entity_id)
     facts = (info or {}).get("_facts")
+    if denied := ascope.denied_place_reasons(ctx.actx, entity_id, facts):  # PLACE-DENY-2830: as on its tile, and alone: it names no device
+        return [reason("entity_not_controllable", entity_id, denied[0]["message"])]
     if facts is None:
         if cls == "scene":
             if not a.control(entity_id):

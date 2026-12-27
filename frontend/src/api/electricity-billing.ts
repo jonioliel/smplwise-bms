@@ -13,13 +13,14 @@ import type { PaidBefore } from '../electricity/paid-before';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
+import { everyPage } from './every-page';
 import { canAnywhere, isApi } from './session';
 import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
 import type { JumpChange } from '../electricity/bill-jump';
-import { climbToldText } from '../electricity/before-issue-text';
+import { climbToldText, onlySilent, silentWaits } from '../electricity/before-issue-text';
 import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
@@ -44,6 +45,7 @@ export const ERROR_TEXT: Record<string, string> = {
   revision_conflict: tr('הפריט השתנה בינתיים. רעננו ונסו שוב.'),
   formula_invalid: tr('הנוסחה אינה תקינה.'),
   formula_negative: tr('התוצאה שלילית בתקופה הזו. בדקו את הנוסחה או את המונים.'),
+  formula_negative_gap: tr('התוצאה שלילית, וייתכן שהסיבה היא מונה שלא דיווח חלק מהזמן או דיווח באיחור. הכנת החשבון ביד תגיד איזה מונה ומתי.'),
   tariff_missing: tr('אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.'),
   vat_missing: tr('אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.'),
   period_invalid: tr('התקופה אינה תקינה.'),
@@ -248,7 +250,8 @@ export interface BillSnapshot {
   /** EL5: present on a time-of-use bill only */
   tou?: SnapshotTou;
   totals: { currency: string; kwh: string; amount_ex_vat: string; vat_amount: string; total: string; vat_breakdown: { rate_percent: string; base: string; vat: string }[]; price_mode_note_he: string | null };
-  notes: { code: string; text_he: string }[];
+  /** `staff_only`: the customer does not get it (METER-CATCH-UP-HOLD-2820) */
+  notes: { code: string; text_he: string; staff_only?: boolean; meter_id?: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
@@ -298,7 +301,7 @@ interface PaidBody {
   row_version?: number;
 }
 type BillEventWire = Wire.EnergyBillEvent;
-export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'counts'> & { items: BillSummary[] };
+export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'next' | 'counts' | 'months'> & { items: BillSummary[] };
 export interface BillsQuery {
   state?: BillState | '';
   from?: string;
@@ -306,12 +309,18 @@ export interface BillsQuery {
   q?: string;
   account_id?: string;
   customer_id?: string;
+  /** YYYY-MM: the bills that end in it */
+  month?: string;
+  limit?: number;
+  offset?: number;
+  /** where a reading of all of them goes on: `next` of the answer before */
+  after?: string;
 }
 export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to: string };
 
 export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
-export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
+export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'catch_up' | 'silent' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
   /** RESIDENT-BILLS-UI-2800: absent from an older server */
   how_to_pay?: HowToPay;
@@ -335,9 +344,13 @@ export interface PayMove {
 }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
+export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms'>> & {
+  /** the fields that were changed; the others stay */
+  business?: Partial<BillingSettings['business']>;
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
+  catch_up?: Partial<BillingSettings['catch_up']>;
+  silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
@@ -372,6 +385,8 @@ export interface AccountRow {
   kwh: number | null;
   amount?: string;
   stale: boolean;
+  /** BILL-FAIL-SHOWN-2820: how the group stands did not load: nothing is known of it, and it is not called well. */
+  failed?: boolean;
 }
 interface StatusRow {
   meter_id: string;
@@ -444,6 +459,12 @@ export interface DemoControl {
   empty?: boolean;
   /** make one list fail: accounts | bills | customers | settings */
   fail?: string;
+  /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; and the account whose status does not load */
+  not_made?: number;
+  /** BILL-DAYS-NOT-BILLED-2820: how many groups have days on no bill; months from before the group a1 was made */
+  unbilled?: number;
+  days_lost?: 'before';
+  status_fail?: string;
   /** every issued bill's PDF failed last time (pdf.state = failed) until "create the PDF again" succeeds */
   pdf_failed?: boolean;
   /** every PDF request fails with this code (pdf_render_failed | pdf_timeout | pdf_page_limit | pdf_too_large | pdf_unavailable; the last also makes
@@ -460,7 +481,9 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  /** WATER-BILLS-200-2820: this many older bills, one for every month before those of the demo */
+  history?: number;
 }
 export function demoControl(): DemoControl {
   try {
@@ -512,6 +535,8 @@ export interface ElecBackend {
   /** UTIL-FOLLOWUPS-2580 (review CU2-28 b): delete a rate no numbered bill used (`used` false); 409 `tariff_in_use` otherwise */
   deleteVat(id: string): Promise<VatRates>;
   listBills(q?: BillsQuery): Promise<BillList>;
+  /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made, and why. */
+  billsNotMade(): Promise<Wire.BillsNotMade>;
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
@@ -533,7 +558,7 @@ export interface ElecBackend {
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
   fetchPdf(id: string, lang?: BillPdfLang): Promise<Blob>;
   getSettings(): Promise<BillingSettings>;
-  saveSettings(revision: number, body: BillingSettingsPatch): Promise<BillingSettings>;
+  saveSettings(revision: number, body: SettingsPatch): Promise<BillingSettings>;
   uploadLogo(file: File): Promise<void>;
   removeLogo(): Promise<void>;
   logoUrl(sha: string): string;
@@ -614,13 +639,17 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const bills = (d.bills as { number: string }[] | undefined) ?? [];
       const numbers = bills.map((b) => b.number || tr('חשבון שאינו בהרשאה שלך')).join(', ');
       const p = { numbers, name: e.actor?.display_name ?? '' };
-      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      const paid = ((d.payments as { number: string }[] | undefined) ?? []).map((x) => x.number).join(', ');
+      if (paid && !numbers && !(d.readings as unknown[] | undefined)?.length) return tr('הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}', { ...p, numbers: paid });
+      const why = (d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '') + (paid ? tr('. אושר גם תשלום שכבר סומן ({numbers})', { numbers: paid }) : '');
+      if (!numbers && onlySilent(d.readings as { kind?: string }[] | undefined)) return tr('הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}', p) + why;
       if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
-      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p) + why;
     }
     case 'readings_unchecked':
       return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
     case 'reading_waits':
+      if (silentWaits(d.why as string[] | undefined)) return silentWaits(d.why as string[]);
       return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
     case 'jump_removed':
     case 'jump_restored': {
@@ -644,8 +673,10 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return tr('דיווח הדייר נדחה');
     case 'correct':
       return tr('נוצרה טיוטה מתוקנת');
-    case 'void':
-      return d.reason ? tr('בוטל: {reason}', { reason: String(d.reason) }) : tr('בוטל');
+    case 'void': {
+      const paid = ((d.payments as { number: string }[] | undefined) ?? []).map((x) => x.number).join(', ');
+      return (d.reason ? tr('בוטל: {reason}', { reason: String(d.reason) }) : tr('בוטל')) + (paid ? tr('. הוא תיקן חשבון שסומן כשולם ({numbers})', { numbers: paid }) : '');
+    }
     case 'pdf':
       return tr('קובץ ה-PDF נוצר');
     case 'pdf_failed':
@@ -703,7 +734,7 @@ const rest: ElecBackend = {
           if (st.amount_so_far !== undefined) row.amount = st.amount_so_far;
           return row;
         } catch {
-          return { account, kwh: null, stale: false };
+          return { account, kwh: null, stale: false, failed: true };
         }
       }),
     );
@@ -751,7 +782,7 @@ const rest: ElecBackend = {
     };
   },
   nextCustomerNumber: async () => (await get<{ customer_number: string }>(`${E}customers/next-number`)).customer_number,
-  listCustomers: async (q) => (await get<{ items: Customer[] }>(`${E}customers${qs({ q, limit: 500 })}`)).items,
+  listCustomers: (q) => everyPage((o) => get<{ items: Customer[]; next: string | null }>(`${E}customers${qs({ q, ...o })}`)),
   getCustomer: (id) => get<Customer>(`${E}customers/${id}`),
   createCustomer: (body) => post<Customer>(`${E}customers`, body),
   updateCustomer: (id, revision, body) => patch<Customer>(`${E}customers/${id}`, { base_revision: revision, ...body }),
@@ -794,7 +825,8 @@ const rest: ElecBackend = {
     await api(`${E}vat-rates/${encodeURIComponent(id)}`, { method: 'DELETE' });
     return get<VatRates>(`${E}vat-rates`);
   },
-  listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
+  billsNotMade: () => get<Wire.BillsNotMade>(`${E}bills/not-made`),
+  listBills: (q = {}) => get<BillList>(`${E}bills${qs({ limit: 500, ...q })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
   billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),

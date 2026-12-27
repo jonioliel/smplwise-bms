@@ -66,16 +66,17 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
 });
 
 test('the tabs: change-request order, only sections with a screen, the board last; the permissions of each', () => {
-  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']); // + STRUCT, + PRIVACY, + COMMITTEE-SCREEN-2740
+  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'documents', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']); // + STRUCT, + PRIVACY, + COMMITTEE-SCREEN-2740
   // RELEASE-2690-TRAIN: the screens of every row on the train (STRUCT, RESIDENTS, MSG, INBOX, PAY); the tabs keep the change request's order
-  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments', 'privacy', 'committee']); // TENANTS-PRIVACY-2690: + privacy; TENANTS-COMMITTEE-SCREEN-2740: + committee
-  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']);
-  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/messages', '#/tenants/residents', '#/tenants/structure', '#/tenants/inquiries',
+  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'documents', 'inquiries', 'payments', 'privacy', 'committee']); // TENANTS-PRIVACY-2690: + privacy; TENANTS-COMMITTEE-SCREEN-2740: + committee
+  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'documents', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']);
+  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/messages', '#/tenants/documents', '#/tenants/residents', '#/tenants/structure', '#/tenants/inquiries',
     '#/tenants/payments', '#/tenants/privacy', '#/tenants/committee', TENANTS_BOARD_HREF]);
   expect(TENANTS_BOARD_HREF).toBe('#/tenants/board'); // TENANTS-BOARD-2690: NOTICES_HREF redirects to it while the module is on
   expect(NOTICES_HREF).toBe('#/devices/notices');
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
     '#/tenants/messages': ['tenants.messages.send', 'tenants.receipts'],
+    '#/tenants/documents': ['tenants.messages.send', 'tenants.receipts'], // DOCUMENTS-OFFICE-2820
     '#/tenants/residents': ['tenants.view'],
     '#/tenants/structure': ['tenants.structure', 'tenants.payments.manage'],
     '#/tenants/inquiries': ['tenants.inbox', 'tenants.inbox.committee'],

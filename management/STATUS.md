@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-26T16:58:21.067491+00:00
+Generated: 2026-12-27T17:53:36.567918+00:00
 
-Tasks: 1296 | Requirements: 1412 | Tests: 1429 | Screens: 32
+Tasks: 1380 | Requirements: 1496 | Tests: 1513 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 31
+- BACKLOG: 37
 - BLOCKED: 27
-- DONE: 565
+- DONE: 566
 - IN_PROGRESS: 3
-- REVIEW: 670
+- REVIEW: 747
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 327
+- V2: 411
 - V3: 3
 
 ## Blockers
@@ -1351,3 +1351,87 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [DANGER-NEGATION-2812](tasks/DANGER-NEGATION-2812.md) | V2 | REVIEW | "full of" is not "no" | — |
 | [INTAKE-CAP-URGENT-2812](tasks/INTAKE-CAP-URGENT-2812.md) | V2 | REVIEW | Room for a message of danger | — |
 | [METERS-TILE-CUT-2812](tasks/METERS-TILE-CUT-2812.md) | V2 | REVIEW | A number on a tile of meter control is never cut | — |
+| [DOCUMENTS-APP-2820](tasks/DOCUMENTS-APP-2820.md) | V2 | REVIEW | The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation | — |
+| [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | REVIEW | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
+| [DOCUMENTS-OFFICE-2820](tasks/DOCUMENTS-OFFICE-2820.md) | V2 | REVIEW | Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo | — |
+| [BACKUP-SIZE-2820](tasks/BACKUP-SIZE-2820.md) | V2 | REVIEW | A backup file that is too large is called so, and the free space is checked before every copy (server) | — |
+| [BACKUP-NOT-INCLUDED-2820](tasks/BACKUP-NOT-INCLUDED-2820.md) | V2 | REVIEW | A project backup says what it does not have, and carries the pictures of its rows | — |
+| [BACKUP-SHARED-FILES-2830](tasks/BACKUP-SHARED-FILES-2830.md) | V2 | BACKLOG | The stored files of a site are kept once and shared by all its automatic backups (server) | BACKUP-SIZE-2820 |
+| [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
+| [METER-REPLAY-2820](tasks/METER-REPLAY-2820.md) | V2 | REVIEW | Old readings that a gateway sends once more after it was cut off are not counted again | METER-LEVEL-MEMORY-2800 |
+| [METERS-DIRTY-DATA-2820](tasks/METERS-DIRTY-DATA-2820.md) | V2 | REVIEW | The bill of a meter does not depend on the order, the pace or the repetition of its reports | METER-REPLAY-2820 |
+| [METERS-LIST-SLOW-2820](tasks/METERS-LIST-SLOW-2820.md) | V2 | REVIEW | The meters lists are drawn when the meters came, and say what is still missing | TEST-LOAD-SENSITIVE-2820 |
+| [METERS-TABLE-FIT-2820](tasks/METERS-TABLE-FIT-2820.md) | V2 | REVIEW | The tables of the electricity and water meters are not wider than their cards | — |
+| [RESIDENT-ROWS-2820](tasks/RESIDENT-ROWS-2820.md) | V2 | REVIEW | My bookings of a resident does not flicker when the entries differ in height | SHIFT-SCREENS-2820 |
+| [STRUCTURE-SAVE-LOST-2820](tasks/STRUCTURE-SAVE-LOST-2820.md) | V2 | REVIEW | A change of a unit is not lost while another one is saved | SMALL-FINDINGS-2810 |
+| [TEST-LOAD-SENSITIVE-2820](tasks/TEST-LOAD-SENSITIVE-2820.md) | V2 | REVIEW | Six tests that failed only under load wait for the event and not for the time | FLAKY-WAITS-2810 |
+| [UNIT-STRIP-ONE-FRAME-2820](tasks/UNIT-STRIP-ONE-FRAME-2820.md) | V2 | REVIEW | The line of the customer is measured before it is painted, and the unit of a link opens alone | UNIT-STRIP-RESTLESS-2810 |
+| [RELEASE-2820-TRAIN](tasks/RELEASE-2820-TRAIN.md) | V2 | DONE | Release 2.82.0: the train, its full gate and its publish | RELEASE-2810-TRAIN |
+| [ALERTS-REACH-2820](tasks/ALERTS-REACH-2820.md) | V2 | REVIEW | An alert about a danger reaches somebody, or says that it did not | — |
+| [BACKUP-HONEST-2820](tasks/BACKUP-HONEST-2820.md) | V2 | REVIEW | Nobody is told that there is a good backup when there is none (server) | — |
+| [BACKUP-SIZE-SMALL-2820](tasks/BACKUP-SIZE-SMALL-2820.md) | V2 | REVIEW | The backup page tells the size, the limit, and when there is no room | — |
+| [BILL-ASK-ONCE-2820](tasks/BILL-ASK-ONCE-2820.md) | V2 | REVIEW | A step of a meter is asked in one bill | — |
+| [BILL-CORRECTED-LIST-2820](tasks/BILL-CORRECTED-LIST-2820.md) | V2 | REVIEW | What was paid, the sum after the correction, and what is to refund or to add | BILL-PAID-DIFFERENCE-2820 |
+| [BILL-CORRECTION-PAID-2820](tasks/BILL-CORRECTION-PAID-2820.md) | V2 | REVIEW | The sentence about the difference does not push the graph to a second page | — |
+| [BILL-DAYS-NOT-BILLED-2820](tasks/BILL-DAYS-NOT-BILLED-2820.md) | V2 | REVIEW | Days that no bill will ever have are said at once | — |
+| [BILL-FAIL-SHOWN-2820](tasks/BILL-FAIL-SHOWN-2820.md) | V2 | REVIEW | An automatic bill that was not made is said | — |
+| [BILL-PAID-DIFFERENCE-2820](tasks/BILL-PAID-DIFFERENCE-2820.md) | V2 | REVIEW | A corrected bill of a paid bill is a debt of the difference, not of its whole sum | — |
+| [BILL-REMOVED-CHAIN-2820](tasks/BILL-REMOVED-CHAIN-2820.md) | V2 | REVIEW | Each hour of false numbers is counted once, whoever had the meter then | — |
+| [BILL-REMOVED-NEIGHBOUR-2820](tasks/BILL-REMOVED-NEIGHBOUR-2820.md) | V2 | REVIEW | What a neighbour on the same meter took off is not off my bills | — |
+| [BILL-REMOVED-TWICE-2820](tasks/BILL-REMOVED-TWICE-2820.md) | V2 | REVIEW | Two bills do not take off more than false numbers added | — |
+| [BILL-SUBTRACTED-SILENT-2820](tasks/BILL-SUBTRACTED-SILENT-2820.md) | V2 | REVIEW | A meter that is taken off and did not report | — |
+| [BILL-VOID-AFTER-PAID-2820](tasks/BILL-VOID-AFTER-PAID-2820.md) | V2 | REVIEW | A payment that no bill in force remembers | BILL-PAID-DIFFERENCE-2820 |
+| [COMMITTEE-ROLE-NOTE-2820](tasks/COMMITTEE-ROLE-NOTE-2820.md) | V2 | REVIEW | One line in the two dialogs that end a committee member | — |
+| [COMMITTEE-WORDS-2820](tasks/COMMITTEE-WORDS-2820.md) | V2 | REVIEW | A message sent by a committee member | — |
+| [CONTRACT-EXAMPLES-2820](tasks/CONTRACT-EXAMPLES-2820.md) | V2 | REVIEW | Every example of the contract fits its model | — |
+| [CONTRACT-SCHEMAS-CATCH-UP-2820](tasks/CONTRACT-SCHEMAS-CATCH-UP-2820.md) | V2 | REVIEW | Four schemas say what the server answers | — |
+| [DANGER-SETTINGS-2820](tasks/DANGER-SETTINGS-2820.md) | V2 | REVIEW | The manager chooses which requests are urgent | — |
+| [DANGER-WORDS-2820](tasks/DANGER-WORDS-2820.md) | V2 | REVIEW | Which free texts are a danger | — |
+| [EXPORTS-CUT-SILENT-2820](tasks/EXPORTS-CUT-SILENT-2820.md) | V2 | REVIEW | A file has everything that its filter shows | — |
+| [GUEST-UNTIL-HOUR-2820](tasks/GUEST-UNTIL-HOUR-2820.md) | V2 | REVIEW | In the invitation of a guest, each title stays beside its own hour | — |
+| [GUIDE-BACKUP-2820](tasks/GUIDE-BACKUP-2820.md) | V2 | REVIEW | The backup guides say one thing | — |
+| [HOME-SECOND-CALL-2820](tasks/HOME-SECOND-CALL-2820.md) | V2 | REVIEW | A second entrance that rings during a talk is seen on the home call sheet | — |
+| [INCIDENT-SENSOR-2820](tasks/INCIDENT-SENSOR-2820.md) | V2 | REVIEW | An incident opens from an event without a camera (version 2.82) | — |
+| [INTAKE-URGENT-MANAGERS-2820](tasks/INTAKE-URGENT-MANAGERS-2820.md) | V2 | REVIEW | An urgent request that waits is told to the department's managers too | — |
+| [JOBS-FAIL-SILENT-2820](tasks/JOBS-FAIL-SILENT-2820.md) | V2 | REVIEW | Work in the background that fails is told, and one item with an error costs the others nothing | — |
+| [LAYOUT-BOOT-LIMIT-2820](tasks/LAYOUT-BOOT-LIMIT-2820.md) | V2 | REVIEW | A long sweep whose application did not start says so after a minute | — |
+| [LINK-OPENS-ITS-UNIT-2820](tasks/LINK-OPENS-ITS-UNIT-2820.md) | V2 | REVIEW | A link to a unit opens that unit, and reads nobody else | — |
+| [LOAD-FAILED-2820](tasks/LOAD-FAILED-2820.md) | V2 | REVIEW | A read that failed is told as such | — |
+| [LOST-EDITS-2820](tasks/LOST-EDITS-2820.md) | V2 | REVIEW | A form that somebody else may be saving too | — |
+| [LOST-EDITS-METERS-CONTACTS-2820](tasks/LOST-EDITS-METERS-CONTACTS-2820.md) | V2 | REVIEW | The forms of a meter, a contact and the business that wiped what somebody else saved | — |
+| [MAP-LIVE-STATE-2820](tasks/MAP-LIVE-STATE-2820.md) | V2 | REVIEW | An open floor map stays true | — |
+| [METER-CATCH-UP-HOLD-2820](tasks/METER-CATCH-UP-HOLD-2820.md) | V2 | REVIEW | A completion in a bill is told as a completion, and the bill goes out | METER-GAP-CAUGHT-UP-2820 |
+| [METER-GAP-CAUGHT-UP-2820](tasks/METER-GAP-CAUGHT-UP-2820.md) | V2 | REVIEW | A meter that was silent for days and came back with everything it measured | — |
+| [METERS-TILE-UNIT-LINE-2820](tasks/METERS-TILE-UNIT-LINE-2820.md) | V2 | REVIEW | The load of a tile stays on one line in larger letters | — |
+| [METERS-WIDTH-2820](tasks/METERS-WIDTH-2820.md) | V2 | REVIEW | Large numbers and long names on the screens of the meters and the bills | — |
+| [OFFBOX-OWN-COPIES-2820](tasks/OFFBOX-OWN-COPIES-2820.md) | V2 | REVIEW | An installation keeps to its own copies outside the computer | — |
+| [OPERATOR-CUSTOMER-NAMES-2820](tasks/OPERATOR-CUSTOMER-NAMES-2820.md) | V2 | REVIEW | An operator sees whose a meter is | — |
+| [PAYMENT-ASK-ONCE-2820](tasks/PAYMENT-ASK-ONCE-2820.md) | V2 | REVIEW | A demand for payment is opened once | — |
+| [PLACE-DENY-2830](tasks/PLACE-DENY-2830.md) | V2 | REVIEW | A deny on a place, for a holder of the whole installation | — |
+| [RESTORE-SAFE-2820](tasks/RESTORE-SAFE-2820.md) | V2 | REVIEW | A restore happens whole or not at all (server) | — |
+| [ROLE-NAME-2820](tasks/ROLE-NAME-2820.md) | V2 | REVIEW | One name for the system administrator (version 2.82) | — |
+| [SCOPE-LISTS-2820](tasks/SCOPE-LISTS-2820.md) | V2 | REVIEW | Lists, counts and open pages follow one scope | — |
+| [SHIFT-AREA-2820](tasks/SHIFT-AREA-2820.md) | V2 | REVIEW | The "Shift" area: the server contract | — |
+| [SHIFT-MAINTENANCE-2820](tasks/SHIFT-MAINTENANCE-2820.md) | V2 | REVIEW | An hour and a team for the tasks of the maintenance | SHIFT-AREA-2820 |
+| [SHIFT-NAV-2820](tasks/SHIFT-NAV-2820.md) | V2 | REVIEW | The shift as an area of the main menu | SHIFT-AREA-2820 |
+| [SHIFT-SCREENS-2820](tasks/SHIFT-SCREENS-2820.md) | V2 | REVIEW | The pages of the shift area | SHIFT-AREA-2820 |
+| [STREAM-HEARTBEAT-2820](tasks/STREAM-HEARTBEAT-2820.md) | V2 | REVIEW | One heartbeat for the push sockets, and no event lost at a reconnect | — |
+| [TALK-OUT-THEN-RING-2820](tasks/TALK-OUT-THEN-RING-2820.md) | V2 | REVIEW | An entrance rings during a talk this person opened | — |
+| [TURNOVER-WAITING-DRAFT-2820](tasks/TURNOVER-WAITING-DRAFT-2820.md) | V2 | REVIEW | The last bill waits because its automatic issue went wrong | — |
+| [WA-DANGER-LIMIT-2820](tasks/WA-DANGER-LIMIT-2820.md) | V2 | REVIEW | Critical alerts have an hourly WhatsApp allowance of their own | — |
+| [WATER-BILLS-200-2820](tasks/WATER-BILLS-200-2820.md) | V2 | REVIEW | The bills are counted by the server, and their lists go page by page | — |
+| [WATER-METER-MID-MONTH-2820](tasks/WATER-METER-MID-MONTH-2820.md) | V2 | REVIEW | A water meter that was added in the middle of the month | — |
+| [CALL-OVER-DRAWER-2820](tasks/CALL-OVER-DRAWER-2820.md) | V2 | REVIEW | A call that comes while a drawer or a dialog is open is seen and answered | — |
+| [WINDOW-OVER-CALL-2820](tasks/WINDOW-OVER-CALL-2820.md) | V2 | REVIEW | On a phone a form that is opened over a call does not hide the call | — |
+| [PERMISSION-CHECKS-2820](tasks/PERMISSION-CHECKS-2820.md) | V2 | REVIEW | The new routes follow the common permission rules | — |
+| [MONEY-REDS-2820](tasks/MONEY-REDS-2820.md) | V2 | REVIEW | The bill tests of the merged tree, and a note about a meter that did not report | — |
+| [METERS-ROUND-2820](tasks/METERS-ROUND-2820.md) | V2 | REVIEW | The meter tests of the merged tree | — |
+| [WA-LEDGER-KEYS-2820](tasks/WA-LEDGER-KEYS-2820.md) | V2 | REVIEW | Every ledger of sent messages answers the same question | — |
+| [SHIFT-FIXES-2820](tasks/SHIFT-FIXES-2820.md) | V2 | REVIEW | The shift screens: names whole, one shift fits a phone, the open alert keeps the handovers | — |
+| [WATER-TABLES-FIT-2830](tasks/WATER-TABLES-FIT-2830.md) | V2 | BACKLOG | The tables of the water and of the electricity accounts, bills and customers fit their cards on a tablet | — |
+| [PAGE-SPECS-IN-GATE-2830](tasks/PAGE-SPECS-IN-GATE-2830.md) | V2 | BACKLOG | The unit specs that open a page run with every release | — |
+| [SHIFT-RISE-2820](tasks/SHIFT-RISE-2820.md) | V2 | REVIEW | Whoever got the warning gets the danger when the shift cannot be reached | — |
+| [WA-RISE-2820](tasks/WA-RISE-2820.md) | V2 | REVIEW | A warning that becomes critical is sent by WhatsApp inside the de-duplication window | — |
+| [RESIDENT-CARD-LOW-PHONE-2830](tasks/RESIDENT-CARD-LOW-PHONE-2830.md) | V2 | BACKLOG | The resident's card of a unit is whole on a low phone screen | — |
+| [SHIFT-FOLLOWUPS-SCREENS-2830](tasks/SHIFT-FOLLOWUPS-SCREENS-2830.md) | V2 | BACKLOG | The screens of the shift follow-ups, and a row for every kind of alert that is not critical | — |
+| [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |

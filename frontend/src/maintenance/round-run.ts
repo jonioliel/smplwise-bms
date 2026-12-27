@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
-import { maintApi, type ChecklistItem, type Run } from '../api/maintenance';
+import { maintApi, type ChecklistItem, type Run, type RunSource } from '../api/maintenance';
 import { mt } from '../i18n/maintenance';
 import type { MaintAccess } from './access';
 import { answerBody, answered, issueKeys, missingRequired, outOfRange, rangeText, resumeIndex, roundViewOf, saveRoundView, type RunDraft as Draft } from './model';
@@ -20,6 +20,8 @@ import { maintCss } from './styles';
 export class MaintRoundRun extends LitElement {
   @property() runId = '';
   @property({ attribute: false }) access!: MaintAccess;
+  /** SHIFT-MAINTENANCE-2820: another source of the round; then one point is shown at a time, inside a dialog, and the round cannot be cancelled */
+  @property({ attribute: false }) source: RunSource | null = null;
   @state() private run: Run | null = null;
   @state() private i = 0;
   @state() private drafts: Record<string, Draft> = {};
@@ -69,6 +71,9 @@ export class MaintRoundRun extends LitElement {
     .dots button { inline-size: 32px; block-size: 32px; border-radius: 50%; display: grid; place-items: center; font: inherit; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold);
       background: var(--c-soft, var(--sw-surface-3)); color: var(--c-text, var(--sw-text-2)); border: 0; cursor: pointer; }
     .req-chip { justify-self: start; }
+    :host([inset]) .runner { inline-size: 100%; block-size: auto; max-block-size: none; border: 0; box-shadow: none; border-radius: 0; }
+    :host([inset]) .pb { flex: none; min-block-size: 15rem; padding-inline: 0; overflow: visible; }
+    :host([inset]) .ph, :host([inset]) .pf { padding-inline: 0; }
     @media (max-width: 767px) {
       .runner { max-block-size: none; border-radius: var(--sw-r-lg); }
     }
@@ -76,13 +81,18 @@ export class MaintRoundRun extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('runId') && this.runId) void this.load();
-    if (changed.has('access') && this.access && !this.viewChosen) {
+    if (this.source) this.toggleAttribute('inset', true);
+    else if (changed.has('access') && this.access && !this.viewChosen) {
       this.view = roundViewOf(this.access.roundView);
       this.viewChosen = true;
     }
   }
 
   private viewChosen = false;
+
+  private get api(): RunSource {
+    return this.source ?? maintApi;
+  }
 
   /** The quick switch on the screen (owner review 24.10): saved in this browser, so the next round opens the same way. */
   private async setView(v: RoundView) {
@@ -109,7 +119,7 @@ export class MaintRoundRun extends LitElement {
       return true;
     }
     try {
-      this.apply(await maintApi.answers(r.id, body), false);
+      this.apply(await this.api.answers(r.id, body, this.source ? r.revision : undefined), false);
       this.dirty.clear();
       return true;
     } catch (e) {
@@ -120,7 +130,7 @@ export class MaintRoundRun extends LitElement {
 
   private async load() {
     try {
-      const r = await maintApi.run(this.runId);
+      const r = await this.api.run(this.runId);
       this.apply(r, true);
     } catch (e) {
       this.error = describeError(e);
@@ -137,6 +147,11 @@ export class MaintRoundRun extends LitElement {
     this.drafts = { ...d, ...Object.fromEntries(Object.entries(this.drafts).filter(([k]) => !(k in d))) };
     if (jump) this.i = resumeIndex(r.checklist, r.answers);
     this.dept = r.task.department_id || r.request_departments?.[0]?.id || '';
+  }
+
+  /** Before the dialog around it closes: keep what was marked on this point. */
+  leave(): Promise<boolean> {
+    return this.view === 'list' ? this.saveAll() : this.saveCurrent();
   }
 
   private item(): ChecklistItem | null {
@@ -160,7 +175,7 @@ export class MaintRoundRun extends LitElement {
     const body = answerBody(it, this.drafts[it.key] ?? {});
     if (!body) return true;
     try {
-      this.apply(await maintApi.answers(r.id, { [it.key]: body }), false);
+      this.apply(await this.api.answers(r.id, { [it.key]: body }, this.source ? r.revision : undefined), false);
       this.dirty.delete(it.key);
       return true;
     } catch (e) {
@@ -212,7 +227,7 @@ export class MaintRoundRun extends LitElement {
     }
     this.busy = true;
     try {
-      await maintApi.finish(r.id, this.note.trim() || undefined);
+      await this.api.finish(r.id, this.note.trim() || undefined);
       this.dispatchEvent(new CustomEvent('done', { detail: mt('runDone') }));
     } catch (e) {
       this.error = describeError(e);
@@ -315,10 +330,10 @@ export class MaintRoundRun extends LitElement {
     const pct = Math.round((Math.min(this.i, total) / Math.max(1, total)) * 100);
     const list = this.view === 'list';
     return html`<section class="runner" aria-label=${r.task.title} data-maint-run=${r.id} data-view=${this.view}>
-      <div class="ph"><div class="row"><b>${r.task.title}</b>${atEnd || list ? nothing : html`<span class="mut num" data-maint-step>${mt('runOf', { a: this.i + 1, b: total })}</span>`}
-          <span class="vw" role="group" aria-label=${mt('viewSwitchLabel')} data-maint-view-switch>
+      <div class="ph"><div class="row">${this.source ? nothing : html`<b>${r.task.title}</b>`}${atEnd || list ? nothing : html`<span class="mut num" data-maint-step>${mt('runOf', { a: this.i + 1, b: total })}</span>`}
+          ${this.source ? nothing : html`<span class="vw" role="group" aria-label=${mt('viewSwitchLabel')} data-maint-view-switch>
             <button type="button" aria-pressed=${String(!list)} data-view="step" title=${mt('viewSwitchToStep')} @click=${() => void this.setView('step')}>${mt('viewStep')}</button>
-            <button type="button" aria-pressed=${String(list)} data-view="list" title=${mt('viewSwitchToList')} @click=${() => void this.setView('list')}>${mt('viewList')}</button></span></div>
+            <button type="button" aria-pressed=${String(list)} data-view="list" title=${mt('viewSwitchToList')} @click=${() => void this.setView('list')}>${mt('viewList')}</button></span>`}</div>
         ${list ? nothing : html`<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax=${total} aria-valuenow=${Math.min(this.i, total)}><i style=${`inline-size:${atEnd ? 100 : pct}%`}></i></div>`}</div>
       <div class="pb">
         ${!r.can.write ? html`<div class="alert warn" role="note">${mt('runReadOnly', { who: r.started_by_name || '-' })}</div>` : nothing}
@@ -330,10 +345,10 @@ export class MaintRoundRun extends LitElement {
         ${list ? html`${r.can.write ? html`<button type="button" class="btn pri big" ?disabled=${this.busy} data-maint-finish @click=${() => void this.finish()}>${mt('finish')}</button>
             <button type="button" class="btn" ?disabled=${this.busy} data-maint-cancel-run @click=${() => void this.cancelRun()}>${mt('cancelRun')}</button>` : nothing}`
           : atEnd ? html`${r.can.write ? html`<button type="button" class="btn pri big" ?disabled=${this.busy} data-maint-finish @click=${() => void this.finish()}>${mt('finish')}</button>
-            <button type="button" class="btn" ?disabled=${this.busy} data-maint-cancel-run @click=${() => void this.cancelRun()}>${mt('cancelRun')}</button>` : nothing}`
+            ${this.source ? nothing : html`<button type="button" class="btn" ?disabled=${this.busy} data-maint-cancel-run @click=${() => void this.cancelRun()}>${mt('cancelRun')}</button>`}` : nothing}`
           : html`<div class="nav">${this.i > 0 ? html`<button type="button" class="btn big" ?disabled=${this.busy} data-maint-prev @click=${() => void this.go(-1)}>${mt('prev')}</button>` : html`<span></span>`}
             <button type="button" class="btn pri big" ?disabled=${this.busy} data-maint-next @click=${() => void this.go(1)}>${mt('next')}</button></div>`}
-        <button type="button" class="btn ghost" data-maint-run-close @click=${() => { void (this.view === 'list' ? this.saveAll() : this.saveCurrent()).then(() => this.dispatchEvent(new CustomEvent('close'))); }}>${mt('backToList')}</button>
+        ${this.source ? nothing : html`<button type="button" class="btn ghost" data-maint-run-close @click=${() => { void (this.view === 'list' ? this.saveAll() : this.saveCurrent()).then(() => this.dispatchEvent(new CustomEvent('close'))); }}>${mt('backToList')}</button>`}
       </div>
     </section>`;
   }

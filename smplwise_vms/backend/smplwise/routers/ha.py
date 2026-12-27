@@ -2,11 +2,9 @@
 live state push, and the bridge pairing/directory endpoints."""
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 import json
 import logging
-import queue
 import socket
 import sqlite3
 import threading
@@ -108,10 +106,11 @@ def list_entities(
 
     managed = alarm_svc.managed_controls(conn)
     media_managed = media_store.managed_entities(conn)  # CR-015: the endpoints of an approved screen are operated from "מולטימדיה"
+    hidden = ha_scope.alarm_hidden(conn, principal, managed)  # SCOPE-LISTS-2820: the alarm's own rows need alarm.view here as in the devices area
     out = []
     for r in rows:
         pl = placements.get(r["entity_id"], [])
-        if not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
+        if r["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
             continue
         if placed is True and not pl:
             continue
@@ -129,14 +128,14 @@ def list_entities(
         out.append(r)
     domains: dict[str, int] = {}
     areas: list[dict[str, Any]] = []
-    if wide:
+    if wide and not hidden:
         for r in store.domain_counts(conn):
             domains[r["domain"]] = r["n"]
         areas = [dict(r) for r in store.area_rows(conn)]
     else:  # floor-scoped readers: the filter chips describe only what they may see (review of 2026-09-30, F1)
         seen_areas: dict[Any, dict[str, Any]] = {}
         for r in store.chip_rows(conn):
-            if not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
+            if r["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
                 continue
             domains[r["domain"]] = domains.get(r["domain"], 0) + 1
             if r["area_id"] is not None:
@@ -155,7 +154,9 @@ def list_entities(
 @router.get("/ha/entities/{entity_id}", **wire(W.HaEntity))
 def get_entity(entity_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     if not _entity_allowed(conn, principal, entity_id, "entity.state.read"):
-        require(conn, principal, "entity.state.read", INSTALLATION)
+        ha_scope.refuse(conn, principal, "entity.state.read", entity_id)
+        # the states are read there: it is one of the alarm's own rows
+        ha_scope.refuse(conn, principal, ha_scope.ALARM_VIEW, entity_id, ha_scope.own_placements(conn))
     e = _entity(conn, entity_id)
     e["placements"] = _placements(conn).get(entity_id, [])
     e["can_control"] = _entity_allowed(conn, principal, entity_id, "ha.entity.control")
@@ -281,7 +282,7 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
         # (ha_scope.DEVICES_CONTROL_DOMAINS: never a lock, the alarm panel, a siren, a script, a scene or a button).
         # Anything else needs ha.entity.control, which stays the audited reason for the 403 - so a devices.control-only
         # caller asking for lock.lock is denied and audited exactly like a caller holding no control at all.
-        require(conn, principal, "ha.entity.control", INSTALLATION)
+        ha_scope.refuse(conn, principal, "ha.entity.control", entity_id)
     note_grant(ha_scope.control_decision(conn, principal, entity_id), "ha.action")  # T055: the action's audit rows name its scope
     _building_gate(conn, principal, request, entity_id, body)  # BUILDING-SCOPE-CONTROL-2351: right after the permission, before anything else
     # CR-010 review B1 / M1: after the permission check (a caller holding no control keeps its audited 403), refused
@@ -471,7 +472,7 @@ def _door_gate(conn: sqlite3.Connection, principal: Principal, request: Request,
     if decision.allowed:
         return
     if not ha_scope.control_allowed(conn, principal, entity_id):
-        require(conn, principal, "ha.entity.control", INSTALLATION)  # the same audited 403 as for any lock
+        ha_scope.refuse(conn, principal, "ha.entity.control", entity_id)  # the same audited 403 as for any lock
     audit(conn, actor=principal, action="ha.action", decision="denied", resource_type="ha_entity", resource_id=entity_id, reason=decision.reason,
           request_id=_rid(request), details={"action": action_id})
     raise ApiError(403, "forbidden", "אין הרשאה לפתוח דלת זו", details={"reason": decision.reason, "action": action_id})
@@ -557,7 +558,7 @@ def _scene_member_gate(conn: sqlite3.Connection, principal: Principal, request: 
     if reasons:
         err = automation_ops.reason_error(reasons[0])
         audit(conn, actor=principal, action="ha.action", decision="denied", resource_type="ha_entity", resource_id=entity_id, reason=err.code,
-              request_id=_rid(request), details={"action": action_id, "member": reasons[0].get("entity_id"), "grant": reasons[0].get("grant")})
+              request_id=_rid(request), details={"action": action_id, "member": reasons[0].get("_member") or reasons[0].get("entity_id"), "grant": reasons[0].get("grant")})
         raise err
     return steps
 
@@ -917,18 +918,24 @@ async def ha_ws(websocket: WebSocket) -> None:
         await websocket.close(code=4401)
         return
 
-    def _scope() -> tuple[bool, set[str], dict[str, list[dict[str, str]]]]:
+    def _scope() -> tuple[bool, set[str], dict[str, list[dict[str, str]]], frozenset[str]]:
         with db.connection() as conn:
             wide, floors = _visible_floors(conn, principal, "entity.state.read")
-            return wide, floors, _placements(conn)
+            return wide, floors, _placements(conn), ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820
 
     def _media_scope() -> tuple[bool, set[str], bool]:
         with db.connection() as conn:
             mw, mf = ha_scope.visible_floors(conn, principal, media_store.PERM_READ)
             return mw, mf, authorize(conn, principal, media_store.CONFIGURE, INSTALLATION).allowed  # the anchor entity id is an administrator's detail
 
-    wide, floors, placements = await run_in_threadpool(_scope)
-    if not wide and not floors:
+    from ..services import map_live
+
+    wide, floors, placements, hidden = await run_in_threadpool(_scope)
+    maps = map_live.Reader(db, principal)
+    # MAP-LIVE-STATE-2820: `?for=map` is the floor map's own subscription. Whoever sees a map but no device state (the wall role) is let in
+    # with it, and hears the map's messages alone
+    map_only = not wide and not floors
+    if map_only and not (websocket.query_params.get("for") == "map" and await run_in_threadpool(maps.admitted)):
         await websocket.close(code=4403)
         return
     mwide, mfloors, madmin = await run_in_threadpool(_media_scope)  # CR-015: media frames follow media.read, not entity.state.read
@@ -940,6 +947,7 @@ async def ha_ws(websocket: WebSocket) -> None:
     seq = 0
     last_scope = time.time()
     access_gen = revocation.generation(principal.user_id)
+    line = page_sources.PushLine(websocket, q, gate)
     try:
         while True:
             if ha_sync.take_overflow(q):
@@ -947,26 +955,32 @@ async def ha_ws(websocket: WebSocket) -> None:
                 # `structure_changed` (reason `resync`) - every screen on this socket already refetches on it - instead of silent gaps
                 seq += 1
                 resync = {"type": "structure_changed", "reason": "resync", "changed": True, "last_registry_at": ha_sync.STATE.last_registry_at}
-                await websocket.send_text(json.dumps({"version": 1, "type": "structure_changed", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(),
+                await line.send(json.dumps({"version": 1, "type": "structure_changed", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(),
                                                       "received_at": now_iso(), "payload": resync}, ensure_ascii=False, default=str))
                 continue
-            try:
-                msg = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
-            except (asyncio.TimeoutError, queue.Empty):
+            msg = await line.next()  # FOLLOWUPS-2406: no executor thread held per socket
+            if msg is None:
                 seq += 1
-                await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"sync": ha_sync.STATE.as_dict()}}))
+                await line.send(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(),
+                                                      "payload": {"sync": {"connected": ha_sync.STATE.connected} if map_only else ha_sync.STATE.as_dict()}}))
                 continue
             if msg is page_sources.CLOSED:
                 await websocket.close(code=4403)
                 return
             if time.time() - last_scope > 60 or revocation.generation(principal.user_id) != access_gen:  # T055: at once on an access change
                 access_gen = revocation.generation(principal.user_id)
-                wide, floors, placements = await run_in_threadpool(_scope)
+                wide, floors, placements, hidden = await run_in_threadpool(_scope)
                 mwide, mfloors, madmin = await run_in_threadpool(_media_scope)
                 last_scope = time.time()
             payload = msg
-            if msg.get("type") == "entity_state_changed":
-                if not ha_scope.entity_visible(wide, floors, placements, msg["entity"]["entity_id"]):
+            if msg.get("type") in map_live.TYPES:
+                payload = await run_in_threadpool(maps.payload, msg)
+                if payload is None:
+                    continue
+            elif map_only and not wide and not floors:
+                continue
+            elif msg.get("type") == "entity_state_changed":
+                if msg["entity"]["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, msg["entity"]["entity_id"]):
                     continue
             elif msg.get("type") == "media_state":
                 # CR-015: only to a subscriber who sees the screen's anchor under media.read (contract 4: payload {device_key, entity_id, live})
@@ -994,7 +1008,7 @@ async def ha_ws(websocket: WebSocket) -> None:
                     continue
                 payload = {}
             seq += 1
-            await websocket.send_text(json.dumps({"version": 1, "type": msg.get("type"), "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": payload}, ensure_ascii=False, default=str))
+            await line.send(json.dumps({"version": 1, "type": msg.get("type"), "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": payload}, ensure_ascii=False, default=str))
     except Exception:
         pass
     finally:

@@ -4,6 +4,7 @@
  * The binding helpers (layout, filters, state machine, lock-screen text, door flow, validation) live in api/notifications.ts; this file only
  * adds what the screens need on top, so it can be unit-tested without a browser (tests/unit-notify-center.spec.ts).
  */
+import { changedFields, part, type EditFields, type SharedEdit } from './shared-edit';
 import { rnt } from '../i18n/rfq-notify'; // TKRFQ5
 import {
   CATEGORY_LABEL, CATEGORY_ORDER, ESCALATION_AFTER_MIN, SEVERITY_LABEL, WEEKDAYS, clockText, validateEmailBody, deliveryChip, deliveryLine, escalationPreview, filterInbox, isSnoozed, isUnread,
@@ -243,7 +244,7 @@ export const detailDelivery = (n: Pick<Notification, 'my_deliveries'>, tz?: stri
 
 /** The body of `PUT /notify/email` as the email backend (S4) takes it: the contract's fields plus `link_base`, the Arx address the mail's link uses (empty = the mail says
  * "enter Arx" without a link). The S0 types do not carry it yet; the field rides along in the JSON. */
-export type MailBody = EmailBody & { link_base?: string };
+export type MailBody = EmailBody & { link_base?: string; revision?: string };
 /** The answer of `POST /notify/email/test` as the email backend gives it: the contract's `{ok, detail}` plus how many recipients got it. */
 export interface MailTestResult { ok: boolean; detail: string; message?: string; delivered?: number; total?: number }
 export const MAX_MAIL_RECIPIENTS = 10;
@@ -269,7 +270,7 @@ export function mailFormError(b: MailBody): 'email_invalid' | null {
 /** The outgoing-mail form as typed (strings as in the inputs; `pwEdit` = the password field is open for a new password). */
 export interface MailDraft { linkBase: string; host: string; port: string; security: EmailSecurity; user: string; password: string; pwEdit: boolean; from: string; recipients: string; waiting: string; byPerson: boolean }
 /** The form as the saved settings fill it (the password is never sent back: an empty field, open only when none is set). */
-export const mailDraftOf = (s: NotifySettings): MailDraft => ({
+export const mailDraftOf = (s: Pick<NotifySettings, 'email'>): MailDraft => ({
   linkBase: (s.email as { link_base?: string }).link_base ?? '', host: s.email.host, port: String(s.email.port), security: s.email.security, user: s.email.user, password: '', pwEdit: !s.email.password_set, from: s.email.from, recipients: s.email.recipients.join(', '), waiting: s.email.waiting.join(', '), byPerson: s.email.by_person,
 });
 const MAIL_DRAFT_KEYS: (keyof MailDraft)[] = ['linkBase', 'host', 'port', 'security', 'user', 'password', 'pwEdit', 'from', 'recipients', 'waiting', 'byPerson'];
@@ -285,6 +286,28 @@ export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): 
  * form follows the new settings.
  */
 export const mailDraftAfterReload = (draft: MailDraft, before: NotifySettings | null, after: NotifySettings): MailDraft => (mailDraftDirty(draft, before) ? draft : mailDraftOf(after));
+
+/** LOST-EDITS-2820: the mail form as a form that somebody else may be saving too (shared-edit.ts). The password is not in it: it is never read back. */
+export type MailValues = Required<Omit<MailBody, 'password' | 'revision'>>;
+export type MailPart = keyof MailValues;
+export const MAIL_PARTS: EditFields<MailValues, MailPart> = {
+  host: { of: ['host'] }, port: { of: ['port'] }, security: { of: ['security'] }, user: { of: ['user'] }, from: { of: ['from'] }, recipients: { of: ['recipients'], list: true }, waiting: { of: ['waiting'], list: true },
+  link_base: { of: ['link_base'] }, by_person: { of: ['by_person'] },
+};
+export const mailValues = (m: MailDraft): MailValues => ({ host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), waiting: parseRecipients(m.waiting), link_base: m.linkBase.trim(), by_person: m.byPerson });
+/** What was typed since goes into the shared form. */
+export function mailTyped(form: SharedEdit<MailValues, MailPart>, m: MailDraft): void {
+  const typed = mailValues(m);
+  const moved = changedFields(MAIL_PARTS, form.draft, typed);
+  if (moved.length) form.set(part(MAIL_PARTS, moved, typed));
+}
+/** The form's values back in the inputs; a value that did not move keeps its text. */
+export function mailShown(form: SharedEdit<MailValues, MailPart>, m: MailDraft): MailDraft {
+  const v = form.draft;
+  const text: Record<MailPart, Partial<MailDraft>> = { host: { host: v.host }, port: { port: String(v.port) }, security: { security: v.security }, user: { user: v.user }, from: { from: v.from }, recipients: { recipients: v.recipients.join(', ') },
+    waiting: { waiting: v.waiting.join(', ') }, link_base: { linkBase: v.link_base }, by_person: { byPerson: v.by_person } };
+  return changedFields(MAIL_PARTS, mailValues(m), v).reduce((d, f) => ({ ...d, ...text[f] }), m);
+}
 
 /** RESTORE-KEEPS-REMOVED-2810: an address that waits is approved - it goes among the recipients - or taken off. Like the rest of the form, until it is saved. */
 export const mailWaitingDone = (m: MailDraft, address: string, approved: boolean): MailDraft => ({

@@ -43,7 +43,7 @@ def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[
     meters = {m["meter_id"]: {"id": m["meter_id"], "name": m["name"]} for m in snapshot.get("meters") or ()}
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     # a false jump that was taken off this bill was not used in these hours either (BILL-JUMP-REMOVE-2800)
-    removed = cache(lambda: bill_removed.of(kind, conn, bill["account_id"], days.start, bill["id"], None, provider))
+    removed = cache(lambda: bill_removed.of(kind, conn, bill["account_id"], days, bill["id"], None, provider))
     change = cache(lambda bill_id: _change(kind, conn, bill_id, removed(), provider, compute))
     out = []
     if span.ends_with(days):

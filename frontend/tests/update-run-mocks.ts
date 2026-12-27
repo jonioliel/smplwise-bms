@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { appBoots } from './helpers/app-ready';
 
 // CR-021 S3 (update and restarts UI): the mocked backend shared by evidence-system-update-apply.spec.ts and
 // layout-update-screens.spec.ts. Pure page.route on api/v1 (npm run build first, the preview serves dist/; the dev server works too).
@@ -159,6 +160,6 @@ export async function mockBackend(page: Page, perms: string[], mock: UpdateMock)
 export async function openUpdate(page: Page, hash: string, query = '') {
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(700);
 }

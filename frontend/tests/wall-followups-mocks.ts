@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // WALL-FOLLOWUPS-2390 (display D5): the mocked backend and the emulated physical device shared by
 // evidence-wall-followups-2390.spec.ts and pixel-wall-followups-2390.spec.ts. Same shapes as evidence-wall.spec.ts, plus:
@@ -151,7 +152,7 @@ export async function expectWall(page: Page, preset?: string) {
 
 /** The application, not the wall: the shell rendered and no wall element exists. */
 export async function expectApp(page: Page) {
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await expect(page.locator('sw-wall')).toHaveCount(0);
   await expect(page.locator('sw-app')).toBeVisible();
 }

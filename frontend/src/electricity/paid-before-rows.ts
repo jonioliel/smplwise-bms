@@ -3,6 +3,7 @@ import { html, nothing } from 'lit';
 import { ils } from './elec-format';
 import { n } from './elec-ui';
 import type { PaidBefore, Way } from './paid-before';
+import { markPaidText } from './mark-paid-text';
 import { paidBefore } from './paid-before';
 import { tr } from '../i18n/msg/electricity';
 
@@ -22,4 +23,10 @@ export function paidBeforeAsked(sum: unknown, sealed: Partial<PaidBefore> | null
 export function paidBeforeRows(sealed: Partial<PaidBefore> | null | undefined) {
   const p = paidBefore(sealed);
   return p ? html`<dt>${tr('החשבון הקודם')}</dt><dd data-paid-before>${n(ils(p.total))}, ${tr('סומן כשולם')}</dd><dt>${tr('ההפרש')}</dt><dd data-paid-difference=${p.way}>${difference(p)}</dd>` : nothing;
+}
+
+/** At the head of the question "mark as paid". */
+export function markPaidNotice(sealed: Partial<PaidBefore> | null | undefined) {
+  const text = markPaidText(sealed?.difference);
+  return text ? html`<div data-mark-difference>${text}</div>` : nothing;
 }

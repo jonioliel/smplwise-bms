@@ -61,6 +61,9 @@ SOURCE_DEFS: tuple[dict[str, Any], ...] = (
     # CR-INTAKE99 (owner 143-156): a free-text request from a known number waits for approval (a count and the suggested urgency only,
     # never the text, a name or a number); and the daily summary of messages from numbers NOT on the list (owner 267: a count only)
     {"key": "ticket.intake_new", "label": "פנייה חדשה ממתינה לאישור", "severity": "info", "who": "managers", "resolves": True, "subject": "system"},
+    # INTAKE-URGENT-MANAGERS-2820: the same request, when it is urgent, to the managers of its department who may approve it (intake_managers.py)
+    {"key": "ticket.intake_urgent", "label": "פנייה דחופה ממתינה לאישור מנהל המחלקה", "severity": "alert", "who": "intake_managers", "resolves": True,
+     "subject": "ticket_intake"},
     {"key": "ticket.intake_unlisted", "label": "סיכום יומי: פניות ממספרים שאינם ברשימה", "severity": "info", "who": "managers",
      "resolves": False, "subject": "system", "push": False},
     # TKRFQ5: what a vendor did on his quote page (or by a WhatsApp reply) and the deadline - to the RFQ managers only

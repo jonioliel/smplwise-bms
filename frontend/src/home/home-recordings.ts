@@ -29,6 +29,8 @@ interface PbState {
   session: PlaybackSession | null;
   spans: [number, number][];
   events: PbEvent[];
+  /** LOAD-FAILED-2820: the day's events were not read. */
+  eventsUnread: boolean;
   tz: string;
   /** FIX-MH4-2572 (MH4-06): the recorder's own zone once an answer named it ('' = the installation's zone) */
   recTz: string;
@@ -39,7 +41,7 @@ interface PbState {
   seq: number;
 }
 
-const st: PbState = { cam: '', back: 0, t: 12 * 60, play: false, session: null, spans: [], events: [], tz: homeZone(), recTz: '', date: '', loading: false, note: '', seq: 0 };
+const st: PbState = { cam: '', back: 0, t: 12 * 60, play: false, session: null, spans: [], events: [], eventsUnread: false, tz: homeZone(), recTz: '', date: '', loading: false, note: '', seq: 0 };
 let tick = 0;
 /** FE-LEAK-TEXTKEY-2435: bumped by stop(); a play that was in flight when the screen left closes the session it got and does not start the clock. */
 let gen = 0;
@@ -87,7 +89,7 @@ async function loadDay(h: HomeHost) {
   try {
     const [rec, evs] = await Promise.all([
       recordingsForDay(st.cam, date),
-      get<{ events: { type: string; occurred_at: string }[]; timezone?: string }>(`cameras/${encodeURIComponent(st.cam)}/events?date=${date}`).catch(() => ({ events: [] })),
+      get<{ events: { type: string; occurred_at: string }[]; timezone?: string }>(`cameras/${encodeURIComponent(st.cam)}/events?date=${date}`).catch(() => null),
     ]);
     if (seq !== st.seq) return;
     if (rec.timezone) st.tz = st.recTz = rec.timezone;
@@ -96,7 +98,8 @@ async function loadDay(h: HomeHost) {
       startMin: dateInZone(new Date(s.start_at), st.tz) === date ? minuteInZone(new Date(s.start_at), st.tz) : 0,
       endMin: dateInZone(new Date(s.end_at), st.tz) === date ? minuteInZone(new Date(s.end_at), st.tz) : 1440,
     })));
-    st.events = evs.events.map((e) => {
+    st.eventsUnread = !evs;
+    st.events = (evs?.events ?? []).map((e) => {
       const w = diaryWord(e.type, name);
       return w ? { at: minuteInZone(new Date(e.occurred_at), st.tz), text: w.text, icon: w.icon } : null;
     }).filter((x): x is PbEvent => !!x);
@@ -104,6 +107,7 @@ async function loadDay(h: HomeHost) {
     if (seq !== st.seq) return;
     st.spans = [];
     st.events = [];
+    st.eventsUnread = true;
     st.note = err instanceof ApiError && err.status === 403 ? playbackError('forbidden') : playbackError(err instanceof ApiError ? err.code : undefined);
   }
   st.loading = false;
@@ -258,7 +262,7 @@ registerScreen((h: HomeHost) => ({
     const onChange = (e: Event) => { const m = +(e.target as HTMLInputElement).value; if (st.session) playAt(h, m); else { st.t = m; h.requestUpdate(); } };
     return html`${h.head(h.phone ? c.name : cams.length > 1 ? tr('הקלטות') : tr('הקלטות: {name}', { name: c.name }), h.phone ? tr('בחרו יום וזמן.') : tr('בחרו יום, ואז זמן על הציר או אירוע מהרשימה'), acts)}
       <div class="pb-body" data-home-playback=${c.id}><section class=${'tile pb-pic' + (st.play ? '' : ' off')} aria-label="${tr('תמונה')}">${pic}</section>
-        <section class="tile pane pb-side" aria-label="${tr('מה קרה')}"><div class="bar"><h2>${tr('מה קרה כאן')}</h2>${h.pager('pbE', pg.pages)}</div>${pg.items.length ? pg.items.map((e) => html`<button class="mrow pb-ev" data-act="pbJump" data-t=${String(e.at)} aria-pressed=${String(Math.abs(e.at - st.t) < 1)}>${hi(e.icon)}<span class="clamp2">${e.text}</span><b class="num">${clockOf(e.at).slice(0, 5)}</b></button>`) : html`<p class="muted pb-none">${tr('לא נרשמו אירועים ליד המצלמה הזו')} ${back === 0 ? tr('היום') : tr('ביום הזה')}.</p>`}</section>
+        <section class="tile pane pb-side" aria-label="${tr('מה קרה')}"><div class="bar"><h2>${tr('מה קרה כאן')}</h2>${h.pager('pbE', pg.pages)}</div>${pg.items.length ? pg.items.map((e) => html`<button class="mrow pb-ev" data-act="pbJump" data-t=${String(e.at)} aria-pressed=${String(Math.abs(e.at - st.t) < 1)}>${hi(e.icon)}<span class="clamp2">${e.text}</span><b class="num">${clockOf(e.at).slice(0, 5)}</b></button>`) : st.eventsUnread ? html`<p class="muted pb-none" role="status" data-load-failed>${tr('האירועים לא נטענו')}</p><button class="hbtn" ?disabled=${st.loading} data-pb-again @click=${() => void loadDay(h)}>${tr('נסו שוב')}</button>` : html`<p class="muted pb-none">${tr('לא נרשמו אירועים ליד המצלמה הזו')} ${back === 0 ? tr('היום') : tr('ביום הזה')}.</p>`}</section>
         <section class="tile pb-ctl" aria-label="${tr('ניגון')}"><span class="pb-btns"><button class="rb" data-act="pbSkip" data-d="-10" aria-label="${tr('10 שניות אחורה')}" ?disabled=${!st.spans.length}>${hi('rew')}</button><button class="rb play" data-act="pbPlay" aria-pressed=${String(st.play)} aria-label=${st.play ? tr('השהה') : tr('נגן')} ?disabled=${!st.spans.length}>${hi(st.play ? 'pause' : 'play')}</button><button class="rb" data-act="pbSkip" data-d="10" aria-label="${tr('10 שניות קדימה')}" ?disabled=${!st.spans.length}>${hi('ffw')}</button></span>
           <div class="tl" dir="ltr"><div class="tl-track">${st.spans.map(([a, b]) => html`<i class="tl-seg" style=${`left:${pct(a)};width:${pct(b - a)}`}></i>`)}${st.events.map((e) => html`<i class="tl-ev" style=${`left:${pct(e.at)}`}></i>`)}<i class="tl-head" style=${`left:${pct(st.t)}`}></i></div><input type="range" min="0" max="1439" step="1" .value=${String(Math.round(st.t))} aria-label="${tr('זמן בהקלטה')}" ?disabled=${!st.spans.length} @input=${onInput} @change=${onChange}><div class="tl-ax">${[0, 6, 12, 18, 24].map((x) => html`<span class="num">${String(x % 24).padStart(2, '0')}:00</span>`)}</div></div>
           <a class="hbtn" href=${h.href('cameras')} data-act="pbLive">${hi('cam')}<span class="bt">${tr('חזרה לחי')}</span></a></section></div>`;

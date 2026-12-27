@@ -53,7 +53,7 @@ let building: ControlBuilding | null = null;
 let tree: Map<string, string | null> | null = null;
 let revision = 0;
 let limits: LimitSettings['values'] | null = null;
-let sums: SumSettings['values'] = { unplaced_mains: 'units', place_sums: 'place' };
+let sums: SumSettings['values'] = { unplaced_mains: 'units', place_sums: 'place', viewer_names: 'name' };
 let messages: Record<TimedKind, { enabled: boolean; revision: number }> | null = null;
 
 export function demoControlBuilding(b: ControlBuilding): void {

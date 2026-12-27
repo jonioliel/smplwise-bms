@@ -62,6 +62,14 @@ def told(w, base: str, bill: dict) -> dict | None:
     return w.get(DANA, f"/{'electricity' if base == '/energy' else 'water'}/{bill['id']}")["bill"]["corrected"]
 
 
+def issued_after_a_look(w, base: str, draft: dict) -> dict:
+    """What the draft says of the payment moved since it was shown, so the first press shows the draft that is there now and issues nothing
+    (BILL-PAID-DIFFERENCE-2820); the second one issues it."""
+    said = w.api("POST", f"{base}/bills/{draft['id']}/issue", {"row_version": draft["row_version"], "client_request_id": crid()}, 409)
+    assert said["code"] == "draft_stale"
+    return w.issue(w.api("GET", f"{base}/bills/{draft['id']}"), base)
+
+
 def rows(w) -> list:
     return [w.g.rows(f"SELECT * FROM {t} ORDER BY id") for t in ("energy_bills", "water_bills")]
 
@@ -113,7 +121,7 @@ def test_a_bill_that_was_marked_while_its_correction_was_a_draft(w, base):
     draft = w.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
     assert "paid_before" not in draft["snapshot"]
     w.paid(bill, base)
-    new = w.issue(draft, base)
+    new = issued_after_a_look(w, base, draft)
     assert sealed(w, base, new) == {"number": bill["number"], "total": bill["total"], "on": "2026-12-09", "difference": "0.00"}
 
 
@@ -266,7 +274,7 @@ def test_a_draft_takes_the_setting_of_the_day_it_is_issued(w, base):
     draft = w.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
     assert "to_pay" not in draft["snapshot"]["paid_before"]
     as_usual(w, True)
-    assert sealed(w, base, w.issue(draft, base))["to_pay"] is True
+    assert sealed(w, base, issued_after_a_look(w, base, draft))["to_pay"] is True
 
 
 @BOTH

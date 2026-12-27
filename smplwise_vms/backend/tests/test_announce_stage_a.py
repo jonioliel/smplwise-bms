@@ -330,10 +330,11 @@ def test_the_queue_is_bounded(world, monkeypatch):
     assert r.status_code == 409 and r.json()["code"] == "queue_full"
 
 
-def test_the_janitor_releases_the_queue(world):
+def test_the_janitor_releases_the_queue(world, monkeypatch):
     from smplwise.main import janitor_tick
 
     w = world
+    monkeypatch.setattr(ann, "prune", lambda *_a, **_k: 0)  # it goes by the real clock, and this world stays in October 2026
     enable(w, quiet={"enabled": True, "mode": "queue"})
     w.clock["now"] = NIGHT
     assert w.c.post(API, json={"scope": "all", "ref": "*", "text": "בוקר"}).json()["status"] == "queued"

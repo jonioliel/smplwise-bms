@@ -298,7 +298,9 @@ class Story:
                 enters, leaves = self.hours.get(account["id"], (None, None))
                 by_hand = [o["by_hand"] for x in self.api("GET", f"/customers/{self.customers[whose]['id']}/turnovers")["items"] for o in x["opened"]
                            if o["account_id"] == account["id"] and o["by_hand"]]
-                for word, gaps in (("חסר חשבון", status["billing_gaps"]), ("בלי חשבון", status["days_given_up"]), ("מחכה לחשבון", by_hand)):
+                # BILL-DAYS-NOT-BILLED-2820: the page says the days the turnover left to a person, too. They are the same days
+                told = [g for g in status["billing_gaps"] if g.get("why") != "before" or not any(h["from"] <= g["from"] and g["to"] <= h["to"] for h in by_hand)]
+                for word, gaps in (("חסר חשבון", told), ("בלי חשבון", status["days_given_up"]), ("מחכה לחשבון", by_hand)):
                     for gap in gaps:
                         a, b = local_day(gap["from"]), local_day(gap["to"], 1)
                         a, b = max(a, enters or a), min(b, leaves or b)

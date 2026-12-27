@@ -3,6 +3,16 @@
 /* eslint-disable */
 
 export const en = {
+  'מישהו אחר שינה בינתיים:': 'Somebody else changed meanwhile:',
+  'גם אתם וגם מישהו אחר שיניתם את "{what}". מה לשמור?': 'You and somebody else both changed "{what}". Which one to keep?',
+  'מה שנשמר': 'What was saved',
+  'מה שבחרתם': 'What you chose',
+  'להציג הכול': 'Show all',
+  'השינויים שלכם עוד לא נשמרו. לחצו שוב על שמירה.': 'Your changes are not saved yet. Press save again.',
+  'כן': 'Yes',
+  'לא': 'No',
+  'לקצר': 'Show less',
+  'ריק': 'Empty',
   'דלוק': 'On',
   'כבוי': 'Off',
   'פתוח': 'Open',
@@ -1376,4 +1386,6 @@ export const en = {
   '{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}': '{address}: gets no notifications. Access to Arx is blocked: {name}',
   '{address}: לא שייכת למשתמש, ומקבלת את כל ההתראות': '{address}: belongs to no user, and gets all notifications',
   'שאר הכתובות: כל ההתראות של ההתקנה': 'The other addresses: all installation notifications',
+  'לא נטען': 'Not loaded',
+  'לנסות שוב': 'Try again',
 };

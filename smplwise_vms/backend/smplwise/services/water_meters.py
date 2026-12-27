@@ -459,7 +459,7 @@ def status_of(row: Any, cursor: st.CursorInfo | None, now: int, stale_s: int) ->
         return "retired"
     if row["status"] == "paused":
         return "paused"
-    seen = cursor.seen_ts if cursor else None
+    seen = max((t for t in (cursor.seen_ts, cursor.waits_seen) if t is not None), default=None) if cursor else None  # METER-REPLAY-2820: old numbers are a report too
     return "reporting" if seen is not None and now - seen <= stale_s else "not_reporting"
 
 

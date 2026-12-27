@@ -13,8 +13,11 @@ import type * as Wire from '../api/generated/wire-consumption';
 import { nightRuleOff, water, type ManualReading, type MeterDetail, type NightWindow, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { placeIds, placeKey } from '../electricity/connect-logic';
-import { placeGroups } from '../electricity/connect-words';
+import { placeGroups, placeKeyText } from '../electricity/connect-words';
+import { SharedEdit, type EditFields } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
 import { fmtDate } from '../electricity/format';
+import { gapMark, gapNote } from '../electricity/meter-gap-note';
 import '../electricity/place-gap';
 import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
@@ -23,7 +26,7 @@ import '../electricity/limit-dialog';
 import { storeLimit } from '../electricity/meter-limit';
 import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
 import { waterCss } from './styles';
-import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
+import { alertOf, eventKindLabel, eventValue, kindLabel, lateMark, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar, type Late } from './ui';
 import { wt } from './i18n';
 import { MeterCardBase, meterCardCss, type MeterRange, type MeterSeriesStep } from '../electricity/meter-card-base';
 import { ToastController } from '../components/toast-controller';
@@ -42,6 +45,13 @@ const inWindow = (m: number, r: NightWindow) => {
   return f <= to ? m >= f && m < to : m >= f || m < to;
 };
 
+/** The two forms of a meter, each with its own part of it: the name and the kind, and the place. */
+interface MeterForm { name: string; kind: MeterDetail['kind']; place: string }
+type FormField = keyof MeterForm;
+const NAME_FIELDS = { name: { of: ['name'] }, kind: { of: ['kind'] } } as unknown as EditFields<MeterForm, FormField>;
+const PLACE_FIELDS = { place: { of: ['place'] } } as unknown as EditFields<MeterForm, FormField>;
+const formOf = (d: MeterDetail): MeterForm => ({ name: d.display_name ?? '', kind: d.kind, place: placeKey(d.place) });
+
 /**
  * The water meter card (section 5.1): the electricity card's drawer (electricity/meter-card.ts) with water content - the chip, the facts
  * (אזור, קריאה נוכחית, דיווח אחרון, יחידה, סוג, ספיקת לילה, כללי דליפה), the consumption chart 24 שעות / 30 ימים / 12 חודשים (the 24-hour
@@ -59,8 +69,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @property({ attribute: false }) rules: NightWindow | null = null;
   @property({ attribute: false }) snooze: SnoozeSettings | null = null;
   @property({ attribute: false }) night: number | null | 'off' | undefined = undefined;
+  /** METERS-LIST-SLOW-2820: the night flow is on its way, or did not load */
+  @property({ attribute: false }) nightLate: Late = null;
 
   @state() private bars: Bar[] = [];
+  @state() private gaps: Wire.MeterCaughtUp[] = [];
   @state() private alerts: WaterEvent[] = [];
   @state() private readings: ManualReading[] = [];
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
@@ -79,10 +92,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   /** CU3-37: the last refresh of the alerts / readings failed - the last lists stay on screen, marked */
   @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
-  @state() private kind = '';
   /** METERS-RATIO-REST-2810: the floors and the units, asked each time the dialog opens, and the chosen one (connect-logic.placeKey) */
   @state() private places: Wire.ConnectPlaces | null = null;
-  @state() private newPlace = '';
+  /** LOST-EDITS-2820: the name and the kind, or the place, over the meter they were read from (`formOf`) */
+  private form: SharedEdit<MeterForm, FormField> | null = null;
+  private formOf: MeterDetail | null = null;
+  private refused = false;
 
   static styles = [waterCss, meterCardCss];
 
@@ -149,11 +164,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   protected async fetchSeries(range: Range, step: MeterSeriesStep, from: string, to: string) {
-    const items = await water.series(this.meterId, step, from, to);
+    const { items, gaps = [] } = await water.use(this.meterId, step, from, to);
     const zone = waterZone(); // FIX-FE4-2572 (FE4-03): the hours, days and months of the installation, as the server's rule counts them
     return () => {
       const leak = alertOf(this.meterId, this.alerts) === 'leak';
       const rules = this.rules;
+      this.gaps = gaps;
       if (range === 'hours') {
         this.bars = items.map((i) => {
           const p = zonedParts(new Date(i.start), zone);
@@ -161,7 +177,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
           return { label: p2(p.h), value: i.litres ?? 0, win, leak: win && leak };
         });
       } else if (range === 'days') {
-        this.bars = items.map((i) => ({ label: String(zonedParts(new Date(i.start), zone).d), value: (i.litres ?? 0) / 1000 }));
+        this.bars = items.map((i) => ({ label: String(zonedParts(new Date(i.start), zone).d), value: (i.litres ?? 0) / 1000, mark: gapMark(i.gap) }));
       } else {
         const by = new Map<string, number>();
         for (const i of items) {
@@ -190,7 +206,10 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     } catch (err) {
       if (!this.isOn(meter)) return;
       this.actionError = err instanceof ApiError && err.code === 'revision_conflict' ? wt('conflict') : describeError(err);
-      if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
+      if (err instanceof ApiError && err.code === 'revision_conflict') {
+        await this.refresh();
+        if (this.takeIn()) this.actionError = '';
+      }
     } finally {
       this.busy = false;
     }
@@ -221,19 +240,49 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
     const d = this.detail;
     this.actionError = '';
-    this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(this.readingAt ? new Date(this.readingAt) : new Date(), waterZone()) : '';
+    if (k === 'rename') this.begin(NAME_FIELDS);
+    this.f1 = k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(this.readingAt ? new Date(this.readingAt) : new Date(), waterZone()) : '';
     this.f2 = ''; // METER-REPLACE-START-2800: the start reading of a new meter is nobody's number until a person reads it off the meter
     this.f3 = '';
     this.replacePv = null;
     this.replaceOk = false;
     this.replaceAsk++;
-    this.kind = d?.kind ?? 'other';
     this.unit = 'm3';
     this.dlg = k;
   }
 
+  private begin(fields: EditFields<MeterForm, FormField>) {
+    this.form = this.detail && new SharedEdit(fields, formOf(this.detail));
+    this.formOf = this.detail;
+    this.refused = false;
+  }
+  private set(part: Partial<MeterForm>) {
+    this.form?.set(part);
+    this.requestUpdate();
+  }
+  /** The save of an open form was refused and the meter was read again: what it is now goes under what is typed. True: what changed is shown. */
+  private takeIn(): boolean {
+    const [e, now] = [this.form, this.detail];
+    if (!e || !now || (this.dlg !== 'rename' && this.dlg !== 'place') || now === this.formOf) return false;
+    e.moved(formOf(now));
+    this.formOf = now;
+    this.refused = true;
+    this.requestUpdate();
+    return e.theirs.length + e.both.length > 0;
+  }
+  private get asked(): boolean {
+    return !!this.form?.both.length;
+  }
+  private conflict() {
+    return this.form ? html`<div class="wide">${conflictBox(this.form, {
+      label: (f) => (f === 'name' ? wt('meterName') : f === 'kind' ? wt('meterKind') : wt('placeField')),
+      value: (f, m) => (f === 'name' ? m.name : f === 'kind' ? kindLabel(m.kind) : (this.places && placeKeyText(m.place, this.places)) || wt('placeNone')),
+      disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate(),
+    })}</div>` : nothing;
+  }
+
   private openPlace() {
-    this.newPlace = placeKey(this.detail?.place);
+    this.begin(PLACE_FIELDS);
     this.actionError = '';
     this.dlg = 'place';
     void water.places().then((p) => (this.places = p), (err: unknown) => {
@@ -245,17 +294,21 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     const d = this.detail;
     if (!d) return;
     if (this.dlg === 'place') {
-      const places = this.places;
-      if (!places) return;
-      return void this.act(() => water.patchMeter(d, placeIds(this.newPlace, places)), () => {
+      const [places, e, from] = [this.places, this.form, this.formOf];
+      if (!places || !e || !from || this.asked) return;
+      if (!e.changed.length) return void (this.dlg = '');
+      return void this.act(() => water.patchMeter(from, placeIds(e.draft.place, places)), () => {
         this.dlg = '';
         void this.refresh();
       });
     }
     if (this.dlg === 'rename') {
-      const name = this.f1.trim();
-      if (!name) return void (this.actionError = wt('nameRequired'));
-      void this.act(() => water.patchMeter(d, { display_name: name, ...(this.kind !== d.kind ? { kind: this.kind as MeterDetail['kind'] } : {}) }), () => {
+      const [e, from] = [this.form, this.formOf];
+      if (!e || !from || this.asked) return;
+      const { changed, draft } = e;
+      if (!draft.name.trim()) return void (this.actionError = wt('nameRequired'));
+      if (!changed.length) return void (this.dlg = '');
+      void this.act(() => water.patchMeter(from, { ...(changed.includes('name') ? { display_name: draft.name.trim() } : {}), ...(changed.includes('kind') ? { kind: draft.kind } : {}) }), () => {
         this.dlg = '';
         void this.refresh();
       });
@@ -337,15 +390,17 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ${d.place && d.area_name ? html`<dt>${wt('fArea')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
         <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
+        ${d.held?.until && Date.parse(d.held.until) > Date.now() ? html`<dt>${wt('fWaits')}</dt><dd data-meter-waits>${wt('fWaitsUntil', { t: zonedDateTime(d.held.until, waterZone()) })}</dd>` : nothing}
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
         <dt>${wt('limit')}</dt><dd data-meter-limit-now><span class="num">${d.max_flow_lph.toLocaleString('en-US')}</span> ${wt('lph')}</dd>
         <dt>${wt('fKind')}</dt><dd>${kindLabel(d.kind)}</dd>
-        <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
+        <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.nightLate ? lateMark(this.nightLate) : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
         <dt>${wt('fRules')}</dt><dd data-meter-rules>${!this.rules ? wt('fRulesUnknown') : own ? wt('fRulesOwn', { w }) : wt('fRulesDefault', { w })}</dd>
       </dl>
       <div class="row"><h3 class="sec">${wt('usage')}</h3><span class="sp"></span>
         ${this.rangeSeg(wt('range'), (r) => wt(RANGE_KEY[r]))}</div>
       ${this.chartError ? html`<div class="alert err" role="alert">${wt('chartError')}</div>` : waterBarChart(this.bars, wt('chartAria', { r: wt(RANGE_KEY[this.range]) }), this.range === 'hours' ? (v) => String(Math.round(v)) : (v) => v.toFixed(v < 10 ? 2 : 1))}
+      ${this.chartError ? nothing : gapNote(this.gaps, d.state === 'not_reporting' && d.last_report_at ? zonedDateTime(d.last_report_at, waterZone()) : null)}
       ${this.range === 'hours' ? html`<div class="mut" data-night-note>${this.rules ? wt('nightNote', { w }) : wt('nightNoteNoWindow')}</div>` : nothing}
       ${this.renderAlerts()}
       <h3 class="sec">${wt('epochs')}</h3>
@@ -431,13 +486,13 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     </div>`;
   }
 
-  private field(id: string, label: string, value: string, set: (v: string) => void, o: { type?: string; wide?: boolean; suffix?: string } = {}) {
-    return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label} unit=${o.suffix ?? ''}><input id=${id} type=${o.type ?? 'text'} inputmode=${o.type ? 'text' : 'decimal'} .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
+  private field(id: string, label: string, value: string, set: (v: string) => void, o: { type?: string; wide?: boolean; suffix?: string; off?: boolean } = {}) {
+    return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label} unit=${o.suffix ?? ''}><input id=${id} ?disabled=${!!o.off} type=${o.type ?? 'text'} inputmode=${o.type ? 'text' : 'decimal'} .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
   }
 
   protected renderDialogs() {
     const err = this.actionError && this.dlg ? html`<div class="alert err wide" role="alert" ${seen(this.actionError)}>${this.actionError}</div>` : nothing;
-    const foot = (label: string, danger = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
+    const foot = (label: string, danger = false, off = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy || off} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
     const d = this.detail;
     return html`
       ${this.dlg === 'limit' && d
@@ -447,18 +502,18 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         <div>${wt('removeBody')}</div>${err}${foot(wt('remove'), true)}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'rename'} heading=${wt('renameTitle')} data-meter-rename-dialog @close=${() => (this.dlg = '')}>
-        <div class="form">${this.field('wrn', wt('meterName'), this.f1, (v) => (this.f1 = v), { type: 'text', wide: true })}
-          <sw-field class="fld wide" label=${wt('meterKind')}><select id="wkd" @change=${(e: Event) => (this.kind = (e.target as HTMLSelectElement).value)}>${METER_KINDS.map((k) => html`<option value=${k} ?selected=${k === this.kind}>${kindLabel(k)}</option>`)}</select></sw-field>${err}</div>
-        ${foot(wt('save'))}
+        <div class="form">${this.field('wrn', wt('meterName'), this.form?.draft.name ?? '', (v) => this.set({ name: v }), { type: 'text', wide: true, off: this.busy })}
+          <sw-field class="fld wide" label=${wt('meterKind')}><select id="wkd" ?disabled=${this.busy} @change=${(e: Event) => this.set({ kind: (e.target as HTMLSelectElement).value as MeterDetail['kind'] })}>${METER_KINDS.map((k) => html`<option value=${k} .selected=${k === this.form?.draft.kind}>${kindLabel(k)}</option>`)}</select></sw-field>${this.conflict()}${err}</div>
+        ${foot(wt('save'), false, this.asked)}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'place'} heading=${wt('placeTitle')} data-meter-place-dialog @close=${() => (this.dlg = '')}>
         <div class="form"><sw-field class="fld wide" label=${wt('placeField')}>
-          <select id="wpl" data-place-select ?disabled=${!this.places?.floors.length} @change=${(e: Event) => (this.newPlace = (e.target as HTMLSelectElement).value)}>
-            <option value="" ?selected=${!this.newPlace}>${this.places ? wt('placeNone') : wt('loading')}</option>
-            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === this.newPlace}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
+          <select id="wpl" data-place-select ?disabled=${this.busy || !this.places?.floors.length} @change=${(e: Event) => this.set({ place: (e.target as HTMLSelectElement).value })}>
+            <option value="" .selected=${!this.form?.draft.place}>${this.places ? wt('placeNone') : wt('loading')}</option>
+            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} .selected=${o.key === this.form?.draft.place}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
           <elec-place-gap class="wide" .places=${this.places} back=${wt('placeBack')}></elec-place-gap>
-          ${this.places?.units.length ? html`<div class="mut wide">${wt('placeShared')}</div>` : nothing}${err}</div>
-        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => this.save()}>${wt('save')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
+          ${this.places?.units.length ? html`<div class="mut wide">${wt('placeShared')}</div>` : nothing}${this.conflict()}${err}</div>
+        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places || this.asked} @click=${() => this.save()}>${wt('save')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${wt('replace')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}${this.startProposal()}

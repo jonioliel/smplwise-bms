@@ -26,7 +26,7 @@ import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';
 import { isLongLists, setLongListsMode } from '../api/long-lists';
-import { getMeterBackup, listBackups, type BackupEntry, type MeterBackupSetting } from '../api/backup';
+import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting } from '../api/backup';
 import { STATUS_LABEL, healthReport, healthSummary, type HealthReport, type HealthSummary } from '../api/health';
 import { applyWiskeyUi, applyWiskeyHidden, applySnapshotHidden } from '../shell/nav';
 import { setInstallWiskeyView } from '../wiskey/wiskey-prefs';
@@ -221,6 +221,17 @@ export class SystemDiagnostics extends LitElement {
   @state() reportBusy = false;
   @state() backups: BackupEntry[] | null = null;
   @state() backupPolicy: Record<string, number> = {};
+  /** BACKUP-SIZE-2820: the largest file the server takes (null: not said), the copy that was not made, and the file that was too large to upload */
+  @state() backupMax: number | null = null;
+  @state() backupTotal: { all: number; free: number | null } | null = null;
+  @state() backupFailed: FailedCopy | null = null;
+  /** RESTORE-SAFE-2820: the restore that stopped in the middle, as long as the server tells of it */
+  @state() restoreStopped: StoppedRestore | null = null;
+  /** BACKUP-NOT-INCLUDED-2820: what a backup made now leaves out, and what the restore that `backupMsg` tells of did not bring. */
+  @state() backupLeftOut: string[] | undefined;
+  restoredWithout: { msg: string; codes: string[] | null | undefined } | null = null;
+  @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
+  @state() sizeHelp: string | null = null;
   @state() backupBusy = false;
   @state() backupNote = '';
   /** BACKUP-HASH-ENC: typed at create / restore time, sent once, cleared right after; never stored or logged. */
@@ -259,18 +270,18 @@ export class SystemDiagnostics extends LitElement {
   static styles = [settingsStyles, css`
     .steps {
       margin: 0;
-      padding-inline-start: 20px;
+      padding-inline-start: var(--sw-s-5);
       font-size: var(--sw-fs-sm);
       line-height: 1.6;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--sw-s-1);
     }
     /* K88: the plan.surfaces check rows */
     .chk {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-size: var(--sw-fs-sm);
       cursor: pointer;
     }
@@ -306,11 +317,11 @@ export class SystemDiagnostics extends LitElement {
     .hcard {
       border: 1px solid transparent;
       border-radius: var(--sw-r-md);
-      padding: 12px 14px;
+      padding: var(--sw-s-3) var(--sw-s-3h);
       background: var(--sw-surface-2);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .hcard.error {
       background: var(--sw-danger-soft);
@@ -324,7 +335,7 @@ export class SystemDiagnostics extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-weight: var(--sw-fw-semibold);
       font-size: var(--sw-fs-md);
       color: var(--sw-heading, var(--sw-text));
@@ -364,15 +375,15 @@ export class SystemDiagnostics extends LitElement {
     .blist {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin-block-start: 8px;
+      gap: var(--sw-s-1h);
+      margin-block-start: var(--sw-s-2);
     }
     .brow {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 8px 12px;
+      gap: var(--sw-s-2) var(--sw-s-3);
       align-items: center;
-      padding: 10px 12px;
+      padding: 10px var(--sw-s-3);
       border: 0;
       border-radius: var(--sw-r-md);
       background: var(--sw-surface-2);
@@ -383,7 +394,7 @@ export class SystemDiagnostics extends LitElement {
       color: var(--sw-heading, var(--sw-text));
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       flex-wrap: wrap;
     }
     .brow .sub {
@@ -393,11 +404,72 @@ export class SystemDiagnostics extends LitElement {
     }
     .brow .acts {
       display: flex;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       flex-wrap: wrap;
     }
     .brow a {
       text-decoration: none;
+    }
+    /* BACKUP-SIZE-2820: the size stands out in its line; a note with more than one sentence is a box and not a pill */
+    .brow .sub .size {
+      color: var(--sw-text-2);
+      font-weight: var(--sw-fw-semibold);
+    }
+    .sub.big {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-1h);
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-warning-text);
+    }
+    .brow .sub.big {
+      color: var(--sw-warning-text);
+    }
+    .sub.big sw-icon {
+      flex: none;
+    }
+    .msg.note {
+      display: flex;
+      align-items: flex-start;
+      padding: var(--sw-s-2) var(--sw-s-3);
+      margin-block-start: var(--sw-s-1h);
+      border-radius: var(--sw-r-md);
+      font-weight: var(--sw-fw-regular);
+    }
+    .msg.note sw-icon {
+      margin-block-start: 3px;
+    }
+    .msg.note .muted {
+      display: block;
+      color: inherit;
+    }
+    .msg.note summary {
+      cursor: pointer;
+    }
+    .msg.note .path {
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
+    .lnk {
+      border: 0;
+      padding: 2px;
+      background: none;
+      font: inherit;
+      font-weight: var(--sw-fw-semibold);
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .lnk:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: 2px;
+    }
+    .steps {
+      margin: var(--sw-s-2) 0;
+      padding-inline-start: var(--sw-s-5);
+      display: grid;
+      gap: var(--sw-s-1h);
     }
     .note-in {
       inline-size: 200px;
@@ -421,11 +493,11 @@ export class SystemDiagnostics extends LitElement {
       box-sizing: border-box;
       border: 1px solid var(--sw-border-strong);
       border-radius: var(--sw-r-sm);
-      padding: 8px 10px;
+      padding: var(--sw-s-2) 10px;
       font: inherit;
       font-family: var(--sw-font-mono);
       direction: ltr;
-      margin-block-start: 8px;
+      margin-block-start: var(--sw-s-2);
       color: var(--sw-text);
       background: var(--sw-surface);
     }
@@ -433,8 +505,8 @@ export class SystemDiagnostics extends LitElement {
     .tile-preview {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 170px));
-      gap: 8px;
-      padding-block: 4px 8px;
+      gap: var(--sw-s-2);
+      padding-block: var(--sw-s-1) var(--sw-s-2);
     }
     .bar {
       block-size: 6px;
@@ -456,15 +528,15 @@ export class SystemDiagnostics extends LitElement {
     .swatches {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: var(--sw-s-3);
       padding: 10px 0;
       border-block-end: 1px solid var(--sw-border);
     }
     .swatch {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 6px;
+      gap: var(--sw-s-1h);
+      padding: var(--sw-s-1h);
       border: 1px solid var(--sw-border-strong);
       border-radius: var(--sw-r-md);
       background: var(--sw-surface);
@@ -484,7 +556,7 @@ export class SystemDiagnostics extends LitElement {
     .swatch .cap {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       padding-inline: 2px;
       font-weight: var(--sw-fw-medium);
     }
@@ -495,11 +567,11 @@ export class SystemDiagnostics extends LitElement {
       inline-size: 176px;
       block-size: 104px;
       border-radius: var(--sw-r-sm);
-      padding: 8px;
+      padding: var(--sw-s-2);
       display: grid;
       grid-template-columns: 44px 1fr 1fr;
       grid-template-rows: 1fr 1fr;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       overflow: hidden;
     }
     .sw-prev i {
@@ -555,7 +627,7 @@ export class SystemDiagnostics extends LitElement {
     .stream {
       display: flex;
       justify-content: space-between;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-size: var(--sw-fs-xs);
       padding: 5px 0;
       border-block-end: 1px solid var(--sw-border);
@@ -1217,6 +1289,11 @@ export class SystemDiagnostics extends LitElement {
       const r = await listBackups();
       this.backups = r.backups;
       this.backupPolicy = r.policy;
+      this.backupMax = r.max_upload_bytes ?? null;
+      this.backupTotal = { all: r.bytes, free: r.free_bytes ?? null };
+      this.backupFailed = r.failed ?? null;
+      this.restoreStopped = r.restore_interrupted ?? null;
+      this.backupLeftOut = r.not_included;
     } catch (err) {
       this.setLoadFailed('backup', describeError(err));
       this.backups = [];
