@@ -215,6 +215,14 @@ TEXTS: dict[str, tuple[str, str]] = {
     "step_up_methods.more": (" ועוד {n}", " and {n} more"),
     # review N5: a person with neither a display name nor a username (never the internal id)
     "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
+    # PEOPLE-WRITES-OPEN-2830: saves of people that WisKey never clearly answered (services/people_writes_open.py)
+    "people_writes.label": ("שמירות של אנשים בלי תשובה ברורה", "Saves of people without a clear answer"),
+    "people_writes.one": ("שמירה אחת נשלחה ל־WisKey, ולא ידוע אם נקלטה", "One save was sent to WisKey, and it is not known whether it was stored"),
+    "people_writes.many": ("{n} שמירות נשלחו ל־WisKey, ולא ידוע אם נקלטו", "{n} saves were sent to WisKey, and it is not known whether they were stored"),
+    "people_writes.rule": ("אין שליחה חוזרת אוטומטית", "nothing is sent again automatically"),
+    "people_writes.since": ("הראשונה מ־{at}", "the first from {at}"),
+    "people_writes.channels": ("בערוץ הרגיל: {regular}, בחיבור הישיר: {direct}", "on the regular channel: {regular}, on the direct connection: {direct}"),
+    "people_writes.unread": ("הרישום של החיבור הישיר לא נקרא, ולכן ייתכן שיש עוד", "the record of the direct connection was not read, so there may be more"),
     # MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get (services/notify_mail_unsent.py)
     "offbox_key.label": ("מפתח ההצפנה של הגיבוי החיצוני", "Encryption key of the off-box backup"),
     "offbox_key.detail": ("המפתח שמור רק במחשב הזה. אם הדיסק יתקלקל, לא יהיה אפשר לפתוח את עותקי הגיבוי החיצוניים. יש לייצא את המפתח ולשמור אותו במקום אחר.",
