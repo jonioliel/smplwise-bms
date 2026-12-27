@@ -1,6 +1,6 @@
 # RELEASE-2830-TRAIN - the train of 2.83.0
 
-Branch `local/TRAIN-2830-NEXT3`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `9c1e58e3c2` (`local/TRAIN-2830-NEXT2`), which stands on `ca126f4c05` (`local/TRAIN-2830-NEXT`); those two are
+Branch `local/TRAIN-2830-NEXT5`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `ef999bf271` (`local/TRAIN-2830-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
 frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
 
 New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`.
@@ -62,7 +62,18 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 47 | RESIDENT-VIEW-SUMS-2830 | `c3a0bda443` | `3ff44cf8d7` |
 | 48 | FIX-ISSUE-DIALOG-FIT-2830 | `03b41cc242` | `d1fce0dfc0` |
 | 49 | FIX-KIOSK-MEASURE-2830 | `aaf5dacf6c` | `ff0019dd9f` |
-| 50 | BILL-CREDIT-KEPT-2830 | `edc49576a5` | `b876eebe3b` |
+| 50 | BILL-CREDIT-KEPT-2830 | `edc49576a5`, `9a0a9b1833` | `b876eebe3b`, `6a6027eb41` |
+| 51 | BILL-WINDOWS-DIRECTION-2830 | `2194fcc352` | `106230b1af`, in `db569dd4c2` |
+| 52 | METER-LEVEL-SPEED-2830 | `5d37f5c1a8` | `1821e46a8d`, in `db569dd4c2` |
+| 53 | TURNOVER-WAITS-WHY-2830 | `c301d2d94a` | `c9e8dbc0d5`, in `db569dd4c2` |
+| 54 | METER-OPENING-READING-2830 | `24fd08ec31` | with WATER-OPENING-READING-2830 |
+| 55 | WATER-OPENING-READING-2830 | `1182b9b4d6` | `5707f8128f`, in `db569dd4c2` |
+| 56 | OPENING-READING-CORRECTED-2830 | `7931461d62`, `6192eab978` | `93f5e43543`, `db569dd4c2` |
+| 57 | BACKUP-CHECKED-2830 | `af24233096` | with LOST-EDITS-REST-C-2830 |
+| 58 | BACKUP-ROWS-2830 | `1c8d13f6b8` | with LOST-EDITS-REST-C-2830 |
+| 59 | LOST-EDITS-REST-2830 | `70428fead6` | with LOST-EDITS-REST-C-2830 |
+| 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec` | with LOST-EDITS-REST-C-2830 |
+| 61 | LOST-EDITS-REST-C-2830 | `a53b319396`, `9eea50c076` | `6e193b21fd` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -114,6 +125,15 @@ What each one is:
 - FIX-ISSUE-DIALOG-FIT-2830: the issue dialog does not scroll when missing payment details stand beside other bills and readings
 - FIX-KIOSK-MEASURE-2830: a test reads the place of the call card after its entrance
 - BILL-CREDIT-KEPT-2830: the retention years do not take a bill while money of the customer hangs on it
+- BILL-WINDOWS-DIRECTION-2830: the windows of a bill read in the right order in English
+- METER-LEVEL-SPEED-2830: the hourly deletion of old readings goes meter by meter
+- TURNOVER-WAITS-WHY-2830: the turnover window says why the last bill of the customer who left waits
+- METER-OPENING-READING-2830: what a typed reading adds is said before it is saved
+- WATER-OPENING-READING-2830: an opening reading in the draft of a water bill; a reading that changes nothing is not said to be saved, and whether the reason is told is a setting
+- OPENING-READING-CORRECTED-2830: the opening reading of a meter is typed in the draft of a corrected bill
+- BACKUP-CHECKED-2830: an archive is read back before it counts, and a copy outside the computer that failed is sent again
+- BACKUP-ROWS-2830: the approval of the texts of the backup (documents)
+- LOST-EDITS-REST-2830, -B, -C: more forms and lists that two people have open at once keep what both saved
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -162,11 +182,17 @@ itself; this is about development databases alone, no release had them.
 - `69442bf90c` the guard of the moves is always run by the gate, and a remark in the schedules is not read as a call
 - `f535e39db5`, `9c1e58e3c2` the wire types, the list of the routes and the counts of the texts of the merged tree
 
+- `c9e8dbc0d5` TURNOVER-WAITS-WHY-2830 beside ELEC-PART-MEASURED-HOLD-2830: the window has a sentence for `part_measured` too
+- `70428fead6` LOST-EDITS-REST-2830 beside NOTICES-PLACE-2830: the new change of a board asks what its save asks
+- `ed3027dc08`, `6192eab978` OPENING-READING-CORRECTED-2830: an import that its branch missed; the tests of 2.81 and 2.82 know the three new fields of a typed reading and the new rule for a corrected bill
+
+The rows 51 to 61 were left out of the table of the branches and were found on the night of 28.12.2026.
+
 ## 4. Not in 2.83
 
 | Row | Head | Goes to | Why |
 |---|---|---|---|
-| BILLS-MEASURED-2830 | `bd47ec61d8` | 2.85 | On a window of 1024 it showed 5 bills on a page where 2.82 shows 11 or 12. Taken out in `25bac47f9c`; it comes back with a revert of that revert and only then with its new head |
+| BILLS-MEASURED-2830 | `d722a68b63` | closed | Taken out in `25bac47f9c`. Measured in six sizes of a window: on a tablet the page stops scrolling and shows 3 to 7 bills instead of 8 to 13, and on a computer it loses a row that fits. In its place, in 2.85, a small correction of the count in electricity |
 | Another department for a sticker that exists | - | 2.85 | Not built |
 | The issue dialog in English | - | 2.85 | A known limit: with everything that can stand in it at once, the dialog still scrolls in English |
 | BACKUP-START-HERE-2830 | `1b29474f52` | 2.83 or 2.85 | The button that starts a new count of the measurements of a backup. The owner approved its wording, and its look is waited for: approved before the full gate it joins 2.83, later it goes to 2.85 |
@@ -180,13 +206,14 @@ itself; this is about development databases alone, no release had them.
 - **Bookings:** when a booking is moved, made longer or brought back, one date or a series, its other rooms are compared too, and a taken room refuses the change. Whoever approves sees every booking that gives way, and only those give way. What did not load is not shown as free.
 - **Bills:** a payment is written with its sum and can be taken back; what was paid above a bill comes off the next one; a payment has a day that makes sense; a bill for a part of the period waits for a
   person; days that no bill will have are told; before a bill is issued the screen says when it does not tell how to pay.
-- **Customers:** the card of a customer shows what the residents' app shows each of his people.
+- **Meters:** the opening reading of a water or an electricity meter is typed in the draft of the bill, a corrected bill too; what it adds is said before it is saved.
+- **Customers:** the card of a customer shows what the residents' app shows each of his people; when a customer is replaced, the window says why the last bill of the one who left waits.
 - **Stickers (off at first):** a sticker on a lift or a place; whoever scans it says what happened, and a person approves it.
 - **Shift:** "due soon" reaches the shift that will do the task; a date more than a year ahead is said; a limit of open requests to swap.
 - **Wall display and kiosk (off at first, for each screen):** a call from an entrance is shown, with nothing to press.
 - **Alarm and maps:** two settings: what closing the alarm pages means, and whether a device follows its mark on the map or its area.
-- **Backups and reports:** a second press after a lost answer does not make a second backup or send a second report; the health and the readiness pages say when files or measurements are missing from a backup; a restore says how many payments it deletes.
-- **Everywhere:** a form that is not saved goes to the field that is missing; a list that did not load says so and offers to try again; rows are not cut at the foot of a panel.
+- **Backups and reports:** a second press after a lost answer does not make a second backup or send a second report; the health and the readiness pages say when files or measurements are missing from a backup; a restore says how many payments it deletes. An archive is read back before it counts, and a daily copy outside the computer that failed is sent again after 1, 3 and 8 hours.
+- **Everywhere:** two people who have the same settings open both keep what they changed, and what both changed is asked about; a form that is not saved goes to the field that is missing; a list that did not load says so and offers to try again; rows are not cut at the foot of a panel.
 
 ## 6. Before the cut
 
