@@ -57,7 +57,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 45 | EXPORTS-CUT-SILENT-2820 | `a7f24a7776` | `0003292d82` |
 | 46 | DANGER-SETTINGS-2820 | `fc55f49c3e` | `9b04d93b90` |
 | 47 | LOST-EDITS-2820 | `fc55f49c3e` | `9b04d93b90` |
-| 48 | ALERTS-REACH-2820 | `01744e9c4f`, `07247140c4` | `d0ed2f1fed`, `6f4683ac51` |
+| 48 | ALERTS-REACH-2820 | `01744e9c4f`, `07247140c4` | `d0ed2f1fed`, `6f4683ac51`, `4b4fd65882` (`6e421e4679`: a snooze ends when the notification becomes critical) |
 | 49 | LAYOUT-BOOT-LIMIT-2820 | `8cbc179990` | `b62ae50db3` |
 | 50 | GUIDE-BACKUP-2820 | `778e8d4798` | `b5f2a77777` |
 | 51 | RESIDENT-ROWS-2820 | `c6d3d902e8` | `b37745cf42` |
@@ -227,7 +227,7 @@ MAP-LIVE-STATE-2820, METERS-TABLE-FIT-2820, STRUCTURE-SAVE-LOST-2820, METER-CATC
 An open line stops the publish (`rel2820.py rows`).
 
 - [x] 2.81.2 is published and `release/2812-all` is merged into the tree: tag `v2.81.2` is an ancestor of the train
-- [ ] every row of the table has a head that its writer called green, and the tree has that head
+- [x] every row of the table has a head that its writer called green, and the tree has that head: the start check of the gate reads the list of the approved heads and refuses when one is missing
 - [x] the branches that were cut from the trial tree (section 4) board only with the tree; none of them goes to another release: none of them is in `v2.81.2` or on `main`. BACKUP-SIZE-SCREEN-2820 and the head of RING-DURING-READ-2820 are not in this tree: the first boards 2.83, the work of the second came with 2.81.1
 - [x] the joint checks of the bills, the four mirrors of the shift and the migrations (from a database of 2.81.2 as well) are green on the final tree: 2026-12-27 at `a61520efeb` on the test server, no failure: bills 1319 cases, water and meters 2012, the shift with the alerts, the languages and the wire types 1528, migrations 106. A database of 2.81.2 with rows in 465 of its 469 tables was upgraded: 0270 to 0275 ran, every row stayed as it was, and the structure is the same as of a new database
 - [x] every unit spec that opens a page has its marker (`unit_page_specs.py`): 63 specs added or changed since 2.81.2, 0 without the marker
