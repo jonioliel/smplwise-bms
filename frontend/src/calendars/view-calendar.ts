@@ -5,7 +5,7 @@ import '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ToastController } from '../components/toast-controller';
-import { ApiError, describeError } from '../api/client';
+import { describeError } from '../api/client';
 import { calErrorText, displaceAsked } from './conflict-hint';
 import type { Calendar, NewEvent, Occurrence } from '../api/calendars';
 import { CAL_EVENTS, emit, visibleCals, type CalCtx } from './ctx';

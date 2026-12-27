@@ -599,8 +599,6 @@ export const en = {
   'אחד מהם רואה {bills}': 'One of them sees {bills}',
   '{n} מהם רואים {bills}': '{n} of them see {bills}',
   'תוקן אחרי שסומן כשולם': 'Corrected after it was marked as paid',
-  'להחזר {sum}': 'Refund due: {sum}',
-  'להשלמה {sum}': 'Balance due: {sum}',
   'אין הפרש': 'No difference',
   'דיווח ששילם': 'Reported as paid',
   'עוד חשבון אחד של הלקוח לא מוצג לאף דייר: לא ידוע של איזו יחידה הוא.': 'One more bill of the customer is shown to no resident: its unit is not known.',
