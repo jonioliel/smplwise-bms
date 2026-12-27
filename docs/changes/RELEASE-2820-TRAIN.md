@@ -226,9 +226,9 @@ MAP-LIVE-STATE-2820, METERS-TABLE-FIT-2820, STRUCTURE-SAVE-LOST-2820, METER-CATC
 
 An open line stops the publish (`rel2820.py rows`).
 
-- [ ] 2.81.2 is published and `release/2812-all` is merged into the tree
+- [x] 2.81.2 is published and `release/2812-all` is merged into the tree: tag `v2.81.2` is an ancestor of the train
 - [ ] every row of the table has a head that its writer called green, and the tree has that head
-- [ ] the branches that were cut from the trial tree (section 4) board only with the tree; none of them goes to another release
-- [ ] the joint checks of the bills, the four mirrors of the shift and the migrations (from a database of 2.81.2 as well) are green on the final tree
-- [ ] every unit spec that opens a page has its marker (`unit_page_specs.py`)
-- [ ] the count of texts that stay in Hebrew was made again on the merged tree, and every new one is known by name
+- [x] the branches that were cut from the trial tree (section 4) board only with the tree; none of them goes to another release: none of them is in `v2.81.2` or on `main`. BACKUP-SIZE-SCREEN-2820 and the head of RING-DURING-READ-2820 are not in this tree: the first boards 2.83, the work of the second came with 2.81.1
+- [x] the joint checks of the bills, the four mirrors of the shift and the migrations (from a database of 2.81.2 as well) are green on the final tree: 2026-12-27 at `a61520efeb` on the test server, no failure: bills 1319 cases, water and meters 2012, the shift with the alerts, the languages and the wire types 1528, migrations 106. A database of 2.81.2 with rows in 465 of its 469 tables was upgraded: 0270 to 0275 ran, every row stayed as it was, and the structure is the same as of a new database
+- [x] every unit spec that opens a page has its marker (`unit_page_specs.py`): 63 specs added or changed since 2.81.2, 0 without the marker
+- [x] the count of texts that stay in Hebrew was made again on the merged tree, and every new one is known by name: at `a61520efeb` against 2.81.2. English lacks the same 4 keys as before, all four by design. Texts kept in Hebrew on purpose: 1022, were 1018; new: the four names of the area "Shift" in `i18n/nav-labels.ts` (their translations stand beside them) and one text in `screens/system-index.ts`; one moved from `tickets/contacts-directory.ts` to `tickets/contact-form.ts`, one is gone from `screens/water/page-alerts.ts`
