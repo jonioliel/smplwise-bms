@@ -43,7 +43,11 @@ Stored in the setting `intercom.call_screens`, no migration. Reads and writes ne
 
 `CALL-OVER-DRAWER-2820` draws the staff card inside a box with a shadow root of its own. There `:host([screen])` is the box, so every rule of a screen's card stops working, with no conflict and no error. A screen that only shows a call must keep its own root: `if (!this.moves || this.screen) return own;`. Run the screens of this row after that merge, pictures included.
 
+Done on `local/CALL-ON-WALL-KIOSK-2830`, 2026-12-27: the 13 commits of this row were moved one by one onto 2.82 (`f3f1d15f65`), and the line above is in `createRenderRoot`. The rest of the old branch is in 2.82 already.
+
 ## Verification
+
+On 2.82 (`local/CALL-ON-WALL-KIOSK-2830`): the wire types and the API inventory were generated again. Everything else is NOT_RUN there. What follows is of the old branch.
 
 On the computer, 2026-12-26, one worker, a built site, a mocked API for the screens. No real station, display or sound.
 
