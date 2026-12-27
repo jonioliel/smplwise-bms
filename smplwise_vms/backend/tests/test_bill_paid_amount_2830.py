@@ -41,7 +41,7 @@ def now(w, base: str, b: dict) -> dict:
 
 
 def pay(w, base: str, b: dict, amount: str | None, expect: int = 200, **more) -> dict:
-    body = {"at": "2026-12-09", "client_request_id": crid(), **({"amount": amount} if amount is not None else {}), **more}
+    body = {"at": "2026-12-09", "before_issue": True, "client_request_id": crid(), **({"amount": amount} if amount is not None else {}), **more}
     return w.api("POST", f"{base}/bills/{b['id']}/paid", body, expect)
 
 
