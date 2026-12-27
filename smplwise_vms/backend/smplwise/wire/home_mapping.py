@@ -93,6 +93,7 @@ class HomeMappingRead(WireModel):
     can_toggle: bool
     building_reach: str
     area_rule: Literal["map", "area"]
+    area_rule_doors: Literal["area", "map"]
     can_set_reach: bool
     review_mode: Literal["required", "skip"]
     """MULTI-BUILDING-SAFETY-2500: whether turning the switch on needs the check (`home.multi_building.review`)."""
@@ -157,6 +158,10 @@ class HomeMappingReach(WireModel):
 
 class HomeMappingAreaRule(WireModel):
     mode: Literal["map", "area"]
+
+
+class HomeMappingAreaRuleDoors(WireModel):
+    mode: Literal["area", "map"]
 
 
 class HomeMappingCreatedBuilding(WireModel):

@@ -413,6 +413,7 @@ SETTINGS_KEEP = SETTINGS_KEEP | {"security.second_factor_policy", "security.seco
                                  "security.local_password_min", "security.local_lock_mode", "security.local_link_ttl_h",
                                  "security.building_reach",  # round 14: how far a building binding reaches (permission reach)
                                  "security.area_rule",  # AREA-RULE-2830: the mark or the area decides under a deny (permission reach)
+                                 "security.area_rule_doors",  # AREA-RULE-DOORS-2830: the same about opening a door
                                  "security.alarm_pages", "page_access.alarm_told",  # ALARM-PAGES-2830: what closing the alarm pages takes away, and its notice
                                  "access.place_deny_told",  # PLACE-DENY-NOTICE-2830: told once in an installation
                                  "access.area_rule_told"}  # AREA-RULE-NOTICE-2830: the same

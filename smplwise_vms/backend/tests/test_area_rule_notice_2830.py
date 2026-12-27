@@ -12,7 +12,7 @@ from test_wiskey_door_path import ENTRY
 
 from smplwise import startup_steps
 from smplwise.db import now_iso
-from smplwise.services import area_rule_notice, notify_visibility, place_deny_notice
+from smplwise.services import area_rule_notice, building_scope, notify_visibility, place_deny_notice
 from smplwise.services.access_grants import principal_of
 from smplwise.services.notify_policy_en import TEMPLATES_EN
 
@@ -22,9 +22,20 @@ def _again(w) -> None:
         conn.execute("DELETE FROM settings WHERE key = ?", (area_rule_notice.TOLD,))
 
 
+def _both(found: set[tuple[str, str, str]]) -> tuple[set[str], set[str]]:
+    return {who for who, _permission, _device in found}, {device for _who, _permission, device in found}
+
+
 def _opened(w, older: bool = False) -> tuple[set[str], set[str]]:
     with w["app"].state.db.connection(mode="read") as conn:
-        return area_rule_notice.opened(conn, older, dev_mode=True)
+        return _both(area_rule_notice.opened(conn, older, dev_mode=True))
+
+
+def _kept(w, older: bool = False) -> tuple[set[str], set[str]]:
+    with w["app"].state.db.connection() as conn:
+        out = _both(area_rule_notice.kept(conn, area_rule_notice.opened(conn, older, dev_mode=True), older, dev_mode=True))
+        assert not conn.execute("SELECT 1 FROM settings WHERE key = ?", (building_scope.DOORS_RULE_KEY,)).fetchone(), "asked, and nothing of it stays"
+        return out
 
 
 def _started(w, applied: tuple[int, ...] = ()) -> list[dict]:
@@ -49,8 +60,9 @@ def _door(w) -> None:
 def test_the_administrators_are_told_once_how_many_people_and_devices(two):  # noqa: F811
     _again(two)
     assert _opened(two) == ({"dev-whole"}, {"light.lobby", "lock.front"}), "whoever holds single places had them by the mark before"
+    assert _kept(two) == (set(), set()), "nobody holds the keys"
     (row,) = _started(two)
-    assert "מספר המשתמשים: 1." in row["body"] and "מספר ההתקנים: 2." in row["body"]
+    assert "מספר המשתמשים: 1." in row["body"] and "התקנים שנפתחו: 2." in row["body"] and "דלתות שנשארו סגורות: 0." in row["body"]
     assert (row["severity"], row["link"]) == ("info", "#/system/diagnostics?tab=buildings")
     said = json.dumps(row, ensure_ascii=False)
     assert "whole" not in said and "lobby" not in said and "lock.front" not in said, "numbers, never who or which"
@@ -60,11 +72,20 @@ def test_the_administrators_are_told_once_how_many_people_and_devices(two):  # n
 def test_an_intercom_door_counts_for_every_kind_of_holder(two):  # noqa: F811
     _door(two)
     everybody = {"dev-whole", "dev-site", "dev-floor", "dev-both"}
-    assert _opened(two) == (everybody, {"light.lobby", "lock.front"})
-    assert _opened(two, older=True) == (everybody, {"lock.front"}), "an earlier release judged the doors alone by the area"
+    assert _opened(two) == ({"dev-whole"}, {"light.lobby", "lock.front"}) and _kept(two) == (everybody, {"lock.front"})
+    assert _opened(two, older=True) == (set(), set()) and _kept(two, older=True) == (everybody, {"lock.front"}), "an earlier release judged the doors alone by the area"
     _again(two)
     (row,) = _started(two, (place_deny_notice.FIRST_OF_2820,))
-    assert "מספר המשתמשים: 4." in row["body"] and "מספר ההתקנים: 1." in row["body"]
+    assert "מספר המשתמשים: 4." in row["body"] and "התקנים שנפתחו: 0." in row["body"] and "דלתות שנשארו סגורות: 1." in row["body"]
+
+
+def test_with_the_doors_by_the_mark_they_count_as_opened(two):  # noqa: F811
+    _door(two)
+    assert two["c"].put(f"{API}/home/area-rule-doors", json={"mode": "map"}).status_code == 200
+    with two["app"].state.db.connection() as conn:
+        now = area_rule_notice.opened(conn, dev_mode=True)
+        assert _both(now) == ({"dev-whole", "dev-site", "dev-floor", "dev-both"}, {"light.lobby", "lock.front"})
+        assert area_rule_notice.kept(conn, now, dev_mode=True) == set()
 
 
 @pytest.mark.parametrize(("path", "body"), [("multi-building", {"enabled": False}), ("building-reach", {"mode": "map"}), ("area-rule", {"mode": "area"})])
@@ -102,8 +123,8 @@ def test_who_sees_the_notice(two):  # noqa: F811
         assert {u: notify_visibility.Reach(conn, principal_of(f"dev-{u}")).can_see(row) for u in ("chief", "site-wide")} == {"chief": True, "site-wide": False}
 
 
-def test_the_english_carries_both_numbers_and_the_mark_stays_out_of_a_backup():
+def test_the_english_carries_the_numbers_and_the_mark_stays_out_of_a_backup():
     from smplwise.services import backup
 
-    assert "{number}" in TEMPLATES_EN[area_rule_notice.SOURCE][1] and "{devices}" in TEMPLATES_EN[area_rule_notice.SOURCE][1]
+    assert all(n in TEMPLATES_EN[area_rule_notice.SOURCE][1] for n in ("{number}", "{devices}", "{doors}"))
     assert area_rule_notice.TOLD in backup.SETTINGS_KEEP

@@ -640,6 +640,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | catalog | GET | `/api/v1/floors/{floor_id}/move-preview` | What moving the floor to another building of its site changes: who loses / gains access, what moves with it, blockers. |
 | catalog | GET | `/api/v1/home-links` | The rows whose floor the caller may read (an area taken off every floor has no floor and is always listed: it names no place). |
 | catalog | PUT | `/api/v1/home/area-rule` | AREA-RULE-2830: what decides about a device that is marked on an allowed floor while its area belongs to a denied place. |
+| catalog | PUT | `/api/v1/home/area-rule-doors` | AREA-RULE-DOORS-2830: the same question about opening a door or a lock. |
 | catalog | PUT | `/api/v1/home/building-reach` | Round 14 (owner 02.11): what a building-scoped role binding reaches - map placement, or map placement + the home's area mapping. |
 | catalog | PUT | `/api/v1/home/multi-building` | The multi-building view of the home screen: OFF by default (owner 31.10). Off = the exact one-building home; the mapping data stays. |
 | catalog | GET | `/api/v1/home/multi-building/check` | The check before the multi-building switch is turned on: blocking and non-blocking findings and the digest to confirm with. |

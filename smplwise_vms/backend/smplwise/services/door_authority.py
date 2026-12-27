@@ -85,7 +85,8 @@ def _entity_targets(conn: sqlite3.Connection, entity_id: str, area: bool) -> tup
 
 def _unlock_decisions(conn: sqlite3.Connection, principal: Principal, entity_ids: list[str]) -> tuple[Decision | None, Decision | None]:
     """(first allowing door.unlock decision, first explicit deny) over every target of the given lock entities. A deny on the place its area
-    belongs to does not count against a mark on a floor of his, unless the setting says that the area decides (AREA-RULE-2830, as ha_scope)."""
+    belongs to does not count against a mark on a floor of his, unless a setting says that the area decides (AREA-RULE-2830, as ha_scope;
+    AREA-RULE-DOORS-2830: for doors it does by default, while the mapping counts)."""
     allow: Decision | None = None
     gives = building_scope.mapping_reach_on(conn)  # round 14 (owner 02.11): a building binding also reaches through the home mapping
     who = Evaluator(conn, principal)
@@ -103,7 +104,7 @@ def _unlock_decisions(conn: sqlite3.Connection, principal: Principal, entity_ids
                 marked = marked or target[0] == "floor"
         for target in by_area:
             d = authorize(conn, principal, UNLOCK, target)
-            if d.reason == "explicit_deny" and not (marked and building_scope.area_rule(conn) == "map"):
+            if d.reason == "explicit_deny" and not (marked and building_scope.area_rule(conn) == "map" and not building_scope.doors_by_area(conn)):
                 return None, d
             if gives and d.allowed and allow is None and target[0] == "building":
                 allow = d
@@ -249,5 +250,5 @@ def unlock_reason(conn: sqlite3.Connection, principal: Principal, entity_id: str
     if not scope.holds_somewhere:
         return "no_permission"
     if not scope.sees(entity_id):
-        return "not_placed"
+        return "no_permission" if getattr(scope.floors, "everywhere", False) else "not_placed"  # held everywhere: a denied place keeps it, not a missing mark
     return "ok" if can_control else "no_control"

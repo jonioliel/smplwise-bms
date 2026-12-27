@@ -111,6 +111,21 @@ def area_rule(conn: sqlite3.Connection) -> str:
     return row[0] if row and row[0] in AREA_RULES else AREA_RULES[0]
 
 
+# AREA-RULE-DOORS-2830: the same question about opening a door or a lock, while the mapping counts and `area_rule` is "map". "area" (the default) =
+# a door is judged as in 2.82, until an administrator says otherwise; "map" = by the mark, as every other device.
+DOORS_RULE_KEY = "security.area_rule_doors"
+DOORS_RULES: tuple[str, ...] = ("area", "map")
+
+
+def doors_rule(conn: sqlite3.Connection) -> str:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (DOORS_RULE_KEY,)).fetchone()
+    return row[0] if row and row[0] in DOORS_RULES else DOORS_RULES[0]
+
+
+def doors_by_area(conn: sqlite3.Connection) -> bool:
+    return doors_rule(conn) == "area" and mapping_reach_on(conn)
+
+
 def areas_matter(conn: sqlite3.Connection) -> bool:
     """Whether moving an area can change what somebody reaches: the mapping gives reach, or a deny on a place is in force (what a deny takes
     counts by the area too, whatever the two settings say - ha_scope._mapped_out)."""
