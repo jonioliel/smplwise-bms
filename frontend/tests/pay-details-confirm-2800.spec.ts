@@ -8,7 +8,11 @@ const at = '/system/infra/business';
 const dlg = '[data-confirm-dialog]';
 const saved = '[data-elec="settings-business"] .alert.ok';
 const save = (page: Page) => page.locator('[data-save]').click();
-const rows = (page: Page) => page.locator('pay-change li').allInnerTexts().then((all) => all.map((x) => x.replace(/\s+/g, ' ').trim()));
+// the question opens only when the answer of the save is back: it is waited for, because allInnerTexts() by itself does not wait
+const rows = async (page: Page) => {
+  await page.locator('pay-change li').first().waitFor();
+  return (await page.locator('pay-change li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+};
 const picture = async (page: Page, name: string, project: string) => {
   if (process.env.SW_BILLS_OUT) await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `${name}-${project}.png`) });
 };
@@ -52,6 +56,7 @@ test('pay details: a change is asked about, old beside new, and nothing is saved
   await expect(page.locator('[data-save]')).toBeFocused();
   await save(page);
   await confirmed(page);
+  await expect(page.locator(dlg)).toHaveCount(0);
   await fill(page, { link: '' });
   await save(page);
   expect(await rows(page)).toEqual(['קישור לתשלום עכשיו https://pay.example.org/ela?building=7 אחרי השינוי יימחק']);
