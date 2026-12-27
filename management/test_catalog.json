@@ -39096,5 +39096,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-RING-WHATSAPP-2820-1",
+    "requirement_ids": [
+      "R-SHIFT-RING-WHATSAPP-2820-1"
+    ],
+    "task_ids": [
+      "SHIFT-RING-WHATSAPP-2820"
+    ],
+    "title": "Every ring of a shift is one WhatsApp message to each person",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_ring_whatsapp_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-27 for 2.82."
   }
 ]

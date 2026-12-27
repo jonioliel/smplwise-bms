@@ -86,6 +86,7 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 74 | SHIFT-FIXES-2820 | `c192156989` | `bdc48460ba` |
 | 75 | SHIFT-RISE-2820 | `d931670c17`, `3dfac44537` | `14077ca848`, `0b12c1327d` |
 | 76 | WA-RISE-2820 | `30f5732f4f` | `14077ca848` |
+| 77 | SHIFT-RING-WHATSAPP-2820 | `7ccc6f4496` | `6b565fbd2f` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -165,6 +166,7 @@ What each one is:
 - WA-LEDGER-KEYS-2820: every ledger of sent messages answers the same question
 - SHIFT-FIXES-2820: the shift screens: names whole, one shift fits a phone, the open alert keeps the handovers
 - SHIFT-RISE-2820: whoever got the warning gets the danger when the shift cannot be reached
+- SHIFT-RING-WHATSAPP-2820: every ring of a shift is one WhatsApp message to each person
 - WA-RISE-2820: a warning that becomes critical is sent by WhatsApp inside the de-duplication window
 
 Merged and without a row in the table (tests only, or taken out again): `BASE-IMAGE-2820`, `GUIDE-DOCUMENTS-2820`, `TENANT-DOCUMENTS-FIXES-2820`, `TRAIN-2812`, `WATER-LATE-METER-BILL-2820`. Already released, so not a row of 2.82: `UNBILLED-CHANGE-2820` (2.81.2).

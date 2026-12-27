@@ -24951,5 +24951,21 @@
     "test_ids": [
       "AT-SHIFT-FOLLOWUPS-SCREENS-2830-1"
     ]
+  },
+  {
+    "id": "R-SHIFT-RING-WHATSAPP-2820-1",
+    "title": "Every ring of a shift is one WhatsApp message to each person",
+    "statement": "Every ring of a shift is one WhatsApp message to each person",
+    "task_ids": [
+      "SHIFT-RING-WHATSAPP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-RING-WHATSAPP-2820-1"
+    ]
   }
 ]

@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-27T03:48:29.110912+00:00
+Generated: 2026-12-27T04:49:38.663936+00:00
 
-Tasks: 1379 | Requirements: 1495 | Tests: 1512 | Screens: 32
+Tasks: 1380 | Requirements: 1496 | Tests: 1513 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 565
 - IN_PROGRESS: 3
-- REVIEW: 747
+- REVIEW: 748
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 410
+- V2: 411
 - V3: 3
 
 ## Blockers
@@ -1434,3 +1434,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WA-RISE-2820](tasks/WA-RISE-2820.md) | V2 | REVIEW | A warning that becomes critical is sent by WhatsApp inside the de-duplication window | — |
 | [RESIDENT-CARD-LOW-PHONE-2830](tasks/RESIDENT-CARD-LOW-PHONE-2830.md) | V2 | BACKLOG | The resident's card of a unit is whole on a low phone screen | — |
 | [SHIFT-FOLLOWUPS-SCREENS-2830](tasks/SHIFT-FOLLOWUPS-SCREENS-2830.md) | V2 | BACKLOG | The screens of the shift follow-ups, and a row for every kind of alert that is not critical | — |
+| [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |
