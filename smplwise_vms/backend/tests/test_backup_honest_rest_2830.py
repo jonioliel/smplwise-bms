@@ -108,6 +108,7 @@ def test_saying_it_twice_does_not_let_the_good_one_go(settings, monkeypatch):
         said.append(zipped(settings, start_here=True))
         aged(said[-1], 8000 - n)
     first, second = (svc.entry(p)["created_at"] for p in said)
+    time.sleep(1.1)  # in the second of said[1] a later one takes its name once it was let go, and the file is there again
     for n in range(9):  # both of them go by the count, and the later ones still know of both
         later = zipped(settings)
         aged(later, 5000 - n)
