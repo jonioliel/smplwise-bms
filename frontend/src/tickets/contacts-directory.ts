@@ -31,6 +31,7 @@ import { ct } from './cost-text';
 import { decimalToMinor } from './cost-model';
 import { SharedEdit } from '../components/shared-edit';
 import { conflictBox } from '../components/edit-conflict-box';
+import { noRow } from '../components/edit-words';
 import { CONTACT_FIELDS, LANG_NAMES, contactBody, contactLabel, contactValue, draftOf, type ContactEdit, type ContactField, type Draft } from './contact-form';
 import { tt, type TicketTextKey } from './text';
 import { xt } from '../i18n/access-external';
@@ -300,7 +301,7 @@ export class TicketsContacts extends LitElement {
     this.liveLinks = 0;
     // how many live links a phone / e-mail change would revoke (the row of the list does not carry it)
     this.full = null;
-    if (c && this.canEdit) void this.loadFull(c.id);
+    if (c && (this.canEdit || c.vendor_id)) void this.loadFull(c.id); // the list of the persons does not carry the name of the company
   }
 
   /** the one-row answer (live links; TKNOTIFOTP: the verification facts and the manager-mark token) */
@@ -308,7 +309,7 @@ export class TicketsContacts extends LitElement {
     try {
       const full = await ticketsS4Api().contact(id);
       if (this.selected === id) {
-        this.liveLinks = full.live_links ?? 0;
+        if (this.canEdit) this.liveLinks = full.live_links ?? 0;
         this.full = full;
       }
     } catch {
@@ -700,6 +701,9 @@ export class TicketsContacts extends LitElement {
   private editorCard(c: Contact | null): TemplateResult {
     const d = this.draft!;
     const vendors = (this.kind === 'person' ? this.vendorRows : this.rows ?? []).filter((x) => x.kind === 'vendor' && x.id !== c?.id && !x.erased);
+    // SELECT-SAVED-REST-2850: the saved company when the list does not hold it (it did not come, or is not asked for a manager of a department)
+    const unlisted = c?.vendor_id && !vendors.some((v) => v.id === c.vendor_id)
+      ? { id: c.vendor_id, name: c.vendor_name ?? (this.full?.id === c.id && this.full.vendor_id === c.vendor_id ? this.full.vendor_name : null) ?? noRow() } : null;
     const employee = d.kind === 'employee'; // an employee without an account: name, phone, e-mail, channel, language, departments, notes
     const kinds: readonly ContactKind[] = this.kind ? [] : creatableKinds(this.canEditStaff, this.mgr);
     const seg = <T extends string>(label: string, values: readonly T[], current: T, text: (v: T) => string, on: (v: T) => void, attr: string) => html`
@@ -714,6 +718,7 @@ export class TicketsContacts extends LitElement {
         ${employee ? nothing : html`<label class="fld"><span>${tt('ctCompany')}</span><input class="in" maxlength="80" data-field="company" .value=${d.company} @input=${(e: Event) => this.set({ company: (e.target as HTMLInputElement).value })} /></label>`}
         ${d.kind === 'person' ? html`<label class="fld"><span>${tt('ctVendor')}</span><select class="in" data-field="vendor_id" @change=${(e: Event) => this.set({ vendor_id: (e.target as HTMLSelectElement).value })}>
           <option value="" .selected=${!d.vendor_id}>${tt('ctVendorNone')}</option>
+          ${unlisted ? html`<option value=${unlisted.id} .selected=${unlisted.id === d.vendor_id}>${unlisted.name}</option>` : nothing}
           ${vendors.map((v) => html`<option value=${v.id} .selected=${v.id === d.vendor_id}>${v.display_name}</option>`)}</select></label>` : nothing}
         <label class="fld"><span>${tt('ctPhone')}</span><input class="in" type="tel" dir="ltr" maxlength="40" autocomplete="off" data-field="phone"
           placeholder=${c && c.has_phone && !c.phone_full ? c.phone ?? '' : ''} .value=${d.phone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
@@ -748,7 +753,7 @@ export class TicketsContacts extends LitElement {
         ${c ? html`<div class="row wide"><span class="lbl">${tt('ctActive')}</span>
           <sw-toggle label=${tt('ctActive')} labelHidden .checked=${d.active} data-field="active" @change=${(e: CustomEvent<{ checked: boolean }>) => this.set({ active: e.detail.checked })}></sw-toggle></div>` : nothing}
       </div>
-      ${conflictBox(this.edit!, { label: contactLabel, value: (f, of) => contactValue(f, of, { vendor: (id) => vendors.find((v) => v.id === id)?.display_name ?? '', department: (id) => this.deptName(id) }), disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}
+      ${conflictBox(this.edit!, { label: contactLabel, value: (f, of) => contactValue(f, of, { vendor: (id) => vendors.find((v) => v.id === id)?.display_name ?? (unlisted?.id === id ? unlisted.name : ''), department: (id) => this.deptName(id) }), disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}
       ${this.problem ? html`<div class="err" role="alert" data-contact-problem>${this.problem}</div>` : nothing}
       <div class="foot">
         <sw-button variant="primary" size="sm" data-contact-save ?disabled=${this.busy || this.edit!.both.length > 0} @click=${() => void this.save(c)}>${tt('ctSave')}</sw-button>

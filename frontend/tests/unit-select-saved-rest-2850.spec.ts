@@ -6,9 +6,10 @@ import { mount, openForms } from './helpers/form-page';
 //   npx playwright test -c playwright.unit.config.ts tests/unit-select-saved-rest-2850.spec.ts --workers=1
 
 test.use({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
+test.describe.configure({ timeout: 90_000 }); // the first case of a run also builds the page, which takes most of the usual 30 s on a busy workstation
 
 const SIZES = [
-  ['desktop', { viewport: { width: 1280, height: 900 } }],
+  ['desktop', { viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false }],
   ['tablet', { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true }],
   ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
 ] as const;
@@ -90,12 +91,12 @@ const contact = (id: string, kind: string, extra: Record<string, unknown> = {}) 
   id, kind, vendor_id: null, vendor_name: null, user_linked: false, display_name: id, company: '', phone: null, phone_full: true, has_phone: false, email: null, preferred_channel: 'manual', require_code: false,
   share_history: null, lang: 'he', notes: '', active: true, erased: false, departments: ['d1'], open_tickets: 0, last_assigned_at: null, revision: 1, live_links: 0, manager_editable: true, ...extra,
 });
-const PERSON = contact('p1', 'person', { vendor_id: 'v1', vendor_name: 'company one' });
+const PERSON = contact('p1', 'person', { vendor_id: 'v1' });
 
 /** Who edits: the office, whose list of companies did not come, or the manager of a department, for whom it is not asked. */
-async function openPerson(page: Page, who: 'office' | 'manager', companies: 'none' | 'other' | 'all' = 'none'): Promise<{ form: Locator; sent: Record<string, unknown>[] }> {
+async function openPerson(page: Page, who: 'office' | 'manager', companies: 'none' | 'other' | 'all' = 'none', name: string | null = 'company one'): Promise<{ form: Locator; sent: Record<string, unknown>[] }> {
   const sent: Record<string, unknown>[] = [];
-  let row = PERSON;
+  let row = PERSON; // as services/tickets/contacts.py: the list of the persons does not carry the name of the company, the one row does
   await openForms(page, ["import '../tickets/contacts-directory';"], () => undefined);
   await page.route('**/api/v1/tickets/**', (route) => {
     const req = route.request();
@@ -104,10 +105,10 @@ async function openPerson(page: Page, who: 'office' | 'manager', companies: 'non
       const body = req.postDataJSON() as Record<string, unknown>;
       sent.push(body);
       // as services/tickets/contacts.py: only a field that was sent is changed
-      row = { ...row, ...body, vendor_name: 'vendor_id' in body && body.vendor_id !== 'v1' ? (body.vendor_id ? 'company two' : null) : row.vendor_name, revision: row.revision + 1 };
+      row = { ...row, ...body, revision: row.revision + 1 };
       return json(route, row);
     }
-    if (url.pathname.endsWith('/tickets/contacts/p1')) return json(route, row);
+    if (url.pathname.endsWith('/tickets/contacts/p1')) return name ? json(route, { ...row, vendor_name: name }) : no(route, 'unavailable', 'x', 503);
     if (!url.pathname.endsWith('/tickets/contacts')) return no(route, 'not_found', 'x', 404);
     if (url.searchParams.get('kind') !== 'vendor') return json(route, { contacts: [row], can_edit: who === 'office', handler_departments: who === 'office' ? [] : ['d1'] });
     if (companies === 'none') return no(route, 'unavailable', 'x', 503);
@@ -199,6 +200,13 @@ for (const [size, use] of SIZES) {
         await expect.soft(company.locator('option:checked')).toHaveText('company one', same);
       });
     }
+
+    test('a contact whose company is not in the list, and its name did not come', async ({ page }) => {
+      const { form } = await openPerson(page, 'manager', 'none', null);
+      const company = form.locator('[data-field="vendor_id"]');
+      await expect(company).toHaveValue('v1');
+      await expect(company.locator('option:checked')).toHaveText('לא ברשימה');
+    });
 
     test('a contact: the company that is saved can be chosen again after another one, and is offered once', async ({ page }) => {
       const { form, sent } = await openPerson(page, 'office', 'other');

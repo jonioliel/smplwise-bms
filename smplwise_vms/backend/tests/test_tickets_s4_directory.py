@@ -122,6 +122,9 @@ def test_a_vendor_and_its_person(s4):
     assert person["vendor_id"] == s4.vendor["id"] and person["vendor_name"] == "קליימה-טק מיזוג אוויר"
     v = s4.c.get(f"{API}/tickets/contacts/{s4.vendor['id']}").json()
     assert [p["id"] for p in v["persons"]] == [person["id"]]
+    # SELECT-SAVED-REST-2850: a save of another field leaves the company
+    r = s4.c.patch(f"{API}/tickets/contacts/{person['id']}", json={"display_name": "אלון ב", "revision": person["revision"]})
+    assert r.status_code == 200 and r.json()["vendor_id"] == s4.vendor["id"], r.text
     r = s4.add_contact(kind="vendor", display_name="ספק משנה", vendor_id=s4.vendor["id"])
     assert r.status_code == 422, "a vendor never belongs to a vendor"
     assert s4.c.post(f"{API}/tickets/contacts/{s4.vendor['id']}/erase", json={"confirm": True}).status_code == 409, "persons first"
