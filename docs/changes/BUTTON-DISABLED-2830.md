@@ -1,6 +1,6 @@
 # BUTTON-DISABLED-2830 - a button that is off takes no press, and a physical action does not depend on the button alone
 
-2.83 row. Branch `local/BUTTON-DISABLED-2830`, base `31eaa88525`. Not merged.
+2.83 row. Branch `local/BUTTON-DISABLED-2830`, base `31eaa88525`. Merged in `1167188b96`.
 
 ## 1. Why
 

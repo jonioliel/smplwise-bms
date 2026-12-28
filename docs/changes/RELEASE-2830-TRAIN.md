@@ -83,6 +83,8 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 68 | CALENDAR-TOLD-2830 | `df8d80b313` | `1685b148f7` |
 | 69 | PAGE-ACCESS-SELECT-2830 | `1c44d1bbd9` | `ebf0d09e18` |
 | 70 | LIVE-SPECS-2830 | `f44a4db3fd` | `ed1ba96664` |
+| 71 | UNIT-REDS-2830 | `1ebc05899c` | `7628df185f` |
+| 72 | BUTTON-DISABLED-2830 | `342e2f7b22` | `1167188b96` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -152,6 +154,8 @@ What each one is:
 - CALENDAR-TOLD-2830: the calendar does not promise a message that is not sent, and says who has to be told (wording only)
 - PAGE-ACCESS-SELECT-2830: the lists of the page access screen show the choice that is applied, also after a cancel
 - LIVE-SPECS-2830: two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)
+- UNIT-REDS-2830: the card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again
+- BUTTON-DISABLED-2830: a button that is off takes no press beside it; arming and the emergency announcement check it themselves
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -278,6 +282,24 @@ At `52d14235e7`, on the test server: the unused exports, the three type checks, 
 At `798fca0f3d`, the product code of ENTRY-BUDGET-2830, on the test server: the entry chunk is 693,734 B gzip against 699,000; the unused exports, the types and `unit-entry-chunk` passed. At `bcc28966fd`, on the workstation: `entry-budget-2830.spec.ts` 15 of 15 at the three sizes.
 
 `evidence-presence-2280-layout.spec.ts`, against a real backend on the test server at `d582da3a81`: 30 passed.
+
+In the morning of 28.12, on the test server, from lists of 85 files: 82 passed, one failed and two were skipped as a whole.
+- At `31eaa88525`, 57 of 60. `evidence-access-tokens.spec.ts` failed in one case that only takes pictures: a fault of the spec, corrected in `83d14084d5`; there 8 of 8 passed on the workstation, and on the server it did not run again.
+- AREA-RULE-DOORS-2830 at `53e7b5bc96`, which is not in this train: 6 of 6. PAGE-ACCESS-SELECT-2830 at `1c44d1bbd9`: 2 of 2. CALENDAR-TOLD-2830 at `df8d80b313`: 17 of 17.
+- NOT_RUN: `evidence-home-screen.spec.ts` (75 cases) and `evidence-wiskey-embed.spec.ts` (87) need `SW_LIVE=1`.
+
+At `31eaa88525`, the short checks passed: the wire types, the strictness of the requests, the contract of the errors, the translations, the counts of the texts, the waits of the specs, and ESLint on the application and on all the specs. ruff found an
+import and a name that nothing uses; it is clean from `4aaa48c6e4`. `release_check` stays red until the version is built.
+
+The whole set of unit specs at `31eaa88525`: 8,054 passed, 5 failed, 36 skipped. Two of the five are corrected in `377ae8b330` and `408e9797c4`, where the two files passed (7 of 7 and 11 of 11). The other three are corrected by UNIT-REDS-2830 (`1ebc05899c`).
+The unit specs that open a page, at `31eaa88525`: 268 passed, 17 failed, 261 skipped, with no development server. The five files of the 17, with one: 39 passed, 14 skipped, one failed; the 16 of the sign-in screens passed there.
+The 11 files of the list that needs a development server: 147 passed, 7 skipped, none failed.
+NOT_RUN: `unit-plan-3d-determinism.spec.ts`, the one that is left: the tree on the test server has no `docs/evidence`, where its base pictures are. It runs in the full gate.
+
+The comparison of the pictures at `31eaa88525`: 590 passed, 89 skipped, none failed; the matrix of the screens, 75 of 75.
+
+At `408e9797c4`, the five server files of the stickers and of the costs of a request passed. The browser specs of UNIT-REDS-2830 passed on the test server (12 of 12 rows of the list); its six unit files, on the merged tree at `7628df185f`, on the workstation:
+57 passed, 4 skipped. BUTTON-DISABLED-2830 at `342e2f7b22`, on the workstation: its two unit files 31 of 31, 83 unit checks near it, and the types. NOT_RUN: its browser specs, and the whole set of unit specs on the merged head.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
