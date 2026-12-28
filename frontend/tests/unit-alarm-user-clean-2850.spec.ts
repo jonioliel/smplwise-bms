@@ -58,6 +58,8 @@ test('an answer that comes late is not drawn on the card of another user', async
   await sent;
   await next(page, 'u3');
   await expect(page.locator('[data-alarm-user="u3"]')).toBeVisible();
+  await expect(page.locator('[data-alarm-policy="arm_policy"]')).toHaveValue('no_code');
+  await expect(page.locator('[data-alarm-policy="disarm_policy"]')).toHaveValue('code_required');
   answer();
   await expect(page.locator('[data-alarm-policy="arm_policy"]')).toBeEnabled();
   await settled(page);

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mount, openForms } from './helpers/form-page';
-import { Server, openScreen, refused } from './helpers/refused-list';
+import { mount } from './helpers/form-page';
+import { Server, choose, openScreen, refused } from './helpers/refused-list';
 import { DEPTS, adminDept } from './tickets-mocks';
 
 // SELECT-REFUSED-2850: the other screens whose lists save the moment something is chosen. The reason is in unit-select-refused-2850.spec.ts.
@@ -38,15 +38,23 @@ test('the group of a climate device', async ({ page }) => {
 test('the type of a device', async ({ page }) => {
   const server = reads({
     'devices/device-types': {
-      devices: [{
-        entity_id: 'switch.d1', name: 'd1', domain: 'switch', device_class: null, area_id: null, area_name: null, floor_id: null, floor_name: null, state: 'off', available: true, kind: 'switch', auto: 'switch', set: null,
+      devices: ['d1', 'd2'].map((name) => ({
+        entity_id: `switch.${name}`, name, domain: 'switch', device_class: null, area_id: null, area_name: null, floor_id: null, floor_name: null, state: 'off', available: true, kind: 'switch', auto: 'switch', set: null,
         options: ['switch', 'light'], set_by: null, set_at: null, bulk_on_allowed: false,
-      }],
+      })),
     },
   });
   await openScreen(page, 'screens/devices-type-admin', server);
   await mount(page, 'devices-type-admin', {});
   await refused(server, 'type', page.locator('table [data-type-select="switch.d1"]'), 'auto', 'light');
+  // the table is drawn for other devices while the save is on its way: the row that takes the place shows its own value
+  await choose(server, page.locator('table [data-type-select="switch.d1"]'), 'light', async () => {
+    await page.locator('[data-type-search]').fill('d2');
+    await expect(page.locator('table [data-type-select]')).toHaveCount(1);
+    await expect.soft(page.locator('table [data-type-select="switch.d2"]')).toHaveValue('auto', { timeout: 1000 });
+    await page.locator('[data-type-search]').fill('');
+  });
+  for (const d of ['d1', 'd2']) await expect.soft(page.locator(`table [data-type-select="switch.${d}"]`)).toHaveValue('auto', { timeout: 1000 });
 });
 
 test('the area of a room on the plan', async ({ page }) => {
@@ -94,9 +102,9 @@ test('a screen of the multimedia', async ({ page }) => {
   await mount(page, 'system-multimedia', {});
   await set(page, 'system-multimedia', { editing: ['tv'] });
   const form = page.locator('[data-mm-form="tv"]');
-  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'screen', 'speaker');
-  await refused(server, 'profile', form.locator('[data-mm-profile]'), 'generic', 'lg_webos');
-  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp');
+  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'screen', 'speaker', 'chosen, open');
+  await refused(server, 'profile', form.locator('[data-mm-profile]'), 'generic', 'lg_webos', 'chosen, open');
+  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp', 'chosen, open');
 });
 
 test('a player of the multimedia', async ({ page }) => {
@@ -105,9 +113,9 @@ test('a player of the multimedia', async ({ page }) => {
   await mount(page, 'system-multimedia-players', {});
   await set(page, 'system-multimedia-players', { editing: ['box'] });
   const form = page.locator('[data-mm-form="box"]');
-  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'speaker', 'player');
-  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp');
-  await refused(server, 'room', form.locator('[data-mm-area]'), '', 'a1');
+  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'speaker', 'player', 'chosen, open');
+  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp', 'chosen, open');
+  await refused(server, 'room', form.locator('[data-mm-area]'), '', 'a1', 'chosen, open');
 });
 
 test('the casting to screens', async ({ page }) => {
@@ -130,10 +138,10 @@ test('the casting to screens', async ({ page }) => {
     history.replaceState(null, '', '/');
   });
   await mount(page, 'system-cast', {});
-  await refused(server, 'method', page.locator('[data-cast-method]'), 'auto', 'none');
-  await refused(server, 'main', page.locator('[data-cast-screen-main]'), '', 'yes');
-  await refused(server, 'screen minutes', page.locator('[data-cast-screen-minutes]'), '', '10');
-  await refused(server, 'minutes', page.locator('[data-cast-minutes]'), '10', '30');
+  await refused(server, 'method', page.locator('[data-cast-method]'), 'auto', 'none', 'chosen, open');
+  await refused(server, 'main', page.locator('[data-cast-screen-main]'), '', 'yes', 'chosen, open');
+  await refused(server, 'screen minutes', page.locator('[data-cast-screen-minutes]'), '', '10', 'chosen, open');
+  await refused(server, 'minutes', page.locator('[data-cast-minutes]'), '10', '30', 'chosen, open');
 });
 
 test('the settings of the requests: the hour of the summary, the location of a department, the weight of a priority', async ({ page }) => {
@@ -144,7 +152,7 @@ test('the settings of the requests: the hour of the summary, the location of a d
     },
     'tickets/admin/departments': { departments: [{ id: 'd1', name: 'd1', active: true }] },
   });
-  await openForms(page, ['overview-settings', 'settings-locations', 'settings-dept'].map((f) => `import '../tickets/${f}';`), server.answer);
+  await openScreen(page, ['overview-settings', 'settings-locations', 'settings-dept'].map((f) => `tickets/${f}`), server);
   await mount(page, 'ticket-overview-settings', { doc: { revision: 1, ui: { dash_digest_hour: 7 } } });
   await refused(server, 'hour', page.locator('[data-digest-hour]'), '7', '9');
   await mount(page, 'tickets-locations-settings', {});

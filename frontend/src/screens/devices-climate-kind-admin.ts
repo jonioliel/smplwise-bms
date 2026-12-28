@@ -1,6 +1,6 @@
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
+import { savedValue } from '../components/saved-value';
 import '../components/sw-card';
 import '../components/sw-state-panel';
 import { get, put, describeError } from '../api/client';
@@ -93,9 +93,9 @@ export class DevicesClimateKindAdmin extends DevicesOverrideAdmin<ClimateKindRow
             <td>${bidi(entityLabel(r))}<div class="muted tech" ${TECH_ID_ATTR} dir="ltr" title=${tr('מזהה טכני (להעתקה)')}>${r.entity_id}</div></td>
             <td>${r.area_name ?? tr('ללא שיוך')}</td>
             <td><select data-climate-kind=${r.entity_id} aria-label=${tr('סוג {name}', { name: entityLabel(r) })} ?disabled=${this.busyId === r.entity_id} @change=${(e: Event) => void this.choose(r, (e.target as HTMLSelectElement).value as ClimateKindSetting)}>
-              <option value="auto" .selected=${live(r.set === null)}>${tr('אוטומטי ({type})', { type: KIND_HE[r.auto] })}</option>
-              <option value="ac" .selected=${live(r.set === 'ac')}>${tr('מיזוג')}</option>
-              <option value="heating" .selected=${live(r.set === 'heating')}>${tr('חימום')}</option>
+              <option value="auto" .selected=${savedValue(this.busyId === r.entity_id, r.set === null, r.entity_id)}>${tr('אוטומטי ({type})', { type: KIND_HE[r.auto] })}</option>
+              <option value="ac" .selected=${savedValue(this.busyId === r.entity_id, r.set === 'ac', r.entity_id)}>${tr('מיזוג')}</option>
+              <option value="heating" .selected=${savedValue(this.busyId === r.entity_id, r.set === 'heating', r.entity_id)}>${tr('חימום')}</option>
             </select></td>
           </tr>`,
         )}</tbody>

@@ -50,7 +50,11 @@ test.describe('the alarm', () => {
     await openScreen(page, 'screens/system-alarm', server);
     await mount(page, 'system-alarm-settings', { canEdit: true });
     for (const [key, , to] of SETTINGS) {
-      await choose(server, page.locator(`[data-alarm-setting="${key}"]`), to);
+      const list = page.locator(`[data-alarm-setting="${key}"]`);
+      await choose(server, list, to, async () => {
+        await expect.soft(list, `${key}, while it is saved`).toHaveValue(to, { timeout: 1000 });
+        await expect.soft(list).toBeDisabled({ timeout: 1000 });
+      });
       await expect(page.locator(`[data-alarm-setting="${key}"]`), key).toHaveValue(to);
     }
     reads = false;
@@ -80,6 +84,17 @@ test.describe('the alarm', () => {
     await mount(page, 'system-alarm-user', { canEdit: true, userId: 'u2' });
     const list = (key: string) => page.locator(`[data-alarm-policy="${key}"]`);
     for (const key of ['arm_policy', 'disarm_policy']) await choose(server, list(key), 'no_code');
+    // the refusal comes when the next user is on the screen already, and changes nothing there
+    const own = async (when: string) => {
+      for (const key of ['arm_policy', 'disarm_policy']) await expect.soft(list(key), `${key} of the next user, ${when}`).toHaveValue('code_required', { timeout: 1000 });
+    };
+    await choose(server, list('arm_policy'), 'no_code', async () => {
+      await page.locator('system-alarm-user').evaluate((el: HTMLElement & { userId: string }) => (el.userId = 'u4'));
+      await expect(page.locator('[data-alarm-user="u4"]')).toBeVisible();
+      await own('before the answer');
+    });
+    await own('after the answer');
+    await expect.soft(page.locator('system-alarm-user [role="alert"]')).toHaveCount(0, { timeout: 1000 });
     await page.locator('system-alarm-user').evaluate((el: HTMLElement & { userId: string }) => (el.userId = 'u3'));
     await expect(page.locator('[data-alarm-user="u3"]')).toBeVisible();
     await page.waitForLoadState('networkidle');
@@ -105,10 +120,18 @@ test.describe('the users of Arx', () => {
     const pick = (id: string) => page.locator('system-local-users sw-table').evaluate((el, to) => el.dispatchEvent(new CustomEvent('row-select', { detail: { id: to }, bubbles: true, composed: true })), id);
     await pick('a1');
     const list = page.locator('[data-local-user] select').first();
-    await refused(server, 'reset', list, 'manager_only', 'self_service');
+    await refused(server, 'reset', list, 'manager_only', 'self_service', 'saved');
     await pick('a2');
     await expect(page.locator('[data-local-user="a2"]')).toBeVisible();
     await expect.soft(list, 'reset of the next user').toHaveValue('manager_only', { timeout: 1000 });
+    // the refusal comes when another user is on the screen already
+    await choose(server, list, 'self_service', async () => {
+      await pick('a1');
+      await expect(page.locator('[data-local-user="a1"]')).toBeVisible();
+      await expect.soft(list, 'before the answer').toHaveValue('manager_only', { timeout: 1000 });
+    });
+    await expect.soft(list, 'after the answer').toHaveValue('manager_only', { timeout: 1000 });
+    await pick('a2');
     // another part of the next user, saved: only that part is sent
     await page.locator('[data-local-pw-set]').click();
     for (const field of ['data-local-pw', 'data-local-pw-again']) await page.locator(`[${field}="user"]`).fill('only-a-test-value');
