@@ -28,6 +28,9 @@ the buttons stayed off until the page was loaded again. When the link dropped, t
 On the workstation:
 - `unit-intake-save-limit-2850.spec.ts` (new), the real queue on a mocked page, at phone, tablet and desktop size: 36 passed.
 - Before the change, on the phone: all twelve failed, eleven of them because the wait had no limit; one had a mistake of its own, corrected afterwards.
+- Types and eslint on this branch merged with MAP-STATION-DOOR-2850 and FIRE-BAR-ON-TOP-2850: 0 errors.
+- Neighbours: unit-intake, unit-client, unit-client-resilience-2540, unit-api-shared-get-2720, unit-stale-answers-2540, unit-physical-confirm-2540, unit-textkey-2435,
+  unit-i18n-api-2442: 103 passed.
 
 NOT RUN: the whole unit run, a build, `report-sticker-2820` on the development server, the pixel baselines.
 
