@@ -68,13 +68,13 @@ async function open(page: Page, lang: 'he' | 'en', row: boolean) {
 }
 
 for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
-  test(`a unit that is opened is never painted cut, ${lang}, ${row ? 'with' : 'without'} the row of the earlier bills`, async ({ page }) => {
+  test(`a unit that is opened is never painted cut, ${lang}, ${row ? 'with' : 'without'} the row of the earlier bills`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await open(page, lang, row);
-    const got = await page.evaluate(async () => {
+    const got = await page.evaluate(async (lowest) => {
       const { strip } = window as unknown as Tools;
       const bad: string[] = [], ends = new Set<string>();
-      for (let h = 460; h <= 940; h += 24) {
+      for (let h = lowest; h <= 940; h += 24) {
         strip.height(h);
         await strip.pick('u401');
         await strip.rest();
@@ -103,7 +103,7 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         }
       }
       return { bad, ends: [...ends].sort() };
-    });
+    }, info.project.name === 'mobile' ? 484 : 460); // on a phone the screen of a window of 610: the card is held whole from 620 up
     expect(got.bad).toEqual([]);
     expect(got.ends, 'the heights reach both sides').toEqual(['closed', 'open']);
   });
