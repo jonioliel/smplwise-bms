@@ -23,7 +23,7 @@ measurement before it. Emergencies and disarming are EMERGENCY-NEVER-WAITS-2850,
 Decided: the long actions stay without a limit.
 - Announcements: with a volume of its own, or in several languages, the server answers only when the speech ends, which may take longer than 20 seconds. An
   emergency announcement waits for nothing. Call answer / decline, the recorder's output, media players and group commands also keep no limit.
-- A station's door that is opened on the map ends after 20 seconds: the map's answer does not say that the door is a station's.
+- A station's door that is opened on the map: MAP-STATION-DOOR-2850 (it waits 36 seconds there too).
 
 ## What was measured, before the change
 The real screens, one at a time on a mocked page, on 0bf5bccde0 (HOME-ONCE-2850 over 2.83), phone 390x844 and desktop 1440x900, real taps. "Answered between": the answer of

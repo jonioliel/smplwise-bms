@@ -3193,7 +3193,7 @@ export class ExploreFloorMap extends LitElement {
     this.action = { entityId, spec, record: null, error: '', busy: true };
     try {
       const ent = this.bundle?.anchors.find((a) => a.resource_type === 'ha_entity' && a.resource_id === entityId)?.entity;
-      const r = await runAction(entityId, spec.id, ent ? this.argsFor(ent, spec) : {}, confirmed);
+      const r = await runAction(entityId, spec.id, ent ? this.argsFor(ent, spec) : {}, confirmed, '', ent?.wiskey_door === true);
       const door = doorOfRecord(spec.id, r); // DOOR-RESULT-2630: a WisKey door - worded by its release, never "confirmed · the state updated"
       this.action = { entityId, spec, record: r, error: '', busy: r.status === 'pending', ...(door ? { door } : {}) };
       last = r;
