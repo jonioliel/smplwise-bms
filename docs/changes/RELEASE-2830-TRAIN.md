@@ -268,11 +268,8 @@ Done:
 - [x] the texts of TURNOVER-WAITS-WHY-2830 and of STICKER-RING-CAP-2830 were on the same page of questions and he did not answer them: by his standing rule the recommendation is taken, and he may still change them
 - [x] the changelog: no line of the section of 2.83.0 is marked any more; its heading loses the word DRAFT with the version commit
 - [x] the rows are registered (`register_2830.py --write`, then `scripts/project_status.py --write`)
-
-Open:
-
-- [ ] the version and the build
-- [ ] the pictures are compared on the head that was built, and each one that changed is explained
+- [x] the version (`ff79e9437e`) and the interface, built on the test server from it (`d8d4567a85`)
+- [x] the pictures were compared on the built interface: 587 passed and 3 fell, all of the card of the legacy import on a phone, one pixel lower. BACKUP-START-HERE-2830 adds a row of settings above that card. The six pictures of the card on a phone were made again, and compared once more: 6 passed. The matrix: 75 passed
 
 ## 7. Checks so far
 
@@ -328,6 +325,8 @@ the entry chunk is 693,942 B gzip against 699,000. The unit specs that open a pa
 
 A trial tree on `57326557a6` with AREA-RULE-DOORS-2830 and BACKUP-START-HERE-2830 (`1a7789ab2e`), before the owner answered, on the test server: of 40 checks, 39 passed and one was skipped as a whole (`evidence-backup.spec.ts`).
 The trial tree is not the tree that ships. NOT_RUN on it: the whole set of unit specs.
+
+At `afedcd8f8b`, on the test server: the 25 server test files of the rule of the doors, the places and the devices, 655 passed, none failed; ruff passed. The new case of `test_area_rule_doors_2830.py` fails on the rule as it was before that commit.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
