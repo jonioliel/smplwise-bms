@@ -93,11 +93,17 @@ async function saysLeaving(page: Page) {
   const seen = await page.evaluate(() => {
     const at: string[] = [];
     for (const x of [0.02, 0.5, 0.98]) for (const y of [0.02, 0.5, 0.98]) at.push(document.elementFromPoint(innerWidth * x, innerHeight * y)?.closest('[data-signing-out]') ? 'leaving' : 'page');
-    return { at: [...new Set(at)], inert: (document.querySelector('sw-app') as HTMLElement).inert };
+    return [...new Set(at)];
   });
-  expect(seen).toEqual({ at: ['leaving'], inert: true });
-  await expect(page.getByRole('button')).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: /אין חיבור/ })).toHaveCount(0);
+  expect(seen).toEqual(['leaving']);
+  // what a screen reader is given: the browser's own accessibility tree, which leaves out what is inert (getByRole does not)
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  const read = nodes.filter((n) => !n.ignored).map((n) => ({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? '') }));
+  expect(read.filter((n) => /^(button|link|tab|textbox|menuitem)$/.test(n.role)), 'nothing to press').toEqual([]);
+  expect(read.filter((n) => n.name.includes('אין חיבור')), 'no line about the connection').toEqual([]);
+  expect(read.some((n) => n.name.includes(LEAVING))).toBe(true);
 }
 
 const notice = (page: Page) => page.locator('arx-login [data-arx-notice]');
@@ -113,7 +119,7 @@ test('sign-out: the page says so from the press until the sign-in page', async (
 });
 
 test('sign-out everywhere: the page says so, and the connections it closes raise no line', async ({ page, baseURL }) => {
-  const st = await open(page, baseURL, '#/home');
+  const st = await open(page, baseURL);
   let answer = () => {};
   st.all = new Promise<void>((done) => (answer = done));
   await pressEverywhere(page);

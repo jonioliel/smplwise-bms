@@ -28,16 +28,42 @@ of the sign-out had a time limit, so a server that did not answer kept the user 
 Every place that ends this page's own sign-in uses the same function now (`logoutAfterRevoke`): the user menu, the home screen's account
 and Settings › Remote access.
 
-## 3. Tests
+## 3. Where the time goes
+
+Measured on the workstation: the real backend, a fake platform, two signed-in browsers, a clock in the page and in the server.
+
+| "sign out everywhere" | requests open in the page at the press | press to the server | server's own time |
+|---|---|---|---|
+| no browser (a script) | - | - | 0.07 s |
+| base, first page load of a fresh server | 4 | 0.14 s | 0.10 s |
+| base, second | 8 | 0.44 s | 0.10 s |
+| this branch, first page load of a fresh server | 68 | 3.65 s | 0.10 s |
+
+The server closes the connections and deletes the sign-ins at the platform together and at once. The time was spent in the browser: the
+request waits behind the screens' files that the page fetches ahead in the background, on a connection that carries six requests at a time
+(HTTP/1.1). An earlier run answered after 8.3 s; it was not measured in this detail, so its cause is not stated here. On a site the
+platform's own deletions may add up to 8 s; NOT_RUN there. No change was made for this: neither the server nor the fetching ahead.
+
+## 4. Tests
 
 `tests/sign-out-wait-2850.spec.ts` (built client under `/arx/`, every answer mocked): both presses from the press to the sign-in page, both
 without an answer, the refusal, and a new sign-in after an unconfirmed sign-out. `tests/unit-fe-safety-fix-2520.spec.ts` reads the source for
 the order push, token, session; it looks for the session request under its new name.
 
-Results on the workstation: `lazy-tags-check` OK. NOT_RUN so far: the browser specs above, type check, `bundle-budget --enforce`,
-`evidence-arx-sessions` with the fixture backend.
+`tests/evidence-arx-sessions.spec.ts` (live, the fixture backend) looks for "signing out…" after the press, gives the sign-in page 20 s (the
+10 s of the wait and its load), and gives the second browser 15 s.
 
-## 4. Not in this row
+Results on the workstation:
+
+- `sign-out-wait-2850`: 18 of 18 (desktop, tablet, phone); on the base build 6 of 6 fail on desktop.
+- `entry-budget-2830`: 15 of 15. Node unit specs of the sign-in, the sign-out and the English texts: 46 of 46.
+- Build with type check, type check of the tests, `lazy-tags-check`: OK. `bundle-budget --enforce --dir dist`: within, 694,389 B gzip, 4,611 B left.
+- `evidence-arx-sessions`: **not green yet**. One run passed the sign-out of this browser and failed on the 5 s it gave the second browser; the
+  run after that change failed at the start, on the 5 s for the first sign-in page of a fresh server, before any sign-out. A copy with
+  long waits passed on this branch, twice. To be run again.
+- Backend tests: NOT_RUN (no backend change). Pictures, the full gate: NOT_RUN.
+
+## 5. Not in this row
 
 If the server cannot be reached at all when the page is loaded again, the browser shows its own page or the app's offline page, not the
 sign-in page.

@@ -126,10 +126,12 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await everywhere.click();
   await expect(everywhere).toContainText('לאשר?');
   await everywhere.click();
-  await expect(phone.page.locator('arx-login')).toBeVisible();
+  // SIGN-OUT-WAIT-2850: the page says so at once; the answer has 10 s (arx/auth.ts SIGN_OUT_WAIT_MS), then the sign-in page loads
+  await expect(phone.page.getByRole('status').filter({ hasText: 'מתנתק…' })).toBeVisible({ timeout: 2000 });
+  await expect(phone.page.locator('arx-login')).toBeVisible({ timeout: 20_000 });
   await expect(phone.page.locator('arx-login [data-arx-notice]')).toHaveText('יצאת מ־SmplWise Arx בכל המכשירים.');
   await reload(laptop.page);
-  await expect(laptop.page.locator('arx-login')).toBeVisible();
+  await expect(laptop.page.locator('arx-login')).toBeVisible({ timeout: 15_000 }); // its own load and this reload may both run
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: true }); // the HA sign-ins too
   const stores = await phone.page.evaluate(() => ({ hass: localStorage.getItem('hassTokens'), arx: localStorage.getItem('arx.auth.v1') }));
   expect(stores).toEqual({ hass: null, arx: null });
