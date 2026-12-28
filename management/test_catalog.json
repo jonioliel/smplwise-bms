@@ -41388,5 +41388,173 @@
     ],
     "executed_at": "2026-12-29",
     "notes": "Registered 2026-12-28 for 2.83. | 2026-12-29: PASS recorded from the release gate at 442c16bc0."
+  },
+  {
+    "id": "AT-RELEASE-2831-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2831-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2831-TRAIN"
+    ],
+    "title": "The full release gate of 2.83.1 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2831 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-BACKUP-KEEPS-RULES-2850-1",
+    "requirement_ids": [
+      "R-BACKUP-KEEPS-RULES-2850-1"
+    ],
+    "task_ids": [
+      "BACKUP-KEEPS-RULES-2850"
+    ],
+    "title": "Four choices of an installation are part of its backup",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-EMERGENCY-NEVER-WAITS-2850-1",
+    "requirement_ids": [
+      "R-EMERGENCY-NEVER-WAITS-2850-1"
+    ],
+    "task_ids": [
+      "EMERGENCY-NEVER-WAITS-2850"
+    ],
+    "title": "An emergency and disarming wait for nothing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-emergency-never-waits-2850.spec.ts tests/unit-physical-press-2830.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-HA-CONNECT-HANG-2850-1",
+    "requirement_ids": [
+      "R-HA-CONNECT-HANG-2850-1"
+    ],
+    "task_ids": [
+      "HA-CONNECT-HANG-2850"
+    ],
+    "title": "A connection that is taken and never answered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_ha_connect_hang_2850.py smplwise_vms/backend/tests/test_followups_2406.py smplwise_vms/backend/tests/test_ha_restart_status.py smplwise_vms/backend/tests/test_ha_sync_1000.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-UPGRADE-NOTICE-2850-1",
+    "requirement_ids": [
+      "R-UPGRADE-NOTICE-2850-1"
+    ],
+    "task_ids": [
+      "UPGRADE-NOTICE-2850"
+    ],
+    "title": "The notices after an upgrade count from the right release",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_upgrade_notice_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-DISARM-NOT-CURRENT-2850-1",
+    "requirement_ids": [
+      "R-DISARM-NOT-CURRENT-2850-1"
+    ],
+    "task_ids": [
+      "DISARM-NOT-CURRENT-2850"
+    ],
+    "title": "Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_disarm_not_current_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
+  },
+  {
+    "id": "AT-TESTS-SILENT-STALE-2850-1",
+    "requirement_ids": [
+      "R-TESTS-SILENT-STALE-2850-1"
+    ],
+    "task_ids": [
+      "TESTS-SILENT-STALE-2850"
+    ],
+    "title": "Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_midnight_wait_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.83.1."
   }
 ]

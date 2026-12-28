@@ -1,7 +1,7 @@
 # DISARM-NOT-CURRENT-FIX - disarming works while the state on the screen is not current
 
-Branch `local/DISARM-NOT-CURRENT-FIX`, straight over EMERGENCY-NEVER-WAITS-2850 (63529606a1). Full alarm screen only; nothing changed on the server.
-**Waits for the product owner:** it changes a rule that was made on purpose, and two sentences on a safety screen.
+Release 2.83.1, over EMERGENCY-NEVER-WAITS-2850. Full alarm screen only; nothing changed on the server.
+It changes a rule that was made on purpose, and two sentences on a safety screen; the product owner approved both (2026-12-28).
 
 ## What was
 FIX-UTIL3-2571 (CU3-08) marks the state "not current" when the link to the platform is down, or after two failed reads in a row. In that time it turned every command off,
@@ -35,4 +35,4 @@ Workstation, mocked data only.
 NOT RUN: the whole unit set, a build, and the page specs on a built application (`evidence-alarm.spec.ts`).
 
 ## For the register
-DISARM-NOT-CURRENT-FIX. To REVIEW once merged.
+DISARM-NOT-CURRENT-2850. To REVIEW once merged.
