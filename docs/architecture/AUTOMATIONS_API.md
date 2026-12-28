@@ -218,15 +218,19 @@ present. Runs of items the caller cannot see are never returned.
   one) → unknown-effect content needs `confirm` (409 `confirmation_required`) → `base_revision` check (409 `item_changed` with
   `details.current`) → bridge `upsert` (profile `builder`, or `code` for route 9 content that is not builder-expressible) →
   re-read → cache, meta, version row, audit (`delegated` when the caller is not an HA admin) → 200/201 `{item, op_id}`. Bridge
-  ok with `loaded: false` → 202 `{status: "not_loaded"}` and the admin review lists it. Timeout → 504, op `unknown`, never
-  retried.
+  ok with `loaded: false` → 202 `{status: "not_loaded"}` and the admin review lists it. A request that may have left and
+  got no readable answer (a time-out, a dropped link, a 5xx) is never retried: the item is read once, and what the read proves is
+  answered as usual; otherwise 504 `config_timeout` with `details.outcome = "unknown"`, op `unknown`. The same holds for delete,
+  enable and disable. A create that was not answered is looked for before the same one is sent again within an hour
+  (AUTOMATIONS-WRITE-UNKNOWN-2850).
 - **Locked-block rule**: every locked block in a draft must match (fingerprint) a locked block of the stored item, unless the
   caller has `can.code_view` and the save goes through route 9; else 403 `locked_block_changed`. Order changes and removals are
   allowed (CR §7).
 - **Schedule cross-link (CR §5)**: a draft that is time/sun-only with device-only actions while `scheduler_present` gets the
   preview warning `suggest_schedule` with `suggest_schedule.schedule_draft`; **no route refuses for this**. The client shows the
   chip "צור כתזמון"; choosing it opens CR-014's create dialog with the draft and abandons the automation draft.
-- **Delete**: snapshot to `automation_trash`, then bridge `delete`; on bridge failure the snapshot is removed. Integration
+- **Delete**: snapshot to `automation_trash`, then bridge `delete`; on bridge failure the snapshot is removed; while the outcome is
+  not known it waits outside the trash until the item is gone. Integration
   scenes and YAML-managed items → 422 `not_editable`.
 - **Restore** (trash or version): bridge `upsert` with the original id when free (else a new id, reported), under the current
   rules (scope, sensitive, delegation).
