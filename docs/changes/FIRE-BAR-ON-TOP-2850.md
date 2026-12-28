@@ -16,6 +16,9 @@ this is ready before the first real source.
 - An element in full screen: the bar is seen over it.
 - No new words. No server change.
 
+## Decision
+Pressing "open the floor" while a form is open leaves the page, and what was written in the form is lost. It stays so: in a fire alarm the way to the floor comes first.
+
 ## Known limits
 - In full screen the browser gives every press to the element that is in full screen: the bar is seen, and is pressed after Escape.
 - On a desktop the player's small panel, which stands beside its button, keeps its place; when that button is at the top of the screen, the bar may lie over the panel's head.
@@ -32,7 +35,10 @@ On the workstation:
 - Neighbours: dialog-toplayer, modal-stack, modal-stack-guard, design tokens, token-lint, incoming-calls, the cross-section specs, no-native-dialogs: 94 passed.
 - Looked at: a phone with a drawer, a desktop with a dialog and with a drawer.
 
-By reading only: the player's panel and the automation editor.
+NOT RUN YET, written for the runner:
+- two more cases, at the three sizes: the automation editor and the player's panel. Until then these two windows were checked by reading only.
+- the proof before the change on the tablet and on the desktop, and the full screen case as it is now: `local/FIRE-BAR-PROOF-2850`, which holds only the test.
+
 NOT RUN: `evidence-xsection-synoptic`, `evidence-call-over-windows-2820` and `evidence-talk-out-then-ring-2820` on a built application, the whole unit run, a build, the pixel baselines.
 
 ## For the register

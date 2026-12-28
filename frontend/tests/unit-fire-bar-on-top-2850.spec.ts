@@ -174,6 +174,48 @@ for (const size of SIZES)
       });
     }
 
+    test('the automation editor opened during a fire alarm: the bar is over it, and its close button is below', async ({ page }) => {
+      await open(page, ALARM);
+      await page.evaluate(() => { location.hash = '#/devices/automations/new/edit?kind=automation&xs_fire_ui=1'; });
+      const sheet = page.locator('automation-builder dialog.sheet');
+      await expect(sheet).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(600); // the window has landed
+      await expect.poll(() => met(page)).toEqual(['the bar', 'the bar']);
+      const b = (await bar(page).boundingBox())!;
+      const close = (await sheet.locator('[data-editor-close]').first().boundingBox())!;
+      expect(close.y, 'the close button of the editor is below the bar').toBeGreaterThanOrEqual(b.y + b.height - 1);
+      const box = (await sheet.boundingBox())!;
+      expect(box.y + box.height, 'the editor ends inside the screen').toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+      await hold(page);
+      await expect(bar(page)).toHaveClass(/ackd/);
+      await expect(sheet).toBeVisible();
+    });
+
+    test("the player's panel opened during a fire alarm: the bar is over it and can be pressed", async ({ page }) => {
+      await open(page, ALARM);
+      await page.evaluate(async () => {
+        // the panel is a part of the application that loads on demand: its file is found through the files that name it
+        const seen = new Set(['/app.js']);
+        for (const f of seen) for (const [, name] of (await (await fetch(f)).text()).matchAll(/"\.\/([\w.-]+\.js)"/g)) seen.add(`/${name}`);
+        await import([...seen].find((f) => f.startsWith('/sw-player-pop'))!);
+        const button = document.createElement('button');
+        button.textContent = 'x';
+        button.style.cssText = 'position:fixed;inset-block-start:50%;inset-inline-start:40%';
+        const pop = Object.assign(document.createElement('sw-player-pop'), { anchor: button, heading: 'הסבר', open: true });
+        pop.append('תוכן');
+        document.body.append(button, pop);
+      });
+      const close = page.locator('sw-player-pop .x');
+      await expect(close).toBeVisible();
+      await page.waitForTimeout(600); // the panel has landed
+      await expect.poll(() => met(page)).toEqual(['the bar', 'the bar']);
+      const b = (await bar(page).boundingBox())!;
+      expect((await close.boundingBox())!.y, 'the close button of the panel is below the bar').toBeGreaterThanOrEqual(b.y + b.height - 1);
+      await hold(page);
+      await expect(bar(page)).toHaveClass(/ackd/);
+      await expect(close).toBeVisible();
+    });
+
     // the browser gives every press to the element that is in full screen, so the bar is seen there and pressed after leaving it
     test('a picture in full screen: the bar is seen over it', async ({ page }) => {
       await open(page, ALARM);
