@@ -293,7 +293,7 @@ SOURCES: tuple[Source, ...] = (
        resolves=False, app=True),
     _s("security.lockout", "נעילת קוד", "security", "alert", "נעילת קוד", "הוזנו קודים שגויים ונשארה נעילה זמנית.", window_s=3600, subject="session", resolves=False),
     # TFA2: an administrator reset the account's second factor - the account's own user is told (never who, never a secret)
-    _s("security.second_factor_reset", "איפוס אימות דו־שלבי", "security", "alert", "האימות הדו־שלבי של החשבון אופס", "מנהל המערכת אפס את האימות הדו־שלבי של החשבון שלך: הוסרו אפליקציית האימות, מפתחות הגישה, מפתחות הטלפון וקודי השחזור. אם לא ביקשת זאת - פנה למנהל המערכת. אפשר להפעיל אימות מחדש ב״החשבון שלי״.", window_s=3600, who="initiator", subject="session", resolves=False),
+    _s("security.second_factor_reset", "איפוס אימות דו־שלבי", "security", "alert", "האימות הדו־שלבי של החשבון אופס", "מנהל המערכת אפס את האימות הדו־שלבי שלך. אם לא ביקשת זאת, פנה למנהל המערכת. הוסרו: אפליקציית האימות, מפתחות הגישה, מפתחות הטלפון וקודי השחזור. להפעלה מחדש: ״החשבון שלי״.", window_s=3600, who="initiator", subject="session", resolves=False),
     # MFA-RESET-HARDENING-2510 (owner Q53; design 4.6 / 8.3 `security.factors_reset`: the user AND the managers): an administrator reset
     # another user's authentication methods - the managers are told too, so a reset made from outside with a stolen administrator
     # session does not go unseen. Content-free like the other notices to the managers (never a username or a person; the audit row
