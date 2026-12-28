@@ -12,7 +12,7 @@ import { tr } from '../i18n/msg/home';
 
 let current: { stopped: boolean } | null = null;
 
-export function followAlarmAction(h: HomeHost, rec: { id: string; status: string }, action: AlarmAction | string): void {
+function followAlarmAction(h: HomeHost, rec: { id: string; status: string }, action: AlarmAction | string): void {
   if (current) current.stopped = true;
   const signal = { stopped: false };
   current = signal;
