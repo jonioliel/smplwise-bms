@@ -27,7 +27,7 @@ The eight merged one after the other without a conflict.
 
 - CALENDAR-REST-2850: "this and following" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds
 - REPORT-PAGE-PLACES-2850: the public report page reads the words of a report before its photo, so a report without a photo does not wait for the photos of others; server only
-- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85. **A new head is on its way**: at `fb34bc1cd3` one case failed on the test server (English, a phone, electricity: 8 px of scrolling). The new head replaces this one before the cut
+- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85. At `fb34bc1cd3` one case failed on the test server (English, a phone, electricity: 8 px of scrolling). **Its new head, `36fe43b250`, is not merged yet**: it waits for the test server. In it `reasonField` of `electricity/before-issue.ts` has a fourth parameter, `asked`. The new head replaces this one before the cut
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
@@ -46,10 +46,11 @@ Nothing so far. The checks on the merged tree are in section 7.
 
 | Row | Head | Why |
 |---|---|---|
-| SELECT-REFUSED-2850 | - | Waits for its checks on the test server. `3e45fa58c1` (`-PROOF`) holds its spec alone |
+| SELECT-REFUSED-2850 | `397981d73f` | Waits for its checks on the test server. Its 18 unit cases passed on a workstation |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
+| FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
 | SHIFT-FOLLOWUPS-2850 | `617a57b65d` | Is in 2.83, as SHIFT-FOLLOWUPS-2830 |
