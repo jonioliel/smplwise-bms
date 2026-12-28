@@ -74,5 +74,5 @@ test('the building section: a floor that the answer leaves out has no number, an
 });
 
 test('the line in English', () => {
-  expect([pt('closedNoteOne', undefined, 'en'), pt('closedNote', { n: 3 }, 'en')]).toEqual(['1 person is in a place that is closed to you', '3 people are in a place that is closed to you']);
+  expect([pt('closedNote', { n: 1 }, 'en'), pt('closedNote', { n: 3 }, 'en')]).toEqual(['1 person is in a place that is closed to you', '3 people are in a place that is closed to you']);
 });

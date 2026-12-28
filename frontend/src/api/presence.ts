@@ -134,7 +134,8 @@ export interface PeopleResponse {
   people: PersonInside[];
   floors: PeopleFloor[];
   sites: { site_id: string; name: string; count: number }[];
-  totals: { inside: number; named: number; hidden: number; on_floors: number; site_only: number };
+  /** `closed` (PRESENCE-COUNT-2850): people on a floor that is closed to the viewer - in `inside`, never named; absent when there are none. */
+  totals: { inside: number; named: number; hidden: number; on_floors: number; site_only: number; closed?: number };
 }
 
 export const getPresencePeople = () => get<PeopleResponse>('presence/people');
