@@ -332,3 +332,22 @@ NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a 
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
 NOT_RUN, skipped as a whole by the lists: `evidence-access.spec.ts` and `evidence-kiosk.spec.ts` (`SW_LIVE=1`), `evidence-arx-second-factor.spec.ts` and `evidence-arx-sessions.spec.ts` (their own backend), and three that take pictures on request, `evidence-page-access-2770`, `evidence-customer-resident-view-2810` and `evidence-insights-polish-2331`.
 NOT_RUN: the full gate. Nothing was installed at a site.
+
+## 8. The release gate and the publish (2026-12-29)
+
+## 8. The release gate and the publish (2026-12-29)
+
+* **Run 1, full (`tr2830r1`):** at `47090e1c7d`, 28.12 11:46 to 12:13 UTC, 26 min: **FAIL**, stopped by its early stage. Three browser tests at the width of a phone, in `unit-load-failed-rest-a2-2830` and `unit-required-field-seen-2830`: the specs, not the product. Two server files expected a number that had changed. Corrected in `d19d567c7b` and `2dd3e1d946`.
+* **Run 2, full (`tr2830r2`):** at `2dd3e1d946`, 28.12 12:41 to 17:08 UTC, 266 min: **FAIL, 11 browser tests in three files.**
+  Server 63,422 passed, none failed. Screens on the build 39,820 passed; on the development server 1,787; on the fixture server 324; pictures 542 compared by pixels and 72 more.
+  * `evidence-bill-credit-2830` (6) and `evidence-bill-dates-check-2830` (3): they open a helper page that only the development server has, and had no line that says so. They run there now.
+  * `evidence-public-ui5` (2): the budget of the public page did not know the chunk of the report page.
+  * `test_sticker_flood_2820` failed once and passed alone: it took its clock when it was imported, more than two hours before it ran. It takes the clock when the test starts, in `568365e6b3`.
+* **Run 3, full (`tr2830r3`):** at `442c16bc07`, 28.12 17:51 to 22:19 UTC, 267 min: **PASS**.
+  Server 63,423 passed, none failed, 41 skipped. Screens on the build 39,794 passed, on the development server 1,823, on the fixture server 324; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page, the release check and the build of the add-on. No failure.
+  Two browser tests failed once under load and passed when they ran again alone: `unit-load-failed-rest-a2-2830` (a click on "try again") and `offbox-backup-ui` (the payments that a restore deletes), both on a desktop.
+* **From run 1 to run 3** only tests changed: seven files, no source of the server or of the screens.
+* **What this version changes on the server:** the migrations of section 2. An upgrade of a database of 2.82.0 with rows was tested before the cut (section 6).
+* **NOT_RUN:** `evidence-backup`, `evidence-home-screen`, `evidence-wiskey-embed` and `evidence-media-live`, which need a live system or a backend of their own (section 7).
+* **Not measured:** no real site, no real alarm panel, loudspeaker or door, and no real WhatsApp message; they were simulated.
+* Nothing was installed at a site.

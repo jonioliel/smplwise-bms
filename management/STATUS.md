@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-28T10:46:10.814941+00:00
+Generated: 2026-12-28T22:23:02.659994+00:00
 
 Tasks: 1460 | Requirements: 1576 | Tests: 1593 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 39
 - BLOCKED: 27
-- DONE: 566
+- DONE: 567
 - IN_PROGRESS: 3
-- REVIEW: 825
+- REVIEW: 824
 
 ## Release scope counts
 - BETA: 20
@@ -1437,7 +1437,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |
 | [CALL-ON-WALL-KIOSK-2830](tasks/CALL-ON-WALL-KIOSK-2830.md) | V2 | REVIEW | A call from a door station on a wall display and on the kiosk page, a setting of each screen | TALK-OUT-THEN-RING-2820 |
 | [REQUIRED-FIELD-SEEN-2830](tasks/REQUIRED-FIELD-SEEN-2830.md) | V2 | REVIEW | A form that is not saved because of a field goes to that field | FORM-ERROR-SEEN-2820 |
-| [RELEASE-2830-TRAIN](tasks/RELEASE-2830-TRAIN.md) | V2 | REVIEW | Release 2.83.0: the train, its full gate and its publish | RELEASE-2820-TRAIN |
+| [RELEASE-2830-TRAIN](tasks/RELEASE-2830-TRAIN.md) | V2 | DONE | Release 2.83.0: the train, its full gate and its publish | RELEASE-2820-TRAIN |
 | [ALARM-PAGES-2830](tasks/ALARM-PAGES-2830.md) | V2 | REVIEW | Closing the alarm pages takes the alarm off every screen | — |
 | [AREA-RULE-2830](tasks/AREA-RULE-2830.md) | V2 | REVIEW | The mark or the area decides | — |
 | [AREA-RULE-DOORS-2830](tasks/AREA-RULE-DOORS-2830.md) | V2 | REVIEW | Opening a door has its own setting | — |

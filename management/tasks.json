@@ -58061,10 +58061,11 @@
       "docs/changes/CALL-ON-WALL-KIOSK-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALL-ON-WALL-KIOSK-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALL-ON-WALL-KIOSK-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58106,10 +58107,11 @@
       "docs/changes/REQUIRED-FIELD-SEEN-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/REQUIRED-FIELD-SEEN-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/REQUIRED-FIELD-SEEN-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58133,7 +58135,7 @@
     "test_ids": [
       "AT-RELEASE-2830-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -58146,10 +58148,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/TRAIN-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/TRAIN-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58184,10 +58187,11 @@
       "docs/changes/ALARM-PAGES-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/ALARM-PAGES-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/ALARM-PAGES-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58222,10 +58226,11 @@
       "docs/changes/AREA-RULE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/AREA-RULE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/AREA-RULE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58260,10 +58265,11 @@
       "docs/changes/AREA-RULE-DOORS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/AREA-RULE-DOORS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/AREA-RULE-DOORS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58336,10 +58342,11 @@
       "docs/changes/BACKUP-CHECKED-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-CHECKED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-CHECKED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58374,10 +58381,11 @@
       "docs/changes/BACKUP-HONEST-REST-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-HONEST-REST-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-HONEST-REST-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58412,10 +58420,11 @@
       "docs/changes/BACKUP-START-HERE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-START-HERE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-START-HERE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58450,10 +58459,11 @@
       "docs/changes/BILL-CREDIT-NEXT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-CREDIT-NEXT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-CREDIT-NEXT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58488,10 +58498,11 @@
       "docs/changes/BILL-DATES-CHECK-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-DATES-CHECK-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-DATES-CHECK-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58526,10 +58537,11 @@
       "docs/changes/BILL-NO-PAY-DETAILS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-NO-PAY-DETAILS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-NO-PAY-DETAILS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58564,10 +58576,11 @@
       "docs/changes/BILL-PAID-AMOUNT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PAID-AMOUNT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PAID-AMOUNT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58602,10 +58615,11 @@
       "docs/changes/BILL-PAYMENT-TELL-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PAYMENT-TELL-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PAYMENT-TELL-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58640,10 +58654,11 @@
       "docs/changes/BILL-PUT-BACK-LIMIT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PUT-BACK-LIMIT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-PUT-BACK-LIMIT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58678,10 +58693,11 @@
       "docs/changes/BILL-RESTORE-COUNT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-RESTORE-COUNT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-RESTORE-COUNT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58716,10 +58732,11 @@
       "docs/changes/BILL-WINDOWS-DIRECTION-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-WINDOWS-DIRECTION-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-WINDOWS-DIRECTION-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58754,10 +58771,11 @@
       "docs/changes/BILLS-TIME-BUDGET-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILLS-TIME-BUDGET-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILLS-TIME-BUDGET-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58792,10 +58810,11 @@
       "docs/changes/BUTTON-DISABLED-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BUTTON-DISABLED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BUTTON-DISABLED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58830,10 +58849,11 @@
       "docs/changes/CALENDAR-COUNT-SPLIT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-COUNT-SPLIT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-COUNT-SPLIT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58868,10 +58888,11 @@
       "docs/changes/CALENDAR-DISPLACE-GUARD-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-DISPLACE-GUARD-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-DISPLACE-GUARD-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58906,10 +58927,11 @@
       "docs/changes/CALENDAR-LOAD-FAILED-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-LOAD-FAILED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-LOAD-FAILED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58944,10 +58966,11 @@
       "docs/changes/CALENDAR-ROOM-MOVE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-ROOM-MOVE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-ROOM-MOVE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -58982,10 +59005,11 @@
       "docs/changes/CALENDAR-TOLD-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-TOLD-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CALENDAR-TOLD-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59020,10 +59044,11 @@
       "docs/changes/CUSTOMER-RESIDENT-VIEW-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/CUSTOMER-RESIDENT-VIEW-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/CUSTOMER-RESIDENT-VIEW-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59058,10 +59083,11 @@
       "docs/changes/DAYS-NOT-BILLED-ALERT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/DAYS-NOT-BILLED-ALERT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/DAYS-NOT-BILLED-ALERT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59096,10 +59122,11 @@
       "docs/changes/DOOR-LISTS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/DOOR-LISTS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/DOOR-LISTS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59134,10 +59161,11 @@
       "docs/changes/ELEC-PART-MEASURED-HOLD-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/ELEC-PART-MEASURED-HOLD-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/ELEC-PART-MEASURED-HOLD-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59172,10 +59200,11 @@
       "docs/changes/ENTRY-BUDGET-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/ENTRY-BUDGET-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/ENTRY-BUDGET-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59210,10 +59239,11 @@
       "docs/changes/HOLIDAY-KIND-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/HOLIDAY-KIND-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/HOLIDAY-KIND-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59248,10 +59278,11 @@
       "docs/changes/HOME-CONFIRM-DOUBLE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/HOME-CONFIRM-DOUBLE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/HOME-CONFIRM-DOUBLE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59286,10 +59317,11 @@
       "docs/changes/LIST-FIT-REST-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LIST-FIT-REST-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LIST-FIT-REST-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59324,10 +59356,11 @@
       "docs/changes/LOAD-FAILED-REST-A-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LOAD-FAILED-REST-A-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LOAD-FAILED-REST-A-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59400,10 +59433,11 @@
       "docs/changes/LOAD-FAILED-REST-B-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LOAD-FAILED-REST-B-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LOAD-FAILED-REST-B-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59438,10 +59472,11 @@
       "docs/changes/LOST-EDITS-REST-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59476,10 +59511,11 @@
       "docs/changes/LOST-EDITS-REST-B-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-B-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-B-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59514,10 +59550,11 @@
       "docs/changes/LOST-EDITS-REST-C-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-C-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LOST-EDITS-REST-C-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59552,10 +59589,11 @@
       "docs/changes/METER-LEVEL-SPEED-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/METER-LEVEL-SPEED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/METER-LEVEL-SPEED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59590,10 +59628,11 @@
       "docs/changes/METER-OPENING-READING-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/METER-OPENING-READING-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/METER-OPENING-READING-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59628,10 +59667,11 @@
       "docs/changes/NOTICE-LENGTH-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/NOTICE-LENGTH-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/NOTICE-LENGTH-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59666,10 +59706,11 @@
       "docs/changes/NOTICES-PLACE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/NOTICES-PLACE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/NOTICES-PLACE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59704,10 +59745,11 @@
       "docs/changes/ONCE-REST-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/ONCE-REST-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/ONCE-REST-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59742,10 +59784,11 @@
       "docs/changes/OPENING-READING-CORRECTED-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/OPENING-READING-CORRECTED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/OPENING-READING-CORRECTED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59780,10 +59823,11 @@
       "docs/changes/PAGE-ACCESS-SELECT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/PAGE-ACCESS-SELECT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/PAGE-ACCESS-SELECT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59818,10 +59862,11 @@
       "docs/changes/PEOPLE-WRITES-OPEN-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/PEOPLE-WRITES-OPEN-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/PEOPLE-WRITES-OPEN-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59856,10 +59901,11 @@
       "docs/changes/PLACE-DENY-NOTICE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/PLACE-DENY-NOTICE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/PLACE-DENY-NOTICE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59894,10 +59940,11 @@
       "docs/changes/PLACE-GUARD-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/PLACE-GUARD-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/PLACE-GUARD-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59932,10 +59979,11 @@
       "docs/changes/REPORT-STICKER-2820.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/REPORT-STICKER-2820. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/REPORT-STICKER-2820. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -59970,10 +60018,11 @@
       "docs/changes/RESULTS-FIT-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/RESULTS-FIT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/RESULTS-FIT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60008,10 +60057,11 @@
       "docs/changes/ROUTE-SCAN-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/ROUTE-SCAN-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/ROUTE-SCAN-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60046,10 +60096,11 @@
       "docs/changes/RULES-DEVICES-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/RULES-DEVICES-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/RULES-DEVICES-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60084,10 +60135,11 @@
       "docs/changes/SCHEDULE-CREATE-UNKNOWN-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/SCHEDULE-CREATE-UNKNOWN-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/SCHEDULE-CREATE-UNKNOWN-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60122,10 +60174,11 @@
       "docs/changes/SHIFT-FOLLOWUPS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/SHIFT-FOLLOWUPS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/SHIFT-FOLLOWUPS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60160,10 +60213,11 @@
       "docs/changes/SHIFT-REMINDER-HOUR-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/SHIFT-REMINDER-HOUR-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/SHIFT-REMINDER-HOUR-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60198,10 +60252,11 @@
       "docs/changes/STICKER-DANGER-ASK-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-DANGER-ASK-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-DANGER-ASK-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60236,10 +60291,11 @@
       "docs/changes/STICKER-DANGER-SCREENS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-DANGER-SCREENS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-DANGER-SCREENS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60274,10 +60330,11 @@
       "docs/changes/STICKER-RING-CAP-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-RING-CAP-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-RING-CAP-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60312,10 +60369,11 @@
       "docs/changes/STICKER-SCREENS-2820.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-SCREENS-2820. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-SCREENS-2820. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60350,10 +60408,11 @@
       "docs/changes/TICKET-QUEUE-ALONE-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/TICKET-QUEUE-ALONE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/TICKET-QUEUE-ALONE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60388,10 +60447,11 @@
       "docs/changes/TURNOVER-WAITS-WHY-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/TURNOVER-WAITS-WHY-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/TURNOVER-WAITS-WHY-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60426,10 +60486,11 @@
       "docs/changes/UNIT-REDS-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/UNIT-REDS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/UNIT-REDS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60464,10 +60525,11 @@
       "docs/changes/WATER-OPENING-READING-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/WATER-OPENING-READING-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/WATER-OPENING-READING-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60502,10 +60564,11 @@
       "docs/changes/WATER-PART-MEASURED-HOLD-2830.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/WATER-PART-MEASURED-HOLD-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/WATER-PART-MEASURED-HOLD-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60540,10 +60603,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-ROWS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BACKUP-ROWS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60578,10 +60642,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-CREDIT-KEPT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-CREDIT-KEPT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60616,10 +60681,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILL-MARK-CUSTOMER-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILL-MARK-CUSTOMER-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60654,10 +60720,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/BILLS-REDS-N2-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/BILLS-REDS-N2-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60692,10 +60759,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-BACKUP-TEST-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-BACKUP-TEST-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60730,10 +60798,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-ISSUE-DIALOG-FIT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-ISSUE-DIALOG-FIT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60768,10 +60837,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-KIOSK-MEASURE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-KIOSK-MEASURE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60806,10 +60876,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-STICKER-LIMIT-TEXT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-STICKER-LIMIT-TEXT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60844,10 +60915,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-CALENDAR-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-CALENDAR-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60882,10 +60954,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-SHIFT-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-SHIFT-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60920,10 +60993,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-STICKERS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/FIX-UNITS-STICKERS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60958,10 +61032,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LANG-LOADS-ONCE-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LANG-LOADS-ONCE-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -60996,10 +61071,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/LIVE-SPECS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/LIVE-SPECS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -61034,10 +61110,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/RESIDENT-VIEW-SUMS-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/RESIDENT-VIEW-SUMS-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   },
   {
@@ -61072,10 +61149,11 @@
       "docs/changes/RELEASE-2830-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-BACKUP-NAMED-2830. Nothing of it is in 2.82"
+      "2026-12-28: Registered for 2.83; developed on pilot/STICKER-BACKUP-NAMED-2830. Nothing of it is in 2.82",
+      "2026-12-29: Released in 2.83.0 (tag v2.83.0). Full gate at 442c16bc07 on 2026-12-28: passed; server 63,423, browser 41,941, pictures 542 and 72, no failure, two browser tests flaky. (docs/changes/RELEASE-2830-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "442c16bc0",
     "actual_cost_usd": null
   }
 ]
