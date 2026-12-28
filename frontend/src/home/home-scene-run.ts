@@ -1,4 +1,5 @@
 import { runConfirmed, type RunAsk, type RunSend, type RunTarget } from '../api/run-confirm';
+import { ApiError } from '../api/client';
 import { physicalOutcome } from '../api/physical-outcome';
 
 /**
@@ -13,8 +14,9 @@ import { physicalOutcome } from '../api/physical-outcome';
  * - a refusal (403 `grant_required` / `forbidden` / `step_up_required` after the dialog, 409, 422 ...) is `ok: false` with the server's
  *   sentence (`describe`).
  * `ok: true` means the server accepted the request (202): the devices' outcome is not known, so the screen says "request sent".
+ * `ranNow` (HOME-ONCE-2850): the server ran this scene a moment ago and says so - no failure, so the line is not red.
  */
-export type SceneOutcome = { ok: boolean; sent: boolean; unknown: boolean; note: string | null };
+export type SceneOutcome = { ok: boolean; sent: boolean; unknown: boolean; note: string | null; ranNow?: boolean };
 
 export async function runHomeScene(item: RunTarget, send: RunSend<unknown>, ask: RunAsk, describe: (err: unknown) => string): Promise<SceneOutcome> {
   try {
@@ -22,6 +24,6 @@ export async function runHomeScene(item: RunTarget, send: RunSend<unknown>, ask:
     return r.sent ? { ok: true, sent: true, unknown: false, note: null } : { ok: false, sent: false, unknown: false, note: null };
   } catch (err) {
     if (physicalOutcome(err) === 'unknown') return { ok: false, sent: true, unknown: true, note: null };
-    return { ok: false, sent: true, unknown: false, note: describe(err) };
+    return { ok: false, sent: true, unknown: false, note: describe(err), ...(err instanceof ApiError && err.code === 'run_too_soon' ? { ranNow: true } : {}) };
   }
 }

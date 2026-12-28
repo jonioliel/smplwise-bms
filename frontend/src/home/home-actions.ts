@@ -176,11 +176,16 @@ export const shadeCommand = (s: HShade, cmd: ShadeCmd) =>
   run(`home:${s.id}${cmd.action === 'cover.set_cover_tilt_position' ? ':tilt' : ''}`, s.id, cmd.action, cmd.args, cmd.action !== 'cover.stop_cover');
 
 /** Open a door: the person already confirmed on screen; the server checks the door permission itself and audits the attempt. */
-export const openDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.unlock', {}, true);
-export const lockDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.lock', {}, true);
+export const openDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.unlock', {}, true, true);
+/** HOME-ONCE-2850: an answer that does not say whether the door was locked is told as that, never as the bare connection sentence. */
+export const lockDoor = async (d: HDoor): Promise<Outcome> => {
+  const o = await run(`home:${d.id}`, d.id, 'lock.lock', {}, true, true);
+  return o.unknown ? { ...o, note: lockUnknownText() } : o;
+};
+export const lockUnknownText = (): string => tr('לא ידוע אם הפקודה בוצעה · בדקו במקום לפני שליחה חוזרת');
 
 /** A scene (RELEASE-2570-TRAIN): the shared run-with-confirmation rule and the unknown-outcome reading (home-scene-run.ts); `ask` is the
- * home screen's own question (already answered yes for a scene it asked about before the press). */
-export const applyScene = (s: HScene, ask: RunAsk): Promise<SceneOutcome> =>
+ * home screen's own question (already answered yes for a scene it asked about before the press); `once` carries each request (home-once.ts). */
+export const applyScene = (s: HScene, ask: RunAsk, once: (send: () => Promise<unknown>) => Promise<unknown>): Promise<SceneOutcome> =>
   runHomeScene({ id: s.id, name: s.name, sensitive: s.sensitive, unknown_effects: !!s.unknownEffects, targets: [] },
-    (o) => httpAutomations.applyScene(s.id, o), ask, describeError);
+    (o) => once(() => httpAutomations.applyScene(s.id, o)), ask, describeError);
