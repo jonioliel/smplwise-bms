@@ -159,7 +159,7 @@ export class SwOffboxBackup extends LitElement {
 
   private async save() {
     const f = this.form;
-    // on a phone the button's element is as wide as the form, and a press beside the button reaches here although the button is off
+    // a second press can come before the button is drawn as off
     if (!f || this.busy || !f.name.trim() || this.shared?.both.length) return;
     await this.act('save', async () => {
       const body = toRequest(f, this.clear);

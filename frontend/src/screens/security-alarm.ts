@@ -1153,7 +1153,13 @@ export class SecurityAlarm extends LitElement {
 
   // ---- actions
 
+  /** BUTTON-DISABLED-2830: when the arm / disarm button of this mode is off - the button is drawn by it and the press itself asks again. */
+  private modeOff(p: AlarmPanel, action: AlarmAction): boolean {
+    return this.busy || !p.available || !!this.stale || p.state === (action === 'disarm' ? 'disarmed' : action.replace('arm_', 'armed_'));
+  }
+
   private start(p: Pending) {
+    if (p.kind === 'panel' && this.modeOff(p.panel, p.action as AlarmAction)) return;
     if (p.prompt === 'pin_missing') {
       // security review M3: the first PIN comes from an administrator - or from the panel's own code, when one is stored
       if (this.data?.panels.some((x) => x.panel_code_set)) {
@@ -1187,6 +1193,7 @@ export class SecurityAlarm extends LitElement {
   }
 
   private async send(p: Pending, code: string) {
+    if (this.busy) return; // BUTTON-DISABLED-2830: one command at a time, whatever pressed it (a button, or Enter in the keypad)
     if (!isApi()) {
       // the static preview: the dialogs are there for review, nothing is sent
       this.closeDialog();
@@ -1335,11 +1342,11 @@ export class SecurityAlarm extends LitElement {
       </div>
       <div class="actions">
         ${p.can.arm
-          ? p.arm_modes.filter((m) => m !== 'arm_custom_bypass' || p.can.bypass).map((m) => html`<sw-button variant=${m === 'arm_away' ? 'primary' : 'secondary'} icon="shield" data-arm=${m} ?disabled=${this.busy || !p.available || !!stale || p.state === m.replace('arm_', 'armed_')}
+          ? p.arm_modes.filter((m) => m !== 'arm_custom_bypass' || p.can.bypass).map((m) => html`<sw-button variant=${m === 'arm_away' ? 'primary' : 'secondary'} icon="shield" data-arm=${m} ?disabled=${this.modeOff(p, m)}
               @click=${() => this.start({ kind: 'panel', action: m, panel: p, prompt: p.code.arm, needsConfirm: false })}>${ARM_LABEL[m]}</sw-button>`)
           : nothing}
         ${p.can.disarm
-          ? html`<sw-button variant="danger" icon="unlock" data-disarm ?disabled=${this.busy || !p.available || !!stale || disarmed}
+          ? html`<sw-button variant="danger" icon="unlock" data-disarm ?disabled=${this.modeOff(p, 'disarm')}
               @click=${() => this.start({ kind: 'panel', action: 'disarm', panel: p, prompt: p.code.disarm, needsConfirm: true })}>${ARM_LABEL.disarm}</sw-button>`
           : nothing}
       </div>

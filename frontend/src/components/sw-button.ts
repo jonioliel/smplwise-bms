@@ -188,6 +188,18 @@ export class SwButton extends LitElement {
     }
   `];
 
+  /** BUTTON-DISABLED-2830: a screen listens on this element, which a form may stretch far beyond the button that is drawn in it. The native button
+   * takes no press while it is off, so neither may the element: first in line, before the listeners of the screen, and nothing around it
+   * hears the press either. */
+  constructor() {
+    super();
+    this.addEventListener('click', (e) => {
+      if (!this.disabled) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, { capture: true });
+  }
+
   /** CR-LOCAL-USER-CREATE-2438: the native button lives in this element's shadow root, where it has NO form owner - a `type="submit"`
    * there never submitted the form around the host (the Arx-users create form sent nothing since it was written). The host submits
    * it: `requestSubmit()` runs the form's own validation and fires its `submit` event, exactly like a native submit button. */

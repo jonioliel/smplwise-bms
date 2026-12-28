@@ -181,6 +181,7 @@ export class DevicesAnnounce extends LitElement {
 
   // ONE click, no confirmation step (owner decision): the permission and the audit row are the whole safeguard
   private async emergency(id: string, free = false) {
+    if (this.busy) return; // BUTTON-DISABLED-2830: the same as the button - one press, one announcement
     this.busy = `e:${id}`;
     this.err = '';
     try {
