@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page). Every project: desktop, tablet, mobile. SW_SHOTS keeps pictures.
+//   --project=desktop --project=tablet --project=mobile
 
 // METER-CATCH-UP-HOLD-2820, the decision of the owner of 2026-12-25: a bill with a completion goes out by itself with a note in it. Two choices in the settings of
 // electricity and of water, and on the page of a bill the note is on the paper, or beside it for the staff only.

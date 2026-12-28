@@ -5,6 +5,7 @@ import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-JUMP-REMOVE-2800: from the issue dialog, a false jump of a meter is taken off the draft with an amount and a reason, or put back. The window
 // says what the bill will be, and the issue dialog is there again after it. Electricity on the mock layer, water on the mocked backend.

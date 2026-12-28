@@ -30,6 +30,7 @@
   "test_fake_doorwin_closed_rule_sr1.py": "SR-1 AST pin of every door-opening and program-write site (missed by the 2.39.0 gates)",
   "test_fresh_install_writes_2780.py": "router registry: no write route that declares the shape of its answer answers 500 on an installation that was just installed (SMALL-FINDINGS-2780)",
   "test_gate_always_run.py": "the completeness guard of this list",
+  "test_gate_spec_lane_2850.py": "frontend/tests walk: every spec goes to the server that has its page, and the two budgets of the public page agree (SPEC-LANE-CHECK-2850)",
   "test_get_routes_read_conn.py": "router registry: every GET on the write connection is on the allow-list (CR-READCONN-A-2436)",
   "test_local_auth_inventory.py": "app.routes: the routes public on the local channel are exactly the reviewed set (CR-BE-GATES-2436)",
   "test_no_ip_literals.py": "git ls-files: no IP literal in any tracked file",

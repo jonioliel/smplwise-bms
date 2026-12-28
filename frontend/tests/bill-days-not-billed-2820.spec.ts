@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page). Every project: desktop, tablet, mobile. SW_SHOTS keeps pictures. Invented data only.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-DAYS-NOT-BILLED-2820: days that no bill will ever have are said on the page of their group, each kind in its own words, and in one closed line over
 // the bills. Several periods from before the group was made are one message, three on a page.

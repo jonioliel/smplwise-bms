@@ -7,6 +7,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // RESIDENT-BILLS-UI-2800, the office's side: on the page of the bills, what residents reported as paid and waits for an answer, and the bills no resident
 // is shown because nobody can say which of his units they are of. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
+//   --project=desktop --project=tablet --project=mobile
 const REPORTS: BillReport[] = [
   { kind: 'electricity', bill_id: 'e1', number: '2026-12-1007', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '221.18', left: '221.18', due_on: '2027-01-20', means: 'transfer', reported_at: '2027-01-11T08:30:00Z', row_version: 4, paid_total: null, difference: null },
   { kind: 'electricity', bill_id: 'e2', number: '2026-12-1015', customer_number: '1015', customer_name: 'Bartholomew Fitzgerald-Montgomery', period: { start: '2026-12-01', end: '2026-12-31' }, total: '1284319.55', left: '1284319.55', due_on: null, means: null, reported_at: '2027-01-11T09:00:00Z', row_version: 2, paid_total: null, difference: null },

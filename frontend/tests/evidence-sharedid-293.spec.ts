@@ -18,6 +18,7 @@ import { settlePage } from './pixel-settle';
 //   7 the attach of a recovered person: system administrators only;
 // plus the approval dialog (narrow only), the KPI filters, the empty / feature-off states, desktop and phone, light and dark.
 // Evidence screenshots: docs/design/evidence/SHAREDID-293/. Needs the Vite dev server or a built preview (SW_BASE_URL).
+//   --project=desktop --project=tablet --project=mobile
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EVIDENCE = path.resolve(HERE, '..', '..', 'docs', 'design', 'evidence', 'SHAREDID-293');
 const SCREEN = 'sw-app access-external-screen';

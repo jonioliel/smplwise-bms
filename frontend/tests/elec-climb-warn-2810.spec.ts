@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 // Needs the Vite DEV server (the electricity harness page). Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // ELEC-CLIMB-WARN-2810: an automatic electricity bill with a large doubtful climb of a meter stays a draft, unless the billing settings say otherwise. The water of
 // it, with the same card, is water-climb-warn-2810.spec.ts.
