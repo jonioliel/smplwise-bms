@@ -142,3 +142,35 @@ def test_an_upload_holds_no_transaction_while_it_waits(client, settings, monkeyp
     assert client.put(url, params={"offset": 0}, content=raw).status_code == 200
     assert client.post(f"{url}/finish").status_code == 201
     assert free == {"part": [True], "file": [True]}
+
+
+# ---------------------------------------------------------------- a report whose words arrived no longer stands in a place for words
+
+def test_a_report_whose_words_arrived_is_not_asked_to_make_room(page, monkeypatch):  # noqa: F811
+    edge, serious, others = page.app.edge, rs.is_serious, []
+
+    def crowd(conn, s, rep):
+        """While the words are looked at, as many other reports begin as there are places."""
+        if not others:
+            for b in list(edge._words):
+                b.since -= ph.STICKER_WORDS_GRACE_S
+            others.extend(edge._take_words(f"10.0.{i}.0/24", "") for i in range(ph.STICKER_WORDS))
+        return serious(conn, s, rep)
+
+    monkeypatch.setattr(rs, "is_serious", crowd)
+    body = form("noise", photo=jpeg())
+    sock = page.begin("100.64.9.9", body[:900], len(body))
+    until = 100
+    while len(others) < ph.STICKER_WORDS and until:
+        until -= 1
+        page.stop.wait(0.1)
+    try:
+        early = answer(sock) if select.select([sock], [], [], 1.0)[0] else None
+        assert early is None, "answered before its photo arrived"
+        sock.sendall(body[900:])
+        assert answer(sock) == (200, {"state": "received"}) and len(files(page.s4)) == 1
+        assert all(o is not None and not o.cut for o in others)
+    finally:
+        for o in others:
+            if o is not None:
+                o.close()
