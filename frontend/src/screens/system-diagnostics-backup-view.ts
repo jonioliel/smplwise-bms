@@ -19,6 +19,7 @@ import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
 import { counted, oneOr } from '../i18n/core';
+import { cancelUpload, currentUpload, onUploadChange, runUpload } from '../api/backup-upload';
 
 /** CR-023: "include the meter readings in the backup" (energy.include_history_in_backup) - saved at once, like the other switches. */
 async function toggleMeterBackup(h: SystemDiagnostics, on: boolean) {
@@ -142,17 +143,21 @@ async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
     tooBig(h.backupMax); // BACKUP-SIZE-2820: said before anything is sent
     return;
   }
-  h.backupBusy = true;
+  const parts = h.backupParts; // such a file may take long: the rest of the page stays usable, and what it is busy with is left alone
+  if (!parts) h.backupBusy = true;
   try {
-    const e = await uploadBackup(file);
+    const e = parts ? await runUpload(file) : await uploadBackup(file);
+    if (!e) return;
     h.backupMsg = tr('הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו', { name: e.name });
     await h.loadBackups();
   } catch (err) {
     const max = err instanceof ApiError && (err.code === 'backup_too_large' || err.code === 'payload_too_large') ? err.body.details?.max_bytes : null;
+    if (err instanceof ApiError && err.code === 'backup_upload_gone') await h.loadBackups(); // the message sends the reader to the list
     if (typeof max === 'number') tooBig(max);
-    else h.setError('backup', noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
+    // stopped for want of a connection: the row says it all; for another reason (a confirmation that was not given) the reason is told too
+    else h.setError('backup', currentUpload() && !(err instanceof ApiError) ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
   } finally {
-    h.backupBusy = false;
+    if (!parts) h.backupBusy = false;
   }
 }
 
@@ -297,6 +302,22 @@ function renderSizeHelp(h: SystemDiagnostics, name: string) {
   </sw-dialog>`;
 }
 
+/** The upload row: what is up so far and "cancel", or - after the connection was lost - "continue" from the same place. */
+function renderUploadRow(h: SystemDiagnostics) {
+  onUploadChange(() => h.requestUpdate());
+  const up = currentUpload();
+  if (up) {
+    const pct = Math.floor((up.received / Math.max(1, up.file.size)) * 100);
+    const done = up.received >= up.file.size;
+    return html`<div class="row" data-backup-upload=${up.going ? 'going' : 'stopped'}><span class="lbl">${up.going ? tr('מעלים גיבוי') : tr('ההעלאה נעצרה. מה שכבר עלה נשמר.')}
+        <span class="muted"><span class="ltr">${up.file.name}</span> · ${done && up.going ? tr('בודקים את הקובץ. בקובץ גדול זה נמשך כמה דקות.') : tr('{pct}% · {done} מתוך {all}', { pct, done: sizeText(up.received), all: sizeText(up.file.size) })}</span>
+        <span class="bar ${up.going ? '' : 'fail'}" style="--p:${pct}%" role="progressbar" aria-label=${tr('העלאת גיבוי')} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}><i></i></span></span>
+      <span class="acts">${up.going ? nothing : html`<sw-button size="sm" variant="primary" icon="upload" data-backup-upload-continue @click=${() => void onBackupFile(h, up.file)}>${tr('המשך')}</sw-button> `}${done && up.going ? nothing : html`<sw-button size="sm" variant="ghost" data-backup-upload-cancel @click=${() => void cancelUpload().then(() => h.loadBackups())}>${tr('ביטול')}</sw-button>`}</span></div>`;
+  }
+  return html`<div class="row"><span class="lbl">${tr('העלאת גיבוי')}<span class="muted">${tr('קובץ zip שהורד מכאן (גם מהתקנה קודמת); אחרי ההעלאה לוחצים "שחזר"')}</span></span>
+        <span><input type="file" accept=".zip,application/zip" hidden @change=${(e: Event) => { const inp = e.target as HTMLInputElement; void onBackupFile(h, inp.files?.[0]); inp.value = ''; }} /><sw-button size="sm" icon="upload" ?disabled=${h.backupBusy || !isApi()} @click=${() => (h.renderRoot.querySelector('input[type=file]') as HTMLInputElement | null)?.click()}>${tr('בחר קובץ…')}</sw-button></span></div>`;
+}
+
 /** Beside the row's "download", and in the restore dialog: such a copy is no way to another computer. */
 function renderWithoutFiles() {
   return html`<div class="sub big" data-backup-without-files><sw-icon name="warning" size=${13}></sw-icon><span>${tr('בלי הקבצים (תוכניות ומסמכים). מחזיר אחורה רק במחשב הזה; במחשב אחר הם יחסרו.')}</span></div>`;
@@ -399,8 +420,7 @@ function renderBackup(h: SystemDiagnostics) {
       <div class="row" data-backup-local-safety-row><span class="lbl">${obr('localSafety')}<span class="muted">${obr('localSafetyHint')}</span></span>
         <sw-toggle controlled data-backup-local-safety ?checked=${localSafetyOn(h.settings?.['backup.safety_before_local_restore'])} ?disabled=${!isApi() || !h.canEdit || h.localSafetyBusy}
           label=${obr('localSafety')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => void toggleLocalSafety(h, e.detail.checked)}></sw-toggle></div>
-      <div class="row"><span class="lbl">${tr('העלאת גיבוי')}<span class="muted">${tr('קובץ zip שהורד מכאן (גם מהתקנה קודמת); אחרי ההעלאה לוחצים "שחזר"')}</span></span>
-        <span><input type="file" accept=".zip,application/zip" hidden @change=${(e: Event) => { const inp = e.target as HTMLInputElement; void onBackupFile(h, inp.files?.[0]); inp.value = ''; }} /><sw-button size="sm" icon="upload" ?disabled=${h.backupBusy || !isApi()} @click=${() => (h.renderRoot.querySelector('input[type=file]') as HTMLInputElement | null)?.click()}>${tr('בחר קובץ…')}</sw-button></span></div>
+      ${renderUploadRow(h)}
       ${renderMeterBackup(h)}
       ${renderStoppedRestore(h)}
       ${renderSizeNotes(h)}

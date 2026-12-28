@@ -79,6 +79,7 @@ export interface BackupBackupsApi {
   bytes: number;
   schema_version: number;
   max_upload_bytes: number;
+  upload_chunk_bytes: number;
   free_bytes: number | null;
   failed: BackupBackupsApiFailed | null;
   restore_interrupted: BackupBackupsApiRestoreInterrupted | null;
@@ -392,6 +393,16 @@ export interface BackupRestoreShiftTeam {
   name: string;
 }
 
+export interface BackupUpload {
+  id: string;
+  name: string;
+  bytes: number;
+  received: number;
+  chunk_bytes: number;
+  checking: boolean;
+  backup: string | null;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface BackupRoutes {
   "GET /api/v1/backups": BackupBackupsApi;
@@ -403,4 +414,8 @@ export interface BackupRoutes {
   "GET /api/v1/backups/{name}/restore-check": BackupRestoreCheck;
   "POST /api/v1/backups/upload": BackupBackupsApiBackup;
   "POST /api/v1/backups/{name}/restore": BackupRestoreBackup;
+  "POST /api/v1/backups/uploads": BackupUpload;
+  "GET /api/v1/backups/uploads/{upload_id}": BackupUpload;
+  "PUT /api/v1/backups/uploads/{upload_id}": BackupUpload;
+  "POST /api/v1/backups/uploads/{upload_id}/finish": BackupBackupsApiBackup;
 }

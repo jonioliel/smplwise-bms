@@ -53,6 +53,7 @@ backup: hot
 # Arx finds the lineage ahead of (or missing from) the restored database and keeps every open write UNKNOWN - never resent
 backup_exclude:
   - "wiskey_lineage/*"
+  - "backup_uploads/*"
 options:
   bootstrap_admin_username: ""
   nvr_host: ""

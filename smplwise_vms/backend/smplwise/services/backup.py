@@ -743,10 +743,11 @@ def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> No
 @contextlib.contextmanager
 def _named(settings: Settings, kind: str, stamp: str, heavy: int, reserve: int) -> Iterator[Path]:
     """A name that no archive has, in the folder or in the making, held until the block ends. The room is asked for in the same step, so of two
-    that start together the first one gets it."""
+    that start together the first one gets it. Nothing to write and nothing to leave (a file that is on the disk already): no room is asked for."""
     folder = backups_dir(settings)
     with _WRITING_LOCK:
-        _room(folder, heavy, reserve)
+        if heavy or reserve:
+            _room(folder, heavy, reserve)
         out = folder / f"{kind}-{stamp}.zip"
         n = 1
         while out.exists() or out in _WRITING:
@@ -2030,8 +2031,9 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
     daily backup when the last one is `interval_s` old (or there is none), then hands it to the off-box copies; hands the newest daily
     archive to the off-box copies when that did not happen (a restart between the two), and again to the targets it failed at (OFFBOX_RETRY_S). A failed backup notifies the administrators
     and is tried again at the next look; the record moves only on success. Returns what it did."""
-    from . import notify_sources, offbox_runtime
+    from . import backup_upload, notify_sources, offbox_runtime
 
+    backup_upload.purge(settings)
     state = daily_state(db, settings)
     did: dict[str, Any] = {"backup": None, "offbox": None, "failed": False}
     if state["last_at"] is None or now - state["last_at"] >= interval_s or now < state["last_at"] - 3600:  # a clock set far back counts as due
