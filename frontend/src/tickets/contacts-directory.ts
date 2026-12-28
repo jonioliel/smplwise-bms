@@ -269,7 +269,7 @@ export class TicketsContacts extends LitElement {
       this.canEdit = page.can_edit;
       this.canEditStaff = page.can_edit_staff ?? true;
       this.mine = page.handler_departments ?? [];
-      if (this.kind === 'person' && page.can_edit && !this.vendorRows.length) {
+      if (this.kind === 'person' && (page.can_edit || this.mine.length) && !this.vendorRows.length) { // the manager of a department: the companies he reads
         void ticketsS4Api().contacts({ kind: 'vendor' }).then((v) => (this.vendorRows = v.contacts)).catch(() => undefined);
       }
       this.denied = false;
@@ -301,7 +301,7 @@ export class TicketsContacts extends LitElement {
     this.liveLinks = 0;
     // how many live links a phone / e-mail change would revoke (the row of the list does not carry it)
     this.full = null;
-    if (c && (this.canEdit || c.vendor_id)) void this.loadFull(c.id); // the list of the persons does not carry the name of the company
+    if (c && this.canEdit) void this.loadFull(c.id);
   }
 
   /** the one-row answer (live links; TKNOTIFOTP: the verification facts and the manager-mark token) */
@@ -309,7 +309,7 @@ export class TicketsContacts extends LitElement {
     try {
       const full = await ticketsS4Api().contact(id);
       if (this.selected === id) {
-        if (this.canEdit) this.liveLinks = full.live_links ?? 0;
+        this.liveLinks = full.live_links ?? 0;
         this.full = full;
       }
     } catch {
@@ -701,9 +701,9 @@ export class TicketsContacts extends LitElement {
   private editorCard(c: Contact | null): TemplateResult {
     const d = this.draft!;
     const vendors = (this.kind === 'person' ? this.vendorRows : this.rows ?? []).filter((x) => x.kind === 'vendor' && x.id !== c?.id && !x.erased);
-    // SELECT-SAVED-REST-2850: the saved company when the list does not hold it (it did not come, or is not asked for a manager of a department)
+    // SELECT-SAVED-REST-2850: the saved company when the list does not hold it (it did not come, or the manager of a department does not read that company)
     const unlisted = c?.vendor_id && !vendors.some((v) => v.id === c.vendor_id)
-      ? { id: c.vendor_id, name: c.vendor_name ?? (this.full?.id === c.id && this.full.vendor_id === c.vendor_id ? this.full.vendor_name : null) ?? noRow() } : null;
+      ? { id: c.vendor_id, name: c.vendor_name ?? noRow() } : null;
     const employee = d.kind === 'employee'; // an employee without an account: name, phone, e-mail, channel, language, departments, notes
     const kinds: readonly ContactKind[] = this.kind ? [] : creatableKinds(this.canEditStaff, this.mgr);
     const seg = <T extends string>(label: string, values: readonly T[], current: T, text: (v: T) => string, on: (v: T) => void, attr: string) => html`
