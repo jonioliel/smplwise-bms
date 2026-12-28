@@ -15,7 +15,7 @@ gone through again two seconds later, its question or code included. Requests th
 | Disarm, without and with a code | 1 | **2** | not possible |
 | A scene | **2** | **2** | **2** |
 | A scene that asks first | 1 | **2** | not possible |
-| Run a schedule of a scene now | not measured yet | not measured yet | not measured yet |
+| Run a schedule of a scene now | **2** | **2** | **2** |
 | Open a door from the call sheet | 1 | 1 | not possible |
 
 Each of the two requests carried a key of its own. The server sends the same key on once, whatever the action; two keys are two presses to it. Only a scene has a gap of
@@ -26,7 +26,37 @@ unknown whether the command was carried out: locking a door, and arming from the
 
 The home interface has no emergency action: the emergency announcement stays in the full interface.
 
+## The change
+`frontend/src/home/home-once.ts` keeps, for each action, whether it is on its way. A second press of the same action is not sent, asked about or queued until then.
+
+- **When it ends:** at any answer - done, refused, not known, lost. A deliberate second press after an answer is sent.
+- **No answer:** after 20 seconds (the server waits 15 for a device) the screen says that it is not known, and the next press is sent. For disarming it is 5 seconds. The
+  time does not run while the person is asked to confirm who they are.
+- **One tap, no question (a lock, a scene, "run now"):** also held for the settle time of HOME-CONFIRM-DOUBLE-2830 (800 ms) from the press, whatever the answer was.
+- **Another action is never held:** disarming is sent while arming is on its way.
+- **What is seen:** disarming or arming again says "the request was sent, waiting for the panel". The button of a door or a scene says `aria-disabled="true"`; its look
+  does not change.
+
+Also:
+- An answer that does not say what happened reads as that for a door lock and for arming from the offer after a scene. Both use a sentence the product already has.
+- A scene pressed again within the server's gap says that it ran just now, and the line is no longer red.
+- Arming and disarming go through one function (`sendAlarm`, home-alarm-follow.ts) instead of three copies.
+
+Nothing changed on the server, and there is no new text.
+
+## Release notes
+- עברית: בממשק הביתי, לחיצה כפולה על נעילת דלת או על סצנה שולחת אותה פעם אחת, וגם לחיצה נוספת בזמן שפתיחה, דריכה או נטרול עוד בדרך לא נשלחת שוב.
+- English: In the home interface, a double tap on a door lock or a scene sends it once, and pressing again while an opening, arming or disarming is on its way does not send it again.
+
 ## Tests
-- `frontend/tests/unit-home-once-2850.spec.ts`: fails on the code before, as the table says. The phone was run in full; of the desktop, the first door cases only, with the
-  same result. The cases after a failure: 27 passed, 2 failed (the two lost answers above).
-- `smplwise_vms/backend/tests/test_home_once_2850.py`: the same key and two keys, on the server. NOT RUN yet.
+Workstation, mocked data only.
+- `frontend/tests/unit-home-once-2850.spec.ts`. The cases of two taps and of a press on its way run in a phone and in a desktop size, set by the spec: 46 pass. The other 42 pass
+  in the unit config and in the tablet project of `playwright.config.ts`. In the mobile project: see below.
+- `frontend/tests/unit-release-2570-home-scene.spec.ts`: 6 pass, one of them new.
+- `smplwise_vms/backend/tests/test_home_once_2850.py`: passes. The same key is sent on once; two keys are sent on twice, and a scene is refused the second time.
+- On the code before, 15 of the 23 phone cases fail, and the two lost answers.
+
+NOT RUN: types, eslint, the whole unit set, the mobile project in full, and the page specs of the home interface on a built application.
+
+## For the register
+HOME-ONCE-2850, release 2.85 (rows 14 and 15 of the open list). To REVIEW once merged.

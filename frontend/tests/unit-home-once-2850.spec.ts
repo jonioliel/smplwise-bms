@@ -95,6 +95,8 @@ function once(c: Case, when: string, sent: Sent) {
 for (const s of SIZES) {
   test.describe(s.id, () => {
     test.use(s.use);
+    // both sizes are set here, so the tablet and phone projects of playwright.config.ts would only repeat them; the cases after these run in every project
+    test.beforeEach(() => test.skip(['tablet', 'mobile'].includes(test.info().project.name), 'its own two sizes'));
     const at = (page: Page, p: { x: number; y: number }) => (s.id === 'desktop' ? page.mouse.click(p.x, p.y) : page.touchscreen.tap(p.x, p.y));
     const start = async (page: Page, c: Case, how?: Parameters<typeof answers>[1]) => {
       await serveApp(page, NOW_ISO);
@@ -204,3 +206,74 @@ for (const [name, how] of [['not known', UNKNOWN], ['lost', 'lost']] as const)
     await click(page, { ...NEXT_ARM, before: [] });
     await expect(page.locator('sw-home .toast2')).toContainText('לא ידוע');
   });
+
+// ---- an answer that never comes holds nothing for ever, and another action is never held
+const begin = async (page: Page, c: Case) => {
+  await serveApp(page, NOW_ISO);
+  await c.mock(page);
+  const { go } = await answers(page, 'held');
+  const sent = watch(page);
+  await page.goto(`${ORIGIN}/${c.hash}`);
+  await expect(page.locator(c.before?.[0] ?? c.press).first()).toBeVisible({ timeout: 45_000 });
+  await still(page);
+  await click(page, c);
+  await expect.poll(() => sent.map((x) => x.what)).toEqual([c.want]);
+  return { sent, go };
+};
+for (const [c, ms] of [[OPEN, 20_000], [LOCK, 20_000], [ARM, 20_000], [DISARM, 5_000], [DISARM_CODE, 5_000], [RUN, 20_000], [RUN_NOW, 20_000]] as const)
+  test(`${c.id}, no answer for ${ms / 1000} seconds: it says that it is not known, and the next press is sent`, async ({ page }) => {
+    const { sent, go } = await begin(page, c);
+    await page.clock.runFor(ms);
+    await expect(page.locator('sw-home .toast2')).toContainText('לא ידוע');
+    await click(page, c);
+    await expect.poll(() => sent.map((x) => x.what)).toEqual([c.want, c.want]);
+    go();
+  });
+
+test('disarm is sent while arming is still on its way', async ({ page }) => {
+  const { sent, go } = await begin(page, ARM);
+  await panel(page, 'armed_away', 'none');
+  await page.clock.runFor(16_000); // the panels are read again on their own beat
+  await click(page, DISARM);
+  await expect.poll(() => sent.map((x) => x.what)).toEqual(['arm_away', 'disarm']);
+  go();
+});
+
+test('pressed again on its way, disarming says that the request was sent and asks nothing', async ({ page }) => {
+  await begin(page, DISARM);
+  await page.locator(act('almDisarm')).first().click();
+  await expect(page.locator('sw-home .toast2')).toHaveText('בקשת הנטרול נשלחה. ממתינים לאישור הלוח…');
+  await expect(page.locator(act('askYes'))).toHaveCount(0);
+});
+for (const c of [LOCK, RUN])
+  test(`${c.id}: the button says that it waits, and stops when the answer came`, async ({ page }) => {
+    const { go } = await begin(page, c);
+    const b = page.locator(c.press).first();
+    await expect(b).toHaveAttribute('aria-disabled', 'true');
+    go();
+    await expect.poll(async () => { await page.clock.runFor(200); return b.getAttribute('aria-disabled'); }).toBeNull();
+  });
+
+test('a scene pressed again right after it ran: the server says that it ran just now, and the line is not red', async ({ page }) => {
+  await serveApp(page, NOW_ISO);
+  await RUN.mock(page);
+  await answers(page, { status: 429, body: { code: 'run_too_soon', user_message: 'הפריט הורץ ממש עכשיו; נסו שוב בעוד כמה שניות.', retryable: true, correlation_id: 'mock', details: {} } });
+  await page.goto(`${ORIGIN}/${RUN.hash}`);
+  await page.locator(RUN.press).first().click({ timeout: 45_000 });
+  const said = page.locator('sw-home .toast2');
+  await expect(said).toContainText('הורץ ממש עכשיו');
+  await expect(said).not.toHaveAttribute('data-tone', 'err');
+});
+
+test('while the person confirms who they are, the time for an answer does not run', async ({ page }) => {
+  await serveApp(page, NOW_ISO);
+  await DISARM.mock(page);
+  await answers(page, { status: 403, body: { code: 'step_up_required', user_message: 'נדרש אימות נוסף.', retryable: false, correlation_id: 'mock', details: { action: 'alarm.disarm', methods: ['totp'], minutes: 5, verify_path: 'auth/step-up/verify' } } });
+  await page.goto(`${ORIGIN}/${DISARM.hash}`);
+  await expect(page.locator(DISARM.before![0]!).first()).toBeVisible({ timeout: 45_000 });
+  await still(page);
+  await click(page, DISARM);
+  await expect(page.locator('sw-step-up-dialog')).toBeAttached();
+  await page.clock.runFor(12_000);
+  await expect(page.locator('sw-home .toast2')).toHaveCount(0);
+});
