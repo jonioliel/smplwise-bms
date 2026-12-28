@@ -187,3 +187,80 @@ def test_a_date_that_was_taken_out_stays_out_over_the_change_of_the_clock(cc, ov
     ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start=f"{last}T12:00"))
     ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following", "occurrence_start": f"{after}T12:00", "title": "late"}))
     assert held_in(cc, a, "late") == [(local(after, 12), local(after, 13))]
+
+
+# ---------------------------------------------------------------- a series is compared on the dates that it holds
+
+def nothing_twice(cc, cal):  # noqa: F811
+    """No two bookings that are confirmed have the room at one time."""
+    with db(cc).connection() as c:
+        twice = c.execute("SELECT x.occ_start, y.occ_start FROM cal_occurrences x JOIN cal_occurrences y ON x.holder_calendar_id = y.holder_calendar_id AND x.rowid < y.rowid "
+                          "AND x.occ_start < y.occ_end AND y.occ_start < x.occ_end WHERE x.holder_calendar_id = ? AND x.state = 'confirmed' AND y.state = 'confirmed'", (cal["id"],)).fetchall()
+    assert [tuple(r) for r in twice] == []
+
+
+def test_a_later_end_does_not_meet_a_date_that_was_taken_out(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    assert ev_of(book(cc, a, T(10, 10), T(10, 12), title="other"))["state"] == "confirmed"
+    assert ok(move(cc, held["id"], T(3, 10), T(3, 11, 30)))["event"]["end"] == T(3, 11, 30)
+    assert set(on(cc, a)) == {T(3, 10), T(17, 10)}
+    nothing_twice(cc, a)
+
+
+def test_a_later_end_does_not_meet_the_hour_that_a_moved_date_left(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(move(cc, held["id"], T(10, 14), T(10, 15), scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    assert ev_of(book(cc, a, T(10, 10), T(10, 12), title="other"))["state"] == "confirmed"
+    assert ok(move(cc, held["id"], T(3, 10), T(3, 11, 30)))["orphaned_overrides"] == []
+    assert set(on(cc, a)) == {T(3, 10), T(10, 14), T(17, 10)}
+    nothing_twice(cc, a)
+
+
+def test_a_later_end_still_meets_a_date_that_the_series_holds(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    assert ev_of(book(cc, a, T(17, 11), T(17, 12), title="other"))["state"] == "confirmed"
+    refused_as_new(move(cc, held["id"], T(3, 10), T(3, 11, 30)))
+    nothing_twice(cc, a)
+
+
+def test_a_moved_date_that_comes_back_at_the_new_hours_is_compared_there(cc):  # noqa: F811
+    """From a date on: the date that was moved is a date of the new series again, and somebody else has the room at that hour."""
+    ann, a, h, held = booked(cc, rrule=FOUR)
+    ok(move(cc, held["id"], T(17, 16), T(17, 17), scope="occurrence", occurrence_start="2026-11-17T12:00"))
+    assert ev_of(book(cc, a, T(17, 14), T(17, 15), title="other"))["state"] == "confirmed"
+    was = on(cc, a)
+    refused_as_new(following(cc, held["id"], start=T(10, 14), end=T(10, 15)))
+    assert on(cc, a) == on(cc, h) == was and set(was) == {T(3, 10), T(10, 10), T(17, 16), T(24, 10)}
+    nothing_twice(cc, a)
+
+
+def test_a_moved_date_that_is_given_up_for_the_new_hours_of_the_series_is_compared_there(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(move(cc, held["id"], T(10, 16), T(10, 17), scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    assert ev_of(book(cc, a, T(10, 14), T(10, 15), title="other"))["state"] == "confirmed"
+    was = on(cc, a)
+    refused_as_new(move(cc, held["id"], T(3, 14), T(3, 15), accept_orphans=True))
+    assert on(cc, a) == was and T(10, 16) in was
+    nothing_twice(cc, a)
+
+
+def test_a_longer_series_keeps_its_moved_date_and_is_compared_on_the_date_that_it_adds(cc):  # noqa: F811
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(move(cc, held["id"], T(10, 14), T(10, 15), scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    longer = ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "rrule": FOUR}))
+    assert longer["orphaned_overrides"] == [] and set(on(cc, a)) == {T(3, 10), T(10, 14), T(17, 10), T(24, 10)}
+    assert ev_of(book(cc, a, "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z", title="other"))["state"] == "confirmed"
+    refused_as_new(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "rrule": "FREQ=WEEKLY;BYDAY=TU;COUNT=5"}))
+    nothing_twice(cc, a)
+
+
+def test_a_new_title_is_not_refused_for_a_date_that_was_taken_out(cc):  # noqa: F811
+    """Where a request that meets a booking is refused at once."""
+    ann, a, h, held = booked(cc, rrule=WEEKLY)
+    ok(act(cc, held["id"], "cancel", scope="occurrence", occurrence_start="2026-11-10T12:00"))
+    assert ev_of(book(cc, h, T(10, 10), T(10, 11), title="other"))["state"] == "confirmed"
+    enable(cc, contested_requests="reject")
+    ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "title": "winter"}))
+    assert set(on(cc, h, "winter")) == {T(3, 10), T(17, 10)}
