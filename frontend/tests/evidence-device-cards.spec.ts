@@ -232,6 +232,7 @@ test.describe('device cards: water heater, tap, robot vacuum', () => {
     await c.locator('[data-card-hold]').focus();
     await page.keyboard.press('Enter');
     await expect(c.locator('[data-card-hold]')).toContainText('לאשר?');
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await page.keyboard.press('Enter');
     await expect.poll(() => st.actions.length).toBe(3);
     expect(st.actions[2].action_id).toBe('switch.turn_on');

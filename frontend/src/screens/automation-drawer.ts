@@ -16,6 +16,7 @@ import {
 } from '../api/automations';
 import { commandId } from '../api/request-id';
 import { ReadBack } from '../components/read-back';
+import { TapOnce } from '../components/tap-once';
 import { runNote } from './run-note';
 import { addressAction, areaLine, fieldDefaults, missingFields, type FieldChoice, cardChips, confirmLine, deletedText, floorLine, keepText, offersEnableNow, runRows, whenText, type DrawerView } from './automations-logic';
 import type { TrashRow } from '../api/automations';
@@ -507,10 +508,13 @@ export class AutomationDrawer extends LitElement {
    * (api/run-confirm.ts keeps one id for both sends too); any other answer forgets it. */
   private runRid: { id: string; rid: string } | null = null;
 
+  private readonly taps = new TapOnce();
+
   private async run(confirmed = false) {
     const it = this.item;
     if (!it || this.busy) return;
     if (!confirmed && runNeedsConfirm(it)) { this.runRid = null; this.confirm = 'run'; return; }
+    if (!confirmed && this.taps.again(it.id)) return;
     this.confirm = null;
     this.busy = true;
     const client_request_id = confirmed && this.runRid?.id === it.id ? this.runRid.rid : commandId();

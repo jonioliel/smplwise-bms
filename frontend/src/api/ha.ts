@@ -2,7 +2,7 @@
  * Home Assistant entities (chapters 8 and 22): the synced catalogue, entity state on the map, safe actions through
  * the SMPLWISE bridge integration, pairing status and the push socket.
  */
-import { get, post } from './client';
+import { COMMAND_MS, get, post } from './client';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { ltrIsolate } from '../i18n/bidi';
 import { commandId } from './request-id';
@@ -216,7 +216,7 @@ export const installBridge = () => post<HaIntegrationStatus>('ha/bridge/install'
 /** Entity-action request (contracts/entity-action.request.schema.json): one client id per click, short expiry. */
 export function runAction(entityId: string, actionId: string, args: Record<string, unknown> = {}, confirmed = false, building = '') {
   const body = actionBody(actionId, args, confirmed, commandId(), isoZ(serverNow() + 60_000), building);
-  return post<HaActionRecord>(`ha/entities/${encodeURIComponent(entityId)}/actions`, body);
+  return post<HaActionRecord>(`ha/entities/${encodeURIComponent(entityId)}/actions`, body, { timeoutMs: COMMAND_MS });
 }
 
 /** The entity-action body. BUILDING-SCOPE-CONTROL-2351: `building` (a control pressed inside one building of a multi-building site) is

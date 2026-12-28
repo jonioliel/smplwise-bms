@@ -7,6 +7,7 @@ import { EMERGENCY, INCIDENT_LOCK, deviceRow, openScreen, runItem, type How, typ
 //   npx playwright test -c playwright.unit.config.ts tests/unit-operate-once-2850.spec.ts
 const SIZES = [
   { id: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+  { id: 'tablet', use: { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true } },
   { id: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
 ];
 test.use({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
@@ -30,7 +31,7 @@ const YES = 'sw-confirm-dialog [data-confirm-ok]';
 const SENSITIVE = { sensitive: true, sensitive_classes: ['lock'], targets: [{ entity_id: 'lock.front', name: 'דלת כניסה', floor: null, area: null, class: 'lock', sensitive: true, missing: false }] };
 
 /** A station's door is held longer on purpose: it is not known whether it opened, and the server refuses a second opening for as long. */
-const DOOR_HOLD = 90_000;
+const DOOR_HOLD = 95_000;
 
 const CASES: Case[] = [
   { id: 'open a door, station card', mount: { tag: 'wiskey-stations' }, before: ['wiskey-stations [data-wk-door="gate/1"]'], press: 'wiskey-stations [data-wk-release-confirm]', want: 'open door', again: DOOR_HOLD },
@@ -60,7 +61,7 @@ const said = (id: string, when: string, sent: Sent) => {
 for (const size of SIZES) {
   test.describe(size.id, () => {
     test.use(size.use);
-    test.beforeEach(() => test.skip(['tablet', 'mobile'].includes(test.info().project.name), 'its own two sizes'));
+    test.beforeEach(() => test.skip(['tablet', 'mobile'].includes(test.info().project.name), 'its own three sizes'));
     const spot = async (page: Page, sel: string) => {
       const el = page.locator(sel).first();
       await expect(el).toBeVisible();
@@ -169,13 +170,13 @@ for (const size of SIZES) {
 
     for (const how of ['lost', { status: 503, code: 'ha_unavailable' }] as How[])
       for (const id of ['arm', 'disarm', 'disarm with a code'])
-        test(`${id}: after ${typeof how === 'string' ? 'a lost answer' : 'an error'} it can be pressed again at once`, async ({ page }) => {
+        test(`${id}: after ${typeof how === 'string' ? 'a lost answer' : 'an error'} it can be pressed again, a second later`, async ({ page }) => {
           const c = one(id);
           const w = await start(page, c, how);
           await wholeWay(page, c);
           await expect.poll(() => w.sent.length).toBe(1);
           await quiet(page);
-          await page.clock.runFor(50);
+          await page.clock.runFor(900);
           await wholeWay(page, c);
           await expect.poll(() => w.sent.length, said(c.id, `again after ${typeof how === 'string' ? 'a lost answer' : 'an error'}`, w.sent)).toBe(2);
         });
@@ -188,6 +189,28 @@ for (const size of SIZES) {
       const can = !(await off.evaluate((e) => (e as HTMLElement & { disabled: boolean }).disabled));
       console.log(`disarm | while an arming has no answer | ${can ? 'can be pressed' : 'cannot be pressed'}`);
       expect(can, 'the button is on').toBe(true);
+    });
+
+    test('an arming that gets no answer says nothing once disarming was sent after it', async ({ page }) => {
+      const w = await openScreen(page, alarm({ state: 'arming' }), 'security-alarm [data-disarm]', 'never');
+      await press(page, 'security-alarm [data-arm="arm_home"]');
+      await expect.poll(() => w.sent.length).toBe(1);
+      w.how('now');
+      await page.clock.runFor(1_000);
+      await wholeWay(page, one('disarm'));
+      await expect.poll(() => w.sent.map((x) => x.what)).toEqual(['arm_home', 'disarm']);
+      await quiet(page);
+      await page.clock.runFor(20_000);
+      await quiet(page);
+      await expect(page.getByText('לא ידוע אם הפקודה בוצעה')).toHaveCount(0);
+    });
+
+    test('lock a door, map: no answer comes, and the screen says that it is not known', async ({ page }) => {
+      const c = one('lock a door, map');
+      await start(page, c, 'never');
+      await wholeWay(page, c);
+      await page.clock.runFor(21_000);
+      await expect(page.locator('explore-floor-map').getByText('לא ידוע אם הפקודה בוצעה').first()).toBeVisible();
     });
 
     // ---------------------------------------------------------------------------------------------------- emergency: nothing may hold it up, and twice is fine
@@ -252,6 +275,18 @@ for (const size of SIZES) {
       await again(page, p);
       await quiet(page);
       expect(w.sent.map((x) => x.what), said('the end of an emergency', 'two quick taps', w.sent)).toEqual(['end emergency']);
+    });
+
+    test('the end of an emergency: no answer comes, the screen says that it is not known, and it can be pressed again', async ({ page }) => {
+      const strip = 'door-emergency-strip door-hold-button[data-em-release] button';
+      const w = await openScreen(page, { tag: 'door-emergency-strip', props: { incident: INCIDENT_LOCK } }, strip, 'never');
+      for (const n of [1, 2]) {
+        await hold(page, strip);
+        await press(page, 'door-emergency-strip [data-em-release-confirm]');
+        await expect.poll(() => w.sent.length).toBe(n);
+        await page.clock.runFor(21_000);
+        await expect(page.locator('door-emergency-strip')).toContainText('לא ידוע אם הפקודה בוצעה');
+      }
     });
 
     const SAY = (id: string) => `devices-announce [data-announce-emergency-button="${id}"]`;

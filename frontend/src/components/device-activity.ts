@@ -740,7 +740,7 @@ export class DeviceActivity extends LitElement {
         style=${`--hold:${HOLD_MS}ms`}
         @pointerdown=${(e: PointerEvent) => this.startHold(e, fire)} @pointerup=${this.cancelHold} @pointerleave=${this.cancelHold} @pointercancel=${this.cancelHold}
         @contextmenu=${(e: Event) => e.preventDefault()}
-        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.ctl.tapArmed(key, fire); } }}
+        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) this.ctl.tapArmed(key, fire); } }}
         @click=${(e: Event) => e.preventDefault()}>
       <i class="prog" aria-hidden="true"></i>
       <span class="lb"><sw-icon name="power" size=${15}></sw-icon>${armed ? t('deviceCard.armedConfirm') : this.holding ? t('deviceCard.holdHint') : t(act.label)}</span>

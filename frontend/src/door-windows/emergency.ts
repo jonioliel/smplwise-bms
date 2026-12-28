@@ -404,7 +404,7 @@ export class DoorEmergencyStrip extends LitElement {
       this.typed = '';
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
     } catch (err) {
-      this.error = errorText(err);
+      this.error = answerLost(err) ? dwt('emUnknown') : errorText(err);
     } finally {
       this.busy = false;
     }
@@ -427,7 +427,7 @@ export class DoorEmergencyStrip extends LitElement {
       await releaseIncident(this.incident.id, this.prepared.confirm_token);
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
     } catch (err) {
-      this.error = errorText(err);
+      this.error = answerLost(err) ? dwt('emUnknown') : errorText(err);
     } finally {
       this.prepared = null;
       this.busy = false;

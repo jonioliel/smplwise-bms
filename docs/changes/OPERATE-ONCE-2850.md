@@ -1,9 +1,26 @@
 # OPERATE-ONCE-2850 - one press in the full interface sends a physical action once
 
-Release 2.85. The same question as HOME-ONCE-2850, for the full interface: doors, the alarm, emergencies, scenes, scripts and devices. This is the measurement, before any
-change of the product.
+Release 2.85. The same question as HOME-ONCE-2850, for the full interface: doors, the alarm, emergencies, scenes, scripts and devices. First the change, then the
+measurement before it. Emergencies and disarming are EMERGENCY-NEVER-WAITS-2850, which is merged into this branch.
 
-## What was measured
+## What changed
+- **A command ends after 20 seconds without an answer** (`COMMAND_MS`, `src/api/client.ts`). The screen says that it is not known, in a sentence it already had, and takes
+  the next press. Nothing is sent again by itself. This is for: opening a door (station card, entry center, a ringing call, list, map, notification, open for a time),
+  every command of a device, arming, leaving a zone out, scenes, scripts, running an automation, and the end of an emergency of the doors with its "open again".
+  The time a person takes to confirm who they are is not counted. The home interface uses the same requests, with the same limit it had.
+- **A station's door keeps its own wait after that** (70 seconds, as before): it is not known whether it opened, and the server refuses a second opening for as long.
+- **An action with no question counts a double tap once**, also when the answer came between the taps (`src/components/tap-once.ts`, 0.8 seconds, the same action only):
+  arming without a code, a scene (list, room window, home tile), a script, running an automation, and an action on the map that has no value to choose.
+- **A blind's "tap again" needs half a second between the two taps**, the rule the call buttons already had. A tap that is too quick is not counted, and the button stays
+  ready for the next. The water tap's keyboard way does not take a key that is held down for two presses.
+- An arming whose answer was lost says nothing once a newer command was sent.
+
+## Not changed
+- Announcements have no limit: with a volume of its own, or in several languages, the server answers only when the speech ends, which may take longer than 20 seconds. An
+  emergency announcement waits for nothing. Call answer / decline, the recorder's output, media players and group commands also keep no limit.
+- WisKey may take up to 35 seconds to answer about a door. An answer that comes after 20 is not shown: the screen has already said that it is not known.
+
+## What was measured, before the change
 The real screens, one at a time on a mocked page, on 0bf5bccde0 (HOME-ONCE-2850 over 2.83), phone 390x844 and desktop 1440x900, real taps. "Answered between": the answer of
 the first tap came before the second tap, 120 ms later in the same place. "On its way": the server had not answered yet, and the whole way was gone through again two seconds
 later. "No answer": the request stays open and nothing comes back. Requests that left the page:
@@ -46,9 +63,14 @@ The same buttons in the notification centre, the automation and schedule drawers
 second press while the first is on its way, and have no time limit either.
 
 ## Tests
-Workstation, mocked data only. The spec states what is wanted, so it fails today where the table is bold.
-- `frontend/tests/unit-operate-once-2850.spec.ts`, screens from `frontend/tests/helpers/operate-once.ts`: 90 cases in each size. Phone: 65 pass, 25 fail.
-  Desktop: 64 pass, 26 fail (the map's lock is the one more).
-- `smplwise_vms/backend/tests/test_operate_once_2850.py`: 3 pass.
+Workstation, mocked data only.
+- `frontend/tests/unit-operate-once-2850.spec.ts`, screens from `frontend/tests/helpers/operate-once.ts`: 93 cases in each of three sizes (phone, tablet, desktop, set by
+  the spec). Before the change, at 90 cases: phone 25 fail, desktop 26. After it: tablet 93 and desktop 93 pass. Phone: 89 of 92 passed in one run; the other three
+  were cases that measured too early (two within the 0.8 seconds, one at the exact end of the door's own wait) and pass in a second run with the scene and script cases.
+- `unit-fix-fe2-2570-ui`, `unit-fix-fe3-2571-ui` and 34 more specs of the same screens and of the request client. One case failed on the way (a scene that asks first, "no",
+  and a new press at once was not taken); that is fixed, and the case passes.
+- `smplwise_vms/backend/tests/test_operate_once_2850.py`: 3 pass. No server code changed.
+- Types of the application and the tests, and eslint on the changed files: no findings.
+- `evidence-devices`, `evidence-bubble-screens` and `evidence-device-cards` press a blind or the water tap twice; they now wait 0.6 seconds between the two.
 
-NOT RUN: types, eslint, the whole unit set, the tablet and mobile projects of `playwright.config.ts` (the spec sets its own two sizes and skips itself there).
+NOT RUN: the whole unit set, a build, and every spec that needs a built application, the three above included.

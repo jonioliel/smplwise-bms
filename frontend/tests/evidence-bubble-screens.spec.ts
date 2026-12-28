@@ -201,6 +201,7 @@ test.describe('bubble screens', () => {
     const armedLabel = await openBtn.getAttribute('aria-label');
     expect([...(armedLabel ?? '')].map((c) => c.codePointAt(0)!.toString(16)).join(' ')).toBe([...'לאשר פתיחה?'].map((c) => c.codePointAt(0)!.toString(16)).join(' '));
     expect(st.actions.length).toBe(n + 1);
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await openBtn.click();
     await expect.poll(() => st.actions.length).toBe(n + 2);
     expect(st.actions[n + 1]).toMatchObject({ entity_id: 'cover.living_big', action_id: 'cover.open_cover', confirmed: true });

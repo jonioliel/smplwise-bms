@@ -29,6 +29,8 @@ const HVAC_SELECTABLE = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan
 /** How long a "one gesture to arm, one tap to confirm" control stays armed (cover open / close / position: attention
  * risk in the allow-list, services/ha_bridge.py - a confirmation is required, but a modal is overkill for a card). */
 export const ARM_MS = 4000;
+/** ... and not sooner: the second tap of a double tap is the same gesture as the first (the call controls' rule, wiskey-stations-logic.ts). */
+const ARM_MIN_MS = 500;
 /** DOOR-RESULT-2630: how long a door opening's result line stays under the row (an unknown outcome longer: check on site first). */
 const DOOR_SHOWN_MS = 8000;
 const DOOR_UNKNOWN_SHOWN_MS = 30_000;
@@ -360,7 +362,10 @@ export class DeviceControls implements ReactiveController {
     this.changed();
   }
 
+  private readonly armedAt = new Map<string, number>();
+
   arm(key: string) {
+    this.armedAt.set(key, performance.now());
     this.armed = { ...this.armed, [key]: Date.now() + ARM_MS };
     this.changed();
     window.setTimeout(() => {
@@ -368,9 +373,11 @@ export class DeviceControls implements ReactiveController {
     }, ARM_MS + 50);
   }
 
-  /** First tap arms a sensitive button (shows "לאשר?" for ARM_MS); the second tap within the window runs it. */
+  /** First tap arms a sensitive button (shows "לאשר?" for ARM_MS); the second tap within the window runs it. OPERATE-ONCE-2850: not sooner
+   * than ARM_MIN_MS. */
   tapArmed(key: string, run: () => void) {
     if (this.isArmed(key)) {
+      if (performance.now() - (this.armedAt.get(key) ?? 0) < ARM_MIN_MS) return;
       this.disarm(key);
       run();
       return;

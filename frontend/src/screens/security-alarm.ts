@@ -26,6 +26,7 @@ import {
 } from '../api/alarm';
 import { ApiError, describeError } from '../api/client';
 import { answerLost } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { awaitAction, subscribeHa, type HaActionRecord } from '../api/ha';
 import { Latest } from '../api/latest';
 import { PollController } from '../components/poll-controller';
@@ -122,6 +123,7 @@ export class SecurityAlarm extends LitElement {
   /** EMERGENCY-NEVER-WAITS-2850: disarming has a lock of its own - no other command holds it up, and an answer that does not come ends it after 5 seconds. */
   private readonly off = new SendOnce(() => this.requestUpdate());
   private sends = 0;
+  private readonly taps = new TapOnce();
   @state() private sent: { label: string; record: HaActionRecord | null; entity: string } | null = null;
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
   private readonly toaster = new ToastController(this, { ms: 4000 });
@@ -1212,6 +1214,7 @@ export class SecurityAlarm extends LitElement {
       return;
     }
     const disarm = p.action === 'disarm';
+    if (p.kind === 'panel' && !disarm && !code && this.taps.again(`${p.panel.entity_id} ${p.action}`)) return;
     const n = ++this.sends;
     // another command's dialog may be open by the time this one is answered: only its own is closed or written to
     const mine = () => this.pending === p;
@@ -1256,7 +1259,8 @@ export class SecurityAlarm extends LitElement {
         if (mine()) this.closeDialog();
         // FIX-FE4-2572 (FE4-07): a lost answer (no answer, a proxy's 5xx page) may hide a command the panel carried out - say so; the
         // panel's own state (the read below, the push, the 15 s poll) shows what happened. Nothing is sent again.
-        if (answerLost(err)) unknown();
+        if (answerLost(err) && n !== this.sends) void this.load(true); // a newer command was sent meanwhile: the line is about that one
+        else if (answerLost(err)) unknown();
         else this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
       }
     } finally {

@@ -90,10 +90,12 @@ import type { MapElementDraft } from '../api/tickets-map';
 import { incidentsModuleOn } from '../shell/nav'; // CR-LIVEEVENT100 (T4): the map's "open here" only while the module is on
 import { mayOpenHere, openIncident } from '../api/incidents';
 import { it as incText } from '../i18n/incidents';
+import { dwt } from '../i18n/door-windows';
 import { tr } from '../i18n/msg/plan-editor';
 import { argKey, argsToSend } from './map-action-args';
 import { bulkBusyKind, bulkItemFailed, bulkResultOf, bulkThrownOutcome } from './map-room-bulk';
-import { physicalOutcome } from '../api/physical-outcome';
+import { answerLost, physicalOutcome } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { doorFailure, doorOfRecord, type DoorResult } from '../api/door-result'; // DOOR-RESULT-2630
 import { PLAYBACK, canOpen } from '../shell/can-open';
 
@@ -3172,11 +3174,14 @@ export class ExploreFloorMap extends LitElement {
     return html`<input class="arg" type="text" data-action-arg=${key} aria-label=${arg.name} .value=${value} maxlength=${String(arg.max_len ?? 80)} @change=${(ev: Event) => set((ev.target as HTMLInputElement).value)} />`;
   }
 
+  private readonly taps = new TapOnce();
+
   private trigger(entityId: string, spec: HaActionSpec) {
     if (spec.sensitive) {
       this.confirmSpec = { entityId, spec };
       return;
     }
+    if (!spec.argument_specs?.length && this.taps.again(`${entityId} ${spec.id}`)) return;
     void this.send(entityId, spec, false);
   }
 
@@ -3202,7 +3207,7 @@ export class ExploreFloorMap extends LitElement {
       return bulkItemFailed('', (last as HaActionRecord | null)?.status) ? 'failed' : 'done';
     } catch (err) {
       const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד. התקנה וצימוד: הגדרות → כללי.') : describeError(err);
-      this.action = { entityId, spec, record: null, error: msg, busy: false, ...(spec.id === 'lock.unlock' ? { door: doorFailure(err, 'tile') } : {}) }; // DOOR-RESULT-2630
+      this.action = { entityId, spec, record: null, error: answerLost(err) ? dwt('emUnknown') : msg, busy: false, ...(spec.id === 'lock.unlock' ? { door: doorFailure(err, 'tile') } : {}) }; // DOOR-RESULT-2630
       return bulkThrownOutcome(physicalOutcome(err));
     }
   }

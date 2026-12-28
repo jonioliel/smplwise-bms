@@ -15,6 +15,7 @@ import {
 import { groupScenes, hiddenScenes, isIntegrationScene, sceneLine } from './automations-logic';
 import { runConfirmed } from '../api/run-confirm';
 import { physicalOutcome } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { confirmDialog } from '../components/confirm-dialog';
 import { askRun } from './run-confirm-ask';
 import type { DrawerResult } from './automation-drawer';
@@ -45,6 +46,7 @@ export class ScenesPanel extends LitElement {
   @property({ type: Boolean }) filtered = false;
   @state() private done = new Set<string>();
   @state() private busy = new Set<string>();
+  private readonly taps = new TapOnce();
   @state() private showHidden = false;
   @state() private detail: ItemDetail | null = null;
   @state() private entities: CatalogEntity[] = [];
@@ -296,11 +298,11 @@ export class ScenesPanel extends LitElement {
    * `confirmation_required` opens the same question and, on yes, the request goes ONE more time with `confirm: true`. FE2-04: the card
    * then says "נשלחה" - the server accepted the request (202), the devices' outcome is not known. */
   private async activate(i: Item) {
-    if (this.busy.has(i.id)) return;
+    if (this.busy.has(i.id) || this.taps.again(i.id)) return;
     this.busy = new Set([...this.busy, i.id]);
     try {
       const r = await runConfirmed(i, (o) => activateScene(i.id, o), askRun);
-      if (!r.sent) return;
+      if (!r.sent) return this.taps.forget(i.id);
       this.done = new Set([...this.done, i.id]);
       window.setTimeout(() => (this.done = new Set([...this.done].filter((x) => x !== i.id))), 2200);
       this.fire('changed', { id: i.id });
