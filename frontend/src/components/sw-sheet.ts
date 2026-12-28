@@ -97,7 +97,8 @@ export class SwSheet extends LitElement {
       top: 50%;
       box-sizing: border-box;
       inline-size: min(var(--sw-sheet-w), calc(100% - 32px));
-      max-block-size: min(86vh, 860px);
+      --sheet-most: 86vh;
+      max-block-size: min(var(--sheet-most), 860px);
       display: flex;
       flex-direction: column;
       border-radius: var(--sw-r-xl);
@@ -125,7 +126,7 @@ export class SwSheet extends LitElement {
       inline-size: min(440px, calc(100% - 32px));
     }
     :host([tall]) .sheet {
-      max-block-size: min(94vh, 860px);
+      --sheet-most: 94vh;
     }
     /* OVERLAY-FADE-2520: the entrance moves by transform only - no opacity in this transition, so the sheet and every text in it are at
        full contrast from the first frame it is visible */

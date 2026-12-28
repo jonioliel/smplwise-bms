@@ -118,7 +118,7 @@ export class ElecDialog extends LitElement {
         gap: 10px;
       }
       :host([row][tight]) .body {
-        gap: 6px;
+        gap: var(--sw-s-1h);
       }
     }
     @media (max-width: 767px) {
