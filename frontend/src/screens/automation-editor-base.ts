@@ -206,9 +206,9 @@ export abstract class AutomationEditorBase extends LitElement {
         backdrop-filter: none;
         border-radius: var(--sw-r-lg);
         box-shadow: var(--sw-shadow-3);
-        inset: 0;
+        inset: var(--sw-fire-room) 0 0; /* FIRE-BAR-ON-TOP-2850: below the red fire bar while it is over this window */
         inline-size: min(720px, calc(100vw - 32px));
-        block-size: min(860px, calc(100dvh - 32px));
+        block-size: min(860px, calc(100dvh - 32px - var(--sw-fire-room)));
         max-block-size: none;
         max-inline-size: none;
         overflow: hidden;
@@ -733,7 +733,7 @@ export abstract class AutomationEditorBase extends LitElement {
           inset: auto 0 0 0;
           margin: 0;
           inline-size: auto;
-          block-size: calc(100dvh - 20px);
+          block-size: calc(100dvh - 20px - var(--sw-fire-room));
           border-radius: var(--sw-r-lg) var(--sw-r-lg) 0 0;
           border-inline: 0;
           border-block-end: 0;
