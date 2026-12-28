@@ -24,7 +24,7 @@ The cell's accessible name and its title always say the whole number. The dashes
 ## Known limits
 
 - Two floors of one picture may differ: whole numbers in one, short ones in the next.
-- `tenants/payments-picture.ts` has the same cells and the same cut. It is not changed here.
+- `tenants/payments-picture.ts` has the same cells and the same cut: FLOOR-MAP-UNITS-REST-2850.
 
 ## Tests
 
