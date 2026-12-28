@@ -95,7 +95,7 @@ export class ElecDialog extends LitElement {
   @property({ type: Boolean }) locked = false;
   /** Two short buttons stay beside each other on a phone too (a dialog that has much to say needs the height). */
   @property({ type: Boolean, reflect: true }) row = false;
-  /** With `row`: its parts stand closer on a tablet and a phone, so the longest list it can hold does not scroll (ISSUE-DIALOG-EN-2850). */
+  /** With `row`: its parts stand closer on a tablet and a phone, and it may be taller, so the longest list it can hold does not scroll (ISSUE-DIALOG-EN-2850). */
   @property({ type: Boolean, reflect: true }) tight = false;
 
   static styles = css`
@@ -131,7 +131,7 @@ export class ElecDialog extends LitElement {
     }
   `;
   render() {
-    return html`<sw-sheet solid ?open=${this.open} .heading=${this.heading} ?narrow=${!this.wide} ?wide=${this.wide} ?locked=${this.locked} @close=${() => (this.open = false)}>
+    return html`<sw-sheet solid ?tall=${this.tight} ?open=${this.open} .heading=${this.heading} ?narrow=${!this.wide} ?wide=${this.wide} ?locked=${this.locked} @close=${() => (this.open = false)}>
       <div class="body"><slot></slot></div>
       <div class="act" slot="footer"><slot name="actions"></slot></div>
     </sw-sheet>`;

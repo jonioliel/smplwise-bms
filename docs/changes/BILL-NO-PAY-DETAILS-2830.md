@@ -34,7 +34,8 @@ and the dialog keeps what it was told.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
 - The dialog of the issue holds the longest case without scrolling, in Hebrew and in English: other bills, readings and no payment details at once. On a tablet and on a phone the parts
   then stand 6 pixels apart in place of 10, in that case only (ISSUE-DIALOG-EN-2850, `tight` of `elec-dialog`). The same holds for the water dialog, which was 3 pixels
-  too long in English on a tablet.
+  too long in English on a tablet. In that case the dialog may also take more of the height of the screen (`tall` of `sw-sheet`), so at least 24 pixels are left for the wider
+  letters of another device.
 
 ## 4. For whoever merges
 
@@ -68,6 +69,10 @@ dialog.
 
 The water dialog, the same day, with a new case (six other bills, a jump, a held reading and the reason, in both languages). With 10 pixels: 5 passed, 1 failed, English on a tablet, 3 pixels.
 With the 6 pixels: all 12 water cases passed in three sizes. Types and lint passed on the change of the screen, before the last three lines of the new case (how it asks for English); NOT_RUN on those.
+
+The same spec on fb34bc1cd3, another computer, 2026-12-28: 35 passed, 1 failed, the electricity dialog in English on a phone, 8 pixels: its letters are a little wider there. The
+dialog may now be taller in that case (94 % of the height in place of 86 %, on a phone 95 % in place of 88 %), about 46 pixels more on a tablet and 59 on a phone by calculation, and the
+spec asks for 24 pixels to spare in every case it opens. No text and no text size changed. NOT_RUN on it: everything.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 

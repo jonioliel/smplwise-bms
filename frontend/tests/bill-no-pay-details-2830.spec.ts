@@ -16,7 +16,8 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(DIR, `${name}-${info.project.name}.png`) });
 };
-/** The dialog does not scroll, and nothing sticks out of the page. */
+/** The dialog does not scroll, could be 24 pixels longer before it does (the letters of another phone are wider), and nothing sticks out of the page. */
+const ROOM = 24;
 const fits = async (page: Page) => {
   await settle(page);
   const over = await page.locator('[data-dialog="issue"]').evaluate((d) => {
@@ -24,6 +25,13 @@ const fits = async (page: Page) => {
     return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
   });
   expect(over).toEqual([]);
+  const room = await page.locator('[data-dialog="issue"]').evaluate((d) => {
+    const sheet = d.shadowRoot?.querySelector('sw-sheet')?.shadowRoot?.querySelector<HTMLElement>('.sheet');
+    const body = sheet?.querySelector('.body');
+    return sheet && body ? parseFloat(getComputedStyle(sheet).maxHeight) - sheet.offsetHeight - (body.scrollHeight - body.clientHeight) : NaN;
+  });
+  test.info().annotations.push({ type: 'room', description: `${Math.round(room)}` });
+  expect(room, 'pixels to spare before the dialog scrolls').toBeGreaterThanOrEqual(ROOM);
   await noOverflow(page);
 };
 const elecDialog = async (page: Page, ctl: Ctl, scheme?: 'dark') => {
