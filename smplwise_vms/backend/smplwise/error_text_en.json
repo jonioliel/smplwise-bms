@@ -2221,6 +2221,7 @@
 "רק מנהל מערכת משנה את כתובת הקישורים של משתמשי Arx.": "Only a system administrator can change the link address for Arx users.",
 "רק מנהל מערכת משנה את ערוץ המדיה החתום של עמדות WisKey.": "Only a system administrator changes the signed media channel of the WisKey stations.",
 "רק מנהל מערכת משנה מאיפה מותר לאפס דרכי אימות של משתמשים.": "Only a system administrator can change where users' authentication methods may be reset from.",
+"כדי לבקש אישור גם ברשת המקומית צריך קודם קוד מאפליקציית אימות: מפעילים אותו ב״החשבון שלי״. מפתח טלפון ומפתח גישה לא תמיד עובדים מהדפדפן ברשת המקומית. עד אז משאירים את ״גם ברשת המקומית״ כבוי.": "To ask for confirmation on the local network too, first add an authenticator app code in \"My account\". A phone key and a passkey do not always work from a browser on the local network. Until then leave \"On the local network too\" off.",
 "רק מנהל מערכת פעיל יכול לשייך אדם ששוחזר.": "Only an active system administrator can link a restored person.",
 "רק מנהל של מערכת הבית רשאי לנהל את המשתמשים שלה.": "Only an administrator of the home platform may manage its users.",
 "רק מקורות מהרשימה.": "Only sources from the list.",
