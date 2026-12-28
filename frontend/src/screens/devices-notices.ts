@@ -258,13 +258,14 @@ export class DevicesNotices extends LitElement {
     if (!r || r.busy) return;
     this.resending = { ...r, busy: true };
     try {
-      const out = resendOutcome((await resendNotice(r.n.id)).push);
+      const out = resendOutcome((await resendNotice(r.n.id, r.n.revision)).push);
       this.resending = null;
       this.say(nt(out.key, { n: out.n }));
       await this.load();
     } catch (e) {
       this.resending = null;
       this.say(describeError(e));
+      if (e instanceof ApiError && e.status < 500) await this.load(); // refused as it is now (edited, archived): the next press is about the notice of now
     }
   }
 

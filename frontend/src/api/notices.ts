@@ -3,6 +3,7 @@
  * The TV page (src/notice-tv/) has its own fetch of the display feed and never imports this file.
  */
 import { api, del, get, patch, post, put } from './client';
+import { KEEP_MS, sendOnce } from './request-memo';
 import type { Display, Tv2Defaults, TvDefaults } from '../notice-tv/tv-logic';
 import type { TvFitDefaults } from '../notices/display-fit-model';
 import type { Severity } from './types';
@@ -114,6 +115,7 @@ export interface NoticeInput {
   boards?: string[];
   publish?: boolean;
   push?: boolean; // NOTICEPUSH-295: the author's tick (omitted = the installation's default)
+  client_request_id?: string; // SEND-ONCE-2820: of a new notice only, one for as long as its dialog is open
   revision?: string; // LOST-EDITS-2820: of the notice the form was opened on (409 `changed_meanwhile`); an older server gives none
 }
 
@@ -149,8 +151,10 @@ export const patchNotice = (id: string, body: Partial<NoticeInput>) => patch<{ n
 export const publishNotice = (id: string, push?: boolean, revision?: string) =>
   post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/publish`, push === undefined && !revision ? undefined : { ...(push === undefined ? {} : { push }), ...(revision ? { revision } : {}) });
 /** BOARD-MGMT-2381 (owner 03.11, answer 6A): the manual "שלח שוב" of a published notice - never called automatically after an edit. */
-export const resendNotice = (id: string, revision?: string) =>
-  post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/resend`, revision ? { revision } : undefined);
+export const resendNotice = (id: string, revision?: string) => {
+  const route = `notices/${encodeURIComponent(id)}/resend`;
+  return sendOnce(route, { revision }, (client_request_id) => post<{ notice: Notice; push: NoticePush }>(route, { ...(revision ? { revision } : {}), client_request_id }), KEEP_MS);
+};
 export const archiveNotice = (id: string) => post<{ notice: Notice }>(`notices/${encodeURIComponent(id)}/archive`);
 /** NOTICEDEL-295: `confirmLive` is the extra step for a notice that is on air (the server answers 409 `confirm_live_required` without it). */
 export const deleteNotice = (id: string, confirmLive = false) => del(`notices/${encodeURIComponent(id)}${confirmLive ? '?confirm_live=true' : ''}`);
