@@ -167,9 +167,11 @@ def test_a_later_start_does_not_bring_back_a_date_that_was_taken_out(cc, without
 
 def test_an_earlier_end_from_a_date_on_does_not_bring_back_a_date_that_was_taken_out(cc, without_a_date):  # noqa: F811
     a, held, was = without_a_date
-    refused_as_new(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following",
-                                                                         "occurrence_start": "2026-11-10T12:00", "end": T(3, 10, 45)}))
-    assert on(cc, a) == was
+    # CALENDAR-REST-2850: the date stays out of the new series, so the booking that has the room then does not stand in the way
+    late = ok(cc.patch(f"{API}/calendar/events/{held['id']}", json={"revision": ev_row(cc, held["id"])["revision"], "scope": "following",
+                                                                    "occurrence_start": "2026-11-10T12:00", "end": T(3, 10, 45)}))["event"]
+    assert (late["start"], late["end"]) == (T(10, 10), T(10, 10, 45))
+    assert on(cc, a) == was and on(cc, a, "other") == {T(17, 10): "confirmed"}
 
 
 def test_a_series_that_stops_repeating_does_not_bring_back_its_first_date(cc):  # noqa: F811

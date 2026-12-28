@@ -259,7 +259,8 @@ export interface CalendarsApi {
   previewEvent(body: NewEvent): Promise<EventPreview>;
   /** The server also answers the approval history and the guest count / visibility (the demo store answers the entry only). */
   event(id: string): Promise<{ event: CalEvent } & Partial<Omit<CalWire.CalEventDetail, 'event'>>>;
-  cancelEvent(id: string, revision: number, occurrenceStart?: string): Promise<{ event: CalEvent }>;
+  /** One date by its local key, or the whole series by name (`series`); neither: that entry alone. */
+  cancelEvent(id: string, revision: number, occurrenceStart?: string, series?: boolean): Promise<{ event: CalEvent }>;
   withdrawEvent(id: string, revision: number): Promise<{ event: CalEvent; change_withdrawn?: boolean }>;
   /** CAL-GRID-EDIT-2343: a move / resize / edit, and "בטל" after a delete */
   patchEvent(id: string, body: EventPatch): Promise<{ event: CalEvent; change_withdrawn?: boolean }>;
@@ -303,6 +304,10 @@ const q = (o: Record<string, string | undefined>) => {
   return s ? `?${s}` : '';
 };
 
+/** CALENDAR-REST-2850: a date that was moved has an entry of its own, so "the whole series" is named; without a scope that date alone is cancelled. */
+export const cancelEventBody = (revision: number, occurrenceStart?: string, series?: boolean): Record<string, unknown> =>
+  occurrenceStart ? { revision, scope: 'occurrence', occurrence_start: occurrenceStart } : series ? { revision, scope: 'series' } : { revision };
+
 const httpCalendars: CalendarsApi = {
   module: () => get('/calendar/module'),
   settings: () => get('/calendar/settings'),
@@ -320,7 +325,7 @@ const httpCalendars: CalendarsApi = {
   createEvent: (body) => post('/calendar/events', body),
   previewEvent: (body) => post('/calendar/events/preview', body),
   event: (id) => get(`/calendar/events/${encodeURIComponent(id)}`),
-  cancelEvent: (id, revision, occurrence_start) => post(`/calendar/events/${encodeURIComponent(id)}/cancel`, occurrence_start ? { revision, scope: 'occurrence', occurrence_start } : { revision }),
+  cancelEvent: (id, revision, occurrenceStart, series) => post(`/calendar/events/${encodeURIComponent(id)}/cancel`, cancelEventBody(revision, occurrenceStart, series)),
   withdrawEvent: (id, revision) => post(`/calendar/events/${encodeURIComponent(id)}/withdraw`, { revision }),
   patchEvent: (id, body) => patch(`/calendar/events/${encodeURIComponent(id)}`, body),
   restoreEvent: (id, revision) => post(`/calendar/events/${encodeURIComponent(id)}/restore`, { revision }),

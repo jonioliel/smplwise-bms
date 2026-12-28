@@ -112,12 +112,12 @@ test.describe('HOME-V3-P2-2431 family and building', () => {
     await expect.poll(() => m.calls.filter((c) => /calendar\/events\/s1\/cancel$/.test(c.path)).length).toBe(1);
     const key = third!.split('@')[1];
     expect(m.calls.find((c) => /calendar\/events\/s1\/cancel$/.test(c.path))!.body).toMatchObject({ scope: 'occurrence', occurrence_start: key });
-    // the whole series: only as its own explicit choice (no occurrence key = the server's series default)
+    // the whole series: only as its own explicit choice, and named (CALENDAR-REST-2850: a date that was moved has an entry of its own)
     await rows.nth(0).click();
     await home(page).locator('[data-sheet="bookDel"] [data-act="p2BookDelGo"][data-v="series"]').click();
     await expect.poll(() => m.calls.filter((c) => /calendar\/events\/s1\/cancel$/.test(c.path)).length).toBe(2);
     const series = m.calls.filter((c) => /calendar\/events\/s1\/cancel$/.test(c.path))[1].body as Record<string, unknown>;
-    expect(series.scope).toBeUndefined();
+    expect(series.scope).toBe('series');
     expect(series.occurrence_start).toBeUndefined();
     expect(await overflow(page)).toEqual([]);
   });

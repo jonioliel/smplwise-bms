@@ -155,14 +155,15 @@ def test_a_rule_that_changes_without_a_start_is_not_compared_on_other_dates(cc, 
     assert on(cc, a) == on(cc, h) == {T(3, 10): "confirmed", T(10, 10): "confirmed", T(24, 10): "confirmed"}
 
 
-def test_a_date_that_was_moved_is_compared_at_the_hour_that_it_left_and_nothing_is_lost(cc):  # noqa: F811
+def test_a_date_that_was_moved_is_not_compared_at_the_hour_that_it_left(cc):  # noqa: F811
+    """CALENDAR-REST-2850: the new series does not hold that hour. The date that was moved ends with the old series, as it did when the hour was free."""
     rule = "FREQ=WEEKLY;BYDAY=TU;UNTIL=20261124"
     ann, a, h, held = booked(cc, rrule=rule)
     ok(move(cc, held["id"], T(24, 14), T(24, 15), scope="occurrence", occurrence_start="2026-11-24T12:00"))
     other(cc, a, 24)
-    was = {T(3, 10): "confirmed", T(10, 10): "confirmed", T(17, 10): "confirmed", T(24, 14): "confirmed"}
-    refused_as_new(following(cc, held["id"], rrule=rule))
-    assert on(cc, a) == on(cc, h) == was
+    ok(following(cc, held["id"], rrule=rule))
+    assert on(cc, a) == on(cc, h) == {T(3, 10): "confirmed", T(10, 10): "confirmed", T(17, 10): "confirmed"}
+    assert on(cc, a, "other") == {T(24, 10): "confirmed"}
 
 
 # ---------------------------------------------------------------- the date itself
