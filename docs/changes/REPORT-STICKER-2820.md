@@ -97,7 +97,7 @@ A 429 of `report` means that nothing was kept.
 | Client network, reports, all stickers | 30 in 10 minutes, 90 an hour |
 | Client network, its part of the caps below | 20 new drafts an hour and 40 a day over all stickers, serious ones too; at one sticker 10 new drafts, 40 joined reports kept (60 of danger) a day; 10 places for words or a number in one draft a day |
 | Site with IPv6 (/48), beside each of its /64 networks | twice what one network may, in every line above but the bodies |
-| Client network, bodies on their way | 4 at once, 12 MiB; all networks: 10 at once |
+| Client network, photos on their way | 4 at once, 12 MiB; all networks: 10 at once. Since 2.85 with places apart for words: [REPORT-PAGE-PLACES-2850.md](REPORT-PAGE-PLACES-2850.md) |
 | Sticker | 300 attempts an hour; 20 new drafts a day; 5 open drafts; 100 joined reports kept a day |
 | Installation, stickers only, ordinary drafts | 60 new an hour, 200 a day, 200 open |
 | Installation, stickers only, serious drafts | counted apart: 40 new an hour, 120 a day, 120 open |
@@ -124,8 +124,8 @@ A 429 of `report` means that nothing was kept.
   network's part of new drafts, is used up, it joins the open draft of the same problem, or else any open draft of the sticker; with none open it opens one whatever the caps say.
   Past the attempts, phone and network limits the text is read first, and a danger is kept, without its photo (`photo_saved: false`). Past the
   joined reports of a day it is counted, and keeps its words once in a quarter of an hour. A danger is
-  **still refused** (429) past the "still read" windows of the table, and while its network has 4 bodies on the way or the upload memory is full
-  (`busy`, seconds). The refusal carries the emergency number.
+  **still refused** (429) past the "still read" windows of the table; since 2.85 a full moment only costs it its photo. An ordinary report with a photo
+  is refused at such a moment (`busy`, seconds). The refusal carries the emergency number.
 - While a network, or the whole installation, waits after failed codes, a live sticker still answers (last row of the table). A code that is
   not live gets the same 429 as a guess then, and adds nothing to the failures.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
