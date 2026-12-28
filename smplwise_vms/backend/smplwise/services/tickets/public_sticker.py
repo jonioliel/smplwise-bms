@@ -195,7 +195,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
             raise await refuse(s, exc.details.get("retry_after_s", 5), "busy") from None
 
     async def _receive(request: Request, s: dict[str, Any]) -> JSONResponse:
-        pr, deps, gate = public_request(request), request.app.state.deps, request.app.state.gate
+        pr, gate = public_request(request), request.app.state.gate
         guards = request.app.state.uploads
         who = device_key(request, s["id"])
         wait = max(gate.sticker_report_wait(pr.cost), gate.limiter.check(who, PHONE_LIMITS))
