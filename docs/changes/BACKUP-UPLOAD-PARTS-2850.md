@@ -73,4 +73,9 @@ refused and removed. After a restart of the server nothing is being checked, and
 
 ## 6. What ran
 
-NOT_RUN yet on this branch: everything. The branches of 2.82 say the same of their own tests.
+On a workstation, on this branch, all passed: `test_backup_uploads_2820` 14, `test_backup_upload_name_2850` 4, `test_backup_size_2820` 39, `test_body_limit` 12,
+`test_backup` 8, `test_routers_table_2440` 10, `test_secfix_daily_backup_2520` 6. On the commit of the proof (`e36ccfdace`) the new server case fails with 507, as
+expected. After those runs the start of an upload began to refuse a field that it does not know; `test_backup_uploads_2820` ran again after it, the others did not.
+
+NOT_RUN: the screen specs (`backup-upload-parts-2820`, `backup-size-2820`, `offbox-backup-ui`) and with them the new screen case, the unit set, types, ESLint, and
+`test_singletons_registered`, which takes over ten minutes there. They are on the list for the test server, the screen specs at every size.
