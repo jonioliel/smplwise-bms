@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { LiveRefresh } from './live-refresh';
 import '../components/sw-toggle';
@@ -405,8 +406,8 @@ export class TicketsHandlersMembers extends LitElement {
       ${depts.length > 1 ? html`<select class="in" data-member-dept-pick aria-label=${tt('hdDepartment')} @change=${(e: Event) => { this.addDept = (e.target as HTMLSelectElement).value; this.pick = ''; }}>
         ${depts.map((x) => html`<option value=${x.id} ?selected=${x.id === d.id}>${bidi(x.name)}</option>`)}</select>` : nothing}
       <select class="in" data-member-pick aria-label=${tt('hdMemberPick')} @change=${(e: Event) => (this.pick = (e.target as HTMLSelectElement).value)}>
-        <option value="" ?selected=${!this.pick}>${tt('hdMemberPick')}</option>
-        ${options.map((o) => html`<option value=${o.v} ?selected=${this.pick === o.v}>${o.label}</option>`)}
+        <option value="" .selected=${live(!this.pick)}>${tt('hdMemberPick')}</option>
+        ${options.map((o) => html`<option value=${o.v} .selected=${live(this.pick === o.v)}>${o.label}</option>`)}
       </select>
       ${this.manager ? nothing : html`<select class="in" data-member-new-role aria-label=${tt('depMembers')} @change=${(e: Event) => (this.newRole = (e.target as HTMLSelectElement).value as Role)}>
         <option value="member" ?selected=${this.newRole === 'member'}>${tt('hdRole_member')}</option>

@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-dialog';
 import '../components/sw-segmented';
@@ -116,15 +117,15 @@ export class MaintTaskForm extends LitElement {
     const teams = plan ? (o.teams ?? []).filter((x) => x.id === d.owner_team_id || teamFits(x, d.place, o.places)) : [];
     const was = this.prev?.owner_team;
     if (plan && was && was.id === d.owner_team_id && !teams.some((x) => x.id === was.id)) teams.push({ id: was.id, name: teamName(was), building_id: null });
-    const people = o.people.map((p) => html`<option value=${`u:${p.id}`} ?selected=${p.id === d.owner_user_id}>${p.name}</option>`);
+    const people = o.people.map((p) => html`<option value=${`u:${p.id}`} .selected=${live(p.id === d.owner_user_id)}>${p.name}</option>`);
     const pick = (v: string) => {
       this.set('owner_team_id', v.startsWith('t:') ? v.slice(2) : '');
       this.set('owner_user_id', v.startsWith('u:') ? v.slice(2) : '');
     };
     const owner = html`<div class="fld"><label for="f-owner">${mt('fOwner')}</label><sw-field><select id="f-owner" data-maint-field="owner" aria-invalid=${String(!!this.errors.owner_team_id)}
         aria-describedby=${this.errors.owner_team_id ? 'e-owner_team_id' : nothing} @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
-        <option value="" ?selected=${!d.owner_user_id && !d.owner_team_id}>${mt('fOwnerNone')}</option>
-        ${teams.length ? html`<optgroup label=${mt('fOwnerTeams')}>${teams.map((x) => html`<option value=${`t:${x.id}`} ?selected=${x.id === d.owner_team_id}>${mt('teamWhoever', { t: x.name })}</option>`)}</optgroup>
+        <option value="" .selected=${live(!d.owner_user_id && !d.owner_team_id)}>${mt('fOwnerNone')}</option>
+        ${teams.length ? html`<optgroup label=${mt('fOwnerTeams')}>${teams.map((x) => html`<option value=${`t:${x.id}`} .selected=${live(x.id === d.owner_team_id)}>${mt('teamWhoever', { t: x.name })}</option>`)}</optgroup>
           <optgroup label=${mt('fOwnerPeople')}>${people}</optgroup>` : people}</select></sw-field>${this.err('owner_team_id')}</div>`;
     if (!plan) return owner;
     return html`<div class="row">${owner}<div class="fld"><label for="f-time">${mt('fTime')}</label><sw-field><input id="f-time" class="num" type="time" lang=${dateInputLang()} .value=${d.due_time} data-maint-field="due_time"
@@ -178,7 +179,7 @@ export class MaintTaskForm extends LitElement {
       ${items.map((it, i) => html`<div class="item" data-maint-item=${i}>
         <div class="fld"><label for=${`it-${it._id}`}>${mt('fItemLabel')} ${i + 1}</label><sw-field><input id=${`it-${it._id}`} maxlength="120" .value=${it.label} @input=${(e: Event) => upd(i, { label: (e.target as HTMLInputElement).value })}></sw-field></div>
         <div class="fld"><label for=${`ik-${it._id}`}>${mt('fItemKind')}</label><sw-field><select id=${`ik-${it._id}`} @change=${(e: Event) => upd(i, { kind: (e.target as HTMLSelectElement).value as 'check' })}>
-          ${(['check', 'number', 'text'] as const).map((k) => html`<option value=${k} ?selected=${(it.kind ?? 'check') === k}>${mt(k === 'check' ? 'fItemCheck' : k === 'number' ? 'fItemNumber' : 'fItemText')}</option>`)}</select></sw-field></div>
+          ${(['check', 'number', 'text'] as const).map((k) => html`<option value=${k} .selected=${live((it.kind ?? 'check') === k)}>${mt(k === 'check' ? 'fItemCheck' : k === 'number' ? 'fItemNumber' : 'fItemText')}</option>`)}</select></sw-field></div>
         <button type="button" class="btn sm ghost" aria-label=${`${mt('fItemRemove')} ${i + 1}`} @click=${() => this.set('checklist', items.filter((_x, n) => n !== i))}><sw-icon name="trash" size="14"></sw-icon></button>
         <div class="range">
           ${it.kind === 'number' ? html`<label class="mut" for=${`mn-${it._id}`}>${mt('fItemMin')}</label><sw-field><input id=${`mn-${it._id}`} class="num" inputmode="decimal" .value=${it.min ?? ''} @input=${(e: Event) => upd(i, { min: num((e.target as HTMLInputElement).value) })}></sw-field>
