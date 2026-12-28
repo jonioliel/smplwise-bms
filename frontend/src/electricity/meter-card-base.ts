@@ -165,18 +165,18 @@ export abstract class MeterCardBase<D extends { id: string }, K extends string> 
     void this.refresh();
   }
 
-  /** Re-read the meter without the loading state (after a rename or a conflict). */
-  protected async refresh() {
+  /** Re-read the meter without the loading state (after a rename or a conflict). The answer: '' when it read, else why it did not. */
+  protected async refresh(): Promise<string> {
     // FIX-FE4-2572 (FE4-04): a re-read that answers after the card moved to another meter (a newer load) or after a newer re-read is dropped
     const load = this.seq;
     const mine = ++this.rseq;
     const id = this.meterId;
     try {
       const d = await this.fetchDetail();
-      if (load !== this.seq || mine !== this.rseq || id !== this.meterId) return;
-      this.detail = d;
-    } catch {
-      /* the card keeps what it has */
+      if (load === this.seq && mine === this.rseq && id === this.meterId) this.detail = d;
+      return '';
+    } catch (err) {
+      return describeError(err); // the card keeps what it has
     }
   }
 
