@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -19,7 +19,7 @@ from ..tickets.hours import _local_instant
 from . import guests, model, notices, occ
 from .access import Ctx, Denied, detail_level, get_visible, scope_of
 from .calendars import new_id, user_label
-from .recurrence import LOCAL_FMT, RuleError, parse_rule, series_end
+from .recurrence import LOCAL_FMT, RuleError, dates_before, parse_rule, series_end
 
 UTC = dt.timezone.utc
 
@@ -172,14 +172,18 @@ def name_conflicts(ctx: Ctx, conflicts: list[dict[str, Any]]) -> list[dict[str, 
     return conflicts
 
 
-def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, exclude: set[str] = frozenset(), skip_rule_checks: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
+def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, exclude: set[str] = frozenset(), skip_rule_checks: bool = False,
+             kept_start: bool = False, split: bool = False) -> tuple[list[HolderPlan], dict[str, Any]]:
     """Applies hours, holidays, duration, step, lead, horizon, capacity, conflicts and approval. Raises 422 for a hard rule; returns the
-    per-holder plan and the soft findings (outside_hours, holiday_hits, capacity_ok)."""
+    per-holder plan and the soft findings (outside_hours, holiday_hits, capacity_ok). `kept_start`: a booking whose start did not change - how long
+    ahead a room must be booked was settled when it was. `split`: the dates that were left of a series that exists."""
     conn = ctx.conn
     ev_like = {"id": "", "local_start": d.local_start.strftime(LOCAL_FMT), "local_end": d.local_end.strftime(LOCAL_FMT), "tz": d.tz, "rrule": d.rrule,
                "exdates_json": "[]", "holiday_skip": int(d.holiday_skip)}
     try:
         d.occs = occ.event_occurrences(conn, ev_like, settings, now)  # type: ignore[arg-type]
+        if not d.occs and split:  # it goes on past the window: its first dates there
+            d.occs = occ.event_occurrences(conn, ev_like, settings, now, window=(d.starts, d.starts + dt.timedelta(days=settings["series_horizon_days"])))  # type: ignore[arg-type]
     except RuleError as exc:
         raise _422(exc.code, "הסדרה ארוכה מדי." if exc.code == "series_too_large" else "חוק החזרתיות אינו נתמך.") from None
     if not d.occs:
@@ -194,7 +198,7 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
             if not strong:
                 if cal["min_minutes"] and minutes < cal["min_minutes"] or cal["max_minutes"] and minutes > cal["max_minutes"]:
                     raise _422("duration_out_of_bounds", "משך האירוע מחוץ למותר ביומן.", calendar_id=cal["id"], min=cal["min_minutes"], max=cal["max_minutes"])
-                if now + dt.timedelta(minutes=cal["lead_min"]) > d.starts or d.starts > now + dt.timedelta(days=cal["horizon_days"]):
+                if not (kept_start and cal["id"] != d.cal["id"]) and (now + dt.timedelta(minutes=cal["lead_min"]) > d.starts or d.starts > now + dt.timedelta(days=cal["horizon_days"])):
                     raise _422("outside_booking_window", "ההזמנה מחוץ לחלון ההזמנה של היומן.", calendar_id=cal["id"])
             if d.local_start.minute % cal["slot_step_min"] or d.local_end.minute % cal["slot_step_min"]:
                 raise _422("slot_step", "שעות ההזמנה חייבות להיות בקפיצות של הצעד שהוגדר ליומן.", calendar_id=cal["id"], step=cal["slot_step_min"])
@@ -346,6 +350,7 @@ def serialize(ctx: Ctx, ev: sqlite3.Row, cal: sqlite3.Row, role: str | None) -> 
     org = ev["organizer_user_id"] == ctx.principal.user_id
     level = detail_level(role, cal, organizer=org)
     strong = bool(role and model.ROLE_RANK[role] >= model.ROLE_RANK["edit"])
+    own = occ.own_rooms(conn, ev)
     out: dict[str, Any] = {
         "id": ev["id"], "calendar_id": ev["calendar_id"], "kind": ev["kind"], "title": ev["title"] if level != "busy" else None, "notes": ev["notes"] if level == "full" else None,
         "start": ev["starts_at"], "end": ev["ends_at"], "all_day": bool(ev["all_day"]), "tz": ev["tz"], "rrule": ev["rrule"], "holiday_skip": bool(ev["holiday_skip"]),
@@ -356,7 +361,7 @@ def serialize(ctx: Ctx, ev: sqlite3.Row, cal: sqlite3.Row, role: str | None) -> 
         "revision": ev["revision"], "recurring": bool(ev["rrule"] or ev["override_of"]), "source": ev["source"], "sync_flag": ev["sync_flag"] if strong else None,
         "can": {"edit": bool(org and ev["state"] in ("pending", "confirmed") and role and model.ROLE_RANK[role] >= 1) or strong,
                 "cancel": bool(org or strong), "approve": bool(role == "manage")},
-        "rooms": [{"room_calendar_id": r["room_calendar_id"], "state": r["state"], "contested": bool(r["contested"])} for r in
+        "rooms": [{"room_calendar_id": r["room_calendar_id"], "state": own.get(r["room_calendar_id"], r["state"]), "contested": bool(r["contested"])} for r in
                   conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (ev["override_of"] or ev["id"],)).fetchall()],
     }
     # CAL-GRID-EDIT-2343: the approved slot a change request keeps (shown dotted until the decision), and whether "בטל" may still restore it
@@ -560,6 +565,7 @@ def withdraw(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any],
         return {"event": get(ctx, eid), "change_withdrawn": True}
     _touch(conn, eid, p.user_id, stamp, state="withdrawn", cancelled_from="pending")
     conn.execute("UPDATE cal_event_rooms SET state = 'withdrawn' WHERE event_id = ? AND state = 'pending'", (eid,))
+    occ.follow_series(conn, eid, "withdrawn")
     _log(conn, eid, "withdraw", p.user_id, "", None, stamp)
     guests.reset_erase_after(conn, eid, settings, now)
     occ.rebuild(conn, eid, settings, now)
@@ -613,6 +619,11 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     if scope == "occurrence" and ev["rrule"]:
         merged.pop("rrule", None)
         merged.pop("holiday_skip", None)
+    split = scope == "following" and bool(ev["rrule"]) and str(ostart)[:10] > ev["local_start"][:10]
+    if split:
+        if not _series_has(conn, ev, settings, str(ostart), now):
+            raise ApiError(404, "not_found", "המועד לא נמצא בסדרה.")
+        merged = _from_date(ev, body, merged, str(ostart))
     d = draft_from(ctx, settings, {**merged, "calendar_id": target_cal["id"]}, target_cal, target_role or "view")
     held = occ.held_of(ev)
     if held and ev["state"] == "pending" and scope == "series" and not ev["rrule"] and _on_slot(d, target_cal, held):
@@ -640,9 +651,17 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         d.rrule = None
     changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]))
     exclude = occ.family(conn, eid)
-    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time)
+    rooms = _rooms_held(conn, ev) if changed_time else {}
+    was = _parse_start_utc(ev, ostart) if scope == "occurrence" and ev["rrule"] else model.parse_utc(ev["starts_at"], "s")
+    if _inside(ev, d, was, scope):  # nothing is asked for beyond what the room already gave
+        rooms = {k: v for k, v in rooms.items() if v[1] != "confirmed"}
+    d.rooms = [r for r, _ in rooms.values()]
+    plans, findings = evaluate(ctx, settings, d, now, exclude=exclude, skip_rule_checks=not changed_time, kept_start=d.starts == was, split=split)
+    # a room that was approved and would have to wait at the new time; one that still waited goes on waiting
+    lost_room = any(pl.state == "pending" and rooms[pl.cal["id"]][1] == "confirmed" for pl in plans[1:])
     new_held: dict[str, Any] | None = held if ev["state"] == "pending" else None
-    if changed_time and ev["state"] == "confirmed" and any(pl.state == "pending" for pl in plans):
+    one_date = bool(ev["override_of"]) or scope == "occurrence"  # its rooms follow the series: it cannot wait for a room by itself
+    if changed_time and (ev["state"] == "confirmed" and plans[0].state == "pending" or lost_room and (ev["state"] == "confirmed" or one_date)):
         contested = any(pl.contested for pl in plans)
         if ev["rrule"] or ev["override_of"] or scope != "series" or len(plans) > 1:
             raise ApiError(409, "change_needs_new_request", "שינוי השעה דורש אישור מחדש. בטל את ההזמנה ובקש שוב.", details={"contested": contested})
@@ -660,6 +679,19 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         orphans = sorted(r["override_start"] for r in conn.execute("SELECT override_start FROM cal_events WHERE override_of = ? AND state <> 'cancelled'", (eid,)).fetchall() if r["override_start"] not in valid)
         if orphans and body.get("accept_orphans") is not True:
             raise ApiError(409, "orphaned_overrides", "שינויים בודדים יאבדו.", details={"orphans": orphans, "count": len(orphans)})
+    whole = scope == "series" or scope == "following" and str(ostart)[:10] <= ev["local_start"][:10]
+    for pl in plans if changed_time and whole and ev["rrule"] else []:
+        if pl.state != "confirmed" or (rooms[pl.cal["id"]][1] if pl is not plans[0] else ev["state"]) != "pending":
+            continue
+        # the dates with a row of their own keep their hours and are confirmed with the series (`follow_series`): they are compared too
+        dates = [x for x in occ.waiting_dates(conn, ev, pl.cal["id"]) if x["override_start"] not in orphans]
+        met = name_conflicts(ctx, occ.blockers(conn, pl.cal, occ.date_spans(dates), settings, exclude=exclude, now=now))
+        if met and settings["contested_requests"] == "reject":
+            raise ApiError(409, "conflict", "הזמן תפוס.", details={"conflicts": met, "suggestions": []})
+        if met:
+            pl.contested, pl.state = True, "pending"
+    if changed_time:
+        new_state = plans[0].state
     target = eid
     if scope == "occurrence" and ev["rrule"]:
         if not _series_has(conn, ev, settings, ostart, now):
@@ -676,27 +708,24 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             _insert_event(conn, row)
         occ.rebuild(conn, eid, settings, now)
     elif scope == "following" and ev["rrule"]:
-        if not _series_has(conn, ev, settings, ostart, now):
+        if not split and not _series_has(conn, ev, settings, ostart, now):
             raise ApiError(404, "not_found", "המועד לא נמצא בסדרה.")
-        first = dt.datetime.strptime(ev["local_start"], LOCAL_FMT).date()
         target = eid
-        if dt.datetime.strptime(ostart, LOCAL_FMT).date() > first:
+        if split:
             target = new_id("evt")
-            if not time_change or "start" not in body:  # the new series starts at the chosen occurrence, same wall-clock times unless moved
-                dur = dt.datetime.strptime(ev["local_end"], LOCAL_FMT) - dt.datetime.strptime(ev["local_start"], LOCAL_FMT)
-                ls = dt.datetime.strptime(ostart, LOCAL_FMT).replace(hour=d.local_start.hour, minute=d.local_start.minute)
-                d.local_start, d.local_end = ls, ls + dur
-                d.starts, d.ends = _parse_start_utc(ev, ls.strftime(LOCAL_FMT)), _local_instant((ls + dur).date(), (ls + dur).time(), ZoneInfo(ev["tz"]))
             _cut_before(conn, ev, ostart, p.user_id, stamp)
-            cols = _cols(d, new_state, p.user_id, stamp)
-            cols["rrule"] = d.rrule if "rrule" in body else ev["rrule"]
+            by = d.local_start - dt.datetime.strptime(ostart, LOCAL_FMT)  # a date that was taken out stays out, also at the new hours
+            out = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in json.loads(ev["exdates_json"] or "[]") if x >= ostart)
+            cols = _cols(d, new_state, p.user_id, stamp)  # the series that was compared
             sup = series_end(parse_rule(cols["rrule"]), d.local_start, d.local_end, d.tz, 400) if cols["rrule"] else None
             cols["series_until"] = model.iso(sup) if sup else None
             row = {"id": target, "calendar_id": ev["calendar_id"], "kind": ev["kind"], "organizer_user_id": ev["organizer_user_id"], "source": "arx", "created_by": p.user_id,
-                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": "[]", **cols}
+                   "created_at": stamp, "updated_by": p.user_id, "updated_at": stamp, "exdates_json": json.dumps(out), **cols}
             _insert_event(conn, row)
+            moved = {pl.cal["id"]: (pl.state, int(pl.contested)) for pl in plans[1:]}
             for r in conn.execute("SELECT * FROM cal_event_rooms WHERE event_id = ?", (eid,)).fetchall():
-                conn.execute("INSERT INTO cal_event_rooms(event_id, room_calendar_id, state, contested) VALUES (?,?,?,?)", (target, r["room_calendar_id"], r["state"], r["contested"]))
+                conn.execute("INSERT INTO cal_event_rooms(event_id, room_calendar_id, state, contested) VALUES (?,?,?,?)",
+                             (target, r["room_calendar_id"], *moved.get(r["room_calendar_id"], (r["state"], r["contested"]))))
             conn.execute("UPDATE cal_events SET override_of = ? WHERE override_of = ? AND override_start >= ?", (target, eid, ostart))
             occ.rebuild(conn, eid, settings, now)
         else:
@@ -722,9 +751,48 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         if changed_time:
             for pl in plans[1:]:
                 conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (pl.state, int(pl.contested), eid, pl.cal["id"]))
+                if pl.state != rooms[pl.cal["id"]][1] and not ev["override_of"]:
+                    _log(conn, eid, "request" if pl.state == "pending" else "approve", p.user_id, "change:contested" if pl.contested else "change", pl.cal["id"], stamp)
+            occ.follow_series(conn, eid, new_state)
         target = eid
+    if changed_time and ev["override_of"]:
+        _rooms_back(ctx, settings, d, ev, now, exclude)
     occ.rebuild(conn, target, settings, now)
     return {"event": get(ctx, target), "orphaned_overrides": orphans}
+
+
+def _inside(ev: sqlite3.Row, d: Draft, was: dt.datetime, scope: str) -> bool:
+    """Whether the new time lies inside the one the booking (or the date that starts at `was`) already has.
+    A series also stays the same series with the same local start: the dates that were taken out of it are known by their start, and a series that
+    is split or stops repeating forgets them."""
+    if scope == "following":
+        return False
+    if d.rrule or scope == "series" and ev["rrule"]:
+        return (d.rrule, d.tz, int(d.holiday_skip), d.local_start.strftime(LOCAL_FMT)) == (ev["rrule"], ev["tz"], ev["holiday_skip"], ev["local_start"]) \
+            and d.local_end.strftime(LOCAL_FMT) <= ev["local_end"]
+    return d.starts >= was and d.ends <= was + (model.parse_utc(ev["ends_at"], "e") - model.parse_utc(ev["starts_at"], "s"))
+
+
+def _rooms_held(conn: sqlite3.Connection, ev: sqlite3.Row) -> dict[str, tuple[sqlite3.Row, str]]:
+    """{room: (its calendar, state)} the booking holds or waits for; for one date of a series those of the series that the date did not give up."""
+    own = occ.own_rooms(conn, ev)
+    rows = conn.execute("SELECT c.*, r.state AS half_state FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id "
+                        "WHERE r.event_id = ? AND r.state IN ('pending','confirmed') AND c.archived_at IS NULL", (ev["override_of"] or ev["id"],)).fetchall()
+    return {r["id"]: (r, r["half_state"]) for r in rows if r["id"] not in own}
+
+
+def _rooms_back(ctx: Ctx, settings: dict[str, Any], d: Draft, date: sqlite3.Row, now: dt.datetime, exclude: set[str]) -> None:
+    """A date that moved: a room it had given up follows the series again only when a new booking of that room, at the new time and by the same
+    person, would be confirmed at once. Taken, closed or waiting for an approval: the room stays given up."""
+    conn = ctx.conn
+    for room in conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? AND r.state = 'displaced' "
+                             "AND c.id <> ? AND c.archived_at IS NULL", (date["id"], date["calendar_id"])).fetchall():
+        try:
+            plans, _ = evaluate(ctx, settings, replace(d, rooms=[room]), now, exclude=exclude)
+        except (ApiError, model.Invalid):
+            continue
+        if plans[-1].state == "confirmed":
+            conn.execute("DELETE FROM cal_event_rooms WHERE event_id = ? AND room_calendar_id = ?", (date["id"], room["id"]))
 
 
 def _on_slot(d: Draft, cal: sqlite3.Row, held: dict[str, Any]) -> bool:
@@ -765,12 +833,18 @@ def restore(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], 
     if model.parse_utc(ev["ends_at"], "e") <= now:
         raise _422("past_immutable", "האירוע כבר הסתיים.")
     d = draft_from(ctx, settings, {**_merged_body(ev, {}), "calendar_id": ev["calendar_id"]}, cal, role or "view")
+    d.rooms = conn.execute("SELECT c.* FROM cal_event_rooms r JOIN cal_calendars c ON c.id = r.room_calendar_id WHERE r.event_id = ? "
+                           "AND r.state IN ('cancelled','withdrawn','confirmed') AND c.archived_at IS NULL", (eid,)).fetchall()
+    waited = {r["id"] for r in d.rooms if _room_waited(conn, eid, r["id"])}
     plans, _ = evaluate(ctx, settings, d, now, exclude=occ.family(conn, eid), skip_rule_checks=True)
-    if prev == "confirmed" and any(pl.conflicts for pl in plans):
-        raise ApiError(409, "conflict", "המועד נתפס בינתיים.", details={"conflicts": [c for pl in plans for c in pl.conflicts]})
+    met = [c for pl in plans if pl.cal["id"] not in waited for c in pl.conflicts]
+    if prev == "confirmed" and met:
+        raise ApiError(409, "conflict", "המועד נתפס בינתיים.", details={"conflicts": met})
     stamp = model.iso(now)
     _touch(conn, eid, p.user_id, stamp, state=prev, cancelled_from=None)
-    conn.execute("UPDATE cal_event_rooms SET state = ? WHERE event_id = ? AND state IN ('cancelled','withdrawn')", (prev, eid))
+    for pl in plans[1:]:  # as it was: an approval that was given still stands, unless the room was booked meanwhile
+        back = "pending" if pl.cal["id"] in waited or pl.contested else "confirmed"
+        conn.execute("UPDATE cal_event_rooms SET state = ?, contested = ? WHERE event_id = ? AND room_calendar_id = ?", (back, int(pl.contested), eid, pl.cal["id"]))
     _log(conn, eid, "reopen", p.user_id, "restore", None, stamp)  # the history reads it as reopened (undo)
     guests.reset_erase_after(conn, eid, settings, now)
     notices.withdraw_for(conn, eid, now)
@@ -778,6 +852,12 @@ def restore(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], 
     for hook in ON_EVENT_RESTORED:
         hook(conn, eid, now)
     return {"event": get(ctx, eid), "state": prev}
+
+
+def _room_waited(conn: sqlite3.Connection, eid: str, room_id: str) -> bool:
+    """Whether the room still waited for a decision when the booking was cancelled: the last thing the history says about it is a request."""
+    r = conn.execute("SELECT action FROM cal_approvals WHERE event_id = ? AND room_calendar_id = ? ORDER BY rowid DESC LIMIT 1", (eid, room_id)).fetchone()
+    return r is not None and r["action"] in ("request", "reopen")
 
 
 def _merged_body(ev: sqlite3.Row, body: dict[str, Any]) -> dict[str, Any]:
@@ -788,6 +868,29 @@ def _merged_body(ev: sqlite3.Row, body: dict[str, Any]) -> dict[str, Any]:
         if k in body:
             base[k] = body[k]
     return base
+
+
+def _from_date(ev: sqlite3.Row, body: dict[str, Any], merged: dict[str, Any], ostart: str) -> dict[str, Any]:
+    """CALENDAR-COUNT-SPLIT-2830: the proposed values of a series that is split at `ostart`, as they will be stored - so that what is compared with the
+    bookings that exist is the new series and not the old one. It starts at that date unless the user moved it, and a rule with a COUNT goes on
+    counting: every date of the rule before the split was one of them, also one that was taken out or moved. A number that the user changed holds."""
+    zone, first, ls = ZoneInfo(ev["tz"]), dt.datetime.strptime(ev["local_start"], LOCAL_FMT), dt.datetime.strptime(ostart, LOCAL_FMT)
+    out = dict(merged)
+    if "start" not in body:
+        out["start"] = model.iso(_parse_start_utc(ev, ostart))
+        end = model.parse_utc(body["end"], "end").astimezone(zone).replace(tzinfo=None) if "end" in body else dt.datetime.strptime(ev["local_end"], LOCAL_FMT)
+        if "end" not in body or end <= ls:  # a new end that is sent by itself is read of the first date, unless it is past the date of the split
+            end += ls - first
+            out["end"] = model.iso(_local_instant(end.date(), end.time(), zone))
+    was, text = parse_rule(ev["rrule"]), merged["rrule"]
+    try:
+        same = was.count is not None and parse_rule(text).count == was.count
+    except (RuleError, AttributeError):
+        same = False  # no rule, or one that `draft_from` refuses
+    if same:
+        left = was.count - dates_before(was, first, ls)
+        out["rrule"] = ";".join(f"COUNT={left}" if x.strip().upper().startswith("COUNT=") else x for x in text.strip().upper().removeprefix("RRULE:").split(";"))
+    return out
 
 
 def _cols(d: Draft, state: str, who: str, stamp: str) -> dict[str, Any]:

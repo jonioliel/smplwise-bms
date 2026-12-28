@@ -321,6 +321,8 @@ def test_the_manager_is_told_that_somebody_gets_no_reminder(w):
         return {i["title"]: i["no_reminder"] for i in planned(w, user)["items"]}
     assert said("lior") == {"סיור חניון": False}  # reminders are off here, as in a new installation: nobody gets one
     w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+    assert said("lior") == {"סיור חניון": False}  # SHIFT-REMIND-WORKER-2830: they hear it, also without a right to the maintenance
+    w.run("INSERT INTO settings(key, value) VALUES ('shift.settings', '{\"tasks\": {\"remind_workers\": false}}') ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     assert said("lior") == {"סיור חניון": True}
     assert said() == {"סיור חניון": True, "בלי צוות": False} and mine["owner_team_id"] is None  # joni runs every team
     on = on_now(w)

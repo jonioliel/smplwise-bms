@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -36,9 +36,13 @@ from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
 from . import bill_catch_up
+from . import bill_credit
+from . import bill_part_measured
 from . import bill_ledger as bl
 from . import bill_readings
+from . import bill_payments
 from . import bill_removed
+from . import bill_rounds
 from . import how_to_pay
 from . import energy_calendar as ecal
 from . import energy_calibration as ecb
@@ -130,11 +134,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
     "catch_up": {"hold": False, "tell": True},  # METER-CATCH-UP-HOLD-2820, the electricity bills alone (water: water_settings; services/bill_catch_up.py)
+    "part_measured": {"hold": True},  # ELEC-PART-MEASURED-HOLD-2830, the electricity bills alone (water: water_settings.HOLD_PART)
     "silent": {"tell": False},  # BILL-SUBTRACTED-SILENT-2820, the electricity bills alone as well
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
     "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
+    "overpaid": bill_credit.NEXT_BILL,  # BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, or is only shown
+    "explain_unused_reading": True,  # WATER-OPENING-READING-2830: a typed reading that does not change the bill says why; electricity and water
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -176,8 +183,11 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["catch_up"] = {"hold": out["catch_up"]["hold"] is True, "tell": out["catch_up"]["tell"] is not False}
+    out["part_measured"] = {"hold": out["part_measured"]["hold"] is not False}
     out["silent"] = {"tell": out["silent"]["tell"] is True}
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
+    out["overpaid"] = bill_credit.SHOW if out["overpaid"] == bill_credit.SHOW else bill_credit.NEXT_BILL
+    out["explain_unused_reading"] = out["explain_unused_reading"] is not False
     return out
 
 
@@ -225,6 +235,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "catch_up" in patch:
         cur["catch_up"].update(patch["catch_up"])
         changed.append("catch_up")
+    if "part_measured" in patch:
+        cur["part_measured"].update(patch["part_measured"])
+        changed.append("part_measured")
     if "silent" in patch:
         cur["silent"].update(patch["silent"])
         changed.append("silent")
@@ -240,6 +253,12 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "paid_correction_to_pay" in patch:
         cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
         changed.append("paid_correction_to_pay")
+    if "overpaid" in patch:
+        cur["overpaid"] = patch["overpaid"]
+        changed.append("overpaid")
+    if "explain_unused_reading" in patch:
+        cur["explain_unused_reading"] = patch["explain_unused_reading"] is not False
+        changed.append("explain_unused_reading")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
@@ -1403,6 +1422,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
             notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
+            if coef >= 0 and bill_part_measured.left_off(provider, mid, known_to, w_end):
+                entry["stopped"] = True  # ELEC-PART-MEASURED-HOLD-2830; one that is taken off waits for a reason of its own (`meter_silent`)
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
@@ -1440,9 +1461,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
-    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
-    if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
+    said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if said:  # first, so that it is never the one that has no place left
+        notes.insert(0, bill_note("paid_before", said[0], text_in=said[1]))
+    off = bill_credit.expected(KIND, conn, settings, customer["id"], totals["total"], replaces)
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1467,7 +1489,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
+        **how_to_pay.for_paper(settings, off["credit"]["to_pay"] if off else totals["total"], bool(before) and not said), **before, **off,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1754,7 +1776,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
-    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else set()  # the payments behind the corrected bills once, not per period
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed, removals=off)
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
@@ -1788,7 +1810,7 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
     return ["pdf"]
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: set[str] | None = None) -> dict[str, Any]:
     """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM energy_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
@@ -1858,7 +1880,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
         "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
         "actions": bill_actions(row),
         "pdf": pdf_state(conn, row),
-        **bl.about_customer(KIND, conn, row),
+        **bill_payments.of(KIND, conn, row, snapshot), **bl.about_customer(KIND, conn, row),
     })
     return out
 
@@ -1939,8 +1961,9 @@ def mark_sent(conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, 
     bl.mark_sent(KIND, conn, bid, at, how, note, actor, request_id, row_version)
 
 
-def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
-    bl.mark_paid(KIND, conn, bid, at, reference, actor, request_id, row_version)
+def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None,
+              amount: str | None = None, client_request_id: str | None = None) -> None:
+    bill_payments.pay(KIND, conn, bid, amount, at, reference, actor, request_id, row_version, client_request_id)
 
 
 def void_bill(conn: sqlite3.Connection, bid: str, reason: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
@@ -1973,13 +1996,24 @@ def _bills_failed(db: Database) -> None:
     energy_notify.bills_failed(db, KIND, energy_notify.FAILED_SOURCE)
 
 
+def _days_not_billed(db: Database, provider: Any, now: dt.datetime) -> None:
+    from . import energy_notify
+
+    energy_notify.days_not_billed(db, KIND, energy_notify.DAYS_SOURCE, provider, now)
+
+
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
-    """One pass of the automatic generation (services/bill_ledger.auto_generate). Idempotent: the (account, period) run row is written in
+    """`auto_round` without a pause."""
+    return bill_rounds.whole(auto_round(db, provider, now, settings))
+
+
+def auto_round(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> Generator[None, None, AutoOutcome]:
+    """One pass of the automatic generation (services/bill_ledger.auto_round). Idempotent: the (account, period) run row is written in
     the same transaction as the draft, and the write re-checks it, so a second process, a double tick or a restart in the middle never
     makes a second bill. The computation runs before the write lock. The names below are looked up when the pass calls them (test seams)."""
     fixed = provider
     now = now or now_utc()
-    return bl.auto_generate(KIND, db, now, bl.AutoHooks(
+    return bl.auto_round(KIND, db, now, bl.AutoHooks(
         log=log,
         read_settings=lambda c: read_settings(c),
         provider=lambda c: fixed or get_provider(c, settings),
@@ -1992,6 +2026,8 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
         hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
         bills_failed=lambda d: _bills_failed(d),
+        days_not_billed=lambda d: _days_not_billed(d, lambda c: fixed or get_provider(c, settings), now),
+        hold_part=lambda c, snapshot: bool(bill_part_measured.meters(snapshot)) and read_settings(c)["part_measured"]["hold"],
     ))
 
 
@@ -2021,17 +2057,20 @@ def retention(db: Database, data_dir: Path | None, now: dt.datetime | None = Non
 
 
 def janitor(db: Database, settings: Any = None) -> AutoOutcome | None:
-    """The janitor step (main.janitor_tick, every 30 s): the automatic generation at most every 5 minutes, retention hourly."""
+    """The janitor step (main.janitor_tick, every 30 s): the automatic generation at most every 5 minutes, retention hourly.
+    A long round is done in parts, a part in every pass (services/bill_rounds.py)."""
     import time
 
     key = str(getattr(db, "path", ""))
     if time.monotonic() - _LAST_RETENTION.get(key, -1e9) >= RETENTION_EVERY_S:
         _LAST_RETENTION[key] = time.monotonic()
         retention(db, getattr(settings, "data_dir", None))
-    if time.monotonic() - _LAST_AUTO.get(key, -1e9) < AUTO_EVERY_S:
-        return None
-    _LAST_AUTO[key] = time.monotonic()
-    return auto_generate(db, settings=settings)
+    if not bill_rounds.running(KIND.name, key):
+        if time.monotonic() - _LAST_AUTO.get(key, -1e9) < AUTO_EVERY_S:
+            return None
+        _LAST_AUTO[key] = time.monotonic()
+        bill_rounds.begin(KIND.name, key, auto_round(db, settings=settings))
+    return bill_rounds.turn(KIND.name, key)
 
 
 # ====================================================================== PDF storage

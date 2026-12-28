@@ -92,17 +92,26 @@ def rebuild(conn: sqlite3.Connection, event_id: str, settings: dict[str, Any], n
     """Rewrites the cached rows of one event (and, for a series, of its override rows). Returns the number of rows written."""
     ev = conn.execute("SELECT * FROM cal_events WHERE id = ?", (event_id,)).fetchone()
     conn.execute("DELETE FROM cal_occurrences WHERE event_id IN (?, ?)", (event_id, held_id(event_id)))
-    if ev is None or ev["state"] in TERMINAL:
+    if ev is None:
         return 0
+    if ev["state"] in TERMINAL:  # its dates hold nothing either: each one is read again below, against a series that is over
+        return 0 if ev["override_of"] else _rebuild_dates(conn, event_id, settings, now)
+    if ev["override_of"]:
+        series = conn.execute("SELECT state FROM cal_events WHERE id = ?", (ev["override_of"],)).fetchone()
+        if series is not None and series["state"] in TERMINAL:
+            return 0
     held = held_of(ev)
     if held and ev["state"] == "pending":  # CAL-GRID-EDIT-2343: the approved slot a change request keeps, confirmed until the decision
         conn.execute("INSERT OR REPLACE INTO cal_occurrences(event_id, holder_calendar_id, room_calendar_id, occ_start, occ_end, local_start, state) VALUES (?,?,?,?,?,?,?)",
                      (held_id(event_id), held["calendar_id"], None, held["starts_at"], held["ends_at"], held["local_start"], "confirmed"))
     base = ev["override_of"] or ev["id"]
+    own = own_rooms(conn, ev)
     halves: list[tuple[str, str | None, str]] = [(ev["calendar_id"], None, ev["state"])]
     for r in conn.execute("SELECT room_calendar_id, state FROM cal_event_rooms WHERE event_id = ?", (base,)).fetchall():
         if r["state"] not in TERMINAL:
-            st = ev["state"] if ev["override_of"] and ev["state"] in ("displaced", "done") else r["state"]
+            # a date that was displaced as a whole (before CALENDAR-DISPLACE-GUARD-2830) has no row of its own: all its rooms went with it
+            whole = ev["override_of"] and (ev["state"] == "done" or ev["state"] == "displaced" and not own)
+            st = own.get(r["room_calendar_id"], ev["state"] if whole else r["state"])
             halves.append((r["room_calendar_id"], r["room_calendar_id"], st))
     written = 0
     for o in event_occurrences(conn, ev, settings, now):
@@ -110,10 +119,46 @@ def rebuild(conn: sqlite3.Connection, event_id: str, settings: dict[str, Any], n
             conn.execute("INSERT OR REPLACE INTO cal_occurrences(event_id, holder_calendar_id, room_calendar_id, occ_start, occ_end, local_start, state) VALUES (?,?,?,?,?,?,?)",
                          (event_id, holder, room, model.iso(o.start_utc), model.iso(o.end_utc), o.key, state))
             written += 1
+    return written if ev["override_of"] else written + _rebuild_dates(conn, event_id, settings, now)
+
+
+def _rebuild_dates(conn: sqlite3.Connection, series_id: str, settings: dict[str, Any], now: dt.datetime) -> int:
+    return sum(rebuild(conn, oid, settings, now) for (oid,) in conn.execute("SELECT id FROM cal_events WHERE override_of = ?", (series_id,)).fetchall())
+
+
+def own_rooms(conn: sqlite3.Connection, ev: sqlite3.Row) -> dict[str, str]:
+    """CALENDAR-DISPLACE-GUARD-2830: {calendar: state} of one date of a series where it differs from the series - what that date gave up, a room or
+    its own calendar, has a `cal_event_rooms` row of the override itself. A room without one follows the series, also while it still waits."""
     if not ev["override_of"]:
-        for (oid,) in conn.execute("SELECT id FROM cal_events WHERE override_of = ?", (event_id,)).fetchall():
-            written += rebuild(conn, oid, settings, now)
-    return written
+        return {}
+    return {r["room_calendar_id"]: r["state"] for r in conn.execute("SELECT room_calendar_id, state FROM cal_event_rooms WHERE event_id = ?", (ev["id"],)).fetchall()}
+
+
+def waiting_dates(conn: sqlite3.Connection, series: sqlite3.Row, holder_id: str) -> list[sqlite3.Row]:
+    """The dates with a row of their own that will hold `holder_id` once the series is approved there. `event_occurrences` leaves them out."""
+    home, out = holder_id == series["calendar_id"], []
+    for d in conn.execute("SELECT * FROM cal_events WHERE override_of = ? ORDER BY override_start", (series["id"],)).fetchall():
+        own = own_rooms(conn, d)
+        if d["state"] in TERMINAL or holder_id in own or d["state"] == "displaced" and not own or home and not (own and d["state"] == "pending"):
+            continue
+        out.append(d)
+    return out
+
+
+def confirmed_dates(conn: sqlite3.Connection, series: sqlite3.Row, now: dt.datetime) -> list[sqlite3.Row]:
+    """The dates still ahead that hold the calendar of the series by themselves, whatever the series waits for."""
+    return conn.execute("SELECT * FROM cal_events WHERE override_of = ? AND state = 'confirmed' AND ends_at > ? ORDER BY override_start", (series["id"], model.iso(now))).fetchall()
+
+
+def date_spans(dates: list[sqlite3.Row]) -> list[tuple[dt.datetime, dt.datetime]]:
+    return [(model.parse_utc(d["starts_at"], "s"), model.parse_utc(d["ends_at"], "e")) for d in dates]
+
+
+def follow_series(conn: sqlite3.Connection, series_id: str, state: str) -> None:
+    """A date that gave up a room while the series still waited for its own calendar takes the decision on the series, and a reopening too."""
+    was = ("rejected", "withdrawn", "expired") if state == "pending" else ("pending",)
+    conn.execute(f"UPDATE cal_events SET state = ? WHERE override_of = ? AND state IN ({','.join('?' * len(was))}) AND id IN (SELECT event_id FROM cal_event_rooms)",
+                 (state, series_id, *was))
 
 
 HELD_SUFFIX = "#held"

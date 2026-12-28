@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from ..errors import ApiError
+from . import shared_edit
 from .nvr_system import blocks, set_in_block, set_tag, tag
 from ..error_text import tpl
 
@@ -109,6 +110,13 @@ def _split_action(d0: int, t0: str, d1: int | None, t1: str) -> list[tuple[int, 
     if t1 != "00:00:00":
         out.append(((d0 + span) % 7, "00:00:00", t1))
     return out
+
+
+def unmoved(now: dict[str, Any], was: dict[str, Any] | None, new: dict[str, Any]) -> None:
+    """LOST-EDITS-REST-C-2830: 409 when the recorder holds something else than the form was opened with, in what the form writes. Called with the document that
+    was read just before the write, so nothing was sent. `was` None: an older page, which writes as before."""
+    if was is not None:
+        shared_edit.merge(now, was, new)
 
 
 def record_from_track(xml: str) -> dict[str, Any]:

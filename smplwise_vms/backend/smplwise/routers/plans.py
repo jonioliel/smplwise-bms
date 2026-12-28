@@ -24,7 +24,7 @@ from .. import sysnote
 from ..services import geometry_store
 from ..services import default_names as dn
 from ..services import plans_store as store
-from ..services import ha_scope
+from ..services import ha_scope, place_guard
 from ..services.access import camera_scope
 from ..services import plan_catalog, plan_dxf, plan_dxf_map, plan_render, plan_stylize, safe_paths, wall_path
 from ._common import rid as _rid
@@ -388,6 +388,7 @@ def publish_version(version_id: str, request: Request, principal: Principal = De
 
         require_circuit_switches(conn, principal, request, v["floor_id"], structure_pending, "plan.version.publish")
     previous = _published(conn, v["floor_id"])
+    guard = place_guard.PlaceGuard(conn, principal)
     if previous:
         store.archive_version(conn, previous["id"], now)
     store.publish_version(conn, version_id, principal.user_id, now)
@@ -395,6 +396,7 @@ def publish_version(version_id: str, request: Request, principal: Principal = De
     # otherwise they keep their old version id and the map reports needs_alignment (T038).
     carried, pending = _carry_anchors(conn, get_version(conn, version_id), now)
     structure = geometry_store.publish(conn, get_version(conn, version_id), principal.user_id, now) if structure_pending is not None else None
+    guard.check()
     audit(conn, actor=principal, action="plan.version.publish", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
           details={"version_id": version_id, "previous_version_id": previous["id"] if previous else None, "anchors_carried": carried, "needs_alignment": pending,
                    "same_geometry": bool(previous) and _geometry(previous) == _geometry(v),
@@ -459,6 +461,7 @@ def rollback_version(version_id: str, body: RollbackIn, request: Request, princi
         so = out.with_name(out.stem + ".stylized.png")
         shutil.copyfile(stylized_src, so)
         stylized_rel = str(so.relative_to(settings.data_dir).as_posix())
+    guard = place_guard.PlaceGuard(conn, principal)
     if previous:
         store.archive_version(conn, previous["id"], now)
     store.bump_version(conn, version_id)
@@ -470,6 +473,12 @@ def rollback_version(version_id: str, body: RollbackIn, request: Request, princi
     restored = get_version(conn, restored_id)
     carried, pending = _carry_anchors(conn, restored, now)
     geometry_store.copy_published(conn, v, restored, principal.user_id, now)
+    try:
+        guard.check()
+    except ApiError:  # the copied pictures belong to no version
+        for made in (out, out.with_name(out.stem + ".stylized.png")):
+            made.unlink(missing_ok=True)
+        raise
     audit(conn, actor=principal, action="plan.version.rollback", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
           details={"restored_from": version_id, "version_id": restored_id, "previous_version_id": previous["id"] if previous else None, "anchors_carried": carried, "needs_alignment": pending})
     return localize_for(conn, principal, version_row(restored))

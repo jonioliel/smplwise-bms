@@ -21,7 +21,7 @@ and is kept as the owner's kill switch, owner decision O9 a of 14.11.2026: the s
 - POST   /access-grants/pending-contacts/{id}/accept   owner answer 7: a technician the vendor added
 - POST   /access-grants/pending-contacts/{id}/reject   lead decision 6: reject and delete
 - PUT    /access-grants/entrances/{station_id}  the "entrance for external people" flag
-- GET|PUT /access-grants/settings               system administrator only
+- GET|PUT|PATCH /access-grants/settings               system administrator only
 - POST   /access-grants/revoke-all              R10, system administrator, typed confirmation
 SHAREDID-293 (owner decisions 2026-10-20; services/access_external.py):
 - GET    /access-grants/digest                  the last weekly period over the grants the caller may see (decision 4)
@@ -53,7 +53,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn
@@ -64,7 +64,9 @@ from ..services import access_external as ax
 from ..services import access_grants_store as store
 from ..services import access_grants as ag
 from ..services import access_request as ar
+from ..services import shared_edit
 from ._common import db_of as _db, rid as _rid
+from ._form_change import FormChange
 from ..wire import access_grants as W
 from ..wire import wire
 
@@ -309,35 +311,54 @@ def get_readiness(request: Request, principal: Principal = Depends(current_princ
 
 @router.put("/access-grants/settings", **wire(W.AccessGrantsSettings))
 def put_settings(body: SettingsIn, request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
-    db = _db(request)
-    with db.connection(label="access_grants.settings") as conn:
+    with _db(request).connection(label="access_grants.settings") as conn:
+        return _save_settings(conn, principal, request, body)
+
+
+@router.patch("/access-grants/settings", **wire(W.AccessGrantsSettings))
+def change_settings(body: FormChange, request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: the settings dialog - only what it changed. 409 `changed_meanwhile` when a field moved since the dialog was opened."""
+    with _db(request).connection(label="access_grants.settings") as conn:
         require(conn, principal, "system.configure", INSTALLATION)
-        changes = {k: v for k, v in body.model_dump().items() if v is not None}
-        if not changes:
-            raise ApiError(422, "validation", "לא נשלחה הגדרה לשינוי.")
-        # system.configure was required above, before the empty-body check (that order is kept)
-        require_system_admin(conn, principal, action="settings.changed", request_id=_rid(request), details={"keys": sorted(changes)},
+        require_system_admin(conn, principal, action="settings.changed", request_id=_rid(request), details={"keys": sorted(body.changes)},
                              text="רק מנהל מערכת יכול לשנות הגדרה זו.", configure_checked=True)
-        for name, key in (("external_grants", ag.FLAG_KEY), ("cards", ag.CARDS_KEY)):
-            if changes.get(name) == "on" and not ag.go_live_permitted():
-                audit(conn, actor=principal, action="settings.changed", decision="denied", resource_type="installation", resource_id="*", request_id=_rid(request),
-                      reason="access_grants_not_permitted", details={"key": key, "requested": "on"})
-                raise ApiError(409, "access_grants_not_permitted", "הפעלת גישה זמנית לאנשים חיצוניים דורשת אישור הפעלה נפרד מבעל המערכת, והאישור הזה אינו פעיל כעת.")
-        keys = {"external_grants": ag.FLAG_KEY, "max_days": ag.MAX_DAYS_KEY, "max_doors": ag.MAX_DOORS_KEY, "phone_fresh_days": ag.FRESH_KEY,
-                "code_hour": ag.CODE_HOUR_KEY, "local_approvers": ag.LOCAL_KEY, "cards": ag.CARDS_KEY, "denied_alert": "access.external.denied_alert",
-                "pending_retention_days": ag.PENDING_RETENTION_KEY, "pending_max_per_vendor": ag.PENDING_CAP_KEY}
-        before = ag.settings_view(conn)
-        for name, value in changes.items():
-            if name in _SCREEN_KEYS:
-                continue
-            set_setting(conn, keys[name], str(value))
-            audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
-                  details={"key": keys[name], "before": before.get(name), "after": value})
-        # SHAREDID-293: the screen's settings (the digest's channel is its notification policy - one truth)
-        for key, old, new in ax.apply_settings(conn, {k: v for k, v in changes.items() if k in _SCREEN_KEYS}):
-            audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
-                  details={"key": key, "before": old, "after": new})
-        return {**ag.settings_view(conn), **ax.settings_view(conn)}
+        stored = {k: v for k, v in {**ag.settings_view(conn), **ax.settings_view(conn)}.items() if k in SettingsIn.model_fields}
+        merged = shared_edit.merge(stored, body.was, body.changes)
+        try:
+            checked = SettingsIn.model_validate(merged)
+        except ValidationError as e:
+            raise field_error("ערך לא תקין.", sorted({str(x["loc"][0]) for x in e.errors() if x["loc"]})) from None
+        return _save_settings(conn, principal, request, checked)
+
+
+def _save_settings(conn: sqlite3.Connection, principal: Principal, request: Request, body: SettingsIn) -> dict[str, Any]:
+    require(conn, principal, "system.configure", INSTALLATION)
+    changes = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not changes:
+        raise ApiError(422, "validation", "לא נשלחה הגדרה לשינוי.")
+    # system.configure was required above, before the empty-body check (that order is kept)
+    require_system_admin(conn, principal, action="settings.changed", request_id=_rid(request), details={"keys": sorted(changes)},
+                         text="רק מנהל מערכת יכול לשנות הגדרה זו.", configure_checked=True)
+    for name, key in (("external_grants", ag.FLAG_KEY), ("cards", ag.CARDS_KEY)):
+        if changes.get(name) == "on" and not ag.go_live_permitted():
+            audit(conn, actor=principal, action="settings.changed", decision="denied", resource_type="installation", resource_id="*", request_id=_rid(request),
+                  reason="access_grants_not_permitted", details={"key": key, "requested": "on"})
+            raise ApiError(409, "access_grants_not_permitted", "הפעלת גישה זמנית לאנשים חיצוניים דורשת אישור הפעלה נפרד מבעל המערכת, והאישור הזה אינו פעיל כעת.")
+    keys = {"external_grants": ag.FLAG_KEY, "max_days": ag.MAX_DAYS_KEY, "max_doors": ag.MAX_DOORS_KEY, "phone_fresh_days": ag.FRESH_KEY,
+            "code_hour": ag.CODE_HOUR_KEY, "local_approvers": ag.LOCAL_KEY, "cards": ag.CARDS_KEY, "denied_alert": "access.external.denied_alert",
+            "pending_retention_days": ag.PENDING_RETENTION_KEY, "pending_max_per_vendor": ag.PENDING_CAP_KEY}
+    before = ag.settings_view(conn)
+    for name, value in changes.items():
+        if name in _SCREEN_KEYS:
+            continue
+        set_setting(conn, keys[name], str(value))
+        audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
+              details={"key": keys[name], "before": before.get(name), "after": value})
+    # SHAREDID-293: the screen's settings (the digest's channel is its notification policy - one truth)
+    for key, old, new in ax.apply_settings(conn, {k: v for k, v in changes.items() if k in _SCREEN_KEYS}):
+        audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
+              details={"key": key, "before": old, "after": new})
+    return {**ag.settings_view(conn), **ax.settings_view(conn)}
 
 
 @router.post("/access-grants/revoke-all", **wire(W.AccessGrantsRevokeAll))

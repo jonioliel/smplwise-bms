@@ -10,7 +10,7 @@ from pydantic import Field
 
 from . import WireModel
 from .customers import CustomerDone
-from .energy_billing import (AutoMode, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
+from .energy_billing import (AutoMode, BillCredit, BillPayments, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
                              EnergyBillCounts, EnergyBillingGap, EnergyChangedDetail, EnergyCustomerRef, EnergyDaysGivenUp,
                              EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod,
                              PriceMode)
@@ -69,7 +69,7 @@ class WaterBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "part_measured", "previous_bill", "payment_marked", "auto_failed"] | None = None
     waits_for_period: EnergyPeriod | None = None
     after_payment: bool = None
     """BILL-PAID-DIFFERENCE-2820: true on a bill that waits and corrects one that was marked as paid, so it is not to pay by its day; else absent."""
@@ -307,6 +307,10 @@ class WaterBill(WaterBillSummary):
     snapshot_sha256: str | None
     sent: WaterBillSent | None
     paid: WaterBillPaid | None
+    payments: BillPayments
+    credit: BillCredit | None
+    credit_moved: bool = None  # as in EnergyBill
+    paid_before_moved: bool = None  # as in EnergyBill
     void: WaterBillVoid | None
     actions: list[Literal["recalculate", "delete", "issue", "sent", "paid", "correct", "void"]]
     pdf: WaterBillPdf

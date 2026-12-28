@@ -39,6 +39,7 @@ from ._common import rid as _rid
 
 router = APIRouter()
 
+YEAR = dt.timedelta(days=366)  # further ahead a slot is not asked to be swapped, and one changed by hand is warned of
 Kind = Literal["break_in", "doors", "cameras", "smoke_gas", "leaks", "elevators", "generator", "temperature", "recorders", "devices"]
 BAD = "ערך לא תקין."
 CONFLICTS = {
@@ -48,6 +49,7 @@ CONFLICTS = {
     "shift_event_closed": "האירוע כבר נסגר. כדי לשנות אותו צריך לפתוח אותו מחדש.",
     "shift_slot_past": "המשמרת הזו כבר עברה.",
     "shift_swap_closed": "הבקשה להחלפה כבר לא פתוחה.",
+    "shift_swap_limit": "יש לך כבר המספר המרבי של בקשות החלפה פתוחות. אפשר לבטל בקשה או לחכות לתשובה.",
     "shift_name_taken": "כבר יש צוות בשם הזה.",
     "shift_phone_exists": "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.",
     "shift_not_running": "אפשר לסיים רק משמרת שפעילה עכשיו, ומי שנמצא בה מסיים אותה.",
@@ -173,10 +175,17 @@ def _swappers(ctx: Ctx, slot: Slot) -> list[dict[str, Any]]:
     return [c for c in out if c["state"] != "busy"] + sorted((c for c in out if c["state"] == "busy"), key=lambda c: (c["name"], c["user_id"]))
 
 
+def _far(ctx: Ctx, slot: Slot) -> list[dict[str, Any]]:
+    """SHIFT-FOLLOWUPS-2830: a slot more than a year ahead, most likely a wrong year. For who can change it, before and after; never a refusal."""
+    if slot.day <= ctx.board.today + YEAR:
+        return []
+    return [{"code": "far_ahead", "user_id": None, "name": None, "team_id": slot.team_id, "day": slot.day.isoformat(), "part": slot.part["key"], "hours": None, "count": None}]
+
+
 def _slot_detail(ctx: Ctx, team: dict[str, Any], slot: Slot) -> dict[str, Any]:
     manage = ctx.rights.manages(team)
     join = _joiners(ctx, ch.candidates(ctx.board, slot), pp.Reachable(ctx.conn, ctx.board.active)) if manage and slot.b > ctx.board.now else [] if manage else _swappers(ctx, slot)
-    return {"slot": ctx.board.slot_view(slot, ctx.me), "manage": manage, "can_join": join, "warnings": ctx.board.warnings([slot]), "tells": ctx.board.settings["tell_changes"] and slot.b > ctx.board.now and slot.day <= ctx.board.today + TOLD_DAYS}
+    return {"slot": ctx.board.slot_view(slot, ctx.me), "manage": manage, "can_join": join, "warnings": ctx.board.warnings([slot]) + (_far(ctx, slot) if manage else []), "tells": ctx.board.settings["tell_changes"] and slot.b > ctx.board.now and slot.day <= ctx.board.today + TOLD_DAYS}
 
 
 def _freed(ctx: Ctx, slots: list[Slot], person: str, prefer: str | None = None) -> list[dict[str, Any]]:
@@ -815,9 +824,6 @@ def cancel_absence(absence_id: str, request: Request, principal: Principal = Dep
 
 # ---------------------------------------------------------------- swaps
 
-SWAP_AHEAD = dt.timedelta(days=366)
-
-
 class SwapIn(_In):
     team_id: Annotated[str, StringConstraints(max_length=64)]
     day: Day
@@ -850,7 +856,7 @@ def _swap_answer(ctx: Ctx, swap_id: str) -> dict[str, Any]:
 def ask_swap(request: Request, body: SwapIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: ask another person of the team to take a slot. The slot changes only when they agree."""
     d = _day(body.day, "day")
-    if d > Board(conn).today + SWAP_AHEAD:
+    if d > Board(conn).today + YEAR:
         raise bad("day")
     ctx = Ctx(conn, principal, d, d)
     found = ctx.rights.team(body.team_id)
@@ -986,8 +992,13 @@ class AlertRules(_In):
     ring_everyone: list[Annotated[str, StringConstraints(max_length=128)]] | None = Field(None, max_length=ss.RING_MAX)
 
 
+class SwapRules(_In):
+    max_open: StrictInt | None = Field(None, ge=ss.RANGES["swaps_open"][0], le=ss.RANGES["swaps_open"][1])
+
+
 class TaskRules(_In):
     tell_nobody: StrictBool | None = None
+    remind_workers: StrictBool | None = None
 
 
 class SettingsIn(_In):
@@ -999,6 +1010,7 @@ class SettingsIn(_In):
     alerts: AlertRules | None = None
     tell_changes: StrictBool | None = None
     tasks: TaskRules | None = None
+    swaps: SwapRules | None = None
 
 
 def _settings(conn: sqlite3.Connection) -> dict[str, Any]:

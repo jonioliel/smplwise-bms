@@ -39,6 +39,8 @@ SECURITY_BINARY_CLASSES = {"door", "window", "opening", "garage_door", "motion",
 # `DOOR_LAYER`: a cover or switch placed on this map layer is a door / gate release, whatever its device_class -
 # the same exclusion, by placement rather than by class.
 DOOR_COVER_CLASSES = frozenset({"door", "garage", "gate"})
+# AREA-RULE-DOORS-2830: every cover that is marked goes to the door layer unless the editor chose another; one that says it is one of these is a shutter there too
+SHUTTER_CLASSES = frozenset({"awning", "blind", "curtain", "damper", "shade", "shutter", "window"})
 DOOR_LAYER = "doors"
 # the binary sensors an area row counts as "open" when on (devices.area_row item `openings`)
 OPENING_CLASSES = frozenset({"door", "window", "opening", "garage_door"})

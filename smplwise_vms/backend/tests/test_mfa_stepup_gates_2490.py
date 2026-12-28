@@ -483,8 +483,8 @@ MUST_GUARD = {
     ("DELETE", "/access/bindings/{binding_id}"), ("PUT", "/access/groups/{group_id}/members"),
     ("POST", "/access/groups/{group_id}/bindings"), ("DELETE", "/access/groups/{group_id}/bindings/{binding_id}"),
     ("PUT", "/door-automations/settings"), ("PUT", "/door-automations/users/{user_id}"), ("PUT", "/access/visitors/entrances/{station_id}"),
-    ("PUT", "/tickets/costs/departments/{dept_id}"), ("POST", "/tickets/intake/lexicon"), ("DELETE", "/tickets/intake/lexicon/{lexicon_id}"),
     ("POST", "/shift/people/{user_id}/whatsapp"),
+    ("PUT", "/tickets/costs/departments/{dept_id}"), ("PATCH", "/tickets/costs/departments/{dept_id}"), ("POST", "/tickets/intake/lexicon"), ("DELETE", "/tickets/intake/lexicon/{lexicon_id}"),
     ("POST", "/access-control/stations/{station_id}/codes/{slot}"), ("POST", "/access-control/stations/{station_id}/doors/{door}/hold"),
     ("POST", "/access-control/stations/{station_id}/doors/{door}/program"),
 }

@@ -31,6 +31,12 @@ from . import page_routes
 OTHER = "other"  # the line of the cameras that belong to no recorder
 STANDALONE = "standalone"  # services/camera_sources.STANDALONE (not imported: that module pulls go2rtc and the source sealing)
 RIGHTS = ("live", "rec", "exp")
+# ALARM-PAGES-2830 (owner decision 26.12): with these two closed the alarm leaves every screen of the person (the home, the map, the shift, a wall
+# screen), and he does not arm or disarm. The setting "pages" keeps the older way: as every other permission, withdrawn with its last page.
+ALARM_PAGES = frozenset({"#/security/alarm", "#/system/security/alarm"})
+ALARM_PERMISSIONS = frozenset({"alarm.view", "alarm.arm", "alarm.disarm", "alarm.bypass"})
+ALARM_KEY = "security.alarm_pages"
+ALARM_RULES = ("everywhere", "pages")
 MODES = ("perm", "only", "except")
 
 # the right a permission needs on the camera's recorder; every other camera permission needs any right at all
@@ -39,6 +45,11 @@ GRANTING = frozenset({"rbac.assign", "rbac.roles.manage"})  # every road that gi
 
 FULL: frozenset[str] = frozenset(RIGHTS)
 NONE: frozenset[str] = frozenset()
+
+
+def alarm_rule(conn: sqlite3.Connection) -> str:
+    r = conn.execute("SELECT value FROM settings WHERE key = ?", (ALARM_KEY,)).fetchone()
+    return r[0] if r and r[0] in ALARM_RULES else ALARM_RULES[0]
 
 
 def line_opens(line: frozenset[str], permission: str) -> bool:
@@ -66,6 +77,7 @@ class Choice:
     all_line: frozenset[str]
     each: dict[str, frozenset[str]] = field(hash=False)
     digest: str = ""
+    alarm_everywhere: bool = True  # `alarm_rule`
 
     def page_open(self, href: str) -> bool:
         return True if self.mode == "perm" else href in self.open if self.mode == "only" else href not in self.closed
@@ -90,9 +102,15 @@ class Choice:
         person who is limited hands out no access (GRANTING): a second role, which carries no choice, would give him or anybody else what was
         closed to him - by a binding, a group, its members, a custom role or the delegation list."""
         out = {p for p, owners in page_routes.catalogue().owners.items() if not owners & self.pages}
+        if self.alarm_everywhere and self.alarm_shut:
+            out |= ALARM_PERMISSIONS
         lines = [self.all_line] if self.rec_mode == "all" else list(self.each.values())
         out |= {p for p, right in RIGHT_OF.items() if not any(right in line for line in lines)}
         return frozenset(out | GRANTING if self.narrows else out)
+
+    @property
+    def alarm_shut(self) -> bool:
+        return not ALARM_PAGES & self.pages
 
     @property
     def limits_cameras(self) -> bool:
@@ -126,7 +144,7 @@ GREW: dict[str, tuple[str, ...]] = {"#/shift/now": ("#/shift/board", "#/shift/te
 
 @lru_cache(maxsize=512)
 def _parse(kind: str, sid: str, mode: str, open_json: str, closed_json: str, home: str, views_json: str, rec_mode: str, rec_all: str, rec_each: str,
-           decided: str = "[]") -> Choice:
+           decided: str = "[]", alarm_everywhere: bool = True) -> Choice:
     """A row's own text -> the choice. A pure function of its arguments, so the cache can never be stale."""
     import hashlib
 
@@ -146,14 +164,15 @@ def _parse(kind: str, sid: str, mode: str, open_json: str, closed_json: str, hom
             shut |= grown
             digest = hashlib.sha256("\x00".join((digest, *sorted(grown))).encode("utf-8")).hexdigest()[:16]
         return Choice(kind, sid, mode, frozenset(canon(h) or h for h in _strings(open_json)), frozenset(shut),
-                      canon(home) or "", tuple(_strings(views_json)), rec_mode, _rights(json.loads(rec_all)), {str(k): _rights(v) for k, v in each.items()}, digest)
+                      canon(home) or "", tuple(_strings(views_json)), rec_mode, _rights(json.loads(rec_all)), {str(k): _rights(v) for k, v in each.items()},
+                      digest if alarm_everywhere else digest + ":pages", alarm_everywhere)
     except (ValueError, TypeError):  # a damaged row opens nothing
         return Choice(kind, sid, "only", frozenset(), frozenset(), "", (), "list", NONE, {}, digest)
 
 
-def _choice(r: sqlite3.Row) -> Choice:
+def _choice(r: sqlite3.Row, alarm_everywhere: bool = True) -> Choice:
     return _parse(r["subject_kind"], r["subject_id"], r["mode"], r["open_json"], r["closed_json"], r["home"], r["views_json"], r["rec_mode"], r["rec_all_json"], r["rec_each_json"],
-                  r["decided_pages_json"])
+                  r["decided_pages_json"], alarm_everywhere)
 
 
 def _missing_table(exc: sqlite3.OperationalError) -> bool:
@@ -215,6 +234,7 @@ def limits(conn: sqlite3.Connection, principal: Any, bindings: list[sqlite3.Row]
     from ..rbac import INSTALLATION, _active_bindings, is_system_admin
 
     user_id = str(principal.user_id or "")
+    alarm = not getattr(principal, "alerts", False) and alarm_rule(conn) == "everywhere"
     if bindings is None:
         bindings = _active_bindings(conn, principal)
     held = frozenset(b["role_id"] for b in bindings if b["effect"] != "deny")
@@ -224,14 +244,14 @@ def limits(conn: sqlite3.Connection, principal: Any, bindings: list[sqlite3.Row]
         if not held:
             return None
         marks = ",".join("?" * len(held))
-        roles = {r["subject_id"]: _choice(r) for r in conn.execute(
+        roles = {r["subject_id"]: _choice(r, alarm) for r in conn.execute(
             f"SELECT * FROM page_access WHERE subject_kind = 'role' AND subject_id IN ({marks})", sorted(held)).fetchall()}
         if not roles:
             return None
     if is_system_admin(conn, user_id):
         return None
     whole = frozenset(b["role_id"] for b in bindings if b["effect"] != "deny" and (b["scope_type"], b["scope_id"]) == INSTALLATION)
-    return Limits(_choice(own) if own is not None else None, roles, held, whole)
+    return Limits(_choice(own, alarm) if own is not None else None, roles, held, whole)
 
 
 # ---------------------------------------------------------------- cameras

@@ -123,7 +123,7 @@
   {"href": "#/system/security/wiskey", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": []},
   {"href": "#/system/security/incidents", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": ["maintenance.view"]},
   {"href": "#/system/security/evidence-links", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": []},
-  {"href": "#/system/audit/viewing", "also": [], "area": "system", "tags": [], "needs": ["audit.read"], "installation_only": false, "uses": ["video.live"]},
+  {"href": "#/system/audit/viewing", "also": [], "area": "system", "tags": [], "needs": ["audit.read"], "installation_only": false, "uses": []},
   {"href": "#/system/onboarding", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": []}],
  "unowned": {
   "access.groups.manage": "reserved in the role model: groups are edited in the entry-control add-on, no route of the server asks for it",

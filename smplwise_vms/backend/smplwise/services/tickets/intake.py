@@ -389,9 +389,10 @@ def _over_cap(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, now: 
         at = _iso(now - since)
         if sender_key:
             return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE sender_key = ? AND received_at >= ?", (sender_key, at)).fetchone()[0])
-        return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE received_at >= ?", (at,)).fetchone()[0])
+        return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE channel = 'whatsapp' AND received_at >= ?", (at,)).fetchone()[0])
 
-    open_now = int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE state = 'open'").fetchone()[0])
+    # REPORT-STICKER-2820: stickers have caps of their own - a flood at a wall never closes the queue to the numbers on the list
+    open_now = int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE channel = 'whatsapp' AND state = 'open'").fetchone()[0])
     return (open_now >= c["open_max"] or count(dt.timedelta(days=1), sender) >= c["sender_per_day"]
             or count(dt.timedelta(days=7), sender) >= c["sender_per_week"] or count(dt.timedelta(hours=1)) >= c["installation_per_hour"]
             or count(dt.timedelta(days=1)) >= c["installation_per_day"])
@@ -460,7 +461,7 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
 
 
 def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
-            severity: str | None = None, kind: str = "system", resolution: str | None = None) -> None:
+            severity: str | None = None, kind: str = "system", resolution: str | None = None, link: str = "#/tickets?intake=1", sticker: bool = False) -> None:
     from .. import notify
 
     try:
@@ -469,7 +470,7 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
                                                  params={"resolution": resolution} if resolution else {}))
         else:
             notify.emit_full(conn, notify.Signal(source=source, subject_kind=kind, subject_id=subject_id, dedupe_key=dedupe, severity=severity,
-                                                 params={"title": title, "body": body}, link="#/tickets?intake=1"))
+                                                 params={"title": title, "body": body}, link=link, origin={"sticker": True} if sticker else {}))
     except Exception:  # noqa: BLE001 - a notification never loses a draft
         log.warning("intake notification failed", exc_info=True)
 
@@ -477,23 +478,29 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
 DANGER = "critical"  # INTAKE-URGENT-MANAGERS-2820: a danger found in the words rings in the quiet hours, whatever a department says of its urgent requests
 
 
-def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
+def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any], *, rings: bool = True, sticker: bool = False) -> None:
+    """`rings` false: a danger over the ring limit of the stickers (report_stickers._ring_verdict), told as an ordinary request is."""
     safety = "safety" in sug.get("flags", [])
-    severity = DANGER if safety else None
+    severity = DANGER if safety and rings else None
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
-            severity=severity)
-    if safety:  # INTAKE-URGENT-MANAGERS-2820: after the one above, which says who knows already
-        from . import intake_managers
+            severity=severity, sticker=sticker)
+    if safety and rings:
+        _tell_managers(conn, draft_id, sticker=sticker)
 
-        try:
-            anyone = intake_managers.anyone_to_tell(conn, draft_id)
-        except Exception:  # noqa: BLE001 - a notification never loses a draft
-            log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
-            return
-        if anyone:
-            _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-                    severity=severity, kind=intake_managers.SUBJECT)
+
+def _tell_managers(conn: sqlite3.Connection, draft_id: str, *, sticker: bool = False, key: str | None = None, title: str = "פנייה דחופה ממתינה לאישור",
+                   body: str = "לאישור בתור הפניות") -> None:
+    """INTAKE-URGENT-MANAGERS-2820: the managers of the department, after `ticket.intake_new`, which says who knows already."""
+    from . import intake_managers
+
+    try:
+        anyone = intake_managers.anyone_to_tell(conn, draft_id)
+    except Exception:  # noqa: BLE001 - a notification never loses a draft
+        log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
+        return
+    if anyone:
+        _signal(conn, intake_managers.SOURCE, draft_id, key or intake_managers.dedupe(draft_id), title, body, severity=DANGER, kind=intake_managers.SUBJECT, sticker=sticker)
 
 
 RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
@@ -507,9 +514,38 @@ def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: st
         return set()
     since = _iso((_parse(r["decided_at"]) or dt.datetime.now(UTC)) - RUNG_WITHIN)
     return {x[0] for x in conn.execute("SELECT DISTINCT d.user_id FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id "
-                                       "WHERE n.dedupe_key IN (?, ?) AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
+                                       "WHERE n.dedupe_key IN (?, ?, ?) AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
                                        "AND (d.mode != 'new' OR NOT EXISTS (SELECT 1 FROM notification_deliveries r WHERE r.notification_id = n.id AND r.mode = 'renotify')) "
-                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-managers:{r['id']}", since))}
+                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-managers:{r['id']}", f"ticket-intake-danger:{r['id']}", since))}
+
+
+def notify_danger(conn: sqlite3.Connection, draft_id: str, *, sticker: bool = False) -> None:
+    """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
+    without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined). The
+    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too, and the managers of the department are told as of a new one."""
+    from . import intake_managers
+
+    _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
+    _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
+            severity=DANGER, sticker=sticker)
+    _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
+    _tell_managers(conn, draft_id, sticker=sticker)
+
+
+def notify_many(conn: sqlite3.Connection, draft_id: str, key: str, title: str, body: str, link: str) -> None:
+    """STICKER-RING-CAP-2830: the stickers are over their ring limit. It rings, because the next reports may not; the caller counts how often. To the
+    administrators, with the way to turn a sticker off, and to the managers of the department of `draft_id`, whose link is the queue."""
+    end_many(conn, key)
+    _signal(conn, NOTIFY_NEW, key, key, title, body, severity=DANGER, link=link, sticker=True)
+    _tell_managers(conn, draft_id, sticker=True, key=f"{key}:managers", title=title, body=body)
+
+
+def end_many(conn: sqlite3.Connection, key: str) -> None:
+    """Closed without a word."""
+    from . import intake_managers
+
+    _signal(conn, NOTIFY_NEW, None, key, "", "", resolve=True, resolution="superseded")
+    _signal(conn, intake_managers.SOURCE, None, f"{key}:managers", "", "", resolve=True, kind=intake_managers.SUBJECT, resolution="superseded")
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)
@@ -525,8 +561,12 @@ def draft_view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool =
         "requester": ({"name": known["display_name"], "org": known["org"], "phone_masked": "•••• " + known["last4"]} if known else None),
         "first_line": text_.split("\n", 1)[0][:140], "ticket_id": r["ticket_id"], "reject_reason": r["reject_reason"],
         "department_id": edited.get("department_id", sug.get("department_id")),
-        "category_id": edited.get("category_id", (sug.get("category") or {}).get("value")),
+        "category_id": edited.get("category_id", (sug.get("category") or {}).get("value")), "channel": r["channel"],
     }
+    if r["channel"] == "sticker":
+        from . import report_stickers
+
+        out.update(report_stickers.view(conn, r, detail=detail))
     if detail:
         out.update({"text": text_, "suggestion": sug, "edited": edited, "duplicates": _duplicates(conn, r, sug, viewer)})
     return out
@@ -549,6 +589,10 @@ def _duplicates(conn: sqlite3.Connection, r: Mapping[str, Any], sug: Mapping[str
             (cat, since)).fetchall()
         seen = access.visible_by_ids(viewer, [x["id"] for x in rows])
         tickets = [x["number"] for x in rows if x["id"] in seen][:5]
+    if r["related_ticket_id"]:  # REPORT-STICKER-2820: the request already open for this very sticker and problem comes first
+        rel = conn.execute("SELECT id, number FROM tickets WHERE id = ?", (r["related_ticket_id"],)).fetchone()
+        if rel is not None and rel["id"] in access.visible_by_ids(viewer, [rel["id"]]):
+            tickets = [rel["number"], *(n for n in tickets if n != rel["number"])][:5]
     return {"drafts": [x["id"] for x in same], "ticket_numbers": tickets}
 
 
@@ -683,7 +727,8 @@ def _default_title(conn: sqlite3.Connection, viewer: Viewer, key: str, **values:
     return default_names.fill(naming.render_for(conn, default_names.template(key, lang), lang), **values)
 
 
-def approve(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: int, rid: str | None = None, rt: Any | None = None) -> dict[str, Any]:
+def approve(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: int, rid: str | None = None, rt: Any | None = None,
+            data_dir: Any | None = None) -> dict[str, Any]:
     """The draft becomes ONE ordinary request through the module's one creation path, as the approver (origin `inbound`). The approver
     needs tickets.create where the ticket lies (create_ticket checks). The request carries a 'needs review' note; nothing is assigned
     or dispatched. One reply with the request number goes to the requester when `intake.approval_reply` is on (owner 144)."""
@@ -695,7 +740,8 @@ def approve(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: i
     title = v["title"] or (v["place_other"] and _default_title(conn, viewer, "ticket.from_place", place=v["place_other"])) or _default_title(conn, viewer, "ticket.no_subject")
     try:
         spec = create.TicketSpec(department_id=v["department_id"], title=title, description=v["description"], category_id=v["category_id"],
-                                 priority_key=v["priority_key"], origin="inbound", location_id=v["location_id"], place_other=v["place_other"])
+                                 priority_key=v["priority_key"], origin="inbound", location_id=v["location_id"], place_other=v["place_other"],
+                                 entity_id=_stickers().entity_for(conn, viewer, r) if r["channel"] == "sticker" else None)
         res = create.create_ticket(conn, spec, viewer, rid=rid)
     except model.Invalid as exc:
         raise _invalid(conn, exc.problems[0].field, exc.problems[0].code) from None
@@ -708,8 +754,20 @@ def approve(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: i
     audit(conn, actor=viewer.principal, action="ticket.intake.approve", decision="allowed", resource_type="ticket_intake_draft", resource_id=draft_id,
           request_id=rid, details={"ticket_id": res.ticket_id, "number": res.number})
     _resolve_notification(conn, draft_id)
-    replied = _reply_approved(conn, r, res.number, rt)
+    if r["channel"] == "sticker":
+        _stickers().carry(conn, viewer, r, res.ticket_id, now, data_dir)
+        replied = _stickers().tell_reporters(conn, r, res.number, rt)
+        _stickers().decided(conn, draft_id)
+    else:
+        replied = _reply_approved(conn, r, res.number, rt)
     return {"ticket_id": res.ticket_id, "number": res.number, "reply_queued": replied}
+
+
+def _stickers() -> Any:
+    """REPORT-STICKER-2820: what a draft made from a sticker adds (loaded late: that module builds on this one)."""
+    from . import report_stickers
+
+    return report_stickers
 
 
 def _reply_approved(conn: sqlite3.Connection, r: Mapping[str, Any], number: int, rt: Any | None) -> bool:
@@ -728,7 +786,7 @@ def _reply_approved(conn: sqlite3.Connection, r: Mapping[str, Any], number: int,
 
 
 def merge(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: int, ticket_id: str | None, rid: str | None = None, *,
-          number: int | None = None) -> dict[str, Any]:
+          number: int | None = None, data_dir: Any | None = None) -> dict[str, Any]:
     """Attach the text to an existing request as an INTERNAL note (needs: the ticket visible and tickets.manage for its department).
     The request is named by its id or by its number - an invisible or unknown one is the same 404."""
     require_handler(conn, viewer, rid)
@@ -746,9 +804,12 @@ def merge(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: int
               reason="not_manager", request_id=rid)
         raise ApiError(403, "forbidden", text(conn, "רק מנהל המחלקה מצרף פנייה ל{the_ticket}."), details={"permission": access.MANAGE})
     now = _iso(dt.datetime.now(UTC))
-    store.insert_event(conn, ticket_id, "note", actor_kind="user", actor_user_id=viewer.uid, actor_name="", via="whatsapp",
+    store.insert_event(conn, ticket_id, "note", actor_kind="user", actor_user_id=viewer.uid, actor_name="", via="system" if r["channel"] == "sticker" else "whatsapp",
                        body=(r["text"] or "")[:model.NOTE_MAX] or None, data={"intake_draft": draft_id, "unverified": True}, at=now)
     store.update_ticket(conn, ticket_id, {"last_activity_at": now}, bump=False)
+    if r["channel"] == "sticker":
+        _stickers().carry(conn, viewer, r, ticket_id, now, data_dir)
+        _stickers().decided(conn, draft_id)
     conn.execute("UPDATE ticket_intake_drafts SET state = 'merged', decided_by = ?, decided_at = ?, ticket_id = ?, revision = revision + 1 WHERE id = ?",
                  (viewer.uid, now, ticket_id, draft_id))
     audit(conn, actor=viewer.principal, action="ticket.intake.merge", decision="allowed", resource_type="ticket_intake_draft", resource_id=draft_id,
@@ -767,7 +828,9 @@ def reject(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: in
     conn.execute("UPDATE ticket_intake_drafts SET state = 'rejected', reject_reason = ?, decided_by = ?, decided_at = ?, revision = revision + 1 WHERE id = ?",
                  (reason, viewer.uid, now, draft_id))
     blocked = False
-    if block and r["sender_key"]:
+    if r["channel"] == "sticker":  # never a block: a number typed at a wall may belong to somebody else
+        _stickers().decided(conn, draft_id)
+    elif block and r["sender_key"]:
         until = _iso(now_dt + dt.timedelta(days=cfg(conn)["block_days"]))
         conn.execute("INSERT INTO ticket_intake_blocks(sender_key, until, by_user, at) VALUES (?,?,?,?) "
                      "ON CONFLICT(sender_key) DO UPDATE SET until = excluded.until, by_user = excluded.by_user, at = excluded.at",
@@ -784,6 +847,7 @@ def _resolve_notification(conn: sqlite3.Connection, draft_id: str) -> None:
 
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake:{draft_id}", "", "", resolve=True)
     _signal(conn, intake_managers.SOURCE, None, intake_managers.dedupe(draft_id), "", "", resolve=True, kind=intake_managers.SUBJECT)
+    _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True)
 
 
 def counts(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:

@@ -289,6 +289,17 @@ def _can_take(board: Board, slot: Slot, user_id: str) -> bool:
     return user_id in board.crew(slot.team_id) and user_id in board.active and user_id not in slot.people and not board.absent(user_id, slot.day, slot.a, slot.b)
 
 
+def asks(conn: sqlite3.Connection, board: Board, user_id: str) -> int:
+    """SHIFT-FOLLOWUPS-2830: how many requests of this person, in all teams, wait for an answer. One whose slot began waits no more, though its row says so.
+    What a manager asked for them is not theirs."""
+    rows = [dict(r) for r in conn.execute("SELECT * FROM shift_swaps WHERE state = 'waiting' AND created_by = ? AND from_user_id = ? AND day >= ? ORDER BY day",
+                                          (user_id, user_id, board.today.isoformat())).fetchall()]
+    if len(rows) < board.settings["swaps"]["max_open"]:
+        return len(rows)
+    plan = Board(conn, dt.date.fromisoformat(rows[0]["day"]), dt.date.fromisoformat(rows[-1]["day"]))
+    return sum(swap_state(r, plan) == "waiting" for r in rows)
+
+
 def swap_waits(conn: sqlite3.Connection, slot: Slot, giver: str) -> bool:
     return conn.execute("SELECT 1 FROM shift_swaps WHERE team_id = ? AND day = ? AND part = ? AND from_user_id = ? AND state = 'waiting'", (*slot.key, giver)).fetchone() is not None
 
@@ -304,6 +315,8 @@ def ask_swap(conn: sqlite3.Connection, board: Board, team: dict[str, Any], day: 
         raise Bad("to_user_id")
     if swap_waits(conn, slot, giver):
         raise Refused("shift_swap_closed")
+    if plain and asks(conn, board, actor) >= board.settings["swaps"]["max_open"]:
+        raise Refused("shift_swap_limit")
     sid = new_id()
     conn.execute("INSERT INTO shift_swaps(id, team_id, day, part, from_user_id, to_user_id, note, state, created_at, created_by) VALUES (?,?,?,?,?,?,?,'waiting',?,?)",
                  (sid, *slot.key, giver, taker, note, _stamp(board), actor))

@@ -9,10 +9,14 @@ The automatic generation never decides alone: its bill stays a draft, and `waits
 does one in which something unexpected went wrong (`failed`). A reading that the meter itself settled is no reason any more (`settle`).
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
 
+BILL-NO-PAY-DETAILS-2830: while nobody wrote how to pay, a draft that asks for money says so (`pay_missing`). It is told, and it is no part of `revision`.
+
 WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
 otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning.
 
-BILL-VOID-AFTER-PAID-2820: a payment that was marked on a bill for the same days, and whose bills were all voided, is told too: the new bill asks for its whole sum."""
+BILL-VOID-AFTER-PAID-2820: a payment that was marked on a bill for the same days, and whose bills were all voided, is told too: the new bill asks for its whole sum.
+
+WATER-PART-MEASURED-HOLD-2830: an automatic water bill with a meter that was measured for a part of the period waits in the same way (water_settings.HOLD_PART)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,13 +24,14 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_part_measured, bill_readings, bill_removed, bill_rounds, bill_unbilled, how_to_pay, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
@@ -41,6 +46,8 @@ UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose 
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
 METER_SILENT = "meter_silent"  # BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report, so the bill may be too high
 CLIMB = "meter_climb"  # WATER-CLIMB-WARN-2810: only of an automatic bill that was held for it
+PART = "part_measured"  # WATER-PART-MEASURED-HOLD-2830: the same, for a meter that was measured for a part of the period
+OF_THE_RUN = (CLIMB, PART)  # what only the automatic run holds a bill for
 CLIMB_TOLD = "climb_told"  # the event of a bill that was issued automatically with a doubtful climb, one for each meter
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
 PAYMENT_MARKED = "payment_marked"  # BILL-VOID-AFTER-PAID-2820: its days were paid by a bill that was voided since
@@ -62,9 +69,10 @@ class Found:
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
     hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
     also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
-    payments: list[dict[str, str]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
+    payments: list[dict[str, Any]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
     also_unchecked: bool = False  # the bills beside an issued one could not be compared: unknown, which is not "none", and says nothing of `payments`
     draft: bool = True  # an issued bill has nothing left to decide on: what is said of it is said before its void
+    pay_missing: bool = False  # BILL-NO-PAY-DETAILS-2830: the tenant will not see how to pay it; told, and not asked about
     named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
     @property
@@ -84,7 +92,7 @@ class Found:
         return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
                 "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also,
                 **({"payments": self.payments} if self.payments else {}),
-                **({"also_unchecked": True} if self.also_unchecked else {})}
+                **({"also_unchecked": True} if self.also_unchecked else {}), "pay_missing": self.pay_missing}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -146,6 +154,16 @@ def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snap
     return Found(billed, _asked_before(kind, conn, readings), parts, hours or [], payments=bl.payments_left(kind, conn, bill), named=named)
 
 
+def _pay_missing(conn: sqlite3.Connection, snapshot: Mapping[str, Any]) -> bool:
+    """The bill asks for money, and there is not one word on how to pay it. As `how_to_pay.for_paper`, but for `pay_on_paper`: details that the
+    settings keep off the paper were written."""
+    from . import bill_credit, energy_billing as eb  # the billing settings, one for both utilities
+
+    before = snapshot.get("paid_before")
+    asks = Decimal(bill_credit.asked(snapshot)) > 0 and (before is None or "to_pay" in before)
+    return asks and how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) is None
+
+
 def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool, *,
             named: frozenset[str] | None = None) -> Found:
     """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`, which
@@ -170,7 +188,8 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
     bill_neighbours.decided(kind, conn, readings.removed, corrects)
     hours = bill_unbilled.read(kind, conn, provider, bill, snapshot, named=named, compute=compute)
-    return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
+    return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects),
+                   pay_missing=_pay_missing(conn, snapshot))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:
@@ -196,11 +215,11 @@ def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found,
     bl.audit(kind, conn, actor, f"bill.{same_days.CONFIRMED}", bill_id, request_id, {**said, **({"reason_written": True} if why else {})})
 
 
-def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, climb: bool = False) -> str:
-    """An automatic bill stays a draft: the first reason, which the notice says. `climb`: a doubtful climb is one of them."""
+def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, climb: bool = False, part: bool = False) -> str:
+    """An automatic bill stays a draft: the first reason, which the notice says. `climb`, `part`: a doubtful climb, or a meter measured for a part of the period, is one of them."""
     from . import bill_ledger as bl
 
-    why = [*found.why, *[CLIMB] * climb]
+    why = [*found.why, *[CLIMB] * climb, *[PART] * part]
     bl.event(kind, conn, bill_id, HELD, None, {"why": why})
     return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or why[0]
 
@@ -227,14 +246,14 @@ def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -
 
 
 def _waits(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> dict[str, Any]:
-    """What the last computation left to wait for, and the climb that the automatic run held the bill for since."""
+    """What the last computation left to wait for, and what the automatic run alone held the bill for since."""
     said: dict[str, Any] = {"why": []}
     for action, details in conn.execute(f"SELECT action, details_json FROM {kind.events_table} WHERE bill_id = ? AND action IN (?, ?) ORDER BY rowid", (bill_id, WAITS, HELD)).fetchall():
         d = json.loads(details)
         if action == WAITS:
             said = d
-        elif CLIMB in d["why"]:
-            said = {**said, "why": [*said["why"], CLIMB]}
+        else:
+            said = {**said, "why": [*said["why"], *[x for x in d["why"] if x in OF_THE_RUN]]}
     return said
 
 
@@ -246,8 +265,10 @@ def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> lis
 def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> dict[str, Any] | None:
     """What a draft with these readings waits for, when that is not what its history says."""
     readings = _asked_before(kind, conn, readings)
-    climb = readings.doubtful and CLIMB in _last(kind, conn, bill_id, HELD)["why"]
-    said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb]}
+    held = _last(kind, conn, bill_id, HELD)["why"]
+    climb = readings.doubtful and CLIMB in held
+    part = PART in held and bool(bill_part_measured.meters(json.loads(conn.execute(f"SELECT snapshot_json FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()[0])))
+    said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb, *[PART] * part]}
     asked = {(r["meter"]["id"], r["at"]) for r in readings.odd}
     jumps = [[meter_id, *jump.steps] for (meter_id, at), jump in sorted(readings.jumps.items()) if (meter_id, at) in asked]  # a completion that is only told is not asked about
     if readings.odd and len(jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
@@ -265,16 +286,22 @@ def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readi
 
 
 def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> None:
+    bill_rounds.whole(settling(kind, db, provider, log))
+
+
+def settling(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> Generator[None, None, None]:
     """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
     settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway.
     A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled. METER-REPLAY-2820: a draft that
     waits for a reading, and has one that this version asks about by itself, is not computed as in 2.81.0 as well: it would wait all the same.
-    Not when a meter that is taken off reports by now, or stopped: the draft then says something else."""
+    Not when a meter that is taken off reports by now, or stopped: the draft then says something else.
+    BILLS-TIME-BUDGET-2830: a pause before every draft (services/bill_rounds.py)."""
     with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
         waiting_now = [r["id"] for r in rconn.execute(
             f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
                   WHERE e.bill_id = b.id AND e.action = ? ORDER BY e.rowid DESC LIMIT 1), '$.why') > 0 ORDER BY b.created_at""", (WAITS,)).fetchall()]
     for bill_id in waiting_now:
+        yield
         try:
             with db.connection(mode="read", label=f"{kind.name}.waiting.read") as rconn:
                 bill = rconn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
@@ -320,7 +347,7 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
     last = _waits(kind, conn, bill["id"])
     if "jumps" in last:
         if bill_removed.done(kind, conn, bill, last["jumps"]):
-            return said(CLIMB if CLIMB in last["why"] else otherwise)
+            return said(next((x for x in last["why"] if x in OF_THE_RUN), otherwise))
         other = bill_removed.by(kind, conn, bill, last["jumps"])
         if other is not None:
             return said(PREVIOUS_BILL, other)

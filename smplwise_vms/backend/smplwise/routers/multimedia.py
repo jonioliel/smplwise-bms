@@ -37,7 +37,8 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, req
 from ..services import device_bulk as bulk
 from ..services import ha_bridge, ha_client, ha_sync, ma_direct, media_commands, media_groups, media_layout, media_model as mm, media_profiles as profiles, media_query, media_queue, media_store as store, user_prefs
 from ..services import multimedia_store as rstore
-from ..services import service_identity
+from ..services import building_scope, place_guard
+from ..services import service_identity, shared_edit
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from .devices import _envelope
 from ..error_text import tpl
@@ -343,6 +344,7 @@ def reset_layout(request: Request, background: BackgroundTasks, principal: Princ
 class RemoteDefaultBody(_Body):
     sections: list[dict[str, Any]]
     more: list[str]
+    was: dict[str, Any] | None = None  # LOST-EDITS-REST-C-2830: both as they were when the form was opened; an older page does not send it
 
 
 @router.get("/multimedia/remote-default")
@@ -357,6 +359,9 @@ def put_remote_default(request: Request, background: BackgroundTasks, principal:
         cfg = media_layout.normalise_remote_config({"sections": body.sections, "more": body.more})
     except ValueError as exc:
         raise ApiError(422, "validation", "הגדרת השלט אינה תקינה.", details={"fields": ["sections"], "reason": str(exc)}) from None
+    if body.was is not None:  # what somebody else saved meanwhile stays, and what both changed is refused
+        now = store.installation_remote(conn)
+        cfg = media_layout.normalise_remote_config({**now, **shared_edit.merge(now, body.was, {k: v for k, v in cfg.items() if v != body.was.get(k)})})
     set_setting(conn, "multimedia.remote_default", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
     audit(conn, actor=principal, action="media.remote.update", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request), details={"scope": "default"})
     _changed(background, "curation")
@@ -367,6 +372,7 @@ class DeviceRemoteBody(_Body):
     remote: dict[str, Any] | None = None
     sources: list[dict[str, Any]] | None = None
     apps: list[dict[str, Any]] | None = None
+    revision: str | None = Field(None, max_length=40)  # LOST-EDITS-REST-C-2830: `edit_revision` of the editor's read; an older page does not send it
 
 
 def _remote_early(key: str, request: Request, principal: Principal = Depends(_reader_gate), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
@@ -390,9 +396,10 @@ def put_device_remote(key: str, request: Request, background: BackgroundTasks, p
     if not access.has(store.PERM_LAYOUT, item.row.get("anchor_entity_id")):  # the same check on the write connection (scope may have moved)
         audit(conn, actor=principal, action="media.remote.update", decision="denied", resource_type="media_device", resource_id=key, reason="forbidden", request_id=_rid(request))
         raise ApiError(403, "forbidden", media_commands.MESSAGES["forbidden"], details={"permission": store.PERM_LAYOUT})
-    store.save_device_remote(conn, key, {f: getattr(body, f) for f in body.model_fields_set})
+    shared_edit.expect(body.revision, store.remote_revision(item))
+    store.save_device_remote(conn, key, {f: getattr(body, f) for f in body.model_fields_set - {"revision"}})
     audit(conn, actor=principal, action="media.remote.update", decision="allowed", resource_type="media_device", resource_id=key, request_id=_rid(request),
-          details={"scope": "device", "fields": sorted(body.model_fields_set)})
+          details={"scope": "device", "fields": sorted(body.model_fields_set - {"revision"})})
     _changed(background, "curation")
     cat, item, access = store.find_visible(conn, principal, key)
     return store.device_detail(conn, cat, item, access)
@@ -575,6 +582,7 @@ def _place_device(request: Request, conn: sqlite3.Connection, principal: Princip
     if not secret or not get_setting(conn, "bridge.paired_at"):
         raise ApiError(503, "bridge_not_paired", "שיוך אזור דורש את הגשר מותקן ומצומד.")
     old = rstore.entity_area(conn, entity_id)
+    place_guard.would_free(conn, principal, lambda: rstore.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], None, now_iso()))
     bridge_rid = uuid.uuid4().hex[:12]
     payload = ha_bridge.sign(secret, {"user_id": principal.user_id, "entity_id": entity_id, "area_id": area_id, "request_id": bridge_rid})
     audit(conn, actor=principal, action="media.place", decision="allowed", resource_type="media_device", resource_id=key, request_id=rid,
@@ -594,6 +602,7 @@ def _place_device(request: Request, conn: sqlite3.Connection, principal: Princip
         raise ApiError(404 if error in ("entity_not_found", "area_not_found") else 502, "bridge_error", "תשתית המערכת דחתה את שיוך האזור.", details={"error": error})
     frow = rstore.ha_floor_name(conn, arow["floor_id"]) if arow["floor_id"] else None
     rstore.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], frow["name"] if frow else None, now_iso())
+    building_scope.device_moved(conn, old["area_id"] if old else None, arow["area_id"])
 
 
 @router.put("/multimedia/admin/devices/{key}")

@@ -525,7 +525,7 @@ def decide_request(eid: str, body: Body, request: Request, principal: Principal 
     ctx = _ctx(request, conn, principal)
     with _errors(conn, principal, request):
         out = decisions.decide(ctx, model.read_settings(conn), eid, _body(body), _now())
-        _audit(conn, principal, request, "calendar.request.decide", "calendar_event", eid, decision=_body(body).get("decision"), displace=bool(_body(body).get("displace_existing")))
+        _audit(conn, principal, request, "calendar.request.decide", "calendar_event", eid, decision=_body(body).get("decision"), displaced=out.get("displaced", []))
         return out
 
 
@@ -562,7 +562,7 @@ def maintenance_place(body: Body, request: Request, principal: Principal = Depen
     with _errors(conn, principal, request):
         _maint_guard(ctx, _body(body))
         out = decisions.maintenance_place(ctx, model.read_settings(conn), _body(body), _now())
-        _audit(conn, principal, request, "calendar.maintenance.place", "calendar_event", out["event"]["id"], displaced=len(out["displaced"]))
+        _audit(conn, principal, request, "calendar.maintenance.place", "calendar_event", out["event"]["id"], displaced=out["displaced"])
         return out
 
 

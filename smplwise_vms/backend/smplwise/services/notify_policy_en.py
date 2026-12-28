@@ -59,6 +59,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'meters.never': ('Meter has not counted yet', '{name}: {detail}.', 'Meter started counting'),
     'water.bill_draft': ('Water bill draft ready', 'The draft for the period {period} is ready for review.{why}', 'Ended'),
     'water.bill_failed': ('Water bills were not made', 'Meter groups whose automatic bill failed twice: {count}. The reason is at the top of the bills page.', 'Ended'),
+    'water.days_not_billed': ('Water: days without a bill', '{where} days without a bill, and the system will not make one by itself. On the bills page you can prepare a bill, or mark that none is needed.', 'Ended'),
     'scenario.fired': ('Scenario fired', '{name}: {detail}', 'Conditions no longer apply'),
     'scenario.fired_generic': ('Scenario fired', '{name}. You do not have permission to view the details.', 'Conditions no longer apply'),
     'scenario.degraded': ('Scenario cannot be evaluated', '{name}: {detail}', 'Scenario is running again'),
@@ -75,6 +76,14 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'backup.stale': ('Backup out of date', '{name}.', 'Backup succeeded'),
     'backup.offbox_failed': ('Off-machine copy failed', '{name}: {detail}.', 'The next copy succeeded'),
     'update.available': ('Update available', 'Version {version} is ready to install.', 'Version installed'),
+    'access.alarm_pages': ('The alarm left the screens of some users',
+                           'No screen shows the alarm to users whose two alarm pages are closed. Alarm alerts still arrive. Users: {number}. See: Settings › Users and permissions.', 'Ended'),
+    'access.place_deny': ('A blocked place counts by the area too',
+                          'A block on a floor or a building now also applies to devices that belong there by area, not only to those marked on the map. '
+                          'Users: {number}. See: Settings › Users and permissions.', 'Ended'),
+    'access.area_rule': ('The mark on the map decides in a blocked area too',
+                         'A device on an allowed floor, whose area is blocked, can now be viewed and operated, by permissions. Closed doors and locks stay closed. '
+                         'Users: {number}. Devices: {devices}. Closed: {doors}.', 'Ended'),
     'notify.mail_people': ('Check the mail addresses of the notifications', '{name} See: Settings › Notifications › Outgoing mail.', 'Ended'),
     'notify.channel': ('Notification channel not working', '{name}.', 'Channel is back'),
     'partner.token_expiring': ('Partner token about to expire', '{name}: valid until {detail}.', 'Ended'),
@@ -115,11 +124,13 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'shift.event_waiting': ('{name}, and a live event was opened', '{what}. The alert opened a live event: {event}. Nobody took them. The list is on the shift screen.', 'Ended'),
     'shift.people_missing': ('People are missing in a team after a restore', 'Team {team}: {count} without an account on this system. The names are on the team screen, where you choose who replaces them.', 'Ended'),
     'shift.task_nobody': ('Nobody is on shift at the hour of a maintenance task', '{name}, {when}. Team {team}. You can assign somebody on the shift board.', 'Ended'),
+    'shift.task_soon': ('A task for your shift', '{name}, due by {when}. Team {team}. The task appears on the shift screen when your shift begins.', 'Ended'),
+    'shift.task_late': ('A task of the shift is late', '{name}, was due by {when}. Team {team}. The details are on the shift screen.', 'Ended'),
     'shift.whatsapp_asked': ('Connect WhatsApp', 'The team {team} asks to send you alerts on WhatsApp. You can agree in Settings > Notifications.', 'Ended'),
     'security.new_signin': ('New sign-in to your account', 'Sign-in from a new device. If this was not you, sign out that session.', 'Ended'),
     'notify.whatsapp_number': ('Your WhatsApp number changed', 'WhatsApp notifications are paused until you confirm the number in Settings › Notifications. If you did not request this change, contact the system administrator.', 'Ended'),
     'security.lockout': ('Code lockout', 'Incorrect codes were entered and a temporary lockout remains.', 'Ended'),
-    'security.second_factor_reset': ("Your account's two-step verification was reset", 'The system administrator reset the two-step verification on your account: the authenticator app, passkeys, phone keys and recovery codes were removed. If you did not request this, contact the system administrator. You can turn verification on again in “My account”.', 'Ended'),
+    'security.second_factor_reset': ("Your account's two-step verification was reset", 'An administrator reset your two-step verification. If you did not ask, contact them. Removed: authenticator app, passkeys, phone keys, recovery codes. Turn on in “My account”.', 'Ended'),
     'security.second_factor_reset_by_admin': ('Sign-in methods reset', "An administrator reset a user's sign-in methods ({channel}). All of the user's sessions were signed out. Details are in the audit log.", 'Ended'),
     'security.second_factor_added': ('A sign-in method was added to your account', 'A sign-in method was added to your account: {name}. If you did not add it, remove it in “My account” and contact the system administrator.', 'Ended'),
     'security.push_approval_requested': ('Approval request on your phone', 'A request to approve an action is waiting for you. Open the app to approve or deny it. If you did not ask for it, deny it.', 'Ended'),  # MFA-T095-REST-2530
@@ -143,6 +154,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'privacy.needs_review': ('Report needs review', '{count} people are waiting for review in the needs-review report. Review and deletion are manual.', 'Ended'),
     'energy.bill_draft': ('Electricity bill draft ready', 'The draft for the period {period} is ready for review.{why}', 'Ended'),
     'energy.bill_failed': ('Electricity bills were not made', 'Meter groups whose automatic bill failed twice: {count}. The reason is at the top of the bills page.', 'Ended'),
+    'energy.days_not_billed': ('Electricity: days without a bill', '{where} days without a bill, and the system will not make one by itself. On the bills page you can prepare a bill, or mark that none is needed.', 'Ended'),
     'billing.pay_details_changed': ('Payment details of the bills', '{detail}. By {name}.', 'Ended'),
     'rule.alert': ('{name}', '{message}', 'Handled'),
     'camera.motion': ('Motion', '{name}.', 'Ended'),
@@ -186,6 +198,7 @@ _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב ב�
                   ' היא מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי.': ' It is waiting for approval: a meter that the bill subtracts did not report, so the sum may be too high.',
                   ' היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much electricity may have been counted, because a meter rose at once.',
                   ' היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much water may have been counted, because a meter rose at once.',
+                  ' היא מחכה לאישור: מונה אחד או יותר נמדד רק בחלק מהתקופה.': ' It is waiting for approval: one or more meters were measured for only a part of the period.',
                   ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.',
                   ' היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה.': ' It is waiting for approval: something went wrong in the automatic issue.'}}
 

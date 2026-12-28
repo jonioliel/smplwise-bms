@@ -151,6 +151,9 @@ SOURCES: tuple[Source, ...] = (
     # BILL-FAIL-SHOWN-2820 (services/energy_notify.bills_failed): automatic bills failed a second time - to the people of the drafts. A count alone.
     _s("water.bill_failed", "חשבונות מים: חשבון לא הופק", "system", "alert", "חשבונות מים לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
        who="energy_bills", subject="water_bills", resolves=False, app=True),
+    # DAYS-NOT-BILLED-ALERT-2830 (services/energy_notify.days_not_billed): days that no bill will have by itself - to the same people. A count alone.
+    _s("water.days_not_billed", "חשבונות מים: ימים בלי חשבון", "system", "alert", "מים: ימים בלי חשבון", "{where} יש ימים בלי חשבון, והמערכת לא תפיק להם חשבון לבד. בדף החשבונות אפשר להכין חשבון, או לסמן שאין צורך.",
+       who="energy_bills", subject="water_bills", resolves=False, app=True),
     # XSCENARIO109-295 (CR-SCENARIO109 sections 4 and 8, owner Q7 = 216 a): a scenario's notify action. Two rows per fire: the detailed one to
     # the addressed people who may see every module the scenario reads, the generic one (no values) to the other addressed people. The
     # recipients are the action's own list (rule `scenario`, chosen in the editor; default list in Settings). Listed only while the module is on.
@@ -192,6 +195,19 @@ SOURCES: tuple[Source, ...] = (
     # and how many are nobody's and get everything (`name` is one of the notes mail.*)
     _s("notify.mail_people", "כתובות המייל של ההתראות", "system", "info", "כדאי לבדוק את כתובות המייל של ההתראות",
        "{name} לצפייה ולשינוי: הגדרות › התראות › דואר יוצא.", who="managers", push=False, subject="system", resolves=False),
+    # ALARM-PAGES-2830 (services/page_access_alarm): once, after the upgrade - from how many people the alarm is gone because its pages are closed to them
+    _s("access.alarm_pages", "עמודי האזעקה סגורים למשתמשים", "system", "info", "האזעקה ירדה מהמסכים של חלק מהמשתמשים",
+       "האזעקה לא מוצגת בשום מסך למי ששני עמודי האזעקה סגורים לו. התראות אזעקה ממשיכות להגיע. מספר המשתמשים: {number}. לשינוי: הגדרות › משתמשים והרשאות.",
+       who="managers", push=False, subject="system", resolves=False),
+    # PLACE-DENY-NOTICE-2830 (services/place_deny_notice): once, after the upgrade - from how many people a denied place takes devices by their area too
+    _s("access.place_deny", "חסימה על מקום, לפי האזור", "system", "info", "חסימה על מקום חלה גם לפי האזור",
+       "חסימה על קומה או על בניין חלה עכשיו גם על התקנים ששייכים לשם לפי האזור, ולא רק על התקנים שמסומנים במפה. מספר המשתמשים: {number}. לצפייה: הגדרות › משתמשים והרשאות.",
+       who="managers", push=False, subject="system", resolves=False),
+    # AREA-RULE-NOTICE-2830 (services/area_rule_notice): once, after the upgrade - to how many people the mark on the map opens devices whose area is denied
+    _s("access.area_rule", "הסימון במפה קובע גם באזור חסום", "system", "info", "הסימון במפה קובע גם באזור חסום",
+       "התקן שמסומן בקומה מותרת, והאזור שלו חסום, פתוח עכשיו לצפייה ולהפעלה, לפי ההרשאות. דלתות ומנעולים שהיו סגורים נשארו סגורים. "
+       "משתמשים: {number}. התקנים שנפתחו: {devices}. דלתות סגורות: {doors}.",
+       who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.
     _s("partner.token_expiring", "ממשק שותפים: אסימון עומד לפוג", "system", "info", "אסימון שותף עומד לפוג", "{name}: בתוקף עד {detail}.", who="managers",
@@ -271,6 +287,8 @@ SOURCES: tuple[Source, ...] = (
     _s("shift.event_waiting", "התראה שפתחה אירוע חי, בתחילת משמרת", "automations", "alert", "{name}, ונפתח אירוע חי", "{what}. בעקבות ההתראה נפתח אירוע חי: {event}. איש לא לקח אותם. הרשימה במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("shift.people_missing", "אנשי צוות בלי חשבון אחרי שחזור", "automations", "alert", "חסרים אנשים בצוות אחרי שחזור", "צוות {team}: {count} בלי חשבון במערכת הזאת. השמות במסך הצוות, ושם בוחרים מי במקומם.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("shift.task_nobody", "אין איש במשמרת בזמן של משימת תחזוקה", "automations", "alert", "אין איש במשמרת בזמן של משימת תחזוקה", "{name}, {when}. צוות {team}. אפשר לשבץ עובד בלוח המשמרות.", who="initiator", subject="session", resolve_text="הסתיים"),
+    _s("shift.task_soon", "משימת תחזוקה למשמרת מתקרבת", "automations", "info", "משימה למשמרת שלך", "{name}, לביצוע עד {when}. צוות {team}. המשימה תופיע במסך המשמרת כשהמשמרת שלך תתחיל.", push=False, who="initiator", subject="session", resolve_text="הסתיים"),
+    _s("shift.task_late", "משימת תחזוקה של המשמרת באיחור", "automations", "alert", "משימה של המשמרת באיחור", "{name}, היה לביצוע עד {when}. צוות {team}. הפרטים במסך המשמרת.", push=False, who="initiator", subject="session", resolve_text="הסתיים"),
     _s("shift.whatsapp_asked", "בקשה לחבר וואטסאפ", "automations", "info", "בקשה לחבר וואטסאפ", "צוות {team} מבקש לשלוח לך התראות בוואטסאפ. אפשר לאשר בהגדרות › התראות.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("security.new_signin", "כניסה חדשה / גישה מרחוק", "security", "alert", "כניסה חדשה לחשבון", "כניסה ממכשיר חדש. אם זה לא אתה - נתק את הכניסה.", window_s=3600, who="initiator", subject="session", resolves=False),
     # NOTIFWA re-review R2: the number behind the user's own WhatsApp opt-in changed - told in the app (and by push / the phone app),
@@ -280,7 +298,7 @@ SOURCES: tuple[Source, ...] = (
        resolves=False, app=True),
     _s("security.lockout", "נעילת קוד", "security", "alert", "נעילת קוד", "הוזנו קודים שגויים ונשארה נעילה זמנית.", window_s=3600, subject="session", resolves=False),
     # TFA2: an administrator reset the account's second factor - the account's own user is told (never who, never a secret)
-    _s("security.second_factor_reset", "איפוס אימות דו־שלבי", "security", "alert", "האימות הדו־שלבי של החשבון אופס", "מנהל המערכת אפס את האימות הדו־שלבי של החשבון שלך: הוסרו אפליקציית האימות, מפתחות הגישה, מפתחות הטלפון וקודי השחזור. אם לא ביקשת זאת - פנה למנהל המערכת. אפשר להפעיל אימות מחדש ב״החשבון שלי״.", window_s=3600, who="initiator", subject="session", resolves=False),
+    _s("security.second_factor_reset", "איפוס אימות דו־שלבי", "security", "alert", "האימות הדו־שלבי של החשבון אופס", "מנהל המערכת אפס את האימות הדו־שלבי שלך. אם לא ביקשת זאת, פנה למנהל המערכת. הוסרו: אפליקציית האימות, מפתחות הגישה, מפתחות הטלפון וקודי השחזור. להפעלה מחדש: ״החשבון שלי״.", window_s=3600, who="initiator", subject="session", resolves=False),
     # MFA-RESET-HARDENING-2510 (owner Q53; design 4.6 / 8.3 `security.factors_reset`: the user AND the managers): an administrator reset
     # another user's authentication methods - the managers are told too, so a reset made from outside with a stolen administrator
     # session does not go unseen. Content-free like the other notices to the managers (never a username or a person; the audit row
@@ -398,6 +416,8 @@ SOURCES: tuple[Source, ...] = (
        subject="energy_bills", resolves=False, app=True),
     _s("energy.bill_failed", "חשבונות חשמל: חשבון לא הופק", "system", "alert", "חשבונות חשמל לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
        who="energy_bills", subject="energy_bills", resolves=False, app=True),  # BILL-FAIL-SHOWN-2820, as `water.bill_failed`
+    _s("energy.days_not_billed", "חשבונות חשמל: ימים בלי חשבון", "system", "alert", "חשמל: ימים בלי חשבון", "{where} יש ימים בלי חשבון, והמערכת לא תפיק להם חשבון לבד. בדף החשבונות אפשר להכין חשבון, או לסמן שאין צורך.",
+       who="energy_bills", subject="energy_bills", resolves=False, app=True),  # DAYS-NOT-BILLED-ALERT-2830, as `water.days_not_billed`
     # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
     # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
     # the bridge key's. Who and which details, never a number or a link. Listed and sent only while the billing settings say so.

@@ -175,12 +175,14 @@ def test_the_deny_of_a_group(house):
 
 
 def test_a_device_that_belongs_to_the_denied_place_through_its_area(bulk_app):
-    """Nothing is on a map: the home mapping says where the devices are, while it counts."""
+    """Nothing is on a map: the home mapping says where the devices are, whether it gives anything to a building's people or not."""
     app, s, c, fake = bulk_app
     ids = _site(c, app)
     bind(c, s, "opa", "operator", "installation", "*")
     _deny(app, "opa", "operator", ("building", ids["A"]))
-    assert _do(c, "opa", "light.lobby").status_code == 202, "the switch is off: the mapping does not count"
+    bind(c, s, "opb", "operator", "installation", "*")
+    assert _do(c, "opa", "light.lobby").status_code == 403, "the switch is off: the area gives nothing, and what is denied stays denied"
+    assert _do(c, "opb", "light.lobby").status_code == 202, "nothing is denied to this one"
     _multi_on(c)
     assert _do(c, "opa", "light.lobby").status_code == 403
     assert _do(c, "opa", "light.garden").status_code == 403
@@ -678,7 +680,7 @@ def test_a_device_that_stands_in_a_denied_place_too_is_on_no_other_map(plans):
 
 
 def test_a_device_whose_area_belongs_to_a_denied_building_is_on_no_other_map(bulk_app):
-    """Its mark is on a floor he may see, and the home mapping says that it belongs to the denied building."""
+    """Its mark is on a floor he may see, and the home mapping says that it belongs to the denied building, while the area decides (AREA-RULE-2830)."""
     app, s, c, _fake = bulk_app
     ids = _site(c, app)
     _place(c, ids["fB"], "light.office")
@@ -692,10 +694,13 @@ def test_a_device_whose_area_belongs_to_a_denied_building_is_on_no_other_map(bul
         text = _get(c, user, f"floors/{ids['fB']}/map").text
         return '"light.lobby"' in text, '"light.office"' in text
 
+    assert seen("outa") == (True, True), "the mark decides, unless the setting says otherwise"
+    assert c.put(f"{API}/home/area-rule", json={"mode": "area"}).status_code == 200
     assert seen("outa") == (False, True)
     assert seen("whole") == (True, True)
     assert c.put(f"{API}/home/multi-building", json={"enabled": False}).status_code == 200
-    assert seen("outa") == (True, True), "the switch is off: the mapping does not count"
+    assert seen("outa") == (False, True), "the switch is off: the area decides about what is denied as before"
+    assert seen("whole") == (True, True)
 
 
 def test_the_map_offers_no_control_that_is_refused(plans):

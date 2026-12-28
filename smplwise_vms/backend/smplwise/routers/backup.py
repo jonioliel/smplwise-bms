@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import sqlite3
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -21,8 +22,9 @@ from ..rbac import INSTALLATION, Principal, require
 from ..db import set_setting, unlocked
 from ..services import backup as svc
 from ..services import backup_drill as drill
+from ..services import backup_once as once
 from ..services import backup_sensitive as sens
-from ..services import backup_space
+from ..services import backup_measured, backup_space, bill_payments
 from ..services import restore_files, restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
@@ -36,9 +38,12 @@ class CreateIn(BaseModel):
     note: str = Field(default="", max_length=200)
     include_audit: bool = False
     include_events: bool = False
+    start_here: bool = False  # BACKUP-HONEST-REST-2830: "it is meant": the measurements the older backups have more of are not missed from now on
     # BACKUP-HASH-ENC: without it the archive leaves the sensitive section out (never plaintext). Length rules are checked in
     # the service (backup_sensitive.password_bytes) so a refusal never echoes the value.
     backup_password: SecretStr | None = None
+    # ONCE-REST-2830: one id for one press of the button. The page sends it again only when no answer came.
+    request_id: str | None = Field(default=None, pattern=once.REQUEST_ID)
 
 
 class RestoreIn(BaseModel):
@@ -147,10 +152,33 @@ def upload_errors() -> Iterator[None]:
 
 @router.post("/backups", status_code=201, **wire(W.BackupCreateBackup))
 def create_backup(body: CreateIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """ONCE-REST-2830: a request that comes again (its answer was lost) gets the backup of the first one, also while that one is being written."""
     require(conn, principal, "backup.manage", INSTALLATION)
+    if body.request_id is None:
+        return _create_backup(body, request, principal, conn)
+    folder = svc.backups_dir(settings_of(request))
+    asked = [str(folder), principal.user_id, body.model_dump(exclude={"backup_password"}), _secret(body.backup_password)]
+    turn, first = once.take(asked)
+    if not first:
+        with unlocked(conn):  # the first one needs the write lock to finish: never wait for it with the lock in hand
+            turn.over.wait(once.WAIT_S)
+        if turn.entry is not None and (folder / turn.entry["name"]).is_file():
+            return turn.entry
+        if turn.over.is_set():
+            once.forget(turn)
+            turn, first = once.take(asked)
+        if not first:
+            raise ApiError(409, "backup_running", "הגיבוי עדיין נוצר. הוא יופיע ברשימה כשיסתיים.")
+    with once.making(turn):
+        turn.entry = _create_backup(body, request, principal, conn)
+    return turn.entry
+
+
+def _create_backup(body: CreateIn, request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
+    last = next(iter(svc.own(svc.list_backups(settings_of(request)))), None) if body.start_here else None
     try:
         prepared = svc.prepare(conn, "manual", body.note, include_audit=body.include_audit, include_events=body.include_events,
-                               backup_password=_secret(body.backup_password))
+                               backup_password=_secret(body.backup_password), start_here=body.start_here)
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
     # CORE-RELIABILITY-2540 (deep review CORE-05): the snapshot above was read inside this request's transaction; the archive is
@@ -160,13 +188,20 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
         with unlocked(conn):
             e = svc.write_prepared(settings_of(request), prepared)
     except (OSError, sqlite3.Error) as exc:
-        if not backup_space.is_full(exc):
+        if not backup_space.is_full(exc) and not isinstance(exc, svc.Damaged):
             raise
         svc.note_failure(conn, "manual", exc)
+        if isinstance(exc, svc.Damaged):  # BACKUP-CHECKED-2830
+            raise ApiError(500, "backup_damaged", "הגיבוי נכתב פגום ולכן לא נשמר. הגיבויים הקיימים נשארו כמו שהם. כדאי לבדוק את הדיסק ולנסות שוב.") from None
         raise no_space(exc) from None
     svc.forget_failure(conn)
     audit(conn, actor=principal, action="backup.create", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
           details={"bytes": e["bytes"], "tables": e["tables"], "files": e["files"], "sensitive": (e.get("sensitive") or {}).get("state")})
+    if body.start_here:
+        audit(conn, actor=principal, action="backup.measurements.start_here", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
+              details={"missing_before": last["missing_parts"] if last else [], "missing_parts": e["missing_parts"],
+                       "started": backup_measured.begun(svc.backups_dir(settings_of(request)) / e["name"]),
+                       "held": sorted(backup_measured.held(settings_of(request))), "hold_days": backup_measured.hold_days(settings_of(request))})
     return e
 
 
@@ -237,6 +272,18 @@ def get_backup(name: str, request: Request, principal: Principal = Depends(curre
     return e
 
 
+@router.get("/backups/{name}/restore-check", **wire(W.BackupRestoreCheck))
+def check_restore(name: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """BILL-RESTORE-COUNT-2830: what a `replace` restore of this backup deletes and does not bring back. Changes nothing."""
+    require(conn, principal, "backup.manage", INSTALLATION)
+    p = _path(request, name)
+    try:
+        what = svc.payments_a_restore_deletes(conn, p)
+    except (ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+        raise ApiError(422, "invalid_backup", "הקובץ אינו גיבוי Arx תקין.", details={"error": type(exc).__name__}) from None
+    return {"payments_lost": bill_payments.told(what, bill_payments.seen_by(conn, principal))}
+
+
 @router.get("/backups/{name}/download")
 def download_backup(name: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> FileResponse:
     require(conn, principal, "backup.manage", INSTALLATION)
@@ -279,6 +326,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
         raise ApiError(422, "confirm_required", "לאישור השחזור יש להקליד RESTORE.")
     p = _path(request, name)
     st = settings_of(request)
+    seen = bill_payments.seen_by(conn, principal)
     scope = body.scope or restore_safety.local_scope(conn)
     safety = None
     try:
@@ -315,12 +363,14 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
 
         rollback_and_restart(conn)
         raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
+    gone = result["payments_lost"] = bill_payments.told(result["payments_lost"], seen)
     if safety:
         svc.prune(st)
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
+                   **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    "safety": safety["name"] if safety else None,
                    **({"roles_pruned": result["roles_pruned"]} if result.get("roles_pruned") else {}),
                    "sensitive": {k: result["sensitive"][k] for k in ("state", "restored", "skipped", "plaintext_ignored")},

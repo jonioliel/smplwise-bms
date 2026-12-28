@@ -59,7 +59,8 @@ def test_a_job_that_is_not_due_yet_has_not_worked(app):  # noqa: F811
 
 def test_the_jobs_that_look_at_their_own_clock_say_so():
     assert {s.name for s in janitors.STEPS if s.idle} == {"energy billing", "energy", "water", "water alerts", "water billing"}
-    assert set(health_report.TOLD_JOBS) - {"water sampler", "energy sampler", "meter alerts"} <= {s.name for s in janitors.STEPS}
+    loops_of_their_own = {"water sampler", "energy sampler", "meter alerts", "ticket messages"}  # they say done / failed themselves, not through a Step
+    assert set(health_report.TOLD_JOBS) - loops_of_their_own <= {s.name for s in janitors.STEPS}
 
 
 def test_a_job_that_asks_the_shared_clock_says_by_itself_that_it_is_not_due():
