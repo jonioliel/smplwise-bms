@@ -112,7 +112,7 @@ def test_each_metric_counts(tmp_path):
     root = _tree(tmp_path, {"screens/a.ts": bad, "design/tokens.css": TOKENS + ".x { color: #abc; width: 3px; }"})
     t = dr.totals(dr.scan(root))
     assert t == {"color-literal": 2, "px-literal": 1, "undefined-token": 1, "native-dialog": 2, "native-select": 1,
-                 "native-table": 1, "hand-switch": 2, "scroll-container": 1}, t
+                 "native-table": 1, "hand-switch": 2, "scroll-container": 1, "option-old-mark": 0, "option-half-marked": 0}, t
 
 
 def test_the_shared_primitives_are_exempt(tmp_path):
@@ -147,6 +147,42 @@ def test_ratchet_fails_only_when_a_count_goes_up(tmp_path):
     counts, refused = dr.update(root, allow_raise=False)
     assert counts["px-literal"] == 1 and set(refused) == {"px-literal", "color-literal"}
     assert not dr.check(root, base=None)["ok"]
+
+
+def _list(options: str) -> str:
+    return "export const t = (h) => html`<select @change=${(e) => h.set(e.target.value)}>" + options + "</select>`;\n"
+
+
+OLD_LIST = _list('<option value="" ?selected=${!h.x}>-</option>${h.all.map((o) => html`<option value=${`u:${o.id}`} ?selected=${o.id === h.x}>${o.name}</option>`)}')
+LIVE_LIST = OLD_LIST.replace("?selected=${!h.x}", ".selected=${live(!h.x)}").replace("?selected=${o.id === h.x}", ".selected=${live(o.id === h.x)}")
+
+
+def test_a_new_list_in_the_old_writing_is_refused_and_one_with_live_passes(tmp_path):
+    """LIST-RATCHET-2850: an option picked by hand no longer follows `?selected`, so a new list sets the property against what it shows."""
+    root = _tree(tmp_path, {"screens/a.ts": OLD_LIST})
+    assert dr.update(root, allow_raise=True)[0]["option-old-mark"] == 2
+    new = root / "frontend" / "src" / "screens" / "b.ts"
+    new.write_text(LIVE_LIST, encoding="utf-8")
+    assert dr.check(root, base=None)["ok"]
+    new.write_text(OLD_LIST, encoding="utf-8")
+    res = dr.check(root, base=None)
+    assert not res["ok"] and res["up"] == ["option-old-mark"], res
+    assert ".selected=${live(" in res["detail"]  # the failure says how to write it
+    # an option that is built away from its list counts too, wherever its attribute stands
+    new.write_text("export const o = (x, on) => html`<option value=${on(() => x > 1)} ?selected=${x > 2}></option>`;", encoding="utf-8")
+    assert dr.check(root, base=None)["up"] == ["option-old-mark"]
+
+
+def test_a_list_with_only_some_options_marked_is_refused(tmp_path):
+    root = _tree(tmp_path, {"screens/a.ts": LIVE_LIST})
+    assert dr.update(root, allow_raise=True)[0]["option-half-marked"] == 0
+    new = root / "frontend" / "src" / "screens" / "b.ts"
+    for ok in (LIVE_LIST, _list('<option value="a">a</option><option value="selected">b</option>'), _list('<option value="" selected>-</option><option .selected=${live(h.x)}>b</option>')):
+        new.write_text(ok, encoding="utf-8")
+        assert dr.check(root, base=None)["ok"], ok
+    new.write_text(LIVE_LIST.replace(" .selected=${live(!h.x)}", ""), encoding="utf-8")
+    res = dr.check(root, base=None)
+    assert res["up"] == ["option-half-marked"] and ".selected=${live(" in res["detail"], res
 
 
 def test_ratchet_names_the_changed_file(tmp_path):

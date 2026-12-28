@@ -8,6 +8,8 @@
   "native-select": 263,
   "native-table": 58,
   "hand-switch": 158,
-  "scroll-container": 13
+  "scroll-container": 13,
+  "option-old-mark": 749,
+  "option-half-marked": 36
  }
 }
