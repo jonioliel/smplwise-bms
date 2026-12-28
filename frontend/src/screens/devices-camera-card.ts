@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, render, type PropertyValues } from 'lit';
+import { LitElement, adoptStyles, html, css, nothing, render, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-camera-tile';
 import '../components/sw-live-player';
@@ -131,6 +131,12 @@ export function cameraCardDefinition(): CameraCardDefinition {
 }
 
 let seq = 0;
+
+/** The enlarged view. Here, not in a <style> element of its template: the strict policy of the pages refuses those (as in screens/live-camera-css.ts). */
+const bigStyles = css`
+  .view { position: relative; aspect-ratio: 16 / 9; background: var(--sw-video-bg); border-radius: var(--sw-r-md); overflow: hidden; }
+  .view > * { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+`;
 
 /**
  * The camera card of the area screens: one camera - an NVR channel or a Home Assistant camera - as a live picture.
@@ -654,6 +660,7 @@ export class DevicesCameraCard extends LitElement {
     const host = document.createElement('div');
     host.setAttribute('data-camera-big', '');
     const root = host.attachShadow({ mode: 'open' });
+    adoptStyles(root, [bigStyles]);
     document.body.append(host);
     this.bigHost = host;
     this.expanded = true;
@@ -663,11 +670,7 @@ export class DevicesCameraCard extends LitElement {
     render(
       // DIALOG-DRAWER-ONE-2439 (owner round 33, Q-DES-8A): the enlarged picture is the system's one dialog (sw-dialog xl: the scrim, the opaque
       // box, the camera's name and the close button on top, focus trap, Escape, focus return) instead of a bare picture on the scrim
-      html`<style>
-          .view { position: relative; aspect-ratio: 16 / 9; background: var(--sw-video-bg); border-radius: var(--sw-r-md); overflow: hidden; }
-          .view > * { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
-        </style>
-        <sw-dialog open xl heading=${name} @close=${() => this.closeBig()}>
+      html`<sw-dialog open xl heading=${name} @close=${() => this.closeBig()}>
             <div class="view">
               ${r.state === 'live' && r.camera_id
                 ? html`<sw-live-player .cameraId=${r.camera_id} .profile=${'main'} .mode=${effectiveTransport(this.settings)} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${r.encoding ?? null} .poster=${snapshotUrl(r.camera_id, this.snapBust)}></sw-live-player>`
