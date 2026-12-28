@@ -74,6 +74,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "Maintenance": ("wire-maintenance.ts", ("maintenance",)),
     # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
     "Insights": ("wire-insights.ts", ("insights",)),
+    # LOST-EDITS-REST-B-2830: only `PATCH presence/settings`; the other routes stay on the ratchet
+    "Presence": ("wire-presence.ts", ("presence",)),
 }
 
 IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
@@ -192,7 +194,6 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomCalls": ("wire-intercom-calls.ts", ("intercom_calls",)),
     "IntercomListen": ("wire-intercom-listen.ts", ("intercom_listen",)),
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
-    "Presence": ("wire-presence.ts", ("presence",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
     "ShiftEvents": ("wire-shift-events.ts", ("shift_events",)),  # SHIFT-ROSTER-2820: the events and the end of a shift
