@@ -93,10 +93,10 @@ const contact = (id: string, kind: string, extra: Record<string, unknown> = {}) 
 });
 const PERSON = contact('p1', 'person', { vendor_id: 'v1' });
 
-/** Who edits: the office, whose list of companies did not come, or the manager of a department, for whom it is not asked. */
+/** Who edits: the office or the manager of a department; the list of companies did not come. `name`: null = a company that the caller does not read. */
 async function openPerson(page: Page, who: 'office' | 'manager', companies: 'none' | 'other' | 'all' = 'none', name: string | null = 'company one'): Promise<{ form: Locator; sent: Record<string, unknown>[] }> {
   const sent: Record<string, unknown>[] = [];
-  let row = PERSON; // as services/tickets/contacts.py: the list of the persons does not carry the name of the company, the one row does
+  let row: Record<string, unknown> & { revision: number } = { ...PERSON, vendor_name: name };
   await openForms(page, ["import '../tickets/contacts-directory';"], () => undefined);
   await page.route('**/api/v1/tickets/**', (route) => {
     const req = route.request();
@@ -108,7 +108,7 @@ async function openPerson(page: Page, who: 'office' | 'manager', companies: 'non
       row = { ...row, ...body, revision: row.revision + 1 };
       return json(route, row);
     }
-    if (url.pathname.endsWith('/tickets/contacts/p1')) return name ? json(route, { ...row, vendor_name: name }) : no(route, 'unavailable', 'x', 503);
+    if (url.pathname.endsWith('/tickets/contacts/p1')) return json(route, row);
     if (!url.pathname.endsWith('/tickets/contacts')) return no(route, 'not_found', 'x', 404);
     if (url.searchParams.get('kind') !== 'vendor') return json(route, { contacts: [row], can_edit: who === 'office', handler_departments: who === 'office' ? [] : ['d1'] });
     if (companies === 'none') return no(route, 'unavailable', 'x', 503);
@@ -201,7 +201,7 @@ for (const [size, use] of SIZES) {
       });
     }
 
-    test('a contact whose company is not in the list, and its name did not come', async ({ page }) => {
+    test('a contact whose company the manager does not read', async ({ page }) => {
       const { form } = await openPerson(page, 'manager', 'none', null);
       const company = form.locator('[data-field="vendor_id"]');
       await expect(company).toHaveValue('v1');
