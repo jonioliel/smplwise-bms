@@ -235,7 +235,7 @@ Open:
 
 - [ ] STICKER-RING-CAP-2830: its last head is read, green and merged, with its row here and its lines in the changelog
 - [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
-- [ ] the changelog: the section of 2.83.0 is written as a draft; two lines in it, marked FILL, wait for an answer of the owner
+- [ ] the changelog: the section of 2.83.0 is written as a draft; one line in it, marked FILL, waits for an answer of the owner
 - [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
 - [ ] the short checks on the test server, on the last head
 - [ ] an upgrade of a database of 2.82.0 with rows; `test_migration_numbers_2830` upgrades an empty one alone. The rehearsal of 2.82 is on `pilot/UPGRADE-REHEARSAL-2820` (`scripts/upgrade_rehearsal.py`)
