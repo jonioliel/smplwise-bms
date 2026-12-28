@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.83.1 (pilot) - DRAFT - Emergencies and disarming wait for nothing, a home system that does not answer, and four choices in the backup
+## 2.83.1 (pilot) - 2026-12-29 - Emergencies and disarming wait for nothing, a home system that does not answer, and four choices in the backup
 
 תקציר: כריזת חירום, חירום הדלתות ונטרול האזעקה כבר לא מחכים לפקודה אחרת או לתשובה שלא הגיעה. אפשר לנטרל גם כשהמצב שעל המסך אינו עדכני. תוקן חיבור למערכת הבית שלא עונה. ארבע בחירות נוספו לגיבוי.
 
