@@ -36,7 +36,7 @@ import { navigate, parseRoute } from '../router';
 import { DEMO_ALARM } from '../fixtures/alarm-demo';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
-import { dayTimeText } from '../api/day-format';
+import { dayText, dayTimeText, timeText } from '../api/day-format';
 import { incidentsModuleOn } from '../shell/nav'; // CR-LIVEEVENT100 (T1 manual): "פתח אירוע חי" only while the module is on
 import { mayOpenHere, openIncident } from '../api/incidents';
 import { it as incText } from '../i18n/incidents';
@@ -86,6 +86,9 @@ function when(iso: string | null): string {
   if (s < 86400) return tr('לפני {n} שע׳', { n: Math.round(s / 3600) });
   return dayTimeText(d);
 }
+
+/** A time to put after "since": the hour, and the day too when it is not today - never "now" or "3 min ago". */
+const sinceTime = (iso: string): string => (dayText(iso) === dayText(new Date()) ? timeText(iso) : dayTimeText(iso));
 
 /**
  * הגדרות › אבטחה › אזעקה (CR-010, moved from אבטחה › אזעקה 2026-09-30): the intrusion alarm - per panel a state card with the arm modes it supports and disarm, a
@@ -1377,7 +1380,7 @@ export class SecurityAlarm extends LitElement {
       ${stale
         ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${stale === 'link'
             ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
-            : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: this.lastOkAt ? tr(' מאז {t}', { t: when(this.lastOkAt) }) : '' })}</span></div>`
+            : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: this.lastOkAt ? tr(' מאז {t}', { t: sinceTime(this.lastOkAt) }) : '' })}</span></div>`
         : nothing}
       ${disarmed
         ? html`<div class="ready ${p.ready.ready ? '' : 'no'}" data-alarm-ready=${p.ready.ready ? 'yes' : 'no'}>
