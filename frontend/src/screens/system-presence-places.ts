@@ -228,6 +228,7 @@ export class SystemPresencePlaces extends LitElement {
 
   private siteSelect(value: string, on: (v: string) => void) {
     return html`<sw-field label=${pt('site')}><select .value=${value} data-presence-f="site" @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>
+      ${this.sites.some((s) => s.id === value) ? nothing : html`<option value="" .selected=${true}>${pt('none')}</option>`}
       ${this.sites.map((s) => html`<option value=${s.id} .selected=${s.id === value}>${s.name || s.id}</option>`)}</select></sw-field>`;
   }
 

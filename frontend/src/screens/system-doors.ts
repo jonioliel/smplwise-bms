@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
+import { savedValue } from '../components/saved-value';
 import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-badge';
@@ -357,7 +358,7 @@ export class SwDoorSetup extends LitElement {
           ? m.stations.map((s) => html`<div class="row" data-door-placement=${s.name}>
               <div class="who"><span class="name">${s.name}</span>${s.online ? nothing : html`<span class="sub">${tr('התחנה לא זמינה')}</span>`}</div>
               <sw-field><select aria-label=${tr('מיקום {name}', { name: s.name })} ?disabled=${this.busy} @change=${(e: Event) => this.run(() => placeStation(s.id, parsePlacement((e.target as HTMLSelectElement).value)))}>
-                ${places.map((o) => html`<option value=${o.value} ?selected=${o.value === placementValue(s.placement)}>${o.label}</option>`)}
+                ${places.map((o) => html`<option value=${o.value} .selected=${savedValue(this.busy, o.value === placementValue(s.placement), s.id)}>${o.label}</option>`)}
               </select></sw-field>
             </div>`)
           : html`<sw-state-panel icon="door" state="empty" heading=${tr('אין תחנות')} hint=${m.has_copy ? tr('WisKey לא מסר תחנות.') : tr('נתוני WisKey אינם זמינים כרגע.')}></sw-state-panel>`}

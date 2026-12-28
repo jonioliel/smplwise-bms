@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { savedValue } from '../components/saved-value';
 import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-state-panel';
@@ -256,6 +257,8 @@ export class SystemAlarmSettings extends LitElement {
   private async setting(key: string, value: string) {
     await this.run(async () => {
       await alarmSettingsPatch({ [key]: value });
+      // SELECT-REFUSED-2850: the lists show what is saved, so what was saved is known here even when the reading after it fails
+      if (this.cfg) this.cfg = { ...this.cfg, settings: { ...this.cfg.settings, [key.replace('alarm.', '')]: key === 'alarm.code_mode' ? value : value === 'true' } };
       invalidateSettings();
     }, tr('נשמר'));
   }
@@ -268,7 +271,7 @@ export class SystemAlarmSettings extends LitElement {
     const ro = !this.canEdit || this.busy;
     const s = c.settings;
     const yesNo = (key: string, on: boolean, yes: string, no: string, attr: string) => html`<sw-field><select data-alarm-setting=${attr} ?disabled=${ro} @change=${(e: Event) => void this.setting(key, (e.target as HTMLSelectElement).value)}>
-      <option value="true" ?selected=${on}>${yes}</option><option value="false" ?selected=${!on}>${no}</option></select></sw-field>`;
+      <option value="true" .selected=${savedValue(this.busy, on)}>${yes}</option><option value="false" .selected=${savedValue(this.busy, !on)}>${no}</option></select></sw-field>`;
     return html`<div class="panels" data-alarm-settings>
       <sw-card heading=${tr('אזעקה · מדיניות')} subheading=${tr('מה מותר מחוץ לרשת המקומית (SmplWise Arx), ואיזה קוד מקליד משתמש שחייב קוד. ההרשאות (צפייה, דריכה, נטרול ועקיפה) נקבעות בתפקידים; המדיניות לכל משתמש - במשתמשים והרשאות.')}>
         <div class="row"><span class="lbl">${tr('שליטה מרחוק')}<span class="muted">${tr('alarm.remote_control - כבוי: אין דריכה, נטרול או עקיפה מחוץ לרשת המקומית.')}</span></span>${yesNo('alarm.remote_control', s.remote_control, tr('מותרת'), tr('חסומה'), 'remote_control')}</div>
@@ -276,7 +279,7 @@ export class SystemAlarmSettings extends LitElement {
         <div class="row"><span class="lbl">${tr('ללא קוד גם מרחוק')}<span class="muted">${tr('alarm.remote_codeless - פעיל (ברירת מחדל, החלטת בעלים): משתמש "ללא קוד" דורך ומנטרל ללא קוד גם מבחוץ. נעילה ביומטרית קיימת רק באפליקציית האנדרואיד ורק אם הופעלה; בדפדפן אין נעילה כזו. כבוי: מבחוץ כל אחד מקליד קוד.')}</span></span>${yesNo('alarm.remote_codeless', s.remote_codeless, tr('פעיל'), tr('כבוי'), 'remote_codeless')}</div>
         <div class="row"><span class="lbl">${tr('הקוד שמקליד משתמש שחייב קוד')}<span class="muted">${tr('alarm.code_mode - קוד אישי (ברירת מחדל): לכל משתמש קוד Arx משלו, שמור כ-hash בלבד, והמערכת שולחת ללוח את קוד הלוח השמור; קוד הלוח: המשתמש מקליד את קוד הלוח עצמו.')}</span></span>
           <sw-field><select data-alarm-setting="code_mode" ?disabled=${ro} @change=${(e: Event) => void this.setting('alarm.code_mode', (e.target as HTMLSelectElement).value)}>
-            <option value="personal_pin" ?selected=${s.code_mode === 'personal_pin'}>${tr('קוד אישי לכל משתמש')}</option><option value="panel_code" ?selected=${s.code_mode === 'panel_code'}>${tr('קוד הלוח')}</option></select></sw-field></div>
+            <option value="personal_pin" .selected=${savedValue(this.busy, s.code_mode === 'personal_pin')}>${tr('קוד אישי לכל משתמש')}</option><option value="panel_code" .selected=${savedValue(this.busy, s.code_mode === 'panel_code')}>${tr('קוד הלוח')}</option></select></sw-field></div>
         ${this.message ? html`<div class="ok" role="status">${this.message}</div>` : nothing}${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
       </sw-card>
       ${c.fallback_controls?.length || c.not_alarm?.length
@@ -343,16 +346,16 @@ export class SystemAlarmSettings extends LitElement {
           }
         }, tr('השיוך נשמר'));
       }}>
-        <option value="__auto" ?selected=${pairValue === '__auto'}>${tr('אוטומטי{v}', { v: current && pairValue === '__auto' ? ` (${current})` : '' })}</option>
-        <option value="__none" ?selected=${pairValue === '__none'}>${tr('ללא עקיפה')}</option>
-        ${controls.map((cc) => html`<option value=${cc.entity_id} ?selected=${pairValue === cc.entity_id}>${cc.entity_id}</option>`)}
+        <option value="__auto" .selected=${savedValue(this.busy, pairValue === '__auto', z.entity_id)}>${tr('אוטומטי{v}', { v: current && pairValue === '__auto' ? ` (${current})` : '' })}</option>
+        <option value="__none" .selected=${savedValue(this.busy, pairValue === '__none', z.entity_id)}>${tr('ללא עקיפה')}</option>
+        ${controls.map((cc) => html`<option value=${cc.entity_id} .selected=${savedValue(this.busy, pairValue === cc.entity_id, z.entity_id)}>${cc.entity_id}</option>`)}
       </select></sw-field></td>
       <td>${z.bypass ? STRATEGY[z.bypass.strategy] ?? z.bypass.strategy : '—'}</td>
       <td>${panels.length > 1
         ? html`<sw-field><select data-zone-panel ?disabled=${ro} @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
             void this.run(() => putOverride(z.entity_id, { panel_entity_id: v || null, bypass_entity_id: o?.bypass_entity_id ?? null }), tr('השיוך נשמר'));
-          }}><option value="" ?selected=${z.shared}>${tr('משותף')}</option>${panels.map((x) => html`<option value=${x.entity_id} ?selected=${!z.shared && x.entity_id === p.entity_id}>${x.name}</option>`)}</select></sw-field>`
+          }}><option value="" .selected=${savedValue(this.busy, z.shared, z.entity_id)}>${tr('משותף')}</option>${panels.map((x) => html`<option value=${x.entity_id} .selected=${savedValue(this.busy, !z.shared && x.entity_id === p.entity_id, z.entity_id)}>${x.name}</option>`)}</select></sw-field>`
         : '—'}</td>
       <td><sw-button size="sm" variant="ghost" data-zone-exclude ?disabled=${ro} @click=${() => void this.run(() => putOverride(z.entity_id, { excluded: true }), tr('החיישן הוצא מהרשימה'))}>${tr('הוצא')}</sw-button></td>
     </tr>`;
@@ -381,30 +384,43 @@ export class SystemAlarmUser extends LitElement {
     return session.me?.user.id === this.userId;
   }
 
+  /** ALARM-USER-CLEAN-2850: another user starts from a fresh card. */
+  willUpdate(changed: Map<string, unknown>) {
+    if (!changed.has('userId')) return;
+    this.pol = null;
+    this.message = this.error = this.pin = this.current = '';
+  }
+
   updated(changed: Map<string, unknown>) {
     if (changed.has('userId') && this.userId && isApi()) void this.load();
   }
 
   private async load() {
+    const id = this.userId;
     try {
-      this.pol = await userAlarmPolicy(this.userId);
+      const pol = await userAlarmPolicy(id);
+      if (id !== this.userId) return;
+      this.pol = pol;
       this.error = '';
     } catch (err) {
+      if (id !== this.userId) return;
       this.pol = null;
       this.error = describeError(err);
     }
   }
 
   private async run(fn: () => Promise<unknown>, ok: string) {
+    const id = this.userId;
     this.busy = true;
     this.message = '';
     this.error = '';
     try {
       await fn();
+      if (id !== this.userId) return;
       this.message = ok;
       await this.load();
     } catch (err) {
-      this.error = describeError(err);
+      if (id === this.userId) this.error = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -416,7 +432,7 @@ export class SystemAlarmUser extends LitElement {
     const p = this.pol;
     const ro = !this.canEdit || this.busy;
     const sel = (key: 'arm_policy' | 'disarm_policy', v: CodePolicy) => html`<sw-field><select data-alarm-policy=${key} ?disabled=${ro} @change=${(e: Event) => void this.run(() => setUserAlarmPolicy(this.userId, { [key]: (e.target as HTMLSelectElement).value as CodePolicy, ...(this.self && this.current ? { current_pin: this.current } : {}) }), tr('נשמר'))}>
-      <option value="code_required" ?selected=${v === 'code_required'}>${tr('חייב קוד')}</option><option value="no_code" ?selected=${v === 'no_code'}>${tr('ללא קוד')}</option></select></sw-field>`;
+      <option value="code_required" .selected=${savedValue(this.busy, v === 'code_required', this.userId)}>${tr('חייב קוד')}</option><option value="no_code" .selected=${savedValue(this.busy, v === 'no_code', this.userId)}>${tr('ללא קוד')}</option></select></sw-field>`;
     return html`<div data-alarm-user=${this.userId}>
       ${this.self
         ? html`<div class="row"><span class="lbl">${tr('הקוד האישי הנוכחי שלך')}<span class="muted">${tr('את המדיניות והקוד של עצמך משנים רק עם הקוד הנוכחי - או שמנהל מערכת אחר משנה אותם.')}</span></span>

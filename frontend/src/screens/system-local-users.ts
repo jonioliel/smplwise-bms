@@ -844,7 +844,7 @@ export class SystemLocalUsers extends LitElement {
                 </form>`
               : nothing}
             <div class="sep" role="presentation"></div>
-            <label>${lit('resetMode')}<sw-field><select .value=${u.reset_mode} ?disabled=${this.busy || u.admin} @change=${(e: Event) => this.setResetMode(u, (e.target as HTMLSelectElement).value)}>
+            <label>${lit('resetMode')}<sw-field><select .value=${live(u.reset_mode)} ?disabled=${this.busy || u.admin} @change=${(e: Event) => this.setResetMode(u, (e.target as HTMLSelectElement).value)}>
               <option value="manager_only">${lit('reset_manager_only')}</option>
               <option value="self_service">${lit('reset_self_service')}</option>
             </select></sw-field></label>
