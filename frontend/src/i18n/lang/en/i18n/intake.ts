@@ -39,6 +39,7 @@ export const en = {
   rejected: 'Rejected',
   saved: 'Saved',
   changed: 'The request changed. Reloaded.',
+  saveUnknown: 'Not known whether it was saved',
   notFound: 'Not found',
   multi: 'May contain several issues',
   safety: 'Safety',
