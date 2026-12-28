@@ -1,7 +1,7 @@
 # RELEASE-2850-TRAIN - the draft train of 2.85.0
 
 Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on `57326557a6` (`local/TRAIN-2830-NEXT8`), the tree of 2.83 before the answers of the owner. The base becomes the
-published head of 2.83 as soon as there is one: a trial merge with its candidate, `2dd3e1d946`, meets one conflict, in the generated `contracts/API_INVENTORY.md`, which is made again (tried on a copy with `568365e6b3`: one conflict, then a clean tree). 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
+published head of 2.83 as soon as there is one, or the head of 2.83.1 if that small release goes out first (section 4): a trial merge with its candidate, `2dd3e1d946`, meets one conflict, in the generated `contracts/API_INVENTORY.md`, which is made again (tried on a copy with `568365e6b3`: one conflict, then a clean tree). 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
 merged into this tree, and what changed in them is checked again. Plain merges only. Nothing here was pushed.
 
 No new migration, no new setting. Five new routes, all of the upload of a backup in parts, behind the permission of the backups.
@@ -22,6 +22,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 9 | SEND-ONCE-2850 (SEND-ONCE-AGAIN-2820, with SEND-ONCE-2820) | `410af4cc7f` (from `a3e6ef2ac3`) | `6a59509eb3` |
 | 10 | BACKUP-UPLOAD-PARTS-2850 | `23b3186345` | `af91642026` |
 | 11 | SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 and ALARM-USER-CLEAN-2850 | `4c148a2b61` (on `397981d73f`) | `c2b09d2b25` |
+| 12 | CONTACT-COMPANY-2850 | `6f605de124` (on `4c148a2b61`) | `055f22f0ac` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -35,6 +36,7 @@ the routes, which is the one of the train (it adds no route). The tenth was buil
 - SEND-ONCE-2850: a notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer. Shown on the code before: a new notice made two notices and two rings; an update and a link, two messages each; a message of a price request, two lines; a message to a vendor and a forwarded note, two lines in the conversation (of the message to a vendor one message left). "Send again" of a notice was already held back for a minute. **Its two texts are not approved**
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
 - SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 on which it stands: the lists that save at once show the value that is saved also after a save that was refused, in the alarm, the users, the multimedia, the requests, the special days of electricity, the places of presence and the contact card. **Not checked on the test server yet**, neither of the two
+- CONTACT-COMPANY-2850: the list of the contacts names the company of a person, and the manager of a department chooses one of the companies that he reads. SELECT-SAVED-REST-2850, on which it stands, does not go out without it. **Not checked on the test server yet**
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - BACKUP-UPLOAD-PARTS-2850: a backup file of any size goes up in parts, with the progress on the page, and goes on after a cut (`BACKUP-UPLOAD-PARTS-2850.md`). **Its six texts are not approved**
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
@@ -59,9 +61,10 @@ Nothing so far. The checks on the merged tree are in section 7.
 | FLOOR-MAP-UNITS-REST-2850, with FLOOR-MAP-UNIT-NUMBERS-2850 | `e8fa7cf1aa` | Holds both (`312f0cedf3` is in it), so it alone is merged. Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration, no text |
 | HOME-ONCE-2850 | `0bf5bccde0` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Its own cases passed on a workstation; types, ESLint, the unit set and the pages of the home app wait for the test server. `033467017b` below it is a proof that fails on purpose |
 | HOME-BILL-PERIOD-2850 | `3e1b4602c9` | Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. The electricity bill of the home app named a whole month for a part of one that begins on the 1st. Waits for its checks |
-| UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version`. It may come in through a small 2.83.1 first; it is not merged here apart |
-| HA-CONNECT-HANG-2850 | `aad96ab193` | Waits for its checks on the test server. It may come in through a small 2.83.1 first; it is not merged here apart |
-| BACKUP-KEEPS-RULES-2850 | `e44a6e112a` | Stands on UPGRADE-NOTICE-2850 and brings it. After it `scripts/api_inventory.py` and `scripts/gen_wire_types.py` run again: one more field in the model of a backup. Waits for its checks on the test server. It may come in through a small 2.83.1 first; it is not merged here apart |
+| UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version`. It is in `local/TRAIN-2831-DRAFT2`, the draft of a small 2.83.1; it is not merged here apart |
+| HA-CONNECT-HANG-2850 | `aad96ab193` | Waits for its checks on the test server. It is in `local/TRAIN-2831-DRAFT2`; it is not merged here apart |
+| EMERGENCY-NEVER-WAITS-2850 | `63529606a1` | It is in `local/TRAIN-2831-DRAFT2`; it is not merged here apart |
+| BACKUP-KEEPS-RULES-2850 | `9d2b799d50` | Stands on UPGRADE-NOTICE-2850 and brings it. After it `scripts/api_inventory.py` and `scripts/gen_wire_types.py` run again: one more field in the model of a backup. Waits for its checks on the test server. The small 2.83.1 takes it only up to `b177db273a`; its last commit, `9d2b799d50` (14 more settings), stays for 2.85 and is merged here after the base |
 | FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
@@ -74,13 +77,15 @@ Nothing so far. The checks on the merged tree are in section 7.
 Rows of 2.85 without a branch: another department for a sticker that exists; a bill that was cancelled with money on it; notices whose changing part is long; an upload of a backup that holds the write lock (measured and put aside);
 the count of the rows in the list of the electricity bills; the doors, the alarm and the scenes of the home interface while an action is on its way.
 
+If 2.83.1 goes out, its head is the base of 2.85 in place of the head of 2.83, and the rows that are in it leave this table. Until then nothing of it is merged here.
+
 ## 5. What a person sees
 
 Not written yet. There is no section of 2.85.0 in the changelog.
 
 ## 6. Before the cut
 
-- [ ] 2.83.0 and 2.84.0 are published and merged into the tree
+- [ ] 2.83.0 (2.83.1, if it goes out) and 2.84.0 are published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
 - [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850, the texts of SIGN-OUT-WAIT-2850 and the two of SEND-ONCE-2850 (**not approved** on 28.12.2026)
@@ -103,7 +108,7 @@ Each branch alone, before the merge:
 | BACKUP-UPLOAD-PARTS-2850 | Workstation: seven server files, 93 passed; the texts, the generated types, the strictness of the requests and the design ratchet | Its screen specs, at every size; the unit set, types and ESLint; `test_singletons_registered.py` |
 | SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 | Workstation, on the branch: its unit specs and those of SELECT-REFUSED-2850, 42 passed; five cases of two server files; types; ESLint on its four files | The lists of both for the test server; the screen specs; everything on the merged tree |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
-| SIGN-OUT-WAIT-2850 | Workstation: `sign-out-wait-2850.spec.ts` 18 of 18, 46 unit specs, the types and the build | **Not green**: `evidence-arx-sessions.spec.ts` failed three times, each time at another wait of 5 seconds for a page of a fresh server; the waits are 15 seconds now, and it did not run with them. The budget of the entry chunk on the merged tree |
+| SIGN-OUT-WAIT-2850 | Workstation: `sign-out-wait-2850.spec.ts` 18 of 18, 46 unit specs, the types and the build | **Not green**: `evidence-arx-sessions.spec.ts` failed three times, each time at another wait of 5 seconds for a page of a fresh server; the waits are 15 seconds now, and it did not run with them. The same spec without this row passed on the test server on 28.12.2026 (8 passed, with its two neighbours), and in the nightly check it takes 16 s; the row itself never ran there. The budget of the entry chunk on the merged tree |
 | SEND-ONCE-2850 | Workstation, on the merged tree: its file, 14 passed, and eight files near it: 9, 16, 15, 3, 9, 38, 43 and 43 passed | Its screen spec and its unit spec, the types, ESLint |
 | ROLE-LISTS-2850 | Test server: 27 of its list passed and 4 were skipped as a whole. Its unit file: 5 cases failed on the code before, as expected, and 13 of 13 passed on the change | The four that were skipped: `evidence-access`, and the evidence specs of the custom roles, the delegation of groups and the scope of the cameras |
 
