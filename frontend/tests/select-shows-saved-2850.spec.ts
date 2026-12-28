@@ -13,9 +13,11 @@ test('requests: a default department that was refused is not shown as chosen', a
   const site = await installIntakeSettings(page, { stickers: false });
   await gotoApp(page, at('/system/tickets?tab=channel'));
   const list = page.locator('[data-intake="default_department"]');
-  await expect(list).toHaveValue('', { timeout: 30_000 });
-  const ids = await list.locator('option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
-  expect(ids.length, 'two departments to choose from').toBeGreaterThan(1);
+  // the departments come after the settings: until then the list is empty, and its value is '' already
+  const offered = () => list.locator('option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+  await expect.poll(async () => (await offered()).length, { message: 'two departments to choose from', timeout: 30_000 }).toBeGreaterThan(1);
+  await expect(list).toHaveValue('');
+  const ids = await offered();
   site.refuse = true;
   const answered = () => page.waitForResponse((r) => r.url().endsWith('/tickets/settings') && r.request().method() === 'PUT');
   await Promise.all([answered(), list.selectOption(ids[0]!)]);
