@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-drawer';
@@ -149,7 +150,7 @@ export class DoorHolidays extends LitElement {
           <div class="field"><label for="dwh-date">${dwe('hlColDate')}</label><input id="dwh-date" type="date" lang=${dateInputLang()} min=${this.today} .value=${this.add.date}
             @change=${(e: Event) => (this.add = { ...this.add, date: (e.target as HTMLInputElement).value })}></div>
           <div class="field"><label for="dwh-kind">${dwe('hlColKind')}</label><select id="dwh-kind" @change=${(e: Event) => (this.add = { ...this.add, kind: (e.target as HTMLSelectElement).value as DayKind })}>
-            ${kindChoices(null).map((k) => html`<option value=${k} ?selected=${this.add.kind === k}>${this.kindWord(k)}</option>`)}</select></div>
+            ${kindChoices(null).map((k) => html`<option value=${k} .selected=${live(this.add.kind === k)}>${this.kindWord(k)}</option>`)}</select></div>
           <div class="field"><label for="dwh-label">${dwe('hlLabel')}</label><input id="dwh-label" type="text" maxlength="60" .value=${this.add.label}
             @input=${(e: Event) => (this.add = { ...this.add, label: (e.target as HTMLInputElement).value })}></div>
         </div>
@@ -171,7 +172,7 @@ export class DoorHolidays extends LitElement {
           const v = (e.target as HTMLSelectElement).value as DayKind;
           (e.target as HTMLSelectElement).value = r.kind; // the shown value changes only after the confirmed save
           if (v !== r.kind) this.askKind(r, v);
-        }}>${kindChoices(r).map((k) => html`<option value=${k} ?selected=${r.kind === k}>${this.kindWord(k)}</option>`)}</select>
+        }}>${kindChoices(r).map((k) => html`<option value=${k} .selected=${live(r.kind === k)}>${this.kindWord(k)}</option>`)}</select>
         ${canReset(r) ? html`<sw-button size="sm" variant="ghost" icon="refresh" data-dw-reset @click=${() => this.askReset(r)}>${dwe(r.generated_kind ? 'hlReset' : 'hlRemove')}</sw-button>` : nothing}
       </span>` : nothing}
     </li>`;
