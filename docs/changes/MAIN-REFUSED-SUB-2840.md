@@ -59,6 +59,8 @@ the surplus tiles carry the sentence.
 | Related server tests, 19 files, on the final code (permissions, viewing limits, H.265, transport, support window, page access) | 782 passed |
 | New player tests, desktop + tablet + mobile | 39 passed |
 | Existing live-player and wall tests, 40 files, desktop | 535 passed, 47 skipped, 2 failed (both below) |
+| Existing live-player and wall tests, tablet + mobile: 44 files | 764 passed, 342 skipped (their own size conditions), 0 failed |
+| `layout-skin-qa-2403` "the camera wall", tablet + mobile | 13 passed, 39 skipped, 0 failed |
 | Type check of the app and of the tests, eslint on the changed files, build, bundle budget, unused exports | OK |
 
 - The two failures: `unit-skin-qa-followup-2404` Q4 looked for the literal `name="arrowUp"`; it now expects both arrows and passes.
@@ -66,4 +68,4 @@ the surplus tiles carry the sentence.
 - The 40-file player run was made before the refused session was ended by the server. The player code did not change after it; the fake server of
   the new tests closes the socket the same way.
 - `test_viewing_report_2640` (Arabic PDF names) failed in an earlier, wider run: the PDF library `fpdf` is not installed on the workstation.
-- NOT_RUN: ruff (not installed there), the full gate, tablet and mobile for the existing tests, a real recorder.
+- NOT_RUN: ruff (not installed there), the full gate, a real recorder.
