@@ -91,7 +91,7 @@ export type Sent = { what: string; rid: string }[];
 /** How a physical request is answered: at once, held until `go`, never, lost on the way, or an error of the server. */
 export type How = 'now' | 'held' | 'never' | 'lost' | { status: number; code: string };
 export interface World { sent: Sent; go: () => void; how: (h: How) => void }
-export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] } }
+export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] }; /** more fields of the lock on the floor map */ mapLock?: Record<string, unknown> }
 
 /** The page with one screen on it, its clock standing still. */
 export async function openScreen(page: Page, m: Mount, first: string, how: How = 'now', state: 'visible' | 'attached' = 'visible'): Promise<World> {
@@ -139,7 +139,7 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
     if (p === 'automations') return json({ items: [runItem('scene')], total: 1, counts: {} });
     if (p === 'devices/areas/a1') return json({ ...areaDetail(), cards: [] });
     if (p === 'sites') { const b = mapBundle(); return json({ sites: [b.site], can_create_site: false }); }
-    if (p === 'floors/f-plan/map') return json(floorWithLock());
+    if (p === 'floors/f-plan/map') return json(floorWithLock(m.mapLock));
     if (/\/image\.png$/.test(p)) return route.fulfill({ contentType: 'image/png', body: PNG });
     if (/^doors\/emergency\/incidents\//.test(p)) return json({ incident: INCIDENT_LOCK });
     return no(404, 'not_found');
@@ -160,9 +160,9 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHwyBFIjN8B/EBgA5UQjPY8YfnQAAAABJRU5ErkJggg==', 'base64');
 /** The floor of k88-mocks with a lock on it instead of the light. */
-function floorWithLock() {
+function floorWithLock(more: Record<string, unknown> = {}) {
   const b = mapBundle();
   const action = (id: string, label: string, sensitive: boolean) => ({ id, label, sensitive, risk: sensitive ? 'sensitive' : 'routine', risk_label: 'רגישה', arguments: [], argument_specs: [], grant: null, granted: true, reason: null });
   return { ...b, anchors: b.anchors.map((a) => ({ ...a, resource_id: 'lock.front', label: 'דלת כניסה', entity: { ...a.entity, entity_id: 'lock.front', domain: 'lock', name: 'דלת כניסה', state: 'locked',
-    actions: [action('lock.lock', 'נעילה', false), action('lock.unlock', 'פתיחה', true)] } })) };
+    actions: [action('lock.lock', 'נעילה', false), action('lock.unlock', 'פתיחה', true)], ...more } })) };
 }

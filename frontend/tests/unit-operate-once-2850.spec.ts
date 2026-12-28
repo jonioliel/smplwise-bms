@@ -363,6 +363,21 @@ for (const size of SIZES) {
         await expect(page.locator(L)).toContainText('לא ידוע');
       });
 
+    for (const [name, mapLock, ends] of [['a door', {}, 20_000], ['a door of a station', { wiskey_door: true }, 36_000]] as const)
+      test(`${name}, floor map: the wait for its answer ends after ${ends / 1000} seconds`, async ({ page }) => {
+        const M = 'explore-floor-map';
+        const w = await openScreen(page, { ...map, mapLock }, `${M} [data-action="lock.unlock"]`, 'never');
+        await press(page, `${M} [data-action="lock.unlock"]`);
+        await page.clock.runFor(1_000);
+        await press(page, `${M} [data-action-confirm-run]`);
+        await expect.poll(() => w.sent.length).toBe(1);
+        await page.clock.runFor(ends - 1_000);
+        await quiet(page);
+        await expect(page.locator(M)).not.toContainText('לא ידוע');
+        await page.clock.runFor(2_000);
+        await expect(page.locator(M).getByText('לא ידוע אם הפתיחה בוצעה').first()).toBeVisible();
+      });
+
     test('a water tap: Enter held down opens nothing; a second press does, once', async ({ page }) => {
       const HOLD = 'device-activity [data-card-hold]';
       const w = await openScreen(page, { tag: 'device-activity', rows: { kind: 'switches', items: [deviceRow('valve.garden', 'ברז גינה', 'closed', { position: 0, moving: false })] } }, 'device-activity', 'now', 'attached');

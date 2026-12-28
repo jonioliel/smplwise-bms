@@ -95,6 +95,8 @@ export interface HaEntity {
   unlock_reason?: string;
   /** CR-010 review B1: owned by the alarm section (the panel, a zone's bypass control) - operated only from אבטחה › אזעקה. */
   alarm_managed?: boolean;
+  /** On the lock of a door station's door: opening it may take longer to be answered (absent on every other entity). */
+  wiskey_door?: boolean;
 }
 
 type HaActionStatus = 'pending' | 'confirmed' | 'unknown' | 'failed' | 'denied';
