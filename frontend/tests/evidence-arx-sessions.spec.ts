@@ -13,6 +13,9 @@ const PORT = process.env.SW_API_PORT || '8349';
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const FAKE = `http://127.0.0.1:${process.env.SW_FAKE_HA_PORT || String(Number(PORT) + 2)}`;
 const ARX = `${ORIGIN}/arx/`;
+/** SIGN-OUT-WAIT-2850: how long a page may take to load from a server that has just started (a workstation under load); a wait of the test,
+ * not a requirement of the product. */
+const PAGE_LOAD_MS = 15_000;
 
 test.skip(!ENABLED, 'needs the Arx fixture backend (SW_ARX_FIXTURE=1, tests/fixtures/arx_fake_ha.py)');
 test.describe.configure({ mode: 'serial' });
@@ -38,7 +41,7 @@ async function reload(page: Page) {
 async function signIn(page: Page, username: string, password: string) {
   await page.goto(ARX);
   const login = page.locator('arx-login');
-  await expect(login).toBeVisible();
+  await expect(login).toBeVisible({ timeout: PAGE_LOAD_MS });
   await login.locator('#username').fill(username);
   await login.locator('#password').fill(password);
   await login.locator('[data-arx-submit]').click();
@@ -84,7 +87,7 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   // הגדרות › גישה מרחוק: every remote sign-in, the administrator's own marked
   await admin.page.goto(`${ARX}#/system/diagnostics?tab=remote`);
   const card = admin.page.locator('system-diagnostics [data-remote-sessions-card]');
-  await expect(card).toBeVisible();
+  await expect(card).toBeVisible({ timeout: PAGE_LOAD_MS });
   const rows = card.locator('sw-remote-sessions [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ });
   await expect(rows).toHaveCount(3);
   await expect(rows.locator('[data-current]')).toHaveCount(1);
@@ -126,10 +129,12 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await everywhere.click();
   await expect(everywhere).toContainText('לאשר?');
   await everywhere.click();
-  await expect(phone.page.locator('arx-login')).toBeVisible();
+  // SIGN-OUT-WAIT-2850: the page says so at once; the answer has 10 s (arx/auth.ts SIGN_OUT_WAIT_MS), then the sign-in page loads
+  await expect(phone.page.getByRole('status').filter({ hasText: 'מתנתק…' })).toBeVisible({ timeout: 2000 });
+  await expect(phone.page.locator('arx-login')).toBeVisible({ timeout: 20_000 });
   await expect(phone.page.locator('arx-login [data-arx-notice]')).toHaveText('יצאת מ־SmplWise Arx בכל המכשירים.');
   await reload(laptop.page);
-  await expect(laptop.page.locator('arx-login')).toBeVisible();
+  await expect(laptop.page.locator('arx-login')).toBeVisible({ timeout: PAGE_LOAD_MS }); // its own load and this reload may both run
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: true }); // the HA sign-ins too
   const stores = await phone.page.evaluate(() => ({ hass: localStorage.getItem('hassTokens'), arx: localStorage.getItem('arx.auth.v1') }));
   expect(stores).toEqual({ hass: null, arx: null });

@@ -20,7 +20,7 @@ import { can, canAnywhere, cap } from '../api/session';
 import { WISKEY_HIDDEN } from './nav';
 import { ticketsEnabled } from '../tickets/gate';
 import { REMOTE } from '../arx/pre-gate';
-import { logout as arxLogout } from '../arx/auth';
+import { logout as arxLogout, logoutAfterRevoke } from '../arx/auth';
 import { inAndroidApp, switchServer } from '../arx/android-app';
 
 /** "99+" for a long list: the dot and the chip stay compact. */
@@ -687,7 +687,7 @@ export class SwUserMenu extends LitElement {
         ${acc.sessions
           ? html`<li><details data-my-sessions @toggle=${(e: Event) => (this.sessionsOpen = (e.currentTarget as HTMLDetailsElement).open)}>
               <summary aria-busy=${this.waiting === 'sessionsOpen'} @click=${(e: Event) => void this.onSectionPress('sessionsOpen', e)}><span class="ic"><sw-icon name="users" size=${18}></sw-icon></span><span class="txt">${tr('הכניסות שלי')}</span>${this.sectionEnd('sessionsOpen')}</summary>
-              <div class="sessions">${this.sectionBody('sessionsOpen', html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean }>) => void arxLogout(e.detail?.everywhere ? 'everywhere' : 'logout')}></sw-remote-sessions>`)}</div>
+              <div class="sessions">${this.sectionBody('sessionsOpen', html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean; unanswered?: boolean }>) => void logoutAfterRevoke(e.detail)}></sw-remote-sessions>`)}</div>
             </details></li>`
           : nothing}
         ${acc.staff

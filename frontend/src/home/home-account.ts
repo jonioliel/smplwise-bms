@@ -12,7 +12,7 @@ import { html, nothing } from 'lit';
 import { registerScreen, type ExtOvl, type HomeHost } from './home-ext';
 import { hi } from './home-icons';
 import { isApi } from '../api/session';
-import { logout as arxLogout } from '../arx/auth';
+import { logoutAfterRevoke } from '../arx/auth';
 import { tr } from '../i18n/msg/home';
 
 type AccountTab = 'security' | 'sessions' | 'lang';
@@ -49,7 +49,7 @@ export function accountMenuRow(h: HomeHost) {
 function body(tab: AccountTab) {
   if (!ready[tab]) return html`<p class="muted" data-acc-loading>${tr('טוענים…')}</p>`;
   if (tab === 'security') return html`<sw-account-security></sw-account-security>`;
-  if (tab === 'sessions') return html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean }>) => void arxLogout(e.detail?.everywhere ? 'everywhere' : 'logout')}></sw-remote-sessions>`;
+  if (tab === 'sessions') return html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean; unanswered?: boolean }>) => void logoutAfterRevoke(e.detail)}></sw-remote-sessions>`;
   return html`<sw-lang-prefs></sw-lang-prefs>`;
 }
 
