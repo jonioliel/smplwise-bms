@@ -1,6 +1,6 @@
 # HA-CONNECT-HANG-2850 - a connection that is taken and never answered
 
-Target 2.85. No migration, no new route, no new text, no screen.
+Release 2.83.1. No migration, no new route, no new text, no screen.
 
 ## The fault
 

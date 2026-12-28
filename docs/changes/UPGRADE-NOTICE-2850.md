@@ -1,6 +1,6 @@
 # UPGRADE-NOTICE-2850 - the notices after an upgrade count from the right release
 
-Release 2.85. The two one-time notices to the administrators (`PLACE-DENY-NOTICE-2830.md`, `AREA-RULE-NOTICE-2830.md`) count what is new since the
+Release 2.83.1. The two one-time notices to the administrators (`PLACE-DENY-NOTICE-2830.md`, `AREA-RULE-NOTICE-2830.md`) count what is new since the
 release that ran before. Their wording did not change.
 
 - `services/upgrade_origin.py` keeps whether the installation comes from a release before 2.82 (`access.upgraded_from`, not part of a backup).
