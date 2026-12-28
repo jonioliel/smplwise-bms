@@ -31,6 +31,7 @@ import { waterCss } from './styles';
 import { alertOf, eventKindLabel, eventValue, kindLabel, lateMark, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar, type Late } from './ui';
 import { wt } from './i18n';
 import { MeterCardBase, meterCardCss, type MeterRange, type MeterSeriesStep } from '../electricity/meter-card-base';
+import { ReadBack } from '../components/read-back';
 import { ToastController } from '../components/toast-controller';
 import { seen } from '../components/seen';
 
@@ -80,6 +81,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @state() private readings: ManualReading[] = [];
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
   private readonly toaster = new ToastController(this, { ms: 4000 });
+  /** UNIT-REDS-2830: "the reading was saved" is said with the readings and the meter that were read after it */
+  private readonly back = new ReadBack(this, () => this.readAgain());
   private get notice(): string {
     return this.toaster.text;
   }
@@ -115,6 +118,10 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     if (changed.get('dlg') !== 'reading' || this.dlg) return;
     if (this.readingKept) this.fire('reading-saved');
     if (this.readingAt) this.fire('close');
+  }
+
+  protected beforeLoad() {
+    this.back.forget(); // the whole card is read anew, or it goes to another meter
   }
 
   protected fetchDetail() {
@@ -156,19 +163,28 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.listsStale = false;
   }
 
-  private async loadReadings() {
+  /** The answer: '' when it read, else why it did not. */
+  private async loadReadings(): Promise<string> {
     const my = ++this.readingsSeq;
     const id = this.meterId;
     let items: ManualReading[];
     try {
       items = await water.manualReadings(id);
-    } catch {
+    } catch (err) {
       if (my === this.readingsSeq && id === this.meterId) this.listsStale = true;
-      return;
+      return describeError(err);
     }
-    if (my !== this.readingsSeq || id !== this.meterId) return;
+    if (my !== this.readingsSeq || id !== this.meterId) return '';
     this.readings = items;
     this.listsStale = false;
+    return '';
+  }
+
+  /** The readings and the meter, after a reading was added or taken back. */
+  private async readAgain(): Promise<string> {
+    const failed = (await Promise.all([this.loadReadings(), this.refresh()])).find(Boolean) ?? '';
+    if (!failed) this.back.landed();
+    return failed;
   }
 
   protected async fetchSeries(range: Range, step: MeterSeriesStep, from: string, to: string) {
@@ -365,11 +381,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
           void this.updateComplete.then(() => keepKey(this, '[data-meter-reading-dialog] [data-dialog-save]')); // `act` is over by then
           return;
         }
-        void this.loadReadings();
-        void this.refresh();
-        if (kept) return void (this.readingKept = kept);
+        if (kept) {
+          void this.readAgain();
+          return void (this.readingKept = kept);
+        }
         this.dlg = '';
-        this.flash(wt('readingSaved'));
+        void this.back.confirm(() => this.flash(wt('readingSaved')));
         this.fire('reading-saved');
       });
     } else if (this.dlg === 'remove') {
@@ -399,7 +416,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       ${this.readings.length
         ? html`<div class="list" data-readings>${this.readings.slice(0, 5).map((r) => html`<div class="li"><div class="grow"><div class="t1"><span class="num">${m3OfL(r.litres)}</span> ${wt('m3')}</div>
             <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason.startsWith('replacement_') ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
-            ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => { void this.loadReadings(); void this.refresh(); })}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
+            ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => void this.readAgain())}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
         : html`<div class="mut">${wt('noReadings')}</div>`}`;
   }
 
@@ -410,7 +427,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     const own = d.rules && Object.keys(d.rules).length > 0;
     return html`<div class="body" data-meter-card=${d.id}>
       <div class="row">${meterChip(d, alert)}</div>
-      ${this.notice ? html`<div class="notice" role="status">${this.notice}</div>` : nothing}
+      ${this.notice ? html`<div class="notice" role="status">${this.notice}</div>` : nothing}${this.back.note()}
       <dl class="kv">
         <dt>${d.place ? wt('fPlace') : wt('fArea')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
         ${d.place && d.area_name ? html`<dt>${wt('fArea')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}

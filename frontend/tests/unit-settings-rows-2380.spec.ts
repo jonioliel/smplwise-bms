@@ -6,7 +6,9 @@ import {
   PORTRAIT_CHIPS, SAFE_MARGINS, TVFIT_FACTORY, TV_FIT_KEYS, effectiveTvFit, tvFitDefaultsOf, tvFitOwn, tvFitText,
 } from '../src/notices/display-fit-model';
 import { nt } from '../src/i18n/notices';
-import { VALUE_CHECK_DEFAULT, VALUE_CHECK_MODES, valueCheckOf } from '../src/api/presence';
+import { VALUE_CHECK_DEFAULT, VALUE_CHECK_MODES, valueCheckOf, type PresenceSettings } from '../src/api/presence';
+import { SharedEdit, part } from '../src/components/shared-edit';
+import { PRESENCE_FIELDS, presenceForm, withPresenceForm } from '../src/screens/system-presence-edit';
 import { pt } from '../src/i18n/presence';
 import { QUIET_CHANNELS, QW_DEFAULTS, QW_KEYS, qwChanges, qwEndsWindows, qwFromApi, qwProblem } from '../src/api/quiet-windows';
 import { QWT_KEYS, QWT_TABLES, qwt } from '../src/i18n/quiet-windows';
@@ -102,10 +104,33 @@ test('presence value check: the row (כבוי / נרמול / קפדני, the go-
   const scr = read('src/screens/system-presence.ts');
   expect(scr).toContain('data-presence-row="value-check"');
   expect(scr).toContain('data-presence-value-check');
-  expect(scr).toContain('value_check: valueCheckOf(d.value_check)');
   // CR-CMP2-SEGMENTED-B-2450: the row is sw-segmented; its change saves the chosen mode
   expect(scr).toContain('this.patch({ value_check: e.detail.value as ValueCheck })');
   expect(HA_WORDS.test(pt('valueCheckHint', undefined, 'he'))).toBe(false);
+});
+
+test('presence value check: the chosen mode goes out in the save, alone, with what it was; the answer is what the page then shows', () => {
+  const saved = (value_check?: string) => ({
+    enabled: true, notice_text: 'הודעה', sensors_allowed: ['geofence'], retention_days: 30, wifi_match_mode: 'phone', ...(value_check ? { value_check } : {}),
+    required_sensors: { enabled: false, sensors: [], hardware_required: [], apply_to_web: false },
+  }) as unknown as PresenceSettings;
+  const scr = read('src/screens/system-presence.ts');
+  // the save of the page is these calls, on the form of the page
+  expect(scr).toContain('new SharedEdit<PresenceForm, PresenceKey>(PRESENCE_FIELDS, presenceForm(');
+  expect(scr).toContain('this.form.set(presenceForm({ ...this.draft, ...p }));');
+  expect(scr).toContain('changePresenceSettings(part(PRESENCE_FIELDS, which, sent), part(PRESENCE_FIELDS, which, form.base))');
+  for (const [was, from] of [['off', saved('off')], ['off', saved()], ['strict', saved('strict')]] as const) {
+    const form = new SharedEdit(PRESENCE_FIELDS, presenceForm(from));
+    expect(form.ready, 'nothing was changed').toBe(false);
+    form.set(presenceForm({ ...withPresenceForm(from, form.draft), value_check: 'normalize' }));
+    expect(form.ready).toBe(true);
+    const which = form.changed;
+    expect(part(PRESENCE_FIELDS, which, form.draft)).toEqual({ value_check: 'normalize' });
+    expect(part(PRESENCE_FIELDS, which, form.base)).toEqual({ value_check: was });
+    form.saved(form.draft, presenceForm(saved('normalize')));
+    expect(withPresenceForm(from, form.draft).value_check).toBe('normalize');
+    expect(form.ready, 'saved').toBe(false);
+  }
 });
 
 // ---------------------------------------------------------------- 3. quiet-window card

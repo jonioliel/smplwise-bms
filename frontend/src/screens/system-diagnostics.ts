@@ -26,10 +26,9 @@ import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';
 import { isLongLists, setLongListsMode } from '../api/long-lists';
-import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting, type PaymentsLost } from '../api/backup';
+import type { BackupEntry, FailedCopy, StoppedRestore, MeterBackupSetting, PaymentsLost } from '../api/backup';
 import { STATUS_LABEL, healthReport, healthSummary, type HealthReport, type HealthSummary } from '../api/health';
 import { applyWiskeyUi, applyWiskeyHidden, applySnapshotHidden } from '../shell/nav';
-import { setInstallWiskeyView } from '../wiskey/wiskey-prefs';
 import { getSkinsStatus, type SkinsStatus, type SkinsTestResult } from '../api/skins';
 import { setGlassScheme } from './devices-style';
 import './system-nav-size'; // UI round 1b: הגדרות › כללי › גודל הניווט
@@ -66,7 +65,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { syncDisconnectedText } from '../api/ha-sync-status';
 import type { QualityMode } from '../map/quality-ladder';
 import { loadOwnMode } from '../api/plan-quality';
-import { planViewPrefs, type SiteLocation } from '../api/plan-view';
+import type { SiteLocation } from '../api/plan-view';
 import { timeText } from '../api/day-format';
 import { ToastController } from '../components/toast-controller';
 import { canOpen } from '../shell/can-open';
@@ -901,7 +900,7 @@ export class SystemDiagnostics extends LitElement {
 
   /** CR-029 S2 (owner 2026-10-11): the location the sun uses and the home's own value, for the site-location rows. */
   private async loadSiteLocation() {
-    this.siteLoc = (await planViewPrefs(true).catch(() => null))?.location ?? null;
+    this.siteLoc = (await import('../api/plan-view').then((m) => m.planViewPrefs(true)).catch(() => null))?.location ?? null; // UNIT-REDS-2830: with the map tab, not with the screen
   }
 
   /** H265-FIRST-2640: ask this device (the same probe the player uses) for the "H.265 במכשיר הזה" row. */
@@ -1119,7 +1118,8 @@ export class SystemDiagnostics extends LitElement {
       this.draft = {};
       invalidateSettings();
       applyWiskeyUi(r.settings as unknown as Record<string, unknown>); // the WisKey tabs follow at once, no reload
-      setInstallWiskeyView(r.settings as unknown as Record<string, unknown>); // WisKey rc.37: the installation's density / wall defaults
+      // WisKey rc.37: the installation's density / wall defaults. UNIT-REDS-2830: fetched when it is needed; a panel that is not open yet reads them by itself
+      void import('../wiskey/wiskey-prefs').then((m) => m.setInstallWiskeyView(r.settings as unknown as Record<string, unknown>)).catch(() => undefined);
       applyWiskeyHidden(r.settings as unknown as Record<string, unknown>); // ditto for a direct URL landing on "not available"
       applySnapshotHidden(r.settings as unknown as Record<string, unknown>); // ui.security_snapshot: the live overview tab follows
       setGlassScheme(r.settings['devices.glass_scheme']); // 2.4.4: every open glass surface follows at once
@@ -1288,10 +1288,11 @@ export class SystemDiagnostics extends LitElement {
 
   async loadBackups() {
     if (!isApi()) return;
-    void getMeterBackup().then((m) => (this.meterBackup = m));
     this.setLoadFailed('backup', '');
     try {
-      const r = await listBackups();
+      const api = await import('../api/backup'); // UNIT-REDS-2830: with the backup tab, not with the screen
+      void api.getMeterBackup().then((m) => (this.meterBackup = m));
+      const r = await api.listBackups();
       this.backups = r.backups;
       this.backupPolicy = r.policy;
       this.backupMax = r.max_upload_bytes ?? null;

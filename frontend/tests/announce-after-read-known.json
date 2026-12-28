@@ -115,7 +115,6 @@
   "tenants/tenants-residents.ts TenantsResidents.removeResident",
   "tenants/tenants-residents.ts TenantsResidents.removeUnit",
   "tickets/intake-queue.ts TicketsIntakeChip.run",
-  "tickets/vendor-accounts.ts TicketsVendorAccounts.confirmPaid",
-  "water/meter-card.ts WaterMeterCard.save"
+  "tickets/vendor-accounts.ts TicketsVendorAccounts.confirmPaid"
  ]
 }
