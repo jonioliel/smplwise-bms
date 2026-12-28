@@ -6,6 +6,8 @@ import { EL, open, screen } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, on the pages of an electricity and a water bill and in the settings (all is invented).
+// Needs the vite dev server: the electricity pages are opened on their harness page, which is not part of a build.
+//   --project=desktop --project=tablet --project=mobile
 //   SHOTS=<folder> npx playwright test tests/evidence-bill-credit-2830.spec.ts --workers=2
 const DIR = process.env.SHOTS ?? 'test-results/bill-credit';
 async function shot(page: Page, info: TestInfo, name: string) {

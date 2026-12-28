@@ -6,6 +6,8 @@ import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-DATES-CHECK-2830: the day of a payment and of "sent": one that has not come is refused by the field, one before the issue is confirmed (all is invented).
+// Needs the vite dev server: the electricity pages are opened on their harness page, which is not part of a build.
+//   --project=desktop --project=tablet --project=mobile
 //   SHOTS=<folder> npx playwright test tests/evidence-bill-dates-check-2830.spec.ts --workers=2
 const DIR = process.env.SHOTS ?? 'test-results/bill-dates-check';
 async function shot(page: Page, info: TestInfo, name: string) {
