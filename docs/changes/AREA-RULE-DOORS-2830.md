@@ -20,7 +20,10 @@ action that does not open one, follow the first setting.
 - The setting is not part of a backup (`SETTINGS_KEEP`).
 
 ## Tests
+`tests/test_opening_table_2830.py`: the table of opening - a lock, a gate, the door of a station from its tile and from its page, and the rule as a remote
+sign-in and as Home Assistant ask it, for seven kinds of holder (the ready-made role of doors and a wall display among them), in three states of the mapping.
+The answers were recorded on 2.82.0 by the same file: a change of an answer is a change of the table.
 `tests/test_area_rule_doors_2830.py`; the tests of the first setting set the doors to "map" where they ask about doors. Screen:
 `frontend/tests/evidence-fix-sa4-2572.spec.ts`.
 
-Run 28.12 on the workstation: `test_area_rule_doors_2830` 8 passed. NOT_RUN there: the rest of the suite; it is on the list for the server.
+Run 28.12 on the workstation: `test_opening_table_2830` 12 passed on 2.82.0 (ca6a901159) and 12 on this branch; `test_area_rule_doors_2830` 8 passed. NOT_RUN there: the rest of the suite; it is on the list for the server.
