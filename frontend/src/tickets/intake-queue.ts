@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-dialog';
 import '../components/sw-button';
@@ -264,7 +265,7 @@ export class TicketsIntakeChip extends LitElement {
           <option value="">${itx('pickDept')}</option>${this.deptOptions().map((x) => html`<option value=${x.id} .selected=${x.id === dept}>${x.name}</option>`)}</select></label>
         <label class="f">${itx('category')}<small>${itx(`conf_${d.suggestion.category.confidence}` as IntakeKey)}</small>
           <select data-intake-field="category_id" @change=${(e: Event) => void this.saveEdit('category_id', (e.target as HTMLSelectElement).value)}>
-          <option value="">${itx('none')}</option>${cats.map((c) => html`<option value=${c.id} .selected=${c.id === fieldValue(d, 'category_id')}>${c.name}</option>`)}</select></label>
+          <option value="" .selected=${live(!fieldValue(d, 'category_id'))}>${itx('none')}</option>${cats.map((c) => html`<option value=${c.id} .selected=${live(c.id === fieldValue(d, 'category_id'))}>${c.name}</option>`)}</select></label>
         <label class="f">${itx('urgency')}<small>${itx(`conf_${d.suggestion.urgency.confidence}` as IntakeKey)}</small>
           <select data-intake-field="priority_key" @change=${(e: Event) => void this.saveEdit('priority_key', (e.target as HTMLSelectElement).value)}>
           ${PRIORITIES.map((k) => html`<option value=${k} .selected=${k === fieldValue(d, 'priority_key')}>${this.urgencyLabel(k)}</option>`)}</select></label>
