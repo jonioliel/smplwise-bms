@@ -8,7 +8,7 @@ import json
 
 import pytest
 from starlette.testclient import TestClient
-from test_report_sticker_2820 import API, ST, T0, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, one, report, rows, s4, turn  # noqa: F401 - `s4` is the fixture
+from test_report_sticker_2820 import API, ST, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, one, report, rows, s4, turn  # noqa: F401 - `s4` is the fixture
 
 from smplwise.services.tickets import image_intake, report_stickers as rs
 from smplwise.services.tickets.public_http import UNIFORM_404
@@ -23,7 +23,7 @@ class Street:
 
     def __init__(self, s4, **sticker) -> None:
         on(s4, sticker_emergency_phone=NUMBER)
-        self.s4, self.clock = s4, Clock(T0)
+        self.s4, self.clock = s4, Clock(dt.datetime.now(dt.timezone.utc).timestamp())  # of this test: the import can be hours before it, and the rings are judged by both clocks
         self.item = make(s4, **sticker).json()
         self.code = code_of(self.item)
         self.a, self.app = s4.public(clock=self.clock, peer="198.51.100.7")
