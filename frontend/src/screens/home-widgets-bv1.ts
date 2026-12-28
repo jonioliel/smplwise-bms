@@ -7,6 +7,7 @@ import {
 } from '../api/home-config';
 import { idLabel, launchAllowed, launchIcon, launchRoute, runLaunch, type LaunchItem } from '../api/launcher';
 import { physicalOutcome } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { bidi, ltrNum } from '../i18n/bidi';
 import { tr } from '../i18n/msg/screens';
 
@@ -540,6 +541,7 @@ const LAUNCH_UNKNOWN = () => tr('לא ידוע אם הופעל · בדקו במ�
 export interface LaunchState {
   busy: Set<string>;
   done: Set<string>;
+  taps: TapOnce;
 }
 
 /** The launcher grid: the items this user may press, as round buttons; a scene / script shows "הופעל" for a moment. */
@@ -556,6 +558,7 @@ export function renderLauncher(h: Bv1Host, it: WidgetItem, st: LaunchState, name
       void runLaunch(x as LaunchItem);
       return;
     }
+    if (st.taps.again(key(x))) return;
     st.busy.add(key(x));
     h.setLaunchNote('');
     requestUpdate();
@@ -563,7 +566,7 @@ export function renderLauncher(h: Bv1Host, it: WidgetItem, st: LaunchState, name
       // FIX-FE2-2570 (FE2-01): a sensitive scene / script asks first (the shared confirmation; loaded with the first press, PERF-2490);
       // FE2-04: the server accepted the request (202) - "sent", the devices' outcome is not known
       const r = await runLaunch(x as LaunchItem, (target) => import('./run-confirm-ask').then((m) => m.askRun(target)));
-      if (r !== 'sent') return;
+      if (r !== 'sent') return st.taps.forget(key(x));
       st.done.add(key(x));
       h.setLaunchNote(LAUNCH_SENT());
       window.setTimeout(() => {

@@ -66,7 +66,7 @@ export function localIds(since: number, now = Date.now()): Set<string> {
 /** One command. A command superseded by a newer one with the same key never hears its own outcome (runCommand drops it: the newer one
  * tells the screen what to show), so its promise stays pending - except with `settleSuperseded` (FIX-MH3-2571, MH3-01: the A/C turn-on
  * that later taps wait for), which then settles as `{ ok: false, superseded: true }` once runCommand is done with it. */
-function run(key: string, id: string, action: string, args: Record<string, unknown> = {}, confirmed = false, settleSuperseded = false): Promise<Outcome> {
+function run(key: string, id: string, action: string, args: Record<string, unknown> = {}, confirmed = false, settleSuperseded = false, stationDoor = false): Promise<Outcome> {
   const release = hold(id);
   return new Promise((resolve) => {
     let settled = false;
@@ -75,7 +75,7 @@ function run(key: string, id: string, action: string, args: Record<string, unkno
       settled = true;
       // FIX-MH3-2571: a rollback without an answer is unknown (amber), not a failure (the review of the row: a lost turn-on answer read red)
       resolve({ ok: s.phase !== 'rolled_back', note: s.note, ...(s.phase === 'rolled_back' && s.unknown ? { unknown: true } : {}), ...(s.door ? { door: s.door } : {}) });
-    }, { confirmed }).finally(() => {
+    }, { confirmed, stationDoor }).finally(() => {
       release();
       if (settleSuperseded && !settled) resolve({ ok: false, note: null, superseded: true });
     });
@@ -176,7 +176,7 @@ export const shadeCommand = (s: HShade, cmd: ShadeCmd) =>
   run(`home:${s.id}${cmd.action === 'cover.set_cover_tilt_position' ? ':tilt' : ''}`, s.id, cmd.action, cmd.args, cmd.action !== 'cover.stop_cover');
 
 /** Open a door: the person already confirmed on screen; the server checks the door permission itself and audits the attempt. */
-export const openDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.unlock', {}, true, true);
+export const openDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.unlock', {}, true, true, d.wiskey);
 /** HOME-ONCE-2850: an answer that does not say whether the door was locked is told as that, never as the bare connection sentence. */
 export const lockDoor = async (d: HDoor): Promise<Outcome> => {
   const o = await run(`home:${d.id}`, d.id, 'lock.lock', {}, true, true);

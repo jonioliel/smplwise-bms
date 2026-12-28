@@ -220,7 +220,7 @@ const begin = async (page: Page, c: Case) => {
   await expect.poll(() => sent.map((x) => x.what)).toEqual([c.want]);
   return { sent, go };
 };
-for (const [c, ms] of [[OPEN, 20_000], [LOCK, 20_000], [ARM, 20_000], [DISARM, 5_000], [DISARM_CODE, 5_000], [RUN, 20_000], [RUN_NOW, 20_000]] as const)
+for (const [c, ms] of [[OPEN, 36_000], [LOCK, 20_000], [ARM, 20_000], [DISARM, 5_000], [DISARM_CODE, 5_000], [RUN, 20_000], [RUN_NOW, 20_000]] as const)
   test(`${c.id}, no answer for ${ms / 1000} seconds: it says that it is not known, and the next press is sent`, async ({ page }) => {
     const { sent, go } = await begin(page, c);
     await page.clock.runFor(ms);
