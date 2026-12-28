@@ -68,6 +68,6 @@ NOT_RUN: the screen spec on the code before this row, the full gate, a real inst
 - `management/tasks.json`: `status` REVIEW; `acceptance`: "Before a bill that asks for money is issued, the dialog says that the tenant will not see how to pay while nobody wrote it;
   electricity and water", "Only whoever may change the billing settings has the key to them", "The issue is never stopped for it"; `deliverables`:
   `smplwise_vms/backend/smplwise/services/before_issue.py`, `frontend/src/electricity/before-issue.ts`, `docs/changes/BILL-NO-PAY-DETAILS-2830.md`; `evidence`:
-  `docs/design/evidence/BILL-NO-PAY-DETAILS-2830`.
+  the spec writes the pictures again; they are not kept in the repository.
 - `management/test_catalog.json`: `procedure`: "python -m pytest smplwise_vms/backend/tests/test_bill_no_pay_details_2830.py",
   "npx playwright test tests/bill-no-pay-details-2830.spec.ts".
