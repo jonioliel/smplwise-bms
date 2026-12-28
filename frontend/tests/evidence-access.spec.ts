@@ -53,6 +53,8 @@ test.describe('users and roles evidence', () => {
     const preview = await (await request.post('/api/v1/access/preview', { data: { user_id: target.id, scope_type: 'floor', scope_id: floor.id } })).json();
     expect(preview.allowed).toContain('map.edit');
     expect(preview.allowed).not.toContain('video.playback');
+    await page.reload(); // the open drawer is modal: a fresh page instead of the one behind it
+    await page.waitForTimeout(1500);
     await screen.locator('sw-tabs').getByText('הרשאות אפקטיביות').click();
     await page.waitForTimeout(600);
     await screen.locator('sw-field select').first().selectOption(target.id);
