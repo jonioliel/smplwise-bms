@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { secondaryIdentity } from './user-identity'; // UXREST2-295: name and username shown once when equal
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-button';
 import '../components/sw-field';
@@ -704,7 +705,7 @@ export class SystemLocalUsers extends LitElement {
   private scopeOptions(roleId: string, scope: string, name = ''): TemplateResult {
     const own = scopesFor(forCustomers(this.roleOf(roleId)), this.scopes);
     return html`${own.some((s) => `${s.type}:${s.id}` === scope) ? nothing : html`<option value="" disabled selected>${scope && name ? name : lit('chooseScope')}</option>`}
-      ${own.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === scope}>${s.name}</option>`)}`;
+      ${own.map((s) => html`<option value=${`${s.type}:${s.id}`} .selected=${live(`${s.type}:${s.id}` === scope)}>${s.name}</option>`)}`;
   }
 
   private withRole<T extends { role_id: string; scope: string }>(f: T, roleId: string): T {
