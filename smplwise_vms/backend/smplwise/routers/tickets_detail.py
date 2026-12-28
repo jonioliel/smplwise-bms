@@ -28,6 +28,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import now_iso
 from ..errors import ApiError
 from ..rbac import Principal
+from ..services import sent_once
 from ..services.tickets import access, costs, model, owners, quotes, service, sla, store, store_costs, store_links, store_quotes, timeline
 from ..services.tickets.access import Seen, Viewer, text
 from ._common import rid as _rid
@@ -335,6 +336,13 @@ def _item_of(conn: sqlite3.Connection, viewer: Viewer, ticket_id: str, eid: int)
     return next((i for i in page["items"] if i["id"] == f"ev:{eid}"), None)
 
 
+def _written_before(conn: sqlite3.Connection, viewer: Viewer, ticket_id: str, request_id: str | None, action: str,
+                    asked: dict[str, Any]) -> dict[str, Any] | None:
+    """SEND-ONCE-2820: the answer of the first press was lost and it was pressed again: the message that was written, and how it was told."""
+    was = sent_once.earlier(conn, viewer.uid, request_id, action, asked)
+    return None if was is None else {"item": _item_of(conn, viewer, ticket_id, was["event_id"]), "notified": was["notified"]}
+
+
 class SourceRef(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["quote", "claim", "note"]
@@ -361,6 +369,7 @@ class VendorMessageBody(BaseModel):
     text: str = Field(max_length=5000)
     notify: bool = True
     source: SourceRef | None = None
+    client_request_id: str | None = sent_once.request_id_field()
 
 
 @router.post("/tickets/{ticket_id}/vendor-message", status_code=201)
@@ -370,6 +379,10 @@ def post_vendor_message(body: VendorMessageBody, request: Request, ticket_id: st
     rid = _rid(request)
     seen = access.require_visible(viewer, ticket_id)
     asg = _need_vendor_writer(conn, viewer, seen, "ticket.vendor_message", rid)
+    asked = {"ticket": ticket_id, **body.model_dump(exclude={"client_request_id"})}
+    before = _written_before(conn, viewer, ticket_id, body.client_request_id, "ticket.vendor_message", asked)
+    if before is not None:
+        return before
     if body.source is not None:
         _check_source(conn, seen, body.source)
     try:
@@ -380,6 +393,7 @@ def post_vendor_message(body: VendorMessageBody, request: Request, ticket_id: st
     if body.source is not None:
         data["source"] = {"kind": body.source.kind, "id": body.source.id}
     eid, notified = _write_vendor_message(conn, viewer, seen, asg, msg, body.notify, data)
+    sent_once.keep(conn, viewer.uid, body.client_request_id, "ticket.vendor_message", asked, {"ticket_id": ticket_id, "event_id": eid, "notified": notified})
     audit(conn, actor=principal, action="ticket.vendor_message", decision="allowed", resource_type="ticket", resource_id=ticket_id, request_id=rid,
           details={"number": seen.row["number"], "event_id": eid, "notified": bool(notified.get("queued")), "channel": notified.get("channel"),
                    **({"source": data["source"]} if "source" in data else {})})
@@ -390,6 +404,7 @@ class ForwardBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str | None = Field(default=None, max_length=5000)
     notify: bool = True
+    client_request_id: str | None = sent_once.request_id_field()
 
 
 @router.post("/tickets/{ticket_id}/notes/{event_id}/forward", status_code=201)
@@ -401,6 +416,10 @@ def post_forward(body: ForwardBody, request: Request, ticket_id: str = Path(...,
     rid = _rid(request)
     seen = access.require_visible(viewer, ticket_id)
     asg = _need_vendor_writer(conn, viewer, seen, "ticket.note.forward", rid)
+    asked = {"ticket": ticket_id, "note": event_id, **body.model_dump(exclude={"client_request_id"})}
+    before = _written_before(conn, viewer, ticket_id, body.client_request_id, "ticket.note.forward", asked)
+    if before is not None:
+        return before
     ev = store_quotes.event_of_ticket(conn, ticket_id, event_id)
     if ev is None or ev["kind"] != "note" or ev["actor_kind"] != "user":
         raise ApiError(404, "note_not_found", text(conn, "ההערה לא נמצאה."))
@@ -411,6 +430,7 @@ def post_forward(body: ForwardBody, request: Request, ticket_id: str = Path(...,
     except model.Invalid as exc:
         raise service.invalid(conn, exc) from None
     eid, notified = _write_vendor_message(conn, viewer, seen, asg, msg, body.notify, {"from_note_id": event_id, "edited": body.text is not None})
+    sent_once.keep(conn, viewer.uid, body.client_request_id, "ticket.note.forward", asked, {"ticket_id": ticket_id, "event_id": eid, "notified": notified})
     audit(conn, actor=principal, action="ticket.note.forward", decision="allowed", resource_type="ticket", resource_id=ticket_id, request_id=rid,
           details={"number": seen.row["number"], "note_id": event_id, "event_id": eid, "notified": bool(notified.get("queued"))})
     return {"item": _item_of(conn, viewer, ticket_id, eid), "notified": notified}

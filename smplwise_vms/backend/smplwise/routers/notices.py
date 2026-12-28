@@ -27,7 +27,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter, catalog_store, shared_edit, shared_rows
+from ..services import building_filter, catalog_store, sent_once, shared_edit, shared_rows
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -729,6 +729,7 @@ class NoticeIn(BaseModel):
     boards: list[str] | None = Field(default=None, max_length=50)
     publish: bool = False
     push: bool | None = None  # NOTICEPUSH-295: the author's tick; None = the installation's default (notices.push_default)
+    client_request_id: str | None = sent_once.request_id_field()  # SEND-ONCE-2820: one id while the compose dialog is open
 
 
 class PublishIn(BaseModel):
@@ -740,6 +741,7 @@ class PublishIn(BaseModel):
 class ResendIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: str | None = Field(default=None, max_length=64)
+    client_request_id: str | None = sent_once.request_id_field()  # SEND-ONCE-2820
 
 
 class NoticePatch(BaseModel):
@@ -915,6 +917,10 @@ def _window(conn: sqlite3.Connection, severity: str, starts: dt.datetime | None,
 @router.post("/notices", **wire(W.NoticeCreated))
 def create_notice(body: NoticeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _need_anywhere(conn, principal, PERM_MANAGE)
+    asked = body.model_dump(exclude={"client_request_id"})
+    first = _stored_before(conn, principal, body.client_request_id, asked)
+    if first is not None:
+        return first
     try:
         severity = body.severity or store.settings(conn)["default_severity"]
         audience = model.clean_audience(body.audience if body.audience is not None else {"everyone": True})
@@ -943,6 +949,26 @@ def create_notice(body: NoticeIn, request: Request, principal: Principal = Depen
     out = {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=True)}  # type: ignore[index]
     if push_res is not None:
         out["push"] = push_res
+    sent_once.keep(conn, principal.user_id, body.client_request_id, "notice.create", asked, {"notice_id": n["id"], "push": push_res})  # type: ignore[index]
+    return out
+
+
+def _stored_before(conn: sqlite3.Connection, principal: Principal, request_id: str | None, asked: dict[str, Any]) -> dict[str, Any] | None:
+    """SEND-ONCE-2820: the answer of the first press was lost and the dialog sent the notice again: the stored notice, with the ring
+    that already went out. A notice changed in between is refused: it is stored, and is edited from the list."""
+    try:
+        seen = sent_once.earlier(conn, principal.user_id, request_id, "notice.create", asked)
+    except ApiError as exc:
+        if exc.code != "request_body_changed":
+            raise
+        raise ApiError(409, exc.code, "ההודעה כבר נשמרה בלחיצה הקודמת, בלי השינוי האחרון. סגרו את החלון ופתחו אותה מהרשימה כדי לשנות.",
+                       details={"notice_id": exc.details.get("notice_id")}) from None
+    if seen is None:
+        return None
+    n = _managed(conn, principal, seen["notice_id"])
+    out = {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=True)}
+    if seen.get("push") is not None:
+        out["push"] = seen["push"]
     return out
 
 
@@ -1042,6 +1068,11 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
     if PERM_PUSH not in permissions_anywhere(conn, principal):
         audit(conn, actor=principal, action=PERM_PUSH, decision="denied", resource_type="notice", resource_id=notice_id, reason="no_binding", request_id=_rid(request))
         raise ApiError(403, "forbidden", "אין הרשאה לשלוח התראה על הודעה.", details={"permission": PERM_PUSH})
+    request_id = body.client_request_id if body is not None else None
+    asked = {"notice": notice_id, "revision": body.revision if body is not None else None}
+    first = sent_once.earlier(conn, principal.user_id, request_id, "notice.resend", asked)
+    if first is not None:  # the answer was lost: the notice did leave, so neither "wait a minute" nor another ring
+        return {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [notice_id])[notice_id], manager=True), "push": first["push"]}
     now = store.utcnow()
     if n["status"] != "published" or model.effective_state(n, now) not in ("active", "scheduled"):
         raise ApiError(409, "not_live", "רק הודעה שפורסמה ועדיין בתוקף נשלחת שוב.")
@@ -1055,6 +1086,8 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
     audit(conn, actor=principal, action="notices.resend", decision="allowed" if res["sent"] else "denied", resource_type="notice", resource_id=notice_id,
           request_id=_rid(request), details={"recipients": res["recipients"], "sent": res["sent"], "generation": res["generation"],
                                              **({"error": res["error"]} if "error" in res else {})})
+    if res["sent"]:
+        sent_once.keep(conn, principal.user_id, request_id, "notice.resend", asked, {"notice_id": notice_id, "push": res})
     n2 = store.get_notice(conn, notice_id)
     return {"notice": _notice_out(n2, store.utcnow(), store.boards_of(conn, [notice_id])[notice_id], manager=True), "push": res}  # type: ignore[arg-type]
 
