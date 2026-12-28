@@ -19,15 +19,18 @@ No new migration, no new route, no new setting.
 | 6 | UPGRADE-REHEARSAL-2850 | `7e3495ac99` | `cfb91e7a72` |
 | 7 | ROLE-LISTS-2850 | `75989838ed` | `fc86853d97` |
 | 8 | SIGN-OUT-WAIT-2850 | `a3a805754c` | `e0b829c3a4` |
+| 9 | SEND-ONCE-2850 (SEND-ONCE-AGAIN-2820, with SEND-ONCE-2820) | `410af4cc7f` (from `a3e6ef2ac3`) | `6a59509eb3` |
 <!-- end of the rows in the train -->
 
-The eight merged one after the other without a conflict.
+The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
+the routes, which is the one of the train (no route is added).
 
 ## 1. What each one is
 
 - CALENDAR-REST-2850: "this and following" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds
 - REPORT-PAGE-PLACES-2850: the public report page reads the words of a report before its photo, so a report without a photo does not wait for the photos of others; server only
 - ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85. At `fb34bc1cd3` one case failed on the test server (English, a phone, electricity: 8 px of scrolling). **Its new head, `36fe43b250`, is not merged yet**: it waits for the test server. In it `reasonField` of `electricity/before-issue.ts` has a fourth parameter, `asked`. The new head replaces this one before the cut
+- SEND-ONCE-2850: a notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer. Shown on the code before: a new notice made two notices and two rings; an update and a link, two messages each; a message of a price request, two lines; a message to a vendor and a forwarded note, two lines in the conversation (of the message to a vendor one message left). "Send again" of a notice was already held back for a minute. **Its two texts are not approved**
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
@@ -57,8 +60,8 @@ Nothing so far. The checks on the merged tree are in section 7.
 | BASE-IMAGE-2840 | `bd28ff74ac` | 2.84, the infrastructure alone. It comes in with 2.84 |
 | BILLS-MEASURED-2840 | `d722a68b63` | Closed: it showed fewer rows. In its place a small correction of the count of the rows in electricity, which is not built |
 | BACKUP-START-HERE-2830 | `32eb98faba` | In 2.83, with the owner's yes of 28.12. It comes in with 2.83 |
-| SEND-ONCE-AGAIN-2820 (with SEND-ONCE-2820) | `a3e6ef2ac3` | Written for 2.82 and in no train since. A notice or a message that is sent again after a lost answer leaves once. Conflicts in two files. Open: the lead decides |
-| BACKUP-UPLOAD-PARTS-2820 | `e2d1c2d366` | Written for 2.82 and in no train since. A large backup file is uploaded in parts. Conflicts in seven files, and it meets BACKUP-UPLOAD-NAME-2850. Open: the lead decides |
+| BACKUP-UPLOAD-PARTS-2850 | `a9fa22eb9a` | Decided on 28.12: it goes in. Built again over the train from two branches of 2.82, the server and the screen (`BACKUP-UPLOAD-PARTS-2850.md`). Waits for its first checks |
+| TESTS-YEAR-TURN-2850 | `b893369f92` | Tests alone: the customer specs get a clock of their own. Waits for the test server. On 5 January 2027 no figure of the strip is cut (workstation, six sizes, two languages) |
 
 Rows of 2.85 without a branch: another department for a sticker that exists; a bill that was cancelled with money on it; notices whose changing part is long; an upload of a backup that holds the write lock (measured and put aside);
 the count of the rows in the list of the electricity bills; the doors, the alarm and the scenes of the home interface while an action is on its way.
@@ -72,7 +75,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 - [ ] 2.83.0 and 2.84.0 are published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
-- [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 and the texts of SIGN-OUT-WAIT-2850 (**not approved** on 28.12.2026)
+- [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850, the texts of SIGN-OUT-WAIT-2850 and the two of SEND-ONCE-2850 (**not approved** on 28.12.2026)
 - [ ] the budget of the entry chunk is measured again on the last head: at `b5c85d1969` it is 694,571 B of 699,000 (gzip), 4,429 B are left
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
@@ -91,6 +94,7 @@ Each branch alone, before the merge:
 | BACKUP-UPLOAD-NAME-2850 | Workstation: its file, 4 passed, and six files of the backup near it | The test server. `test_singletons_registered.py` was cut after 10 minutes |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
 | SIGN-OUT-WAIT-2850 | Workstation: `sign-out-wait-2850.spec.ts` 18 of 18, 46 unit specs, the types and the build | **Not green**: `evidence-arx-sessions.spec.ts` failed three times, each time at another wait of 5 seconds for a page of a fresh server; the waits are 15 seconds now, and it did not run with them. The budget of the entry chunk on the merged tree |
+| SEND-ONCE-2850 | Workstation, on the merged tree: its file, 14 passed, and eight files near it: 9, 16, 15, 3, 9, 38, 43 and 43 passed | Its screen spec and its unit spec, the types, ESLint |
 | ROLE-LISTS-2850 | Test server: 27 of its list passed and 4 were skipped as a whole. Its unit file: 5 cases failed on the code before, as expected, and 13 of 13 passed on the change | The four that were skipped: `evidence-access`, and the evidence specs of the custom roles, the delegation of groups and the scope of the cameras |
 
 `57326557a6`, on the test server: the whole set of unit specs, 8,131 passed, none failed, and the three type checks.
