@@ -34,7 +34,8 @@ and the dialog keeps what it was told.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
 - The dialog of the issue holds the longest case without scrolling, in Hebrew and in English: other bills, readings and no payment details at once. On a tablet and on a phone the parts
   then stand 6 pixels apart in place of 10, in that case only (ISSUE-DIALOG-EN-2850, `tight` of `elec-dialog`). The same holds for the water dialog, which was 3 pixels
-  too long in English on a tablet.
+  too long in English on a tablet. In that case the dialog may also take more of the height of the screen (`tall` of `sw-sheet`), so at least 24 pixels are left for the wider
+  letters of another device.
 
 ## 4. For whoever merges
 
@@ -68,6 +69,36 @@ dialog.
 
 The water dialog, the same day, with a new case (six other bills, a jump, a held reading and the reason, in both languages). With 10 pixels: 5 passed, 1 failed, English on a tablet, 3 pixels.
 With the 6 pixels: all 12 water cases passed in three sizes. Types and lint passed on the change of the screen, before the last three lines of the new case (how it asks for English); NOT_RUN on those.
+
+The same spec on fb34bc1cd3, another computer, 2026-12-28: 35 passed, 1 failed, the electricity dialog in English on a phone, 8 pixels: its letters are a little wider there. The
+dialog may now be taller in that case (94 % of the height in place of 86 %, on a phone 95 % in place of 88 %), about 61 pixels more on a tablet and 59 on a phone by calculation, and the
+spec asks for 24 pixels to spare in every case it opens. No text and no text size changed.
+
+Measured on it, a workstation, 2026-12-28, the longest cases only: 16 passed. Pixels to spare before the dialog scrolls:
+
+| Longest case | Desktop 1440 x 900 | Tablet 1024 x 768 | Phone 390 x 844 | Low phone 375 x 667 |
+|---|---|---|---|---|
+| Electricity, Hebrew | 179 | 92 | 108 | scrolls, 60 too long |
+| Electricity, English | 141 | 73 | 70 | scrolls, 117 too long |
+| Water, Hebrew | 185 | 98 | 133 | scrolls, 35 too long |
+| Water, English | 147 | 79 | 114 | scrolls, 92 too long |
+
+On the low phone the buttons stay on the screen without scrolling, whole and with nothing over them, and the spec asks for that there. What lies below the edge is the field of the
+reason, and in the electricity dialog in English also the end of the line about the payment details. "Issue anyway" was disabled until the reason was written, with nothing on the screen that says why.
+
+So "Issue anyway" can be pressed now in both dialogs. Without a reason (spaces are not one) it issues nothing: the field is marked, with the words of the reason of a void, and
+`components/first-fault.ts` (REQUIRED-FIELD-SEEN-2830) brings it into view and gives it the focus. The server refuses an issue without a reason as before.
+
+In English the line of another bill was read in a wrong order when the name is in Hebrew: "16 · number · name to 31 October". The name, and the names of the meters, are now isolated in it.
+
+| On that change, a workstation, 2026-12-28 | Result |
+|---|---|
+| `unit-issue-reason-2850.spec.ts` (new, three sizes, electricity and water) and the issue cases of `unit-form-error-seen-2820.spec.ts` | 12 passed |
+| The longest cases of `bill-no-pay-details-2830.spec.ts`, with the order of the line and the press on the low phone; the room in the table is the same | 16 passed |
+| The same on a phone without the isolation of the name | English 2 failed, as expected, Hebrew 2 passed |
+| The cases of `bill-same-days-2800.spec.ts` and `bill-subtracted-silent-2820.spec.ts` that found the key disabled, three sizes | 15 passed |
+
+NOT_RUN on it: types, lint, the whole unit suite, the other cases of those specs, and the longest cases on the other computer.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 

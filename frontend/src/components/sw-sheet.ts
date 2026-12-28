@@ -53,6 +53,8 @@ export class SwSheet extends LitElement {
   @property({ type: Boolean, reflect: true }) wide = false;
   /** The narrow centred box (440 px: a confirmation). */
   @property({ type: Boolean, reflect: true }) narrow = false;
+  /** It may take more of the screen's height before it scrolls (a dialog that has much to say, ISSUE-DIALOG-EN-2850). */
+  @property({ type: Boolean, reflect: true }) tall = false;
   /** While set, nothing closes the sheet (a physical action is on its way). */
   @property({ type: Boolean }) locked = false;
   /** An opaque surface instead of the glass (a sheet that holds a form). */
@@ -121,6 +123,9 @@ export class SwSheet extends LitElement {
     }
     :host([narrow]) .sheet {
       inline-size: min(440px, calc(100% - 32px));
+    }
+    :host([tall]) .sheet {
+      max-block-size: min(94vh, 860px);
     }
     /* OVERLAY-FADE-2520: the entrance moves by transform only - no opacity in this transition, so the sheet and every text in it are at
        full contrast from the first frame it is visible */
@@ -268,6 +273,10 @@ export class SwSheet extends LitElement {
       transform: translateY(100%);
       opacity: 1;
       transition: transform 240ms var(--sw-ease-out), visibility 0s linear 260ms;
+    }
+    :host([data-layout='bottom'][tall]) .sheet {
+      max-block-size: 95vh;
+      max-block-size: 95dvh;
     }
     :host([data-layout='bottom'][open]) .sheet {
       transform: translateY(var(--drag, 0px));
