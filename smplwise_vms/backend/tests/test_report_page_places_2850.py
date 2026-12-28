@@ -147,6 +147,22 @@ def test_words_that_do_not_arrive_make_room_for_the_next_report(page):
     assert kept(page) == 2
 
 
+def test_whose_words_make_room(page):
+    """The oldest of the network that holds the most, an IPv6 site as one; networks that hold their part only are left a moment."""
+    edge = page.app.edge
+    a = [edge._take_words("203.0.113.0/24", "203.0.113.1") for _ in range(4)]
+    b = [edge._take_words(f"2001:db8:1:{i:x}::/64", "") for i in range(ph.STICKER_WORDS - 4)]
+    c = edge._take_words("192.0.2.0/24", "192.0.2.1")
+    assert c is not None and b[0].cut and not any(x.cut for x in (*a, *b[1:]))
+    for x in (*a, *b, c):
+        x.close()
+    assert edge._words == [] and edge._bodies == {}
+    held = [edge._take_words(f"10.0.{i}.0/24", "") for i in range(ph.STICKER_WORDS)]
+    assert edge._take_words("192.0.2.0/24", "") is None and not any(x.cut for x in held)
+    held[0].since -= ph.STICKER_WORDS_GRACE_S
+    assert edge._take_words("192.0.2.0/24", "") is not None and held[0].cut
+
+
 def test_the_words_before_a_photo_are_found_wherever_the_body_is_cut():
     fields = {"details": "מילים", "phone": ""}
     body = form("between", photo=b"\r\n--" + BOUNDARY.encode() + b"x" * 50, **fields)

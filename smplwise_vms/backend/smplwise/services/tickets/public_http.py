@@ -475,10 +475,11 @@ class StickerBody:
     """REPORT-PAGE-PLACES-2850: where one request of a sticker is while its body arrives: in a place for words, then - only when it brings a photo - in a
     place for photos."""
 
-    __slots__ = ("edge", "net", "addr", "since", "words", "photo", "cut", "mark_at", "mark_bytes")
+    __slots__ = ("edge", "net", "site", "addr", "since", "words", "photo", "cut", "mark_at", "mark_bytes")
 
     def __init__(self, edge: "PublicEdge", net: str, addr: str, since: float) -> None:
         self.edge, self.net, self.addr, self.since = edge, net, addr, since
+        self.site = network_shares(net)[-1][0]  # with IPv6 the whole site is one
         self.words, self.photo, self.cut = True, False, False
         self.mark_at: float | None = None
         self.mark_bytes = 0
@@ -588,9 +589,9 @@ class PublicEdge:
         now = self._mono()
         with self._lock:
             if len(self._words) >= STICKER_WORDS:
-                held = [b.net for b in self._words]
+                held = [b.site for b in self._words]
                 most = max(held.count(n) for n in set(held))
-                old = next(b for b in self._words if held.count(b.net) == most)
+                old = next(b for b in self._words if held.count(b.site) == most)
                 if most <= STICKER_BODIES_PER_NETWORK and now - old.since < STICKER_WORDS_GRACE_S:
                     return None
                 old.cut, old.words = True, False

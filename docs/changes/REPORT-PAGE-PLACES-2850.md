@@ -16,7 +16,7 @@ Target: 2.85. Backend only: `services/tickets/public_http.py`, `public_sticker.p
 
 | What | Limit |
 |---|---|
-| Words on their way | 24 at once, 10 seconds each, 16 KiB. When all are taken, the oldest of the network that holds the most makes room (408) |
+| Words on their way | 24 at once, 10 seconds each, 16 KiB. When all are taken, the oldest of the network (an IPv6 site is one) that holds the most makes room (408) |
 | Photos on their way | 10 at once; 4 of one network (/24 or /64), 8 of one IPv6 site (/48), **3 of one address** |
 | Bytes of photos on their way | 12 MiB of one network, 16 MiB together (of 32 MiB) |
 | Longest time of a photo | 60 seconds, 5 seconds without a byte (as before) |
