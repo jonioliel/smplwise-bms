@@ -1,6 +1,7 @@
 # RELEASE-2850-TRAIN - the draft train of 2.85.0
 
-Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on `57326557a6` (`local/TRAIN-2830-NEXT8`), the tree of 2.83 before the answers of the owner. 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
+Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on `57326557a6` (`local/TRAIN-2830-NEXT8`), the tree of 2.83 before the answers of the owner. The base becomes the
+published head of 2.83 as soon as there is one: a trial merge with `47090e1c7d` is clean. 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
 merged into this tree, and what changed in them is checked again. Plain merges only. Nothing here was pushed.
 
 No new migration, no new route, no new setting.
@@ -31,7 +32,7 @@ The eight merged one after the other without a conflict.
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
 - ROLE-LISTS-2850: a list whose options change shows the value of the form: "who handles it" in a shift event, and the place in the user forms
-- SIGN-OUT-WAIT-2850: the page says "signing out" from the press, the wait is bounded, and the sign-in page says when the server did not confirm. **Its texts are not approved**, and one live spec is **not green** yet (section 7)
+- SIGN-OUT-WAIT-2850 (**its live spec is not green yet**; it runs on the test server after the full gate of 2.83): the page says "signing out" from the press, the wait is bounded, and the sign-in page says when the server did not confirm. **Its texts are not approved**, and one live spec is **not green** yet (section 7)
 
 ## 2. Migrations
 
@@ -49,12 +50,12 @@ Nothing so far. The checks on the merged tree are in section 7.
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
-| LIST-RATCHET-2850 | `4e14923177` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
+| LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
 | SHIFT-FOLLOWUPS-2850 | `617a57b65d` | Is in 2.83, as SHIFT-FOLLOWUPS-2830 |
 | BASE-IMAGE-2840 | `bd28ff74ac` | 2.84, the infrastructure alone. It comes in with 2.84 |
 | BILLS-MEASURED-2840 | `d722a68b63` | Closed: it showed fewer rows. In its place a small correction of the count of the rows in electricity, which is not built |
-| BACKUP-START-HERE-2830 | `32eb98faba` | 2.83 with the owner's yes, or else here |
+| BACKUP-START-HERE-2830 | `32eb98faba` | In 2.83, with the owner's yes of 28.12. It comes in with 2.83 |
 | SEND-ONCE-AGAIN-2820 (with SEND-ONCE-2820) | `a3e6ef2ac3` | Written for 2.82 and in no train since. A notice or a message that is sent again after a lost answer leaves once. Conflicts in two files. Open: the lead decides |
 | BACKUP-UPLOAD-PARTS-2820 | `e2d1c2d366` | Written for 2.82 and in no train since. A large backup file is uploaded in parts. Conflicts in seven files, and it meets BACKUP-UPLOAD-NAME-2850. Open: the lead decides |
 
@@ -71,7 +72,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
 - [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 and the texts of SIGN-OUT-WAIT-2850 (**not approved** on 28.12.2026)
-- [ ] the budget of the entry chunk is measured again: SIGN-OUT-WAIT-2850 left 4,611 B on its own base
+- [ ] the budget of the entry chunk is measured again on the last head: at `b5c85d1969` it is 694,571 B of 699,000 (gzip), 4,429 B are left
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
 - [ ] the full gate
@@ -94,5 +95,8 @@ Each branch alone, before the merge:
 `57326557a6`, on the test server: the whole set of unit specs, 8,131 passed, none failed, and the three type checks.
 
 On the merged tree, on the workstation: the source and the tests compile on CPython 3.14.9 (3,963 files; one known warning, in `test_monthly_report_review_2650.py`).
+
+`test_gate_trust_2570.py` on Python 3.14: NOT_RUN. Three of its cases fail on Windows. A hypothesis from reading, not proved: two of them call `os.killpg`, which Windows has not, and the third
+looks for a path with `/`. It runs on the test server after the full gate of 2.83.
 
 NOT_RUN on the merged tree: the whole set of unit specs, the types, ESLint, the unused exports, the browser specs, the full gate. Nothing was installed at a site.
