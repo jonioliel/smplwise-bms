@@ -112,3 +112,33 @@ def test_the_record_of_an_upload_is_completed_when_its_end_is_asked_for_again(cl
     assert [d for _r, d in recorded(client, "backup.upload")] == [{"bytes": len(raw), "original_name": "x.zip", "parts": True}], "once"
     second = client.post(f"{put_whole(client, raw)}/finish")
     assert second.status_code == 201 and len(recorded(client, "backup.upload")) == 2, "another file has a record of its own"
+
+
+# ---------------------------------------------------------------- nothing is held in the database while a part arrives or a file is read
+
+def test_an_upload_holds_no_transaction_while_it_waits(client, settings, monkeypatch):
+    ids = seed_tree(client)
+    bind(client, settings, "ron", "viewer", "floor", ids["floor2"])
+    db, free = client.app.state.db, {"part": [], "file": []}
+
+    def look(what: str) -> None:
+        with db.connection(label="test") as conn:
+            set_setting(conn, "test.review_fixes", what)
+        free[what].append(db.scrub_wal(label="test", reader_wait_s=0.0))
+
+    body, check = Request.body, backup_upload._check_whole
+
+    async def arriving(self):
+        if self.method == "PUT":
+            look("part")
+        return await body(self)
+
+    monkeypatch.setattr(Request, "body", arriving)
+    monkeypatch.setattr(backup_upload, "_check_whole", lambda path: (look("file"), check(path))[1])
+    raw = crafted(GOOD)
+    up = client.post(f"{API}/uploads", json={"bytes": len(raw), "name": "x.zip"}).json()
+    url = f"{API}/uploads/{up['id']}"
+    assert client.put(url, params={"offset": 0}, content=raw, headers=as_user("ron")).status_code == 403 and free["part"] == [], "asked before the part is read"
+    assert client.put(url, params={"offset": 0}, content=raw).status_code == 200
+    assert client.post(f"{url}/finish").status_code == 201
+    assert free == {"part": [True], "file": [True]}

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn, settings_of
+from ..db import release
 from ..errors import ApiError, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import backup_upload
@@ -52,6 +53,7 @@ def _errors() -> Iterator[None]:
 
 def _uploader(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
     require(conn, principal, "backup.manage", INSTALLATION)
+    release(conn)  # REVIEW-FIXES-2850: no snapshot of the database is held while a part arrives or a large file is read
     return principal
 
 
