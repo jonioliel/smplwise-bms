@@ -357,7 +357,7 @@ export class CalViewApprovals extends LitElement {
     const list = this.reqs ?? [];
     if (!list.length) {
       return html`<div class="reqs-empty" data-cal-state="empty"><sw-state-panel icon="calendar" state="empty" heading=${tr('אין בקשות שממתינות לך')}
-        hint=${tr('כשמישהו יבקש חדר ביומן שבאחריותך, הבקשה תופיע כאן ותקבל התראה.')}></sw-state-panel></div>`;
+        hint=${tr('כשמישהו יבקש חדר ביומן שבאחריותך, הבקשה תופיע כאן.')}></sw-state-panel></div>`;
     }
     const pg = pageOf(list, this.page, perPageFor(this.lists.paged, this.perPage(), list.length));
     return html`<div class="list" data-req-list>${pg.items.map((q) => this.card(q))}</div>${this.pager(pg.page, pg.pages)}`;
@@ -471,12 +471,12 @@ export class CalViewApprovals extends LitElement {
           @click=${() => { if (!approveBlocked) this.choice = 'approve'; }}><span class="rad"></span><span>
           <b>${target ? tr('לאשר את "{title}"', { title: target.title ?? tr('הבקשה') }) : tr('לאשר את הבקשה שתבחר')}${takes ? ` ${tr('ולדחוק')}` : ''}</b>
           <small>${approveBlocked ? tr('בהתקנה הזאת דחיקה של הזמנה מאושרת כבויה (הגדרות ‹ יומנים). אפשר רק לדחות את הבקשות.')
-            : takes > 1 ? `${tr('ההזמנות ברשימה נדחקות ולא נמחקות. המארגנים יבחרו זמן אחר.')}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
-            : holder && takes ? `${tr('"{title}" נדחקת ולא נמחקת; {who} יבחר זמן חלופי מתוך 3 הצעות.', { title: holder.title, who: holder.who || tr('המארגן') })}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
-            : reqs.length > 1 ? tr('הבקשה מאושרת; שאר הבקשות לחלון נשארות ממתינות ויוכרעו מול ההזמנה שאושרה.') : tr('הבקשה מאושרת והמבקש מקבל הודעה.')}</small></span></button>
+            : takes > 1 ? `${tr('ההזמנות ברשימה נדחקות ולא נמחקות. המארגנים לא מקבלים הודעה, וצריך להודיע להם.')}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
+            : holder && takes ? `${tr('"{title}" נדחקת ולא נמחקת. המארגן לא מקבל הודעה, וצריך להודיע לו. ביומן הוא יכול לבחור זמן אחר.', { title: holder.title })}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
+            : reqs.length > 1 ? tr('הבקשה מאושרת; שאר הבקשות לחלון נשארות ממתינות ויוכרעו מול ההזמנה שאושרה.') : tr('הבקשה מאושרת. המבקש רואה את זה ביומן, ולא מקבל הודעה.')}</small></span></button>
         <button type="button" class="opt" role="radio" aria-checked=${String(choice === 'keep')} data-choice="keep" @click=${() => (this.choice = 'keep')}><span class="rad"></span><span>
           <b>${holder ? tr('להשאיר למחזיק ולדחות את הבקשות') : tr('לדחות את כל הבקשות לחלון')}</b>
-          <small>${reqs.length > 1 ? tr('{n} הבקשות נדחות עם הערה', { n: reqs.length }) : tr('הבקשה נדחית עם הערה')} ${tr('והמבקשים מקבלים הצעות לזמן אחר.')}</small></span></button>
+          <small>${reqs.length > 1 ? tr('{n} הבקשות נדחות עם הערה. המבקשים לא מקבלים הודעה, וצריך להודיע להם.', { n: reqs.length }) : tr('הבקשה נדחית עם הערה. המבקש לא מקבל הודעה, וצריך להודיע לו.')}</small></span></button>
       </div>
       ${choice === 'approve' ? this.askedList(target) : nothing}
       <div class="hintline"><sw-icon name="shield" size="14"></sw-icon>${ui?.displace_approver === 'any_manager' ? tr('מחליט: מנהל היומן, מנהל האזור או מנהל המערכת') : tr('מחליט: מנהל היומן. דחיקה רק באישור מנהל היומן עצמו')}</div>

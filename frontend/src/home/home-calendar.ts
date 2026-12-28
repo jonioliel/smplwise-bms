@@ -258,7 +258,7 @@ registerScreen((h: HomeHost) => ({
       void (h.kioskLocked() && !bk ? wallEvent({ calendar_id: d.cal || undefined, title, start, end, client_request_id: rid }) : createEvent({ calendar_id: bk ? d.room : d.cal, kind: bk ? 'booking' : 'event', title, start, end, client_request_id: rid }))
         .then((r) => {
           h.ovl = null;
-          h.toast(bk ? (r.state === 'pending' ? tr('הבקשה נשלחה. נודיע כשתאושר.') : tr('החדר הוזמן')) : tr('האירוע נוסף ליומן'));
+          h.toast(bk ? (r.state === 'pending' ? tr('הבקשה נשלחה. ב"ההזמנות שלי" רואים אם אושרה.') : tr('החדר הוזמן')) : tr('האירוע נוסף ליומן'));
           st.day = d.day;
           load(h, true);
         })

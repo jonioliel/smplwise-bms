@@ -533,7 +533,7 @@ export class CalResident extends LitElement {
     const list = this.mine ?? [];
     const p = pageOf(list, this.page, perPageFor(this.lists.paged, this.per, list.length));
     return html`<section class="panel" data-res-view="mine">
-      ${this.done ? html`<div class="done" role="status" data-res-done><sw-icon name="check" size="18"></sw-icon><div><b>${this.done}</b><span class="muted">${tr('תקבל הודעה כשיוחלט')}</span></div></div>` : nothing}
+      ${this.done ? html`<div class="done" role="status" data-res-done><sw-icon name="check" size="18"></sw-icon><div><b>${this.done}</b><span class="muted">${tr('כאן רואים אם ההזמנה אושרה. בקשה שנדחתה לא מופיעה.')}</span></div></div>` : nothing}
       <sw-segmented radio style="align-self:center;flex:none" label=${tr('הזמנות')} value=${this.past ? 'past' : 'upcoming'}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.past = e.detail.value === 'past'; this.mine = null; void this.loadMine(); }}
         .options=${[{ value: 'upcoming', label: tr('קרובות'), attrs: { 'data-res-upcoming': '' } }, { value: 'past', label: tr('הסתיימו'), attrs: { 'data-res-past': '' } }]}></sw-segmented>
@@ -663,8 +663,8 @@ export class CalResident extends LitElement {
           <b class="num" data-res-people>${this.people}</b><button type="button" aria-label=${tr('יותר')} @click=${() => (this.people = Math.min(r.capacity ?? 2000, this.people + 1))}>+</button>${r.capacity ? html`${tr('מתוך')} <span class="num">${r.capacity}</span>` : nothing}</span></div>
         <div class="lockline"><sw-icon name="lock" size="14"></sw-icon><span>${tr('הזמנה בשמך. הזמנה בשם חוג או לקוח רק לצוות.')}</span></div>
         ${approval ? html`<div class="note" data-res-approval><sw-icon name="info" size="18"></sw-icon><div><b>${tr('הבקשה תישלח ל{name}', { name: owner })}</b>
-          <span>${tr('בקשה לא שומרת את המועד.')}${pending ? ` ${pending === 1 ? tr('יש עוד בקשה אחת לחלון הזה; מי שיאושר ראשון יקבל אותו.') : tr('יש עוד {n} בקשות לחלון הזה; מי שיאושר ראשון יקבל אותו.', { n: pending })}` : ''} ${tr('אם לא תאושר, תקבל הצעות לזמן אחר.')}</span></div></div>
-          <div class="hint"><sw-icon name="clock" size="14"></sw-icon>${timeout ? tr('אם לא תהיה החלטה עד {time} לפני, הבקשה תפוג ותקבל הודעה.', { time: timeout === 1 ? tr('שעה') : timeout === 2 ? tr('שעתיים') : tr('{n} שעות', { n: timeout }) }) : tr('אם לא תהיה החלטה עד תחילת המועד, הבקשה תפוג.')}</div>` : nothing}
+          <span>${tr('בקשה לא שומרת את המועד.')}${pending ? ` ${pending === 1 ? tr('יש עוד בקשה אחת לחלון הזה; מי שיאושר ראשון יקבל אותו.') : tr('יש עוד {n} בקשות לחלון הזה; מי שיאושר ראשון יקבל אותו.', { n: pending })}` : ''} ${tr('אם לא תאושר, אפשר לבקש זמן אחר.')}</span></div></div>
+          <div class="hint"><sw-icon name="clock" size="14"></sw-icon>${timeout ? tr('אם לא תהיה החלטה עד {time} לפני, הבקשה תפוג ולא תופיע יותר בהזמנות שלך.', { time: timeout === 1 ? tr('שעה') : timeout === 2 ? tr('שעתיים') : tr('{n} שעות', { n: timeout }) }) : tr('אם לא תהיה החלטה עד תחילת המועד, הבקשה תפוג.')}</div>` : nothing}
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}
       </div>
       <footer><button type="button" class="btn pri" style="flex:1" data-res-submit ?disabled=${this.busy} @click=${() => void this.submit(cal, approval)}><sw-icon name="check" size="16"></sw-icon>${approval ? tr('שליחה לאישור') : tr('הזמנה')}</button>
@@ -702,7 +702,7 @@ export class CalResident extends LitElement {
         ${o.recurring ? html`<div role="radiogroup" aria-label=${tr('מה לבטל')} style="display:grid;gap:8px">
           ${occurrenceKey(o) ? html`<button type="button" class="opt" role="radio" aria-checked=${String(this.cancelScope === 'occurrence')} data-res-scope="occurrence" @click=${() => (this.cancelScope = 'occurrence')}><span class="rad"></span><div><b>${tr('רק {date}', { date: `${DAY_SHORT[new Date(o.start).getDay()]} ${ddmm(new Date(o.start))}` })}</b><small>${tr('שאר המועדים נשארים')}</small></div></button>` : nothing}
           <button type="button" class="opt" role="radio" aria-checked=${String(this.cancelScope === 'series')} data-res-scope="series" @click=${() => (this.cancelScope = 'series')}><span class="rad"></span><div><b>${tr('כל הסדרה')}</b><small>${tr('מועדים שעברו נשארים בהיסטוריה')}</small></div></button></div>` : nothing}
-        <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('החדר יתפנה מיד ומי שביקש אותו יקבל הודעה.')}</div>
+        <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('החדר יתפנה מיד. מי שמחכה לו לא מקבל הודעה.')}</div>
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}
       </div>
       <footer><button type="button" class="btn bad fill" style="flex:1" data-res-cancel-ok ?disabled=${this.busy} @click=${() => void this.cancel(o)}><sw-icon name="trash" size="16"></sw-icon>${o.recurring && this.cancelScope === 'series' ? tr('ביטול הסדרה') : tr('ביטול המועד')}</button>

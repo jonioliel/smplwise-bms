@@ -1293,7 +1293,7 @@ export class CalViewCalendar extends LitElement {
       const n = displace ? (this.displaceAsk ?? []).length : 0;
       this.closeOverlay();
       const changeRejected = (r as { change_rejected?: boolean }).change_rejected;
-      this.showToast(decision === 'reject' ? (changeRejected ? tr('בקשת השינוי נדחתה · ההזמנה נשארה במועד הקודם') : tr('הבקשה נדחתה · המארגן יקבל הודעה')) : displace ? (n > 1 ? tr('אושר · {n} הזמנות נדחקו, המארגנים יבחרו מועד אחר', { n }) : tr('אושר · ההזמנה הקודמת נדחקה, המארגן יבחר מועד אחר')) : tr('הבקשה אושרה'), false);
+      this.showToast(decision === 'reject' ? (changeRejected ? tr('בקשת השינוי נדחתה · ההזמנה נשארה במועד הקודם') : tr('הבקשה נדחתה. צריך להודיע למארגן.')) : displace ? (n > 1 ? tr('אושר. {n} הזמנות נדחקו. צריך להודיע למארגנים.', { n }) : tr('אושר. ההזמנה הקודמת נדחקה. צריך להודיע למארגן.')) : tr('הבקשה אושרה'), false);
       this.changed();
     } catch (e) {
       const rows = displaceAsked(e);
