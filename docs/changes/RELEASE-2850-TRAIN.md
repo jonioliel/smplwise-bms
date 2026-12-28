@@ -20,7 +20,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 7 | ROLE-LISTS-2850 | `75989838ed` | `fc86853d97` |
 | 8 | SIGN-OUT-WAIT-2850 | `a3a805754c` | `e0b829c3a4` |
 | 9 | SEND-ONCE-2850 (SEND-ONCE-AGAIN-2820, with SEND-ONCE-2820) | `410af4cc7f` (from `a3e6ef2ac3`) | `6a59509eb3` |
-| 10 | BACKUP-UPLOAD-PARTS-2850 | `23b3186345` | `af91642026` |
+| 10 | BACKUP-UPLOAD-PARTS-2850 | `9f3003c5ab` | `af91642026`, and twice again for `45f27fa041` and `9f3003c5ab` |
 | 11 | SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 and ALARM-USER-CLEAN-2850 | `4c148a2b61` (on `397981d73f`) | `c2b09d2b25` |
 | 12 | CONTACT-COMPANY-2850 | `6f605de124` (on `4c148a2b61`) | `055f22f0ac` |
 <!-- end of the rows in the train -->
@@ -49,7 +49,7 @@ None.
 
 ## 3. What was born in the merges
 
-Nothing so far. The checks on the merged tree are in section 7.
+Two small things, found by the checks on the merged tree and corrected in the branch of BACKUP-UPLOAD-PARTS-2850: one answer of the server had no English text (the page does not show it), and one export that nobody used. The checks are in section 7.
 
 ## 4. Not in the train
 
@@ -119,4 +119,6 @@ On the merged tree, on the workstation: the source and the tests compile on CPyt
 `test_gate_trust_2570.py` on Python 3.14: NOT_RUN. Three of its cases fail on Windows. A hypothesis from reading, not proved: two of them call `os.killpg`, which Windows has not, and the third
 looks for a path with `/`. It runs on the test server after the full gate of 2.83.
 
-NOT_RUN on the merged tree: the whole set of unit specs, the types, ESLint, the unused exports, the browser specs, the full gate. Nothing was installed at a site.
+On the merged tree, on the workstation: at `93896f604d` the types of the app and of the tests, ESLint on the 96 files that changed since `57326557a6`, the texts, the count forms, the design ratchet, the generated types, the strictness of the requests, the error contract, the inventory of the routes (2,352) and the waits of the specs - all passed. After it came only the two corrections of section 3. At `4b2da12dcc`, with them: the unused exports, nine unit spec files of the rows (100 passed), and four server files (`test_i18n_errors_en_2520`, `test_tickets_dept_handlers`, `test_tickets_s4_directory`, `test_energy_tou_billing`: 9, 34, 41 and 20 passed, 2 skipped in the last). `release_check.py` is red as expected: the UI is not built again yet.
+
+NOT_RUN on the merged tree: the whole set of unit specs, the browser specs, the full gate. Nothing was installed at a site.
