@@ -33,8 +33,8 @@ and the dialog keeps what it was told.
 - A bill that is issued automatically has no dialog, so nobody is told there.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
 - The dialog of the issue holds the longest case without scrolling, in Hebrew and in English: other bills, readings and no payment details at once. On a tablet and on a phone the parts
-  of the electricity dialog then stand 6 pixels apart in place of 10, in that case only (ISSUE-DIALOG-EN-2850, `tight` of `elec-dialog`). The water dialog keeps its 10 pixels: its longest
-  case in English was not measured.
+  then stand 6 pixels apart in place of 10, in that case only (ISSUE-DIALOG-EN-2850, `tight` of `elec-dialog`). The same holds for the water dialog, which was 3 pixels
+  too long in English on a tablet.
 
 ## 4. For whoever merges
 
@@ -63,8 +63,11 @@ stands beside the sentence in every size, and in that dialog the line has the sm
 `bill-no-pay-details-2830.spec.ts` on that fix, a workstation, 2026-12-27: 27 passed in three sizes. NOT_RUN on it: types, lint and the other specs of the dialog.
 
 ISSUE-DIALOG-EN-2850, a workstation, 2026-12-28. With the shorter English alone: 28 passed, 2 failed (the new case, English beside the longest list, on a tablet and on a phone, 9 pixels each).
-With the 6 pixels: `bill-no-pay-details-2830.spec.ts` 30 passed in three sizes, types of the application and the build passed. NOT_RUN on it: lint, the types of the tests and the other
-specs of the dialog.
+With the 6 pixels: `bill-no-pay-details-2830.spec.ts` 30 passed in three sizes; types of the application and of the tests, lint and the build passed. NOT_RUN on it: the other specs of the
+dialog.
+
+The water dialog, the same day, with a new case (six other bills, a jump, a held reading and the reason, in both languages). With 10 pixels: 5 passed, 1 failed, English on a tablet, 3 pixels.
+With the 6 pixels: all 12 water cases passed in three sizes. Types and lint passed on the change of the screen, before the last three lines of the new case (how it asks for English); NOT_RUN on those.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
