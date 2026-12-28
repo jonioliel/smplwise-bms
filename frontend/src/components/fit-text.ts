@@ -43,7 +43,8 @@ export function fitTextElement(el: HTMLElement): void {
 }
 
 let canvas: CanvasRenderingContext2D | null = null;
-function measure(text: string, font: string): number {
+/** The width of a text in a font (the CSS `font` shorthand), px. */
+export function measure(text: string, font: string): number {
   canvas ??= document.createElement('canvas').getContext('2d');
   if (!canvas) return 0;
   canvas.font = font;
