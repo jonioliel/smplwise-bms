@@ -1,6 +1,6 @@
 # RELEASE-2830-TRAIN - the train of 2.83.0
 
-Branch `local/TRAIN-2830-NEXT6`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `31eaa88525` (`local/TRAIN-2830-NEXT5`), `ef999bf271` (`-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
+Branch `local/TRAIN-2830-NEXT7`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `97dd137db7` (`local/TRAIN-2830-NEXT6`), `31eaa88525` (`local/TRAIN-2830-NEXT5`), `ef999bf271` (`-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
 frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
 
 New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`, `0282_sticker_rings.sql`.
@@ -85,6 +85,7 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 70 | LIVE-SPECS-2830 | `f44a4db3fd` | `ed1ba96664` |
 | 71 | UNIT-REDS-2830 | `1ebc05899c` | `7628df185f` |
 | 72 | BUTTON-DISABLED-2830 | `342e2f7b22` | `1167188b96` |
+| 73 | HOME-CONFIRM-DOUBLE-2830 | `1a103801f2`, `2f91c8dc2c` | `dc2aac8684` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -156,6 +157,7 @@ What each one is:
 - LIVE-SPECS-2830: two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)
 - UNIT-REDS-2830: the card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again
 - BUTTON-DISABLED-2830: a button that is off takes no press beside it; arming and the emergency announcement check it themselves
+- HOME-CONFIRM-DOUBLE-2830: the "yes" of a question in the home interface, and of the door question of a call, counts only once the question has stood for 800 ms, so a double tap does not answer it
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -299,7 +301,12 @@ NOT_RUN: `unit-plan-3d-determinism.spec.ts`, the one that is left: the tree on t
 The comparison of the pictures at `31eaa88525`: 590 passed, 89 skipped, none failed; the matrix of the screens, 75 of 75.
 
 At `408e9797c4`, the five server files of the stickers and of the costs of a request passed. The browser specs of UNIT-REDS-2830 passed on the test server (12 of 12 rows of the list); its six unit files, on the merged tree at `7628df185f`, on the workstation:
-57 passed, 4 skipped. BUTTON-DISABLED-2830 at `342e2f7b22`, on the workstation: its two unit files 31 of 31, 83 unit checks near it, and the types. NOT_RUN: its browser specs, and the whole set of unit specs on the merged head.
+57 passed, 4 skipped. BUTTON-DISABLED-2830 at `342e2f7b22`, on the workstation: its two unit files 31 of 31, 83 unit checks near it, and the types. NOT_RUN there: its browser specs.
+
+At `97dd137db7`, on the test server: the whole set of unit specs, 8,092 passed, none failed; of the list of what changed, 71 rows passed and one was skipped as a whole (`evidence-backup.spec.ts`); the unused exports, the types and ESLint passed;
+the files that need a development server, 147 passed, none failed; the five files of the pages, 39 passed. On the workstation the short checks passed. NOT_RUN there: `unit-plan-3d-determinism.spec.ts`.
+
+NOT_RUN, when this was written: the checks of HOME-CONFIRM-DOUBLE-2830 on the test server, and the whole set of unit specs on the tree with it. That tree is `97dd137db7` and this one row.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
