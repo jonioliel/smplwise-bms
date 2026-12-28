@@ -33,6 +33,7 @@ On the workstation:
   open window and then the bar, an alarm that begins while the window is open, the keyboard - and over an element in full screen. 30 passed.
 - Before the change, on the phone: all ten failed (the drawer's cases failed on the tablet too; that run was cut by its time limit). The full screen case was written anew afterwards.
 - Neighbours: dialog-toplayer, modal-stack, modal-stack-guard, design tokens, token-lint, incoming-calls, the cross-section specs, no-native-dialogs: 94 passed.
+- Types and eslint on this branch merged with MAP-STATION-DOOR-2850 and INTAKE-SAVE-LIMIT-2850: 0 errors.
 - Looked at: a phone with a drawer, a desktop with a dialog and with a drawer.
 
 NOT RUN YET, written for the runner:
