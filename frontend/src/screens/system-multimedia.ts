@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-page';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -367,7 +368,7 @@ export class SystemMultimedia extends LitElement {
         </label>
         <label class="f">${tr('סוג')}
           <sw-field><select data-mm-kind=${d.key} @change=${(e: Event) => void this.updateDevice(d, { kind: (e.target as HTMLSelectElement).value as AdminDevice['kind'] })}>
-            ${(Object.keys(KIND_LABEL) as MediaKind[]).map((k) => html`<option value=${k} ?selected=${d.kind === k}>${KIND_LABEL[k]}</option>`)}
+            ${(Object.keys(KIND_LABEL) as MediaKind[]).map((k) => html`<option value=${k} .selected=${live(d.kind === k)}>${KIND_LABEL[k]}</option>`)}
           </select></sw-field>
         </label>
         <span class="f">${tr('זיהוי')}<sw-badge kind=${d.confidence === 'weak' ? 'stale' : 'neutral'} label=${CONFIDENCE_LABEL[d.confidence]}></sw-badge></span>
@@ -378,14 +379,14 @@ export class SystemMultimedia extends LitElement {
         <label class="f inline">${tr('מסך ציבורי')}<sw-toggle controlled label=${`${tr('מסך ציבורי')}: ${d.name}`} labelHidden .checked=${d.public} ?disabled=${d.kind !== 'screen'} data-mm-public=${d.key} @change=${(e: CustomEvent<{ checked: boolean }>) => void this.updateDevice(d, { public: e.detail.checked })}></sw-toggle></label>
         <label class="f">${tr('פרופיל')}
           <sw-field><select data-mm-profile=${d.key} ?disabled=${d.kind !== 'screen'} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.updateDevice(d, { profile: v === '' ? null : (v as ProfileId) }); }}>
-            <option value="" ?selected=${d.profile_source === 'auto'}>${tr('זיהוי אוטומטי')} · ${PROFILE_LABEL[d.profile]}</option>
-            ${PROFILES.map((p) => html`<option value=${p} ?selected=${d.profile_source === 'manual' && d.profile === p}>${PROFILE_LABEL[p]}</option>`)}
+            <option value="" .selected=${live(d.profile_source === 'auto')}>${tr('זיהוי אוטומטי')} · ${PROFILE_LABEL[d.profile]}</option>
+            ${PROFILES.map((p) => html`<option value=${p} .selected=${live(d.profile_source === 'manual' && d.profile === p)}>${PROFILE_LABEL[p]}</option>`)}
           </select></sw-field>
         </label>
         <label class="f">${tr('מגבר מקושר')}
           <sw-field><select data-mm-link=${d.key} ?disabled=${d.kind !== 'screen'} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.updateDevice(d, { audio_link_key: v || null, ...(v ? {} : { audio_default: 'screen' as const }) }); }}>
-            <option value="" ?selected=${!d.audio_link_key}>${tr('ללא')}</option>
-            ${receivers.map((r) => html`<option value=${r.key} ?selected=${d.audio_link_key === r.key}>${r.name}</option>`)}
+            <option value="" .selected=${live(!d.audio_link_key)}>${tr('ללא')}</option>
+            ${receivers.map((r) => html`<option value=${r.key} .selected=${live(d.audio_link_key === r.key)}>${r.name}</option>`)}
           </select></sw-field>
         </label>
         <span class="f">${tr('שמע ברירת מחדל')}

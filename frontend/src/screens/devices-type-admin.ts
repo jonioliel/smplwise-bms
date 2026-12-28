@@ -1,5 +1,6 @@
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-card';
 import '../components/sw-button';
@@ -125,8 +126,8 @@ export class DevicesTypeAdmin extends DevicesOverrideListAdmin<DeviceTypeRow, Ty
   private typeSelect(r: DeviceTypeRow) {
     return html`<select data-type-select=${r.entity_id} aria-label=${tr('סוג {name}', { name: r.name })} ?disabled=${this.busyId === r.entity_id || this.busy}
       @change=${(e: Event) => void this.chooseOne(r, (e.target as HTMLSelectElement).value as TypeSetting)}>
-      <option value="auto" ?selected=${r.set === null}>${tr('אוטומטי ({type})', { type: KIND_HE[r.auto] })}</option>
-      ${r.options.map((k) => html`<option value=${k} ?selected=${r.set === k}>${KIND_HE[k]}</option>`)}
+      <option value="auto" .selected=${live(r.set === null)}>${tr('אוטומטי ({type})', { type: KIND_HE[r.auto] })}</option>
+      ${r.options.map((k) => html`<option value=${k} .selected=${live(r.set === k)}>${KIND_HE[k]}</option>`)}
     </select>`;
   }
 

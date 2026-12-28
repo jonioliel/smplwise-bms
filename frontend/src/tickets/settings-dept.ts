@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-card';
 import '../components/sw-segmented';
@@ -291,7 +292,7 @@ export class TicketsDeptEditor extends LitElement {
             @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v && v !== p.name) void this.act(() => ticketsApi().patchPriority(p.id, { name: v })); }} />
           <select class="in" aria-label=${`${tt('depPrioSeverity')} · ${p.name}`} data-prio-severity=${p.key} ?disabled=${this.busy}
             @change=${(e: Event) => void this.act(() => ticketsApi().patchPriority(p.id, { notify_severity: (e.target as HTMLSelectElement).value as Severity }))}>
-            ${SEVERITIES.map((s) => html`<option value=${s} ?selected=${p.severity === s}>${tt(`sev_${s}` as TicketTextKey)}</option>`)}
+            ${SEVERITIES.map((s) => html`<option value=${s} .selected=${live(p.severity === s)}>${tt(`sev_${s}` as TicketTextKey)}</option>`)}
           </select></span>
         <span class="end">
           ${p.is_default ? html`<span class="tag ok" data-prio-default=${p.key}>${tt('depDefault')}</span>`

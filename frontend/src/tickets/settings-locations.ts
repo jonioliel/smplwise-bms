@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-card';
@@ -329,8 +330,8 @@ export class TicketsLocationsSettings extends LitElement {
     return html`<sw-card heading=${loct('deptTitle')} subheading=${loct('deptSub')} data-card="locations-departments">
       ${this.depts.map((d) => html`<div class="row" data-location-dept=${d.id}><span class="lbl">${bidi(d.name)}</span>
         <span class="end"><select class="in" aria-label=${`${loct('deptTitle')} · ${d.name}`} ?disabled=${this.busy} @change=${(e: Event) => void this.setDept(d.id, (e.target as HTMLSelectElement).value)}>
-          <option value="" ?selected=${!a.department_defaults[d.id]}>${loct('deptNone')}</option>
-          ${active.map((l) => html`<option value=${l.id} ?selected=${a.department_defaults[d.id] === l.id}>${bidi(l.name)}</option>`)}
+          <option value="" .selected=${live(!a.department_defaults[d.id])}>${loct('deptNone')}</option>
+          ${active.map((l) => html`<option value=${l.id} .selected=${live(a.department_defaults[d.id] === l.id)}>${bidi(l.name)}</option>`)}
         </select></span></div>`)}
     </sw-card>`;
   }

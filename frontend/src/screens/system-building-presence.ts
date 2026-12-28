@@ -1,6 +1,7 @@
 import { uiLocale } from '../i18n/locale';
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-card';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -415,8 +416,8 @@ export class SystemBuildingPresence extends LitElement {
 
   private roomSelect(c: PresenceCandidate, attr: string) {
     return html`<sw-field><select data-building-room=${attr} aria-label=${BP.roomPick} ?disabled=${this.busy || !this.editable} @change=${(e: Event) => void this.setRoom(c.entity_id, (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!c.placed}>${BP.ownRoom}</option>
-      ${this.rooms.map((r) => html`<option value=${r.area_id} ?selected=${!!c.placed && c.area_id === r.area_id}>${r.name}</option>`)}</select></sw-field>`;
+      <option value="" .selected=${live(!c.placed)}>${BP.ownRoom}</option>
+      ${this.rooms.map((r) => html`<option value=${r.area_id} .selected=${live(!!c.placed && c.area_id === r.area_id)}>${r.name}</option>`)}</select></sw-field>`;
   }
 
   private renderRow(c: PresenceCandidate) {
