@@ -46,6 +46,8 @@ const NUM_ORDER: { k: NumKey; label: IxKey }[] = [
 
 const label = (e: HaEntity | undefined): string => (e ? [e.name || e.original_name || ix('device'), e.area_name].filter(Boolean).join(' · ') : '-');
 
+const HEBREW = 'עברית'; // i18n-keep: the Hebrew language's own name, the same in the list and in what another manager chose
+
 /**
  * הגדרות › תשתיות › תובנות ודוחות (CR-INSIGHT215): the three switches (each off until the owner turns it on), the door pairs (explicit: a door
  * sensor with its lock and exit inputs), every threshold of the algorithms with the server's bounds, the default sections of the report, who sees
@@ -362,7 +364,7 @@ export class InsightsSettings extends LitElement {
     const names = new Map([...d.recipients, ...(d.viewing?.recipients ?? [])].map((u) => [u.id, u.name]));
     const value = (f: DeliveryKey, v: DeliveryForm): string => {
       const x = v[f];
-      if (f === 'lang') return x === 'recipient' ? ix('deliveryLangRecipient') : x === 'he' ? 'עברית' /* i18n-keep: the Hebrew language's own name */ : 'English';
+      if (f === 'lang') return x === 'recipient' ? ix('deliveryLangRecipient') : x === 'he' ? HEBREW : 'English';
       return Array.isArray(x) ? x.map((id) => names.get(id) ?? id).join(', ') : typeof x === 'boolean' ? yesNo(x) : String(x);
     };
     return conflictBox(this.delForm!, { label: (f) => label[f], value, disabled: this.delBusy, refused: this.delStale, chosen: () => this.requestUpdate() });
@@ -530,7 +532,7 @@ export class InsightsSettings extends LitElement {
           ${Array.from({ length: 28 }, (_, i) => i + 1).map((n) => html`<option value=${n} ?selected=${n === this.dv('dom')}>${n}</option>`)}</select></label>
         <label>${ix('deliveryAt')}<input class="inp" type="time" lang=${dateInputLang()} data-delivery-at .value=${this.dv('at')} @input=${(e: Event) => this.setDel({ at: (e.target as HTMLInputElement).value })} /></label>
         <label>${ix('deliveryLang')}<select class="inp" data-delivery-lang @change=${(e: Event) => this.setDel({ lang: (e.target as HTMLSelectElement).value as 'he' | 'en' | 'recipient' })}>
-          <option value="he" ?selected=${this.dv('lang') === 'he'}>${'עברית' /* i18n-keep: the Hebrew language's own name */}</option><option value="en" ?selected=${this.dv('lang') === 'en'}>English</option>
+          <option value="he" ?selected=${this.dv('lang') === 'he'}>${HEBREW}</option><option value="en" ?selected=${this.dv('lang') === 'en'}>English</option>
           <option value="recipient" ?selected=${this.dv('lang') === 'recipient'}>${ix('deliveryLangRecipient')}</option></select></label>
       </div>
       <div class="sw opt"><span>${ix('deliveryAttach')}</span>
