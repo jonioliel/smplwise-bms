@@ -39,7 +39,7 @@ export const ZONES = [
   zone(ZONE_FREE, 'מחסן', [{ x: 0.6, y: 0.6 }, { x: 0.9, y: 0.6 }, { x: 0.9, y: 0.9 }, { x: 0.6, y: 0.9 }], null),
 ];
 
-function mapBundle(floor: typeof floorRow, images: boolean) {
+export function mapBundle(floor: typeof floorRow = floorRow, images = false) {
   return {
     floor, building, site,
     plan: { id: floor.published_version_id, floor_id: floor.id, asset_id: 'a1', status: 'published', width_px: 1200, height_px: 800, rotation: 0, crop: null, notes: '', revision: 1, image_url: `api/v1/plan-versions/${floor.published_version_id}/image.png`, stylized_url: null, render_mode: 'source', published_at: '2026-10-05T08:00:00Z', archived_at: null, created_at: '2026-10-05T07:00:00Z', scale_m_per_px: 0.01, calibration_json: null },
