@@ -381,30 +381,43 @@ export class SystemAlarmUser extends LitElement {
     return session.me?.user.id === this.userId;
   }
 
+  /** ALARM-USER-CLEAN-2850: another user starts from a fresh card. */
+  willUpdate(changed: Map<string, unknown>) {
+    if (!changed.has('userId')) return;
+    this.pol = null;
+    this.message = this.error = this.pin = this.current = '';
+  }
+
   updated(changed: Map<string, unknown>) {
     if (changed.has('userId') && this.userId && isApi()) void this.load();
   }
 
   private async load() {
+    const id = this.userId;
     try {
-      this.pol = await userAlarmPolicy(this.userId);
+      const pol = await userAlarmPolicy(id);
+      if (id !== this.userId) return;
+      this.pol = pol;
       this.error = '';
     } catch (err) {
+      if (id !== this.userId) return;
       this.pol = null;
       this.error = describeError(err);
     }
   }
 
   private async run(fn: () => Promise<unknown>, ok: string) {
+    const id = this.userId;
     this.busy = true;
     this.message = '';
     this.error = '';
     try {
       await fn();
+      if (id !== this.userId) return;
       this.message = ok;
       await this.load();
     } catch (err) {
-      this.error = describeError(err);
+      if (id === this.userId) this.error = describeError(err);
     } finally {
       this.busy = false;
     }
