@@ -80,10 +80,10 @@ const FORMS: Form[] = [
     start: (page) => put(page, 'system-local-users', { roles: ROLES, scopes: SCOPES, selected: 'u1', roleEdit: { role_id: 'viewer', scope: 'installation:*' } }),
   },
   {
-    name: 'system-ha-users', imports: "import '../screens/system-ha-users';", read: 'ha-users', place: '[data-f-scope]', role: '[data-f-role]', save: '[data-f-submit]',
+    name: 'sw-ha-users', imports: "import '../screens/system-ha-users';", read: 'ha-users', place: '[data-f-scope]', role: '[data-f-role]', save: '[data-f-submit]',
     answer: { users: [], can_manage: true, actor_ha_admin: true, transport: 'supervisor', access: { state: 'ok', checked_at: null }, roles: ROLES, scopes: SCOPES, password: { min_length: 10, max_length: 128 }, limit: 50 },
     start: async (page) => {
-      await put(page, 'system-ha-users', { createOpen: true });
+      await put(page, 'sw-ha-users', { createOpen: true });
       await page.locator('[data-f-name]').fill('Noa');
       await page.locator('[data-f-username]').fill('noa');
       for (const f of ['[data-f-password]', '[data-f-password2]']) await page.locator(f).fill('Rk7#vNq2-Lp9zW');
@@ -91,18 +91,23 @@ const FORMS: Form[] = [
   },
 ];
 
-for (const f of FORMS)
+async function begin(page: Page, f: Form): Promise<string[]> {
+  const sent: string[] = [];
+  await open(page, f.imports, (method, p, body) => {
+    if (method !== 'GET') { sent.push(placeOf(body)); return NO; }
+    if (p === f.read) return { body: f.answer };
+    return p === 'access/roles' ? { body: { roles: ROLES, labels: {} } } : p === 'access/groups' ? { body: { groups: [], can_manage: true, delegated: false } } : p === 'sites' ? { body: { sites: [], can_create_site: false } } : undefined;
+  });
+  await f.start(page);
+  await page.locator(f.role).selectOption('viewer');
+  return sent;
+}
+
+for (const f of FORMS) {
   for (const picks of [['building:b'], ['floor:a1', 'building:b']])
     test(`${f.name}, ${picks.length === 1 ? 'one pick' : 'two picks'}: the list shows the value of the form`, async ({ page }) => {
-      const sent: string[] = [];
-      await open(page, f.imports, (method, p, body) => {
-        if (method !== 'GET') { sent.push(placeOf(body)); return NO; }
-        if (p === f.read) return { body: f.answer };
-        return p === 'access/roles' ? { body: { roles: ROLES, labels: {} } } : p === 'access/groups' ? { body: { groups: [], can_manage: true, delegated: false } } : p === 'sites' ? { body: { sites: [], can_create_site: false } } : undefined;
-      });
-      await f.start(page);
+      const sent = await begin(page, f);
       const place = page.locator(f.place);
-      await page.locator(f.role).selectOption('viewer');
       for (const x of picks) await place.selectOption(x);
       await page.locator(f.role).selectOption('desk');
       await expect(place.locator('option')).toHaveCount(5);
@@ -111,6 +116,21 @@ for (const f of FORMS)
       await expect.poll(() => sent.length).toBe(1);
       expect({ shown, sent: sent[0] }).toEqual({ shown: 'building:b', sent: 'building:b' });
     });
+
+  test(`${f.name}: a value that is no longer offered is empty in the list, and waits for a pick`, async ({ page }) => {
+    const sent = await begin(page, f);
+    const place = page.locator(f.place);
+    for (const x of ['site:s', 'building:b', 'floor:a1']) await place.selectOption(x);
+    await page.locator(f.role).selectOption('desk');
+    await expect(place.locator('option')).toHaveCount(6); // the five, and the line that asks for a pick
+    await expect(place.locator('option:checked')).toHaveAttribute('value', '');
+    await place.selectOption('building:c');
+    await expect(place.locator('option')).toHaveCount(5);
+    await expect(place).toHaveValue('building:c');
+    await page.locator(f.save).click();
+    await expect.poll(() => sent).toEqual(['building:c']);
+  });
+}
 
 test('shift-event-dialog: the list shows the value of the form', async ({ page }) => {
   const sent: unknown[] = [];
