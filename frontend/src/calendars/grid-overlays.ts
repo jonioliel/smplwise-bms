@@ -103,7 +103,7 @@ function statusLine(h: Hint, cal: Calendar | undefined) {
       <span>${tr('אפשר לשלוח כבקשה מתחרה. {name} יחליט/תחליט, ומי שמאושר ראשון מקבל את המועד.', { name: h.approver ?? tr('מנהל היומן') })}</span></div></div>`;
   }
   if (h.level === 'pend') return html`<div class="st info" role="status" data-cal-qc-status="pend"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('תישלח לאישור')}</b>
-    <span>${h.approver ? `${tr('{name}, מנהל/ת {cal}, יקבל/תקבל התראה.', { name: h.approver, cal: cal?.name ?? tr('היומן') })} ` : ''}${tr('עד ההחלטה ההזמנה מסומנת "ממתין לאישור".')}</span></div></div>`;
+    <span>${h.approver ? `${tr('{name}, מנהל/ת {cal}, יחליט/תחליט.', { name: h.approver, cal: cal?.name ?? tr('היומן') })} ` : ''}${tr('עד ההחלטה ההזמנה מסומנת "ממתין לאישור".')}</span></div></div>`;
   if (h.unread) return html`<div class="st info" role="status" data-cal-qc-status="unread"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('לא נבדק אם המועד פנוי')}</b>${h.warn ? html`<span>${h.warn}</span>` : nothing}</div></div>`;
   return html`<div class="st ok" role="status" data-cal-qc-status="ok"><sw-icon name="check" size="16"></sw-icon><div><b>${tr('פנוי')}</b>${h.warn ? html`<span>${h.warn}</span>` : nothing}
     ${h.peers ? html`<span>${tr('יש עוד')} ${h.peers === 1 ? tr('בקשה ממתינה אחת') : html`<span class="num">${h.peers}</span> ${tr('בקשות ממתינות')}`} ${tr('לחלון הזה')}</span>` : nothing}</div></div>`;
@@ -459,7 +459,7 @@ export class CalPeek extends LitElement {
         <button type="button" class="btn sm pri" ?disabled=${this.busy} data-cal-pk="approve" @click=${() => fire(this, 'pk-approve', { displace: false })}><sw-icon name="check" size="14"></sw-icon>${tr('אישור')}</button>
         <button type="button" class="btn sm bad" ?disabled=${this.busy} data-cal-pk="reject" @click=${() => fire(this, 'pk-reject')}><sw-icon name="close" size="14"></sw-icon>${tr('דחייה')}</button></div>` : nothing}
       ${this.displaceAsk ? html`<div class="note warn" role="alert" data-cal-pk-displace><div style="flex:1;min-inline-size:0"><cal-displace-list .ctx=${ctx} .rows=${this.displaceAsk} .few=${2} .per=${3} @displace-resize=${() => { if (!this.sheet) placeAt(this.renderRoot.querySelector('.pop'), this.anchor); }}></cal-displace-list>
-        <div style="padding-block-start:var(--sw-s-1h)">${this.displaceAsk.length === 1 ? tr('אישור ידחק אותה: היא לא תימחק, והמארגן יבחר מועד אחר.') : tr('אישור ידחק את כולן: הן לא יימחקו, והמארגנים יבחרו מועד אחר.')}</div>
+        <div style="padding-block-start:var(--sw-s-1h)">${this.displaceAsk.length === 1 ? tr('אישור ידחק אותה: היא לא תימחק. המארגן לא מקבל הודעה, וצריך להודיע לו.') : tr('אישור ידחק את כולן: הן לא יימחקו. המארגנים לא מקבלים הודעה, וצריך להודיע להם.')}</div>
         <div class="pka" style="border:0;padding-block-start:8px"><button type="button" class="btn sm bad fill" ?disabled=${this.busy} data-cal-pk="displace" @click=${() => fire(this, 'pk-approve', { displace: true })}>${tr('לאשר ולדחוק')}</button>
           <button type="button" class="btn sm" @click=${() => fire(this, 'pk-back')}>${tr('חזרה')}</button></div></div></div>` : nothing}`;
   }

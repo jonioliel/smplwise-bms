@@ -230,6 +230,8 @@ test('the grid: an approval from the window of a booking names every booking tha
   await expect(pk.locator(LIST)).toContainText('4 הזמנות');
   await pk.locator('[data-displace-all]').click();
   await inView(page, `${V} cal-peek [data-cal-pk="displace"]`);
+  // CALENDAR-TOLD-2830: the server sends the organizers nothing, and the manager is told so
+  await expect(pk.locator('[data-cal-pk-displace]')).toContainText('המארגנים לא מקבלים הודעה, וצריך להודיע להם');
   expect((await fake(page)).done).toBe(0);
   await setRows(page, rows.slice(1));
   await pk.locator('[data-cal-pk="displace"]').click();
@@ -238,6 +240,26 @@ test('the grid: an approval from the window of a booking names every booking tha
   await pk.locator('[data-cal-pk="displace"]').click();
   await expect.poll(async () => (await fake(page)).done).toBe(1);
   expect((await fake(page)).sent.at(-1)!['displace']).toEqual(named(rows.slice(1)));
+  await expect(page.locator(`${P} [data-cal-grid-toast]`)).toContainText('3 הזמנות נדחקו. צריך להודיע למארגנים.');
+});
+
+test('the grid: one booking that is displaced, and a request that is rejected - the organizer has to be told', async ({ page }) => {
+  const V = `${P} cal-view-calendar`;
+  await open(page, '/calendars/cal?view=week&date=2026-10-29', { rows: [row('b1', 3, 'ישיבת צוות')] });
+  const peek = () => page.locator(V).evaluate((el) => Object.assign(el, { ov: 'peek', peek: { occurrence_id: 'q@x@class2', event_id: 'q', calendar_id: 'class2', room_calendar_ids: ['class2'], start: '2026-11-03T14:00:00.000Z', end: '2026-11-03T15:00:00.000Z',
+    title: 'בקשה', state: 'pending', kind: 'booking', on_behalf_label: null, organizer: null, recurring: false, contested: true, revision: 1, can_edit: false, held: null } }));
+  const pk = page.locator(`${V} cal-peek`);
+  const said = page.locator(`${P} [data-cal-grid-toast]`);
+  await peek();
+  await pk.locator('[data-cal-pk="approve"]').click();
+  await expect(pk.locator('[data-cal-pk-displace]')).toContainText('המארגן לא מקבל הודעה, וצריך להודיע לו');
+  await inView(page, `${V} cal-peek [data-cal-pk="displace"]`);
+  await pk.locator('[data-cal-pk="displace"]').click();
+  await expect(said).toContainText('ההזמנה הקודמת נדחקה. צריך להודיע למארגן.');
+  await peek();
+  await pk.locator('[data-cal-pk="reject"]').click();
+  await expect(said).toContainText('הבקשה נדחתה. צריך להודיע למארגן.');
+  await expect(said).not.toContainText('יקבל הודעה');
 });
 
 test('maintenance: the list that is shown is the list that is sent, and a refusal stays on the screen', async ({ page }) => {
