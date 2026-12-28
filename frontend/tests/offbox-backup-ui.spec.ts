@@ -221,6 +221,22 @@ for (const whose of ['mine', 'now'] as const) {
   });
 }
 
+test('a save that failed leaves the form open with what was typed, and the next press saves it', async ({ page }) => {
+  const mock = await setup(page);
+  const card = await open(page);
+  await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+  await card.locator('[data-f="bucket"]').fill('bucket-mine');
+  await page.route('**/api/v1/backups/offbox/targets/t1', (route) => apiErr(route, 'internal', 500), { times: 1 });
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-msg]')).toBeVisible();
+  await expect(card.locator('[data-f="bucket"]')).toHaveValue('bucket-mine');
+  expect(puts(mock), 'the failed save changed nothing').toHaveLength(0);
+  await expect(card.locator('[data-offbox-save]')).not.toHaveAttribute('disabled');
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+  expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe('bucket-mine');
+});
+
 test('the key export needs EXPORT, shows the key once, then cannot run again', async ({ page }) => {
   const mock = await setup(page);
   const card = await open(page);
