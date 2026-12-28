@@ -15,11 +15,11 @@ import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
 import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, checkRestore, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, paymentsLostText, paymentsWarning, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
-import { cancelUpload, currentUpload, onUploadChange, runUpload } from '../api/backup-upload';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
 import { counted, oneOr } from '../i18n/core';
+import { cancelUpload, currentUpload, onUploadChange, runUpload } from '../api/backup-upload';
 
 /** CR-023: "include the meter readings in the backup" (energy.include_history_in_backup) - saved at once, like the other switches. */
 async function toggleMeterBackup(h: SystemDiagnostics, on: boolean) {
