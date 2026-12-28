@@ -37,6 +37,12 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 24 | ALARM-SINCE-NOW-2850 | `a4f1a277fc` | `d7c8d44645` |
 | 25 | PRESENCE-COUNT-2850 | `a608005235` | `8ea21c50b9` |
 | 26 | UPDATE-SWITCH-RESTORE-2850, with BACKUP-SIGNIN-CHOICES-2850 (`9838c15e68`) and all of `local/TRAIN-2831-DRAFT2` (`1f196a36b4`): UPGRADE-NOTICE-2850, HA-CONNECT-HANG-2850, EMERGENCY-NEVER-WAITS-2850, four choices of BACKUP-KEEPS-RULES-2850 and TESTS-SILENT-STALE-2850 | `b317fb7e75` | `718292ceef` |
+| 27 | MAP-STATION-DOOR-2850 (on OPERATE-ONCE-2850, row 22) | `7c13674352` | `a129198aab` |
+| 28 | FIRE-BAR-ON-TOP-2850 | `fd4efc2178` | `cdaa54b89e` |
+| 29 | INTAKE-SAVE-LIMIT-2850 | `a6568f7d9b` | `b6a565e8c1` |
+| 30 | AUTOMATIONS-WRITE-UNKNOWN-2850 | `782f5b92d1` | `d283e4914f` |
+| 31 | STEP-UP-LOCAL-METHOD-2850 | `7634203027` | `5fea444a58` |
+| 32 | CAMERA-BIG-CSP-2850 | `c558ceeebd` | `5030bd5edc` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -69,6 +75,14 @@ its own side is taken, and the other lists of the file stay as in the train.
 - CAMERAS-OFF-ZERO-2850: the tile of the disconnected cameras is red only while there is one. **Two pictures, `mr-kiosk-stats` in `pixel-medium-rest-2540.spec.ts`, have to be taken again on the test server**
 - PRESENCE-COUNT-2850: the count of the people in the building is whole for whoever sees the building (`PRESENCE-COUNT-2850.md`). One new sentence
 - UPDATE-SWITCH-RESTORE-2850 and what it stands on (section 0): a backup carries more choices of an installation to a new computer, the two notices after an upgrade count from the right release, and the sign-in to the platform has a limit of time. The head of the train before this merge is `d2e4ffb883`
+- MAP-STATION-DOOR-2850: a station's door on the floor map waits 36 seconds for its answer, as on the other screens
+- FIRE-BAR-ON-TOP-2850: the bar of a fire alarm stays above an open window, drawer, editor and player. The bar is drawn in the labelled demo only for now
+- INTAKE-SAVE-LIMIT-2850: a save in the queue of requests ends after 20 seconds without an answer, and the screen reads what happened. **One text is not approved**
+- AUTOMATIONS-WRITE-UNKNOWN-2850: when the answer of a write of an automation is lost, the server reads whether it was done; server only
+- STEP-UP-LOCAL-METHOD-2850: asking on the local network also needs an authenticator code. Server only. **Its text is not approved**
+- CAMERA-BIG-CSP-2850: the enlarged picture of a camera card keeps its look under the strict policy
+
+The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
 
 ## 2. Migrations
 
@@ -154,5 +168,9 @@ After all the merges of 28.12.2026, on the workstation, one after the other whil
 - server files: `test_backup_signin_choices_2850` 13, `test_update_switch_restore_2850` 7, `test_backup_keeps_rules_2850` 17, `test_presence_count_2850` 8, `test_operate_once_2850` 3, `test_upgrade_notice_2850` 18, `test_routers_table_2440` 10, `test_gate_spec_lane_2850` 13, `test_backup_upload_name_2850` 4, `test_backup_uploads_2820` 14 - 107 passed, none failed
 - the check of the page markers names `unit-home-once-2850.spec.ts`. It is not a fault of the spec: it opens a page that it serves by itself at an address from a helper, needs no server, and stays in the unit lane
 - the lint of the server code (ruff): NOT_RUN, it is not installed on the workstation. It is in the list of the test server
+
+After the rows 27 to 32, on the workstation, on `5030bd5edc`: the types of the app and of the tests, ESLint on the files that changed since `8aecae52e5`, the lanes and the waits of the specs, the English
+texts of the refusals and the count forms - passed. On `d283e4914f`, before the last two rows: the generated types, the ratchet of the answers without a model (891), the inventory of the routes (2,353),
+the design ratchet and the strictness of the requests - passed. The unused exports: NOT_RUN on this head, they are in the list of the test server.
 
 NOT_RUN on the merged tree of today: the test server (one list is ready), the whole set of unit specs, the browser specs, the full gate. Nothing was installed at a site.
