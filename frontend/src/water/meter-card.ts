@@ -561,7 +561,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <sw-dialog ?open=${this.dlg === 'reading'} heading=${wt('manualReading')} data-meter-reading-dialog @close=${() => (this.dlg = '')}>
         <div class="form">${this.field('wra', wt('readingAt'), this.f1, (v) => this.typeReading(() => (this.f1 = v)), { type: 'datetime-local', wide: true })}
           ${this.field('wrv', wt('readingValue'), this.f2, (v) => this.typeReading(() => (this.f2 = v)))}
-          <sw-field class="fld" label=${wt('fUnit')}><select id="wru" @change=${(e: Event) => this.typeReading(() => (this.unit = (e.target as HTMLSelectElement).value as 'm3' | 'L'))}><option value="m3" ?selected=${this.unit === 'm3'}>${wt('m3')}</option><option value="L" ?selected=${this.unit === 'L'}>${wt('litre')}</option></select></sw-field>
+          <sw-field class="fld" label=${wt('fUnit')}><select id="wru" @change=${(e: Event) => this.typeReading(() => (this.unit = (e.target as HTMLSelectElement).value as 'm3' | 'L'))}><option value="m3" .selected=${this.unit === 'm3'}>${wt('m3')}</option><option value="L" .selected=${this.unit === 'L'}>${wt('litre')}</option></select></sw-field>
           ${this.field('wrn2', wt('readingNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${this.useNote()}${err}</div>
         ${this.readingKept ? html`<sw-button slot="footer" data-kept-close @click=${() => (this.dlg = '')}>${wt('close')}</sw-button>` : foot(this.readingUse ? wt('readingRight') : wt('save'))}
       </sw-dialog>`;

@@ -368,7 +368,7 @@ function renderRestoreSafety(h: SystemDiagnostics) {
 function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
   return html`<sw-dialog open heading=${tr('שחזור גיבוי')} subheading=${b.name} @close=${() => closeRestore(h)}>
     <div class="row"><span class="lbl">${tr('אופן השחזור')}<span class="muted">${h.restoreMode === 'replace' ? tr('הנתונים הנוכחיים של הפרויקט מוחלפים במה שבגיבוי') : tr('רק פריטים שחסרים היום מתווספים; הקיימים נשארים')}</span></span>
-      <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" ?selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" ?selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
+      <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" .selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" .selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
     <div class="row"><span class="lbl">${obr('accessLabel')}<span class="muted">${obr('accessHint')}</span></span><sw-toggle data-restore-access ?checked=${h.restoreAccess} label=${obr('accessLabel')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => (h.restoreAccess = e.detail.checked)}></sw-toggle></div>
     ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
     <sw-backup-left-out when="archive" .codes=${b.not_included} data-restore-left-out></sw-backup-left-out>

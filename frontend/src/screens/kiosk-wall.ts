@@ -1000,7 +1000,7 @@ export class KioskWall extends LitElement {
           <button type="button" data-kiosk-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${20}></sw-icon></button>
         </span>` : nothing}
         ${api ? html`<select class="layout" data-kiosk-layout aria-label=${tr('פריסה')} @change=${(e: Event) => this.setLayout((e.target as HTMLSelectElement).value)}>
-          ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
+          ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} .selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
         </select>` : nothing}
         <div class="end">
           ${api && this.health ? this.renderHealth(this.health) : nothing}
