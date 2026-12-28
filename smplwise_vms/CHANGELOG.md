@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.83.0 (pilot) - DRAFT - Payments with an amount, and credits that come off the next bill; a room is not booked twice; what the resident sees; fault-report stickers and calls on wall displays, both off at first; and fixes
+## 2.83.0 (pilot) - 2026-12-28 - Payments with an amount, and credits that come off the next bill; a room is not booked twice; what the resident sees; fault-report stickers and calls on wall displays, both off at first; and fixes
 
 תקציר: תשלום על חשבון נרשם עם סכום, ואפשר לבטל אותו. תשלום עודף יורד מהחשבון הבא. תוקנה תקלה שבה חדר יכול היה להיות מוזמן פעמיים. מדבקה לדיווח תקלה, ושיחה מהכניסה על מסך קיר, כבויות בהתחלה.
 
