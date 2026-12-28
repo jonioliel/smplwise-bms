@@ -743,10 +743,11 @@ def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> No
 @contextlib.contextmanager
 def _named(settings: Settings, kind: str, stamp: str, heavy: int, reserve: int) -> Iterator[Path]:
     """A name that no archive has, in the folder or in the making, held until the block ends. The room is asked for in the same step, so of two
-    that start together the first one gets it."""
+    that start together the first one gets it. Nothing to write and nothing to leave (a file that is on the disk already): no room is asked for."""
     folder = backups_dir(settings)
     with _WRITING_LOCK:
-        _room(folder, heavy, reserve)
+        if heavy or reserve:
+            _room(folder, heavy, reserve)
         out = folder / f"{kind}-{stamp}.zip"
         n = 1
         while out.exists() or out in _WRITING:

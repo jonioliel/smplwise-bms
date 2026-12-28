@@ -60,7 +60,10 @@ refused and removed. After a restart of the server nothing is being checked, and
 - The mark "being read" is registered for the reset between tests (`test_singletons_registered.py`).
 - `GET /backups` keeps the fields that came since (`restore_interrupted`, `not_included`).
 - The guide names 2.85 as the version that takes a large file.
-- One new test: the name is one that no archive in the making holds.
+- The end of an upload asks for no room on the disk: the file is there already, and a backup in the making does not turn it down.
+- An upload in parts leaves the "busy" of the page alone, also when it ends while something else is running there.
+- Two new tests: the name is one that no archive in the making holds, and the end needs no room beside it (server); an upload that ends while a backup is
+  being made does not free the page before that backup is there (screen).
 
 ## 5. Known limits
 

@@ -143,9 +143,10 @@ async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
     tooBig(h.backupMax); // BACKUP-SIZE-2820: said before anything is sent
     return;
   }
-  h.backupBusy = !h.backupParts; // a file that goes up in parts may take long: the rest of the page stays usable
+  const parts = h.backupParts; // such a file may take long: the rest of the page stays usable, and what it is busy with is left alone
+  if (!parts) h.backupBusy = true;
   try {
-    const e = h.backupParts ? await runUpload(file) : await uploadBackup(file);
+    const e = parts ? await runUpload(file) : await uploadBackup(file);
     if (!e) return;
     h.backupMsg = tr('הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו', { name: e.name });
     await h.loadBackups();
@@ -156,7 +157,7 @@ async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
     // stopped for want of a connection: the row says it all; for another reason (a confirmation that was not given) the reason is told too
     else h.setError('backup', currentUpload() && !(err instanceof ApiError) ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
   } finally {
-    h.backupBusy = false;
+    if (!parts) h.backupBusy = false;
   }
 }
 
