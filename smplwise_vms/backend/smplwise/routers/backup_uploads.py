@@ -85,9 +85,10 @@ def upload_finish(upload_id: str, request: Request, principal: Principal = Depen
     st = settings_of(request)
     with _errors():
         name = backup_upload.state(st, principal.user_id, upload_id)["name"]
-        e, made = backup_upload.finish(st, principal.user_id, upload_id)
-    if made:
-        with _db(request).connection(label="backup.upload_finish") as conn:
+        e, _made = backup_upload.finish(st, principal.user_id, upload_id)
+    with _db(request).connection(label="backup.upload_finish") as conn:
+        # REVIEW-FIXES-2850: one record of one file, also when the first call ended before it was written
+        if conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'backup' AND resource_id = ? AND action = 'backup.upload' LIMIT 1", (e["name"],)).fetchone() is None:
             audit(conn, actor=principal, action="backup.upload", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
                   details={"bytes": e["bytes"], "original_name": name, "parts": True})
     return e

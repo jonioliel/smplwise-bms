@@ -92,3 +92,23 @@ def test_the_record_of_a_restore_that_brought_no_choice_is_as_it_was(computers, 
     _said, action = restore(new, _brought(old, new))
     assert "access_rules_taken" not in recorded(new, action)[-1][1]
     assert recorded(new, "system.update.apply_enabled")[-1][0] == "kept_on_restore"
+
+
+# ---------------------------------------------------------------- the end of an upload is recorded once, also when it is asked for again
+
+def test_the_record_of_an_upload_is_completed_when_its_end_is_asked_for_again(client, monkeypatch):
+    raw = crafted(GOOD)
+    url = put_whole(client, raw)
+
+    def busy(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+
+    with monkeypatch.context() as m:
+        m.setattr(backup_uploads, "audit", busy)
+        assert client.post(f"{url}/finish").status_code >= 500
+    assert recorded(client, "backup.upload") == [] and len(client.get(API).json()["backups"]) == 1
+    done = client.post(f"{url}/finish")
+    assert done.status_code == 201 and client.post(f"{url}/finish").json() == done.json()
+    assert [d for _r, d in recorded(client, "backup.upload")] == [{"bytes": len(raw), "original_name": "x.zip", "parts": True}], "once"
+    second = client.post(f"{put_whole(client, raw)}/finish")
+    assert second.status_code == 201 and len(recorded(client, "backup.upload")) == 2, "another file has a record of its own"
