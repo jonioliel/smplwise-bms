@@ -84,7 +84,12 @@ Measured on it, a workstation, 2026-12-28, the longest cases only: 16 passed. Pi
 | Water, English | 147 | 79 | 114 | scrolls, 92 too long |
 
 On the low phone the buttons stay on the screen without scrolling, whole and with nothing over them, and the spec asks for that there. What lies below the edge is the field of the
-reason, and in the electricity dialog in English also the end of the line about the payment details. "Issue anyway" is disabled until the reason is written, so there the field is found by scrolling. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
+reason, and in the electricity dialog in English also the end of the line about the payment details. "Issue anyway" was disabled until the reason was written, with nothing on the screen that says why.
+
+So "Issue anyway" can be pressed now in both dialogs. Without a reason (spaces are not one) it issues nothing: the field is marked, with the words of the reason of a void, and
+`components/first-fault.ts` (REQUIRED-FIELD-SEEN-2830) brings it into view and gives it the focus. The server refuses an issue without a reason as before.
+
+In English the line of another bill was read in a wrong order when the name is in Hebrew: "16 · number · name to 31 October". The name, and the names of the meters, are now isolated in it. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 

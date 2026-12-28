@@ -2,7 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
-import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { EL, noOverflow, notWithoutReason, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
 
@@ -86,9 +86,9 @@ test.describe('electricity', () => {
     await expect(d.locator('[data-odd-readings]')).toContainText('היא עוד לא נספרה.');
     await expect(d.locator('[data-confirm]')).toHaveText('הנפקה בכל זאת');
     // BILL-JUMP-HOLD-2800: an unusual reading is approved with a reason, and the reason stays in the history of the bill
-    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
+    await notWithoutReason(page, d);
     await d.locator('[data-issue-reason]').fill('   ');
-    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
+    await notWithoutReason(page, d);
     await d.locator('[data-issue-reason]').fill('נבדק מול המונה');
     await shot(page, info, 'elec-readings');
     await noOverflow(page);
@@ -109,9 +109,9 @@ test.describe('electricity', () => {
   test('a limit that is too low: said in its own words, in the dialog and on the page of the draft', async ({ page }, info) => {
     const d = await elecDialog(page, 'lowLimit');
     await expect(d.locator('[data-odd-readings]')).toContainText('כנראה נמוכה מדי: הוא מודד 640 קילוואט, הרבה מעליה.');
-    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
     expect(await scrolls(page)).toEqual([]);
     await shot(page, info, 'elec-low-limit');
+    await notWithoutReason(page, d);
     await d.locator('[data-cancel]').click();
     await expect(page.locator('[data-elec="bill"] [data-waits]')).toContainText('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
   });
@@ -207,7 +207,10 @@ test.describe('water', () => {
     await page.locator('[data-act="issue"]').click();
     const d = page.locator('[data-dialog="issue"]');
     await expect(d.locator('[data-odd-readings]')).toContainText('המונה משרדים צפון קפץ ב־5 באוקטובר ב־3.050 מ״ק. הקפיצה נספרה בחשבון.');
-    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
+    await d.locator('[data-confirm]').click();
+    await expect(d.locator('[data-issue-reason]')).toBeFocused(); // ISSUE-DIALOG-EN-2850: pressed without a reason, it goes to the field
+    await expect(d.locator('[data-issue-reason-error]')).toBeInViewport({ ratio: 1 });
+    expect(sent).toEqual([]);
     await d.locator('[data-issue-reason]').fill('מילוי הבריכה');
     await shot(page, info, 'water-jump');
     await d.locator('[data-confirm]').click();

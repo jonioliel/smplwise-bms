@@ -62,6 +62,32 @@ const buttonsStay = async (page: Page) => {
   await noOverflow(page);
 };
 
+/** The line of another bill, as it is read on the screen: who, the number of the bill, and the days, one after the other. */
+const inOrder = async (page: Page, words: string[]) => {
+  const read = await page.locator('[data-dialog="issue"] [data-same-days-row]').first().evaluate((row, list) => {
+    const rtl = getComputedStyle(row).direction === 'rtl';
+    const nodes: Text[] = [];
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) nodes.push(walk.currentNode as Text);
+    let after = 0; // in the text itself they stand in this order; each is looked for after the one before it
+    const all = nodes.map((n) => n.data).join('');
+    const at = list.map((word) => {
+      const start = all.indexOf(word, after);
+      if (start < 0) return { word, y: NaN, half: 0, x: NaN };
+      after = start + word.length;
+      let left = start;
+      const node = nodes.find((n) => (left < n.length ? true : ((left -= n.length), false))) as Text;
+      const range = document.createRange();
+      range.setStart(node, left);
+      range.setEnd(node, Math.min(node.length, left + word.length));
+      const r = range.getClientRects()[0];
+      return { word, y: (r.top + r.bottom) / 2, half: r.height / 2, x: rtl ? -r.right : r.left };
+    });
+    return at.every((a) => Number.isFinite(a.x)) ? [...at].sort((a, b) => (Math.abs(a.y - b.y) > a.half ? a.y - b.y : a.x - b.x)).map((a) => a.word) : at.map((a) => `${a.word}: ${a.x}`);
+  }, words);
+  expect(read).toEqual(words);
+};
+
 test.describe('electricity', () => {
   test('the sentence, the key to the payment details, and the bill is issued as always', async ({ page }, info) => {
     const errs = watchErrors(page);
@@ -101,6 +127,7 @@ test.describe('electricity', () => {
     const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
     await expect(d.locator('[data-pay-missing]')).toBeVisible();
     await expect(d.locator('[data-same-days]')).toBeVisible();
+    await inOrder(page, ['גל-טק פתרונות בע״מ', '2026-09-0002', '16', 'עד', '30']);
     await shot(page, info, 'elec-both');
     await fits(page);
   });
@@ -133,6 +160,7 @@ test.describe('electricity', () => {
     const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
     await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
     await expect(d.locator('[data-same-days]')).toBeVisible();
+    await inOrder(page, ['גל-טק פתרונות בע״מ', '2026-09-0002', '16', 'to', '30']);
     await shot(page, info, 'elec-en-both');
     await fits(page);
   });
@@ -188,6 +216,7 @@ test.describe('water', () => {
       await expect(d.locator('[data-same-days]')).toBeVisible();
       await expect(d.locator('[data-odd-row]').first()).toBeVisible();
       await expect(d.locator('[data-issue-reason]')).toBeVisible();
+      await inOrder(page, ['דנה כהן', '2026-10-1040', '16', lang === 'en' ? 'to' : 'עד', '31']);
       await shot(page, info, `water-${lang}-longest`);
       await fits(page);
     });
@@ -199,6 +228,13 @@ test.describe('water', () => {
       await expect(d.locator('[data-pay-missing]')).toContainText(lang === 'en' ? SAYS_EN : SAYS);
       await expect(d.locator('[data-issue-reason]')).toBeAttached();
       await shot(page, info, `water-${lang}-low`);
+      await buttonsStay(page);
+      // the field of the reason is under the edge: the press without it goes there (the whole of it: unit-issue-reason-2850.spec.ts)
+      await d.locator('[data-confirm]').click();
+      await expect(d.locator('[data-issue-reason]')).toBeFocused();
+      await expect(d.locator('[data-issue-reason]')).toBeInViewport({ ratio: 1 });
+      await expect(d.locator('[data-issue-reason-error]')).toBeInViewport({ ratio: 1 });
+      await shot(page, info, `water-${lang}-low-asked`);
       await buttonsStay(page);
     });
   }

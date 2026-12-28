@@ -2,7 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
-import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { EL, noOverflow, notWithoutReason, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
 
@@ -34,11 +34,11 @@ test('the draft says why it waits, and the dialog asks for a reason', async ({ p
   await expect(d.locator('[data-odd-readings]')).toContainText('לא מדווח מאז 12.09.2026 07:15');
   await expect(d.locator('[data-odd-readings]')).toContainText('ייתכן שהחשבון גבוה מדי');
   await expect(d.locator('[data-take-off]')).toHaveCount(0);
-  await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
   await settle(page);
   expect(await scrolls(page)).toBe(0);
   await noOverflow(page);
   await shot(page, info, 'dialog');
+  await notWithoutReason(page, d);
   await d.locator('[data-issue-reason]').fill('הדייר בחו״ל');
   await d.locator('[data-confirm]').click();
   await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
@@ -53,10 +53,10 @@ test('a meter whose first reading came during the bill: what it measured before 
   const d = page.locator('[data-dialog="issue"]');
   await expect(d.locator('[data-odd-readings]')).toContainText('הקריאה הראשונה שלו היא מ־12.09.2026 07:15');
   await expect(d.locator('[data-odd-readings]')).toContainText('אם המונה הותקן באותו יום, אפשר להנפיק');
-  await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
   await settle(page);
   expect(await scrolls(page)).toBe(0);
   await shot(page, info, 'dialog-opening');
+  await notWithoutReason(page, d);
 });
 
 test('in English, in the dark', async ({ page }, info) => {

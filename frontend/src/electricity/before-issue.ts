@@ -21,10 +21,13 @@ export const asks = (found: BeforeIssue | null): boolean => !!found?.revision;
 export const REASON_MAX = 300;
 export const lacksReason = (found: BeforeIssue | null, reason: string): boolean => !!found?.reason_required && !reason.trim();
 
-export function reasonField(found: BeforeIssue | null, reason: string, write: (text: string) => void): TemplateResult | typeof nothing {
+/** `asked`: the bill was to be issued without the reason. The field is then marked, and components/first-fault.ts goes to it. */
+export function reasonField(found: BeforeIssue | null, reason: string, write: (text: string) => void, asked: boolean): TemplateResult | typeof nothing {
   if (!found?.reason_required) return nothing;
+  const bad = asked && lacksReason(found, reason);
   return html`<div class="fld"><label for="ir">${tr('למה מנפיקים בכל זאת')}</label>
-    <textarea id="ir" data-issue-reason rows="2" maxlength=${REASON_MAX} aria-required="true" placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${reason} @input=${(e: Event) => write((e.target as HTMLTextAreaElement).value)}></textarea></div>`;
+    <textarea id="ir" data-issue-reason class=${bad ? 'err' : ''} rows="2" maxlength=${REASON_MAX} aria-required="true" aria-invalid=${bad ? 'true' : 'false'} placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${reason} @input=${(e: Event) => write((e.target as HTMLTextAreaElement).value)}></textarea>
+    ${bad ? html`<div class="msg" role="alert" data-issue-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>`;
 }
 
 /** Opens the correction of an issued bill: the draft that is there, or a new one. */
@@ -92,7 +95,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     ? html`<div data-payments>${alertBox('warn', html`${p.rows.map((x) => html`<div>${x}</div>`)}${p.more ? html`<div class="mut">${p.more}</div>` : nothing}<div>${p.so}</div>`)}</div>`
     : nothing}${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
-        ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
+        ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b><bdi>${x.who}</bdi></b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · <bdi>${x.meters}</bdi>` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? takeOffKey(found.readings[i], jump) : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`

@@ -189,6 +189,10 @@ export class ElecBillPage extends ElecBase {
   /** `detail` above 1 is the second click of a double click: the list may have come between the two, unread */
   private issue(e: MouseEvent) {
     if (e.detail > 1) return;
+    if (lacksReason(this.told, this.reason)) {
+      this.reasonTouched = true;
+      return;
+    }
     const b = this.bill as Bill;
     void this.act(async () => {
       const done = await elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
@@ -418,8 +422,8 @@ export class ElecBillPage extends ElecBase {
     return html`
       <elec-dialog heading=${tr('הנפקת חשבון')} row ?tight=${longest(this.told)} ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החשבון יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${asksToPay(b.snapshot.paid_before, b.snapshot.credit) ? tr('סה״כ לתשלום') : billSum}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}${creditRows(b.snapshot.credit)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
+        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${asksToPay(b.snapshot.paid_before, b.snapshot.credit) ? tr('סה״כ לתשלום') : billSum}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}${creditRows(b.snapshot.credit)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text), this.reasonTouched)}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('החשבון הונפק')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => this.close()}>
         ${this.alsoOf(b)}${err}
