@@ -1,7 +1,7 @@
 # RELEASE-2850-TRAIN - the draft train of 2.85.0
 
 Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on `57326557a6` (`local/TRAIN-2830-NEXT8`), the tree of 2.83 before the answers of the owner. The base becomes the
-published head of 2.83 as soon as there is one: a trial merge with its candidate, `2dd3e1d946`, meets one conflict, in the generated `contracts/API_INVENTORY.md`, which is made again. 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
+published head of 2.83 as soon as there is one: a trial merge with its candidate, `2dd3e1d946`, meets one conflict, in the generated `contracts/API_INVENTORY.md`, which is made again (tried on a copy with `568365e6b3`: one conflict, then a clean tree). 2.83 and 2.84 are not published yet: before 2.85 is cut, both are
 merged into this tree, and what changed in them is checked again. Plain merges only. Nothing here was pushed.
 
 No new migration, no new setting. Five new routes, all of the upload of a backup in parts, behind the permission of the backups.
@@ -58,9 +58,9 @@ Nothing so far. The checks on the merged tree are in section 7.
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
 | FLOOR-MAP-UNITS-REST-2850, with FLOOR-MAP-UNIT-NUMBERS-2850 | `e8fa7cf1aa` | Holds both (`312f0cedf3` is in it), so it alone is merged. Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration, no text |
 | HOME-ONCE-2850 | `0bf5bccde0` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Its own cases passed on a workstation; types, ESLint, the unit set and the pages of the home app wait for the test server. `033467017b` below it is a proof that fails on purpose |
-| HOME-BILL-PERIOD-2850 | `05987959ca` | Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. The electricity bill of the home app named a whole month for a part of one that begins on the 1st. Waits for its checks |
-| UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version` |
-| BACKUP-KEEPS-RULES-2850 | `e44a6e112a` | Stands on UPGRADE-NOTICE-2850 and brings it. After it `scripts/api_inventory.py` and `scripts/gen_wire_types.py` run again: one more field in the model of a backup. Waits for its checks on the test server |
+| HOME-BILL-PERIOD-2850 | `544c5b6f70` | Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. The electricity bill of the home app named a whole month for a part of one that begins on the 1st. Waits for its checks |
+| UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version`. It may come in through a small 2.83.1 first; it is not merged here apart |
+| BACKUP-KEEPS-RULES-2850 | `e44a6e112a` | Stands on UPGRADE-NOTICE-2850 and brings it. After it `scripts/api_inventory.py` and `scripts/gen_wire_types.py` run again: one more field in the model of a backup. Waits for its checks on the test server. It may come in through a small 2.83.1 first; it is not merged here apart |
 | FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
