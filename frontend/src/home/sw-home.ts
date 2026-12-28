@@ -22,7 +22,7 @@ import {
 } from './home-logic';
 import * as act from './home-actions';
 import { PushRefresh, PUSH_QUIET_MS, homeDraws, keepLocal } from './home-refresh';
-import { api, apiUrl, post, describeError } from '../api/client';
+import { api, apiUrl, post, describeError, STATION_DOOR_MS } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { GALLERY, galleryCss, switchUserMode } from './home-wall';
 import { notify } from '../api/notifications';
@@ -1103,7 +1103,7 @@ export class SwHome extends LitElement implements P3Host {
     this.ovl = null;
     const key = `${d?.id} open`;
     if (!d || this.once.busy(key)) return;
-    void this.once.run(key, () => act.openDoor(d), { late: () => this.toast(doorUnknownText(), null, 'warn') }).then((o) => {
+    void this.once.run(key, () => act.openDoor(d), { answerMs: d.wiskey ? STATION_DOOR_MS : undefined, late: () => this.toast(doorUnknownText(), null, 'warn') }).then((o) => {
       if (o.superseded) return;
       // DOOR-RESULT-2630: a door opened through the door path (a WisKey door), or any door whose opening failed, reads as the stations
       // screen's door - accepted / completed / received, amber when it is not known, the server's reason when refused; never "opened"

@@ -5,6 +5,7 @@ import '../components/sw-button';
 import '../components/sw-state-panel';
 import { ANNOUNCE_LANGS, announceAreas, announceEmergency, announceSpeak, announceTranslate, type AnnounceForm, type AnnounceLang } from '../api/announcements';
 import { describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { can, isApi } from '../api/session';
 import {
   ALL_ROOMS, applyTemplate, applyTranslation, canSend, canTranslate, channelFlags, editedMachine, emergencyTemplates, hasChannel, partsWithMachine, routineTemplates,
@@ -12,6 +13,10 @@ import {
 } from '../announce/model';
 import { FRONT_SETTLE_MS } from '../components/incoming-call-logic';
 import { announceText, announceUiLang } from '../i18n/announce';
+import { dwt } from '../i18n/door-windows';
+
+/** OPERATE-ONCE-2850: an announcement whose answer was lost may have been heard - "no connection" alone would say that it was not. */
+const saidOf = (err: unknown) => (answerLost(err) ? dwt('emUnknown') : describeError(err));
 
 const flash = (ms = 3500) => new Promise((r) => setTimeout(r, ms));
 
@@ -174,7 +179,7 @@ export class DevicesAnnounce extends LitElement {
       this.clearDraft();
       this.tpl = '';
     } catch (err) {
-      this.err = describeError(err);
+      this.err = saidOf(err);
     } finally {
       this.busy = '';
     }
@@ -201,7 +206,7 @@ export class DevicesAnnounce extends LitElement {
       } else await announceEmergency({ template_id: id });
       this.say(announceText().emergencySent);
     } catch (err) {
-      this.err = describeError(err);
+      this.err = saidOf(err);
     } finally {
       this.going -= 1;
     }

@@ -91,6 +91,8 @@ export const GET_DEADLINE_MS = 60_000;
 /** OPERATE-ONCE-2850: the deadline of a physical command (a door, the alarm, a scene, a device): longer than the server waits for a device
  * (15 s, services/ha_client.py). Past it the screen says that it is not known and takes the next press; nothing is sent again. */
 export const COMMAND_MS = 20_000;
+/** The door of a station: the server itself waits up to 35 seconds for the station (services/intercom_sync.py ACTION_TIMEOUT_S), so its real answer is not given up on. */
+export const STATION_DOOR_MS = 36_000;
 /** METERS-LIST-SLOW-2820: what completes a page that is already on screen is given up sooner than the page itself (components/late-read.ts). */
 export const LATE_MS = 30_000;
 let getDeadlineMs = GET_DEADLINE_MS;

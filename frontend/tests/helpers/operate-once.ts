@@ -1,4 +1,4 @@
-import { expect, type Page, type Request } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { mapBundle } from '../k88-mocks';
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src');
 const ORIGIN = 'http://arx.test';
 const SCREENS = ['screens/wiskey-stations', 'screens/wiskey-overview', 'screens/devices-tiles-panel', 'screens/explore-floor-map', 'screens/security-alarm', 'screens/devices-announce',
-  'screens/scenes-panel', 'screens/scripts-panel', 'screens/area-quick-sheet', 'components/sw-incoming-call', 'door-windows/emergency'];
+  'screens/scenes-panel', 'screens/scripts-panel', 'screens/area-quick-sheet', 'components/sw-incoming-call', 'components/device-activity', 'door-windows/emergency'];
 
 let files: Map<string, string> | null = null;
 /** In parts, because modules that wait for one another do not start inside one file. */
@@ -94,7 +94,7 @@ export interface World { sent: Sent; go: () => void; how: (h: How) => void }
 export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] } }
 
 /** The page with one screen on it, its clock standing still. */
-export async function openScreen(page: Page, m: Mount, first: string, how: How = 'now'): Promise<World> {
+export async function openScreen(page: Page, m: Mount, first: string, how: How = 'now', state: 'visible' | 'attached' = 'visible'): Promise<World> {
   const parts = await bundle();
   const sent: Sent = [];
   let mode = how;
@@ -135,6 +135,7 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
     if (p === 'access-control/stations') return json({ ...HEAD, default_zone: null, stations: [{ id: 'gate', name: 'שער ראשי', online: true, call_state: 'idle', sync_state: 'synced', lock_enabled: true, locks: LOCKS, has_camera: false, camera_entity: null, last_seen: AT, zone: ZONE, technical: null, errors: null }] });
     if (p === 'devices/items') return json({ kind: m.rows?.kind, scope: 'building', id: '*', name: 'המבנה', floor_name: null, counts: { total: 1, active: 0, unavailable: 0 }, truncated: false, scoped: false, can_bulk: false, sync: SYNC,
       floors: [{ floor_id: 'g', name: 'קרקע', level: 0, areas: [{ area_id: 'a1', name: 'לובי', items: m.rows?.items ?? [] }] }] });
+    if (p === 'devices/entities') return json({ entities: m.rows?.items ?? [] });
     if (p === 'automations') return json({ items: [runItem('scene')], total: 1, counts: {} });
     if (p === 'devices/areas/a1') return json({ ...areaDetail(), cards: [] });
     if (p === 'sites') { const b = mapBundle(); return json({ sites: [b.site], can_create_site: false }); }
@@ -152,7 +153,7 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
   });
   alarm = { ...demo, sync: { connected: true }, panels: [{ ...demo.panels[0], state: 'disarmed', available: true, can: { arm: true, disarm: true, bypass: true }, code: { arm: 'none', disarm: 'none', bypass: 'none' }, ...m.panel }] };
   await page.evaluate(([tag, props]) => document.body.append(Object.assign(document.createElement(tag as string), props)), [m.tag, m.props ?? {}] as const);
-  await expect(page.locator(first).first()).toBeVisible({ timeout: 30_000 });
+  await page.locator(first).first().waitFor({ state, timeout: 30_000 });
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);
   return { sent, go: () => go(), how: (h) => { mode = h; } };
 }

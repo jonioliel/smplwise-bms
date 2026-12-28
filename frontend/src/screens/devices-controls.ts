@@ -685,7 +685,7 @@ export class DeviceControls implements ReactiveController {
   /** The confirmed unlock: sent only from the screen's confirmation dialog, with the confirmation grant. */
   runUnlock(r: DeviceRow) {
     const key = `${r.entity_id}:lock`;
-    void this.run(key, 'lock', r.entity_id, 'lock.unlock', {}, 'unlocked', (s) => this.setCmd(key, s), { confirmed: true, label: tr('פתיחה') });
+    void this.run(key, 'lock', r.entity_id, 'lock.unlock', {}, 'unlocked', (s) => this.setCmd(key, s), { confirmed: true, label: tr('פתיחה'), stationDoor: r.wiskey_door === true });
   }
 
   // ---------------------------------------------------------------- Bubble skin (phase C, 2026-10-02): the SAME commands, keys,

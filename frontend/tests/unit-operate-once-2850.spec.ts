@@ -31,7 +31,7 @@ const YES = 'sw-confirm-dialog [data-confirm-ok]';
 const SENSITIVE = { sensitive: true, sensitive_classes: ['lock'], targets: [{ entity_id: 'lock.front', name: 'דלת כניסה', floor: null, area: null, class: 'lock', sensitive: true, missing: false }] };
 
 /** A station's door is held longer on purpose: it is not known whether it opened, and the server refuses a second opening for as long. */
-const DOOR_HOLD = 95_000;
+const DOOR_HOLD = 111_000;
 
 const CASES: Case[] = [
   { id: 'open a door, station card', mount: { tag: 'wiskey-stations' }, before: ['wiskey-stations [data-wk-door="gate/1"]'], press: 'wiskey-stations [data-wk-release-confirm]', want: 'open door', again: DOOR_HOLD },
@@ -314,6 +314,68 @@ for (const size of SIZES) {
         console.log(`an emergency announcement | while ${when} has no answer | ${left} requests`);
         expect(left).toBe(1);
       });
+
+    for (const [name, sel] of [['an ordinary announcement', 'devices-announce [data-announce-send]'], ['an emergency announcement', SAY('t1')]] as const)
+      test(`${name}: its answer is lost, and the screen says that it is not known`, async ({ page }) => {
+        const w = await openScreen(page, { tag: 'devices-announce' }, SAY('t1'), 'lost');
+        await page.locator('devices-announce [data-announce-text="he"]').fill('שלום לכולם');
+        await page.clock.runFor(100);
+        await press(page, sel);
+        await expect(page.locator('devices-announce')).toContainText('לא ידוע אם הפקודה בוצעה');
+        await expect(page.locator('devices-announce')).not.toContainText('אין חיבור לשרת');
+        await expect(page.locator('devices-announce [data-announce-text="he"]'), 'the text stays').toHaveValue('שלום לכולם');
+        expect(w.sent.length, 'nothing is sent again by itself').toBe(1);
+        // a refusal is still a refusal
+        w.how({ status: 403, code: 'forbidden' });
+        await page.clock.runFor(1_000);
+        await press(page, sel);
+        await expect.poll(() => w.sent.length).toBe(2);
+        await expect(page.locator('devices-announce')).not.toContainText('לא ידוע אם הפקודה בוצעה');
+      });
+
+    test('a station door: an answer after 30 seconds is still taken', async ({ page }) => {
+      const c = CASES[0];
+      const w = await start(page, c, 'held');
+      await reach(page, c);
+      await press(page, c.press);
+      await expect.poll(() => w.sent.length).toBe(1);
+      await page.clock.runFor(30_000);
+      await expect(page.locator('wiskey-stations')).not.toContainText('לא ידוע');
+      w.go();
+      await quiet(page);
+      await page.clock.runFor(200);
+      await expect(page.locator('wiskey-stations')).not.toContainText('לא ידוע');
+      expect(w.sent.length).toBe(1);
+    });
+
+    for (const [name, extra, ends] of [['a door', {}, 20_000], ['a door of a station', { wiskey_door: true }, 36_000]] as const)
+      test(`${name}, devices list: the wait for its answer ends after ${ends / 1000} seconds`, async ({ page }) => {
+        const L = 'devices-tiles-panel';
+        const w = await openScreen(page, list('locks', deviceRow('lock.front', 'דלת כניסה', 'locked', { locked: true, can_unlock: true, ...extra })), `${L} [data-control="unlock"]`, 'never');
+        await press(page, `${L} [data-control="unlock"]`);
+        await page.clock.runFor(1_000);
+        await press(page, `${L} [data-unlock-confirm]`);
+        await expect.poll(() => w.sent.length).toBe(1);
+        await page.clock.runFor(ends - 1_000);
+        await quiet(page);
+        await expect(page.locator(L)).not.toContainText('לא ידוע');
+        await page.clock.runFor(2_000);
+        await expect(page.locator(L)).toContainText('לא ידוע');
+      });
+
+    test('a water tap: Enter held down opens nothing; a second press does, once', async ({ page }) => {
+      const HOLD = 'device-activity [data-card-hold]';
+      const w = await openScreen(page, { tag: 'device-activity', rows: { kind: 'switches', items: [deviceRow('valve.garden', 'ברז גינה', 'closed', { position: 0, moving: false })] } }, 'device-activity', 'now', 'attached');
+      await page.evaluate(() => dispatchEvent(new CustomEvent('sw-device-activity', { detail: { tab: 'activity', target: { id: 'valve.garden', kind: 'valve', name: 'ברז גינה', state: 'סגור', control: true } } })));
+      await page.clock.runFor(1_000);
+      await page.locator(HOLD).focus();
+      for (let i = 0; i < 30; i += 1) { await page.keyboard.down('Enter'); await page.clock.runFor(100); }
+      await page.keyboard.up('Enter');
+      await quiet(page);
+      expect(w.sent.map((x) => x.what), said('a water tap', 'Enter held for 3 seconds', w.sent)).toEqual([]);
+      await page.keyboard.press('Enter');
+      await expect.poll(() => w.sent.map((x) => x.what)).toEqual(['valve.garden valve.open_valve']);
+    });
 
     // ---------------------------------------------------------------------------------------------------- a switch is told a state, not "the other one"
     test('a switch: two quick taps ask for on and then off, each by name', async ({ page }) => {

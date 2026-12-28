@@ -6,7 +6,7 @@
  * Phase 3: door release (`access.doors.open`, legacy name `access.release` - WXPERM), call answer / reject / hang up and a
  * spoken announcement (`access.call` since 2.4.9).
  */
-import { ApiError, COMMAND_MS, api, apiUrl, get, post, put } from './client';
+import { ApiError, STATION_DOOR_MS, api, apiUrl, get, post, put } from './client';
 import { commandId } from './request-id';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { isoZ } from './day-format';
@@ -365,7 +365,7 @@ function envelope() {
 type Actioned<T> = T & { command_id: string };
 
 /** Release one relay. `confirmed` is sent only from the confirmation dialog: the backend refuses a release without it. */
-export const releaseIntercomDoor = (stationId: string, lock: number) => post<IntercomReleaseReply>(`${station(stationId)}/release`, { lock, confirmed: true, ...envelope() }, { timeoutMs: COMMAND_MS });
+export const releaseIntercomDoor = (stationId: string, lock: number) => post<IntercomReleaseReply>(`${station(stationId)}/release`, { lock, confirmed: true, ...envelope() }, { timeoutMs: STATION_DOOR_MS });
 
 export const signalIntercomCall = (stationId: string, command: IntercomCallCommand) =>
   post<Actioned<ActionReply<'call', IntercomCallResult>>>(`${station(stationId)}/call`, { command, ...envelope() });

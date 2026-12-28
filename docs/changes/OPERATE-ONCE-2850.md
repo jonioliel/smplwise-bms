@@ -7,18 +7,23 @@ measurement before it. Emergencies and disarming are EMERGENCY-NEVER-WAITS-2850,
 - **A command ends after 20 seconds without an answer** (`COMMAND_MS`, `src/api/client.ts`). The screen says that it is not known, in a sentence it already had, and takes
   the next press. Nothing is sent again by itself. This is for: opening a door (station card, entry center, a ringing call, list, map, notification, open for a time),
   every command of a device, arming, leaving a zone out, scenes, scripts, running an automation, and the end of an emergency of the doors with its "open again".
+  **The door of a station ends after 36 seconds** (`STATION_DOOR_MS`): the server itself waits up to 35 for the station, so its real answer is not lost.
+  The same for a station's door that is opened from the devices list or in the home interface.
   The time a person takes to confirm who they are is not counted. The home interface uses the same requests, with the same limit it had.
 - **A station's door keeps its own wait after that** (70 seconds, as before): it is not known whether it opened, and the server refuses a second opening for as long.
 - **An action with no question counts a double tap once**, also when the answer came between the taps (`src/components/tap-once.ts`, 0.8 seconds, the same action only):
   arming without a code, a scene (list, room window, home tile), a script, running an automation, and an action on the map that has no value to choose.
 - **A blind's "tap again" needs half a second between the two taps**, the rule the call buttons already had. A tap that is too quick is not counted, and the button stays
   ready for the next. The water tap's keyboard way does not take a key that is held down for two presses.
+- **An announcement whose answer was lost says that it is not known** whether it was carried out, the ordinary one and the emergency one. Before, it said only that there is
+  no connection, although it may have been heard. A refusal says its reason, as before.
 - An arming whose answer was lost says nothing once a newer command was sent.
 
 ## Not changed
-- Announcements have no limit: with a volume of its own, or in several languages, the server answers only when the speech ends, which may take longer than 20 seconds. An
+Decided: the long actions stay without a limit.
+- Announcements: with a volume of its own, or in several languages, the server answers only when the speech ends, which may take longer than 20 seconds. An
   emergency announcement waits for nothing. Call answer / decline, the recorder's output, media players and group commands also keep no limit.
-- WisKey may take up to 35 seconds to answer about a door. An answer that comes after 20 is not shown: the screen has already said that it is not known.
+- A station's door that is opened on the map ends after 20 seconds: the map's answer does not say that the door is a station's.
 
 ## What was measured, before the change
 The real screens, one at a time on a mocked page, on 0bf5bccde0 (HOME-ONCE-2850 over 2.83), phone 390x844 and desktop 1440x900, real taps. "Answered between": the answer of
@@ -67,6 +72,9 @@ Workstation, mocked data only.
 - `frontend/tests/unit-operate-once-2850.spec.ts`, screens from `frontend/tests/helpers/operate-once.ts`: 93 cases in each of three sizes (phone, tablet, desktop, set by
   the spec). Before the change, at 90 cases: phone 25 fail, desktop 26. After it: tablet 93 and desktop 93 pass. Phone: 89 of 92 passed in one run; the other three
   were cases that measured too early (two within the 0.8 seconds, one at the exact end of the door's own wait) and pass in a second run with the scene and script cases.
+- After the decisions on this row (the station's door, the lost announcement, the held key), 6 more cases in each size. The cases of doors, announcements and the water tap
+  in both specs were run again: 110 pass. The held key fails without its rule. The other cases of the first spec were not run again. The whole of
+  `unit-home-once-2850.spec.ts`: 88 pass. Twelve specs of doors, announcements, notifications and the languages: 214 pass.
 - `unit-fix-fe2-2570-ui`, `unit-fix-fe3-2571-ui` and 34 more specs of the same screens and of the request client. One case failed on the way (a scene that asks first, "no",
   and a new press at once was not taken); that is fixed, and the case passes.
 - `smplwise_vms/backend/tests/test_operate_once_2850.py`: 3 pass. No server code changed.
