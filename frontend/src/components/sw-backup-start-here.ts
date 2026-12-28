@@ -38,10 +38,10 @@ export class SwBackupStartHere extends LitElement {
     }
     button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: 2px;
+      outline-offset: var(--sw-focus-offset);
     }
     p {
-      margin: 0 0 8px;
+      margin: 0 0 var(--sw-s-2);
       color: var(--sw-text);
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-regular);
