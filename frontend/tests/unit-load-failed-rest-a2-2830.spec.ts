@@ -174,6 +174,20 @@ test('home calendar: bookings that did not load are not "you have not booked a r
   await expect(pane.locator('[data-load-failed]')).toHaveCount(0);
 });
 
+/** What came before stays. On a phone two rooms are a page and the row "did not load" takes the place of one (home-calendar.ts, book): there one is shown, and the pager leads to the other. */
+async function roomsStay(page: Page): Promise<void> {
+  const list = page.locator('sw-home .door-list');
+  if (page.viewportSize()!.width >= 600) return void (await expect(list.locator('.arow')).toHaveCount(2));
+  await expect(list.locator('.arow')).toHaveCount(1);
+  const name = list.locator('.arow .at b');
+  const first = await name.innerText();
+  await list.getByRole('button', { name: 'הבא' }).click();
+  await expect(name).not.toHaveText(first);
+  await expect(list.locator('.arow')).toHaveCount(1);
+  await list.getByRole('button', { name: 'הקודם' }).click();
+  await expect(name).toHaveText(first);
+}
+
 test('home calendar: what was read before stays on the screen when the next read fails, and is marked', async ({ page }) => {
   await mockP2(page);
   const rooms = await failing(page, ROOMS, 503, 'up');
@@ -189,8 +203,8 @@ test('home calendar: what was read before stays on the screen when the next read
   await home.locator('[data-sheet="bookNew"] [data-act="p2CalSave"]').click(); // a saved booking reads everything again
   await expect(home.locator('.door-list [data-load-failed]')).toContainText('החדרים לא נטענו');
   await expect(home.locator('.pane [data-load-failed]')).toContainText('ההזמנות לא נטענו');
-  await expect(home.locator('.door-list .arow')).toHaveCount(2);
-  await expect(home.locator('.pane .bkm')).toHaveCount(before);
+  await roomsStay(page);
+  await expect(home.locator('.pane .bkm')).toHaveCount(page.viewportSize()!.width < 600 ? 1 : before); // on a phone the row takes the place of one here too
 });
 
 test('home calendar: a person without rooms and without bookings is still told so', async ({ page }) => {
@@ -251,7 +265,7 @@ test('home calendar: when nothing of it is read, no part looks fresh, and yester
   await home.locator('[data-act="p2CalTab"][data-v="book"]').click();
   await expect(home.locator('.door-list [data-load-failed]')).toContainText('החדרים לא נטענו');
   await expect(home.locator('.pane [data-load-failed]')).toContainText('ההזמנות לא נטענו');
-  await expect(home.locator('.door-list .arow')).toHaveCount(2); // the same day: what came before stays
+  await roomsStay(page); // the same day
   await page.clock.setFixedTime(pinnedNow(page) + 24 * 60 * 60_000);
   await home.locator('.door-list [data-act="p2CalAgain"]').click();
   await expect(home.locator('.door-list .arow')).toHaveCount(0);

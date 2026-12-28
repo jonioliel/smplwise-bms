@@ -44,7 +44,7 @@ const OVERVIEW = { ...HEAD, camera_access: {}, door_access: { gate: true }, over
 const CALL = { call_id: 'c1', station_id: 'gate', station_name: 'שער ראשי', state: 'ringing', rang_at: '2026-10-12T08:13:55.000Z', answered_at: null, answered_by_me: false, elapsed_s: 12, online: true, has_camera: false,
   still: false, can_open_door: true, locks: LOCKS };
 const FORM = {
-  enabled: true, areas: [{ area_id: 'a1', name: 'לובי', floor_name: 'קרקע' }], max_text: 200, languages: ['he'], default_language: 'he', emergency_languages: ['he'], quiet_mode: 'suppress',
+  enabled: true, translate_enabled: true, translate_targets: ['en'], areas: [{ area_id: 'a1', name: 'לובי', floor_name: 'קרקע' }], max_text: 200, languages: ['he'], default_language: 'he', emergency_languages: ['he'], quiet_mode: 'suppress',
   templates: [{ id: 'r1', kind: 'routine', name: { he: 'שלום' }, text: { he: 'שלום לכולם' } }, { id: 't1', kind: 'emergency', name: { he: 'פינוי' }, text: { he: 'נא לצאת' } }, { id: 't2', kind: 'emergency', name: { he: 'אש' }, text: { he: 'אש בבניין' } }],
 };
 const PANEL = 'alarm_control_panel.demo_house';
@@ -76,7 +76,7 @@ function asked(p: string, b: Record<string, unknown>): string | null {
   if (m[4]) return 'open door';
   if (m[5]) return 'start emergency';
   if (m[6]) return 'end emergency';
-  return m[7] ? `emergency ${String(b.template_id)}` : 'announcement';
+  return m[7] ? `emergency ${String(b.template_id ?? 'free')}` : 'announcement';
 }
 const DONE: [RegExp, unknown, number][] = [
   [/^ha\/entities\//, { id: 'x1', status: 'confirmed', confirmation: 'state', error: null, requested_at: AT, confirmed_at: AT }, 202],
