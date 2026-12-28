@@ -5,6 +5,7 @@ import { settle } from './helpers/settle';
 import { EL, noOverflow, notWithoutReason, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-SUBTRACTED-SILENT-2820: the formula takes a meter off, and that meter did not report until the end of the bill. The draft says that it waits and why, the
 // issue dialog says since when and that the bill may be too high, and nothing is issued without a reason.

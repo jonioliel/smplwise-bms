@@ -5,6 +5,7 @@ import { settle } from './helpers/settle';
 import { EL, noOverflow, notWithoutReason, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-SAME-DAYS-WARN-2800: the issue dialog names the issued bills that already charge the same meter for the same days, in one list, with two
 // buttons: issue anyway, or go back. Electricity on the mock layer (`sameDays` of the demo control), water on the mocked backend.
