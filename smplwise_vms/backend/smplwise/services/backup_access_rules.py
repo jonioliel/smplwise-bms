@@ -1,6 +1,7 @@
 """BACKUP-KEEPS-RULES-2850: the choices of an installation about the rule of the map, about doors, about the alarm pages, about how far a building
-reaches and about signing in, in its backups. They stand in the manifest and not among the settings, where the policy of an installation is never exported and never restored (backup.SETTINGS_KEEP):
-an earlier release does not take them, and a row of an archive still changes nothing."""
+reaches, about signing in and about installing updates from Arx, in its backups. They stand in the manifest and not among the settings, where the
+policy of an installation is never exported and never restored (backup.SETTINGS_KEEP): an earlier release does not take them, and a row of an
+archive still changes nothing."""
 from __future__ import annotations
 
 import sqlite3
@@ -19,10 +20,11 @@ FIELD = "access_rules"  # of the manifest: {setting: choice}, only what was chos
 
 
 def _rules() -> dict[str, tuple[str, ...] | range]:
-    from . import building_scope, page_access  # not at import time: backup is imported before them
+    from . import building_scope, page_access, self_update  # not at import time: backup is imported before them
 
     return {building_scope.AREA_RULE_KEY: building_scope.AREA_RULES, building_scope.DOORS_RULE_KEY: building_scope.DOORS_RULES,
-            page_access.ALARM_KEY: page_access.ALARM_RULES, building_scope.REACH_KEY: building_scope.REACH_CHOICES, **NARROWER}
+            page_access.ALARM_KEY: page_access.ALARM_RULES, building_scope.REACH_KEY: building_scope.REACH_CHOICES,
+            self_update.K_APPLY_ENABLED: ("false",), **NARROWER}
 
 
 def _takes(choices: tuple[str, ...] | range, value: Any) -> bool:

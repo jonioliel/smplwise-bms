@@ -1537,6 +1537,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
             log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
+            if UPDATE_SWITCH_KEY in rules_back:  # UPDATE-SWITCH-RESTORE-2850: only "off" comes back
+                update_switch = {"kept": False, "archive": False, "differed": False}
         if process_hooks:
             from . import support_windows
 
@@ -1778,7 +1780,7 @@ def _lease_settings_report(conn: sqlite3.Connection, data: dict[str, list[dict[s
 
 
 def _update_switch(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    """SEC246 L4: the self-update switch a restore keeps (the current value, never the archive's) and what the archive held
+    """SEC246 L4: the self-update switch a restore keeps (the current value, never a row of the archive) and what the archive held
     (None when the archive has no row - every archive written since this rule, and every one from before 2.4.4)."""
     from .self_update import apply_enabled
 
