@@ -12,6 +12,9 @@ is saved rather than opened. The bill itself, and every sum on the page, were ri
 
 A month is named only when the period is from its first day to its last. Any other days are said as this page already says them: `1.10 - 15.10`.
 
+In the list of the previous bills such days now read in the direction of the page, as in its heading. In Hebrew they stood from left to right, at the far end of the
+line, away from the names of the months. More bills are said by days now, so more people would have met it.
+
 Whether these dates get a year is another row, which waits for an answer about its text.
 
 ## Where else a period is written
