@@ -186,6 +186,7 @@ export const en = {
   emActiveFirst: 'An emergency is active - release it first',
   emRateLimited: 'Too many activations in a short time. Please wait.',
   emExpired: 'The confirmation expired. Start again.',
+  emUnknown: 'It is not known whether the command was carried out · check on site before sending again',
   emReason: 'Reason (optional)',
   settings: 'Settings',
   sTitle: 'Door windows and emergency settings',
