@@ -20,7 +20,7 @@ interface UploadState {
 /** A slow line needs about a minute for a part of 8 MB; a part with no answer after this long is asked about. */
 const PART_DEADLINE_MS = 300_000;
 /** The waits before a part is tried again; after the last one the upload stops and offers "continue". */
-export const RETRY_WAITS_MS: readonly number[] = [1_000, 3_000, 10_000, 30_000];
+const RETRY_WAITS_MS: readonly number[] = [1_000, 3_000, 10_000, 30_000];
 
 /** No answer, or a "not now": the same part may simply be sent again. */
 const passing = (err: unknown): boolean => (err instanceof ApiError ? [429, 502, 503, 504].includes(err.status) : err instanceof TypeError);
