@@ -38,6 +38,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { dayTimeText } from '../api/day-format';
 import { incidentsModuleOn } from '../shell/nav'; // CR-LIVEEVENT100 (T1 manual): "פתח אירוע חי" only while the module is on
 import { mayOpenHere, openIncident } from '../api/incidents';
+import { dwt } from '../i18n/door-windows';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/media';
 import '../components/sw-toggle';
@@ -294,7 +295,7 @@ export class SecurityAlarm extends LitElement {
     .hero.changed .state-label {
       animation: state-in var(--sw-t-med) var(--sw-ease) both;
     }
-    /* FIX-UTIL3-2571 (CU3-08): the last read is not current - said on the hero, the actions disabled */
+    /* FIX-UTIL3-2571 (CU3-08): the last read is not current - said on the hero; arming and bypassing are off, disarming is not */
     .stale-note {
       grid-column: 1 / -1;
       display: flex;
@@ -1159,9 +1160,11 @@ export class SecurityAlarm extends LitElement {
 
   /** BUTTON-DISABLED-2830: when the arm / disarm button of this mode is off - the button is drawn by it and the press itself asks again. */
   private modeOff(p: AlarmPanel, action: AlarmAction): boolean {
-    if (this.held(action) || !p.available || this.stale) return true;
-    // a panel that is being armed still reads "disarmed" until it reports: disarming is offered from the press
-    return action === 'disarm' ? p.state === 'disarmed' && !this.busy : p.state === action.replace('arm_', 'armed_');
+    if (this.held(action) || !p.available) return true;
+    // a panel that is being armed still reads "disarmed" until it reports: disarming is offered from the press.
+    // DISARM-NOT-CURRENT-FIX: also while the state shown is not current - the panel may be armed, or ringing, whatever the last read says
+    if (action === 'disarm') return p.state === 'disarmed' && !this.busy && !this.stale;
+    return !!this.stale || p.state === action.replace('arm_', 'armed_');
   }
 
   /** A command that has to wait for another one: disarming only for a disarming that is on its way. */
@@ -1345,6 +1348,15 @@ export class SecurityAlarm extends LitElement {
     ${this.renderKeypad()} ${this.renderPin()} ${this.toast ? html`<div class="toast" role="status" aria-live="polite" ${liftRef() /* DIALOG-TOPLAYER-2381: above an open sw-dialog */}>${this.toast}</div>` : nothing}`;
   }
 
+  /** Why the state is not current, and what still works: a person who may not disarm, or a panel that is not available, has no action left. */
+  private staleText(p: AlarmPanel, stale: 'link' | 'server'): string {
+    const t = this.lastOkAt ? when(this.lastOkAt) : '';
+    if (p.can.disarm && p.available) return stale === 'link' ? dwt('almLinkDown') : dwt('almServerDown', { since: t && dwt('almSince', { t }) });
+    return stale === 'link'
+      ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
+      : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: t && tr(' מאז {t}', { t }) });
+  }
+
   private renderHero(p: AlarmPanel) {
     const st = panelState(p.state, p.available);
     const disarmed = p.state === 'disarmed';
@@ -1371,9 +1383,7 @@ export class SecurityAlarm extends LitElement {
           : nothing}
       </div>
       ${stale
-        ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${stale === 'link'
-            ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
-            : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: this.lastOkAt ? tr(' מאז {t}', { t: when(this.lastOkAt) }) : '' })}</span></div>`
+        ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${this.staleText(p, stale)}</span></div>`
         : nothing}
       ${disarmed
         ? html`<div class="ready ${p.ready.ready ? '' : 'no'}" data-alarm-ready=${p.ready.ready ? 'yes' : 'no'}>
