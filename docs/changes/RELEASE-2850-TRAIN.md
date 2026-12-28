@@ -17,9 +17,10 @@ No new migration, no new route, no new setting.
 | 5 | BACKUP-UPLOAD-NAME-2850 | `ae4bb5c1fe` | `bbc4419e09` |
 | 6 | UPGRADE-REHEARSAL-2850 | `7e3495ac99` | `cfb91e7a72` |
 | 7 | ROLE-LISTS-2850 | `75989838ed` | `fc86853d97` |
+| 8 | SIGN-OUT-WAIT-2850 | `a3a805754c` | `e0b829c3a4` |
 <!-- end of the rows in the train -->
 
-The seven merged one after the other without a conflict.
+The eight merged one after the other without a conflict.
 
 ## 1. What each one is
 
@@ -30,6 +31,7 @@ The seven merged one after the other without a conflict.
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
 - ROLE-LISTS-2850: a list whose options change shows the value of the form: "who handles it" in a shift event, and the place in the user forms
+- SIGN-OUT-WAIT-2850: the page says "signing out" from the press, the wait is bounded, and the sign-in page says when the server did not confirm. **Its texts are not approved**, and one live spec is **not green** yet (section 7)
 
 ## 2. Migrations
 
@@ -44,7 +46,6 @@ Nothing so far. The checks on the merged tree are in section 7.
 | Row | Head | Why |
 |---|---|---|
 | SELECT-REFUSED-2850 | - | Waits for its checks on the test server. `3e45fa58c1` (`-PROOF`) holds its spec alone |
-| SIGN-OUT-WAIT-2850 | `2b76ccd851` | In work. It has new texts |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
@@ -69,7 +70,8 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 - [ ] 2.83.0 and 2.84.0 are published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
-- [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 (**not approved** on 28.12.2026)
+- [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 and the texts of SIGN-OUT-WAIT-2850 (**not approved** on 28.12.2026)
+- [ ] the budget of the entry chunk is measured again: SIGN-OUT-WAIT-2850 left 4,611 B on its own base
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
 - [ ] the full gate
@@ -86,6 +88,7 @@ Each branch alone, before the merge:
 | SELECT-SELECTED-2850 | Workstation, on `31eaa88525`: `select-shows-saved-2850.spec.ts` 3 of 3, `unit-select-selected-2850.spec.ts` 20 of 20, types and ESLint | The test server, and a screen spec for the other files one by one |
 | BACKUP-UPLOAD-NAME-2850 | Workstation: its file, 4 passed, and six files of the backup near it | The test server. `test_singletons_registered.py` was cut after 10 minutes |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
+| SIGN-OUT-WAIT-2850 | Workstation: `sign-out-wait-2850.spec.ts` 18 of 18, 46 unit specs, the types and the build | **Not green**: `evidence-arx-sessions.spec.ts` failed three times, each time at another wait of 5 seconds for a page of a fresh server; the waits are 15 seconds now, and it did not run with them. The budget of the entry chunk on the merged tree |
 | ROLE-LISTS-2850 | Test server: 27 of its list passed and 4 were skipped as a whole. Its unit file: 5 cases failed on the code before, as expected, and 13 of 13 passed on the change | The four that were skipped: `evidence-access`, and the evidence specs of the custom roles, the delegation of groups and the scope of the cameras |
 
 `57326557a6`, on the test server: the whole set of unit specs, 8,131 passed, none failed, and the three type checks.
