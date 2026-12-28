@@ -22,6 +22,7 @@ On the workstation:
 - `test_map_station_door_2850.py` (new) and `test_wire_plans_anchors_2450.py`, with SW_WIRE_STRICT=1: 2 passed.
 - `unit-operate-once-2850.spec.ts`, phone, tablet and desktop: "floor map: the wait for its answer ends after 20 / 36 seconds" (new), 6 passed; the other map and wait cases, 36 passed.
 - `gen_wire_types.py --check`: no difference.
+- Types and eslint on this branch merged with FIRE-BAR-ON-TOP-2850 and INTAKE-SAVE-LIMIT-2850: 0 errors.
 
 NOT RUN: the whole server suite, the whole unit run, a build, the evidence specs on a built application.
 
