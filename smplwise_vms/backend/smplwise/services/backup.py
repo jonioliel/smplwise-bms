@@ -417,7 +417,8 @@ SETTINGS_KEEP = SETTINGS_KEEP | {"security.second_factor_policy", "security.seco
                                  "security.area_rule_doors",  # AREA-RULE-DOORS-2830: the same about opening a door
                                  "security.alarm_pages", "page_access.alarm_told",  # ALARM-PAGES-2830: what closing the alarm pages takes away, and its notice
                                  "access.place_deny_told",  # PLACE-DENY-NOTICE-2830: told once in an installation
-                                 "access.area_rule_told"}  # AREA-RULE-NOTICE-2830: the same
+                                 "access.area_rule_told",  # AREA-RULE-NOTICE-2830: the same
+                                 "access.upgraded_from"}  # UPGRADE-NOTICE-2850: the release that ran before here; a restore writes its own
 # SEC-FIX-2520 SEC-3: the security and remote-access families are kept BY DEFAULT (fail closed): a `security.*` / `remote.*` key is
 # never exported and never restored unless it is named in SETTINGS_TRAVEL - presentation and resource preferences that hold no
 # sign-in or access rule. Every key of the families is classified by name in SETTINGS_KEEP or SETTINGS_TRAVEL
@@ -1579,6 +1580,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     from . import plan_bakes
 
     bakes_swept = plan_bakes.sweep_orphans(settings, conn, swap.remove)  # CR-029 S3: bakes of floors the restored project no longer has
+    if process_hooks and scope == "project+access":
+        from . import upgrade_origin
+
+        upgrade_origin.restored(conn, int(manifest.get("schema_version") or 0), dev_mode=bool(settings.dev_user))  # UPGRADE-NOTICE-2850: the people came with it
     if skipped:
         log.warning("restore skipped %s row(s) with an unsafe id or path", sum(skipped.values()))
     if files_skipped:
