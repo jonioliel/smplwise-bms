@@ -3181,7 +3181,7 @@ export class ExploreFloorMap extends LitElement {
       this.confirmSpec = { entityId, spec };
       return;
     }
-    if (!spec.argument_specs?.length && this.taps.again(`${entityId} ${spec.id}`)) return;
+    if (!spec.argument_specs?.length && this.taps.again(`${entityId}|${spec.id}`)) return;
     void this.send(entityId, spec, false);
   }
 
