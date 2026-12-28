@@ -61,7 +61,7 @@ export async function openForms(page: Page, lines: string[], handler: (s: Sent) 
   await page.route(`${ORIGIN}/**`, async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><title>t</title></head><body></body></html>' });
+    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title></head><body></body></html>' });
     const p = url.pathname.replace('/app/api/v1/', '');
     if (p === 'me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
     const a = handler({ method: req.method(), path: p, body: req.postData() ? (req.postDataJSON() as Record<string, unknown>) : null });
