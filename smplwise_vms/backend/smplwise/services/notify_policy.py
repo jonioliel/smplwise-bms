@@ -205,8 +205,8 @@ SOURCES: tuple[Source, ...] = (
        who="managers", push=False, subject="system", resolves=False),
     # AREA-RULE-NOTICE-2830 (services/area_rule_notice): once, after the upgrade - to how many people the mark on the map opens devices whose area is denied
     _s("access.area_rule", "הסימון במפה קובע גם באזור חסום", "system", "info", "התקנים נפתחו לחלק מהמשתמשים",
-       "התקן שמסומן במפה בקומה מותרת, והאזור שלו במקום חסום, פתוח עכשיו לפי הסימון במפה: לצפייה, להפעלה ולפתיחת דלת, לפי ההרשאות של כל משתמש. "
-       "מספר המשתמשים: {number}. מספר ההתקנים: {devices}. לשינוי: הגדרות › בניינים ומיפוי › איך המיפוי מתנהג.",
+       "התקן שמסומן בקומה מותרת, והאזור שלו חסום, פתוח עכשיו לצפייה, להפעלה ולפתיחת דלת, לפי ההרשאות. "
+       "מספר המשתמשים: {number}. מספר ההתקנים: {devices}.",
        who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.

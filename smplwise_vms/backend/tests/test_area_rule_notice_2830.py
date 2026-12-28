@@ -12,7 +12,7 @@ from test_wiskey_door_path import ENTRY
 
 from smplwise import startup_steps
 from smplwise.db import now_iso
-from smplwise.services import area_rule_notice, notify_visibility, place_deny_notice
+from smplwise.services import area_rule_notice, notify_policy, notify_visibility, place_deny_notice
 from smplwise.services.access_grants import principal_of
 from smplwise.services.notify_policy_en import TEMPLATES_EN
 
@@ -107,3 +107,9 @@ def test_the_english_carries_both_numbers_and_the_mark_stays_out_of_a_backup():
 
     assert "{number}" in TEMPLATES_EN[area_rule_notice.SOURCE][1] and "{devices}" in TEMPLATES_EN[area_rule_notice.SOURCE][1]
     assert area_rule_notice.TOLD in backup.SETTINGS_KEEP
+
+
+@pytest.mark.parametrize("lang", ["he", "en"])
+def test_the_whole_text_fits_in_a_notice(lang):
+    _title, body = notify_policy.render(area_rule_notice.SOURCE, {"number": 123, "devices": 456}, lang)
+    assert body.endswith("456."), "a longer body is cut"
