@@ -97,7 +97,7 @@ const MONEY_WORDS = {
   takenBack: { he: 'אישור התשלום בוטל.', en: 'The payment confirmation was cancelled.' },
 } satisfies Record<string, Words>;
 
-export interface MoneyNote { key: 'taken-back' | 'credit' | 'part'; text: string }
+interface MoneyNote { key: 'taken-back' | 'credit' | 'part'; text: string }
 /** The rule of these lines. The office's view of what he sees says the same (customer-card/resident-view-words.ts, held to this one by its test). */
 export function moneyNotes(b: BillRow, as: { say: (words: Words, vars?: Record<string, string>) => string; money: (sum: string) => string; day: (day: string) => string }): MoneyNote[] {
   const out: MoneyNote[] = [];

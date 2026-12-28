@@ -132,7 +132,7 @@ export async function getScreenCalls(): Promise<ScreenCalls> {
 
 export const screenPictureUrl = (callId: string, bust: number): string => apiUrl(`intercom/calls/screen/${encodeURIComponent(callId)}/picture.jpg?t=${bust}`);
 
-export type CallScreenKind = 'wall' | 'kiosk' | 'person';
+type CallScreenKind = 'wall' | 'kiosk' | 'person';
 
 export interface CallScreen {
   user_id: string;

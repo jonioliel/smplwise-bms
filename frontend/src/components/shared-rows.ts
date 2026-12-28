@@ -5,10 +5,10 @@
  */
 import { SharedEdit, changedFields, type EditField, type EditFields } from './shared-edit';
 
-export type RowLists<N extends string, R> = Record<N, readonly R[]>;
+type RowLists<N extends string, R> = Record<N, readonly R[]>;
 export type RowForm = Record<string, unknown>;
 
-export interface RowRules<N extends string, R> {
+interface RowRules<N extends string, R> {
   /** The id of a row, also of one that was never saved. */
   key: (row: R) => string;
   /** The row as it is sent; two rows that are sent the same are the same. */

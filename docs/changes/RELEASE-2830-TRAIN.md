@@ -238,6 +238,7 @@ Done:
 - [x] the tree has every head and every merge of the table: 143, none is missing (28.12.2026, at `f2fb4849cc`)
 - [x] STICKER-RING-CAP-2830: its last head `327f1a0b37` is read and merged, and it has its lines here and in the changelog
 - [x] every unit spec that opens a page has its marker: 39 were added or changed since 2.82.0, one opens a page, none is without it
+- [x] the short checks on the test server (section 7)
 - [x] an upgrade of a database of 2.82.0 with rows, on the test server at `110c6038e3` (28.12.2026): bills of electricity and water, bookings with their dates and rooms, requests that wait, blocks, marks on the map, customers and meters have the same rows, sums and states before it, after it and after a second start; every step of the new migrations was stopped and went on (at `8b1474d7f5`)
 - [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
 
@@ -246,7 +247,6 @@ Open:
 - [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
 - [ ] the changelog: the section of 2.83.0 is written as a draft; one line in it, marked FILL, waits for an answer of the owner
 - [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
-- [ ] the short checks on the test server, on the last head: what is in section 7 ran; the pages of the forms that their documents name have not run since their last corrections
 - [ ] the version and the build
 - [ ] the pictures are compared on the head that was built, and each one that changed is explained
 
@@ -260,7 +260,7 @@ On the test server (27 and 28.12.2026), files and checks: at `ca126f4c05` 424 pa
 At `b60645e9aa` 131 passed and 9 failed, all in or because of the forms of LOST-EDITS-REST-2830, -B and -C. They were corrected in `5c6192dcbb`, `65150a5f4f`, `d95888dbea` and `a78b95636e`.
 
 On the test server at `d95888dbea`, the branch of the forms: 19 of 20 passed; the one is two cases of a phone, corrected in `a78b95636e`. At `d582da3a81`, the merged tree: 17 of 18 passed, and the one is the same two cases. At `f2fb4849cc`, the code of this version, what changed since: 7 of 7 passed, with that file (33 of 33).
-What ran before the last corrections of its page and not again: the documents of the three rows of the forms name it.
+At `f863e92c67`, the same code: 19 of 19 passed, the server tests of the forms and the pages that had not run since their last corrections.
 
 On the workstation at `d582da3a81`: the wire types, the missing translations and the texts of the refusals, the list of the routes, the inventory of the errors and ESLint passed; at `f2fb4849cc` ESLint passed on the two files that changed.
 

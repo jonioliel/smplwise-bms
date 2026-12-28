@@ -4,9 +4,9 @@ import { SECTION_SHORT } from '../components/media-remote-keys';
 import { SharedEdit, type EditFields } from '../components/shared-edit';
 import { tr } from '../i18n/msg/media';
 
-export interface RemoteItem { id: string; label: string; hidden: boolean }
+interface RemoteItem { id: string; label: string; hidden: boolean }
 export interface RemoteForm<I extends RemoteItem = RemoteItem> { sections: RemoteConfig['sections']; more: RemoteSection[]; sources: I[]; apps: I[] }
-export type RemoteField = keyof RemoteForm;
+type RemoteField = keyof RemoteForm;
 export type RemoteEdit<I extends RemoteItem = RemoteItem> = SharedEdit<RemoteForm<I>, RemoteField>;
 
 const FIELDS: EditFields<RemoteForm, RemoteField> = { sections: { of: ['sections'], ordered: true }, more: { of: ['more'] }, sources: { of: ['sources'], ordered: true }, apps: { of: ['apps'], ordered: true } };
