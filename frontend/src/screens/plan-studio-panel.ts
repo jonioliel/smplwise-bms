@@ -4,6 +4,7 @@
  * state and passes callbacks; its shadow root provides the shared classes (.row, .two, .note, .btns, .err).
  */
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
 import { counted, fill, oneOr } from '../i18n/core';
 import { countHtml } from '../i18n/count-html';
 import { toggled } from '../components/toggle-value'; // not sw-toggle: Node unit specs import this module (RELEASE-2480-TRAIN)
@@ -297,7 +298,7 @@ function renderGlassDraw(g: GlassDraw, a: StudioActions) {
 /** The level an item sits on (only shown when the floor has more than one). */
 function levelSelect(levels: GeomLevel[], current: string, onPick: (levelId: string) => void) {
   if (levels.length < 2) return nothing;
-  return html`<sw-field label=${tr('מפלס')}><select data-item-level @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>${levels.map((l) => html`<option value=${l.id} ?selected=${l.id === current}>${tr('{name} ({elevation_m} מ׳)', { name: l.name, elevation_m: l.elevation_m })}</option>`)}</select></sw-field>`;
+  return html`<sw-field label=${tr('מפלס')}><select data-item-level @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>${levels.map((l) => html`<option value=${l.id} .selected=${live(l.id === current)}>${tr('{name} ({elevation_m} מ׳)', { name: l.name, elevation_m: l.elevation_m })}</option>`)}</select></sw-field>`;
 }
 
 function renderSelection(v: StudioView, sel: GeomSel, a: StudioActions, scale: number, estimated: boolean) {
@@ -326,7 +327,7 @@ function renderWall(w: GeomWall, v: StudioView, a: StudioActions, scale: number,
       <sw-field label=${tr('עובי (מ׳)')}><input type="number" min="0.01" max="3" step="0.01" data-ltr .value=${String(w.thickness_m)}
         @change=${(e: Event) => { const x = numberOf(e); if (x > 0 && x <= 3) a.patchWall(w.id, { thickness_m: x }); }} /></sw-field>
       <sw-field label=${tr('סוג')}><select aria-label=${tr('סוג קיר')} data-selected-wall-kind ?disabled=${!!v.phone && w.kind === 'glass'} @change=${(e: Event) => a.patchWall(w.id, kindPatch(w, (e.target as HTMLSelectElement).value as WallKind))}>
-        ${(Object.keys(WALL_KIND_LABEL) as WallKind[]).map((k) => html`<option value=${k} ?selected=${w.kind === k} ?disabled=${!!v.phone && k === 'glass' && w.kind !== 'glass'}>${kindLabel(k)}</option>`)}
+        ${(Object.keys(WALL_KIND_LABEL) as WallKind[]).map((k) => html`<option value=${k} .selected=${live(w.kind === k)} ?disabled=${!!v.phone && k === 'glass' && w.kind !== 'glass'}>${kindLabel(k)}</option>`)}
       </select></sw-field>
     </div>
     ${w.kind === 'glass' ? renderGlazing(w, v, a, len) : nothing}
@@ -457,7 +458,7 @@ function renderGlazing(w: GeomWall, v: StudioView, a: StudioActions, lengthM: nu
       <sw-field label=${glassT('glazedHeight')}><input type="number" data-ltr data-glazing-height min=${GLAZED_HEIGHT_RANGE[0]} max=${GLAZED_HEIGHT_RANGE[1]} step="0.05" ?disabled=${ro} placeholder=${glassT('glazedHeightAuto')} .value=${g.glazed_height_m === null ? '' : String(g.glazed_height_m)}
         @change=${(e: Event) => optional(e, GLAZED_HEIGHT_RANGE, (x) => set({ glazed_height_m: x }))} /></sw-field>
       <sw-field label=${glassT('tint')}><select data-glazing-tint ?disabled=${ro} @change=${(e: Event) => set({ tint: (e.target as HTMLSelectElement).value as GlassTint })}>
-        ${TINTS.map((t) => html`<option value=${t} ?selected=${g.tint === t}>${tintLabel(t)}</option>`)}</select></sw-field>
+        ${TINTS.map((t) => html`<option value=${t} .selected=${live(g.tint === t)}>${tintLabel(t)}</option>`)}</select></sw-field>
     </div>
     <sw-field label=${glassT('operable')}><div class="panelchips" role="group" aria-label=${glassT('operable')} data-glazing-chips>
       ${Array.from({ length: n }, (_, i) => html`<button type="button" class=${operable.has(i) ? 'on' : ''} data-glazing-panel=${i} aria-pressed=${operable.has(i) ? 'true' : 'false'} ?disabled=${ro}
@@ -466,11 +467,11 @@ function renderGlazing(w: GeomWall, v: StudioView, a: StudioActions, lengthM: nu
     ${g.operable.map((o) => html`<div class="two" data-operable-row=${o.panel}>
       <sw-field label=${`${glassT('panel')} ${o.panel + 1} · ${glassT('operation')}`}><select data-operable-operation ?disabled=${ro}
         @change=${(e: Event) => a.patchWall(w.id, { glazing: patchOperable(g, o.panel, { operation: (e.target as HTMLSelectElement).value as PanelOperation }) })}>
-        ${OPERATIONS.map((op) => html`<option value=${op} ?selected=${o.operation === op}>${operationLabel(op)}</option>`)}</select></sw-field>
+        ${OPERATIONS.map((op) => html`<option value=${op} .selected=${live(o.operation === op)}>${operationLabel(op)}</option>`)}</select></sw-field>
       <sw-field label=${glassT('entity')}><select data-operable-entity ?disabled=${ro}
         @change=${(e: Event) => { const id = (e.target as HTMLSelectElement).value; a.patchWall(w.id, { glazing: patchOperable(g, o.panel, { anchor_ref: id ? { resource_type: 'ha_entity', resource_id: id } : null }) }); }}>
-        <option value="" ?selected=${!o.anchor_ref}>${glassT('noEntity')}</option>
-        ${choices(o.anchor_ref?.resource_id ?? null).map((c) => html`<option value=${c.id} ?selected=${o.anchor_ref?.resource_id === c.id}>${c.name}</option>`)}
+        <option value="" .selected=${live(!o.anchor_ref)}>${glassT('noEntity')}</option>
+        ${choices(o.anchor_ref?.resource_id ?? null).map((c) => html`<option value=${c.id} .selected=${live(o.anchor_ref?.resource_id === c.id)}>${c.name}</option>`)}
       </select></sw-field>
     </div>`)}
   </div>`;
@@ -508,7 +509,7 @@ function renderOpening(o: GeomOpening, v: StudioView, a: StudioActions, scale: n
     ${renderSourceBadge(o)}
     <div class="two">
       <sw-field label=${tr('סוג')}><select aria-label=${tr('סוג פתח')} @change=${(e: Event) => a.patchOpening(o.id, kindDefaults((e.target as HTMLSelectElement).value as OpeningKind))}>
-        ${(Object.keys(OPENING_KIND_LABEL) as OpeningKind[]).map((k) => html`<option value=${k} ?selected=${o.kind === k}>${OPENING_KIND_LABEL[k]}</option>`)}
+        ${(Object.keys(OPENING_KIND_LABEL) as OpeningKind[]).map((k) => html`<option value=${k} .selected=${live(o.kind === k)}>${OPENING_KIND_LABEL[k]}</option>`)}
       </select></sw-field>
       <sw-field label=${tr('רוחב (מ׳)')}><input type="number" min="0.1" max="10" step="0.05" data-ltr .value=${String(o.width_m)}
         @change=${(e: Event) => { const x = numberOf(e); if (x > 0 && x <= 10) a.patchOpening(o.id, { width_m: x }); }} /></sw-field>
@@ -525,10 +526,10 @@ function renderOpening(o: GeomOpening, v: StudioView, a: StudioActions, scale: n
     ${o.kind === 'door'
       ? html`<div class="two">
           <sw-field label=${tr('כיוון פתיחה')}><select aria-label=${tr('כיוון פתיחה')} @change=${(e: Event) => a.patchOpening(o.id, { swing: (e.target as HTMLSelectElement).value as Swing })}>
-            ${(Object.keys(SWING_LABEL) as Swing[]).map((k) => html`<option value=${k} ?selected=${o.swing === k}>${SWING_LABEL[k]}</option>`)}
+            ${(Object.keys(SWING_LABEL) as Swing[]).map((k) => html`<option value=${k} .selected=${live(o.swing === k)}>${SWING_LABEL[k]}</option>`)}
           </select></sw-field>
           <sw-field label=${sideSwing(o.swing) ? tr('צד הפתיחה') : tr('ציר')}><select aria-label=${sideSwing(o.swing) ? tr('צד הפתיחה') : tr('ציר')} data-opening-hinge @change=${(e: Event) => a.patchOpening(o.id, { hinge: (e.target as HTMLSelectElement).value as Hinge })}>
-            ${(Object.keys(HINGE_LABEL) as Hinge[]).map((k) => html`<option value=${k} ?selected=${o.hinge === k}>${(sideSwing(o.swing) ? SIDE_LABEL : HINGE_LABEL)[k]}</option>`)}
+            ${(Object.keys(HINGE_LABEL) as Hinge[]).map((k) => html`<option value=${k} .selected=${live(o.hinge === k)}>${(sideSwing(o.swing) ? SIDE_LABEL : HINGE_LABEL)[k]}</option>`)}
           </select></sw-field>
         </div>`
       : nothing}
@@ -995,7 +996,7 @@ function paramField(o: GeomObject, name: string, spec: ParamSpec, levels: GeomLe
   const value = o.params[name];
   if (spec.type === 'level') {
     return html`<sw-field label=${spec.he}><select data-object-param=${name} @change=${(e: Event) => a.patch(o.id, { params: { ...o.params, [name]: (e.target as HTMLSelectElement).value || null } })}>
-      <option value="" ?selected=${!value}>${tr('ללא')}</option>${levels.filter((l) => l.id !== o.level_id).map((l) => html`<option value=${l.id} ?selected=${value === l.id}>${tr('{name} ({elevation_m} מ׳)', { name: l.name, elevation_m: l.elevation_m })}</option>`)}</select></sw-field>`;
+      <option value="" .selected=${live(!value)}>${tr('ללא')}</option>${levels.filter((l) => l.id !== o.level_id).map((l) => html`<option value=${l.id} .selected=${live(value === l.id)}>${tr('{name} ({elevation_m} מ׳)', { name: l.name, elevation_m: l.elevation_m })}</option>`)}</select></sw-field>`;
   }
   const step = spec.type === 'int' ? 1 : 0.1;
   return html`<sw-field label=${spec.he}><input type="number" data-ltr data-object-param=${name} min=${String(spec.min ?? '')} max=${String(spec.max ?? '')} step=${String(step)} .value=${value === null || value === undefined ? '' : String(value)}
@@ -1015,7 +1016,7 @@ export function renderObjectInspector(v: ObjectView, a: ObjectActions): Template
       ? html`<div class="note" data-object-bound>${tr('הגוף של {v}: המיקום, המצב וההרשאות מהעוגן.', { v: v.anchorName ?? o.anchor_ref.resource_id })} <button class="linkbtn" data-object-unbind @click=${() => a.unbind(o.id)}>${tr('נתק מהישות')}</button></div>`
       : nothing}
     <div class="two">
-      <sw-field label=${tr('מפלס')}><select data-item-level @change=${(e: Event) => a.patch(o.id, { level_id: (e.target as HTMLSelectElement).value })}>${v.levels.map((l) => html`<option value=${l.id} ?selected=${l.id === o.level_id}>${l.name}</option>`)}</select></sw-field>
+      <sw-field label=${tr('מפלס')}><select data-item-level @change=${(e: Event) => a.patch(o.id, { level_id: (e.target as HTMLSelectElement).value })}>${v.levels.map((l) => html`<option value=${l.id} .selected=${live(l.id === o.level_id)}>${l.name}</option>`)}</select></sw-field>
       <sw-field label=${tr('סיבוב (°)')}><input type="number" min="0" max="359" step="1" data-ltr data-object-rotation .value=${String(Math.round(o.rotation_deg))} ?disabled=${!!o.anchor_ref}
         @change=${(e: Event) => { const x = numberOf(e); if (Number.isFinite(x)) a.patch(o.id, { rotation_deg: ((Math.round(x) % 360) + 360) % 360 }); }} /></sw-field>
     </div>
@@ -1580,7 +1581,7 @@ function renderStairModel(c: GeomConnector, a: ConnectorActions, num: (e: Event)
         <div class="two">
           ${shape !== 'straight'
             ? html`<sw-field label=${tr('פנייה')}><select data-stair-turn @change=${(e: Event) => a.patchStair(c.id, { turn: (e.target as HTMLSelectElement).value as 'left' | 'right' })}>
-                <option value="right" ?selected=${c.turn !== 'left'}>${tr('ימינה')}</option><option value="left" ?selected=${c.turn === 'left'}>${tr('שמאלה')}</option></select></sw-field>`
+                <option value="right" .selected=${live(c.turn !== 'left')}>${tr('ימינה')}</option><option value="left" .selected=${live(c.turn === 'left')}>${tr('שמאלה')}</option></select></sw-field>`
             : html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${tr('פודסט באמצע')} data-stair-mid .checked=${two} @change=${(e: Event) => {
                 const on = toggled(e);
                 const total = flights.reduce((n, f) => n + f.steps, 0);
@@ -1614,16 +1615,16 @@ function renderConnectorInspector(c: GeomConnector, v: ConnectorView, a: Connect
     <div class="selhead"><strong>${CONNECTOR_LABEL[c.kind] ?? c.kind}</strong><span class="muted" data-conn-head-label>${connectorLabelOf(v.doc, c)}</span></div>
     ${derived ? html`<div class="note" data-conn-derived>${tr('נגזר מעצם ({v}): המיקום, הרוחב והמפלסים מגיעים מהעצם; ערוך אותו בספריית העצמים.', { v: c.object_id ?? '' })}</div>` : nothing}
     <div class="two">
-      <sw-field label=${tr('סוג')}><select data-conn-kind ?disabled=${derived} @change=${(e: Event) => a.patch(c.id, { kind: (e.target as HTMLSelectElement).value as ConnectorKind })}>${(['stairs', 'ramp', 'elevator', 'ladder', 'tribune'] as ConnectorKind[]).map((k) => html`<option value=${k} ?selected=${k === c.kind}>${CONNECTOR_LABEL[k]}</option>`)}</select></sw-field>
+      <sw-field label=${tr('סוג')}><select data-conn-kind ?disabled=${derived} @change=${(e: Event) => a.patch(c.id, { kind: (e.target as HTMLSelectElement).value as ConnectorKind })}>${(['stairs', 'ramp', 'elevator', 'ladder', 'tribune'] as ConnectorKind[]).map((k) => html`<option value=${k} .selected=${live(k === c.kind)}>${CONNECTOR_LABEL[k]}</option>`)}</select></sw-field>
       <sw-field label=${tr('רוחב (מ׳)')}><input type="number" min=${minWidth} max=${maxWidth} step="0.1" data-ltr data-conn-width ?disabled=${derived} .value=${String(c.width_m)}
         @change=${(e: Event) => { const x = num(e); if (!(x >= minWidth && x <= maxWidth)) return; if (stairs && hasStairModel(c)) a.patchStair(c.id, { width_m: x }); else a.patch(c.id, { width_m: x }); }} /></sw-field>
     </div>
     <div class="two">
-      <sw-field label=${tr('ממפלס')}><select data-conn-from ?disabled=${derived} @change=${(e: Event) => a.patch(c.id, { level_from: (e.target as HTMLSelectElement).value })}>${v.doc.levels.map((l) => html`<option value=${l.id} ?selected=${l.id === c.level_from}>${l.name}</option>`)}</select></sw-field>
+      <sw-field label=${tr('ממפלס')}><select data-conn-from ?disabled=${derived} @change=${(e: Event) => a.patch(c.id, { level_from: (e.target as HTMLSelectElement).value })}>${v.doc.levels.map((l) => html`<option value=${l.id} .selected=${live(l.id === c.level_from)}>${l.name}</option>`)}</select></sw-field>
       <sw-field label=${tr('מחבר אל')}><select data-conn-target aria-label=${tr('מחבר אל: מפלס בקומה הזו או מפלס בקומה אחרת')} ?disabled=${derived || v.linkBusy} @change=${(e: Event) => { const val = (e.target as HTMLSelectElement).value; if (val) a.setTarget(c.id, val); }}>
-        <option value="" ?selected=${!current}>${cross ? tr('{target} · בחר מפלס', { target }) : tr('בחר מפלס או קומה')}</option>
-        ${groups.here.length ? html`<optgroup label=${tr('בקומה הזו')}>${groups.here.map((o) => html`<option value=${o.value} ?selected=${o.value === current}>${o.label}</option>`)}</optgroup>` : nothing}
-        ${derived ? nothing : groups.floors.map((f) => html`<optgroup label=${f.name}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === current}>${o.label}</option>`)}</optgroup>`)}
+        <option value="" .selected=${live(!current)}>${cross ? tr('{target} · בחר מפלס', { target }) : tr('בחר מפלס או קומה')}</option>
+        ${groups.here.length ? html`<optgroup label=${tr('בקומה הזו')}>${groups.here.map((o) => html`<option value=${o.value} .selected=${live(o.value === current)}>${o.label}</option>`)}</optgroup>` : nothing}
+        ${derived ? nothing : groups.floors.map((f) => html`<optgroup label=${f.name}>${f.options.map((o) => html`<option value=${o.value} .selected=${live(o.value === current)}>${o.label}</option>`)}</optgroup>`)}
       </select></sw-field>
     </div>
     ${v.linkBusy ? html`<div class="note" data-conn-linking>${tr('מקשר לקומה השנייה…')}</div>` : nothing}
@@ -1734,7 +1735,7 @@ function renderCircuitInspector(k: GeomCircuit, v: CircuitView, a: CircuitAction
     <div class="note"><span data-circuit-count>${countLabel(k.member_ids.length, tr('מנורה אחת'), tr('מנורות'))}</span> · <span data-circuit-power>${v.power(k)} W</span></div>
     <div class="two">
       <sw-field label=${tr('שם')}><input type="text" maxlength="80" data-circuit-rename .value=${k.name} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(); if (x) a.patch(k.id, { name: x }); }} /></sw-field>
-      <sw-field label=${tr('צבע')}><select @change=${(e: Event) => a.patch(k.id, { color_token: (e.target as HTMLSelectElement).value })}>${v.colors.map((col, i) => html`<option value=${col} ?selected=${col === k.color_token}>${tr('מעגל {v}', { v: i + 1 })}</option>`)}</select></sw-field>
+      <sw-field label=${tr('צבע')}><select @change=${(e: Event) => a.patch(k.id, { color_token: (e.target as HTMLSelectElement).value })}>${v.colors.map((col, i) => html`<option value=${col} .selected=${live(col === k.color_token)}>${tr('מעגל {v}', { v: i + 1 })}</option>`)}</select></sw-field>
     </div>
     <div class="btns">
       <sw-button size="sm" variant=${v.membersMode ? 'primary' : 'ghost'} icon="light" data-circuit-members aria-pressed=${v.membersMode} @click=${() => a.toggleMembers()}>${v.membersMode ? tr('סיים בחירת מנורות') : tr('הוסף / הסר מנורות')}</sw-button>
