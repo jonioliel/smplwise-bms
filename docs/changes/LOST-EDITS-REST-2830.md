@@ -40,4 +40,5 @@ Results of the test server, 28.12.2026. Each one ran on `f2fb4849cc` or `f863e92
 | The specs of before that read these saves, brought to the new request | `evidence-shift-auto-2670` 18 passed; `home-perms-warn-2550` 15 passed (`d582da3a81`); `home-simple-2420` 22 passed (`f863e92c67`); `home-v3-p1` 15 and `unit-read-back-2780` 18 passed (`d95888dbea`) |
 | `evidence-insights`, `evidence-secfix2-295`, `evidence-viewing-auto-2670`, `evidence-sharedid-293`, `fix-fe-2570` | 147, 12, 21, 11 and 2 passed (`f863e92c67`) |
 | Types | passed |
-| ESLint and pictures at the three sizes | NOT_RUN on the test server |
+| ESLint | passed (`52d14235e7`) |
+| Pictures at the three sizes | NOT_RUN |

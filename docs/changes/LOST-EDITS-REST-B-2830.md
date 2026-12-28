@@ -67,4 +67,5 @@ Results of the test server, 28.12.2026. Each one ran on `f2fb4849cc` or `f863e92
 | The specs of before that read these saves, brought to the new request | `evidence-presence-settings` 15 passed (`f863e92c67`); `unit-whoin034-295` 8, `unit-announce-stage-a` 9 and `unit-building-presence-logic` 15 passed (`b60645e9aa`) |
 | `evidence-insights`, `evidence-whoin034-295` | 147 and 20 passed (`f863e92c67`) |
 | Types | passed |
-| ESLint, unused exports and pictures at the three sizes | NOT_RUN on the test server |
+| ESLint, unused exports | passed (`52d14235e7`) |
+| Pictures at the three sizes | NOT_RUN |

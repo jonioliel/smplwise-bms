@@ -1,6 +1,6 @@
 # ENTRY-BUDGET-2830 - the entry chunk back under its budget
 
-2.83 row. Branch `local/ENTRY-BUDGET-2830`, base `local/UNUSED-EXPORTS-2830` at `52d14235e7`. Not merged. The budget
+2.83 row. Branch `local/ENTRY-BUDGET-2830`, base `local/UNUSED-EXPORTS-2830` at `52d14235e7`. Merged in `31eaa88525`. The budget
 (`scripts/gates-baseline.json`: 699,000 B gzip / 2,396,000 B raw) did not change.
 
 ## 1. Why

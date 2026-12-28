@@ -1,6 +1,6 @@
 # RELEASE-2830-TRAIN - the train of 2.83.0
 
-Branch `local/TRAIN-2830-NEXT5`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `ef999bf271` (`local/TRAIN-2830-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
+Branch `local/TRAIN-2830-NEXT6`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `31eaa88525` (`local/TRAIN-2830-NEXT5`), `ef999bf271` (`-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
 frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
 
 New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`, `0282_sticker_rings.sql`.
@@ -72,13 +72,17 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 57 | BACKUP-CHECKED-2830 | `af24233096` | with LOST-EDITS-REST-C-2830 |
 | 58 | BACKUP-ROWS-2830 | `1c8d13f6b8` | with LOST-EDITS-REST-C-2830 |
 | 59 | LOST-EDITS-REST-2830 | `70428fead6`, `b8efca1eed`, `5c6192dcbb`, `65150a5f4f`, `d95888dbea`, `a78b95636e` | with LOST-EDITS-REST-C-2830, `c02452a272`, `110c6038e3`, `dedfec2712`, `d582da3a81`, `f2fb4849cc` |
-| 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec`, `7d6632532c` | with LOST-EDITS-REST-C-2830, `893a47abd5` |
+| 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec`, `7d6632532c` | with LOST-EDITS-REST-C-2830, `893a47abd5`, `ad7616be77` |
 | 61 | LOST-EDITS-REST-C-2830 | `a53b319396`, `9eea50c076` | `6e193b21fd` |
 | 62 | CALENDAR-COUNT-SPLIT-2830 | `aa08112412`, `9798cb17a5` | `9d21d755e5`, `38f6a8d475` |
 | 63 | LANG-LOADS-ONCE-2830 | `8b2b56917f` | `2e7a2703e7`, `8b2b56917f` |
 | 64 | FIX-STICKER-LIMIT-TEXT-2830 | `634eb00f86` | with STICKER-RING-CAP-2830 |
 | 65 | STICKER-RING-CAP-2830 | `4429b6dc77`, `088402070c`, `327f1a0b37` | `8b1474d7f5`, `d2944ae6d5`, `1dbf93443f` |
 | 66 | NOTICE-LENGTH-2830 | `e74ca33ddf`, `b4aeb28cda` | `09cd8ae3b0`, `6d205bb492` |
+| 67 | ENTRY-BUDGET-2830 | `bcc28966fd` | `31eaa88525` |
+| 68 | CALENDAR-TOLD-2830 | `df8d80b313` | `1685b148f7` |
+| 69 | PAGE-ACCESS-SELECT-2830 | `1c44d1bbd9` | `ebf0d09e18` |
+| 70 | LIVE-SPECS-2830 | `f44a4db3fd` | `ed1ba96664` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -144,6 +148,10 @@ What each one is:
 - FIX-STICKER-LIMIT-TEXT-2830: the window of a sticker shows the limits that the server keeps
 - STICKER-RING-CAP-2830: how often the reports of the stickers may ring; what does not ring still waits in the queue
 - NOTICE-LENGTH-2830: two notices whose end was cut are shorter, and a test measures every notice whose text is fixed
+- ENTRY-BUDGET-2830: the sections of "my account" and the demo's sites are fetched on demand; the entry chunk is under its budget again, and the budget did not change
+- CALENDAR-TOLD-2830: the calendar does not promise a message that is not sent, and says who has to be told (wording only)
+- PAGE-ACCESS-SELECT-2830: the lists of the page access screen show the choice that is applied, also after a cancel
+- LIVE-SPECS-2830: two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -198,6 +206,8 @@ itself; this is about development databases alone, no release had them.
 - `70428fead6` LOST-EDITS-REST-2830 beside NOTICES-PLACE-2830: the new change of a board asks what its save asks
 - `f2fb4849cc` one place where both sides changed a line: `screens/insights-settings.ts` in `d582da3a81`, the name of the language and the choice that is shown
 - `ed3027dc08`, `6192eab978` OPENING-READING-CORRECTED-2830: an import that its branch missed; the tests of 2.81 and 2.82 know the three new fields of a typed reading and the new rule for a corrected bill
+- `52d14235e7` eight names that only their own file uses are not exported: the check of the unused exports was red on the merged tree
+- `ad7616be77` LOST-EDITS-REST-B-2830: the router of the presence has a model for one route only, so it stands among the routers that are modelled in part; `test_wire_routers_e_2480` was red on the merged tree
 
 The rows 51 to 61 were left out of the table of the branches and were found on the night of 28.12.2026.
 
@@ -245,7 +255,7 @@ Done:
 Open:
 
 - [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
-- [ ] the changelog: the section of 2.83.0 is written as a draft; one line in it, marked FILL, waits for an answer of the owner
+- [ ] the changelog: the section of 2.83.0 is written as a draft; the lines that wait for an answer of the owner or for a result are marked "[not final]" and "[not verified]"
 - [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
 - [ ] the version and the build
 - [ ] the pictures are compared on the head that was built, and each one that changed is explained
@@ -263,6 +273,9 @@ On the test server at `d95888dbea`, the branch of the forms: 19 of 20 passed; th
 At `f863e92c67`, the same code: 19 of 19 passed, the server tests of the forms and the pages that had not run since their last corrections.
 
 On the workstation at `d582da3a81`: the wire types, the missing translations and the texts of the refusals, the list of the routes, the inventory of the errors and ESLint passed; at `f2fb4849cc` ESLint passed on the two files that changed.
+
+At `52d14235e7`, on the test server: the unused exports, the three type checks, ESLint on what changed since 2.82.0, the specs of the tabs and of the page access (39), and the 120 server files that read the code or the water: 118 passed. One of the two is corrected in `ad7616be77`, where it passed; the other, `test_release_check`, waits for the build.
+At `798fca0f3d`, the product code of ENTRY-BUDGET-2830, on the test server: the entry chunk is 693,734 B gzip against 699,000; the unused exports, the types and `unit-entry-chunk` passed. At `bcc28966fd`, on the workstation: `entry-budget-2830.spec.ts` 15 of 15 at the three sizes.
 
 `evidence-presence-2280-layout.spec.ts`, against a real backend on the test server at `d582da3a81`: 30 passed.
 
