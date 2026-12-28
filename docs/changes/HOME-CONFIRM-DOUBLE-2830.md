@@ -16,7 +16,7 @@ the action:
 | Arm without a code | tablet on its side and desktop 2-30%, "night" on a 360 px phone 22% |
 | Disarm without a code | tablet on its side and desktop 15-30%, phone and upright tablet none |
 
-The staff call card is built the same way. Its overlap was not measured.
+On the staff call card, with one door, the two keys did not lie on one another in any of the six sizes. It is built the same way, so it follows the same rule.
 
 ## The change
 A "yes" counts only once its question has stood on the screen for the settle time the call screen already has (`FRONT_SETTLE_MS`, 800 ms). A question that takes the
@@ -40,8 +40,8 @@ changed.
 - English: A double tap no longer answers a question that has just opened: opening a door, arming or disarming in the home interface, and opening a door from an incoming call.
 
 ## Tests
-`frontend/tests/unit-home-confirm-double-2830.spec.ts` runs the whole application on a mocked page, in three sizes. The results are with the branch; the browser specs run
-on the merged head.
+`frontend/tests/unit-home-confirm-double-2830.spec.ts` runs the whole application on a mocked page: every question in three sizes, and two taps
+in one place in six. It passes on this branch (30 tests, workstation). The browser specs were not run on the workstation.
 
 ## For the register
 HOME-CONFIRM-DOUBLE-2830, release 2.83. To REVIEW once merged.
