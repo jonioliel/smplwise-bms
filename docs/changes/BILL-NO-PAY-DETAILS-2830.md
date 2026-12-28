@@ -89,7 +89,16 @@ reason, and in the electricity dialog in English also the end of the line about 
 So "Issue anyway" can be pressed now in both dialogs. Without a reason (spaces are not one) it issues nothing: the field is marked, with the words of the reason of a void, and
 `components/first-fault.ts` (REQUIRED-FIELD-SEEN-2830) brings it into view and gives it the focus. The server refuses an issue without a reason as before.
 
-In English the line of another bill was read in a wrong order when the name is in Hebrew: "16 · number · name to 31 October". The name, and the names of the meters, are now isolated in it. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
+In English the line of another bill was read in a wrong order when the name is in Hebrew: "16 · number · name to 31 October". The name, and the names of the meters, are now isolated in it.
+
+| On that change, a workstation, 2026-12-28 | Result |
+|---|---|
+| `unit-issue-reason-2850.spec.ts` (new, three sizes, electricity and water) and the issue cases of `unit-form-error-seen-2820.spec.ts` | 12 passed |
+| The longest cases of `bill-no-pay-details-2830.spec.ts`, with the order of the line and the press on the low phone; the room in the table is the same | 16 passed |
+| The same on a phone without the isolation of the name | English 2 failed, as expected, Hebrew 2 passed |
+| The cases of `bill-same-days-2800.spec.ts` and `bill-subtracted-silent-2820.spec.ts` that found the key disabled, three sizes | 15 passed |
+
+NOT_RUN on it: types, lint, the whole unit suite, the other cases of those specs, and the longest cases on the other computer.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
