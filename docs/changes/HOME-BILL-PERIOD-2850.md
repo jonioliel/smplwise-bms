@@ -34,4 +34,6 @@ On a workstation, 2026-12-28, against the development server. On the code before
 all 6 cases of the page, in both languages at the three sizes. On the change (`05987959ca`): all 14, all 6, and the unit files near it,
 `unit-home-v3-p3-logic` and `unit-bill-paid-difference-2820`, 23 unit cases together.
 
+The direction of the days: before (`cf91f62197`) the three cases in Hebrew failed and the three in English passed; on `544c5b6f70` all 6 passed, and the 23 unit cases again.
+
 NOT_RUN: `home-v3-p3.spec.ts`, the types, ESLint, the unit set, the full gate. They are on the list for the test server.
