@@ -56,6 +56,11 @@ export class ShiftDeliveryCard extends LitElement {
       .card { padding-inline: var(--sw-s-4); }
       .srow.wide { flex-wrap: wrap; }
       .srow.wide .tx { flex-basis: 100%; }
+      /* while the card says what somebody else saved it is longer than a phone: the save row stays in view (the .foot.sticky look of styles/settings.ts) */
+      .foot.sticky {
+        position: sticky; inset-block-end: var(--sw-s-2); z-index: 3; padding: var(--sw-s-2); border: thin solid var(--sw-border-strong);
+        border-radius: var(--sw-r-lg); background: var(--sw-surface-solid); box-shadow: var(--sw-shadow-3);
+      }
     }
     @media (max-width: 47.9375em) and (pointer: coarse) {
       input[type='time'] { min-block-size: var(--sw-s-10); }
@@ -175,8 +180,9 @@ export class ShiftDeliveryCard extends LitElement {
     const on = cfg.enabled;
     const blocked = on && missingOf(d, cfg).length > 0;
     const morning = cfg.when === 'morning';
+    const meanwhile = this.meanwhile(d, form);
     return html`<div class="card" data-shift-delivery>
-      ${this.meanwhile(d, form)}
+      ${meanwhile}
       <div class="srow">
         <div class="tx"><b>${sh('dTitle')}</b>${this.stateLine(d, cfg, on)}</div>
         <sw-toggle .checked=${live(on)} label=${sh('dTitle')} labelHidden data-delivery="enabled" @change=${switchPress(on, () => this.change({ enabled: !on }))}></sw-toggle>
@@ -210,7 +216,7 @@ export class ShiftDeliveryCard extends LitElement {
         <div class="tx"><b>${sh('dLast')}</b>${this.lastLine(d)}</div>
         ${d.last?.rows.length ? html`<sw-button data-delivery-details @click=${() => { this.sheet = 'result'; }}>${sh('dDetails')}</sw-button>` : nothing}
       </div>
-      <div class="foot">
+      <div class="foot ${meanwhile === nothing ? '' : 'sticky'}">
         <span class="msg ${this.error ? 'err' : ''}" role="status">${this.error || this.note}</span>
         <sw-button variant="primary" data-delivery-save ?disabled=${!form.ready || blocked || this.saving} @click=${() => void this.save()}>${sh('sSave')}</sw-button>
       </div>
