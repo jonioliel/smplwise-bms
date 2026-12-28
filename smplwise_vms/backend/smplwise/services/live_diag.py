@@ -77,6 +77,17 @@ def classify(text: str) -> str:
     return "other"
 
 
+# MAIN-REFUSED-SUB-2840: the recorder's own answer that it gives no (more) such stream. Measured: a recorder with nine main
+# streams open answers every further main request `404 Stream Not Found`; 453 is RTSP's own code for the same. The status code is
+# required: go2rtc says "stream not found" itself when it does not hold the stream, and then the recorder was never asked.
+_RECORDER_REFUSED = re.compile(r"\b(?:404|453)\b")
+
+
+def recorder_refused(text: str) -> bool:
+    """Does this go2rtc error say that the recorder answered and refused the stream? (Read on the raw text; an address never counts.)"""
+    return bool(_RECORDER_REFUSED.search(_URL.sub(" ", str(text or ""))))
+
+
 class LiveDiag:
     """Fed by the relay (go2rtc's frames towards the browser); read once at the end of the session (`details`)."""
 

@@ -534,6 +534,43 @@ export function noteSubDown(cameraId: string, down = true, now = Date.now(), sto
   }
 }
 
+/**
+ * MAIN-REFUSED-SUB-2840: a recorder gives only so many main streams at once and refuses the rest while those are open. Such a camera is
+ * remembered for this browser tab, so a wall drawn again opens its sub stream directly instead of being refused first. 5 minutes: the limit
+ * is about what is open now, so the main stream is asked for again soon. A picture that plays is never interrupted to try.
+ */
+export const MAIN_REFUSED_KEY = 'sw.live.main_refused';
+export const MAIN_REFUSED_TTL_MS = 5 * 60 * 1000;
+export type MainRefusedReason = 'main_refused' | 'main_remembered';
+
+function readMainRefused(store: WorksStore | null): Record<string, number> {
+  try {
+    const v = JSON.parse(store?.getItem(MAIN_REFUSED_KEY) ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/** True while this tab remembers that the recorder refused the camera's main stream. */
+export function mainRefused(cameraId: string, now = Date.now(), store: WorksStore | null = sessionStore()): boolean {
+  const at = Number(readMainRefused(store)[cameraId] ?? 0);
+  return at > 0 && now - at <= MAIN_REFUSED_TTL_MS;
+}
+
+/** Remembers that the recorder refused the camera's main stream (expired cameras leave the memory). */
+export function noteMainRefused(cameraId: string, now = Date.now(), store: WorksStore | null = sessionStore()): void {
+  if (!store || !cameraId) return;
+  const all = readMainRefused(store);
+  all[cameraId] = now;
+  for (const [k, at] of Object.entries(all)) if (now - Number(at) > MAIN_REFUSED_TTL_MS) delete all[k];
+  try {
+    store.setItem(MAIN_REFUSED_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode / quota: the next player asks for the main stream again, which is only slower */
+  }
+}
+
 /** The main step on the failing sub step's own transport (null: none in the ladder, or the step is not a sub step). */
 export function subFallbackStep(steps: VideoStep[], current: VideoStep | null | undefined): VideoStep | null {
   if (!current || current.profile !== 'sub') return null;

@@ -7,6 +7,8 @@
  * The codes a viewer's socket can carry (smplwise_vms/backend/smplwise):
  * - `upstream_error`: go2rtc reported an error on a recorder / manual-source camera's live socket, a playback socket or an intercom
  *   station (services/relay.sanitize_upstream_frame);
+ * - `recorder_refused` (MAIN-REFUSED-SUB-2840): the recorder refused a camera's MAIN stream (services/live_diag.recorder_refused); the player
+ *   plays the sub stream instead and shows this sentence as its tag, or as the error when there is no sub stream to go to;
  * - `upstream_unavailable`: a Home Assistant camera's go2rtc error (services/ha_camera_streams.LIVE_ERROR_VALUE), or the relay could
  *   not reach go2rtc at all (routers/media and routers/playback, with the service's `media` state) - "the video service is down";
  * - `access_lost`: the viewer's permission was removed while watching (routers/media lease check);
@@ -28,6 +30,8 @@ export function streamErrorText(code: string | null | undefined, kind: StreamKin
   switch (code) {
     case 'upstream_error':
       return kind === 'recording' ? tr('שרת הווידאו לא הצליח לקבל את ההקלטה מהמקליט') : tr('שרת הווידאו לא הצליח לקבל את השידור מהמצלמה');
+    case 'recorder_refused':
+      return tr('המקליט הגיע למגבלת השידורים באיכות גבוהה');
     case 'upstream_unavailable':
     case 'media_unavailable':
     case 'media_not_configured':
