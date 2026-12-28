@@ -29,14 +29,14 @@ const place = (page: Page) =>
     return { over: box.scrollHeight - box.clientHeight, free: Math.round(box.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom), row: Math.round(row.getBoundingClientRect().height) };
   });
 
-for (const [width, height, want] of [[1280, 800, 8], [1366, 768, 8], [1440, 900, 10], [1920, 1080, 13]] as const) {
+for (const [width, height, want] of [[1280, 760, 7], [1280, 800, 8], [1366, 768, 8], [1440, 900, 10], [1920, 1080, 13]] as const) {
   test(`${width}x${height}: ${want} bills, and the first page does not scroll`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'the sizes of a computer');
     await page.setViewportSize({ width, height });
     await open(page);
     const got = { rows: await rows(page).count(), ...(await place(page)) };
     info.annotations.push({ type: 'measured', description: JSON.stringify(got) });
-    expect(got.over, JSON.stringify(got)).toBeLessThanOrEqual(0);
+    expect(got.over, JSON.stringify(got)).toBeLessThanOrEqual(0); // at 1280x760 a guess that is 9 px short is seen
     expect(got.rows, JSON.stringify(got)).toBe(want);
   });
 }
