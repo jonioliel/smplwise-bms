@@ -35,7 +35,7 @@ export interface FloorSignal {
   target: number | null;
   lit: number | null;
   lights: number | null;
-  people: number | null; // null unless the presence module is on and the caller may read it
+  people: number | null; // null unless the presence module is on and the caller may read it on this floor
   doorsOpen: number | null;
   alerts: number | null;
   /** No data at all reaches this floor (the platform is disconnected, or no area is linked to it): drawn as "no data". */
@@ -317,7 +317,7 @@ function signalOf(floor: Floor, tree: DeviceTree | null, people: PeopleResponse 
     target: known ? mean(climateTargets) : null,
     lit: known && lights > 0 ? lit : null,
     lights: known && lights > 0 ? lights : null,
-    people: people && people.enabled ? (pf ? pf.count : 0) : null,
+    people: people && people.enabled ? (pf ? pf.count : null) : null, // PRESENCE-COUNT-2850: a floor the answer leaves out is not the viewer's, never 0
     doorsOpen: known && opens.length ? opens.reduce((a, b) => a + b, 0) : null,
     alerts: null, // no per-floor alert source exists yet (see the 2.29.0 report)
     nodata: !known,
@@ -337,7 +337,8 @@ export function tempState(f: Pick<FloorSignal, 'temp' | 'target' | 'nodata'>, th
   return d >= threshold ? 'hot' : d <= -threshold ? 'cold' : null;
 }
 
-/** The building totals of the head chips; a floor with no value is left out of the average, never counted as zero. */
+/** The building totals of the head chips; a floor with no value is left out of the average, never counted as zero.
+ * People: no sum when a floor has no number - a part of the building is not its total. */
 export function totalsOf(fl: FloorSignal[], threshold: number) {
   const ts = fl.filter((f) => f.temp !== null);
   const lt = fl.filter((f) => f.lit !== null && f.lights !== null);
@@ -350,7 +351,7 @@ export function totalsOf(fl: FloorSignal[], threshold: number) {
     hot: fl.filter((f) => tempState(f, threshold) === 'hot').length,
     cold: fl.filter((f) => tempState(f, threshold) === 'cold').length,
     nodata: fl.filter((f) => f.nodata).length,
-    people: pp.length ? pp.reduce((n, f) => n + (f.people as number), 0) : null,
+    people: pp.length && pp.length === fl.length ? pp.reduce((n, f) => n + (f.people as number), 0) : null,
     doorsOpen: fl.some((f) => f.doorsOpen !== null) ? fl.reduce((n, f) => n + (f.doorsOpen ?? 0), 0) : null,
   };
 }

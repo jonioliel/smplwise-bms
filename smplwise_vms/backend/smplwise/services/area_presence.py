@@ -15,7 +15,8 @@ Privacy (the people rules of presence_people.people_view are reused as they are,
 - each part needs its own permission; a caller without either gets nothing of that part;
 - names only while the people setting `show_names` is on, otherwise a count; an opted-out person is never placed in an area (people_view
   counts them installation-wide only), so they are not in the count either;
-- a floor-scoped `presence.view` holder sees only people on the floors they hold (people_view's own rule);
+- a floor-scoped `presence.view` holder sees only people on the floors they hold (people_view's own rule); a room on a floor that is closed
+  to the caller has no people part at all, never a count of 0 (PRESENCE-COUNT-2850);
 - owner 02.11 (round 14): a holder of `presence.building.view` WITHOUT `presence.view` gets an anonymous COUNT of the people part - the
   same placement, the floors decided by the scope of presence.building.view, built with `with_names=False` (people_view never makes the
   per-person list), answered as `{count, names: null, more: 0, anonymous: true}` whatever `show_names` says. No name, user id, source,
@@ -25,16 +26,16 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from ..rbac import Principal, permissions_anywhere
+from ..rbac import Evaluator, Principal, permissions_anywhere
 from . import building_presence as bp
 from . import presence_people as people_svc
 
 MAX_NAMES = 50
 
 
-def zones_of_area(conn: sqlite3.Connection, area_id: str) -> set[str]:
-    """The plan rooms linked to this area (a zone deleted since does not count)."""
-    return {r["id"] for r in conn.execute("SELECT id FROM spatial_zones WHERE ha_area_id = ? AND deleted_at IS NULL", (area_id,))}
+def zones_of_area(conn: sqlite3.Connection, area_id: str) -> dict[str, str]:
+    """The plan rooms linked to this area (a zone deleted since does not count), each with its floor."""
+    return {r["id"]: r["floor_id"] for r in conn.execute("SELECT id, floor_id FROM spatial_zones WHERE ha_area_id = ? AND deleted_at IS NULL", (area_id,))}
 
 
 def sensors_part(conn: sqlite3.Connection, area_id: str, fresh: bool) -> dict[str, Any] | None:
@@ -54,7 +55,10 @@ def people_part(conn: sqlite3.Connection, principal: Principal, area_id: str, an
     zones = zones_of_area(conn, area_id)
     if not zones:
         return None, None
-    view = people_svc.people_view(conn, principal, perm=bp.VIEW, with_names=False) if anonymous else people_svc.people_view(conn, principal)
+    who, perm = Evaluator(conn, principal), bp.VIEW if anonymous else people_svc.VIEW
+    if all(people_svc.floor_view(who, perm, fid) == "closed" for fid in set(zones.values())):
+        return None, None
+    view = people_svc.people_view(conn, principal, perm=perm, with_names=not anonymous)
     if not view.get("enabled"):
         return None, view
     count = sum(z["count"] for f in view.get("floors") or [] for z in f.get("zones") or [] if z.get("zone_id") in zones)

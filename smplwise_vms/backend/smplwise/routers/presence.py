@@ -415,7 +415,8 @@ def people_in_building(request: Request, caller: Caller = Depends(session_caller
             raise forbidden(permission=PEOPLE_VIEW)
         out = people_svc.people_view(conn, caller.principal)
         if people_svc.should_audit(caller.principal.user_id):
-            details = {"inside": out["totals"]["inside"], "named": out["totals"]["named"], "hidden": out["totals"]["hidden"], "enabled": out["enabled"]}
+            details = {"inside": out["totals"]["inside"], "named": out["totals"]["named"], "hidden": out["totals"]["hidden"], "enabled": out["enabled"],
+                       **{k: n for k, n in out["totals"].items() if k == "closed"}}
             written = _side_write(request, "presence.people audit", lambda w: audit(  # counts only, never a name
                 w, actor=caller.principal, action="presence.people.view", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
                 details=details))

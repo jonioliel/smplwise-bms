@@ -21,7 +21,10 @@ Privacy (CR-027 section 3, the employee notice is not final - the master switch 
   they appear only in the installation-wide `hidden` count, so the total stays right for an evacuation;
 - `people.show_names: false` shows counts only, never a name;
 - the caller sees a person only where they hold `presence.view` (a floor-scoped holder sees that floor; a person placed on a
-  site only needs it at installation scope), and the read is audited once per viewer per 10 minutes, without names."""
+  site only needs it at installation scope), and the read is audited once per viewer per 10 minutes, without names;
+- PRESENCE-COUNT-2850: people on a floor that is closed to the caller (a deny inside what they hold) stay in `inside` and are counted in
+  `totals.closed` - no name, no floor, no area, and the floor is not in `floors`. The key is there only when it counts somebody. An
+  opted-out person is in `hidden` wherever they are."""
 from __future__ import annotations
 
 import datetime as dt
@@ -31,7 +34,7 @@ import threading
 import time
 from typing import Any
 
-from ..rbac import INSTALLATION, Principal, authorize
+from ..rbac import INSTALLATION, Evaluator, Principal, scope_chain
 from . import presence as P
 from ..test_reset import register_reset
 
@@ -159,6 +162,17 @@ def place_device(conn: sqlite3.Connection, d: sqlite3.Row, st: dict[str, Any], n
     return max(found, key=lambda f: (_PRECISION[f["source"]], f["at"]))
 
 
+def floor_view(who: Evaluator, perm: str, floor_id: str) -> str:
+    """What one floor is to the viewer: `open`; `closed` - a deny on it, or on the building or the site it stands in, inside a place they
+    hold; `none` - not theirs."""
+    decision = who.authorize(perm, ("floor", floor_id))
+    if decision.allowed:
+        return "open"
+    if decision.reason != "explicit_deny":
+        return "none"
+    return "closed" if any(who.authorize(perm, node).allowed for node in scope_chain(who.conn, "floor", floor_id)[1:]) else "none"
+
+
 def people_view(conn: sqlite3.Connection, principal: Principal, perm: str = VIEW, with_names: bool = True) -> dict[str, Any]:
     """The screen's whole answer (GET presence/people).
 
@@ -174,20 +188,14 @@ def people_view(conn: sqlite3.Connection, principal: Principal, perm: str = VIEW
         "settings": {k: ps[k] for k in ("show_names", "refresh_seconds", "stale_minutes", "beacon_max_age_minutes", "wifi_max_age_minutes", "min_proximity")},
         "people": [], "floors": [], "sites": [], "totals": {"inside": 0, "named": 0, "hidden": 0, "on_floors": 0, "site_only": 0},
     }
-    install_view = authorize(conn, principal, perm, INSTALLATION).allowed
+    who = Evaluator(conn, principal)
+    install_view = who.authorize(perm, INSTALLATION).allowed
     floor_rows = conn.execute(
         "SELECT f.id, f.name, f.level, f.sort_order, b.name AS building_name, b.sort_order AS b_order FROM floors f JOIN buildings b ON b.id = f.building_id"
         " WHERE f.deleted_at IS NULL AND b.deleted_at IS NULL ORDER BY b.sort_order, b.name, f.level DESC, f.sort_order"
     ).fetchall()
-    visible_floor: dict[str, bool] = {}
-
-    def floor_ok(fid: str) -> bool:
-        if fid not in visible_floor:
-            visible_floor[fid] = install_view or authorize(conn, principal, perm, ("floor", fid)).allowed
-        return visible_floor[fid]
-
-    floors = {r["id"]: r for r in floor_rows if floor_ok(r["id"])}
-    all_floor_ids = {r["id"] for r in floor_rows}
+    views = {r["id"]: floor_view(who, perm, r["id"]) for r in floor_rows}
+    floors = {r["id"]: r for r in floor_rows if views[r["id"]] == "open"}
     zones = {r["id"]: r for r in conn.execute("SELECT id, floor_id, name FROM spatial_zones WHERE deleted_at IS NULL").fetchall()}
     site_names = {str(s.get("id")): s.get("name") or str(s.get("id")) for s in st["sites"]}
     base["floors"] = [{"floor_id": fid, "name": r["name"], "level": r["level"], "building": r["building_name"], "count": 0, "zones": []} for fid, r in floors.items()]
@@ -217,7 +225,12 @@ def people_view(conn: sqlite3.Connection, principal: Principal, perm: str = VIEW
     for uid, place in best.items():
         fid = place["floor_id"]
         if fid and fid not in floors:
-            if fid in all_floor_ids:
+            if views.get(fid) == "closed":
+                totals["inside"] += 1
+                key = "hidden" if uid in opted_out else "closed"
+                totals[key] = totals.get(key, 0) + 1
+                continue
+            if fid in views:
                 continue  # placed on a floor the caller may not see
             fid = None  # the beacon names a floor that was deleted since: the site only
         if not fid and not install_view:
