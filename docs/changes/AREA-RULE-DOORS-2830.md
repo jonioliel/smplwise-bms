@@ -1,6 +1,6 @@
 # AREA-RULE-DOORS-2830 - opening a door has its own setting
 
-Above AREA-RULE-NOTICE-2830. Not part of a train yet: the choice and the wording wait for the approval of the owner.
+Above AREA-RULE-NOTICE-2830. Approved by the owner on 28.12.2026, and in the 2.83 train.
 
 `AREA-RULE-2830.md` says that by default the mark on the map decides over the area. For opening a door or a lock a second setting decides:
 

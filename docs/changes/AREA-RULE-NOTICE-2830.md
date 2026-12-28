@@ -1,6 +1,6 @@
 # AREA-RULE-NOTICE-2830 - one notice after the upgrade
 
-Not part of a train yet: the wording waits for the approval of the owner.
+Approved by the owner on 28.12.2026, and in the 2.83 train.
 
 The first start tells the administrators once how many users the mark on the map opens devices to (`AREA-RULE-2830.md`: by default the mark decides
 over the area), and how many devices these are. Without any such user nothing is sent.

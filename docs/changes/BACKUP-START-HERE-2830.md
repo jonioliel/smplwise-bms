@@ -1,7 +1,7 @@
 # BACKUP-START-HERE-2830 - "it is meant, start from here" on the backup page
 
 Target 2.83. Branch `pilot/BACKUP-START-HERE-2830`, on `pilot/BACKUP-SIZE-SMALL-2820`. The server side is `pilot/BACKUP-HONEST-REST-2830`
-(`start_here`, `backup.measurements_hold_days`); without it the button makes a plain backup and the warning stays. **The owner sees a picture before the merge.**
+(`start_here`, `backup.measurements_hold_days`); without it the button makes a plain backup and the warning stays. The owner approved its look on 28.12.2026.
 
 ## 1. Why
 
