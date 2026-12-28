@@ -6,6 +6,8 @@
  */
 import { get, patch, post, put } from './client';
 import { tr } from '../i18n/msg/api-home';
+import type { PresenceRoutes } from './generated/wire-presence';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type SensorKey = 'location' | 'activity' | 'steps' | 'altitude' | 'battery' | 'network' | 'beacon' | 'app_state';
 export const SENSOR_KEYS: readonly SensorKey[] = ['location', 'activity', 'steps', 'altitude', 'battery', 'network', 'beacon', 'app_state'];
@@ -203,3 +205,7 @@ export function policyProblem(s: PresenceSettings): string | null {
   if (!s.enabled) return tr('הדרישה תחול רק כשהשיתוף פעיל.');
   return null;
 }
+
+/* LOST-EDITS-REST-B-2830: what the settings page reads from the answer to its save, compared at compile time with the backend's answer
+ * (./generated/wire-presence.ts; api/wire-fit.ts). The other presence routes have no model yet. */
+export type WireContract = WireFits<[WireFit<PresenceRoutes['PATCH /api/v1/presence/settings'], PresenceSettingsResponse>]>;
