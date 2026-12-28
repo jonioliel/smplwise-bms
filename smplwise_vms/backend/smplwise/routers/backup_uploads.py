@@ -9,7 +9,7 @@ from typing import Any
 import sqlite3
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn, settings_of
@@ -27,6 +27,8 @@ router = APIRouter()
 
 
 class UploadStartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     bytes: int = Field(ge=1)
     name: str = Field(min_length=1, max_length=200)
 
