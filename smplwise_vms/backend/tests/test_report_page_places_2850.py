@@ -211,6 +211,27 @@ def test_the_words_of_a_danger_stay_when_its_photo_does_not_arrive(page, monkeyp
     assert kept(page) == 1 and files(page.s4) == []
 
 
+def test_a_report_that_is_sent_again_is_one_report(page, monkeypatch):
+    """The words were stored, the answer was lost on the way and the page sends the same report by itself: with its photo, again, and twice at once."""
+    monkeypatch.setattr(ph, "PHOTO_RATE_WINDOW_S", 1.5)
+    crid = str(uuid.uuid4())
+    body = form("between", in_danger="yes", photo=jpeg(), client_request_id=crid)
+    first = page.begin("203.0.113.1", body[:900], len(body))
+    until = time.monotonic() + 10
+    page.trickle([first], 0.2)
+    while kept(page) == 0 and time.monotonic() < until:
+        time.sleep(0.1)
+    first.close()  # nobody read the answer
+    alone = form("between", in_danger="yes", client_request_id=crid)
+    assert page.send("203.0.113.1", body)[:2] == (200, {"state": "received", "photo_saved": False}), "its photo is not promised"
+    both = [page.begin("198.51.100.1", alone, len(alone)) for _ in range(2)]
+    assert [answer(s) for s in both] == [(200, {"state": "received"})] * 2
+    assert kept(page) == 1 and files(page.s4) == []
+    found = drafts(page.s4)
+    assert len(found) == 1 and found[0]["report_count"] == 1
+    assert len(rows(page.s4, "SELECT 1 FROM report_sticker_rings")) <= 1
+
+
 def test_one_address_and_one_network_hold_a_part_of_the_photo_places(page):
     edge = page.app.edge
     socks = photos(page, ("203.0.113.1",), 6)
@@ -248,8 +269,8 @@ def test_a_phone_on_a_slow_network_delivers_its_photo(page, monkeypatch):
 
 
 def test_the_times_leave_room_for_the_photo_of_the_page():
-    """The page shrinks a photo to 1600 pixels: at most about 450 KB. At 8 KiB a second it arrives within the time, and twice the least rate."""
+    """The page shrinks a photo to 1600 pixels: a few hundred KB. At 8 KiB a second 600 KB arrive within the time, and twice the least rate."""
     rule = next(r for r in ph.ROUTES if r.template == "/t/api/sticker/report")
-    assert 450_000 / (8 * 1024) < rule.deadline_s
+    assert 600_000 / (8 * 1024) < rule.deadline_s < 90, "the page itself gives up after 90 seconds"
     assert ph.PHOTO_MIN_RATE * 2 <= 8 * 1024
     assert ph.PHOTO_RATE_WINDOW_S >= 2 * rule.idle_s, "one pause a phone may make never ends a photo by itself"

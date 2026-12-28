@@ -73,6 +73,7 @@ CLAIM_FILE_MAX = PDF_MAX_BYTES + MULTIPART_SLACK
 RFQ_UPLOAD_MAX = 10 * 1024 * KiB + MULTIPART_SLACK  # RFQ-VENDOR-UPLOAD: a document's 10 MiB (rfq_files.DOCUMENT_MAX_BYTES) + framing
 JSON_DEADLINE_S = 10.0
 UPLOAD_DEADLINE_S = 60.0
+STICKER_PHOTO_DEADLINE_S = 80.0  # REPORT-PAGE-PLACES-2850: the page itself waits 90 seconds
 BODY_IDLE_S = 5.0  # the longest pause between two body chunks (code review V2)
 MAX_IN_FLIGHT = 16  # requests in progress at once (V5)
 MAX_BODY_REQUESTS_PER_TOKEN = 2  # requests with a body in progress at once per token
@@ -86,7 +87,7 @@ STICKER_WORDS = 24  # words are small: when all are taken, the oldest one of the
 STICKER_WORDS_GRACE_S = 1.0  # a network with no more than its part is not asked to make room before this
 WORDS_DEADLINE_S = 10.0
 # the least a photo may bring, over each window: 8 KiB a second is about the weakest cellular data a photo of the page (1600 pixels) still arrives with in
-# UPLOAD_DEADLINE_S, and such a phone may stand still for six of the ten seconds
+# STICKER_PHOTO_DEADLINE_S, and such a phone may stand still for six of the ten seconds
 PHOTO_MIN_RATE = 3 * KiB
 PHOTO_RATE_WINDOW_S = 10.0
 LINGER_S = 20.0  # a report was stored before its photo arrived: the rest is read and dropped after the answer, MAX_LINGERS at once
@@ -253,7 +254,7 @@ ROUTES: tuple[RouteRule, ...] = (
     # all of them while `intake.stickers` is off (the default)
     RouteRule("GET", r"/t/api/sticker", "/t/api/sticker", "sticker_read"),
     _json("/t/api/sticker/check", "sticker_read", 256),
-    RouteRule("POST", r"/t/api/sticker/report", "/t/api/sticker/report", "sticker_report", "multipart", PHOTO_MAX, UPLOAD_DEADLINE_S),
+    RouteRule("POST", r"/t/api/sticker/report", "/t/api/sticker/report", "sticker_report", "multipart", PHOTO_MAX, STICKER_PHOTO_DEADLINE_S),
 )
 # VPORTAL: the portal session cookie. COOKIE-HOST-PREFIX-PUBLIC-2740: `__Host-` - Secure (the browser keeps it only from an HTTPS
 # answer and sends it only over HTTPS), Path=/ and no Domain (a sibling hostname of the same site can neither plant nor shadow it) -,

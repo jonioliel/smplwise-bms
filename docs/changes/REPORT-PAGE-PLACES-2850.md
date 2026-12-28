@@ -19,11 +19,11 @@ Target: 2.85. Backend only: `services/tickets/public_http.py`, `public_sticker.p
 | Words on their way | 24 at once, 10 seconds each, 16 KiB. When all are taken, the oldest of the network (an IPv6 site is one) that holds the most makes room (408) |
 | Photos on their way | 10 at once; 4 of one network (/24 or /64), 8 of one IPv6 site (/48), **3 of one address** |
 | Bytes of photos on their way | 12 MiB of one network, 16 MiB together (of 32 MiB) |
-| Longest time of a photo | 60 seconds, 5 seconds without a byte (as before) |
+| Longest time of a photo | 80 seconds (60 before; the page itself waits 90), 5 seconds without a byte |
 | **Least rate of a photo** | 3 KiB a second, measured over each 10 seconds; under it 408 |
 
 **Why 3 KiB a second.** The page shrinks a photo to 1600 pixels, a few hundred KB. About the weakest cellular data that still delivers it within the
-60 seconds is 8 KiB a second (64 kbit/s): 480 KB. The limit is well under half of that, and the window is twice the longest pause, so such a phone may
+80 seconds is 8 KiB a second (64 kbit/s): 640 KB. The limit is well under half of that, and the window is twice the longest pause, so such a phone may
 stand still for six of ten seconds (a lift, a change of cell) and is not cut. A phone slower than that did not deliver its photo before either; if it
 reports a danger, its words are now stored.
 
@@ -33,6 +33,8 @@ reports a danger, its words are now stored.
   network). This change is about places, not about counts.
 - When a report is stored before its photo arrived, the answer goes out at once and the rest of the body is read and dropped for up to 20 seconds
   (6 at once), so that the phone does not lose the answer.
+- A report that is sent again (the answer was lost) is the same report: one row, one request. When its words were stored without the photo, the photo of
+  the second try is not added, and the answer says so (`photo_saved: false`).
 - A client that sends a file before the fields is judged as before, after the whole body.
 
 ## Tests

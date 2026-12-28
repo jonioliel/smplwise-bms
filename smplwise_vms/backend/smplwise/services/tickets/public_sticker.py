@@ -337,8 +337,10 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                     raise await refuse(s, wait)
                 done = await run_in_threadpool(write)
                 keep = done.kept_photo
-                if data is not None and not keep and not done.again:
-                    answer["photo_saved"] = False  # the draft has its photos already, or the report was only counted
+                if done.had_photo:
+                    answer.pop("photo_saved", None)  # the first try brought it
+                elif data is not None and not keep:
+                    answer["photo_saved"] = False  # the draft has its photos already, the report was only counted, or its words are here since a first try
             except rs.Gone:
                 raise unavailable() from None
             except rs.Full as exc:

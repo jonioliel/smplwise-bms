@@ -438,7 +438,8 @@ class Stored:
     opened: bool  # a new draft
     joined: bool = False  # a row beside an open one
     wrote_in: str | None = None  # the draft where it took a place of the ordinary words
-    again: bool = False  # stored before under the same request id, with whatever photo it had then
+    again: bool = False  # stored before under the same request id, with whatever photo it had then (`had_photo`)
+    had_photo: bool = False
 
 
 def _count(conn: sqlite3.Connection, sql: str, *args: Any) -> int:
@@ -456,8 +457,9 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     s = lookup(conn, code_hash)
     if s is None:
         raise Gone()  # turned off while the photo travelled
-    if conn.execute("SELECT 1 FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?", (s["id"], rep.client_request_id)).fetchone():
-        return Stored(False, False, again=True)
+    before = conn.execute("SELECT photo_path FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?", (s["id"], rep.client_request_id)).fetchone()
+    if before is not None:
+        return Stored(False, False, again=True, had_photo=before["photo_path"] is not None)
     at, day, hour = iso_s(now), iso_s(now - dt.timedelta(days=1)), iso_s(now - dt.timedelta(hours=1))
     danger = _urgent(conn, s["kind"], rep)
     serious = danger or rep.problem in SERIOUS
