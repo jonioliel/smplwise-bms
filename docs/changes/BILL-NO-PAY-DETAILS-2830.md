@@ -72,7 +72,19 @@ With the 6 pixels: all 12 water cases passed in three sizes. Types and lint pass
 
 The same spec on fb34bc1cd3, another computer, 2026-12-28: 35 passed, 1 failed, the electricity dialog in English on a phone, 8 pixels: its letters are a little wider there. The
 dialog may now be taller in that case (94 % of the height in place of 86 %, on a phone 95 % in place of 88 %), about 61 pixels more on a tablet and 59 on a phone by calculation, and the
-spec asks for 24 pixels to spare in every case it opens. No text and no text size changed. NOT_RUN on it: everything.
+spec asks for 24 pixels to spare in every case it opens. No text and no text size changed.
+
+Measured on it, a workstation, 2026-12-28, the longest cases only: 16 passed. Pixels to spare before the dialog scrolls:
+
+| Longest case | Desktop 1440 x 900 | Tablet 1024 x 768 | Phone 390 x 844 | Low phone 375 x 667 |
+|---|---|---|---|---|
+| Electricity, Hebrew | 179 | 92 | 108 | scrolls, 60 too long |
+| Electricity, English | 141 | 73 | 70 | scrolls, 117 too long |
+| Water, Hebrew | 185 | 98 | 133 | scrolls, 35 too long |
+| Water, English | 147 | 79 | 114 | scrolls, 92 too long |
+
+On the low phone the buttons stay on the screen without scrolling, whole and with nothing over them, and the spec asks for that there. What lies below the edge is the field of the
+reason, and in English also the end of the line about the payment details. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 

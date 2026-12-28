@@ -18,6 +18,11 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 };
 /** The dialog does not scroll, could be 24 pixels longer before it does (the letters of another phone are wider), and nothing sticks out of the page. */
 const ROOM = 24;
+const roomOf = (page: Page) => page.locator('[data-dialog="issue"]').evaluate((d) => {
+  const sheet = d.shadowRoot?.querySelector('sw-sheet')?.shadowRoot?.querySelector<HTMLElement>('.sheet');
+  const body = sheet?.querySelector('.body');
+  return sheet && body ? parseFloat(getComputedStyle(sheet).maxHeight) - sheet.offsetHeight - (body.scrollHeight - body.clientHeight) : NaN;
+});
 const fits = async (page: Page) => {
   await settle(page);
   const over = await page.locator('[data-dialog="issue"]').evaluate((d) => {
@@ -25,11 +30,7 @@ const fits = async (page: Page) => {
     return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
   });
   expect(over).toEqual([]);
-  const room = await page.locator('[data-dialog="issue"]').evaluate((d) => {
-    const sheet = d.shadowRoot?.querySelector('sw-sheet')?.shadowRoot?.querySelector<HTMLElement>('.sheet');
-    const body = sheet?.querySelector('.body');
-    return sheet && body ? parseFloat(getComputedStyle(sheet).maxHeight) - sheet.offsetHeight - (body.scrollHeight - body.clientHeight) : NaN;
-  });
+  const room = await roomOf(page);
   test.info().annotations.push({ type: 'room', description: `${Math.round(room)}` });
   expect(room, 'pixels to spare before the dialog scrolls').toBeGreaterThanOrEqual(ROOM);
   await noOverflow(page);
@@ -39,6 +40,26 @@ const elecDialog = async (page: Page, ctl: Ctl, scheme?: 'dark') => {
   await screen(page, 'bill');
   await page.locator('[data-act="issue"]').click();
   return page.locator('[data-dialog="issue"]');
+};
+
+/** A phone of 667 pixels: the longest case may scroll there, and the buttons stay on the screen all the same. */
+const LOW = { width: 375, height: 667 };
+const buttonsStay = async (page: Page) => {
+  await settle(page);
+  const room = await roomOf(page);
+  test.info().annotations.push({ type: 'room', description: `${Math.round(room)}` });
+  const d = page.locator('[data-dialog="issue"]');
+  const buttons = d.locator('sw-button[slot="actions"]');
+  expect(await buttons.count()).toBeGreaterThan(1);
+  for (const b of await buttons.all()) {
+    await expect(b).toBeInViewport({ ratio: 1 });
+    // nothing lies over it: whatever is hit in its middle is the button itself
+    expect(await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return (el.getRootNode() as Document | ShadowRoot).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    })).toBe(true);
+  }
+  await noOverflow(page);
 };
 
 test.describe('electricity', () => {
@@ -115,6 +136,19 @@ test.describe('electricity', () => {
     await shot(page, info, 'elec-en-both');
     await fits(page);
   });
+
+  for (const lang of ['he', 'en'] as const) {
+    test(`${lang}: on a low phone the buttons stay on the screen in the longest case`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'the height of a phone');
+      await page.setViewportSize(LOW);
+      await page.addInitScript((l) => localStorage.setItem('sw.ui.lang', l), lang);
+      const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
+      await expect(d.locator('[data-pay-missing]')).toContainText(lang === 'en' ? SAYS_EN : SAYS);
+      await expect(d.locator('[data-same-days]')).toBeVisible();
+      await shot(page, info, `elec-${lang}-low`);
+      await buttonsStay(page);
+    });
+  }
 });
 
 test.describe('water', () => {
@@ -156,6 +190,16 @@ test.describe('water', () => {
       await expect(d.locator('[data-issue-reason]')).toBeVisible();
       await shot(page, info, `water-${lang}-longest`);
       await fits(page);
+    });
+
+    test(`${lang}: on a low phone the buttons stay on the screen in the longest case`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'the height of a phone');
+      await page.setViewportSize(LOW);
+      const d = await water(page, { holds: ['energy.manage'] }, LONGEST, lang);
+      await expect(d.locator('[data-pay-missing]')).toContainText(lang === 'en' ? SAYS_EN : SAYS);
+      await expect(d.locator('[data-issue-reason]')).toBeAttached();
+      await shot(page, info, `water-${lang}-low`);
+      await buttonsStay(page);
     });
   }
 
