@@ -50,11 +50,13 @@ Nothing so far. The checks on the merged tree are in section 7.
 | Row | Head | Why |
 |---|---|---|
 | SELECT-REFUSED-2850 | `397981d73f` | Waits for its checks on the test server. Its 18 unit cases passed on a workstation |
+| SELECT-SAVED-REST-2850 | `4c148a2b61` | Stands on SELECT-REFUSED-2850 and goes in after it. Waits for its checks on the test server |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
 | FLOOR-MAP-UNIT-NUMBERS-2850 | `312f0cedf3` | Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration, no text |
 | HOME-ONCE-2850 | `0bf5bccde0` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Its own cases passed on a workstation; types, ESLint, the unit set and the pages of the home app wait for the test server. `033467017b` below it is a proof that fails on purpose |
+| HOME-BILL-PERIOD-2850 | `05987959ca` | Stands on `2dd3e1d946` (the candidate of 2.83), so it comes in only after the base is the published 2.83. The electricity bill of the home app named a whole month for a part of one that begins on the 1st. Waits for its checks |
 | UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version` |
 | FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
