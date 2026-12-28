@@ -50,13 +50,16 @@ Nothing changed on the server, and there is no new text.
 
 ## Tests
 Workstation, mocked data only.
-- `frontend/tests/unit-home-once-2850.spec.ts`. The cases of two taps and of a press on its way run in a phone and in a desktop size, set by the spec: 46 pass. The other 42 pass
-  in the unit config and in the tablet project of `playwright.config.ts`. In the mobile project: see below.
+- `frontend/tests/unit-home-once-2850.spec.ts`. The cases of two taps and of a press on its way run in a phone and in a desktop size, set by the spec: 46 pass. The other 42
+  pass in the tablet and in the mobile project of `playwright.config.ts`, 42 each. The phone half of the 46 ran before the last small change (a scene that asks is not held
+  for the settle time after its answer).
 - `frontend/tests/unit-release-2570-home-scene.spec.ts`: 6 pass, one of them new.
+- `frontend/tests/unit-home-confirm-double-2830.spec.ts`: 23 of the 30 ran and pass; the time of the run ended before the other 7.
+- 17 more unit specs of the home interface and of lost answers: 169 pass.
 - `smplwise_vms/backend/tests/test_home_once_2850.py`: passes. The same key is sent on once; two keys are sent on twice, and a scene is refused the second time.
 - On the code before, 15 of the 23 phone cases fail, and the two lost answers.
 
-NOT RUN: types, eslint, the whole unit set, the mobile project in full, and the page specs of the home interface on a built application.
+NOT RUN: types, eslint, the whole unit set, and the page specs of the home interface on a built application.
 
 ## For the register
 HOME-ONCE-2850, release 2.85 (rows 14 and 15 of the open list). To REVIEW once merged.
