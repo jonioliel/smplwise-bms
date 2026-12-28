@@ -53,7 +53,7 @@ Nothing so far. The checks on the merged tree are in section 7.
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
-| UPGRADE-NOTICE-2850 | `63da16c203` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version` |
+| UPGRADE-NOTICE-2850 | `6e1c1cdafa` | Stands on `47090e1c7d`, so it comes in only after the base is the published 2.83. Waits for its checks on the test server. No migration. A new start-up step, `remember_release`, stays before `record_version` |
 | FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
