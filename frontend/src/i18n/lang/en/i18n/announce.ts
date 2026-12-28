@@ -90,6 +90,7 @@ export const en = {
   emergency: 'Emergency',
   sentQueued: 'The announcement will be spoken when quiet hours end',
   emergencySent: 'The emergency announcement was sent',
+  sending: 'Sending…',
   off: 'Announcements are off',
   noTargets: 'No speaker is allowed to announce',
   emergencyFree: 'Free-text emergency announcement',
