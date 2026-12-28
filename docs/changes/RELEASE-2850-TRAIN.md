@@ -16,18 +16,20 @@ No new migration, no new route, no new setting.
 | 4 | SELECT-SELECTED-2850 | `d0d931d663` | `922e0a4429` |
 | 5 | BACKUP-UPLOAD-NAME-2850 | `ae4bb5c1fe` | `bbc4419e09` |
 | 6 | UPGRADE-REHEARSAL-2850 | `7e3495ac99` | `cfb91e7a72` |
+| 7 | ROLE-LISTS-2850 | `75989838ed` | `fc86853d97` |
 <!-- end of the rows in the train -->
 
-The six merged one after the other without a conflict.
+The seven merged one after the other without a conflict.
 
 ## 1. What each one is
 
 - CALENDAR-REST-2850: "this and following" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds
 - REPORT-PAGE-PLACES-2850: the public report page reads the words of a report before its photo, so a report without a photo does not wait for the photos of others; server only
-- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`)
+- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
+- ROLE-LISTS-2850: a list whose options change shows the value of the form: "who handles it" in a shift event, and the place in the user forms
 
 ## 2. Migrations
 
@@ -41,7 +43,6 @@ Nothing so far. The checks on the merged tree are in section 7.
 
 | Row | Head | Why |
 |---|---|---|
-| ROLE-LISTS-2850 | `75989838ed` | Not ready |
 | SELECT-REFUSED-2850 | - | In work. `3e45fa58c1` (`-PROOF`) holds its spec alone |
 | SIGN-OUT-WAIT-2850 | `2b76ccd851` | In work. It has new texts |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
@@ -63,7 +64,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 
 - [ ] 2.83.0 and 2.84.0 are published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
-- [ ] the English texts of ISSUE-DIALOG-EN-2850 are approved
+- [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 (**not approved** on 28.12.2026)
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
 - [ ] the full gate
@@ -80,6 +81,7 @@ Each branch alone, before the merge:
 | SELECT-SELECTED-2850 | Workstation, on `31eaa88525`: `select-shows-saved-2850.spec.ts` 3 of 3, `unit-select-selected-2850.spec.ts` 20 of 20, types and ESLint | The test server, and a screen spec for the other files one by one |
 | BACKUP-UPLOAD-NAME-2850 | Workstation: its file, 4 passed, and six files of the backup near it | The test server. `test_singletons_registered.py` was cut after 10 minutes |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
+| ROLE-LISTS-2850 | Test server: 27 of its list passed and 4 were skipped as a whole. Its unit file: 5 cases failed on the code before, as expected, and 13 of 13 passed on the change | The four that were skipped: `evidence-access`, and the evidence specs of the custom roles, the delegation of groups and the scope of the cameras |
 
 `57326557a6`, on the test server: the whole set of unit specs, 8,131 passed, none failed, and the three type checks.
 
