@@ -112,6 +112,8 @@ class FloorSet(set):
 OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bulk", "door.unlock", "alarm.arm", "alarm.disarm", "alarm.bypass",
                      "media.control", "media.power", "media.public", "media.bulk", "media.group", "media.queue", "media.cast"})
 _PLACES = ("floor", "building", "site")
+# the permissions that open a door, and whether everything they reach is one: a lock always, a cover when it is a door, a gate or a garage door
+_OPENS = {"door.unlock": True, "ha.entity.control": False, "devices.control": False, "devices.control_bulk": False}
 
 
 def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, FloorSet]:
@@ -136,7 +138,7 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
         floors.mapped = mapped_entities(conn, principal, permission, floors.denied)
     if everywhere or _denied_somewhere(who, permission):
         floors.mapped_out = _mapped_out(conn, who, permission, floors.denied)
-        floors.area_out = _area_out(conn, floors.mapped_out)
+        floors.area_out = _area_out(conn, permission, floors.mapped_out, everywhere)
         if permission in OPERATE:
             floors.through = _groups_out(conn, floors)
     if everywhere:
@@ -165,10 +167,18 @@ def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denie
     return frozenset(eid for eid, (b, f) in building_scope.entity_targets(conn).items() if b in gone or f in denied)
 
 
-def _area_out(conn: sqlite3.Connection, mapped_out: frozenset[str]) -> frozenset[str]:
+def _area_out(conn: sqlite3.Connection, permission: str, mapped_out: frozenset[str], everywhere: bool) -> frozenset[str]:
+    """What the area decides over a mark. While the mark decides (`area_rule`), only opening a door is left to the area (AREA-RULE-DOORS-2830), and only
+    for a holder of the whole installation: whoever holds single places opens what is marked there, as before."""
     from . import building_scope
 
-    return mapped_out if mapped_out and building_scope.area_rule(conn) == "area" else frozenset()
+    if not mapped_out or building_scope.area_rule(conn) == "area":
+        return mapped_out
+    if not everywhere or permission not in _OPENS or not building_scope.doors_by_area(conn):
+        return frozenset()
+    if _OPENS[permission]:
+        return mapped_out
+    return mapped_out & {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE domain = 'cover' AND device_class IN ('door', 'garage', 'gate')")}
 
 
 def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:

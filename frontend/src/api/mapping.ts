@@ -25,6 +25,8 @@ export interface MappingRead extends Pick<Wire.HomeMappingRead, 'site' | 'revisi
   building_reach?: BuildingReach;
   /** AREA-RULE-2830: what decides about a device marked on an allowed floor while its area belongs to a denied place; changed by the same administrators. */
   area_rule?: AreaRule;
+  /** AREA-RULE-DOORS-2830: the same about opening a door or a lock. */
+  area_rule_doors?: AreaRule;
   versions: MappingVersion[];
   seen: string[] | null;
   items: {
@@ -87,6 +89,7 @@ function demoBuild(demoMapping: typeof import('./mapping-demo').demoMapping): De
     can_toggle: true,
     building_reach: 'map_and_mapping',
     area_rule: 'map',
+    area_rule_doors: 'area',
     can_set_reach: true,
     review_mode: 'required',
     can_set_review: true,
@@ -172,6 +175,14 @@ export async function setAreaRule(mode: AreaRule): Promise<Wire.HomeMappingAreaR
     return { mode };
   }
   return put<Wire.HomeMappingAreaRule>('home/area-rule', { mode });
+}
+
+export async function setAreaRuleDoors(mode: AreaRule): Promise<Wire.HomeMappingAreaRuleDoors> {
+  if (!isApi()) {
+    (await demoStore()).read.area_rule_doors = mode;
+    return { mode };
+  }
+  return put<Wire.HomeMappingAreaRuleDoors>('home/area-rule-doors', { mode });
 }
 
 export async function setBuildingReach(mode: BuildingReach): Promise<Wire.HomeMappingReach> {

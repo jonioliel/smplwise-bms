@@ -46,6 +46,11 @@ def two(bulk_app):
     return {"app": app, "s": s, "c": c, "fake": fake, "ids": ids, "site": site}
 
 
+def _doors(c) -> None:
+    """The doors follow the mark as every other device (AREA-RULE-DOORS-2830: by default they do not)."""
+    assert c.put(f"{API}/home/area-rule-doors", json={"mode": "map"}).status_code == 200
+
+
 WHERE = ("map", "search", "page", "list", "action")
 PEOPLE = ("whole", "site", "floor", "both")
 
@@ -164,6 +169,7 @@ def test_a_group_follows_the_rule_of_its_members(two):
 
 def test_opening_a_lock_follows_the_same_rule(two):
     app, c, s = two["app"], two["c"], two["s"]
+    _doors(c)
     keys = _role(c, "פתיחה", "devices.read", sensitive=("door.unlock",))
     for user, scope in (("whole", ("installation", "*")), ("site", ("site", two["site"])), ("floor", ("floor", two["ids"]["fB"]))):
         bind(c, s, user, keys, *scope)
@@ -209,6 +215,7 @@ def table(two):
     """`two`, with a device that is only marked in A, a lock that belongs to A by its area alone, a system administrator with the same deny, and four people
     without any; everybody also holds the keys the way he holds the rest."""
     app, s, c, ids = two["app"], two["s"], two["c"], two["ids"]
+    _doors(c)
     with app.state.db.connection() as conn:
         entity(conn, "light.marked", "light.marked", state="on")
         entity(conn, "lock.back", "lock.back", area="lobby", state="locked")

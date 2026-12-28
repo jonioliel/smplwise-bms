@@ -75,6 +75,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "update.available": ("עדכון זמין", "Update available"),
     "access.alarm_pages": ("עמודי האזעקה סגורים למשתמשים", "The alarm pages are closed to users"),
     "access.place_deny": ("חסימה על מקום, לפי האזור", "A blocked place, by the area"),
+    "access.area_rule": ("הסימון במפה קובע גם באזור חסום", "The mark on the map decides in a blocked area too"),
     "notify.mail_people": ("כתובות המייל של ההתראות", "Mail addresses of the notifications"),
     "notify.channel": ("ערוץ התראות לא פועל", "Notification channel not working"),
     "partner.token_expiring": ("ממשק שותפים: אסימון עומד לפוג", "Partner API: token about to expire"),
