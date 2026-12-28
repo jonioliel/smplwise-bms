@@ -178,7 +178,17 @@ def _area_out(conn: sqlite3.Connection, permission: str, mapped_out: frozenset[s
         return frozenset()
     if _OPENS[permission]:
         return mapped_out
-    return mapped_out & {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE domain = 'cover' AND device_class IN ('door', 'garage', 'gate')")}
+    return mapped_out & _passages(conn)
+
+
+def _passages(conn: sqlite3.Connection) -> set[str]:
+    """What opens a way in with the general permission to operate: a cover of a door class, and whatever is marked on the door layer of the map (a gate that
+    does not say what it is, a relay, a button), except a cover that says it is a shutter. Not a lock: opening it asks for `door.unlock`."""
+    from . import devices as dsvc
+
+    classes = {r[0]: r[1] or "" for r in conn.execute("SELECT entity_id, device_class FROM ha_entities WHERE domain = 'cover'")}
+    layer = {r[0] for r in conn.execute("SELECT resource_id FROM map_anchors WHERE resource_type = 'ha_entity' AND layer_id = ? AND effective_to IS NULL", (dsvc.DOOR_LAYER,))}
+    return {e for e, c in classes.items() if c in dsvc.DOOR_COVER_CLASSES} | {e for e in layer if not e.startswith("lock.") and classes.get(e) not in dsvc.SHUTTER_CLASSES}
 
 
 def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:

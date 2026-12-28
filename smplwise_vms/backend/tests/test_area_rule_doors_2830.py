@@ -14,7 +14,7 @@ from test_wiskey_door_path import ENTRY
 
 from smplwise.db import now_iso
 from smplwise.rbac import Principal
-from smplwise.services import backup, building_scope, door_authority, ha_scope, revocation
+from smplwise.services import area_rule_notice, backup, building_scope, door_authority, ha_scope, revocation
 
 EVERY = ("whole", "site", "both", "floor")
 
@@ -89,11 +89,46 @@ def test_everything_but_opening_follows_the_mark(doors):
         assert c.get(f"{API}/ha/entities/{eid}", headers=h).status_code == 200, eid
     seen = c.get(f"{API}/ha/entities/lock.front", headers=h).json()
     assert seen["unlock_reason"] == "no_permission" and not next(a for a in seen["actions"] if a["id"] == "lock.unlock")["granted"]
-    assert _do(c, "whole", "light.lobby").status_code == 202
+    assert _do(c, "whole", "light.lobby").status_code == 202 and _do(c, "whole", "lock.front", "lock.lock").status_code == 202, "locking opens nothing"
     with doors["app"].state.db.connection() as conn:
         entity(conn, "cover.shade", "cover.shade", area="lobby", state="closed")
+        conn.execute("UPDATE ha_entities SET device_class = 'shade' WHERE entity_id = 'cover.shade'")
     _place(c, doors["ids"]["fB"], "cover.shade")
     assert _do(c, "whole", "cover.shade", "cover.open_cover").status_code == 202, "a shade is no door"
+
+
+PASSAGES = {"cover.barrier": "cover.open_cover", "switch.gate": "switch.turn_on", "button.gate": "button.press"}
+
+
+def test_what_is_marked_as_a_door_is_a_door_whatever_it_says_it_is(doors):
+    """A gate that does not say so, a relay and a button on the door layer of the map: as in 2.82 until the setting says otherwise. A cover goes to
+    that layer by itself; the same relay on another layer is an ordinary switch."""
+    c, app, floor = doors["c"], doors["app"], doors["ids"]["fB"]
+    with app.state.db.connection() as conn:
+        for eid in (*PASSAGES, "switch.pump"):
+            entity(conn, eid, eid, area="lobby", state="closed" if eid.startswith("cover") else "off")
+    _place(c, floor, "cover.barrier", "switch.pump")
+    for eid in ("switch.gate", "button.gate"):
+        r = c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": eid, "x": 0.3, "y": 0.3, "layer_id": "doors"})
+        assert r.status_code == 201, r.text
+    with app.state.db.connection(mode="read") as conn:
+        layer = dict(conn.execute("SELECT resource_id, layer_id FROM map_anchors WHERE effective_to IS NULL").fetchall())
+    assert {layer[e] for e in PASSAGES} == {"doors"} and layer["switch.pump"] != "doors"
+
+    def opened(user: str) -> dict[str, int]:
+        return {e: _do(c, user, e, action).status_code for e, action in PASSAGES.items()}
+
+    assert opened("whole") == dict.fromkeys(PASSAGES, 403)
+    assert opened("site") == opened("floor") == dict.fromkeys(PASSAGES, 202)
+    assert _do(c, "whole", "switch.pump", "switch.turn_on").status_code == 202
+    assert c.get(f"{API}/ha/entities/cover.barrier", headers=as_user("whole")).status_code == 200, "seeing it follows the mark"
+    with app.state.db.connection() as conn:
+        now = area_rule_notice.opened(conn, dev_mode=True)
+        mine = {(p, e) for _who, p, e in now if _who == "dev-whole"}
+        assert ("ha.entity.control", "switch.pump") in mine and not {e for p, e in mine if p == "ha.entity.control"} & {*PASSAGES}
+        assert {e for _w, _p, e in area_rule_notice.kept(conn, now, dev_mode=True)} >= {*PASSAGES}
+    assert _set(c, "map").status_code == 200
+    assert opened("whole") == dict.fromkeys(PASSAGES, 202)
 
 
 def test_a_wall_account_opens_nothing_and_a_person_without_a_deny_everything(doors):

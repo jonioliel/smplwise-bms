@@ -12,8 +12,9 @@ action that does not open one, follow the first setting.
 
 ## Where
 - `services/building_scope.py`: `doors_rule`, setting `security.area_rule_doors`, and `doors_by_area`.
-- `services/door_authority.py`: the doors of intercom stations, whichever way they are opened. `services/ha_scope.py` (`_area_out`): every other lock, and a
-  cover of the class door, gate or garage, which is opened by the general permission to operate.
+- `services/door_authority.py`: the doors of intercom stations, whichever way they are opened. `services/ha_scope.py` (`_area_out`): every other lock, and what
+  is opened by the general permission to operate: a cover of the class door, gate or garage, and whatever is marked on the door layer of the map (a cover goes
+  there by itself), except a cover that says it is a shutter (`devices.SHUTTER_CLASSES`). A relay marked on another layer is an ordinary switch.
 - `PUT /home/area-rule-doors` (needs `rbac.roles.manage` on the installation, audited, checked by `place_guard`); `area_rule_doors` in the mapping document.
 - Settings, "How the mapping behaves", under the first setting; shown only while it changes something.
 - `services/area_rule_notice.py`: the notice after the upgrade counts the doors that stayed closed apart; without a person who got something, there is no notice.
