@@ -3,7 +3,7 @@
 Branch `local/TRAIN-2830-NEXT5`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `ef999bf271` (`local/TRAIN-2830-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
 frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
 
-New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`.
+New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`, `0282_sticker_rings.sql`.
 The branches carry other numbers; the numbers of the tree hold (section 2).
 
 ## 0. In the train
@@ -71,11 +71,14 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 56 | OPENING-READING-CORRECTED-2830 | `7931461d62`, `6192eab978` | `93f5e43543`, `db569dd4c2` |
 | 57 | BACKUP-CHECKED-2830 | `af24233096` | with LOST-EDITS-REST-C-2830 |
 | 58 | BACKUP-ROWS-2830 | `1c8d13f6b8` | with LOST-EDITS-REST-C-2830 |
-| 59 | LOST-EDITS-REST-2830 | `70428fead6` | with LOST-EDITS-REST-C-2830 |
+| 59 | LOST-EDITS-REST-2830 | `70428fead6`, `b8efca1eed`, `5c6192dcbb`, `65150a5f4f`, `d95888dbea`, `a78b95636e` | with LOST-EDITS-REST-C-2830, `c02452a272`, `110c6038e3`, `dedfec2712`, `d582da3a81`, `f2fb4849cc` |
 | 60 | LOST-EDITS-REST-B-2830 | `ebcd4c99ec`, `7d6632532c` | with LOST-EDITS-REST-C-2830, `893a47abd5` |
 | 61 | LOST-EDITS-REST-C-2830 | `a53b319396`, `9eea50c076` | `6e193b21fd` |
 | 62 | CALENDAR-COUNT-SPLIT-2830 | `aa08112412`, `9798cb17a5` | `9d21d755e5`, `38f6a8d475` |
 | 63 | LANG-LOADS-ONCE-2830 | `8b2b56917f` | `2e7a2703e7`, `8b2b56917f` |
+| 64 | FIX-STICKER-LIMIT-TEXT-2830 | `634eb00f86` | with STICKER-RING-CAP-2830 |
+| 65 | STICKER-RING-CAP-2830 | `4429b6dc77`, `088402070c`, `327f1a0b37` | `8b1474d7f5`, `d2944ae6d5`, `1dbf93443f` |
+| 66 | NOTICE-LENGTH-2830 | `e74ca33ddf`, `b4aeb28cda` | `09cd8ae3b0`, `6d205bb492` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -138,6 +141,9 @@ What each one is:
 - LOST-EDITS-REST-2830, -B, -C: more forms and lists that two people have open at once keep what both saved
 - CALENDAR-COUNT-SPLIT-2830: a series with a number of dates that is edited from a date on keeps its number, and is compared on the dates that are stored
 - LANG-LOADS-ONCE-2830: the specs that look at a page in English open it in English, with one load (tests only)
+- FIX-STICKER-LIMIT-TEXT-2830: the window of a sticker shows the limits that the server keeps
+- STICKER-RING-CAP-2830: how often the reports of the stickers may ring; what does not ring still waits in the queue
+- NOTICE-LENGTH-2830: two notices whose end was cut are shorter, and a test measures every notice whose text is fixed
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -167,8 +173,9 @@ Left for CALENDAR-REST-2850, in 2.82 too: a change of the holiday rule or of the
 | `0279_sticker_danger_answer.sql` | 0286 | the answer to "is a person in danger now?" | no |
 | `0280_bill_payments.sql` | 0283 | the payments of a bill | yes |
 | `0281_bill_credit_uses.sql` | 0284 | what a credit covered | yes |
+| `0282_sticker_rings.sql` | 0282 | the rings that reports of stickers raised | no |
 
-281 in all, without a gap or a number that is there twice (`tests/test_migration_numbers_2830.py`). A database that a branch of the stickers or of the payments ran under the old numbers does not upgrade by
+282 in all, without a gap or a number that is there twice (`tests/test_migration_numbers_2830.py`). A database that a branch of the stickers or of the payments ran under the old numbers does not upgrade by
 itself; this is about development databases alone, no release had them.
 
 ## 3. What was born in the merges
@@ -189,6 +196,7 @@ itself; this is about development databases alone, no release had them.
 
 - `c9e8dbc0d5` TURNOVER-WAITS-WHY-2830 beside ELEC-PART-MEASURED-HOLD-2830: the window has a sentence for `part_measured` too
 - `70428fead6` LOST-EDITS-REST-2830 beside NOTICES-PLACE-2830: the new change of a board asks what its save asks
+- `f2fb4849cc` one place where both sides changed a line: `screens/insights-settings.ts` in `d582da3a81`, the name of the language and the choice that is shown
 - `ed3027dc08`, `6192eab978` OPENING-READING-CORRECTED-2830: an import that its branch missed; the tests of 2.81 and 2.82 know the three new fields of a typed reading and the new rule for a corrected bill
 
 The rows 51 to 61 were left out of the table of the branches and were found on the night of 28.12.2026.
@@ -213,7 +221,7 @@ The rows 51 to 61 were left out of the table of the branches and were found on t
   person; days that no bill will have are told; before a bill is issued the screen says when it does not tell how to pay.
 - **Meters:** the opening reading of a water or an electricity meter is typed in the draft of the bill, a corrected bill too; what it adds is said before it is saved.
 - **Customers:** the card of a customer shows what the residents' app shows each of his people; when a customer is replaced, the window says why the last bill of the one who left waits.
-- **Stickers (off at first):** a sticker on a lift or a place; whoever scans it says what happened, and a person approves it.
+- **Stickers (off at first):** a sticker on a lift or a place; whoever scans it says what happened, and a person approves it. A report of danger rings, and how often is limited; what does not ring is told once and waits in the queue as urgent.
 - **Shift:** "due soon" reaches the shift that will do the task; a date more than a year ahead is said; a limit of open requests to swap.
 - **Wall display and kiosk (off at first, for each screen):** a call from an entrance is shown, with nothing to press.
 - **Alarm and maps:** two settings: what closing the alarm pages means, and whether a device follows its mark on the map or its area.
@@ -227,18 +235,18 @@ An open line stops the closing of the release.
 Done:
 
 - [x] 2.82.0 is published and `release/2820-all` is merged into the tree (`ffc88f01b3`)
-- [x] the tree has every head and every merge of the table: 122, none is missing (28.12.2026, at `b60645e9aa`)
+- [x] the tree has every head and every merge of the table: 143, none is missing (28.12.2026, at `f2fb4849cc`)
+- [x] STICKER-RING-CAP-2830: its last head `327f1a0b37` is read and merged, and it has its lines here and in the changelog
 - [x] every unit spec that opens a page has its marker: 39 were added or changed since 2.82.0, one opens a page, none is without it
+- [x] an upgrade of a database of 2.82.0 with rows, on the test server at `110c6038e3` (28.12.2026): bills of electricity and water, bookings with their dates and rooms, requests that wait, blocks, marks on the map, customers and meters have the same rows, sums and states before it, after it and after a second start; every step of the new migrations was stopped and went on (at `8b1474d7f5`)
 - [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
 
 Open:
 
-- [ ] STICKER-RING-CAP-2830: its last head is read, green and merged, with its row here and its lines in the changelog
 - [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
 - [ ] the changelog: the section of 2.83.0 is written as a draft; one line in it, marked FILL, waits for an answer of the owner
 - [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
-- [ ] the short checks on the test server, on the last head
-- [ ] an upgrade of a database of 2.82.0 with rows; `test_migration_numbers_2830` upgrades an empty one alone. The rehearsal of 2.82 is on `pilot/UPGRADE-REHEARSAL-2820` (`scripts/upgrade_rehearsal.py`)
+- [ ] the short checks on the test server, on the last head: what is in section 7 ran; the pages of the forms that their documents name have not run since their last corrections
 - [ ] the version and the build
 - [ ] the pictures are compared on the head that was built, and each one that changed is explained
 
@@ -247,6 +255,18 @@ Open:
 On the workstation, on the merged tree: the three type checks at `ca126f4c05`, and the application's own at `b91f6d4ee9`; the numbers of the migrations; `test_bill_no_pay_details_2830`, `test_backup_left_out_2820`
 and `test_bill_payments_backup_2830`; the counts of the texts, the missing translations and the texts of the errors at `9c1e58e3c2`; `test_place_deny_2830` and `test_gate_always_run` on the correction `69442bf90c`. All passed.
 
-On the test server at `ca126f4c05`: unit tests 8,012 passed, 8 failed. All were corrected since, and the corrected tests are NOT_RUN on this tree. The rest of that run, and the run at `9c1e58e3c2`: no result yet.
+On the test server (27 and 28.12.2026), files and checks: at `ca126f4c05` 424 passed and 14 failed, at `9c1e58e3c2` 554 passed and 9 failed, at `4a48022fd2` 40 and at `ef999bf271` 35 passed, none failed. Every file that failed passed on a later head, but `scripts/project_status.py`: it waits for the rows to be registered on the last head.
 
+At `b60645e9aa` 131 passed and 9 failed, all in or because of the forms of LOST-EDITS-REST-2830, -B and -C. They were corrected in `5c6192dcbb`, `65150a5f4f`, `d95888dbea` and `a78b95636e`.
+
+On the test server at `d95888dbea`, the branch of the forms: 19 of 20 passed; the one is two cases of a phone, corrected in `a78b95636e`. At `d582da3a81`, the merged tree: 17 of 18 passed, and the one is the same two cases. At `f2fb4849cc`, the code of this version, what changed since: 7 of 7 passed, with that file (33 of 33).
+What ran before the last corrections of its page and not again: the documents of the three rows of the forms name it.
+
+On the workstation at `d582da3a81`: the wire types, the missing translations and the texts of the refusals, the list of the routes, the inventory of the errors and ESLint passed; at `f2fb4849cc` ESLint passed on the two files that changed.
+
+`evidence-presence-2280-layout.spec.ts`, against a real backend on the test server at `d582da3a81`: 30 passed.
+
+NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
+NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
+NOT_RUN, skipped as a whole by the lists: `evidence-access.spec.ts` and `evidence-kiosk.spec.ts` (`SW_LIVE=1`), `evidence-arx-second-factor.spec.ts` and `evidence-arx-sessions.spec.ts` (their own backend), and three that take pictures on request, `evidence-page-access-2770`, `evidence-customer-resident-view-2810` and `evidence-insights-polish-2331`.
 NOT_RUN: the full gate. Nothing was installed at a site.

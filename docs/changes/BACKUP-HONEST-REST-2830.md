@@ -38,5 +38,7 @@ The button beside the notification of the missing measurements. Proposed: "זה 
 `tests/test_backup_honest_rest_2830.py`: 17 passed at `93669b85d7` (workstation, 2026-12-27). Merged onto 2.82, on the test server at `f1437818a3`: 17 passed, and `test_backup_size_2820.py` 38 passed and 1 failed: it compared the
 answer of the water part word for word, before `unread` was in it. Its expectation has `unread` now; the manifest never had it. In the merged branch the page of one backup also says `measured_from` as the list it is.
 
+On the merged tree of 2.83, on the test server at `d582da3a81` (28.12.2026): 17 passed.
+
 Before that run: The eleven cases that need no application, and the eight of BACKUP-HONEST-2820, were
 driven by hand and held; `test_a_file_that_cannot_be_read_is_no_new_start` failed the same way before its fix. The cases with the application (the route, the audit, the setting, the health and readiness pages) did not run.

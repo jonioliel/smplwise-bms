@@ -30,4 +30,6 @@ resolves with the first copy that arrives. The retention at the target runs only
 
 ## 3. What ran
 
-NOT_RUN so far: `tests/test_backup_checked_2830.py` (before and after the change) and the existing backup and off-box tests.
+On the test server, 28.12.2026, where the code of the backup is that of 2.83: `tests/test_backup_checked_2830.py` 14 passed at `b60645e9aa`. At `749d0371ee`: `test_backup` 8, `test_backup_offbox` 25, `test_backup_drill` 13, `test_backup_sensitive` 32,
+`test_backup_size_2820` 39, `test_backup_honest_2820` 23, `test_backup_together_2820` 1, `test_offbox_api` 9, `test_offbox_restore` 16, `test_offbox_own_copies_2820` 14, `test_offbox_gdrive` 15, `test_offbox_s3` 6 and `test_offbox_sftp` 6 passed.
+NOT_RUN: `tests/test_backup_checked_2830.py` on the code from before the change.

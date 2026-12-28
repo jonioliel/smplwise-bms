@@ -30,10 +30,14 @@ both hold. The permission is asked before the values are compared, and the store
 
 ## Tests
 
+Results of the test server, 28.12.2026. Each one ran on `f2fb4849cc`, the code of 2.83, or on the head that is named, where the code of these files is the same.
+
 | Check | Result |
 |---|---|
-| `tests/test_lost_edits_rest_2830.py` | NOT_RUN |
-| `frontend/tests/unit-lost-edits-rest-2830.spec.ts` | NOT_RUN |
-| `frontend/tests/lost-edits-rest-2830.spec.ts`, `lost-edits-rest-forms-2830.spec.ts`, `offbox-backup-ui.spec.ts` | NOT_RUN |
-| The specs of before that read these saves (`evidence-insights`, `evidence-secfix2-295`, `evidence-viewing-auto-2670`, `evidence-shift-auto-2670`, `evidence-sharedid-293`, `home-*`, `fix-fe-2570`, `unit-read-back-2780`), brought to the new request | NOT_RUN |
-| Types, ESLint, layout and pictures at the three sizes | NOT_RUN |
+| `tests/test_lost_edits_rest_2830.py` | 21 passed (`5c6192dcbb`) |
+| `frontend/tests/unit-lost-edits-rest-2830.spec.ts` | 6 passed (`d582da3a81`) |
+| `frontend/tests/lost-edits-rest-2830.spec.ts`, `lost-edits-rest-forms-2830.spec.ts`, `offbox-backup-ui.spec.ts` | 12 passed (`d582da3a81`), 33 passed, 48 passed |
+| The specs of before that read these saves, brought to the new request | `evidence-shift-auto-2670` 18 passed; `home-perms-warn-2550` 15 passed (`d582da3a81`); `home-simple-2420` 22, `home-v3-p1` 15 and `unit-read-back-2780` 18 passed (`d95888dbea`) |
+| `evidence-insights`, `evidence-secfix2-295`, `evidence-viewing-auto-2670`, `evidence-sharedid-293`, `fix-fe-2570` | NOT_RUN on this code; they passed before the last corrections |
+| Types | passed |
+| ESLint and pictures at the three sizes | NOT_RUN on the test server |

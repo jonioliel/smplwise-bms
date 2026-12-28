@@ -24,4 +24,5 @@ changed is refused (409 `changed_meanwhile`) and named. An older page, which doe
 `tests/test_lost_edits_rest_c_2830.py` (tickets, bus times, remote), `tests/test_nvr_schedule.py` (a recorder that is not real; no device was written to). Pages: `tests/evidence-tickets-s2.spec.ts`,
 `tests/evidence-media-screens.spec.ts`. The editor inside the remote and the camera page have no test of two people at once in the browser.
 
-NOT_RUN so far: all of them, the types and the pages (the queue of the workstation is full).
+On the test server, 28.12.2026: `test_lost_edits_rest_c_2830.py` 18 passed at `5c6192dcbb` and `test_nvr_schedule.py` 4 passed at `749d0371ee`, where the code of these files is that of 2.83; the types passed at `f2fb4849cc`.
+NOT_RUN on this code: `evidence-tickets-s2.spec.ts` and `evidence-media-screens.spec.ts`. They passed at `b60645e9aa`, before the last corrections of their pages.

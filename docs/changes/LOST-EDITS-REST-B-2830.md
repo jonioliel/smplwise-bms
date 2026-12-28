@@ -57,10 +57,14 @@ The rest that is worth a change is LOST-EDITS-REST-C-2830: ticket departments, t
 
 ## Tests
 
+Results of the test server, 28.12.2026. Each one ran on `f2fb4849cc`, the code of 2.83, or on the head that is named, where the code of these files is the same.
+
 | Check | Result |
 |---|---|
-| `tests/test_lost_edits_rest_b_2830.py` | NOT_RUN |
-| `frontend/tests/unit-shared-rows-2830.spec.ts` | NOT_RUN |
-| `frontend/tests/lost-edits-rest-b-2830.spec.ts` | NOT_RUN |
-| The specs of before that read these saves (`evidence-insights`, `evidence-presence-settings`, `evidence-whoin034-295`, `unit-whoin034-295`, `unit-announce-stage-a`, `unit-building-presence-logic`), brought to the new request | NOT_RUN |
-| Types, ESLint, unused exports, layout and pictures at the three sizes | NOT_RUN |
+| `tests/test_lost_edits_rest_b_2830.py` | 53 passed (`5c6192dcbb`) |
+| `frontend/tests/unit-shared-rows-2830.spec.ts` | 8 passed (`b60645e9aa`) |
+| `frontend/tests/lost-edits-rest-b-2830.spec.ts` | 75 passed (`d582da3a81`) |
+| The specs of before that read these saves, brought to the new request | `evidence-presence-settings` 15 passed (`d95888dbea`); `unit-whoin034-295` 8, `unit-announce-stage-a` 9 and `unit-building-presence-logic` 15 passed (`b60645e9aa`) |
+| `evidence-insights`, `evidence-whoin034-295` | NOT_RUN on this code; they passed before the last corrections |
+| Types | passed |
+| ESLint, unused exports and pictures at the three sizes | NOT_RUN on the test server |
