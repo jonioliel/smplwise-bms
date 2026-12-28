@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-27T17:53:36.567918+00:00
+Generated: 2026-12-28T10:46:10.814941+00:00
 
-Tasks: 1380 | Requirements: 1496 | Tests: 1513 | Screens: 32
+Tasks: 1460 | Requirements: 1576 | Tests: 1593 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 37
+- BACKLOG: 39
 - BLOCKED: 27
 - DONE: 566
 - IN_PROGRESS: 3
-- REVIEW: 747
+- REVIEW: 825
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 411
+- V2: 491
 - V3: 3
 
 ## Blockers
@@ -1435,3 +1435,83 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RESIDENT-CARD-LOW-PHONE-2830](tasks/RESIDENT-CARD-LOW-PHONE-2830.md) | V2 | BACKLOG | The resident's card of a unit is whole on a low phone screen | — |
 | [SHIFT-FOLLOWUPS-SCREENS-2830](tasks/SHIFT-FOLLOWUPS-SCREENS-2830.md) | V2 | BACKLOG | The screens of the shift follow-ups, and a row for every kind of alert that is not critical | — |
 | [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |
+| [CALL-ON-WALL-KIOSK-2830](tasks/CALL-ON-WALL-KIOSK-2830.md) | V2 | REVIEW | A call from a door station on a wall display and on the kiosk page, a setting of each screen | TALK-OUT-THEN-RING-2820 |
+| [REQUIRED-FIELD-SEEN-2830](tasks/REQUIRED-FIELD-SEEN-2830.md) | V2 | REVIEW | A form that is not saved because of a field goes to that field | FORM-ERROR-SEEN-2820 |
+| [RELEASE-2830-TRAIN](tasks/RELEASE-2830-TRAIN.md) | V2 | REVIEW | Release 2.83.0: the train, its full gate and its publish | RELEASE-2820-TRAIN |
+| [ALARM-PAGES-2830](tasks/ALARM-PAGES-2830.md) | V2 | REVIEW | Closing the alarm pages takes the alarm off every screen | — |
+| [AREA-RULE-2830](tasks/AREA-RULE-2830.md) | V2 | REVIEW | The mark or the area decides | — |
+| [AREA-RULE-DOORS-2830](tasks/AREA-RULE-DOORS-2830.md) | V2 | REVIEW | Opening a door has its own setting | — |
+| [AREA-RULE-NOTICE-2830](tasks/AREA-RULE-NOTICE-2830.md) | V2 | BACKLOG | One notice after the upgrade | — |
+| [BACKUP-CHECKED-2830](tasks/BACKUP-CHECKED-2830.md) | V2 | REVIEW | An archive is read back, and an off-box copy that failed is sent again | — |
+| [BACKUP-HONEST-REST-2830](tasks/BACKUP-HONEST-REST-2830.md) | V2 | REVIEW | What is left of "nobody is told that there is a good backup when there is none" (server, 2.83) | — |
+| [BACKUP-START-HERE-2830](tasks/BACKUP-START-HERE-2830.md) | V2 | REVIEW | "it is meant, start from here" on the backup page | — |
+| [BILL-CREDIT-NEXT-2830](tasks/BILL-CREDIT-NEXT-2830.md) | V2 | REVIEW | What was paid above a bill comes off the next one | — |
+| [BILL-DATES-CHECK-2830](tasks/BILL-DATES-CHECK-2830.md) | V2 | REVIEW | The day a bill was sent and the day it was paid | — |
+| [BILL-NO-PAY-DETAILS-2830](tasks/BILL-NO-PAY-DETAILS-2830.md) | V2 | REVIEW | A bill that does not say how to pay | — |
+| [BILL-PAID-AMOUNT-2830](tasks/BILL-PAID-AMOUNT-2830.md) | V2 | REVIEW | How much was paid, and taking a payment back | — |
+| [BILL-PAYMENT-TELL-2830](tasks/BILL-PAYMENT-TELL-2830.md) | V2 | REVIEW | Telling the resident that a payment was cancelled | — |
+| [BILL-PUT-BACK-LIMIT-2830](tasks/BILL-PUT-BACK-LIMIT-2830.md) | V2 | REVIEW | A jump that is put back does not leave the other one on the bill | — |
+| [BILL-RESTORE-COUNT-2830](tasks/BILL-RESTORE-COUNT-2830.md) | V2 | REVIEW | A restore says how many payments it deletes | — |
+| [BILL-WINDOWS-DIRECTION-2830](tasks/BILL-WINDOWS-DIRECTION-2830.md) | V2 | REVIEW | The windows of a bill in English | — |
+| [BILLS-TIME-BUDGET-2830](tasks/BILLS-TIME-BUDGET-2830.md) | V2 | REVIEW | Leak alerts do not wait for the bills | — |
+| [BUTTON-DISABLED-2830](tasks/BUTTON-DISABLED-2830.md) | V2 | REVIEW | A button that is off takes no press, and a physical action does not depend on the button alone | — |
+| [CALENDAR-COUNT-SPLIT-2830](tasks/CALENDAR-COUNT-SPLIT-2830.md) | V2 | REVIEW | A series that is split goes on counting its dates | — |
+| [CALENDAR-DISPLACE-GUARD-2830](tasks/CALENDAR-DISPLACE-GUARD-2830.md) | V2 | REVIEW | A booking is displaced only when the request names it | — |
+| [CALENDAR-LOAD-FAILED-2830](tasks/CALENDAR-LOAD-FAILED-2830.md) | V2 | REVIEW | What the calendar did not read is not shown as free | — |
+| [CALENDAR-ROOM-MOVE-2830](tasks/CALENDAR-ROOM-MOVE-2830.md) | V2 | REVIEW | A booking that moves or comes back asks for its rooms by the rules of a new booking | — |
+| [CALENDAR-TOLD-2830](tasks/CALENDAR-TOLD-2830.md) | V2 | REVIEW | The calendar does not promise a message that is not sent | — |
+| [CUSTOMER-RESIDENT-VIEW-2830](tasks/CUSTOMER-RESIDENT-VIEW-2830.md) | V2 | REVIEW | "what the resident sees" on the customer's card, for the office, over 2.81 | — |
+| [DAYS-NOT-BILLED-ALERT-2830](tasks/DAYS-NOT-BILLED-ALERT-2830.md) | V2 | REVIEW | Days that no bill will have are told | — |
+| [DOOR-LISTS-2830](tasks/DOOR-LISTS-2830.md) | V2 | REVIEW | The lists of a door panel show the value of the form | — |
+| [ELEC-PART-MEASURED-HOLD-2830](tasks/ELEC-PART-MEASURED-HOLD-2830.md) | V2 | REVIEW | An automatic electricity bill of a part of the period waits for a person | — |
+| [ENTRY-BUDGET-2830](tasks/ENTRY-BUDGET-2830.md) | V2 | REVIEW | The entry chunk back under its budget | — |
+| [HOLIDAY-KIND-2830](tasks/HOLIDAY-KIND-2830.md) | V2 | REVIEW | The lists of the door calendar show the kind that is saved | — |
+| [HOME-CONFIRM-DOUBLE-2830](tasks/HOME-CONFIRM-DOUBLE-2830.md) | V2 | REVIEW | A double tap does not answer a question that has just opened | — |
+| [LIST-FIT-REST-2830](tasks/LIST-FIT-REST-2830.md) | V2 | REVIEW | The list of the camera wall and the cards of the stations hold whole rows, for rows of any height | — |
+| [LOAD-FAILED-REST-A-2830](tasks/LOAD-FAILED-REST-A-2830.md) | V2 | REVIEW | Four more places that turned a failed read into something else | — |
+| [LOAD-FAILED-REST-A2-2830](tasks/LOAD-FAILED-REST-A2-2830.md) | V2 | BACKLOG | LOAD-FAILED-REST-A-2830, second part - bookmarks, shared rooms and "my bookings" | — |
+| [LOAD-FAILED-REST-B-2830](tasks/LOAD-FAILED-REST-B-2830.md) | V2 | REVIEW | The reads that were left: a failure is said, not shown as "none" | — |
+| [LOST-EDITS-REST-2830](tasks/LOST-EDITS-REST-2830.md) | V2 | REVIEW | LOST-EDITS-REST-2830 | — |
+| [LOST-EDITS-REST-B-2830](tasks/LOST-EDITS-REST-B-2830.md) | V2 | REVIEW | LOST-EDITS-REST-B-2830 | — |
+| [LOST-EDITS-REST-C-2830](tasks/LOST-EDITS-REST-C-2830.md) | V2 | REVIEW | The last pages that two people may have open at once | — |
+| [METER-LEVEL-SPEED-2830](tasks/METER-LEVEL-SPEED-2830.md) | V2 | REVIEW | What grows with two years of readings, and the hourly deletion | — |
+| [METER-OPENING-READING-2830](tasks/METER-OPENING-READING-2830.md) | V2 | REVIEW | An opening reading that is right, in electricity and in water | — |
+| [NOTICE-LENGTH-2830](tasks/NOTICE-LENGTH-2830.md) | V2 | REVIEW | A notice whose end was cut | — |
+| [NOTICES-PLACE-2830](tasks/NOTICES-PLACE-2830.md) | V2 | REVIEW | A notice to a floor is decided on that floor | — |
+| [ONCE-REST-2830](tasks/ONCE-REST-2830.md) | V2 | REVIEW | A backup and a temperature report that are asked for again happen once | — |
+| [OPENING-READING-CORRECTED-2830](tasks/OPENING-READING-CORRECTED-2830.md) | V2 | REVIEW | The opening reading of a meter, after the bill was issued | — |
+| [PAGE-ACCESS-SELECT-2830](tasks/PAGE-ACCESS-SELECT-2830.md) | V2 | REVIEW | On the page access screen the list shows the choice that is applied | — |
+| [PEOPLE-WRITES-OPEN-2830](tasks/PEOPLE-WRITES-OPEN-2830.md) | V2 | REVIEW | Writes to people without a clear answer are counted in the health report | — |
+| [PLACE-DENY-NOTICE-2830](tasks/PLACE-DENY-NOTICE-2830.md) | V2 | REVIEW | One notice after the upgrade | — |
+| [PLACE-GUARD-2830](tasks/PLACE-GUARD-2830.md) | V2 | REVIEW | One comparison for every change of place | — |
+| [REPORT-STICKER-2820](tasks/REPORT-STICKER-2820.md) | V2 | REVIEW | A fault-report sticker anybody may scan: contract and threat model | — |
+| [RESULTS-FIT-2830](tasks/RESULTS-FIT-2830.md) | V2 | REVIEW | A page of a list is what its panel holds | — |
+| [ROUTE-SCAN-2830](tasks/ROUTE-SCAN-2830.md) | V2 | REVIEW | The scan of the page routes keeps every function that asks for a permission | — |
+| [RULES-DEVICES-2830](tasks/RULES-DEVICES-2830.md) | V2 | REVIEW | The devices of an alarm rule follow the reader's reach | — |
+| [SCHEDULE-CREATE-UNKNOWN-2830](tasks/SCHEDULE-CREATE-UNKNOWN-2830.md) | V2 | REVIEW | A schedule write whose answer was lost is unknown, read back and never sent twice | — |
+| [SHIFT-FOLLOWUPS-2830](tasks/SHIFT-FOLLOWUPS-2830.md) | V2 | REVIEW | What the shift area left for 2.83 | — |
+| [SHIFT-REMINDER-HOUR-2830](tasks/SHIFT-REMINDER-HOUR-2830.md) | V2 | REVIEW | "due soon" goes to the shift that will do the task | — |
+| [STICKER-DANGER-ASK-2830](tasks/STICKER-DANGER-ASK-2830.md) | V2 | REVIEW | A serious sticker report without words rings at night only after "is a person in danger now?" was answered yes | — |
+| [STICKER-DANGER-SCREENS-2830](tasks/STICKER-DANGER-SCREENS-2830.md) | V2 | REVIEW | "is a person in danger now?" on a sticker's report | — |
+| [STICKER-RING-CAP-2830](tasks/STICKER-RING-CAP-2830.md) | V2 | REVIEW | The ring limit of the report stickers | — |
+| [STICKER-SCREENS-2820](tasks/STICKER-SCREENS-2820.md) | V2 | REVIEW | The screens of the fault-report stickers | — |
+| [TICKET-QUEUE-ALONE-2830](tasks/TICKET-QUEUE-ALONE-2830.md) | V2 | REVIEW | One message of a request never holds the messages after it | — |
+| [TURNOVER-WAITS-WHY-2830](tasks/TURNOVER-WAITS-WHY-2830.md) | V2 | REVIEW | The last bill waits because of its days, and the turnover window says so | — |
+| [UNIT-REDS-2830](tasks/UNIT-REDS-2830.md) | V2 | REVIEW | Three unit checks that the 2.83 train broke | — |
+| [WATER-OPENING-READING-2830](tasks/WATER-OPENING-READING-2830.md) | V2 | REVIEW | An opening reading in the draft of a water bill, and a reading that changes nothing is not "saved" | — |
+| [WATER-PART-MEASURED-HOLD-2830](tasks/WATER-PART-MEASURED-HOLD-2830.md) | V2 | REVIEW | An automatic water bill of a part of the period waits for a person | — |
+| [BACKUP-ROWS-2830](tasks/BACKUP-ROWS-2830.md) | V2 | REVIEW | The approval of the texts of the backup (documents; `test_backup_honest_rest_2830.py` reads them) | — |
+| [BILL-CREDIT-KEPT-2830](tasks/BILL-CREDIT-KEPT-2830.md) | V2 | REVIEW | The retention years do not take a bill while money of the customer hangs on it | — |
+| [BILL-MARK-CUSTOMER-2830](tasks/BILL-MARK-CUSTOMER-2830.md) | V2 | REVIEW | A payment that is taken back leaves the mark of another customer | — |
+| [BILLS-REDS-N2-2830](tasks/BILLS-REDS-N2-2830.md) | V2 | REVIEW | Tests of the merged tree | — |
+| [FIX-BACKUP-TEST-2830](tasks/FIX-BACKUP-TEST-2830.md) | V2 | REVIEW | A test of the backups does not depend on the second in which they are made | — |
+| [FIX-ISSUE-DIALOG-FIT-2830](tasks/FIX-ISSUE-DIALOG-FIT-2830.md) | V2 | REVIEW | The issue dialog does not scroll when missing payment details stand beside other bills and readings | — |
+| [FIX-KIOSK-MEASURE-2830](tasks/FIX-KIOSK-MEASURE-2830.md) | V2 | REVIEW | A test reads the place of the call card after its entrance | — |
+| [FIX-STICKER-LIMIT-TEXT-2830](tasks/FIX-STICKER-LIMIT-TEXT-2830.md) | V2 | REVIEW | The window of a sticker shows the limits that the server keeps | — |
+| [FIX-UNITS-CALENDAR-2830](tasks/FIX-UNITS-CALENDAR-2830.md) | V2 | REVIEW | The list of the bookings that give way has the colours of its page, and two tests | — |
+| [FIX-UNITS-SHIFT-2830](tasks/FIX-UNITS-SHIFT-2830.md) | V2 | REVIEW | Tests of the merged tree | — |
+| [FIX-UNITS-STICKERS-2830](tasks/FIX-UNITS-STICKERS-2830.md) | V2 | REVIEW | A sticker action is said to be done once the list shows it | — |
+| [LANG-LOADS-ONCE-2830](tasks/LANG-LOADS-ONCE-2830.md) | V2 | REVIEW | The specs that look at a page in English open it in English, with one load (tests only) | — |
+| [LIVE-SPECS-2830](tasks/LIVE-SPECS-2830.md) | V2 | REVIEW | Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only) | — |
+| [RESIDENT-VIEW-SUMS-2830](tasks/RESIDENT-VIEW-SUMS-2830.md) | V2 | REVIEW | The customer's card shows the sum of a bill as the residents' app shows it | — |
+| [STICKER-BACKUP-NAMED-2830](tasks/STICKER-BACKUP-NAMED-2830.md) | V2 | REVIEW | The tables of the stickers in what a backup holds | — |

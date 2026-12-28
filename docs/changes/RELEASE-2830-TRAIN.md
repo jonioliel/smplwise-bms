@@ -264,12 +264,13 @@ Done:
 - [x] the short checks on the test server (section 7)
 - [x] an upgrade of a database of 2.82.0 with rows, on the test server at `110c6038e3` (28.12.2026): bills of electricity and water, bookings with their dates and rooms, requests that wait, blocks, marks on the map, customers and meters have the same rows, sums and states before it, after it and after a second start; every step of the new migrations was stopped and went on (at `8b1474d7f5`)
 - [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
+- [x] the owner approved on 28.12.2026: the rule of the doors (AREA-RULE-DOORS-2830), the texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade) and of PEOPLE-WRITES-OPEN-2830, and the look and the texts of BACKUP-START-HERE-2830
+- [x] the texts of TURNOVER-WAITS-WHY-2830 and of STICKER-RING-CAP-2830 were on the same page of questions and he did not answer them: by his standing rule the recommendation is taken, and he may still change them
+- [x] the changelog: no line of the section of 2.83.0 is marked any more; its heading loses the word DRAFT with the version commit
+- [x] the rows are registered (`register_2830.py --write`, then `scripts/project_status.py --write`)
 
 Open:
 
-- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
-- [ ] the changelog: the section of 2.83.0 is written as a draft; the lines that wait for an answer of the owner or for a result are marked "[not final]" and "[not verified]"
-- [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
 - [ ] the version and the build
 - [ ] the pictures are compared on the head that was built, and each one that changed is explained
 
