@@ -85,7 +85,7 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 70 | LIVE-SPECS-2830 | `f44a4db3fd` | `ed1ba96664` |
 | 71 | UNIT-REDS-2830 | `1ebc05899c` | `7628df185f` |
 | 72 | BUTTON-DISABLED-2830 | `342e2f7b22` | `1167188b96` |
-| 73 | HOME-CONFIRM-DOUBLE-2830 | `1a103801f2`, `2f91c8dc2c` | `dc2aac8684` |
+| 73 | HOME-CONFIRM-DOUBLE-2830 | `1a103801f2`, `2f91c8dc2c`, `8c03fd1ec1` | `dc2aac8684`, `f52c790f6a` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -306,7 +306,7 @@ At `408e9797c4`, the five server files of the stickers and of the costs of a req
 At `97dd137db7`, on the test server: the whole set of unit specs, 8,092 passed, none failed; of the list of what changed, 71 rows passed and one was skipped as a whole (`evidence-backup.spec.ts`); the unused exports, the types and ESLint passed;
 the files that need a development server, 147 passed, none failed; the five files of the pages, 39 passed. On the workstation the short checks passed. NOT_RUN there: `unit-plan-3d-determinism.spec.ts`.
 
-NOT_RUN, when this was written: the checks of HOME-CONFIRM-DOUBLE-2830 on the test server, and the whole set of unit specs on the tree with it. That tree is `97dd137db7` and this one row.
+HOME-CONFIRM-DOUBLE-2830 at `8c03fd1ec1`, on the workstation: its unit file, 30 of 30. NOT_RUN, when this was written: its checks on the test server, and the whole set of unit specs on the tree with it. That tree is `97dd137db7` and this one row.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
