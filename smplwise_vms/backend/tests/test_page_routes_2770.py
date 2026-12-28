@@ -284,6 +284,7 @@ INCIDENTAL = {
     ("routers.ha.ha_ws", "media.read"): "the media frames of the shared state channel",
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
+    ("services.page_access_alarm.people", "alarm.view"): "how many people the notice after a restore is about, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
     ("routers.rules._refuse", "entity.state.read"): "the refusal of a device that is not shown to the reader, for the audit: a rule is saved without the permission",
     ("routers.rules._closed", "entity.state.read"): "the devices a rule names: only what a denied place keeps from the reader is counted instead",
