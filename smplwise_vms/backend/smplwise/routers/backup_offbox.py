@@ -640,6 +640,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
         raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     meta, result = out["meta"], out["result"]
     gone = result["payments_lost"] = bill_payments.told(result["payments_lost"], seen)
+    taken = result.pop("access_rules_taken")
     audit(conn, actor=principal, action="backup.offbox.restore", decision="allowed", resource_type="backup_offbox_target", resource_id=meta.get("target_id") or "",
           request_id=_rid(request),
           details={"object": meta["object"], "key_id": meta["key_id"], "safety": out["safety"]["name"], "mode": body.mode, "scope": out["scope"],
@@ -649,10 +650,11 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
+                   **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {})})  # CUSTOMERS-2790
     switch = result.get("update_apply_enabled") or {}
     audit(conn, actor=principal, action="system.update.apply_enabled", decision="allowed", resource_type="installation", resource_id="update",
-          request_id=_rid(request), reason="kept_on_restore",
+          request_id=_rid(request), reason="taken_from_backup" if backup_svc.UPDATE_SWITCH_KEY in taken else "kept_on_restore",
           details={"via": "offbox_restore", "backup": meta["object"], "mode": body.mode, "to": switch.get("kept"), "kept": switch.get("kept"),
                    "archive": switch.get("archive"), "archive_differed": bool(switch.get("differed"))})
     return {"object": meta["object"], "safety_archive": out["safety"], "scope": out["scope"], **result}

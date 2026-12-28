@@ -1534,6 +1534,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             allowed_w = {r[0] for r in conn.execute("SELECT id FROM water_meters").fetchall()}
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
+    rules_back: list[str] = []
     if scope == "project+access":
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
@@ -1599,6 +1600,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         log.warning("restore skipped %s archive file(s) outside the restorable set", files_skipped)
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
             "kept_current": kept_current, "not_included": backup_left_out.said(manifest), "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
+            "access_rules_taken": sorted(rules_back),  # REVIEW-FIXES-2850: the names, for the record of the restore; the routes take them out of the answer
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
