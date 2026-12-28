@@ -66,6 +66,8 @@ const ON_STACK: Record<string, { n: number; via?: string }> = {
 /** file -> the number of dialog boxes it draws and why they are not layers of the stack. */
 const ALLOWED: Record<string, { n: number; why: string }> = {
   'calendars/connect-dialogs.ts': { n: 1, why: 'an inline confirmation row inside an sw-dialog (the dialog is the layer); it has no key listener' },
+  // REQUIRED-FIELD-2830
+  'components/first-fault.ts': { n: 2, why: 'draws no dialog: a selector (FORM) that finds the box a save key stands in, to look for the marked field there' },
   'components/media-queue-list.ts': { n: 2, why: 'inline confirmation rows of the queue list (no scrim, no key listener); the list lives in panels that are layers themselves' },
   'components/wk-door-tech.ts': { n: 1, why: 'an inline confirmation block inside an sw-dialog (the dialog is the layer); it has no key listener' },
   'maintenance/task-sheet.ts': { n: 2, why: 'inline confirmation alerts inside an sw-dialog (the dialog is the layer); they have no key listener' },

@@ -112,10 +112,12 @@ def test_a_reading_of_the_old_meter_keeps_the_old_ratio(w, forty):  # noqa: F811
 
 
 def as_before_2_80(told: list) -> list:
-    """The answers without the two things that METER-REPLACE-START-2800 added and the two of METER-REPLACE-REFUSED-READING-2810. All are looked at here:
-    nothing else may differ."""
-    starts, offered, left_out = [], [], []
+    """The answers without the two things that METER-REPLACE-START-2800 added, the two of METER-REPLACE-REFUSED-READING-2810 and the three that a typed reading
+    has since METER-OPENING-READING-2830 and OPENING-READING-CORRECTED-2830. All are looked at here: nothing else may differ."""
+    starts, offered, left_out, typed = [], [], [], []
     for step in told:
+        if step[0] == "POST" and step[1] == "manual-readings":
+            typed.append((step[3].pop("explain"), step[3].pop("other_bill"), step[3]["reading"].pop("use") if step[3]["dry_run"] else "saved"))
         if step[1] == "preview" and step[2] == 200:
             starts.append(step[3].pop("start"))
             if step[3]["final"]:  # the first preview has no final reading, and the record keeps that
@@ -126,6 +128,9 @@ def as_before_2_80(told: list) -> list:
     assert starts == [{"reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
     assert offered and set(offered) == {None}
     assert left_out == [(None, None)]
+    # the first two are kept for comparison and count nothing; the opening reading adds 1,000 - 990.1 to the first report
+    opening = {"from": "<time>", "to": "<time>", "kwh": 9.9, "typical_daily_kwh": None, "expected_kwh": None, "unusual": False, "divided": False}
+    assert typed == [(True, None, None), (True, None, "saved"), (True, None, opening)]
     return told
 
 
@@ -139,7 +144,9 @@ def test_without_a_ratio_every_answer_is_the_one_of_2_77_but_one(w):  # noqa: F8
     and a meter says the number of a new one, here none.
 
     METER-REPLACE-REFUSED-READING-2810 added two to the final reading of a preview: what is not counted, and the most that can be. Here the final reading
-    is counted, so both are empty."""
+    is counted, so both are empty.
+
+    A typed reading says since 2.83 what it counts, whether a reason is said when it counts nothing, and which other bill is in its way."""
     record = json.loads(GOLDEN.read_text(encoding="utf-8"))
     [used] = next(answer for _method, path, _status, answer in (x for x in record if len(x) == 4) if path == "consumption")["items"]
     assert (used["wh"], used["kwh"]) == (9194, 9.194)

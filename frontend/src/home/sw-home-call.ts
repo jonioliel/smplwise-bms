@@ -117,7 +117,7 @@ export class SwHomeCall extends SwIncomingCall {
       // the question stays in place (nothing moves under the finger), only its "yes" waits
       const askOffered = offered.some((l) => l.physical_index === ask);
       side = html`<h1>${doorQuestion(c, ask, ict())}</h1><p class="sub">${askOffered ? tr('הדלת תינעל שוב מעצמה אחרי כמה שניות.') : tr('אי אפשר לפתוח את הדלת הזו עכשיו.')}</p>
-        <div class="call-acts"><button class="hbtn strong xl" data-call-door-yes ?disabled=${!askOffered || this.doorSending.has(SwIncomingCall.doorKey(c, ask))} @click=${() => { if (this.settled(c)) void this.openDoor(c, ask); }}>${hi('unlock')}${tr('כן, פתח')}</button><button class="hbtn xl" data-call-door-no @click=${() => (this.doorAsk = null)}>${tr('ביטול')}</button></div>`;
+        <div class="call-acts"><button class="hbtn strong xl" data-call-door-yes aria-disabled=${this.doorYes.ready ? nothing : 'true'} ?disabled=${!askOffered || this.doorSending.has(SwIncomingCall.doorKey(c, ask))} @click=${() => { if (this.doorYes.ready && this.settled(c)) void this.openDoor(c, ask); }}>${hi('unlock')}${tr('כן, פתח')}</button><button class="hbtn xl" data-call-door-no @click=${() => (this.doorAsk = null)}>${tr('ביטול')}</button></div>`;
     } else {
       // PHYSICAL-CONFIRM-2540 (SCR-12): a door whose release is on its way, or held after an unknown outcome, waits (its own state per door)
       const doors = repeat(offered, (l) => SwIncomingCall.doorKey(c, l.physical_index), (l) => {

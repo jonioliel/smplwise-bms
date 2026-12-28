@@ -13,7 +13,7 @@ import { SkinController } from '../design/skin';
 import { bidi } from '../i18n/bidi';
 import { ApiError, describeError } from '../api/client';
 import {
-  COST_MODES, CURRENCIES, LINE_KINDS, ticketCostsApi, type CostMode, type CostsSettings, type CostsSettingsDoc, type DepartmentCosts, type DepartmentCostsAnswer, type DepartmentCostsBody,
+  COST_MODES, CURRENCIES, LINE_KINDS, ticketCostsApi, type CostMode, type CostsSettings, type CostsSettingsDoc, type DepartmentCosts, type DepartmentCostsAnswer, type DepartmentCostsChange,
   type LineKind,
 } from '../api/tickets-costs';
 import { ticketSettingsCss } from './settings-styles';
@@ -29,10 +29,10 @@ const RANGE: Record<Field, [string, string]> = { vat: ['0', '50'], window: ['1',
 /**
  * CR-038 slice 9b: Settings › the module › "עלויות" (11A.14; system.configure for the installation document, tickets.configure for the
  * department defaults). The `costs` block of `PUT /tickets/settings` (default requirement, currencies, VAT, submission window, invoice
- * required, caps, vendor notice, retention) and the per-department overrides (`PUT /tickets/costs/departments/{id}`; empty = the
+ * required, caps, vendor notice, retention) and the per-department overrides (`PATCH /tickets/costs/departments/{id}`; empty = the
  * installation value). Amounts are typed in main units and travel as minor units. Events: `notice` {ok | error}.
  * TKUI3 (2.6.0): the card "סעיפים מותרים לספק" - the installation default (`costs.allowed_line_kinds`) and each department's own list
- * (`allowed_line_kinds` of `PUT /tickets/costs/departments/{id}`; "לפי ההתקנה" = null). Labour is always allowed (the server refuses a list
+ * (`allowed_line_kinds` of `PATCH /tickets/costs/departments/{id}`; "לפי ההתקנה" = null). Labour is always allowed (the server refuses a list
  * without it). A quote may carry only these kinds; a payment-demand line of another kind is marked exceptional.
  */
 @customElement('tickets-costs-settings')
@@ -105,17 +105,21 @@ export class TicketsCostsSettings extends LitElement {
     }
   }
 
-  private async saveDept(dept: DepartmentCosts, body: DepartmentCostsBody): Promise<void> {
+  /** One press changes one field, and says what it showed: what another manager saved meanwhile in the others stays (LOST-EDITS-REST-C-2830). */
+  private async saveDept<K extends keyof DepartmentCostsChange>(dept: DepartmentCosts, field: K, value: DepartmentCostsChange[K]): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
-      this.depts = await ticketCostsApi().saveDepartment(dept.id, body);
-      const next = { ...this.deptWindow };
-      delete next[dept.id];
-      this.deptWindow = next;
+      this.depts = await ticketCostsApi().saveDepartment(dept.id, { [field]: value }, { [field]: dept[field] ?? null });
+      if (field === 'claim_window_days') {
+        const next = { ...this.deptWindow };
+        delete next[dept.id];
+        this.deptWindow = next;
+      }
       this.notice({ ok: ct('setSaved') });
     } catch (e) {
       this.notice({ error: describeError(e) });
+      if (e instanceof ApiError && e.code === 'changed_meanwhile') this.depts = await ticketCostsApi().departments().catch(() => this.depts); // what is typed stays beside it
     } finally {
       this.busy = false;
     }
@@ -192,12 +196,12 @@ export class TicketsCostsSettings extends LitElement {
         const text = typed ?? (d.claim_window_days === null ? '' : String(d.claim_window_days));
         const n = text.trim() === '' ? null : /^\d{1,3}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 90 ? Number(text) : undefined;
         return html`<div class="row stack" data-costs-dept=${d.id}><span class="lbl">${bidi(d.name)}</span>
-          <div class="line">${this.modeSeg(d.cost_claim, (m) => void this.saveDept(d, { cost_claim: m, claim_window_days: d.claim_window_days }), true, d.id)}
+          <div class="line">${this.modeSeg(d.cost_claim, (m) => void this.saveDept(d, 'cost_claim', m), true, d.id)}
             <span class="end"><span class="muted">${ct('setDeptWindow')}</span>
               <input class="in num" inputmode="numeric" dir="ltr" data-costs-dept-window=${d.id} placeholder=${String(a.installation.claim_window_days)} aria-invalid=${String(n === undefined)} .value=${text}
                 @input=${(e: Event) => (this.deptWindow = { ...this.deptWindow, [d.id]: (e.target as HTMLInputElement).value })} />
               <sw-button size="sm" data-costs-dept-save=${d.id} ?disabled=${this.busy || n === undefined || n === d.claim_window_days}
-                @click=${() => { if (n !== undefined) void this.saveDept(d, { cost_claim: d.cost_claim, claim_window_days: n }); }}>${ct('save')}</sw-button></span></div></div>`;
+                @click=${() => { if (n !== undefined) void this.saveDept(d, 'claim_window_days', n); }}>${ct('save')}</sw-button></span></div></div>`;
       })}
     </sw-card>`;
   }
@@ -220,7 +224,7 @@ export class TicketsCostsSettings extends LitElement {
       <div class="row stack" data-kinds-installation><span class="lbl">${qt('kindsInstallation')}</span>
         ${this.kindChips(inst, inst, 'installation', (k) => { if (k) void this.save({ allowed_line_kinds: k }); }, false)}</div>
       ${depts ? depts.departments.filter((d) => d.active).map((d) => html`<div class="row stack" data-kinds-dept=${d.id}><span class="lbl">${bidi(d.name)}</span>
-        ${this.kindChips(d.allowed_line_kinds ?? null, inst, d.id, (k) => void this.saveDept(d, { cost_claim: d.cost_claim, claim_window_days: d.claim_window_days, allowed_line_kinds: k }), true)}</div>`) : nothing}
+        ${this.kindChips(d.allowed_line_kinds ?? null, inst, d.id, (k) => void this.saveDept(d, 'allowed_line_kinds', k), true)}</div>`) : nothing}
     </sw-card>`;
   }
 

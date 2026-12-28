@@ -383,8 +383,9 @@ rejected | expired | withdrawn --reopen (manager, 7 days)--> pending
 Rules:
 - (Changed by C2.) A `pending` entry does NOT hold its slot by default: the first `confirmed` entry holds it, and a later overlapping request
   becomes a `pending`, `contested` request for the manager (setting `calendar.contested_requests`, default `queue`; `reject` answers
-  `409 conflict`). Approving a contested request while a confirmed entry still holds the window needs `displace_existing: true`
-  (the earlier entries become `displaced`, their organizers choose an alternative) - otherwise `409 slot_held`. Setting
+  `409 conflict`). Approving a contested request while a confirmed entry still holds the window needs `displace: [{event_id, calendar_id, start}]`,
+  the exact list of what it displaces (CALENDAR-DISPLACE-GUARD-2830; those entries become `displaced`, their organizers choose an alternative) - otherwise
+  `409 slot_held`, and `409 displace_changed` when the list is not exactly what stands there now. Both answer with the full list, `details.conflicts`. Setting
   `calendar.pending_holds_slot` (default **false**; true = pending entries block others, the pre-round-6 behaviour).
 - Approve re-checks conflicts inside the transaction (a maintenance window may have arrived meanwhile).
 - An event holding rooms (3.3): each room row is decided independently; the event is "חלקית מאושר" until every room row is decided;
@@ -403,8 +404,8 @@ Installation setting `calendar.maintenance_overlap` (per-calendar `overlap_overr
 
 | Value | Hebrew (settings) | Behaviour when the window overlaps confirmed/pending entries |
 |---|---|---|
-| `first_holds` (**default**, C3) | הראשון שאושר מחזיק, התחזוקה מחכה להחלטת המנהל | Save succeeds as `pending` + `contested`; nothing is displaced until the manager approves with `displace_existing` |
-| `override_notify` | התחזוקה גוברת ומודיעים למארגנים | Save succeeds; every overlapping entry (incl. buffers) becomes `displaced`; organizers get `calendar.booking.displaced` with alternatives; managers of the rooms get a digest |
+| `first_holds` (**default**, C3) | הראשון שאושר מחזיק, התחזוקה מחכה להחלטת המנהל | Save succeeds as `pending` + `contested`; nothing is displaced until the manager approves with `displace` |
+| `override_notify` | התחזוקה גוברת ומודיעים למארגנים | Save needs `displace`, the exact list from the preview (`409 displace_changed` with `details.overlaps` otherwise, CALENDAR-DISPLACE-GUARD-2830); every overlapping entry (incl. buffers) becomes `displaced`. Planned, not built: organizers get `calendar.booking.displaced` with alternatives; managers of the rooms get a digest |
 | `block` | אי אפשר להציב תחזוקה מעל הזמנה | Save is refused: `409 maintenance_overlap` with the list of overlapping entries (title only if visible to the planner, else "תפוס") and the nearest free windows of the same length |
 | `ask` | לשאול בכל חלון | The dialog shows the overlap list and asks: "התחזוקה גוברת" or "לא להציב"; the chosen mode is stored in `maint_overlap_mode`; the API requires `overlap_decision` in the body when overlaps exist (`422 overlap_decision_required` otherwise) |
 
@@ -728,7 +729,7 @@ Order of checks on every route: signed in -> module switch (404) -> calendar vis
 | Method | Path | Who | Request | Response |
 |---|---|---|---|---|
 | POST | `/calendar/maintenance/preview` | `calendar.maintenance` | `{calendar_id, rooms:[cid], start, end, rrule?}` | `{overlaps:[{event_id, calendar_id, start, end, title\|null, organizer\|null, state}], mode:"override_notify"\|"block"\|"ask", alternatives:[{start,end}]}` |
-| POST | `/calendar/maintenance` | `calendar.maintenance` | `{calendar_id, title, notes?, rooms:[cid], start, end, rrule?, expected_deviation?, overlap_decision?:"override_notify"\|"block"}` | `201 {event, displaced:[event_id]}`; `409 maintenance_overlap`; `422 overlap_decision_required` |
+| POST | `/calendar/maintenance` | `calendar.maintenance` | `{calendar_id, title, notes?, rooms:[cid], start, end, rrule?, expected_deviation?, overlap_decision?:"override_notify"\|"block", displace?:[{event_id, calendar_id, start}]}` | `201 {event, displaced:[event_id]}`; `409 maintenance_overlap`; `409 displace_changed`; `422 overlap_decision_required` |
 
 ### 13.5 Settings, feeds, connections
 

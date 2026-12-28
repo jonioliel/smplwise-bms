@@ -30,6 +30,32 @@ export interface AlertLimits {
   silent_after_minutes: number;
 }
 
+/** What was paid above other bills and comes off this one, `to_pay` after it. Of a draft: what is expected; it is taken when the bill is issued. */
+export interface BillCredit {
+  items: BillCreditItem[];
+  total: string;
+  to_pay: string;
+}
+
+export interface BillCreditItem {
+  bill_id: string;
+  number: string;
+  amount: string;
+}
+
+export interface BillCreditOther {
+  bill_id: string;
+  number: string;
+}
+
+/** A bill that will ask for `amount` again when this payment is taken back; `reopens`: it is marked as paid now. */
+export interface BillCreditReturn {
+  bill_id: string;
+  number: string;
+  amount: string;
+  reopens: boolean;
+}
+
 /** BILL-FAIL-SHOWN-2820: a group of meters whose automatic bill was not made (electricity and water). */
 export interface BillNotMade {
   account_id: string;
@@ -40,6 +66,53 @@ export interface BillNotMade {
   reason: string;
   attempts: number;
   next_try_at: string | null;
+}
+
+/**
+ * BILL-PAID-AMOUNT-2830: money that was received for a bill (`in`) or went back to the customer (`out`). `bill_id`, `number`: the bill it was written on,
+ * this one or one that it corrected. A payment is never deleted, only cancelled. `credit` (BILL-CREDIT-NEXT-2830): no money moved, a credit of the other bill came off
+ * this one (`in`), or the credit of this one came off the other (`out`). `returns`: what taking it back does to other bills.
+ */
+export interface BillPayment {
+  id: string;
+  bill_id: string;
+  number: string | null;
+  direction: "in" | "out";
+  amount: string;
+  on: string;
+  reference: string;
+  by: string;
+  at: string;
+  cancelled: BillPaymentCancelled | null;
+  credit: BillCreditOther | null;
+  returns: BillCreditReturn[];
+}
+
+export interface BillPaymentCancelled {
+  at: string;
+  by: string;
+  reason: string;
+}
+
+/**
+ * `recorded`: every payment that counts has a sum. Without that (a bill that was marked as paid without one) `received` and `over` are null, and so is `left` of a paid bill.
+ * `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
+ * back to the customer. `received` is money alone: `credit_in` came off this bill from other bills, and `credit_out` of what was received here came off others.
+ * `over_goes_on`: what is paid above this bill will come off the next one.
+ * `tell_to` (BILL-PAYMENT-TELL-2830): how many residents a message about a cancelled payment reaches; 0 also where no payment can be cancelled.
+ */
+export interface BillPayments {
+  items: BillPayment[];
+  recorded: boolean;
+  received: string | null;
+  credit_in: string | null;
+  credit_out: string | null;
+  over_goes_on: boolean;
+  tell_to: number;
+  left: string | null;
+  over: string | null;
+  next: "in" | "out";
+  to_refund: string | null;
 }
 
 export interface BillsNotMade {
@@ -424,6 +497,7 @@ export interface EnergyBeforeIssue {
   also: EnergyAlsoCorrect[];
   payments?: EnergyMarkedPayment[];
   also_unchecked?: true;
+  pay_missing: boolean;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
@@ -446,13 +520,17 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
   paid: EnergyBillPaid | null;
+  payments: BillPayments;
+  credit: BillCredit | null;
+  credit_moved?: boolean;
+  paid_before_moved?: boolean;
   void: EnergyBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "pdf" | "recalculate" | "sent" | "void")[];
   pdf: EnergyBillPdf;
@@ -533,7 +611,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -574,6 +652,8 @@ export interface EnergyBillingGap {
  * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
  * `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
  * `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+ * `overpaid` (BILL-CREDIT-NEXT-2830): what was paid above a bill comes off the next bill of the customer, or is only shown.
+ * `explain_unused_reading`: a typed reading of a meter that does not change the bill says why.
  * `pdf_engine` on GET only (null while a test renderer is registered).
  */
 export interface EnergyBillingSettings {
@@ -584,12 +664,15 @@ export interface EnergyBillingSettings {
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
   catch_up: EnergyCatchUpSettings;
+  part_measured: EnergyPartMeasuredSettings;
   silent: EnergySilentSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
   pay_confirm: "ask" | "ask_and_tell" | "log";
   pay_on_paper: boolean;
   paid_correction_to_pay: boolean;
+  overpaid: "next_bill" | "show";
+  explain_unused_reading: boolean;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -978,20 +1061,30 @@ export interface EnergyManualReading {
   can_undo: boolean;
   undo_until: string | null;
   ratio?: number | null;
+  /** Only in a dry run; null when the reading counts nothing. */
+  use?: EnergyReadingUse | null;
 }
 
 /** POST manual-readings: the reading, and the meter's log unless it was a dry run. */
 export interface EnergyManualReadingSaved {
   dry_run: boolean;
   reading: EnergyManualReading;
+  /** Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings). */
+  explain: boolean;
+  /** Typed in a corrected bill: the bill that has to be corrected too, before the reading counts. */
+  other_bill: OtherBill | null;
   log?: EnergyReadingLog;
 }
 
-/** BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days. */
+/**
+ * BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. A mark without a sum: `total` is the one of the bill. `received`: it is what arrived until `on` (BILL-PAID-AMOUNT-2830), all of
+ * the bill or a part of it. `from` and `to` are its days.
+ */
 export interface EnergyMarkedPayment {
   number: string;
   total: string;
   on: string;
+  received?: boolean;
   from: string;
   to: string;
 }
@@ -1119,6 +1212,14 @@ export interface EnergyOtherBill {
   id: string;
   number: string;
   period: EnergyPeriod;
+}
+
+/**
+ * ELEC-PART-MEASURED-HOLD-2830, electricity bills (water has its own): an automatic bill stays a draft when a meter was measured for only a part of the period or
+ * did not report (false: it is issued).
+ */
+export interface EnergyPartMeasuredSettings {
+  hold: boolean;
 }
 
 export interface EnergyPaymentTerms {
@@ -1293,6 +1394,20 @@ export interface EnergyReadingLog {
   first_calibration_date: string | null;
   undo_window_hours: number;
   units: string[];
+}
+
+/**
+ * METER-OPENING-READING-2830: what is counted because of a reading, and an ordinary day of the meter (null: too few days are known). `divided`: the
+ * sum was counted before, and the reading only divides it; this is the part that is further from the ordinary.
+ */
+export interface EnergyReadingUse {
+  from: string;
+  to: string;
+  kwh: number;
+  typical_daily_kwh: number | null;
+  expected_kwh: number | null;
+  unusual: boolean;
+  divided: boolean;
 }
 
 export interface EnergyReadings {
@@ -1965,6 +2080,14 @@ export interface MeterValue {
   last_value: number | null;
 }
 
+/**
+ * OPENING-READING-CORRECTED-2830: an issued bill of the same days that is not being corrected, so the reading does not count. `number`: null for
+ * whoever may not see the bills.
+ */
+export interface OtherBill {
+  number: string | null;
+}
+
 /** The mean power (kW) of each quarter hour, the oldest first; null = nothing was read in it. */
 export interface PowerLine {
   meter_id: string;
@@ -2365,13 +2488,17 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
   paid: WaterBillPaid | null;
+  payments: BillPayments;
+  credit: BillCredit | null;
+  credit_moved?: boolean;
+  paid_before_moved?: boolean;
   void: WaterBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "recalculate" | "sent" | "void")[];
   pdf: WaterBillPdf;
@@ -2432,7 +2559,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "part_measured" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -2679,7 +2806,13 @@ export interface WaterManualReadingResult {
   reason: string | null;
   litres: number | null;
   dry_run: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  explain: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  other_bill: OtherBill | null;
   id?: string;
+  /** Only in a dry run; null when the reading counts nothing. */
+  use?: WaterReadingUse | null;
 }
 
 export interface WaterManualReadings {
@@ -2727,6 +2860,8 @@ export interface WaterMeter {
   /** Only on the detail: what the source shows now, when it is not a number of this meter any more. */
   new_meter_l?: number | null;
   warning?: string | null;
+  /** When the measuring began: the meter was added, or its opening reading. */
+  measured_from?: string;
 }
 
 export interface WaterMeterList {
@@ -2762,6 +2897,17 @@ export interface WaterReading {
   at: string;
   litres: number | null;
   flags: string[];
+}
+
+/** METER-OPENING-READING-2830: as `EnergyReadingUse`, in litres. */
+export interface WaterReadingUse {
+  from: string;
+  to: string;
+  litres: number;
+  typical_daily_litres: number | null;
+  expected_litres: number | null;
+  unusual: boolean;
+  divided: boolean;
 }
 
 export interface WaterReadings {
@@ -3107,6 +3253,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/paid/cancel": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/payments/{pid}/cancel": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/void": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/correct": EnergyBill;
   "GET /api/v1/energy/auto-runs": EnergyAutoRuns;
@@ -3170,6 +3318,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/paid/cancel": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/payments/{pid}/cancel": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/void": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/correct": WaterBill;
 }

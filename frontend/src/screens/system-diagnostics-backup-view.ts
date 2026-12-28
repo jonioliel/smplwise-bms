@@ -7,6 +7,7 @@
 import { html, nothing } from 'lit';
 import '../components/sw-dialog'; // the restore and remove dialogs
 import '../components/sw-backup-left-out';
+import '../components/sw-backup-start-here';
 import { can, isApi } from '../api/session';
 import { patchSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
@@ -14,7 +15,7 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, checkRestore, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, measuresGap, missingBytes, missingPartsText, paymentsLostText, paymentsWarning, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
@@ -97,6 +98,37 @@ async function saveBackupMin(h: SystemDiagnostics, input: HTMLInputElement) {
     input.value = String(backupMin(h));
   } finally {
     h.backupMinBusy = false;
+  }
+}
+
+/** BACKUP-START-HERE-2830: how many days the backup from before "start from here" is kept (7-365, default 30). */
+const holdDays = (h: SystemDiagnostics): number => Number(h.settings?.['backup.measurements_hold_days'] ?? 30);
+
+async function saveHoldDays(h: SystemDiagnostics, input: HTMLInputElement) {
+  const n = Number(input.value);
+  h.setError('backup', '');
+  h.backupMinBusy = true;
+  try {
+    if (!Number.isInteger(n) || n < 7 || n > 365) throw new RangeError();
+    h.settings = (await patchSettings({ 'backup.measurements_hold_days': n })).settings;
+    invalidateSettings();
+    h.backupMsg = obr('saved');
+  } catch (err) {
+    h.setError('backup', err instanceof RangeError ? tr('מספר הימים צריך להיות בין 7 ל־365.') : describeError(err));
+    input.value = String(holdDays(h));
+  } finally {
+    h.backupMinBusy = false;
+  }
+}
+
+/** Measurements that are missing in the new backup too: their file was not read at all, and starting from here does not mend that. */
+async function startedHere(h: SystemDiagnostics, e: BackupEntry) {
+  h.backupMsg = '';
+  await h.loadBackups();
+  if (e.missing_parts?.length) h.setError('backup', tr('נוצר גיבוי, אבל {what}. לפחות אחד מקובצי המדידות לא נקרא, ולכן לא התחלנו מכאן. כדאי לפנות לתמיכה.', { what: missingPartsText(e) }));
+  else {
+    h.setError('backup', '');
+    h.backupMsg = tr('נוצר גיבוי חדש, ומעכשיו משווים אליו.');
   }
 }
 
@@ -189,6 +221,17 @@ function openRestore(h: SystemDiagnostics, b: BackupEntry) {
   h.restoreSkip = false;
   h.restoreCanSkip = false;
   h.restoreSafety = '';
+  h.restoreLoss = undefined;
+  if (isApi()) void countLoss(h, b);
+}
+
+/** BILL-RESTORE-COUNT-2830: how many payments a full restore deletes, before anybody types the word. */
+async function countLoss(h: SystemDiagnostics, b: BackupEntry) {
+  h.restoreChecking = true;
+  const loss = await checkRestore(b.name).then((r) => r.payments_lost, () => null);
+  if (h.restoreTarget !== b) return; // another backup was opened meanwhile
+  h.restoreLoss = loss;
+  h.restoreChecking = false;
 }
 
 /** BACKUP-SIZE-2820: `lead` and how much is missing, when the server refused for want of room (else null). */
@@ -200,7 +243,7 @@ function noSpaceText(err: unknown, lead: string): string | null {
 
 async function doRestore(h: SystemDiagnostics) {
   const b = h.restoreTarget;
-  if (!b || h.restoreConfirm !== 'RESTORE') return;
+  if (!b || h.restoreConfirm !== 'RESTORE' || h.restoreChecking) return;
   h.backupBusy = true;
   h.setError('backup', '');
   try {
@@ -213,7 +256,7 @@ async function doRestore(h: SystemDiagnostics) {
     const safety = r.safety_archive ? ` · ${obr('safetyDone', { safety: r.safety_archive.name })}` : '';
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
-    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients);
+    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients) + paymentsLostText(r.payments_lost);
     h.restoredWithout = { msg: h.backupMsg, codes: r.not_included };
     h.restoreTarget = null;
     invalidateSettings();
@@ -292,9 +335,11 @@ function renderWithoutFiles() {
 }
 
 /** BACKUP-HONEST-2820: in the same two places - a backup that was made while the measurements could not be read. */
-function renderMissingParts(b: BackupEntry) {
+function renderMissingParts(b: BackupEntry, h?: SystemDiagnostics) {
   const text = missingPartsText(b);
-  return text ? html`<div class="sub big" data-backup-missing-parts><sw-icon name="warning" size=${13}></sw-icon><span>${text}</span></div>` : nothing;
+  const start = h && measuresGap(h.backups ?? [])?.name === b.name
+    ? html` <sw-backup-start-here .backup=${b} .days=${h.settings ? holdDays(h) : null} ?disabled=${h.backupBusy} @started=${(e: CustomEvent<BackupEntry>) => void startedHere(h, e.detail)}></sw-backup-start-here>` : nothing;
+  return text ? html`<div class="sub big" data-backup-missing-parts><sw-icon name="warning" size=${13}></sw-icon><span>${text}${start}</span></div>` : nothing;
 }
 
 /** How much all the copies take together, and what is left on the disk. */
@@ -312,7 +357,7 @@ function renderBackupRow(h: SystemDiagnostics, b: BackupEntry) {
       <div class="name"><span class="ltr">${b.name}</span><sw-badge kind=${b.kind.startsWith('auto') ? 'neutral' : b.kind === 'upload' ? 'stale' : 'live'} label=${KIND_LABEL[b.kind] ?? b.kind}></sw-badge>${renderSensitiveBadge(b)}${!b.valid ? html`<sw-badge kind="error" label=${tr('קובץ לא תקין')}></sw-badge>` : nothing}</div>
       <div class="sub"><b class="size" data-backup-size>${sizeText(b.bytes)}</b> · ${tr('{fmtWhen} · גרסה {v}{v2}', { fmtWhen: fmtWhen(b.created_at), v: b.app_version ?? '?', v2: b.note ? ` · ${b.note}` : '' })}</div>
       ${big ? html`<div class="sub big" data-backup-too-big><sw-icon name="warning" size=${13}></sw-icon><span>${tr('גדול מדי להעלאה במחשב חדש (עד {max}).', { max: sizeText(h.backupMax ?? 0) })} ${helpKey(h, b.name)}</span></div>` : nothing}
-      ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
+      ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b, h)}
       ${counts ? html`<div class="sub">${tr('{counts} · {files} קבצי תוכנית', { counts, files: b.files })}</div>` : nothing}
     </div>
     <div class="acts">
@@ -363,10 +408,11 @@ function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
     <sw-backup-left-out when="archive" .codes=${b.not_included} data-restore-left-out></sw-backup-left-out>
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
+    ${h.restoreMode === 'replace' && paymentsWarning(h.restoreLoss) ? html`<div class="msg warn" role="alert" data-restore-payments><sw-icon name="warning" size=${13}></sw-icon><span>${paymentsWarning(h.restoreLoss)}</span></div>` : nothing}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
     <div class="muted" style="margin-block-start:8px">${tr('הגיבוי מגרסה {v} מ־{fmtWhen}. השחזור נרשם באודיט. לאישור הקלד', { v: b.app_version ?? '?', fmtWhen: fmtWhen(b.created_at) })} <code>RESTORE</code>:</div>
     <input class="confirm-in" data-restore-confirm placeholder="RESTORE" .value=${h.restoreConfirm} @input=${(e: Event) => (h.restoreConfirm = (e.target as HTMLInputElement).value)} />
-    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => closeRestore(h)}>${tr('ביטול')}</sw-button></div>
+    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy || h.restoreChecking} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => closeRestore(h)}>${tr('ביטול')}</sw-button></div>
   </sw-dialog>`;
 }
 
@@ -381,6 +427,8 @@ function renderBackup(h: SystemDiagnostics) {
         <input class="note-in" type="password" autocomplete="new-password" data-backup-password placeholder=${bpt('createPlaceholder', { n: backupMin(h) })} .value=${h.backupPassword} @input=${(e: Event) => (h.backupPassword = (e.target as HTMLInputElement).value)} /></div>
       <div class="row" data-backup-min-row><span class="lbl">${bpt('minLabel')}<span class="muted">${bpt('minHint')}</span></span>
         <input class="note-in" type="number" min="8" max="64" data-ltr data-backup-min ?disabled=${!isApi() || !h.canEdit || h.backupMinBusy} .value=${String(backupMin(h))} @change=${(e: Event) => void saveBackupMin(h, e.target as HTMLInputElement)} /></div>
+      <div class="row" data-backup-hold-days-row><span class="lbl">${tr('כמה ימים לשמור את הגיבוי הקודם אחרי "להתחיל מכאן"')}<span class="muted">${tr('בין 7 ל־365. אם מקצרים, גיבוי ישן יותר יכול להימחק כבר בניקוי הבא')}</span></span>
+        <input class="note-in" type="number" min="7" max="365" data-ltr data-backup-hold-days aria-label=${tr('כמה ימים לשמור את הגיבוי הקודם אחרי "להתחיל מכאן"')} ?disabled=${!isApi() || !h.canEdit || h.backupMinBusy} .value=${String(holdDays(h))} @change=${(e: Event) => void saveHoldDays(h, e.target as HTMLInputElement)} /></div>
       <div class="row" data-backup-local-scope-row><span class="lbl">${obr('localScope')}<span class="muted">${obr('localScopeHint')}</span></span>
         <sw-toggle controlled data-backup-local-scope ?checked=${scopeFromSetting(h.settings?.['backup.local_restore_scope']) === 'project+access'} ?disabled=${!isApi() || !h.canEdit || h.localSafetyBusy}
           label=${obr('localScope')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => void toggleLocalScope(h, e.detail.checked)}></sw-toggle></div>

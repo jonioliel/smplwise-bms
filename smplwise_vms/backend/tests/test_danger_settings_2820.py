@@ -34,7 +34,7 @@ def urgent(text: str, *off: str) -> bool:
 
 def test_the_types_are_the_groups_of_the_words():
     seed = rules._seed()
-    assert set(rules.URGENT_TYPES) == {g for name in ("safety", "safety_exact", "safety_wide", "lift_doubt", "help_alone") for g in seed[name]} == set(ONE_EACH)
+    assert set(rules.URGENT_TYPES) == {g for name in ("safety", "safety_exact", "safety_wide", "lift_doubt", "help_alone") for g in seed[name]} | {"U-marked"} == {*ONE_EACH, "U-marked"}
     assert set(seed["known"]["safety"]) | set(seed["fallen"]) | set(seed["no_answer"]) <= set(rules.URGENT_TYPES)
     assert set(rules.LIFE_TYPES) == set(rules.URGENT_TYPES) - {"U-flood", "U-security"}
 

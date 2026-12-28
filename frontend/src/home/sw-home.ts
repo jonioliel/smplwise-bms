@@ -68,6 +68,7 @@ import { P3, type P3Host, type P3Ovl } from './home-p3';
 import { ALL, alsoNote, byBuilding, floorBuilding, keepBuilding, nameOf, offLabel, offRooms, pickBuilding, readLast, roomsIn, saveLast, servedBy, shows } from './home-buildings';
 import { homeP3Styles } from './home-p3-styles';
 import { HandModal } from '../components/hand-modal';
+import { QuestionSettle } from '../components/question-settle';
 // HOME-V3-P2-2431: the family and building screens (home-v3-p2.ts); two hooks below: the scenes screen's buttons, the wall panel's chips
 import { sceneScreenActs, wallChips } from './home-v3-p2';
 import { tr } from '../i18n/msg/home';
@@ -134,6 +135,9 @@ const HE_TIME = { format: (d: number | Date) => zoneFormat(uiLocale(), { hour: '
 type ActFn = (el: HTMLElement) => boolean | void;
 /** The names after `a_` of the element's own action handlers. */
 type OwnAct = { [K in keyof SwHome]-?: K extends `a_${infer N}` ? N : never }[keyof SwHome];
+
+/** HOME-CONFIRM-DOUBLE-2830: the "yes" of a question. It waits until the question has stood (components/question-settle). */
+const YES = new Set(['askYes', 'doorOpen', 'guardOff', 'scNextYes']);
 
 @customElement('sw-home')
 export class SwHome extends LitElement implements P3Host {
@@ -210,6 +214,8 @@ export class SwHome extends LitElement implements P3Host {
   private held = false;
   private swipe: { x: number; y: number } | null = null;
   private down = { x: 0, y: 0 };
+  /** The question on the screen: a new one is a new value of `ovl`. A code pad is no question - each digit is a new value there. */
+  readonly asked = new QuestionSettle(this, () => { const o = this.ovl; return o?.type === 'ask' || o?.type === 'confirm' || o?.type === 'guard' || (o?.type === 'ext' && o.kind === 'next') ? o : null; });
   /** Review 08:F21: the favourites saves, debounced per list - two lists changed within the delay are both sent. */
   private favSaves = keyedDebounce<Fav[]>(
     (key, list) => void putHomePrefs({ favourites: { [key]: list } }).catch((err) => { if (this.isConnected) this.toast(describeError(err)); }),
@@ -807,6 +813,7 @@ export class SwHome extends LitElement implements P3Host {
     const mod = own ? null : this.ext.find((m) => m.acts && act in m.acts);
     const fn = own ?? mod?.acts?.[act];
     if (!fn) return;
+    if (YES.has(act) && !this.asked.ready) return;
     if (fn(el) !== true && el.tagName === 'A') ev.preventDefault();
   };
 
@@ -1778,15 +1785,15 @@ export class SwHome extends LitElement implements P3Host {
     if (o.type === 'confirm') {
       const d = this.findIn((r) => r.doors, o.door);
       if (!d) return nothing;
-      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label="${tr('אישור פתיחה')}"><span class="dlg-ic">${hi('unlock')}</span><h2>${tr('לפתוח את')} ${d.name}?</h2><p class="muted">${d.kind === 'gate' ? tr('השער ייסגר שוב מעצמו.') : tr('הדלת תינעל שוב מעצמה אחרי כמה שניות.')}</p><div class="dlg-acts"><button class="hbtn strong" data-act="doorOpen" data-door=${d.id}>${tr('כן, פתח')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
+      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label="${tr('אישור פתיחה')}"><span class="dlg-ic">${hi('unlock')}</span><h2>${tr('לפתוח את')} ${d.name}?</h2><p class="muted">${d.kind === 'gate' ? tr('השער ייסגר שוב מעצמו.') : tr('הדלת תינעל שוב מעצמה אחרי כמה שניות.')}</p><div class="dlg-acts"><button class="hbtn strong" data-act="doorOpen" aria-disabled=${this.asked.ready ? nothing : 'true'} data-door=${d.id}>${tr('כן, פתח')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
     }
     if (o.type === 'ask') {
-      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label=${o.title}><span class="dlg-ic">${hi('check')}</span><h2 class="clamp2">${o.title}</h2><p class="muted">${o.text}</p><div class="dlg-acts"><button class="hbtn strong" data-act="askYes">${o.yes}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
+      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label=${o.title}><span class="dlg-ic">${hi('check')}</span><h2 class="clamp2">${o.title}</h2><p class="muted">${o.text}</p><div class="dlg-acts"><button class="hbtn strong" data-act="askYes" aria-disabled=${this.asked.ready ? nothing : 'true'}>${o.yes}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
     }
     if (o.type === 'guard') {
       const x = this.findIn((r) => r.loads, o.id);
       if (!x) return nothing;
-      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label="${tr('אישור כיבוי')}"><span class="dlg-ic">${hi(this.loadIcon(x))}</span><h2 class="clamp2">${tr('לכבות את')} ${x.name}?</h2><p class="muted">${tr('המפסק הזה מסומן כמוגן, כדי שלא יכבה בטעות.')}</p><div class="dlg-acts"><button class="hbtn strong" data-act="guardOff">${tr('כן, כבה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
+      return html`<div class="hscrim" data-act="close"></div><section class="sheet dialog" role="alertdialog" aria-modal="true" aria-label="${tr('אישור כיבוי')}"><span class="dlg-ic">${hi(this.loadIcon(x))}</span><h2 class="clamp2">${tr('לכבות את')} ${x.name}?</h2><p class="muted">${tr('המפסק הזה מסומן כמוגן, כדי שלא יכבה בטעות.')}</p><div class="dlg-acts"><button class="hbtn strong" data-act="guardOff" aria-disabled=${this.asked.ready ? nothing : 'true'}>${tr('כן, כבה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
     }
     if (o.type === 'menu') {
       const scheme = this.getAttribute('data-hs-scheme');

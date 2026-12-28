@@ -144,6 +144,7 @@ export interface BuildingPresenceRoutes {
   "GET /api/v1/presence/area/{area_id}": BuildingPresenceAreaPresenceLine;
   "GET /api/v1/presence/building/sensors": BuildingPresenceBuildingSensors;
   "PUT /api/v1/presence/building/sensors": BuildingPresenceSetBuildingSensors;
+  "PATCH /api/v1/presence/building/sensors": BuildingPresenceSetBuildingSensors;
   "PUT /api/v1/presence/building/settings": BuildingPresenceSetBuildingSettings;
   "PUT /api/v1/presence/building/room": BuildingPresenceSetBuildingSensorRoom;
   "GET /api/v1/presence/building/history": BuildingPresenceBuildingHistory;

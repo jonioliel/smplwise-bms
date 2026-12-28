@@ -218,7 +218,7 @@ export interface Missing {
 /** The sentences that name an account to change, and not only the account they are about. */
 const ACCOUNT_TO_CHANGE: readonly string[] = ['account_continues', 'account_paused'];
 /** The sentences about a draft that waits for a person: it is opened from them. */
-const DRAFT_TO_ISSUE: readonly string[] = ['draft_waits', 'final_waits', 'final_failed'];
+const DRAFT_TO_ISSUE: readonly string[] = ['draft_waits', 'final_waits', 'final_failed', 'final_billed_days', 'final_payment_marked', 'final_part_measured'];
 export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Missing[] {
   const out: Missing[] = [];
   p.missing.forEach((m, i) => {

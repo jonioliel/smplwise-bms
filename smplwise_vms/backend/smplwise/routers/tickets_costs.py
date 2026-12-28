@@ -30,19 +30,20 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Path, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import unlocked
 from ..errors import ApiError
 from ..rbac import Principal
-from ..services import savepoints
+from ..services import savepoints, shared_edit
 from ..services.tickets import access, cost_files, cost_storage, costs, costs_report, image_intake, present, quotes, service, store, store_costs
 from ..services.tickets.access import Seen, Viewer, text
 from ..wire import tickets_costs as W
 from ..wire import wire
 from ._common import rid as _rid
+from ._form_change import FormChange, not_valid
 from ._tickets_common import invalid
 from .tickets import ID, module_gate
 
@@ -584,6 +585,9 @@ def get_document_pdf(request: Request, ticket_id: str = Path(..., pattern=ID), c
 
 # ---------------------------------------------------------------- department defaults (Settings; tickets.configure)
 
+_DEPT_FIELD_TEXT = {"cost_claim": "דרישת תשלום", "claim_window_days": "ימים להגשה", "allowed_line_kinds": "סוגי שורות העלות"}
+
+
 class DepartmentCostsBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cost_claim: Literal["required", "optional", "off"] | None = None  # None = the installation's `costs.mode`
@@ -638,3 +642,22 @@ def put_department_costs(body: DepartmentCostsBody, request: Request, dept_id: s
           request_id=rid, details={"cost_claim": body.cost_claim, "claim_window_days": body.claim_window_days,
                                    **({"allowed_line_kinds": kinds} if kinds_sent else {})})
     return get_department_costs(request, principal, conn)
+
+
+@router.patch("/tickets/costs/departments/{dept_id}", **wire(W.DepartmentCostsAnswer))
+def patch_department_costs(body: FormChange, request: Request, dept_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+                           conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What one press changed (LOST-EDITS-REST-C-2830): another manager who has the page open keeps what he saved in the other fields of the department."""
+    _need_configure(conn, Viewer(conn, principal), "ticket.department.costs", _rid(request))
+    from ..services.tickets import quotes
+
+    row = next((r for r in store_costs.department_cost_rows(conn) if r["id"] == dept_id), None)
+    if row is None:
+        raise ApiError(404, "department_not_found", text(conn, "המחלקה לא נמצאה."))
+    now = {"cost_claim": row["cost_claim"], "claim_window_days": row["claim_window_days"], "allowed_line_kinds": quotes.kinds_json(row.get("allowed_line_kinds"))}
+    merged = shared_edit.merge(now, body.was, body.changes)
+    sent = {**{k: now[k] for k in ("cost_claim", "claim_window_days")}, **merged}
+    try:
+        return put_department_costs(DepartmentCostsBody(**sent), request, dept_id, principal, conn)
+    except ValidationError as exc:
+        raise not_valid(exc, _DEPT_FIELD_TEXT) from exc

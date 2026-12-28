@@ -69,6 +69,8 @@ PACING_RANGES = {"min_gap_s": (5, 600), "jitter_s": (0, 300), "per_hour": (1, 20
 
 
 DANGER_USES = ("notifications.whatsapp.danger",)  # WA-DANGER-LIMIT-2820: the ledger rows of critical alerts (services/notify_whatsapp.py)
+STICKER_USES = ("notifications.whatsapp.sticker",)  # STICKER-RING-CAP-2830: critical alerts of stickers, counted apart from the other critical ones
+STICKER_RECIPIENT_HOUR = 10  # of them, to one person: two stickers at their full pace. What is beyond it joins one message, as every critical alert
 
 
 @dataclass(frozen=True)
@@ -785,7 +787,7 @@ class PacingGate:
         atomic = getattr(self.ledger, "atomic", None)
         with (atomic() if atomic is not None else contextlib.nullcontext(self.ledger)) as led:
             decision = self._check_on(led, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now,
-                                      limits=tuple(limits), danger=use_key in DANGER_USES)
+                                      limits=tuple(limits), use_key=use_key)
             if not decision.allowed:
                 return decision, None
             rid = led.record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=now)
@@ -805,7 +807,7 @@ class PacingGate:
             forget(reservation.ledger_id)
 
     def _check_on(self, ledger: Any, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime,
-                  limits: tuple[UseLimit, ...] = (), danger: bool = False) -> PacingDecision:
+                  limits: tuple[UseLimit, ...] = (), use_key: str = "") -> PacingDecision:
         now = now.astimezone(UTC)
         waits: list[tuple[dt.datetime, str]] = []
         last = ledger.last_at(account_key)
@@ -822,12 +824,15 @@ class PacingGate:
         cap(ledger.times(since=now - hour, account_key=account_key), pacing.per_hour, hour, "hour")
         cap(ledger.times(since=now - day, account_key=account_key), pacing.per_day, day, "day")
         if kind == "message":
-            own = ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",), use_keys=DANGER_USES)
-            if danger:
-                cap(own, pacing.per_recipient_danger_hour, hour, "recipient_danger")
+            def sent(uses: tuple[str, ...] | None) -> list[dt.datetime]:
+                return ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",), use_keys=uses)
+
+            if use_key in DANGER_USES:
+                cap(sent(DANGER_USES), pacing.per_recipient_danger_hour, hour, "recipient_danger")
+            elif use_key in STICKER_USES:
+                cap(sent(STICKER_USES), STICKER_RECIPIENT_HOUR, hour, "recipient_sticker")
             else:
-                every = ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",))
-                cap(sorted((Counter(every) - Counter(own)).elements()), pacing.per_recipient_hour, hour, "recipient")
+                cap(sorted((Counter(sent(None)) - Counter(sent(DANGER_USES + STICKER_USES))).elements()), pacing.per_recipient_hour, hour, "recipient")
         elif kind == "code":
             cap(ledger.times(since=now - hour, recipient_key=recipient_key, kinds=("code",)), CODE_RECIPIENT_HOUR, hour, "code_recipient")
         elif kind == "test":

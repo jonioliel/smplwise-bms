@@ -1,6 +1,7 @@
 {
   "note": "COUNT-NOUNS-2670: texts whose count of one has no noun after it and whose words take the masculine because nothing in them tells the gender ('{n} נסגרו' -> '1 נסגר'). Each was read where it is shown; the value says what it counts. A text that counts something feminine writes its noun instead ('{n} בקשות נסגרו'). Read by scripts/count_forms_check.mjs (frontend) and smplwise_vms/backend/tests/test_count_nouns_2670.py (server).",
   "frontend": {
+    "{sum} חזרו לזכות הלקוח מחשבון {no}": "not a count: {sum} is a sum of money",
     " {refused} לא שונו (שליטה ממסך אחר).": "devices (התקנים, masculine)",
     " · {no} לא יתנגנו": "streams (זרמים, masculine)",
     " · {refused} לא שונו (שליטה ממסך אחר או בשכבת הדלתות, או לא מתג)": "switches (מתגים, masculine)",
@@ -8,6 +9,7 @@
     "{app} באפליקציה, {wa} בוואטסאפ, {none} לא יקבלו": "recipients of a message (נמענים, masculine)",
     "{auto} מתוך {total} הוצבו לבד, לפי האזור והסוג. את השאר בוחרים ומסמנים על המפה.": "devices (התקנים, masculine)",
     "{a} מתוך {b} סומנו": "checklist items of a round (סעיפים, masculine)",
+    "{bills} ייפתחו ב־{d}": "not a count: {bills} is the counted bills (\"3 חשבונות חשמל\"), and one bill has a text of its own",
     "{byFloor} מהם ייכנסו לפי קומה": "areas and floors - \"מהם\" tells the masculine",
     "{confirmed} מתוך {total} אושרו": "devices of a bulk action (התקנים, masculine)",
     "{count} שזוהו": "not a count: {count} is the counted objects (\"3 עצמים\")",

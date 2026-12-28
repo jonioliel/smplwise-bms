@@ -39,10 +39,12 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, permissions_anywhere, require
 from ..services import shift_delivery as auto
+from ..services import shared_edit
 from ..services import shift_handover as svc
 from ..wire import shift_handover as W
 from ..wire import wire
 from ._common import rid as _rid
+from ._form_change import FormChange
 
 router = APIRouter()
 
@@ -216,6 +218,19 @@ def put_delivery(request: Request, body: DeliveryIn, principal: Principal = Depe
           details={"enabled": cfg["enabled"], "was_enabled": before["enabled"], "when": cfg["when"], "at": cfg["at"], "unattended": cfg["unattended"],
                    "email_users": len(cfg["email_users"]), "whatsapp_users": len(cfg["whatsapp_users"])})
     return auto.view(conn, principal, now_ts())
+
+
+@router.patch("/shift-handovers/delivery", **wire(W.ShiftDeliveryView))
+def change_delivery(request: Request, body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: only what the card changed, the switch (`enabled`) included; the two lists keep what both managers added and took off.
+    409 `changed_meanwhile` when another field moved since the card was read. The same checks as the PUT."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    saved = auto.load(conn)
+    merged = shared_edit.merge({k: saved[k] for k in ("enabled", *auto.EDITABLE)}, body.was, body.changes, lists=("email_users", "whatsapp_users"))
+    enabled = merged.pop("enabled", None)
+    if "enabled" in body.changes and not isinstance(enabled, bool):
+        raise field_error("ערך לא תקין.", ["enabled"])
+    return put_delivery(request, DeliveryIn(config=merged, enabled=enabled), principal, conn)
 
 
 class DeliveryTestIn(BaseModel):

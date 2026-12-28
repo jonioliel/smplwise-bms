@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import path from 'node:path';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { english, inLang } from './helpers/page-lang';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { named, unitTypes } from './helpers/unit-types';
@@ -104,7 +105,8 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/charges' && m === 'GET') {
       const offset = Number(u.searchParams.get('offset') ?? 0);
       const limit = Number(u.searchParams.get('limit') ?? 50);
-      return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: all.length, offset, limit, charges: all.slice(offset, offset + limit) });
+      const listed = u.searchParams.get('state') === 'open' ? all.filter((c) => c.state === 'open') : all;
+      return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: listed.length, offset, limit, charges: listed.slice(offset, offset + limit) });
     }
     // TENANTS-PAY-BY-SIZE-2730: every new demand is previewed first - each unit with its amount (here: the same amount for all)
     if (p === 'tenants/charges/preview' && m === 'POST') {
@@ -241,6 +243,134 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect(s.locator('[data-payments-unit=""] [data-attention]').first()).toBeVisible();
     await expect(s.locator('[data-mode="report_then_approve"]')).toBeVisible();
     await noScroll(page);
+  });
+
+  test('RESULTS-FIT-2830: in a low window a page of the demands, and of what waits, is what its panel holds', async ({ page }, info) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await page.setViewportSize({ width: 1366, height: 650 }); // a laptop's window
+    await open(page, { many: true });
+    const s = scr(page);
+    await expect(s.locator('[data-attention]').first()).toBeVisible();
+    await expect(s.locator('[data-charges] sw-pager')).toBeVisible();
+    const under = () => s.evaluate((host) => ['[data-charges]', '[data-payments-unit=""]'].map((sel) => {
+      const panel = host.shadowRoot!.querySelector(sel)!;
+      const rows = [...panel.querySelectorAll('.well')].map((r) => r.getBoundingClientRect().bottom);
+      const floor = panel.querySelector('.foot, .hint')!.getBoundingClientRect().top;
+      return { shown: rows.length > 0, under: rows.filter((b) => b > floor + 1).length };
+    }));
+    await settle(page);
+    if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/payments-low-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
+    await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
+  });
+
+  for (const at of [2, 3]) {
+    test(`RESULTS-FIT-2830: page ${at} of the demands keeps its first demand and the open one through a change of height`, async ({ page }) => {
+      test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+      await page.setViewportSize({ width: 1366, height: 650 });
+      await open(page, { many: true });
+      const s = scr(page);
+      const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+      const open_ = s.locator('[data-payments-picture]');
+      await settle(page);
+      const per = (await ids()).length;
+      expect(per).toBeLessThan(6);
+      let seen = await ids();
+      for (let i = 1; i < at; i++) {
+        const last = seen[0];
+        await s.locator('[data-charges] [data-pager-next]').click();
+        await expect.poll(async () => (await ids())[0]).not.toBe(last);
+        seen = await ids();
+      }
+      const chosen = seen.at(-1)!; // the last of the page: a lower page does not hold it
+      await s.locator(`[data-charges] [data-charge="${chosen}"]`).click();
+      await expect(open_).toHaveAttribute('data-payments-picture', chosen);
+      for (const height of [590, 650, 900, 650]) {
+        await page.setViewportSize({ width: 1366, height });
+        await page.waitForTimeout(700);
+        expect(await ids(), `the first demand is seen at ${height}`).toContain(seen[0]);
+        await expect(open_).toHaveAttribute('data-payments-picture', chosen);
+      }
+      expect((await ids())[0], 'back at the same page').toBe(seen[0]);
+    });
+  }
+
+  test('RESULTS-FIT-2830: a notice that comes and goes over the lists leaves the open demand and what was typed for it', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await page.setViewportSize({ width: 1366, height: 650 });
+    const calls = await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    const first = (await ids())[0];
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect.poll(async () => (await ids())[0]).not.toBe(first);
+    const seen = await ids();
+    const chosen = seen.at(-1)!;
+    await s.locator(`[data-charges] [data-charge="${chosen}"]`).click();
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
+    const unit = (id: string) => s.locator(`tenants-payments-picture button.u[data-unit="${id}"]`);
+    await unit('u6-1').click();
+    await s.locator('[data-payments-unit="u6-1"] [data-mark="unpaid"]').click();
+    await expect(s.locator('[data-notice]')).toBeVisible();
+    await unit('u6-2').click();
+    const card = s.locator('[data-payments-unit="u6-2"]');
+    await card.locator('[data-means]').getByText('מזומן').click();
+    await card.locator('input[data-reference]').fill('קבלה 77');
+    await expect(s.locator('[data-notice]')).toHaveCount(0, { timeout: 10_000 });
+    await page.waitForTimeout(700);
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
+    await expect(card.locator('input[data-reference]')).toHaveValue('קבלה 77');
+    expect((await ids())[0], 'the same page as before the notice').toBe(seen[0]);
+    await card.locator('[data-mark="paid"]').click();
+    await expect.poll(() => calls.marks.length).toBe(2);
+    expect(calls.marks[1].path).toBe(`tenants/charges/${chosen}/units/u6-2/mark`);
+    expect(calls.marks[1].body).toMatchObject({ action: 'paid', means: 'cash', reference: 'קבלה 77' });
+  });
+
+  test('RESULTS-FIT-2830: another page opens its first demand, and closing the open one opens the first that is left', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect(s.locator('[data-payments-picture]')).not.toHaveAttribute('data-payments-picture', 'ch-month');
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', (await ids())[0]);
+    const closed = (await ids())[0];
+    await s.locator('[data-close-charge]').click();
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect(s.locator('[data-notice]')).toBeVisible();
+    await expect(s.locator(`[data-charge="${closed}"]`)).toHaveCount(0);
+    await expect.poll(async () => (await s.locator('[data-payments-picture]').getAttribute('data-payments-picture')) === (await ids())[0], { message: 'the first that is left is open' }).toBe(true);
+  });
+
+  test('RESULTS-FIT-2830: closing the last demand of the last page shows the page before it', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    const calls = await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const rows = s.locator('[data-charges] [data-charge]');
+    const per = await rows.count();
+    const next = s.locator('[data-charges] [data-pager-next]');
+    for (let left = 11 - per; left > 0; left -= per) {
+      const first = await rows.first().getAttribute('data-charge');
+      await next.click();
+      await expect(rows.first()).not.toHaveAttribute('data-charge', first!);
+    }
+    const last = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    for (const [i, id] of last.entries()) {
+      await s.locator(`[data-charges] [data-charge="${id}"]`).click(); // by name: the notice of the close before may have moved the rows
+      await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', id);
+      await s.locator('[data-close-charge]').click();
+      await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+      await expect.poll(() => calls.closes.length).toBe(i + 1);
+      await expect(s.locator(`[data-charge="${id}"]`)).toHaveCount(0); // the rows move up when it leaves: the next press waits for that
+    }
+    await expect(rows.first()).toBeVisible();
+    await expect(s.locator('[data-no-charges]')).toHaveCount(0);
+    await expect(s.locator('[data-charges] [data-charge][aria-current="true"]')).toHaveCount(1);
   });
 
   test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {
@@ -392,8 +522,9 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
 
   test('in English and dark: the same demand is said in English and the dialog keeps its buttons in the page', async ({ page }) => {
     await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', recurrence: 'once', created_at: '2027-03-02T08:00:00Z' }] });
-    await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    await english(page);
     await gotoApp(page, screenUrl().replace('scheme=light', 'scheme=dark'));
+    await inLang(page, 'en');
     await expect(scr(page)).toBeVisible({ timeout: 30_000 });
     const s = await filled(page);
     await expect(s.locator('[data-preview-same]')).toContainText('already has a request');

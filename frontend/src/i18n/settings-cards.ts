@@ -51,6 +51,8 @@ const he = {
     phrasesBuiltIn: 'משפטים מובנים',
     phrases: '{n} משפטים',
     callsOff: 'כבוי',
+    callsOffStaff: 'כבוי לעובדים',
+    callsOnScreens: 'מסכי קיר וקיוסק: {n}',
     callsEveryone: 'לכל מי שרשאי לענות',
     callsRoles: 'לתפקידים נבחרים ({n})',
     callsStationsAll: 'כל העמדות',

@@ -26,7 +26,7 @@ LOST: dict[str, tuple[str, ...]] = {
         "ticket_rfq_attachment_refs", "ticket_rfq_vendor_files", "ticket_rfq_vendor_file_refs", "ticket_rfq_instalment_demands", "ticket_rfq_postponements",
         "ticket_map_elements", "ticket_org_locations", "ticket_portal_tech_requests", "ticket_rule_fires", "ticket_acceptance", "ticket_acceptance_settings",
         "ticket_visits", "ticket_budgets", "ticket_intake_blocks", "ticket_intake_drafts", "ticket_intake_feedback", "ticket_intake_known", "ticket_intake_lexicon",
-        "ticket_intake_unlisted", "offline_ops", "offline_day_acks", "offline_round_points", "outbound_documents"),
+        "ticket_intake_unlisted", "report_sticker_reports", "offline_ops", "offline_day_acks", "offline_round_points", "outbound_documents"),
     # the files of the maintenance tasks (the tasks themselves are carried) and what was read from them
     "maintenance_files": ("maint_files", "doc_extractions"),
     "calendars": (
@@ -124,7 +124,7 @@ INNER: tuple[str, ...] = (
     "remote_revoked_chains", "remote_sign_ins", "remote_token_uses", "csp_reports", "capture_leases", "capture_lease_stream", "cast_sessions", "support_windows",
     # where a watch stands now, and records of what was sent
     "scenario_leaf_state", "infra_temp_defrost_state", "infra_temp_insights", "generator_log_state", "water_alert_state", "self_heal_cameras", "frigate_sync_state",
-    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
+    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "report_sticker_rings", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
     "fleet_report_log",
     "partner_deliveries", "backup_offbox_runs",
 )

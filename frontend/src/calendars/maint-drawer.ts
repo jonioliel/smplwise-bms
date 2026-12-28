@@ -3,21 +3,24 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-drawer';
 import '../components/sw-button';
+import { Latest } from '../api/latest';
 import { ApiError, describeError } from '../api/client';
 import { calErrorText } from './conflict-hint';
+import './displace-list';
+import { namedRows } from './displace-list';
 import { dateInputLang } from '../api/day-format';
 import type { MaintPreview, OverlapMode } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx, type NewMaintDetail } from './ctx';
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
-import { addDays, colorVar, ddmm, hm, isoDate, OVERLAP_LABEL, sameDay, STATE_LABEL } from './model';
+import { addDays, colorVar, ddmm, hm, isoDate, OVERLAP_LABEL, sameDay } from './model';
 import { errLineStyles } from '../styles/fragments';
 
 /** What saving does in each overlap mode (contract section 8, C3; the warning itself is shown in every mode). */
 const MODE_TEXT: Record<OverlapMode, string> = {
   first_holds: tr('החלון יישמר כממתין ומסומן "מתחרה". אף הזמנה לא נדחקת עד שמנהלי החדרים מחליטים.'),
-  override_notify: tr('ההזמנות החופפות יעברו ל"נדחק" (לא נמחקות) והמארגנים יקבלו הודעה עם 3 זמנים חלופיים.'),
+  override_notify: tr('ההזמנות החופפות יעברו ל"נדחק" (לא נמחקות). המארגנים לא מקבלים הודעה, וצריך להודיע להם.'),
   block: tr('השמירה חסומה. הזיזו את החלון או בחרו זמן פנוי.'),
   ask: tr('בחרו מה יקרה להזמנות החופפות.'),
 };
@@ -25,7 +28,7 @@ const MODE_TEXT: Record<OverlapMode, string> = {
 /**
  * CALENDARS-UI-2310 slice B: "חלון תחזוקה חדש" - a maintenance window over one or more rooms. The overlap with existing entries is previewed
  * before saving (POST /calendar/maintenance/preview) and always shown; what saving does follows the installation's (or the room's own)
- * overlap mode - the first confirmed holds (default, the window waits as a request), maintenance wins and the organizers are told, it cannot
+ * overlap mode - the first confirmed holds (default, the window waits as a request), maintenance wins (nobody is told yet), it cannot
  * be placed (free windows of the same length are offered), or ask each time (the planner chooses, the choice is stored with the window).
  */
 @customElement('cal-maint-drawer')
@@ -50,9 +53,6 @@ export class CalMaintDrawer extends LitElement {
     .ovl { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--sw-r-lg); background: var(--sw-warning-soft); }
     .ovl.bad { background: var(--sw-danger-soft); }
     .ovl > b { display: flex; gap: 8px; align-items: center; color: var(--sw-heading); font-size: var(--sw-fs-md); }
-    .orow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--sw-r-md); background: var(--sw-surface-solid); min-inline-size: 0; }
-    .orow .t { font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-size: var(--sw-fs-md); }
-    .orow .s { font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .modeline { font-size: var(--sw-fs-sm); color: var(--sw-text-3); display: flex; gap: 6px; align-items: center; }
     .modeline b { color: var(--sw-heading); }
     .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--sw-r-lg); background: var(--sw-surface-2); border: 1.5px solid transparent;
@@ -64,7 +64,6 @@ export class CalMaintDrawer extends LitElement {
     .opt small { display: block; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .sugg { display: flex; gap: 8px; flex-wrap: wrap; }
     ${errLineStyles}
-    .more { font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     @media (max-width: 699px) {
       .content { gap: 10px; }
       .fld { grid-template-columns: minmax(0, 1fr); }
@@ -85,6 +84,7 @@ export class CalMaintDrawer extends LitElement {
   @state() private busy = false;
   @state() private err = '';
   private timer = 0;
+  private previews = new Latest();
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -128,21 +128,28 @@ export class CalMaintDrawer extends LitElement {
     return Number.isNaN(s.getTime()) ? null : { start: s.toISOString(), end: e.toISOString() };
   }
 
+  /** CALENDAR-LOAD-FAILED-2830: what was read for the hours before goes at once, and an answer still on the way is dropped. */
   private schedule(): void {
     clearTimeout(this.timer);
+    this.previews.cancel();
+    this.preview = null;
     this.timer = window.setTimeout(() => void this.runPreview(), 250);
   }
 
   private async runPreview(): Promise<void> {
+    const current = this.previews.begin();
     const sp = this.span();
     if (!this.ctx || !sp || !this.rooms.length || !this.calId) {
       this.preview = null;
       return;
     }
     try {
-      this.preview = await this.ctx.api.maintPreview({ calendar_id: this.calId, rooms: this.rooms, ...sp });
+      const r = await this.ctx.api.maintPreview({ calendar_id: this.calId, rooms: this.rooms, ...sp });
+      if (!current()) return;
+      this.preview = r;
       this.err = '';
     } catch (e) {
+      if (!current()) return;
       this.preview = null;
       this.err = describeError(e);
     }
@@ -160,21 +167,23 @@ export class CalMaintDrawer extends LitElement {
       return;
     }
     const mode = this.preview?.mode;
-    const overlaps = this.preview?.overlaps.length ?? 0;
+    const shown = this.preview?.overlaps ?? [];
+    const wins = mode === 'override_notify' || (mode === 'ask' && this.decision === 'override_notify');
     this.busy = true;
     this.err = '';
     try {
       const out = await this.ctx.api.maintPlace({ calendar_id: this.calId, title: this.evTitle.trim(), rooms: this.rooms, ...sp, notes: this.devices.trim() || undefined,
-        overlap_decision: mode === 'ask' && overlaps ? this.decision : undefined });
-      const n = out.displaced.length;
-      emit(this, CAL_EVENTS.toast, out.event.state === 'pending' ? tr('החלון נשמר כממתין להחלטת מנהלי החדרים') : n ? tr('החלון הוצב; {n} הזמנות נדחקו והמארגנים קיבלו הודעה', { n }) : tr('חלון התחזוקה הוצב'));
+        overlap_decision: mode === 'ask' && shown.length ? this.decision : undefined, displace: wins && shown.length ? namedRows(shown) : undefined });
+      const n = wins ? shown.length : 0; // what was sent, as in the approvals: the answer names a date of a series twice (the date and its series)
+      emit(this, CAL_EVENTS.toast, out.event.state === 'pending' ? tr('החלון נשמר כממתין להחלטת מנהלי החדרים') : n ? tr('החלון הוצב. {n} הזמנות נדחקו. צריך להודיע למארגנים.', { n }) : tr('חלון התחזוקה הוצב'));
       emit(this, CAL_EVENTS.changed);
       this.close();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'maintenance_overlap') this.err = tr('אי אפשר להציב את החלון מעל הזמנה. בחרו אחד מהזמנים הפנויים.');
+      await this.runPreview(); // first: a preview that came clears the line, and the refusal has to stay on the screen
+      if (e instanceof ApiError && e.code === 'displace_changed') this.err = tr('ההזמנות שהחלון ידחק השתנו. הרשימה עודכנה. צריך לבדוק אותה ולשמור שוב.');
+      else if (e instanceof ApiError && e.code === 'maintenance_overlap') this.err = tr('אי אפשר להציב את החלון מעל הזמנה. בחרו אחד מהזמנים הפנויים.');
       else if (e instanceof ApiError && e.code === 'overlap_decision_required') this.err = tr('יש חפיפה עם הזמנות קיימות. יש לבחור מה לעשות.');
       else this.err = calErrorText(e);
-      void this.runPreview();
     } finally {
       this.busy = false;
     }
@@ -199,8 +208,6 @@ export class CalMaintDrawer extends LitElement {
     const sp = this.span();
     const dayText = sp ? (sameDay(new Date(sp.start), now) ? tr('היום') : ddmm(new Date(sp.start))) : '';
     const label = blocked ? tr('אי אפשר לשמור') : overlaps.length && mode === 'first_holds' ? tr('שמירה כממתין להחלטה') : tr('הצבת החלון');
-    const shown = overlaps.slice(0, this.ctx?.device === 'phone' ? 2 : 3);
-    const roomName = (id: string) => this.ctx?.cals.find((c) => c.id === id)?.name ?? '';
     return html`<sw-drawer modal open heading=${tr('חלון תחזוקה חדש')} subheading=${`${this.rooms.length === 1 ? tr('{n} חדר', { n: this.rooms.length }) : tr('{n} חדרים', { n: this.rooms.length })}${dayText ? ` · ${dayText}` : ''}`}
         data-maint-drawer data-mode=${mode} @close=${this.onDrawerClose}>
         <div class="content">
@@ -222,13 +229,10 @@ export class CalMaintDrawer extends LitElement {
             @input=${(e: Event) => (this.devices = (e.target as HTMLInputElement).value)}></div>
           ${overlaps.length ? html`<div class=${`ovl ${mode === 'block' ? 'bad' : ''}`} data-overlaps>
             <b><sw-icon name="warning" size="16"></sw-icon>${tr('החלון חופף ל-')}<span class="num">${overlaps.length}</span> ${overlaps.length === 1 ? tr('הזמנה') : tr('הזמנות')}</b>
-            ${shown.map((o) => html`<div class="orow" data-overlap=${o.event_id}><div class="grow"><div class="t ell" title=${o.title ?? tr('תפוס')}>${o.title ?? tr('תפוס')}</div>
-              <div class="s ell">${roomName(o.calendar_id)}${o.organizer?.name ? ` · ${o.organizer.name}` : ''}</div></div>
-              <b class="num ltr">${hm(o.start)}–${hm(o.end)}</b><span class=${`chip ${o.state === 'confirmed' ? 'ok' : 'dash'}`}>${o.state === 'confirmed' ? tr('מאושר') : STATE_LABEL[o.state]}</span></div>`)}
-            ${overlaps.length > shown.length ? html`<span class="more num">${tr('ועוד {n}', { n: overlaps.length - shown.length })}</span>` : nothing}</div>
+            <cal-displace-list bare .ctx=${this.ctx} .rows=${overlaps} .few=${this.ctx?.device === 'phone' ? 2 : 3}></cal-displace-list></div>
             <div class="modeline"><sw-icon name="info" size="14"></sw-icon>${tr('לפי ההגדרה:')} <b>${OVERLAP_LABEL[mode]}</b></div>
             ${mode === 'ask' ? html`<div role="radiogroup" aria-label=${tr('מה יקרה להזמנות')} style="display:flex;flex-direction:column;gap:6px">
-                <button type="button" class="opt" role="radio" aria-checked=${String(this.decision === 'override_notify')} data-decision="override_notify" @click=${() => (this.decision = 'override_notify')}><span class="rad"></span><span><b>${tr('התחזוקה גוברת')}</b><small>${tr('ההזמנות נדחקות והמארגנים מקבלים הודעה')}</small></span></button>
+                <button type="button" class="opt" role="radio" aria-checked=${String(this.decision === 'override_notify')} data-decision="override_notify" @click=${() => (this.decision = 'override_notify')}><span class="rad"></span><span><b>${tr('התחזוקה גוברת')}</b><small>${tr('ההזמנות נדחקות. צריך להודיע למארגנים')}</small></span></button>
                 <button type="button" class="opt" role="radio" aria-checked=${String(this.decision === 'block')} data-decision="block" @click=${() => (this.decision = 'block')}><span class="rad"></span><span><b>${tr('לא להציב')}</b><small>${tr('לחזור ולבחור זמן אחר')}</small></span></button></div>`
               : html`<div class="muted" data-mode-text>${MODE_TEXT[mode]}</div>`}
             ${blocked && pv?.alternatives.length ? html`<div class="sugg" data-alternatives>${pv.alternatives.slice(0, 3).map((a) => html`<button type="button" class="btn sm" @click=${() => this.useAlt(a)}>

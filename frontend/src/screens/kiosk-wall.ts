@@ -4,6 +4,7 @@ import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-camera-tile';
 import '../components/sw-badge';
 import '../components/sw-icon';
+import '../components/sw-incoming-call';
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { isApi, onSession } from '../api/session';
 import { snapshotUrl, type ProductSettings } from '../api/media';
@@ -214,10 +215,23 @@ export class KioskWall extends LitElement {
       color: var(--sw-on-video);
       padding-block: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-bottom, 0px));
       padding-inline: max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-left, 0px));
-      gap: 12px;
+      --k-gap: 12px;
+      gap: var(--k-gap);
       --k-wash: var(--sw-video-hover);
       --k-line: var(--sw-video-line);
       --sw-tile-backdrop: var(--sw-video-bg); /* KIOSK-WALL-2641: what the painted corners of a live tile repaint */
+    }
+    /* CALL-ON-WALL-KIOSK-2830: a call starts where the header ends, so the state of the system stays in sight; it takes no room of its own.
+       When the page is taller than the screen and was scrolled, it stays at the top edge (sticky makes a layer, so the layer is the card's own) */
+    .call {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2147482000;
+      flex: none;
+      block-size: 0;
+      margin-block-end: calc(-1 * var(--k-gap));
+      --call-position: absolute;
+      --call-top: 0;
     }
     header,
     .stats {
@@ -575,7 +589,7 @@ export class KioskWall extends LitElement {
       :host {
         padding-block: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-bottom, 0px));
         padding-inline: max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-left, 0px));
-        gap: 10px;
+        --k-gap: 10px;
       }
       .end {
         display: contents; /* the clock has a row of its own here, the state and the exit go where there is room */
@@ -994,6 +1008,7 @@ export class KioskWall extends LitElement {
           <a class="exit" href=${addressOpen('#/live/wall') || !this.view.view ? '#/live/wall' : wallHref({ id: this.view.view })} data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
         </div>
       </header>
+      <div class="call"><sw-incoming-call screen></sw-incoming-call></div>
       ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
       ${areaGone ? html`<div class="gone" role="status" data-kiosk-area-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('האזור לא נמצא')}</b><span>${tr('ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.')}</span></div>` : nothing}

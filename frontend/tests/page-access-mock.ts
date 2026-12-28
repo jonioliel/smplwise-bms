@@ -2,6 +2,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { PageAccessBody, PageAccessDocument } from '../src/api/page-access';
 import type { PageLimits } from '../src/shell/page-gate';
 import { ADMIN, markOf, sampleDocs, word, type Lang } from './page-access-fixtures';
+import { knowsEnglish } from './helpers/page-lang';
 import { permissionLabels } from './helpers/permission-labels';
 
 /**
@@ -56,6 +57,7 @@ export const VIEWS = (lang: Lang = 'he') =>
 
 export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown>; modules?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
   const lang = opts.lang ?? 'he';
+  if (lang === 'en') await knowsEnglish(page);
   const docs = sampleDocs(lang);
   const sockets: WebSocketRoute[] = [];
   const st: PageAccessMock = {
@@ -148,6 +150,11 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: permissionLabels(lang), sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
     if (p === 'access/groups') return json(route, { groups: [], can_manage: true, delegated: false });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
+    if (p === 'access/page-access/settings') {
+      const body = req.postDataJSON() as { alarm_pages: 'everywhere' | 'pages' };
+      for (const d of Object.values(docs)) d.alarm_pages = body.alarm_pages;
+      return json(route, body);
+    }
     if (p === 'access/page-access' || p.startsWith('access/page-access/')) return pageAccess(route, req.method(), p.slice('access/page-access/'.length));
     return json(route, { code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
   });

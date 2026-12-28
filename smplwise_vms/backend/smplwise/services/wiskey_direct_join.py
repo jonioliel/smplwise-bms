@@ -60,6 +60,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -597,6 +598,13 @@ def v2_refused_lease_error(code: str) -> Any:
     return ApiError(503, V2_REFUSED_LEASE_CODE, UNAVAILABLE_TEXT, details={"outcome": "not_sent", "error": str(code)[:96]})
 
 
+def _reason_code(exc: BaseException) -> str:
+    """PEOPLE-WRITES-OPEN-2830: the refusal's own code for the log. Only the shape of a code is let through (`source_unavailable:timeout`),
+    so a text that could name a person or an address is never written; the log then says that there is no code."""
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}(:[a-z0-9_]{1,64})?", code) else "no code"
+
+
 class DirectJoin:
     """What `startup` installs (only when (1) and (2) of the rule hold): the session, both ports, the lineage and the writer factory."""
 
@@ -773,7 +781,7 @@ class DirectJoin:
         try:
             return self.session.run_sync(go(), timeout)
         except Exception as exc:  # noqa: BLE001 - recovery is retried before the first write of the scope
-            log.info("wiskey people write: startup recovery deferred (%s)", type(exc).__name__)
+            log.info("wiskey people write: startup recovery deferred (%s, %s)", type(exc).__name__, _reason_code(exc))
             return None
 
     async def native_write(self, command: str, business: Mapping[str, Any], *, actor: Any, decision: Any,

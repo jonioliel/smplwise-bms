@@ -7,6 +7,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-dialog';
+import { confirmDialog } from '../components/confirm-dialog';
 import '../xsection/sw-floor-home-link';
 import { describeError } from '../api/client';
 import { isApi } from '../api/session';
@@ -14,7 +15,7 @@ import { loadTree, type HomeLinks } from '../api/catalog';
 import type { Floor } from '../api/types';
 import { loadXsData, type XsData } from '../xsection/xs-data';
 import { detect, health, levelWaiting, MAPPING_SETTING_CHOICES, resolve, summarize, tableRows, type MappingSettings, type Target } from '../api/mapping-engine';
-import { BUILDING_REACH_CHOICES, BUILDING_REACH_TEXT, loadMapping, restoreVersion, saveSettings, setBuildingReach, setMultiBuilding, type BuildingReach, type MappingData, type MappingVersion } from '../api/mapping';
+import { AREA_RULES, BUILDING_REACH_CHOICES, BUILDING_REACH_TEXT, loadMapping, restoreVersion, saveSettings, setAreaRule, setAreaRuleDoors, setBuildingReach, setMultiBuilding, type AreaRule, type BuildingReach, type MappingData, type MappingVersion } from '../api/mapping';
 import { tr } from '../i18n/msg/system-b';
 import { FILTER_MODES, needsCheck, REVIEW_MODES, setFilterMode, setReview, type FilterMode, type ReviewMode } from '../api/mb-safety';
 import './mb-enable-check';
@@ -502,7 +503,7 @@ export class SystemMapping extends LitElement {
       <sw-segmented label=${SETTING_TEXT[k].label} value=${String(d.settings[k])}
         @change=${(e: CustomEvent<SegmentedChange>) => { const v = (MAPPING_SETTING_CHOICES[k] as readonly MappingSettings[K][]).find((x) => String(x) === e.detail.value); if (v !== undefined) void this.setSetting(k, v); }}
         .options=${(MAPPING_SETTING_CHOICES[k] as readonly MappingSettings[K][]).map((v) => ({ value: String(v), label: (SETTING_TEXT[k].options as Record<string, string>)[v as string], attrs: { 'data-mapping-option': String(v) } }))}></sw-segmented></div>`;
-    return html`<sw-card heading=${tr('איך המיפוי מתנהג')} data-mapping-settings>${row('floor_inherit')}${row('auto_insert')}${row('new_token')}${this.renderReach()}${this.renderReview()}${this.renderFilter()}</sw-card>`;
+    return html`<sw-card heading=${tr('איך המיפוי מתנהג')} data-mapping-settings>${row('floor_inherit')}${row('auto_insert')}${row('new_token')}${this.renderReach()}${this.renderAreaRule()}${this.renderAreaRuleDoors()}${this.renderReview()}${this.renderFilter()}</sw-card>`;
   }
 
   /** Round 14 (owner 02.11): what a building-scoped role binding reaches while the multi-building switch is on - an installation setting,
@@ -516,6 +517,84 @@ export class SystemMapping extends LitElement {
       <span class="h">${cur === 'map_and_mapping' ? tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו, וגם בהתקנים שהאזור שלהם ממופה לבניין.') : tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו בלבד.')} ${tr('חל רק כשריבוי בניינים פעיל.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
       <sw-segmented label=${tr('הרשאת בניין לפי')} value=${cur} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => { const v = e.detail.value as (typeof BUILDING_REACH_CHOICES)[number]; if (v !== cur) this.pendingReach = v; }}
         .options=${BUILDING_REACH_CHOICES.map((v) => ({ value: v, label: BUILDING_REACH_TEXT[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
+  }
+
+  /** AREA-RULE-2830: a device that is marked on a floor a person may use, while its area belongs to a place that is denied to him. */
+  private renderAreaRule() {
+    const d = this.data!;
+    const cur: AreaRule = d.area_rule ?? 'map';
+    const can = d.can_set_reach === true && !this.busy;
+    const text: Record<AreaRule, string> = { map: tr('הסימון במפה'), area: tr('האזור') };
+    const label = tr('התקן שמסומן בקומה מותרת, והאזור שלו חסום');
+    return html`<div class="set" data-mapping-setting="area_rule">
+      <span class="l">${label}</span>
+      <span class="h">${cur === 'map' ? tr('הסימון במפה קובע: מי שהקומה מותרת לו רואה את ההתקן ומפעיל אותו לפי ההרשאות.') : tr('האזור קובע: מי שהאזור חסום לו לא רואה את ההתקן, גם כשהוא מסומן בקומה שמותרת לו.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
+      <sw-segmented label=${label} .value=${live(cur)} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => void this.setAreaRule(e.detail.value as AreaRule)}
+        .options=${AREA_RULES.map((v) => ({ value: v, label: text[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
+  }
+
+  /** AREA-RULE-DOORS-2830: the same about opening a door; asked only while it changes anything (the mark decides, and the mapping counts). */
+  private renderAreaRuleDoors() {
+    const d = this.data!;
+    if ((d.area_rule ?? 'map') !== 'map' || !d.area_rule_doors || !d.multi_building || d.building_reach === 'map') return nothing;
+    const cur = d.area_rule_doors;
+    const can = d.can_set_reach === true && !this.busy;
+    const text: Record<AreaRule, string> = { area: tr('האזור'), map: tr('הסימון במפה') };
+    const label = tr('פתיחת דלתות ומנעולים כאלה');
+    return html`<div class="set" data-mapping-setting="area_rule_doors">
+      <span class="l">${label}</span>
+      <span class="h">${cur === 'area' ? tr('האזור קובע: דלתות ומנעולים שהאזור החסום סגר למשתמש נשארים סגורים לו.') : tr('הסימון במפה קובע: מי שהקומה מותרת לו פותח גם דלתות ומנעולים, לפי ההרשאות.')}</span>
+      <sw-segmented label=${label} .value=${live(cur)} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => void this.setAreaRuleDoors(e.detail.value as AreaRule)}
+        .options=${(['area', 'map'] as const).map((v) => ({ value: v, label: text[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
+  }
+
+  private async setAreaRuleDoors(mode: AreaRule) {
+    if (!this.data || this.busy || this.data.area_rule_doors === mode) return;
+    const ok = await confirmDialog({
+      heading: tr('לשנות מי פותח את הדלתות האלה?'),
+      body: mode === 'map' ? tr('דלתות ומנעולים שהאזור החסום סגר ייפתחו למי שהקומה מותרת לו, לפי ההרשאות שלו.') : tr('דלתות ומנעולים שהאזור החסום סוגר ייסגרו שוב למשתמש, גם כשהם מסומנים בקומה שמותרת לו.'),
+      confirmLabel: tr('שנה'), cancelLabel: tr('ביטול'),
+    });
+    if (!ok || !this.data) {
+      this.requestUpdate();
+      return;
+    }
+    this.busy = true;
+    this.message = '';
+    try {
+      const r = await setAreaRuleDoors(mode);
+      this.data = { ...this.data, area_rule_doors: r.mode };
+      this.message = tr('ההגדרה נשמרה.');
+    } catch (err) {
+      this.error = describeError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** It decides who reaches a device, so it is confirmed, as the building permission above. */
+  private async setAreaRule(mode: AreaRule) {
+    if (!this.data || this.busy || (this.data.area_rule ?? 'map') === mode) return;
+    const ok = await confirmDialog({
+      heading: tr('לשנות מה קובע לגבי ההתקנים האלה?'),
+      body: mode === 'map' ? tr('מי שהקומה מותרת לו יראה ויפעיל גם התקנים שהאזור שלהם חסום לו, אם הם מסומנים בקומה.') : tr('התקנים שהאזור שלהם חסום למשתמש ייצאו מההרשאה שלו, גם כשהם מסומנים בקומה שמותרת לו.'),
+      confirmLabel: tr('שנה'), cancelLabel: tr('ביטול'),
+    });
+    if (!ok || !this.data) {
+      this.requestUpdate();
+      return;
+    }
+    this.busy = true;
+    this.message = '';
+    try {
+      const r = await setAreaRule(mode);
+      this.data = { ...this.data, area_rule: r.mode };
+      this.message = tr('ההגדרה נשמרה.');
+    } catch (err) {
+      this.error = describeError(err);
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** MULTI-BUILDING-SAFETY-2500 (owner 22.11, Q63): whether turning the switch on needs the check - an installation setting, changed only by

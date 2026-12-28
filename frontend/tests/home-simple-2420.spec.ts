@@ -311,7 +311,7 @@ test.describe('HOME-SIMPLE-2420 administrator page', () => {
     const admin = page.locator('sw-home-admin');
     await expect(admin.locator('[data-home-detail] h3')).toHaveText('נועה לביא');
     await admin.locator('sw-toggle[label="ממשק ביתי בלבד"]').click();
-    await expect.poll(() => puts.map((p) => JSON.stringify(p.body))).toContain('{"home_only":true}');
+    await expect.poll(() => puts.map((p) => JSON.stringify(p.body))).toContain('{"changes":{"home_only":true},"was":{"home_only":false}}');
     expect(puts[0].url).toContain('home/policies/dev-noa');
     await admin.locator('[data-home-user="dev-jon"]').click();
     await expect(admin.locator('sw-toggle[label="ממשק ביתי בלבד"]')).toHaveAttribute('disabled', '');

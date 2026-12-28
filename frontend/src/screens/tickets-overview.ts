@@ -614,11 +614,16 @@ export class TicketsOverview extends LitElement {
       this.rfqs = all;
       this.rfqFailed = false;
       const awarded = all.filter((r) => r.state === 'awarded' || r.state === 'ordered').slice(0, DETAIL_CAP);
-      const got = await Promise.all(awarded.map((r) => rfq.get(r.id).catch(() => null)));
+      let missed = false; // LOAD-FAILED-REST-B-2830: a detail that did not come leaves its dates out, and that is said; a refusal is not a failure
+      const got = await Promise.all(awarded.map((r) => rfq.get(r.id).catch((e: unknown) => {
+        if (!(e instanceof ApiError && (e.status === 403 || e.status === 404))) missed = true;
+        return null;
+      })));
       const next = new Map<string, RfqDetail>();
       for (const g of got) if (g) next.set(g.id, g);
       if (!live()) return;
       this.details = next;
+      this.rfqFailed = missed;
     }).catch((e: unknown) => {
       if (!live()) return;
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {

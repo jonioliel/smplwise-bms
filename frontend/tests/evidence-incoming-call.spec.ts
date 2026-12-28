@@ -144,7 +144,7 @@ test.describe('incoming call banner', () => {
     await expect(inBanner(page, '[data-call-door-ask="1"]')).toContainText('לפתוח את שער?');
     expect(m.stations.released).toEqual([]);
     await shot(page, info, 'banner-door-ask');
-    await inBanner(page, '[data-call-door-yes]').click();
+    await inBanner(page, '[data-call-door-yes] button').click();
     // DOOR-RESULT-2630: worded by the release answer (the mock's `{accepted: true}`: the station accepted the command), never "opened"
     await expect(inBanner(page, '[data-call-note="ok"]')).toHaveText('פתיחה נשלחה · הפקודה התקבלה בעמדה');
     await expect(inBanner(page, '[data-call-note="ok"]')).toHaveAttribute('data-door-outcome', 'accepted');

@@ -31,9 +31,9 @@ import sqlite3
 from dataclasses import asdict, dataclass
 
 from ..errors import ApiError
-from ..rbac import INSTALLATION, STATION, Decision, Principal, authorize, legacy_name_of
+from ..rbac import INSTALLATION, STATION, Decision, Evaluator, Principal, authorize, legacy_name_of
 from ..rbac import _active_bindings as rbac_active_bindings
-from . import ha_scope, intercom_doors
+from . import building_scope, ha_scope, intercom_doors
 
 DOOR_OPEN = "access.doors.open"  # WXPERM: the door-only permission the rule judges
 RELEASE = "access.release"  # its legacy name (rbac.LEGACY_PERMISSIONS): honoured through the role expansion, never checked here
@@ -66,35 +66,47 @@ def _from(decision: Decision, permission: str) -> DoorDecision:
     return DoorDecision(decision.allowed, decision.reason, permission if decision.allowed else None, scope[0], scope[1], decision.binding_id, decision.role_id)
 
 
-def _entity_targets(conn: sqlite3.Connection, entity_id: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+def _entity_targets(conn: sqlite3.Connection, entity_id: str, area: bool) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]]]:
     """The scope targets of a lock entity that may ALLOW door.unlock (installation, then each floor it has its own anchor
     on) and those that may only DENY (the floors a shared room mirrors it to, and every floor of such a room: a deny there
     wins, as in ha_scope.control_decision). SEC-WXD M2: a shared room widens nobody's door.unlock to another floor (the
-    alarm's rule, ha_scope.own_placements); the anchors themselves are guarded by `placement_allowed`."""
+    alarm's rule, ha_scope.own_placements); the anchors themselves are guarded by `placement_allowed`. Last, what its area belongs to through
+    the home mapping: the building may allow (while the mapping gives anything) and deny, the floor may only deny."""
     placed = ha_scope.placements(conn).get(entity_id, [])
     targets = [INSTALLATION] + [("floor", p["floor_id"]) for p in placed if not p.get("shared_from")]
     deny_only = [("floor", p["floor_id"]) for p in placed if p.get("shared_from")] + [("floor", f) for p in placed for f in p.get("share_floors") or ()]
-    from . import building_scope
-
-    if building_scope.mapping_reach_on(conn):  # round 14 (owner 02.11): a building binding also reaches through the home mapping
+    by_area: list[tuple[str, str]] = []
+    if area:
         mapped = building_scope.entity_targets(conn).get(entity_id)
         if mapped is not None:
-            targets.append(("building", mapped[0]))
-            if mapped[1] is not None:
-                deny_only.append(("floor", mapped[1]))
-    return targets, deny_only
+            by_area = [("building", mapped[0])] + ([("floor", mapped[1])] if mapped[1] is not None else [])
+    return targets, deny_only, by_area
 
 
 def _unlock_decisions(conn: sqlite3.Connection, principal: Principal, entity_ids: list[str]) -> tuple[Decision | None, Decision | None]:
-    """(first allowing door.unlock decision, first explicit deny) over every target of the given lock entities."""
+    """(first allowing door.unlock decision, first explicit deny) over every target of the given lock entities. A deny on the place its area
+    belongs to does not count against a mark on a floor of his, unless a setting says that the area decides (AREA-RULE-2830, as ha_scope;
+    AREA-RULE-DOORS-2830: for doors it does by default, while the mapping counts)."""
     allow: Decision | None = None
+    gives = building_scope.mapping_reach_on(conn)  # round 14 (owner 02.11): a building binding also reaches through the home mapping
+    who = Evaluator(conn, principal)
+    who.authorize(UNLOCK, INSTALLATION)
+    area = gives or ha_scope._denied_somewhere(who, UNLOCK)  # what a deny takes counts whether the mapping gives anything or not
     for eid in entity_ids:
-        targets, shared = _entity_targets(conn, eid)
+        targets, shared, by_area = _entity_targets(conn, eid, area)
+        marked = False
         for target in targets + shared:
             d = authorize(conn, principal, UNLOCK, target)
             if d.reason == "explicit_deny":
                 return None, d
-            if d.allowed and allow is None and target in targets:
+            if d.allowed and target in targets:
+                allow = allow or d
+                marked = marked or target[0] == "floor"
+        for target in by_area:
+            d = authorize(conn, principal, UNLOCK, target)
+            if d.reason == "explicit_deny" and not (marked and building_scope.area_rule(conn) == "map" and not building_scope.doors_by_area(conn)):
+                return None, d
+            if gives and d.allowed and allow is None and target[0] == "building":
                 allow = d
     return allow, None
 
@@ -238,5 +250,5 @@ def unlock_reason(conn: sqlite3.Connection, principal: Principal, entity_id: str
     if not scope.holds_somewhere:
         return "no_permission"
     if not scope.sees(entity_id):
-        return "not_placed"
+        return "no_permission" if getattr(scope.floors, "everywhere", False) else "not_placed"  # held everywhere: a denied place keeps it, not a missing mark
     return "ok" if can_control else "no_control"

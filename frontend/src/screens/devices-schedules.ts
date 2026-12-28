@@ -27,6 +27,7 @@ import { aIcon, type AutomationIconName } from '../components/automation-icons';
 import { measureHeaderBar } from '../styles/media-page';
 import { KeyedMemo, NewestApplied, SingleFlight } from './editor-guards';
 import { ApiError } from '../api/client';
+import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
 import { isApi } from '../api/session';
 import { autoApi, autoReady } from '../api/automations-demo';
 import { applyAutomationsGlass } from '../styles/glass';
@@ -560,14 +561,15 @@ export class DevicesSchedules extends LitElement {
   private async restore(trashId: string, item?: TrashItem) {
     try {
       const r = await restoreFromTrash(trashId);
-      this.say(tr('"{name}" שוחזר', { name: r.schedule.display_name }), 'ok', { label: tr('פתיחה'), run: () => this.go(r.schedule.id) });
+      if (isScheduleUnknown(r)) this.say(scheduleUnknownText(), 'error');
+      else this.say(tr('"{name}" שוחזר', { name: r.schedule.display_name }), 'ok', { label: tr('פתיחה'), run: () => this.go(r.schedule.id) });
       await this.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'lowering_confirmation_required' && item) {
         this.trashLowering = item;
         return;
       }
-      this.say(scheduleErrorText(err), 'error');
+      this.say(isScheduleUnknown(err) ? scheduleUnknownText() : scheduleErrorText(err), 'error');
       await this.refresh();
     }
   }
@@ -582,11 +584,12 @@ export class DevicesSchedules extends LitElement {
     try {
       const r = await restoreFromTrash(item.trash_id, { confirm_lowering: true, alarm_code: e.detail?.alarm_code ?? null });
       this.trashLowering = null;
-      this.say(tr('"{name}" שוחזר', { name: r.schedule.display_name }), 'ok', { label: tr('פתיחה'), run: () => this.go(r.schedule.id) });
+      if (isScheduleUnknown(r)) this.say(scheduleUnknownText(), 'error');
+      else this.say(tr('"{name}" שוחזר', { name: r.schedule.display_name }), 'ok', { label: tr('פתיחה'), run: () => this.go(r.schedule.id) });
       await this.refresh();
     } catch (err) {
       this.trashLowering = null;
-      this.say(scheduleErrorText(err), 'error');
+      this.say(isScheduleUnknown(err) ? scheduleUnknownText() : scheduleErrorText(err), 'error');
     }
   }
 
@@ -1116,7 +1119,7 @@ export class DevicesSchedules extends LitElement {
         ? html`<schedule-drawer ?open=${!!drawerId} .schedule=${this.detail} .status=${this.status} ?missing=${this.detailMissing} @drawer-close=${() => this.go('')} @edit=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}/edit`)} @changed=${this.onChanged} @deleted=${this.onDeleted} @copied=${this.onCopied}></schedule-drawer>`
         : nothing}
       ${scr.kind === 'ready' && this.createOpen
-        ? html`<schedule-create-dialog .open=${true} @close=${() => (this.createOpen = false)} @created=${(e: CustomEvent<{ id: string }>) => { this.createOpen = false; void this.refresh(); this.go(e.detail.id); }}></schedule-create-dialog>`
+        ? html`<schedule-create-dialog .open=${true} @close=${() => (this.createOpen = false)} @unsure=${() => void this.refresh()} @created=${(e: CustomEvent<{ id: string }>) => { this.createOpen = false; void this.refresh(); this.go(e.detail.id); }}></schedule-create-dialog>`
         : nothing}
       ${this.trashLowering
         ? html`<schedule-lowering-dialog .open=${true} .summary=${{ entities: this.trashLowering.entities.filter((e) => e.sensitive).map((e) => e.name), times: [], text: tr('השחזור יחזיר תזמון שפותח או מנטרל {names} גם כשאיש אינו נמצא במקום.', { names: this.trashLowering.entities.filter((e) => e.sensitive).map((e) => e.name).join(', ') }) }} .needsCode=${false} @confirm=${(e: CustomEvent<{ alarm_code: string | null }>) => void this.confirmTrashLowering(e)} @close=${() => (this.trashLowering = null)}></schedule-lowering-dialog>`

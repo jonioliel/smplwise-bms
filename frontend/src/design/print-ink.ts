@@ -14,3 +14,6 @@ export const PRINT_INK = {
   /** the QR code's frame and the rules between the parts */
   rule: '#d0d6e1',
 } as const;
+
+/** STICKER-SCREENS-2820: a printed fault label (maintenance/stickers-model.ts) and its picture on the screen: black on white, because the code has to be read by a phone. */
+export const LABEL_INK = { paper: '#fff', ink: '#111', muted: '#333', cut: '#bbb', code: '#000' } as const;

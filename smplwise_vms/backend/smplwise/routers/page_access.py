@@ -16,6 +16,7 @@ from ..i18n import localize_for, t
 from ..rbac import INSTALLATION, Principal, audited_refusal, effective_permissions, require
 from ..services import page_access as pa
 from ..services import page_access_admin as admin
+from ..services import page_access_alarm
 from ..wire import page_access as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -55,6 +56,10 @@ class ChoiceBody(_Body):
     revision: int = Field(ge=0)
 
 
+class SettingsBody(_Body):
+    alarm_pages: Literal["everywhere", "pages"]
+
+
 class PagesBody(_Body):
     pages: list[str] = Field(min_length=1, max_length=PAGES_MAX)
 
@@ -64,13 +69,17 @@ def _subject(conn: sqlite3.Connection, kind: str, sid: str) -> None:
         raise not_found(t("page_access.subject_unknown"))
 
 
+def _authority(conn: sqlite3.Connection, principal: Principal) -> None:
+    require(conn, principal, "rbac.assign", INSTALLATION)
+    require(conn, principal, "rbac.roles.manage", INSTALLATION)
+
+
 def _writer(conn: sqlite3.Connection, principal: Principal, kind: str, sid: str, request: Request) -> None:
     """Who may change a choice. Both permissions go through require(): the refusal is audited and the step-up gate is asked."""
     mine = pa.limits(conn, principal)
     # a limited person holds neither permission (page_access.GRANTING): he is told why, once it is known that he would hold them otherwise
     if mine is None or not pa.GRANTING <= set(effective_permissions(conn, principal, INSTALLATION, limited=False)):
-        require(conn, principal, "rbac.assign", INSTALLATION)
-        require(conn, principal, "rbac.roles.manage", INSTALLATION)
+        _authority(conn, principal)
     _subject(conn, kind, sid)
 
     def refuse(status: int, code: str) -> ApiError:
@@ -93,6 +102,14 @@ def _document(conn: sqlite3.Connection, principal: Principal, kind: str, sid: st
 def list_choices(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "identity.directory.read", INSTALLATION)
     return admin.summary(conn)
+
+
+@router.put("/access/page-access/settings", **wire(W.PageAccessSettings))
+def put_settings(body: SettingsBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """ALARM-PAGES-2830: what closing the two alarm pages to a person takes away, for everybody whose pages are chosen."""
+    _authority(conn, principal)
+    page_access_alarm.set_rule(conn, settings_of(request), principal, body.alarm_pages, _rid(request))
+    return {"alarm_pages": body.alarm_pages}
 
 
 @router.get("/access/page-access/{kind}/{subject_id}", **wire(W.PageAccessDocument))

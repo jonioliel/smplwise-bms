@@ -34,11 +34,11 @@ test.describe('PRESENCE-2280 layout vs mockup', () => {
       const req = route.request();
       const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '');
       const json = (b: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
-      if (req.method() === 'PUT') {
+      if (req.method() !== 'GET') {
         puts.push({ path: p, body: req.postDataJSON() });
-        if (p.endsWith('/sensors')) {
-          const ids = (req.postDataJSON() as { entity_ids: string[] }).entity_ids;
-          sensors.forEach((s) => (s.tagged = ids.includes(s.entity_id)));
+        if (req.method() === 'PATCH' && p.endsWith('/sensors')) { // LOST-EDITS-REST-B-2830: only the sensor that was pressed
+          const { add = [], remove = [] } = req.postDataJSON() as { add?: string[]; remove?: string[] };
+          sensors.forEach((s) => (s.tagged = add.includes(s.entity_id) || (s.tagged && !remove.includes(s.entity_id))));
         }
         return json({ sensors, rooms: ROOMS.map((r) => ({ area_id: r.area_id, name: r.name })), settings });
       }

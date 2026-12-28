@@ -147,6 +147,15 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
     expect(L.minorOf('221.18')).toBe(22118);
     expect(L.minorOf('1234567.89')).toBe(123456789);
   });
+
+  test('a sum of a bill has its agorot also when it is whole', () => {
+    // Arabic and Russian, which wait for their words: unit-resident-lang-2750.spec.ts
+    for (const lang of ['he', 'en'] as const) {
+      for (const [sum, whole] of [['10.00', '10'], ['60', '60'], ['0.00', '0']]) expect(L.sumText(lang, sum), lang).toContain(`${whole}.00`);
+      expect(L.sumText(lang, '424.80'), lang).toContain('424.80');
+      expect(L.sumText(lang, '424.80'), lang).toContain('₪');
+    }
+  });
 });
 
 test.describe('RESIDENT-BILLS-UI-2800 the card', () => {
@@ -583,11 +592,11 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     w = await world(story({ bills: ok(d), 'bills/usage': ok(use), ...Object.fromEntries(d.items.map((b) => [`bills/${b.kind}/${b.id}`, ok(billOf(b, { amount: bad }))])) }));
     await w.start('payments');
     expect(w.words()).toContain('אין נתונים');
-    expect(w.words()).not.toMatch(/NaN|null|(^|[^\d.,])0\s*‏?₪/);
+    expect(w.words()).not.toMatch(/NaN|null|(^|[^\d.,])0([.,]00)?\s*‏?₪/);
     await w.press('[data-action="bills-all"]');
     for (const id of ['x1', 'x2', 'x3']) {
       await w.press(`[data-bill="${id}"]`);
-      expect(w.words(), id).not.toMatch(/NaN|null|undefined|Invalid|ב־\.| - ‏?$|(^|[^\d.,])0\s*‏?₪/);
+      expect(w.words(), id).not.toMatch(/NaN|null|undefined|Invalid|ב־\.| - ‏?$|(^|[^\d.,])0([.,]00)?\s*‏?₪/);
       if (id === 'x2') expect(w.all('[data-card="receipt"] li'), 'the sum alone; no empty date, name or means').toHaveLength(1);
       await w.press('[data-action="bills-back"]');
     }

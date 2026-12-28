@@ -192,6 +192,7 @@ const he = {
 
   // the handler's own numbers ("שלי")
   myGroup: 'המספרים שלי',
+  myFailed: 'המספרים שלי לא נטענו',
   myOpen: '{f:פתוחות|m:פתוחים} אצלי',
   myWaiting: '{f:מחכות|m:מחכים} לי',
   myOverdue: 'באיחור',

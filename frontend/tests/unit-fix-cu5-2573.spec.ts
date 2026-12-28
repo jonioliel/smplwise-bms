@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import * as water from '../src/api/water';
 import * as readings from '../src/api/electricity-readings';
 import * as elecFormat from '../src/electricity/elec-format';
+import * as readingUse from '../src/electricity/reading-use';
 import * as elevators from '../src/elevators/model';
 import type { Elevator, ElevatorState, HistorySegment } from '../src/api/elevators';
 
@@ -77,7 +78,7 @@ test('CU5-13: an anchor day 29-31 is clamped to the month like the server (no in
 });
 
 test('CU5-01: the "already measured" outcome has its own words in Hebrew and English', () => {
-  const text = fn<(reason: string, fallback?: string) => string>(readings, 'effectText');
+  const text = fn<(reason: string) => string>(readingUse, 'onlyKept'); // what the screens say since WATER-OPENING-READING-2830
   expect(text('already_measured')).toContain('כבר נמדדה');
   expect((readings.EFFECT_LABEL as Record<string, string>).already_measured).toBe('להשוואה');
 });

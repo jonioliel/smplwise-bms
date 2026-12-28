@@ -7,7 +7,7 @@ import { apiBlob, del, get, path, post, put, query, upload } from './client';
 import type { ShiftAlertTake } from './generated/wire-shift-alert';
 import type { ShiftEndEvent, ShiftEndSlot, ShiftEndTeam } from './generated/wire-shift-events';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
-import type { ShiftAbsence, ShiftNextSlot, ShiftRunning, ShiftSlotRef, ShiftTaskRules } from './generated/wire-shift-roster';
+import type { ShiftAbsence, ShiftNextSlot, ShiftRunning, ShiftSlotRef, ShiftSwapRules, ShiftTaskRules } from './generated/wire-shift-roster';
 import type { ShiftTaskDone, ShiftTaskRun as TaskRun } from './generated/wire-shift-tasks';
 
 type ShiftTabId = 'now' | 'board' | 'team';
@@ -65,7 +65,7 @@ export type Reach = 'app_whatsapp' | 'app' | 'whatsapp' | 'none';
 export interface Candidate { user_id: string; name: string; state: 'free' | 'no_rest' | 'busy' | 'absent'; rest_hours: number | null; backup: boolean;
   /** null: the reader does not manage the team, and is told a name, free or busy, and the hours of rest */
   reach: Reach | null }
-export interface PlanWarning { code: 'missing' | 'rest' | 'overlap' | 'not_reached' | 'no_backup'; user_id: string | null; name: string | null; team_id: string | null; day: string | null; part: string | null; hours: number | null; count: number | null }
+export interface PlanWarning { code: 'missing' | 'rest' | 'overlap' | 'not_reached' | 'no_backup' | 'far_ahead'; user_id: string | null; name: string | null; team_id: string | null; day: string | null; part: string | null; hours: number | null; count: number | null }
 export interface SlotDetail { slot: Slot; manage: boolean; can_join: Candidate[]; warnings?: PlanWarning[];
   /** who is added or taken off is told (the site's setting) */
   tells?: boolean }
@@ -126,12 +126,15 @@ export type WhoMay = Record<'on_shift' | 'manager' | 'backup' | 'members', boole
 export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
   /** the steps themselves are read and changed through `steps` / `saveSteps` */
-  /** `tell_nobody`: the manager of a team is told when nobody is on shift at the hour of a task of the maintenance */
-  tasks?: ShiftTaskRules;
+  /** `tell_nobody`: the manager of a team is told when nobody is on shift at the hour of a task of the maintenance. `remind_workers`: a worker without a right to the
+   * maintenance hears the reminders of the own team (a server before 2.83 has neither it nor `swaps`) */
+  tasks?: Pick<ShiftTaskRules, 'tell_nobody'> & Partial<ShiftTaskRules>;
+  /** `max_open`: how many requests to swap of one worker may wait for an answer at the same time */
+  swaps?: ShiftSwapRules;
   alerts: { severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
   /** who may end a shift: everybody on it, or its team's manager */
   end_by?: EndBy;
-  ranges: { rest_hours: [number, number]; take_minutes?: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
+  ranges: { rest_hours: [number, number]; take_minutes?: [number, number]; swaps_open?: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
 }
 
 export type AlertTo = 'shift' | 'backup' | 'managers' | 'users';
@@ -199,7 +202,7 @@ export const shiftArea = {
   photo: async (id: string) => URL.createObjectURL((await apiBlob(path`shift/events/${id}/photo`)).blob),
   end: (team_id: string | null = null) => get<ShiftEnd>(`shift/end${query({ team_id })}`),
   settings: () => get<ShiftAreaSettings>('shift/settings'),
-  saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tasks?: Partial<ShiftAreaSettings['tasks']>; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
+  saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tasks?: Partial<ShiftTaskRules>; swaps?: ShiftSwapRules; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
   impact: (body: { team_id: string | null; place: { type: string; id: string }; kinds: AlertKind[]; people: string[] }) => post<AlertImpact>('shift/alerts/impact', body),
   steps: () => get<AlertSteps>('shift/alerts/steps'),
   saveSteps: (body: { revision: number; escalate?: boolean; severities?: AlertSteps['severities']; steps?: { after: number; to: AlertTo; users: string[] }[] }) => put<AlertSteps>('shift/alerts/steps', body),

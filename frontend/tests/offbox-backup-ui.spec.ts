@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,7 @@ const run = (action: string, ok: boolean, error: string | null = null) => ({
 });
 
 interface Mock {
+  lost: { payments: number; amount: string | null; refunds: number; refunded: string | null };
   calls: { method: string; path: string; body: unknown }[];
   targets: Record<string, unknown>[];
   exported: boolean;
@@ -44,7 +45,7 @@ const SAFETY = { name: 'auto-pre-restore-20261030-120000.zip', bytes: 1048576, c
 
 async function setup(page: Page): Promise<Mock> {
   const st: Mock = {
-    calls: [], exported: false, settings: { 'ui.design': 'a', 'backup.password_min': 12 },
+    calls: [], exported: false, lost: { payments: 0, amount: '0.00', refunds: 0, refunded: '0.00' }, settings: { 'ui.design': 'a', 'backup.password_min': 12 },
     targets: [
       { id: 't1', name: 'Cloudflare R2', kind: 's3', enabled: true, config: { endpoint: 'https://acc.r2.example.net', bucket: 'arx-bk', region: 'auto', prefix: 'arx-backups', path_style: true },
         secrets: { access_key: true, secret_key: true }, retention: { keep_last: 3, keep_daily: 7, keep_weekly: 4, keep_monthly: 6 }, revision: 2, updated_at: '2026-10-19T10:00:00Z',
@@ -88,11 +89,19 @@ async function setup(page: Page): Promise<Mock> {
       st.targets = [...st.targets, t];
       return json(route, t, 201);
     }
+    const put = /^backups\/offbox\/targets\/(t\d)$/.exec(p);
+    if (put && method === 'PUT') { // LOST-EDITS-REST-2830: as the server - a target that was saved after the form opened is refused
+      const [b, at] = [body as { revision?: number }, st.targets.findIndex((t) => t.id === put[1])];
+      if (b.revision !== undefined && b.revision !== st.targets[at].revision) return apiErr(route, 'settings_stale', 409);
+      st.targets = st.targets.map((t, i) => (i === at ? { ...t, ...b, secrets: t.secrets, revision: Number(t.revision) + 1 } : t));
+      return json(route, st.targets[at]);
+    }
     if (p === 'backups/offbox/targets/t1/copies') return json(route, { target_id: 't1', copies: [{ name: 'manual-20261020-030000.zip.swxb', bytes: 1048576, stamp: '2026-10-20T03:00:00Z' }] });
+    if (p === `backups/${LOCAL_BACKUP.name}/restore-check`) return json(route, { payments_lost: st.lost });
     if (p === 'backups/offbox/restore/prepare') {
       return json(route, { id: 'a1b2c3d4e5f60718', object: 'manual-20261020-030000.zip.swxb', key_id: '3f2a9c1d7b6e5a40', sealed_sha256: 'a'.repeat(64), sealed_bytes: 1048576,
         plain_sha256: 'b'.repeat(64), plain_bytes: 2097152, app_version: '2.27.2', schema_version: 132, kind: 'manual', archive_created_at: '2026-10-20T03:00:00Z',
-        tables: { sites: 1, floors: 2 }, files: 3, sensitive: 'omitted', warnings: [], timings_ms: { total: 900 }, expires_in_s: 1800 });
+        tables: { sites: 1, floors: 2 }, files: 3, sensitive: 'omitted', warnings: [], timings_ms: { total: 900 }, expires_in_s: 1800, payments_lost: st.lost });
     }
     if (p.startsWith('backups/offbox/restore/') && method === 'DELETE') return route.fulfill({ status: 204 });
     const weak = (b: unknown) => (b as { safety_backup_password?: string })?.safety_backup_password === 'short';
@@ -102,13 +111,13 @@ async function setup(page: Page): Promise<Mock> {
       if (st.settings['test.restore'] === 'stops') {
         return json(route, { code: 'restore_failed', user_message: 'השחזור נעצר באמצע (בדיקה).', retryable: false, correlation_id: 'mock', details: { reason: 'failed', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY.name } }, 500);
       }
-      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3, not_included: ['tickets'] });
+      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3, not_included: ['tickets'], payments_lost: st.lost });
     }
     if (p === `backups/${LOCAL_BACKUP.name}/restore` && method === 'POST') {
       if (weak(body)) return weakErr();
       const on = st.settings['backup.safety_before_local_restore'] !== 'off';
       return json(route, { name: LOCAL_BACKUP.name, mode: 'replace', scope: 'project', tables: { sites: 1, floors: 2 }, files: 3, app_version: '2.27.2', created_at: LOCAL_BACKUP.created_at,
-        safety_archive: on ? SAFETY : null });
+        safety_archive: on ? SAFETY : null, payments_lost: st.lost });
     }
     if (p === 'backups/offbox/targets/t2/test') return json(route, { ok: false, error: 'auth_failed', steps: [] });
     if (p === 'backups/offbox/targets/t1/test') return json(route, { ok: true, error: null, steps: ['write', 'read', 'delete', 'list'] });
@@ -164,6 +173,68 @@ test('adding an S3 target sends the credentials once and never shows them', asyn
   await expect(card.locator('[data-secret="secret_key"]')).toHaveValue('');
   await expect(card.locator('[data-secret="secret_key"]')).toHaveAttribute('placeholder', /שמור/);
   expect(await page.content()).not.toContain('SECRET-INVENTED-123');
+});
+
+/** LOST-EDITS-REST-2830: what another administrator saved while the form is open. */
+const saveByOther = (mock: Mock, change: { name?: string; config?: Record<string, unknown> }) => {
+  mock.targets = mock.targets.map((t) => (t.id !== 't1' ? t : { ...t, ...change, config: { ...(t.config as object), ...change.config }, revision: Number(t.revision) + 1 }));
+};
+const puts = (mock: Mock) => mock.calls.filter((c) => c.method === 'PUT').map((c) => c.body as { name: string; config: Record<string, unknown>; revision: number });
+
+test('a target that somebody else saved meanwhile: his change comes into the form and is kept', async ({ page }) => {
+  const mock = await setup(page);
+  const card = await open(page);
+  await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+  await card.locator('[data-f="prefix"]').fill('mine');
+  saveByOther(mock, { name: 'Cloud of the other' });
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-changed-by-other]')).toContainText('שם: Cloud of the other');
+  await expect(card.locator('[data-f="name"]')).toHaveValue('Cloud of the other');
+  await expect(card.locator('[data-f="prefix"]')).toHaveValue('mine');
+  await expect(card.getByText('בדקו מה השתנה ושמרו שוב')).toBeVisible();
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+  expect(puts(mock).map((b) => b.revision)).toEqual([2, 3]);
+  expect(mock.targets[0]).toMatchObject({ name: 'Cloud of the other', config: { prefix: 'mine', bucket: 'arx-bk' } });
+});
+
+for (const whose of ['mine', 'now'] as const) {
+  test(`a setting that both changed waits for a choice, and a second press does not write over it (${whose})`, async ({ page }) => {
+    const mock = await setup(page);
+    const card = await open(page);
+    await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+    await card.locator('[data-f="bucket"]').fill('bucket-mine');
+    saveByOther(mock, { config: { bucket: 'bucket-theirs' } });
+    await card.locator('[data-offbox-save]').click();
+    const ask = card.locator('[data-conflict="config.bucket"]');
+    await expect(ask).toContainText('bucket-mine');
+    await expect(ask).toContainText('bucket-theirs');
+    await expect(card.locator('[data-offbox-save]')).toHaveAttribute('disabled', '');
+    await card.locator('[data-offbox-save]').click({ force: true });
+    expect(puts(mock)).toHaveLength(1);
+    expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe('bucket-theirs');
+    await ask.locator(`[data-take="${whose}"]`).click();
+    await expect(card.locator('[data-f="bucket"]')).toHaveValue(whose === 'mine' ? 'bucket-mine' : 'bucket-theirs');
+    await card.locator('[data-offbox-save]').click();
+    await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+    expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe(whose === 'mine' ? 'bucket-mine' : 'bucket-theirs');
+  });
+}
+
+test('a save that failed leaves the form open with what was typed, and the next press saves it', async ({ page }) => {
+  const mock = await setup(page);
+  const card = await open(page);
+  await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+  await card.locator('[data-f="bucket"]').fill('bucket-mine');
+  await page.route('**/api/v1/backups/offbox/targets/t1', (route) => apiErr(route, 'internal', 500), { times: 1 });
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-msg]')).toBeVisible();
+  await expect(card.locator('[data-f="bucket"]')).toHaveValue('bucket-mine');
+  expect(puts(mock), 'the failed save changed nothing').toHaveLength(0);
+  await expect(card.locator('[data-offbox-save]')).not.toHaveAttribute('disabled');
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+  expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe('bucket-mine');
 });
 
 test('the key export needs EXPORT, shows the key once, then cannot run again', async ({ page }) => {
@@ -242,6 +313,56 @@ test('RESTORE-SAFE-2820: a restore from a copy that stopped is told in the words
   await dlg.locator('[data-offbox-restore-go]').click();
   await again;
   await expect(dlg.locator('[data-offbox-restore-err]')).toHaveText(`השחזור נעצר באמצע (בדיקה). גיבוי הביטחון נשמר: ${SAFETY.name}`);
+});
+
+// BILL-RESTORE-COUNT-2830: what was paid after the backup is deleted by the restore, so it is said before the word is typed and after it.
+const LOST = { payments: 2, amount: '1120.50', refunds: 1, refunded: '20.00' };
+const LOST_HE = /2 תשלומים \(\W*1,120\.50\W*₪\W*\) וגם החזר אחד \(\W*20\.00\W*₪\W*\)/;
+const scrolls = (dialog: Locator) => dialog.evaluate((el) => { const b = el.shadowRoot?.querySelector('.body') as HTMLElement | null; return b ? b.scrollHeight - b.clientHeight : -1; });
+
+for (const scheme of ['dark', 'light'] as const)
+  test(`the payments that a restore deletes are said before it and after it, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const mock = await setup(page);
+    mock.lost = LOST;
+    const card = await open(page);
+    await page.locator('[data-backup-restore]').first().click();
+    const warning = page.locator('[data-restore-payments]');
+    await expect(warning).toContainText(LOST_HE);
+    const local = page.locator('sw-dialog').filter({ has: warning });
+    expect(await scrolls(local), 'the dialog does not scroll').toBeLessThanOrEqual(1);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `restore-payments-${scheme}-${test.info().project.name}.png`) });
+    await page.locator('[data-restore-mode]').selectOption('merge');
+    await expect(warning).toHaveCount(0);
+    await page.locator('[data-restore-mode]').selectOption('replace');
+    await page.locator('[data-restore-confirm]').fill('RESTORE');
+    await page.locator('[data-restore-go]').click();
+    await expect(page.locator('system-diagnostics')).toContainText(/נמחקו בשחזור: 2 תשלומים/);
+
+    await card.locator('[data-offbox-target="t1"] [data-offbox-restore-open]').click();
+    const dlg = card.locator('[data-offbox-restore-dialog]');
+    await dlg.locator('[data-offbox-prepare]').click();
+    await expect(dlg.locator('[data-offbox-restore-payments]')).toContainText(LOST_HE);
+    expect(await scrolls(dlg), 'the dialog of a copy does not scroll').toBeLessThanOrEqual(1);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `restore-copy-payments-${scheme}-${test.info().project.name}.png`) });
+    await dlg.locator('[data-offbox-restore-confirm]').fill('RESTORE');
+    await dlg.locator('[data-offbox-restore-go]').click();
+    await expect(card.locator('[data-offbox-msg]')).toContainText(/נמחקו בשחזור: 2 תשלומים/);
+  });
+
+test('the restore waits for the count, and a count that failed is said', async ({ page }) => {
+  await setup(page);
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route(/\/restore-check$/, async (route) => { await held; await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); });
+  await open(page);
+  await page.locator('[data-backup-restore]').first().click();
+  await page.locator('[data-restore-confirm]').fill('RESTORE');
+  await expect(page.locator('[data-restore-go]')).toHaveAttribute('disabled', '');
+  await expect(page.locator('[data-restore-payments]')).toHaveCount(0);
+  answer();
+  await expect(page.locator('[data-restore-payments]')).toContainText('לא הצלחנו לבדוק');
+  await expect(page.locator('[data-restore-go]')).not.toHaveAttribute('disabled', '');
 });
 
 test('the scope default is a switch saved at once', async ({ page }) => {

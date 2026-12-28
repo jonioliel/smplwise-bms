@@ -75,6 +75,40 @@ export interface IntercomCallsCallSettingsRole {
   name: string;
 }
 
+/** The calls the screen of this account shows. */
+export interface IntercomCallsScreen {
+  shown: boolean;
+  sound: string;
+  sound_reason: string | null;
+  feed: string;
+  server_time_ms: number;
+  calls: IntercomCallsScreenCall[];
+}
+
+export interface IntercomCallsScreenCall {
+  call_id: string;
+  station_name: string;
+  elapsed_s: number;
+  picture: boolean;
+}
+
+/** CALL-ON-WALL-KIOSK-2830: the wall displays and kiosks that show a call. */
+export interface IntercomCallsScreens {
+  screens: IntercomCallsScreensScreen[];
+  people: IntercomCallsCallSettingsRole[];
+  stations: IntercomCallsCallSettingsRole[];
+}
+
+export interface IntercomCallsScreensScreen {
+  user_id: string;
+  name: string;
+  kind: string;
+  show: boolean;
+  stations: string[];
+  picture: boolean;
+  sound: boolean;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface IntercomCallsRoutes {
   "GET /api/v1/intercom/calls/active": IntercomCallsActiveCalls;
@@ -82,4 +116,7 @@ export interface IntercomCallsRoutes {
   "GET /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
   "PUT /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
   "PATCH /api/v1/intercom/calls/settings": IntercomCallsCallSettings;
+  "GET /api/v1/intercom/calls/screens": IntercomCallsScreens;
+  "PUT /api/v1/intercom/calls/screens": IntercomCallsScreens;
+  "GET /api/v1/intercom/calls/screen": IntercomCallsScreen;
 }

@@ -160,6 +160,7 @@ export const en = {
   pyMoved: 'date changed',
   odPay: 'Payment date passed',
   myGroup: 'My numbers',
+  myFailed: 'My numbers did not load',
   myOpen: 'Open with me',
   myWaiting: 'Waiting for me',
   myOverdue: 'Overdue',

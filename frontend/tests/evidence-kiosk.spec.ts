@@ -16,7 +16,7 @@ test.describe('kiosk wall (SW A)', () => {
     const cams = (await (await request.get('/api/v1/cameras')).json()).cameras as { id: string; enabled: boolean; status: string }[];
     const enabled = cams.filter((c) => c.enabled);
     expect(enabled.length).toBeGreaterThan(4);
-    await page.goto('/?design=a#/kiosk/all?cols=2&rotate=3');
+    await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=3');
     await page.waitForSelector('kiosk-wall');
     const wall = page.locator('kiosk-wall');
     await expect(wall.locator('[data-kiosk-tile]')).toHaveCount(4, { timeout: 30000 });

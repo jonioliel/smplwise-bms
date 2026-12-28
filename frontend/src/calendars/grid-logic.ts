@@ -159,7 +159,8 @@ export function kbStep(cur: KbSel | null, key: string, shift: boolean, cols: num
 // ---------------------------------------------------------------- hints (the server decides again)
 
 type HintLevel = 'ok' | 'pend' | 'contest' | 'bad';
-export interface Hint { level: HintLevel; reason: string | null; warn: string | null; peers: number; contested: Occurrence | null; approver: string | null }
+/** `unread`: the entries of the range did not come, so nobody can say that the time is free (CALENDAR-LOAD-FAILED-2830). */
+export interface Hint { level: HintLevel; reason: string | null; warn: string | null; peers: number; contested: Occurrence | null; approver: string | null; unread?: boolean }
 export interface Candidate { cal: Calendar; start: Date; end: Date; ignoreId?: string; behalf?: string; moving?: 'confirmed' | 'pending' | null; started?: boolean; headcount?: number }
 export type HintSettings = Pick<CalSettings, 'contested_requests' | 'maintenance_overlap' | 'editors_bypass_approval' | 'pending_holds_slot'>;
 
@@ -279,6 +280,7 @@ function verdictOf(out: Hint, block: string[], needsApproval: boolean): void {
 export function hintTag(h: Hint): { cls: '' | 'pend' | 'warn'; text: string } | null {
   if (h.level === 'bad' || h.level === 'contest') return { cls: '', text: h.reason as string };
   if (h.level === 'pend') return { cls: 'pend', text: h.reason as string };
+  if (h.unread) return { cls: 'warn', text: tr('לא נבדק אם המועד פנוי') };
   if (h.warn) return { cls: 'warn', text: h.warn };
   return null;
 }

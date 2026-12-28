@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
-  AUTO_CLOSE_MINUTES, BOOST_MINUTES, CARD_KINDS, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, autoOffTime, cardKindOf, domainOf, fanSpeedKey, findAutoOff, isOnState, lastCleaningAt,
-  powerActions, stateKey,
+  AUTO_CLOSE_MINUTES, BOOST_MINUTES, CARD_KINDS, HOLD_MS, VACUUM_ACTIONS, autoOffDraft, autoOffTime, cardKindOf, domainOf, fanSpeedKey, findAutoOff, findAutoOffs, isOnState, lastCleaningAt,
+  powerActions, stateKey, surelyNotMade,
 } from '../src/components/device-card-logic';
 import type { Schedule } from '../src/api/schedules';
 import type { ActivityItem } from '../src/api/device-activity';
@@ -110,11 +110,23 @@ test.describe('device card logic', () => {
       }) as Schedule;
     const ok = base({});
     expect(findAutoOff([ok], 'switch.boiler', 'switch.turn_off')).toBe(ok);
+    expect(findAutoOffs([ok, base({ enabled: false }), ok], 'switch.boiler', 'switch.turn_off')).toEqual([ok, ok]);
     expect(findAutoOff([base({ repeat: 'repeat' })], 'switch.boiler', 'switch.turn_off')).toBeNull(); // a real recurring schedule is not a timer
     expect(findAutoOff([base({ enabled: false })], 'switch.boiler', 'switch.turn_off')).toBeNull();
     expect(findAutoOff([base({ next_run: null })], 'switch.boiler', 'switch.turn_off')).toBeNull();
     expect(findAutoOff([ok], 'switch.other', 'switch.turn_off')).toBeNull();
     expect(findAutoOff([ok], 'switch.boiler', null)).toBeNull(); // a domain whose off the scheduler cannot carry
+  });
+
+  test('a schedule that failed was surely not made only when it was refused or never left', () => {
+    for (const [s, c, d] of [[422, 'validation'], [403, 'forbidden'], [429, 'rate_limited'], [502, 'scheduler_refused', { error: 'invalid' }], [503, 'scheduler_unavailable'], [503, 'bridge_not_paired'],
+      [503, 'bridge_too_old'], [503, 'ha_not_configured'], [503, 'ha_unavailable'], [503, 'ha_unavailable', { error: 'ConnectError' }], [503, 'bridge_error', { status: 400 }]] as const) {
+      expect(surelyNotMade(s, c, d), c).toBe(true);
+    }
+    for (const [s, c, d] of [[0, ''], [504, 'scheduler_timeout'], [502, 'http_502'], [504, 'http_504'], [500, 'internal_error'], [503, 'ha_unavailable', { error: 'ReadError' }], [503, 'bridge_error', { status: 502 }],
+      [503, 'bridge_error'], [502, 'scheduler_refused', { error: 'bad_answer' }]] as const) {
+      expect(surelyNotMade(s, c, d), c).toBe(false);
+    }
   });
 
   test('every Hebrew card string has its English, and no card string names the platform', () => {

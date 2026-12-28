@@ -378,6 +378,7 @@ export interface ShiftSettings {
   alerts: ShiftAlertRules;
   tell_changes: boolean;
   tasks: ShiftTaskRules;
+  swaps: ShiftSwapRules;
   revision: number;
   ranges: ShiftSettingsRanges;
   short_rest_next_14_days: number;
@@ -388,6 +389,7 @@ export interface ShiftSettingsRanges {
   rest_hours: number[];
   take_minutes: number[];
   step_minutes: number[];
+  swaps_open: number[];
 }
 
 /** `version` goes back with a change: 409 `shift_slot_changed` when the slot is another one meanwhile. */
@@ -467,9 +469,18 @@ export interface ShiftSwap {
   warnings: ShiftWarning[];
 }
 
-/** SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team. */
+/** SHIFT-FOLLOWUPS-2830. `max_open`: so many requests to swap that a worker asked for can wait for an answer at the same time, in all their teams. */
+export interface ShiftSwapRules {
+  max_open: number;
+}
+
+/**
+ * SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team.
+ * `remind_workers` (SHIFT-REMIND-WORKER-2830): a worker on the shift without a right to the maintenance hears the reminders of the tasks of the own team.
+ */
 export interface ShiftTaskRules {
   tell_nobody: boolean;
+  remind_workers: boolean;
 }
 
 /**
@@ -552,7 +563,7 @@ export interface ShiftUsers {
 
 /** Never a refusal. The fields that do not apply are null. */
 export interface ShiftWarning {
-  code: "missing" | "no_backup" | "not_reached" | "overlap" | "rest";
+  code: "far_ahead" | "missing" | "no_backup" | "not_reached" | "overlap" | "rest";
   user_id: string | null;
   name: string | null;
   team_id: string | null;

@@ -27,6 +27,8 @@ export interface ActivityTarget {
   /** CR-038 slice 3: false for a catalogued device the server does NOT track (no activity / schedules tabs: the tickets tab only).
    * Absent = tracked (every tag written before slice 3). */
   tracked?: boolean;
+  /** The tile's row said that this person may control the device: the card keeps the off key also when its own read fails. */
+  control?: boolean;
 }
 
 export type ActivityTab = 'activity' | 'schedules' | 'tickets';
@@ -50,7 +52,7 @@ export interface ActivityOpen {
 /** The value of a tile's `data-activity` attribute, or `nothing`-like undefined when the tile has no long press. A tracked device (the
  * server's `activity` flag) as before; CR-038 slice 3: with the tickets module on (and tickets.view + devices.read) EVERY catalogued row
  * gets one too, marked `tracked: false` (its window has the tickets tab only - tickets/device-entry.ts). */
-export function activityTag(r: { entity_id: string; name: string; activity?: boolean; activity_kind?: ActivityKind | null; activity_permissions?: string[] }, state = '', held: (p: string) => boolean = canAnywhere, ticketsOn: boolean = deviceTicketsOn(held)): string | undefined {
+export function activityTag(r: { entity_id: string; name: string; activity?: boolean; activity_kind?: ActivityKind | null; activity_permissions?: string[]; can_control?: boolean }, state = '', held: (p: string) => boolean = canAnywhere, ticketsOn: boolean = deviceTicketsOn(held)): string | undefined {
   // a lock / alarm panel: the server names the permissions that operate it; none held = no entry (the routes would answer 403 / 404)
   if (r.activity_permissions?.length && !r.activity_permissions.some(held)) return undefined;
   if (!r.activity) {
@@ -58,6 +60,7 @@ export function activityTag(r: { entity_id: string; name: string; activity?: boo
     return JSON.stringify({ id: r.entity_id, kind: 'generic', name: r.name, state, tracked: false } satisfies ActivityTarget);
   }
   const t: ActivityTarget = { id: r.entity_id, kind: r.activity_kind ?? 'generic', name: r.name, state };
+  if (r.can_control) t.control = true;
   return JSON.stringify(t);
 }
 
@@ -68,6 +71,7 @@ export function parseTag(raw: string | null | undefined): ActivityTarget | null 
     if (!t.id) return null;
     const out: ActivityTarget = { id: t.id, kind: t.kind ?? 'generic', name: t.name ?? '', state: t.state ?? '' };
     if (t.tracked === false) out.tracked = false;
+    if (t.control === true) out.control = true;
     return out;
   } catch {
     return null;

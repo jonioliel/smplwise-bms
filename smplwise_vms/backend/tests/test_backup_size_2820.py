@@ -324,7 +324,7 @@ def test_a_water_part_that_fails_is_left_out_of_the_backup(settings, monkeypatch
         with zipfile.ZipFile(io.BytesIO(), "w") as z:
             return water_backup.add_to_zip(settings, z, with_history=False)
 
-    assert fails(RuntimeError("damaged")) == {"daily": 0, "history": False, "error": True}
+    assert fails(RuntimeError("damaged")) == {"daily": 0, "history": False, "error": True, "unread": True}  # `unread` is for backup_measured.new_start, which takes it off before the manifest
     with pytest.raises(OSError):
         fails(OSError(28, "No space left on device"))
 

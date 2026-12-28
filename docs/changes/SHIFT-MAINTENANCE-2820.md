@@ -38,7 +38,7 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 - A team of a building does the tasks of that building only (422 `not_in_place`). `GET /maintenance/options` offers the teams of places whose
   maintenance the caller manages, and the teams the caller reads in the shift area; another team is `unknown`.
 - A team that was closed later does not block other changes to the task.
-- A reminder goes to the shift that runs, or to the team's manager when nobody is on it, and as before to the holders of `maintenance.manage`. The notification
+- A reminder goes to the shift that runs (from 2.83 "due soon" goes to the shift of the task: SHIFT-REMINDER-HOUR-2830), or to the team's manager when nobody is on it, and as before to the holders of `maintenance.manage`. The notification
   rules still ask for `maintenance.view`: a person of the shift without it gets no push and sees the task on the page of the shift. The
   coordinator kept this for 2.82 (2026-12-25); whoever runs such a team is told so once under the list (`no_reminder`). Opening it is a question for the owner.
 

@@ -15,18 +15,19 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
-from ..errors import ApiError
+from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter, shared_edit
+from ..services import building_filter, catalog_store, shared_edit, shared_rows
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -40,6 +41,7 @@ from ..services.notices.model import PERM_BOARDS, PERM_DELETE, PERM_MANAGE, PERM
 from ..wire import tagged, wire
 from ..wire import notices as W
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..error_text import tpl
 
 ID = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
@@ -93,13 +95,23 @@ def _need_reader(conn: sqlite3.Connection, principal: Principal) -> None:
 
 
 def _may_manage(conn: sqlite3.Connection, principal: Principal, audience: dict[str, Any]) -> bool:
-    """Section 5.2: installation-wide manage writes any audience; a scoped manager only floors (and areas on them) inside his scope."""
-    if authorize(conn, principal, PERM_MANAGE, INSTALLATION).allowed:
-        return True
-    if audience.get("everyone") or audience.get("groups") or audience.get("roles"):
-        return False
+    """Section 5.2: installation-wide manage writes any audience; a scoped manager only floors (and areas on them) inside his scope.
+    NOTICES-PLACE-2830: a floor that is named is asked for both; everybody, a group and a role are people and name no floor."""
+    wide = authorize(conn, principal, PERM_MANAGE, INSTALLATION).allowed
+    if audience.get("everyone") or (not wide and (audience.get("groups") or audience.get("roles"))):
+        return wide
     floors = list(audience.get("floors") or []) + aud._area_floors(conn, list(audience.get("areas") or []))
+    if wide:
+        return not any(authorize(conn, principal, PERM_MANAGE, ("floor", f)).reason == "explicit_deny" for f in floors)
     return bool(floors) and all(authorize(conn, principal, PERM_MANAGE, ("floor", f)).allowed for f in floors)
+
+
+def _manages(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any]) -> bool:
+    """`_may_manage` of a stored notice. NOTICES-PLACE-2830: one that is addressed to nobody lives on its boards alone, so it is decided at their buildings."""
+    audience = aud.parse(n["audience_json"])
+    if not _may_manage(conn, principal, audience):
+        return False
+    return bool(audience) or not any(_kept_from(conn, principal, PERM_MANAGE, store.get_board(conn, b)) for b in store.boards_of(conn, [n["id"]])[n["id"]])
 
 
 def _require_manage(conn: sqlite3.Connection, principal: Principal, audience: dict[str, Any], notice_id: str = "*") -> None:
@@ -287,6 +299,20 @@ def put_news_sources(body: NewsSourcesIn, request: Request, principal: Principal
     return _news_out(conn)
 
 
+@open_router.patch("/notices/news-sources", **wire(W.NoticeNewsSources))
+def change_news_sources(body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The list as it is on the screen and as it was when it was opened (LOST-EDITS-REST-B-2830): what another person saved in other sources meanwhile stays, and
+    so does his order when this person did not change it. `was` has no source that is only on a board: such a one is new to the list."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    now = {"sources": [{k: s[k] for k in ("id", "name", "url", "enabled")} for s in news_sources.load(conn)]}
+    merged = shared_rows.merge(now, body.was, body.changes, rows=("sources",), ordered=("sources",))
+    try:
+        sent = NewsSourcesIn(sources=merged["sources"])
+    except ValidationError as exc:
+        raise field_error("רשימת מקורות החדשות אינה תקינה.", ["sources"]) from exc
+    return put_news_sources(sent, request, principal, conn)
+
+
 @open_router.put("/notices/news-sources/{source_id}/logo", **wire(W.NoticeNewsSources))
 def put_news_logo(source_id: str, request: Request, file: UploadFile = File(...), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "system.configure", INSTALLATION)
@@ -364,14 +390,43 @@ class PreviewIn(BaseModel):
     display: dict[str, Any] | None = None
 
 
-def _boards_ro(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+def _kept_from(conn: sqlite3.Connection, principal: Principal, permission: str, board: dict[str, Any] | None) -> bool:
+    """NOTICES-PLACE-2830: the board belongs to a building where `permission` is refused to him, or where he holds it on no floor either."""
+    building = (board or {}).get("building_id")
+    if not building:
+        return False
+    there = authorize(conn, principal, permission, ("building", building))
+    return not there.allowed and (there.reason == "explicit_deny" or not any(
+        authorize(conn, principal, permission, ("floor", f["id"])).allowed for f in catalog_store.building_floors(conn, building)))
+
+
+def _need_at(conn: sqlite3.Connection, principal: Principal, permission: str, board_ids: Iterable[str]) -> None:
+    """The audited 403 of the first of these boards that belongs to a building where `permission` is refused to him."""
+    for board_id in board_ids:
+        board = store.get_board(conn, board_id)
+        if board is not None and _kept_from(conn, principal, permission, board):
+            require(conn, principal, permission, ("building", board["building_id"]))
+
+
+def _need_shown(conn: sqlite3.Connection, principal: Principal, notice_id: str) -> None:
+    """What a notice says or its state is changed by who manages the notices at every board that shows it, as `_need_slide` for a slide."""
+    _need_at(conn, principal, PERM_MANAGE, store.boards_of(conn, [notice_id])[notice_id])
+
+
+def _need_boards(conn: sqlite3.Connection, principal: Principal, request: Request) -> Principal:
+    """The boards permission, asked at the building too when the route names a board of one."""
     require(conn, principal, PERM_BOARDS, INSTALLATION)
+    if "board_id" in request.path_params:
+        _need_at(conn, principal, PERM_BOARDS, [request.path_params["board_id"]])
     return principal
 
 
-def _boards_w(principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Principal:
-    require(conn, principal, PERM_BOARDS, INSTALLATION)
-    return principal
+def _boards_ro(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+    return _need_boards(conn, principal, request)
+
+
+def _boards_w(request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Principal:
+    return _need_boards(conn, principal, request)
 
 
 class TvDefaultsIn(BaseModel):
@@ -453,10 +508,11 @@ def list_boards(principal: Principal = Depends(current_principal_ro), conn: sqli
     can = _can(conn, principal)
     if not can["boards"]:
         _need_anywhere(conn, principal, PERM_MANAGE)
-        return {"boards": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "enabled": bool(b["enabled"])} for b in store.list_boards(conn)], "full": False}
+        return {"boards": [{"id": b["id"], "name": b["name"], "slug": b["slug"], "enabled": bool(b["enabled"])} for b in store.list_boards(conn)
+                           if not _kept_from(conn, principal, PERM_MANAGE, b)], "full": False}
     counts = store.item_counts(conn)
     s = store.settings(conn)
-    out: dict[str, Any] = {"boards": [_board_out(b, counts) for b in store.list_boards(conn)], "full": True, "max": s["boards_max"], "remote": s["boards_remote"]}
+    out: dict[str, Any] = {"boards": [_board_out(b, counts) for b in store.list_boards(conn) if not _kept_from(conn, principal, PERM_BOARDS, b)], "full": True, "max": s["boards_max"], "remote": s["boards_remote"]}
     from ..services import home_buildings
 
     choices = home_buildings.building_choices(conn)  # MULTI-BUILDING-HOME-2500 (Q68): the building picker, only on a multi-building site
@@ -518,6 +574,8 @@ def patch_board(board_id: str, body: BoardPatch, request: Request, principal: Pr
 
             if body.building_id and not home_buildings.is_live_building(conn, body.building_id):
                 raise ApiError(422, "building_not_found", "הבניין לא נמצא.", details={"fields": ["building_id"]})
+            if body.building_id:
+                require(conn, principal, PERM_BOARDS, ("building", body.building_id))
             cols["building_id"] = body.building_id or None
     except Invalid as exc:
         raise _invalid(exc)
@@ -591,13 +649,30 @@ def delete_board(board_id: str, request: Request, principal: Principal = Depends
 def put_items(board_id: str, body: ItemsIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _need_anywhere(conn, principal, PERM_MANAGE)
     b = _board_or_404(conn, board_id)
+    _need_at(conn, principal, PERM_MANAGE, [b["id"]])
     try:
-        store.set_board_items(conn, b["id"], body.notice_ids)
+        store.set_board_items(conn, b["id"], body.notice_ids, may_add=lambda n: _manages(conn, principal, n))
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.board.items", decision="allowed", resource_type="notice_board", resource_id=b["id"], request_id=_rid(request),
           details={"count": len(body.notice_ids)})
     return {"notice_ids": [n["id"] for n in store.board_notices(conn, b["id"])]}
+
+
+@router.patch("/notices/boards/{board_id}/items", **wire(W.NoticeBoardItems))
+def change_items(board_id: str, body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: the notices this screen put on the board or took off it, over what is on it now. The order of the others stays, a new
+    one comes last (the PUT sets an order)."""
+    _need_anywhere(conn, principal, PERM_MANAGE)
+    b = _board_or_404(conn, board_id)
+    _need_at(conn, principal, PERM_MANAGE, [b["id"]])
+    now = [n["id"] for n in store.board_notices(conn, b["id"])]
+    merged = shared_edit.merge({"notice_ids": now}, body.was, body.changes, lists=("notice_ids",))
+    try:
+        ids = ItemsIn.model_validate(merged).notice_ids
+    except ValidationError:
+        raise field_error("ערך לא תקין.", ["notice_ids"]) from None
+    return put_items(board_id, ItemsIn(notice_ids=[*(i for i in now if i in ids), *(i for i in ids if i not in now)]), request, principal, conn)
 
 
 @router.post("/notices/boards/{board_id}/preview", **wire(W.NoticeBoardFeed))
@@ -741,7 +816,7 @@ def _notice_out(n: dict[str, Any], now: dt.datetime, boards: list[str], *, manag
 
 
 def _visible(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any], can: dict[str, bool], now: dt.datetime, cache: dict[str, Any]) -> bool:
-    if can["manage"] and _may_manage(conn, principal, aud.parse(n["audience_json"])):
+    if can["manage"] and _manages(conn, principal, n):
         return True
     return model.effective_state(n, now) == "active" and aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"]), cache=cache)
 
@@ -762,7 +837,7 @@ def list_notices(scope: Literal["mine", "all"] = "mine", building: str | None = 
     rows = store.list_notices(conn)
     cache: dict[str, Any] = {}
     if scope == "all":
-        rows = [n for n in rows if _may_manage(conn, principal, aud.parse(n["audience_json"]))]
+        rows = [n for n in rows if _manages(conn, principal, n)]
     else:
         rows = [n for n in rows if model.effective_state(n, now) == "active" and aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"]), cache=cache)]
     rows.sort(key=store.sort_key)
@@ -823,7 +898,7 @@ def _get_visible(conn: sqlite3.Connection, principal: Principal, notice_id: str)
 def get_notice(notice_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _need_reader(conn, principal)
     n, can = _get_visible(conn, principal, notice_id)
-    manager = can["manage"] and _may_manage(conn, principal, aud.parse(n["audience_json"]))
+    manager = can["manage"] and _manages(conn, principal, n)
     return {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=manager)}
 
 
@@ -852,6 +927,7 @@ def create_notice(body: NoticeIn, request: Request, principal: Principal = Depen
     except Invalid as exc:
         raise _invalid(exc)
     _require_manage(conn, principal, audience)  # tagging a notice to a TV board is part of notices.manage (section 6)
+    _need_at(conn, principal, PERM_MANAGE, body.boards or [])
     _need_push(conn, principal, body.push)
     data["push_requested"] = body.push is True
     try:
@@ -875,7 +951,7 @@ def _managed(conn: sqlite3.Connection, principal: Principal, notice_id: str) -> 
     n = store.get_notice(conn, notice_id)
     if n is None:
         raise ApiError(404, "not_found", "ההודעה לא נמצאה.")
-    if not _may_manage(conn, principal, aud.parse(n["audience_json"])):
+    if not _manages(conn, principal, n):
         if not aud.in_audience(conn, principal.user_id, aud.parse(n["audience_json"])):
             raise ApiError(404, "not_found", "ההודעה לא נמצאה.")
         _require_manage(conn, principal, aud.parse(n["audience_json"]), notice_id)
@@ -925,6 +1001,10 @@ def patch_notice(notice_id: str, body: NoticePatch, request: Request, principal:
         raise _invalid(exc)
     if "audience" in data:
         _require_manage(conn, principal, data["audience"], notice_id)
+    # NOTICES-PLACE-2830: what it says is asked at every board that shows it (as a slide); a change of the boards alone, at those put on or taken off
+    before = {*store.boards_of(conn, [notice_id])[notice_id]}
+    after = {*data["boards"]} if "boards" in data else before
+    _need_at(conn, principal, PERM_MANAGE, sorted(before | after if store.says_other(n, data) else before ^ after))
     if body.push is not None and n["status"] == "draft":  # a published notice never pushes again: its tick is no longer editable
         _need_push(conn, principal, body.push, notice_id)
         data["push_requested"] = body.push
@@ -942,6 +1022,7 @@ def publish(notice_id: str, request: Request, body: PublishIn | None = None, pri
     n = _managed(conn, principal, notice_id)
     if n["status"] != "draft":
         raise ApiError(409, "not_draft", "רק טיוטה מתפרסמת.")
+    _need_shown(conn, principal, notice_id)
     _expect(conn, n, body.revision if body is not None else None)
     store.validate_window(n["severity"], model.parse_iso(n["starts_at"]) or store.utcnow(), model.parse_iso(n["ends_at"]))
     sent_tick = body.push if body is not None else None
@@ -981,6 +1062,7 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
 @router.post("/notices/{notice_id}/archive", **wire(W.NoticeOne))
 def archive(notice_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     before = _managed(conn, principal, notice_id)
+    _need_shown(conn, principal, notice_id)
     store.archive(conn, notice_id, principal.user_id)
     if before["pushed_at"]:
         npush.resolve(conn, notice_id, int(before["push_generation"] or 0), "archived")  # the inbox does not keep a dead notice as unread
@@ -998,6 +1080,7 @@ def delete_notice(notice_id: str, request: Request, confirm_live: bool = False, 
     `notices.delete` too; one that is on air needs `confirm_live=true` (the screen's extra explicit step); an URGENT one that is on air is
     refused unless the caller also holds the emergency right (`emergency.manage`). One content-free audit row: who, when, the notice id, its status."""
     n = _managed(conn, principal, notice_id)
+    _need_shown(conn, principal, notice_id)
     state = model.effective_state(n, store.utcnow())
     if n["status"] != "draft":
         if PERM_DELETE not in permissions_anywhere(conn, principal):
@@ -1149,8 +1232,20 @@ def _slide_or_404(conn: sqlite3.Connection, slide_id: str) -> None:
         raise ApiError(404, "not_found", "השקופית לא נמצאה.")
 
 
-def _slides_out(conn: sqlite3.Connection, board_id: str | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"slides": sl.list_all(conn, board_id), "limit": sl.SLIDES_PER_BOARD,
+def _elsewhere(conn: sqlite3.Connection, principal: Principal, board_ids: list[str]) -> bool:
+    """The slide is shown, and only on boards of buildings where the boards are refused to him."""
+    return bool(board_ids) and all(_kept_from(conn, principal, PERM_BOARDS, store.get_board(conn, b)) for b in board_ids)
+
+
+def _need_slide(conn: sqlite3.Connection, principal: Principal, slide_id: str) -> None:
+    """A slide is changed by who may run every board that shows it."""
+    _slide_or_404(conn, slide_id)
+    _need_at(conn, principal, PERM_BOARDS, sl.boards_of(conn).get(slide_id, []))
+
+
+def _slides_out(conn: sqlite3.Connection, principal: Principal, board_id: str | None = None) -> dict[str, Any]:
+    slides = sl.list_all(conn, board_id)
+    out: dict[str, Any] = {"slides": slides if board_id else [s for s in slides if not _elsewhere(conn, principal, s["boards"])], "limit": sl.SLIDES_PER_BOARD,
                            "seconds": {"min": sl.SECONDS_MIN, "max": sl.SECONDS_MAX}}
     if board_id:
         p = sl.photo_row(conn, board_id)
@@ -1162,62 +1257,67 @@ def _slides_out(conn: sqlite3.Connection, board_id: str | None = None) -> dict[s
 
 @router.get("/notices/promo-slides/all", **wire(W.NoticeSlides))  # a one-segment GET would be taken by /notices/{notice_id}
 def list_slides(principal: Principal = Depends(_boards_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.get("/notices/boards/{board_id}/slides", **wire(W.NoticeSlides))
 def board_slides(board_id: str, principal: Principal = Depends(_boards_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _board_or_404(conn, board_id)
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.post("/notices/promo-slides", **wire(W.NoticeSlideCreated))
 def create_slide(body: SlideIn, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    _need_at(conn, principal, PERM_BOARDS, body.board_ids)
     try:
         sid = sl.create(conn, principal.user_id, body.model_dump())
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.create", decision="allowed", resource_type="notice_slide", resource_id=sid, request_id=_rid(request))
-    return {"id": sid, **_slides_out(conn)}
+    return {"id": sid, **_slides_out(conn, principal)}
 
 
 @router.patch("/notices/promo-slides/{slide_id}", **wire(W.NoticeSlides))
 def patch_slide(slide_id: str, body: SlidePatch, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _slide_or_404(conn, slide_id)
+    data = body.model_dump(exclude_unset=True)
+    before = set(sl.boards_of(conn).get(slide_id, []))
+    after = set(data["board_ids"] or []) if "board_ids" in data else before
+    _need_at(conn, principal, PERM_BOARDS, sorted(before | after if sl.says_other(conn, slide_id, data) else before ^ after))
     try:
-        sl.update(conn, principal.user_id, slide_id, body.model_dump(exclude_unset=True))
+        sl.update(conn, principal.user_id, slide_id, data)
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.update", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.delete("/notices/promo-slides/{slide_id}", **wire(W.NoticeSlides))
 def delete_slide(slide_id: str, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     sl.delete(conn, slide_id)
     audit(conn, actor=principal, action="notices.slide.delete", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.put("/notices/promo-slides/{slide_id}/image", **wire(W.NoticeSlides))
 def put_slide_image(slide_id: str, request: Request, file: UploadFile = File(...), principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     data = file.file.read(sl.SLIDE_IMAGE_BYTES + 1)
     try:
         sl.put_image(conn, principal.user_id, slide_id, data)
     except LogoError as exc:
         raise ApiError(422, "image_refused", IMAGE_REFUSED.get(str(exc), "התמונה נדחתה."), details={"reason": str(exc)})
     audit(conn, actor=principal, action="notices.slide.image", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.delete("/notices/promo-slides/{slide_id}/image", **wire(W.NoticeSlides))
 def delete_slide_image(slide_id: str, request: Request, principal: Principal = Depends(_boards_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _slide_or_404(conn, slide_id)
+    _need_slide(conn, principal, slide_id)
     sl.remove_image(conn, principal.user_id, slide_id)
     audit(conn, actor=principal, action="notices.slide.image_delete", decision="allowed", resource_type="notice_slide", resource_id=slide_id, request_id=_rid(request))
-    return _slides_out(conn)
+    return _slides_out(conn, principal)
 
 
 @router.get("/notices/promo-slides/{slide_id}/image")
@@ -1225,6 +1325,9 @@ def get_slide_image(slide_id: str, principal: Principal = Depends(_boards_ro), c
     r = sl.get(conn, slide_id)
     if r is None or not r["image_b64"]:
         raise ApiError(404, "not_found", "אין תמונה.")
+    boards = sl.boards_of(conn).get(slide_id, [])
+    if _elsewhere(conn, principal, boards):
+        _need_at(conn, principal, PERM_BOARDS, boards)
     import base64
 
     return Response(base64.b64decode(r["image_b64"]), media_type=r["image_mime"] or "image/png", headers={"Cache-Control": "private, max-age=60"})
@@ -1238,7 +1341,7 @@ def put_board_slides(board_id: str, body: SlideOrderIn, request: Request, princi
     except Invalid as exc:
         raise _invalid(exc)
     audit(conn, actor=principal, action="notices.slide.order", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.put("/notices/boards/{board_id}/photo", **wire(W.NoticeSlides))
@@ -1252,7 +1355,7 @@ def put_board_photo(board_id: str, request: Request, file: UploadFile = File(...
     except LogoError as exc:
         raise ApiError(422, "image_refused", IMAGE_REFUSED.get(str(exc), "התמונה נדחתה."), details={"reason": str(exc)})
     audit(conn, actor=principal, action="notices.photo.update", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.delete("/notices/boards/{board_id}/photo", **wire(W.NoticeSlides))
@@ -1261,7 +1364,7 @@ def delete_board_photo(board_id: str, request: Request, principal: Principal = D
     _board_or_404(conn, board_id)
     sl.drop_photo(conn, board_id, request.url.path.endswith("/photo-night"))
     audit(conn, actor=principal, action="notices.photo.delete", decision="allowed", resource_type="notice_board", resource_id=board_id, request_id=_rid(request))
-    return _slides_out(conn, board_id)
+    return _slides_out(conn, principal, board_id)
 
 
 @router.get("/notices/boards/{board_id}/photo")

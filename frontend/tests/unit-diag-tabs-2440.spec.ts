@@ -158,6 +158,9 @@ test('a tab is drawn only after its chunk landed; a failed fetch offers a retry'
 // into a view module that comes with that chunk (screens/system-diagnostics-<tab>-view.ts), and with them the modules only those rows
 // used (wall-layout / wall-filter, quality-ladder, backup-offbox and the backup texts, android-download ...). The screen keeps the first
 // page ("מראה ותצוגה"), "גשר Arx", the state, the loaders and the save. Budget back down: the measured size plus about five percent.
+// UNIT-REDS-2830 (28.12): 30 modules, 370,129 B, the budget stays. The 2.83 train had brought it to 404,522 B: the shared form of the logos (LOST-EDITS-REST-B-2830)
+// and the start choices of WisKey, which the entry chunk stopped carrying (ENTRY-BUDGET-2830). What only one tab asks the server with now comes when it asks:
+// api/backup.ts, api/plan-view.ts (the site's location) and wiskey/wiskey-prefs.ts (after a save).
 const OWN_BUDGET = 383_000;
 
 test('source-size budget of the settings screen\'s own chunk', () => {

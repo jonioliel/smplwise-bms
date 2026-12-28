@@ -2,8 +2,11 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-card';
 import '../components/sw-button';
-import { ANNOUNCE_LANGS, announcePutTemplates, type AnnounceTemplate, type AnnounceTemplateKind } from '../api/announcements';
-import { describeError } from '../api/client';
+import { conflictBox } from '../components/edit-conflict-box';
+import { noRow } from '../components/edit-words';
+import { SharedRows } from '../components/shared-rows';
+import { ANNOUNCE_LANGS, announceChangeTemplates, announceTemplates, type AnnounceTemplate, type AnnounceTemplateKind } from '../api/announcements';
+import { ApiError, describeError } from '../api/client';
 import { blankTemplate, cleanTemplates, NAME_MAX, removeTemplate, setField, setKind, templateName, templatesProblem, TEMPLATES_MAX, TEXT_MAX } from '../announce/model';
 import { announceText, announceUiLang } from '../i18n/announce';
 import { errLineStyles } from '../styles/fragments';
@@ -11,14 +14,16 @@ import '../components/sw-field';
 
 /**
  * ANNOUNCE-295: הגדרות › מולטימדיה › הכרזות קוליות › "תבניות הודעה". The ready-made announcements (routine and emergency; Hebrew, English, Russian) as one list
- * edited here and saved as a whole (`system.configure`; the server validates and audits the change). An emergency template becomes a one-click button on the
+ * edited here and saved together (`system.configure`; the server validates and audits the change); what somebody else saved meanwhile in other templates stays. An emergency template becomes a one-click button on the
  * announcements screen. Arabic is not a spoken language, so a template has no Arabic text.
  */
 @customElement('system-announce-templates')
 export class SystemAnnounceTemplates extends LitElement {
   @property({ attribute: false }) templates: AnnounceTemplate[] = [];
-  @state() private draft: AnnounceTemplate[] = [];
-  @state() private dirty = false;
+  /** LOST-EDITS-REST-B-2830: the open form; each template is one field of it */
+  private readonly form = new SharedRows<'templates', AnnounceTemplate>({ key: (t) => t.id, send: (t) => cleanTemplates([t])[0]! }, { templates: [] });
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private err = '';
   @state() private busy = false;
 
@@ -50,46 +55,71 @@ export class SystemAnnounceTemplates extends LitElement {
   `;
 
   protected willUpdate(changed: PropertyValues<this>) {
-    if (changed.has('templates') && !this.dirty) this.draft = this.templates.map((t) => ({ ...t, name: { ...t.name }, text: { ...t.text } }));
+    if (changed.has('templates')) this.form.rowsRead({ templates: this.templates });
+  }
+
+  private get draft(): AnnounceTemplate[] {
+    return this.form.rows('templates');
   }
 
   private edit(next: AnnounceTemplate[]) {
-    this.draft = next;
-    this.dirty = true;
+    this.form.setRows('templates', next);
+    this.stale = false;
     this.err = '';
+    this.requestUpdate();
   }
 
   private async save() {
+    if (!this.form.ready || this.busy) return;
     const t = announceText();
     const problem = templatesProblem(this.draft);
     if (problem) {
       this.err = t.tplProblem[problem];
       return;
     }
+    const [sent, body] = [this.form.draft, this.form.body()];
     this.busy = true;
+    this.stale = false;
     try {
-      const answer = await announcePutTemplates(cleanTemplates(this.draft));
-      this.dirty = false;
-      this.draft = answer.templates;
+      const answer = await announceChangeTemplates(body.changes, body.was);
+      this.form.rowsSaved(sent, answer);
       this.dispatchEvent(new CustomEvent('saved', { detail: { templates: answer.templates }, bubbles: true, composed: true }));
     } catch (err) {
-      this.err = describeError(err);
+      const moved = err instanceof ApiError && err.code === 'changed_meanwhile';
+      // also after "not valid": what somebody else saved meanwhile can be the reason
+      const now = moved || (err instanceof ApiError && err.status === 422) ? await announceTemplates().catch(() => null) : null;
+      if (now) this.form.rowsRead(now);
+      if (now && moved) this.stale = true; // the card says what was changed and what to choose
+      else this.err = describeError(err);
     } finally {
       this.busy = false;
     }
+  }
+
+  private meanwhile() {
+    const f = this.form;
+    if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
+    const t = announceText();
+    const name = (id: string) => templateName(f.named(id)!, announceUiLang());
+    const words = (id: string, of: typeof f.draft) => {
+      const x = f.row(id, of);
+      return x ? [x.kind === 'emergency' ? t.kindEmergency : t.kindRoutine, ...ANNOUNCE_LANGS.flatMap((l) => [x.name[l], x.text[l]])].filter(Boolean).join(' · ') : noRow();
+    };
+    return conflictBox(f, { label: name, value: words, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() });
   }
 
   render() {
     const t = announceText();
     const ui = announceUiLang();
     return html`<sw-card heading=${t.templates} subheading=${t.templatesHint} data-announce-templates>
+      ${this.meanwhile()}
       ${this.draft.map((x) => html`<details data-announce-template=${x.id}>
         <summary>${templateName(x, ui) || x.id} <span class="muted">${x.kind === 'emergency' ? t.kindEmergency : t.kindRoutine}</span></summary>
         <div class="grid">
           <span>${t.kind}</span>
           <sw-field><select data-announce-template-kind aria-label=${t.kind} @change=${(e: Event) => this.edit(setKind(this.draft, x.id, (e.target as HTMLSelectElement).value as AnnounceTemplateKind))}>
-            <option value="routine" ?selected=${x.kind === 'routine'}>${t.kindRoutine}</option>
-            <option value="emergency" ?selected=${x.kind === 'emergency'}>${t.kindEmergency}</option></select></sw-field>
+            <option value="routine" .selected=${x.kind === 'routine'}>${t.kindRoutine}</option>
+            <option value="emergency" .selected=${x.kind === 'emergency'}>${t.kindEmergency}</option></select></sw-field>
           ${ANNOUNCE_LANGS.map((l) => html`
             <span>${t.tplName} · ${t.langName[l]}</span>
             <input type="text" maxlength=${NAME_MAX} data-announce-template-name=${l} dir=${l === 'he' ? 'rtl' : 'ltr'} aria-label=${`${t.tplName} ${t.langName[l]}`} .value=${x.name[l] ?? ''}
@@ -102,7 +132,7 @@ export class SystemAnnounceTemplates extends LitElement {
       </details>`)}
       <div class="bar">
         <sw-button size="sm" data-announce-template-add ?disabled=${this.draft.length >= TEMPLATES_MAX} @click=${() => this.edit([...this.draft, blankTemplate(this.draft)])}>${t.addTemplate}</sw-button>
-        <sw-button size="sm" variant="primary" data-announce-template-save ?disabled=${!this.dirty || this.busy} @click=${() => void this.save()}>${t.saveTemplates}</sw-button>
+        <sw-button size="sm" variant="primary" data-announce-template-save ?disabled=${!this.form.ready || this.busy} @click=${() => void this.save()}>${t.saveTemplates}</sw-button>
         ${this.err ? html`<span class="err" role="alert" data-announce-template-error>${this.err}</span>` : nothing}
       </div>
     </sw-card>`;

@@ -298,14 +298,14 @@ def test_the_setting_is_on_and_can_be_switched_off(w):
     team = w.team(parts=MORNING)
     new(w, owner_team_id=team["id"], due_time="20:00")
     s = w.ok("GET", "/shift/settings")
-    assert s["tasks"] == {"tell_nobody": True}
+    assert s["tasks"]["tell_nobody"] is True
     look(w)
     assert len(notes(w)) == 1
     s = w.ok("PUT", "/shift/settings", json={"revision": s["revision"], "tasks": {"tell_nobody": False}})
-    assert s["tasks"] == {"tell_nobody": False} and w.audit("shift.settings.update")[-1]["details"]["changed"] == ["tasks.tell_nobody"]
+    assert s["tasks"] == {"tell_nobody": False, "remind_workers": True} and w.audit("shift.settings.update")[-1]["details"]["changed"] == ["tasks.tell_nobody"]
     look(w)
     assert notes(w) == []
     s = w.ok("PUT", "/shift/settings", json={"revision": s["revision"], "tell_changes": False})
-    assert s["tasks"] == {"tell_nobody": False}  # a change of something else leaves it
+    assert s["tasks"] == {"tell_nobody": False, "remind_workers": True}  # a change of something else leaves it
     w.refused("PUT", "/shift/settings", None, 422, json={"revision": s["revision"], "tasks": {"tell_nobody": "yes"}})
     w.refused("PUT", "/shift/settings", "lior", 403, json={"revision": s["revision"], "tasks": {"tell_nobody": True}})

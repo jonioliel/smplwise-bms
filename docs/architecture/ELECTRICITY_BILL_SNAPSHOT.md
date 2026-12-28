@@ -290,7 +290,20 @@ words it was issued with.
 - Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
 - With `to_pay` the note `paid_before` says that only the difference is settled. Since 2.82 it has `text_in` too, the sentence in the four languages of the residents' page, which shows the
   sealed words and not the ones of today. A bill of 2.81 has only `text_he` and `text_i18n`.
+- `"part": true` (since 2.83, BILL-PAID-AMOUNT-2830) is there when no bill before it was paid in full. `total` is then what was received, `difference` above 0 is what is left to pay, by the
+  day of the bill, and a renderer says "received" and not "marked as paid".
 - `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued and `difference` is not zero. The bill is then an ordinary one to pay: the
   sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
   the form above. Such a bill has the note `paid_before` first in `notes`: only the difference is settled, and how much. A renderer prints it beside the
   sum and not among the other notes.
+
+## 10. A credit that comes off the bill (BILL-CREDIT-NEXT-2830, since 2.83, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"credit": {"items": [{"bill_id": "...", "number": "2026-10-1007", "amount": "10.00"}], "total": "10.00", "to_pay": "414.80"}
+```
+
+- What was received above other bills of the same customer and kind, and comes off this one, the oldest first. In a draft it is what is expected; it is sealed with what was taken at the issue.
+- `totals` are the ones of the whole bill, VAT included. `to_pay` is their total less `total`, and never below `"0.00"`.
+- A renderer calls the sum "the total of the bill", prints a line for each item and then what is to pay. The day to pay by is left out when `to_pay` is `"0.00"`.
+- The key is absent on every other bill. It does not change after the issue: what is right today is in `Bill.payments`, and `Bill.credit_moved` says that the two differ.

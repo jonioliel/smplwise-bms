@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { EL, noOverflow, open, screen, watchErrors } from './electricity-ui';
+import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-CORRECTION-PAID-2810: a bill that corrects one that was marked as paid says which bill that was, its sum and the difference, on the bill and
@@ -87,8 +88,9 @@ for (const lang of ['he', 'en'] as const) for (const [way, difference] of [['ref
   test(`the water bill, ${lang}: ${way}`, async ({ page }, info) => {
     const say = WORDS[lang];
     await installWaterMock(page, { paidBefore: { number: 'W-2026-0007', total: '743.40', on: '2026-10-12', difference } });
-    if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    if (lang === 'en') await english(page);
     await page.goto(waterUrl('/infra/water/bills/b1'));
+    await inLang(page, lang);
     const before = page.locator(`[data-bill-paper] ${box}`);
     await expect(before).toBeVisible({ timeout: 20_000 });
     const text = await words(before);
@@ -175,6 +177,25 @@ test('the setting: off by default, says its risk, and rules what is issued from 
   errs.expectNone();
 });
 
+// WATER-OPENING-READING-2830: why a typed reading does not change the bill is said, until the office turns it off
+test('the setting of the explanation of a reading: on by default, and what is chosen stays', async ({ page }, info) => {
+  await open(page, '/system/infra/business');
+  await screen(page, 'settings-business');
+  const all = page.locator('[data-explain-reading]');
+  const key = all.getByRole('switch');
+  await expect(key).toBeChecked();
+  await expect(all).toContainText('להסביר למה קריאה שהוקלדה לא משנה את החשבון');
+  await all.scrollIntoViewIfNeeded();
+  await noOverflow(page);
+  await picture(page, 'explain-reading', info.project.name);
+  await key.click();
+  await page.locator('[data-save]').click();
+  await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
+  await go(page, `${EL}/bills/b103`, 'bill');
+  await go(page, '/system/infra/business', 'settings-business');
+  await expect(key).not.toBeChecked();
+});
+
 const TOTAL = { he: 'סה״כ לתשלום', en: 'Total to pay' };
 const SAYS = {
   he: 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 283.20 ש״ח.',
@@ -183,8 +204,9 @@ const SAYS = {
 for (const lang of ['he', 'en'] as const) test(`the water bill to pay, ${lang}`, async ({ page }, info) => {
   const say = WORDS[lang];
   await installWaterMock(page, { paidBefore: { number: 'W-2026-0007', total: '743.40', on: '2026-10-12', difference: '-283.20', to_pay: true }, note: { code: 'paid_before', text_he: 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 283.20 ש״ח.', text: SAYS[lang] } });
-  if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+  if (lang === 'en') await english(page);
   await page.goto(waterUrl('/infra/water/bills/b1'));
+  await inLang(page, lang);
   const paper = page.locator('[data-bill-paper]');
   await expect(paper.locator(box)).toBeVisible({ timeout: 20_000 });
   for (const has of [say.pay, say.was, say.refund, '743.40', '283.20']) await expect(paper).toContainText(has);

@@ -327,13 +327,18 @@ def generator(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: st
 
 # ---------------------------------------------------------------- the whole summary
 
+def screen_reach(conn: sqlite3.Connection, principal: Principal) -> Reach:
+    """The summary is a screen: the alarm is not in it for whom no screen shows it (ALARM-PAGES-2830)."""
+    return Reach(conn, principal, screens=True)
+
+
 def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he", now_ts: float | None = None) -> dict[str, Any]:
     """The structured summary of [lo, hi) for this reader plus the rendered text, in `lang` (`he` default; SHIFT-HANDOVER-2640: `en`).
     `now_ts`: the request's clock - a window ending more than ENDS_NOW_SLACK_S before it is a past window (`ends_now` false, review L10);
     None = a window that ends now."""
     lang = tx.lang_of(lang)
     tz = site_zone(conn)
-    reach = Reach(conn, principal)
+    reach = screen_reach(conn, principal)
     runners = {
         "tickets": lambda: tickets(conn, principal, lo, hi, lang),
         "alarms": lambda: alarms(conn, reach, lo, hi, lang),

@@ -12,6 +12,8 @@
 1b2. `bills_failed` (BILL-FAIL-SHOWN-2820) - automatic bills that failed a second time: one `energy.bill_failed` / `water.bill_failed` per pass, however
    many there are, to the same people as a draft. How many groups of meters; never which, whose or why (that is at the head of the bills page).
    Which bills were told is kept in the notification's origin, so a bill is told once, and one that a pass had no time for is told by the next.
+1b3. `days_not_billed` (DAYS-NOT-BILLED-ALERT-2830) - days that no bill will have by itself (services/bills_not_made.days_left): once a day, one notice for
+   all the groups of meters, to the same people. Which days were told is kept in the same way.
 1c. `pay_details_changed` (PAY-DETAILS-CONFIRM-2800) - somebody changed where the customers pay (services/how_to_pay.py), while the setting says
    that the main administrator is told: `billing.pay_details_changed`, to the owner contacts and the system administrators. Who, and which
    details; never a number, a link or the free words. `pay_details_saved` writes the audit rows of such a change, of a save and of a restored
@@ -28,13 +30,16 @@ import json
 import logging
 import sqlite3
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ..audit import audit
 from ..sysnote import note, notes_join
+from ..test_reset import register_reset
 from . import bills_not_made, how_to_pay, notify
+from . import energy_periods as per
 from .customer_span import among
+from .settings_store import setting_value
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -70,6 +75,7 @@ WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר ח�
             "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
             "meter_silent": " היא מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי.",
             "meter_climb": " היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.",
+            "part_measured": " היא מחכה לאישור: מונה אחד או יותר נמדד רק בחלק מהתקופה.",
             "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.",
             "auto_failed": " היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה."}
 WATER_WAITS_HE = {**WAITS_HE, "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה."}
@@ -136,6 +142,53 @@ def bills_failed(db: Any, kind: BillKind, source: str) -> str | None:
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("notification of bills that were not made failed", exc_info=True)
         return None
+
+
+DAYS_SOURCE, WATER_DAYS_SOURCE = "energy.days_not_billed", "water.days_not_billed"
+_DAYS_AT = {DAYS_SOURCE: ("energy_bills", "#/infra/electricity/bills"), WATER_DAYS_SOURCE: ("water_bills", "#/infra/water/bills")}
+DAYS_HOUR = 8  # of the site: a month ends at midnight, and a phone that is quiet at night does not ring for it in the morning
+_days_looked: dict[tuple[str, str], dt.date] = {}  # (the database, the source): the last day it was looked for. Every group is read, so not at every pass
+
+
+def days_reset() -> None:
+    _days_looked.clear()
+
+
+register_reset(__name__, ("_days_looked",), days_reset)  # a module-level table (tests/test_singletons_registered.py)
+
+
+def days_not_billed(db: Any, kind: BillKind, source: str, provider: Callable[[sqlite3.Connection], Any], now: dt.datetime) -> str | None:
+    """Tell of the days that no bill will have unless a person makes one. The first time it tells of all the old ones together. Never raises."""
+    try:
+        key = (str(db.path), source)
+        with db.connection(mode="read", label=f"{kind.name}.days.untold") as conn:
+            local = now.astimezone(per.zone(setting_value(conn, "time.zone")))
+            if local.hour < DAYS_HOUR or _days_looked.get(key) == local.date():
+                return None
+            found = bills_not_made.days_left(kind, conn, provider(conn), now)
+            new = bills_not_made.untold(found, _days_told(conn, source))
+        said = None
+        if new:
+            with db.connection(label=f"{kind.name}.days.told") as conn:
+                new = bills_not_made.untold(found, _days_told(conn, source))  # another pass may have told meanwhile
+                if new:
+                    subject, link = _DAYS_AT[source]
+                    said = notify.emit(conn, notify.Signal(
+                        source, subject, uuid.uuid4().hex, params={"where": note("bill.in_one_group") if len(new) == 1 else note("bill.in_groups", count=len(new))},
+                        origin={"kind": "days_not_billed", "days": [[a, p.start.isoformat(), p.end.isoformat()] for a, days in sorted(new.items()) for p in days]}, link=link))
+        _days_looked[key] = local.date()
+        return said
+    except Exception:  # noqa: BLE001 - a notification problem never costs a bill
+        log.warning("notification of days without a bill failed", exc_info=True)
+        return None
+
+
+def _days_told(conn: sqlite3.Connection, source: str) -> dict[str, list[per.Period]]:
+    told: dict[str, list[per.Period]] = {}
+    for r in conn.execute("SELECT origin_json FROM notifications WHERE source = ?", (source,)):
+        for account, start, end in json.loads(r["origin_json"] or "{}").get("days", []):
+            told.setdefault(account, []).append(per.Period(dt.date.fromisoformat(start), dt.date.fromisoformat(end)))
+    return told
 
 
 PAY_SOURCE = "billing.pay_details_changed"

@@ -62,14 +62,15 @@ const ICONS: Record<string, string> = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
 };
 
-export function icon(name: keyof typeof ICONS | string): SVGSVGElement {
+/** `d`: a page's own path data, for a drawing only that page uses. */
+export function icon(name: keyof typeof ICONS | string, d?: string): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('class', 'ic');
   const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name] ?? '');
+  path.setAttribute('d', d ?? ICONS[name] ?? '');
   svg.appendChild(path);
   return svg;
 }

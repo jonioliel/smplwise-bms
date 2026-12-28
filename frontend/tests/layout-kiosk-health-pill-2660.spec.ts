@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { inLang, knowsEnglish } from './helpers/page-lang';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md, item 5; found in the review of the merged 2.64.1). The kiosk wall's header says what
 // is wrong with the system. Since RECORDER-DOWN-2641 a dead recorder is a whole sentence, one for each recorder, and the pill put all of them
@@ -43,7 +44,9 @@ async function open(page: Page, lang: Lang, items: Item[], query = 'cols=3&rows=
     if (p === 'settings') return json({ settings: { 'ui.design': 'a' }, can_edit: false });
     return json({ code: 'not_found', user_message: 'x', retryable: false, correlation_id: '', details: {} }, 404);
   });
+  if (lang === 'en') await knowsEnglish(page);
   await page.goto(`/?design=a#/kiosk/all?${query}`);
+  await inLang(page, lang);
   await expect(pill(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
 }

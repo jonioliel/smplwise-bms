@@ -39,6 +39,14 @@ async function write(key: string, on: boolean): Promise<void> {
   }
 }
 
+/** A rule was written: what can be marked is asked again, and every row that is drawn learns it. After the saves that are on their way. */
+export function rereadMarks(): void {
+  line = line.then(() => {
+    read = null;
+    return Promise.all([...rows].map((r) => r.load()));
+  });
+}
+
 /**
  * SHIFT-SCREENS-2820 (owner, 2026-12-24): beside one alert or one alert rule - it goes on waking everybody it wakes today, also those who
  * are not on shift. Off by default. Nothing is drawn without teams, for whoever may not change the settings, or for an alert that no shift takes.
@@ -54,6 +62,8 @@ export class ShiftRingMark extends LitElement {
   @state() private want: boolean | null = null;
 
   private off?: () => void;
+  /** the link was followed: a read after a save does not bring the page back here */
+  private shown = false;
 
   static styles = css`
     :host { display: block; }
@@ -74,6 +84,7 @@ export class ShiftRingMark extends LitElement {
       this.choice = null;
       this.error = '';
       this.want = null;
+      this.shown = false;
       void this.load();
     }
     this.hidden = !this.choice; // an empty mark is still an item of its row, and a gap stood around it
@@ -91,7 +102,8 @@ export class ShiftRingMark extends LitElement {
     } catch {
       return; // what the server last said stands, with what the row says about a save that failed
     }
-    if (!this.choice || new URLSearchParams(location.hash.split('?')[1] ?? '').get('mark') !== this.key) return;
+    if (!this.choice || this.shown || new URLSearchParams(location.hash.split('?')[1] ?? '').get('mark') !== this.key) return;
+    this.shown = true;
     await this.updateComplete;
     this.scrollIntoView({ block: 'center' });
     this.renderRoot.querySelector<HTMLElement>('sw-checkbox')?.focus();

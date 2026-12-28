@@ -21,6 +21,7 @@ import { calErrorText } from './conflict-hint';
 import './attendees-section'; // CAL-ATTENDEES-2343: the "מוזמנים" section (self-contained; reads / writes its own API)
 import type { CalAttendeesSection } from './attendees-section';
 import { errLineStyles } from '../styles/fragments';
+import { LOADING, loadFailed, readLoad, valueOf, type Load } from '../components/load-state';
 
 /**
  * CALENDARS-UI-2310 slice A: the new / edit booking drawer (the approved round-8 mock-up, screen 4). Permission-aware: an operator books for
@@ -105,8 +106,12 @@ export class CalEventDrawer extends LitElement {
   @state() private headcount = '';
   @state() private guestName = '';
   @state() private guestPhone = '';
-  @state() private dayOcc: Occurrence[] = [];
+  /** The entries of the chosen day; a day that was not read is unknown, never free (LOAD-FAILED-REST-B-2830). */
+  @state() private day: Load<Occurrence[]> = LOADING;
   @state() private preview: EventPreview | null = null;
+  /** What `preview` is worth: only `ready` answers for the time that is on the screen (CALENDAR-LOAD-FAILED-2830). */
+  @state() private previewAt: 'none' | 'checking' | 'ready' | 'failed' = 'none';
+  private previewSeq = 0;
   @state() private error = '';
   @state() private suggestions: { start: string; end: string }[] = [];
   @state() private busy = false;
@@ -275,9 +280,9 @@ export class CalEventDrawer extends LitElement {
     const ev = this.event;
     if (!cal || !s || !e || !ev || e <= s) return null;
     const moved = s.getTime() !== new Date(ev.start).getTime() || e.getTime() !== new Date(ev.end).getTime() || cal.id !== ev.calendar_id;
-    if (!moved) return null;
+    if (!moved || this.day.at !== 'ready') return null;
     return hintFor({ cal, start: s, end: e, ignoreId: ev.id, moving: ev.state === 'confirmed' ? 'confirmed' : 'pending', behalf: this.behalf, headcount: parseInt(this.headcount, 10) || undefined },
-      this.dayOcc, { contested_requests: 'queue', maintenance_overlap: 'first_holds', editors_bypass_approval: true, pending_holds_slot: false }, this.ctx?.now ?? new Date());
+      this.day.value, { contested_requests: 'queue', maintenance_overlap: 'first_holds', editors_bypass_approval: true, pending_holds_slot: false }, this.ctx?.now ?? new Date());
   }
 
   private async loadDay(): Promise<void> {
@@ -287,12 +292,12 @@ export class CalEventDrawer extends LitElement {
     const key = `${this.calId}|${this.date}`;
     if (key === this.dayKey) return;
     this.dayKey = key;
-    try {
-      const r = await ctx.api.occurrences(day.toISOString(), addDays(day, 1).toISOString(), [this.calId]);
-      if (key === this.dayKey) this.dayOcc = r.occurrences.filter((o) => ['confirmed', 'pending'].includes(o.state));
-    } catch {
-      this.dayOcc = [];
-    }
+    this.day = LOADING;
+    const calId = this.calId;
+    const read = await readLoad(async () => (await ctx.api.occurrences(day.toISOString(), addDays(day, 1).toISOString(), [calId])).occurrences.filter((o) => ['confirmed', 'pending'].includes(o.state)));
+    if (key !== this.dayKey) return;
+    this.day = read;
+    if (read.at === 'failed') this.dayKey = ''; // the same day may be asked for again
   }
 
   private body(): NewEvent | null {
@@ -319,19 +324,29 @@ export class CalEventDrawer extends LitElement {
 
   private schedulePreview(): void {
     clearTimeout(this.previewTimer);
+    this.previewSeq += 1; // the answers on their way are for a time that changed
+    this.previewAt = 'checking';
     this.previewTimer = window.setTimeout(() => void this.runPreview(), 250);
   }
 
   private async runPreview(): Promise<void> {
     const b = this.body();
+    const seq = ++this.previewSeq;
     if (!b || new Date(b.end) <= new Date(b.start)) {
       this.preview = null;
+      this.previewAt = 'none';
       return;
     }
+    this.previewAt = 'checking';
     try {
-      this.preview = await (this.ctx as CalCtx).api.previewEvent({ ...b, title: b.title || tr('בדיקה') });
+      const preview = await (this.ctx as CalCtx).api.previewEvent({ ...b, title: b.title || tr('בדיקה') });
+      if (seq !== this.previewSeq) return;
+      this.preview = preview;
+      this.previewAt = 'ready';
     } catch {
+      if (seq !== this.previewSeq) return;
       this.preview = null;
+      this.previewAt = 'failed';
     }
   }
 
@@ -499,7 +514,7 @@ export class CalEventDrawer extends LitElement {
     const behalfOk = ctx.access.can.book_for_others;
     const start = localInstant(this.date, this.from);
     const end = localInstant(this.date, this.to);
-    const conflicts = this.preview?.conflicts ?? [];
+    const conflicts = this.previewAt === 'ready' ? this.preview?.conflicts ?? [] : [];
     const needsApproval = !!this.preview?.needs_approval_by.length && cal?.my_role !== 'manage';
     const toApproval = needsApproval || conflicts.length > 0;
     const hc = parseInt(this.headcount, 10);
@@ -548,7 +563,7 @@ export class CalEventDrawer extends LitElement {
               <input class="inp num ltr" type="tel" inputmode="tel" maxlength="20" aria-label=${tr('טלפון האורח')} placeholder="050-000-0000" data-cal-field="guest-phone" .value=${this.guestPhone} @input=${(e: Event) => (this.guestPhone = (e.target as HTMLInputElement).value)}></div>
             <span class="hint" data-cal-retention><sw-icon name="clock" size="14"></sw-icon><span>${this.retention === null ? tr('השם והטלפון יימחקו אחרי המועד האחרון, לפי הגדרות השמירה.') : this.retention === 0 ? tr('השם והטלפון יימחקו בסיום המועד האחרון.') : html`${tr('השם והטלפון יימחקו')} <span class="num">${this.retention}</span> ${tr('יום אחרי המועד האחרון.')}`}${this.behalfLabel.trim() ? ` ${tr('התווית "{label}" נשארת.', { label: this.behalfLabel.trim() })}` : ''}</span></span></div></div>` : nothing}
         ${!ev && toApproval ? html`<div class="note" role="note" data-cal-approval-note><sw-icon name="info" size="18"></sw-icon><div><b>${tr('הבקשה תישלח לאישור')}</b>
-          <span class="muted">${conflicts.length ? `${tr('המועד חופף להזמנה שכבר אושרה; הבקשה תיכנס לתור והמנהל יחליט.')} ` : ''}${cal?.owner.name ? `${tr('{name}, מנהל/ת היומן, ת/יקבל התראה.', { name: cal.owner.name })} ` : ''}${tr('בקשה לא שומרת את המועד: מי שמאושר ראשון מקבל אותו.')}</span></div></div>` : nothing}
+          <span class="muted">${conflicts.length ? `${tr('המועד חופף להזמנה שכבר אושרה; הבקשה תיכנס לתור והמנהל יחליט.')} ` : ''}${cal?.owner.name ? `${tr('{name}, מנהל/ת היומן, יחליט/תחליט.', { name: cal.owner.name })} ` : ''}${tr('בקשה לא שומרת את המועד: מי שמאושר ראשון מקבל אותו.')}</span></div></div>` : nothing}
         ${this.error ? html`<div class="err" role="alert" data-cal-error>${this.error}</div>` : nothing}
         ${this.suggestions.length ? html`<div class="sugg">${this.suggestions.map((s) => html`<button type="button" class="num ltr" @click=${() => this.take(s)}>${hm(s.start)}–${hm(s.end)}</button>`)}</div>` : nothing}`,
       html`<sw-button variant="primary" icon="check" ?disabled=${this.busy || !list.length || hint?.level === 'bad'} data-cal-submit @click=${() => void (ev ? this.saveEdit() : this.submit())}>${toReq ? tr('שליחה לאישור') : tr('שמירה')}</sw-button>
@@ -581,11 +596,14 @@ export class CalEventDrawer extends LitElement {
     const gap = cal?.buffer_after_min ?? 0;
     const nextFree = clash && start && end ? this.nextFree(start, end) : null;
     return html`<div class="mini" aria-hidden="true" data-cal-mini>
-        ${day ? this.dayOcc.map((o) => html`<div class="busy" data-mark=${o.state === 'pending' ? 'pending' : ''} style=${`left:${pct(new Date(o.start))}%;width:${pct(new Date(o.end)) - pct(new Date(o.start))}%`}></div>`) : nothing}
+        ${day ? (valueOf(this.day) ?? []).map((o) => html`<div class="busy" data-mark=${o.state === 'pending' ? 'pending' : ''} style=${`left:${pct(new Date(o.start))}%;width:${pct(new Date(o.end)) - pct(new Date(o.start))}%`}></div>`) : nothing}
         ${start && end && end > start ? html`<div class=${`slot${clash ? ' clash' : ''}`} style=${`left:${pct(start)}%;width:${Math.max(1, pct(end) - pct(start))}%`}></div>` : nothing}
       </div>
       <div class="scale num"><span>07:00</span><span>12:00</span><span>17:00</span><span>22:00</span></div>
-      ${!this.preview || this.editMode ? nothing : clash
+      ${this.day.at === 'failed' ? loadFailed({ error: this.day.error, heading: tr('ההזמנות של היום הזה לא נטענו'), retry: () => this.loadDay() }) : nothing}
+      ${this.editMode ? nothing : this.previewAt === 'checking' ? html`<span class="hint" data-cal-avail="checking" aria-hidden="true">&nbsp;</span>`
+        : this.previewAt === 'failed' ? loadFailed({ heading: tr('לא נבדק אם המועד פנוי'), retry: () => this.runPreview() }) : nothing}
+      ${this.previewAt !== 'ready' || this.editMode ? nothing : clash
         ? html`<span class="hint bad" data-cal-avail="clash"><sw-icon name="warning" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${countHtml(conflicts.length, tr('מועדים מתנגשים'))}` : tr('המועד תפוס')}</b>${conflicts[0] ? html` · <span class="num ltr">${ddmm(new Date(conflicts[0].start))} ${hm(conflicts[0].start)}–${hm(conflicts[0].end)}</span>${conflicts[0].title !== undefined ? ` (${conflicts[0].title ?? tr('הזמנה אחרת')})` : ''}` : nothing}</span></span>
           ${nextFree ? html`<div class="sugg"><button type="button" class="num ltr" data-cal-suggest @click=${() => this.take(nextFree)}>${hm(nextFree.start)}–${hm(nextFree.end)}</button></div>` : nothing}`
         : html`<span class="hint ok" data-cal-avail="free"><sw-icon name="check" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${tr('פנוי בכל')} <span class="num">${n}</span> ${tr('המועדים')}` : tr('פנוי')}</b>${gap ? html` · ${tr('כולל')} <span class="num">${gap}</span> ${tr('דק׳ הפסקה אחרי')}` : nothing}</span></span>`}`;
@@ -593,12 +611,14 @@ export class CalEventDrawer extends LitElement {
 
   /** The first start on the same day (15-minute steps, until 22:00) where the same length meets no entry of the day. */
   private nextFree(start: Date, end: Date): { start: string; end: string } | null {
+    if (this.day.at !== 'ready') return null; // a time is suggested only by a day that was read
+    const busy = this.day.value;
     const len = end.getTime() - start.getTime();
     const limit = atMinute(start, 22 * 60); // SCR-37: 22:00 by the clock
     for (let t = start.getTime() + 15 * 60000; t + len <= limit.getTime(); t += 15 * 60000) {
       const s = new Date(t);
       const e = new Date(t + len);
-      if (!this.dayOcc.some((o) => o.state === 'confirmed' && new Date(o.start) < e && new Date(o.end) > s)) return { start: s.toISOString(), end: e.toISOString() };
+      if (!busy.some((o) => o.state === 'confirmed' && new Date(o.start) < e && new Date(o.end) > s)) return { start: s.toISOString(), end: e.toISOString() };
     }
     return null;
   }

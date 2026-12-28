@@ -233,6 +233,7 @@ def check_backup(c: Ctx) -> dict[str, Any]:
     backups = backup_svc.own(backup_svc.list_backups(c.settings))
     newest = max((b["created_at"] for b in backups), default=None)
     young = bool(newest) and newest >= c.ago(days=c.t["readiness.backup_max_age_days"])
+    left_out = next((b["missing_parts"] for b in backups if b["created_at"] == newest), []) if young else []  # BACKUP-HONEST-REST-2830
     sealed = any((b.get("sensitive") or {}).get("state") == "encrypted" for b in backups)
     last = backup_drill.read_last(c.settings)
     drill_ok = bool(last) and last.get("result") == "PASS"
@@ -252,7 +253,7 @@ def check_backup(c: Ctx) -> dict[str, Any]:
     def yes_no(ok: bool) -> Any:
         return t("readiness.yes") if ok else t("readiness.no")
 
-    facts = [_fact(t("readiness.backup.local", days=c.t['readiness.backup_max_age_days']), yes_no(young), young),
+    facts = [_fact(t("readiness.backup.local", days=c.t['readiness.backup_max_age_days']), t("readiness.backup.without_" + "_".join(left_out)) if left_out else yes_no(young), young and not left_out),
              _fact(t("readiness.backup.sealed"), yes_no(sealed), sealed),
              _fact(t("readiness.backup.drill"), yes_no(drill_ok), drill_ok),
              _fact(t("readiness.backup.offbox"), yes_no(offbox) if key_kept else t("readiness.backup.key_here_only"), offbox and key_kept)]

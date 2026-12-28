@@ -140,6 +140,9 @@ class Principal:
     # USR2 (owner answer Q3): a local principal's session showed the TOTP second factor at sign-in. Without it the
     # administrative permissions (LOCAL_ADMIN_PERMISSIONS) are refused. Meaningless for every other source.
     factor_ok: bool = field(default=False, compare=False)
+    # ALARM-PAGES-2830: the same person asked about what he is TOLD, not about his screens: closing the alarm pages does not count
+    # (services/page_access.limits). Never for an action.
+    alerts: bool = False
 
 
 # USR2 (owner answer Q3, docs/changes/CR-USR2-ARX-ONLY-IDENTITY.md): the administrative permissions. A local (Arx-only) principal

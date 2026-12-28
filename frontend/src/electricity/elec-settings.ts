@@ -14,7 +14,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, state } from 'lit/decorators.js';
 import { recommendedColors } from '../design/palette';
 import { ApiError, problemsOf } from '../api/client';
-import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
+import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type Overpaid, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';
 import './elec-bill-paper';
@@ -25,7 +25,7 @@ import { residentBillsOn } from '../customer-card/switch';
 import { HOW_FIELDS, payAsk, payLinkOk, type HowField, type HowForm } from './how-to-pay';
 import { SharedEdit } from '../components/shared-edit';
 import { conflictBox } from '../components/edit-conflict-box';
-import { BUSINESS_FIELDS, businessBody, businessForm, businessLabel, businessValue, correctionChoices, howOf, howPart, payChoices, type BusinessEdit, type BusinessForm } from './business-form';
+import { BUSINESS_FIELDS, businessBody, businessForm, businessLabel, businessValue, correctionChoices, howOf, howPart, overpaidChoices, payChoices, type BusinessEdit, type BusinessForm } from './business-form';
 import { askPayChange } from './pay-change';
 import { payNames } from './pay-change-words';
 import { cloneDef, heOrEn, israelTemplate, type TouDefinition, touName } from './elec-tou';
@@ -168,7 +168,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
   private planText(p: TariffVersionPlan): string {
     const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)}\u00a0₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
-    return `${part(p.old)} ← ${part(p.new)}. ${p.message_he}`;
+    return `${part(p.old)} ${tr('←')} ${part(p.new)}. ${p.message_he}`;
   }
   private async saveTariff() {
     const f = this.tf;
@@ -268,7 +268,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
 
   /** ELEC-CLIMB-WARN-2810, METER-CATCH-UP-HOLD-2820: saved at once, like the choice above them. */
-  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } } | { silent: { tell: boolean } }) {
+  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } } | { part_measured: { hold: boolean } } | { silent: { tell: boolean } }) {
     if (!this.settings || !energyAccess().manage || this.busy) return;
     this.busy = true;
     try {
@@ -311,7 +311,8 @@ export class ElecSettingsPrices extends ElecBase {
             ${past.map((v) => html`<div class="ver" style="margin-block-start:var(--sw-s-2)" data-vat-past=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(v.until))}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}</div>
           <div class="card" data-card="mode"><div class="hd"><b class="h3">${tr('ברירת מחדל להזנת מחיר')}</b></div><div class="list" role="radiogroup" aria-label=${tr('ברירת מחדל להזנת מחיר')}>
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
-          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => (hold === this.settings?.auto.hold_climb ? undefined : void this.saveChoice({ auto: { hold_climb: hold } })) }) : nothing}
+          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => (hold === this.settings?.auto.hold_climb ? undefined : void this.saveChoice({ auto: { hold_climb: hold } })),
+            part: this.settings.part_measured ? { hold: this.settings.part_measured.hold, save: (hold) => (hold === this.settings?.part_measured?.hold ? undefined : void this.saveChoice({ part_measured: { hold } })) } : undefined }) : nothing}
           ${this.settings?.catch_up ? catchUpCard('energy', { ...this.settings.catch_up, edit, busy: this.busy, save: (c) => void this.saveChoice({ catch_up: c }) }) : nothing}
           ${this.settings?.silent ? silentCard('energy', { tell: this.settings.silent.tell, edit, busy: this.busy, save: (tell) => void this.saveChoice({ silent: { tell } }) }) : nothing}
         </div>
@@ -533,6 +534,16 @@ export class ElecSettingsBusiness extends ElecBase {
         : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
   }
+  /** BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, or is only shown. */
+  private overpaidBlock(edit: boolean) {
+    const { overpaid } = this.edit.draft;
+    if (!overpaid) return nothing; // an older server
+    const name = tr('כשהלקוח שילם יותר מסכום החשבון');
+    return html`<div class="fld wide" data-overpaid><span class="lbl">${name}</span>
+      <sw-chip-choice label=${name} value=${overpaid} ?disabled=${!edit} .options=${overpaidChoices()} @change=${(e: CustomEvent<ChipChoiceChange<Overpaid>>) => this.set({ overpaid: e.detail.value })}></sw-chip-choice>
+      <div class="mut">${tr('הזכות מוצגת תמיד. זכות מחשמל יורדת רק מחשבון חשמל, וזכות ממים רק מחשבון מים.')}</div>
+      <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
+  }
   /** A correction of a bill that was marked as paid: the difference alone, or the whole sum by a day; the risk of the second is said beside it. */
   private correctionBlock(edit: boolean) {
     const { correctionToPay } = this.edit.draft;
@@ -542,6 +553,13 @@ export class ElecSettingsBusiness extends ElecBase {
       <sw-chip-choice label=${name} value=${correctionToPay ? 'to_pay' : 'total'} ?disabled=${!edit} .options=${correctionChoices()} @change=${(e: CustomEvent<ChipChoiceChange<'total' | 'to_pay'>>) => this.set({ correctionToPay: e.detail.value === 'to_pay' })}></sw-chip-choice>
       <div class="mut">${tr('ההפרש מהחשבון הקודם מופיע תמיד. כשמבקשים את כל הסכום עם מועד, הלקוח עלול לשלם פעמיים.')}</div>
       <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
+  }
+  /** WATER-OPENING-READING-2830: whether a typed reading of a meter that does not change the bill says why. */
+  private explainBlock(edit: boolean) {
+    const { explains } = this.edit.draft;
+    if (explains === undefined) return nothing; // an older server
+    return html`<div class="fld wide" data-explain-reading><sw-toggle label=${tr('להסביר למה קריאה שהוקלדה לא משנה את החשבון')} ?checked=${explains} ?disabled=${!edit} @change=${(e: Event) => this.set({ explains: toggled(e) })}></sw-toggle>
+      <div class="mut">${tr('במוני חשמל ומים. כשההסבר כבוי, בטיוטת החשבון כתוב רק שהקריאה לא נשמרה, בלי הסיבה.')}</div></div>`;
   }
   /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
    *  number does not pass unseen. */
@@ -595,7 +613,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => this.set({ terms: { ...t, day_of_month: Number((e.target as HTMLInputElement).value) } })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.biz.delay} @input=${(e: Event) => this.set({ delay: (e.target as HTMLInputElement).value }, 'delay_hours')} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
-        ${this.correctionBlock(edit)}
+        ${this.correctionBlock(edit)}${this.overpaidBlock(edit)}${this.explainBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
       ${conflictBox(this.edit, { label: businessLabel, value: businessValue, disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}

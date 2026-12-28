@@ -4,8 +4,11 @@ import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-brand';
-import { describeError } from '../api/client';
-import { deleteLogo, getBrand, putBrand, uploadLogo, type BrandFileMeta, type BrandFull } from '../api/brand';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit, part, type EditFields } from '../components/shared-edit';
+import { readAgain } from '../components/shared-rows';
+import { ApiError, describeError } from '../api/client';
+import { changeBrand, deleteLogo, getBrand, uploadLogo, type BrandFileMeta, type BrandFull, type BrandPatch } from '../api/brand';
 import { can, isApi } from '../api/session';
 import {
   COMPANY_KINDS,
@@ -50,6 +53,14 @@ interface Draft {
   titleMode: TitleMode;
 }
 
+/** LOST-EDITS-REST-B-2830: the names of the fields on the server; each is a field of the open form. */
+const FIELD: Record<keyof Draft, keyof BrandPatch> = {
+  size: 'logo_size', logoSide: 'logo_side', companySize: 'company_logo_size', darkMode: 'dark_mode', companyName: 'company_name', kind: 'company_kind', projectName: 'project_name', titlePrefix: 'title_prefix',
+  titleMode: 'title_mode',
+};
+const FIELDS = Object.fromEntries(Object.keys(FIELD).map((k) => [k, { of: [k] }])) as unknown as EditFields<Draft, keyof Draft>;
+const sentAs = (p: Partial<Draft>): BrandPatch => Object.fromEntries(Object.entries(p).map(([k, v]) => [FIELD[k as keyof Draft], v]));
+
 const draftOf = (b: BrandLogoState): Draft => ({ size: b.size, logoSide: b.logoSide, companySize: b.companySize, darkMode: b.darkMode, companyName: b.companyName, kind: b.kind, projectName: b.projectName, titlePrefix: b.titlePrefix, titleMode: b.titleMode });
 
 /**
@@ -64,7 +75,10 @@ export class SystemBrandLogos extends LitElement {
   @state() private tab: Tab = 'look';
   @state() private canEdit = !isApi();
   @state() private saved: BrandLogoState = brandLogo();
-  @state() private draft: Draft = draftOf(brandLogo());
+  /** LOST-EDITS-REST-B-2830: the open form; it stands on `saved` as it was last read */
+  private readonly form = new SharedEdit<Draft, keyof Draft>(FIELDS, draftOf(brandLogo()));
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private files: BrandFull['files'] = { light: null, dark: null };
   @state() private busy: LogoVariant | 'save' | null = null;
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
@@ -557,16 +571,32 @@ export class SystemBrandLogos extends LitElement {
     if (r.company) {
       this.saved = brandFromView(r, this.saved);
       setBrandView(r);
-      this.draft = draftOf(this.saved);
+      readAgain(this.form, draftOf(this.saved));
+      this.requestUpdate();
     }
   }
 
-  private get dirty(): boolean {
-    return JSON.stringify(this.draft) !== JSON.stringify(draftOf(this.saved));
+  private get draft(): Draft {
+    return this.form.draft;
   }
 
   private set<K extends keyof Draft>(k: K, v: Draft[K]) {
-    this.draft = { ...this.draft, [k]: v };
+    this.form.set({ [k]: v } as Partial<Draft>);
+    this.stale = false;
+    this.requestUpdate();
+  }
+
+  private meanwhile() {
+    const f = this.form;
+    if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
+    const label: Record<keyof Draft, I18nKey> = {
+      size: 'brandLogos.sizeLabel', logoSide: 'brandLogos.sideLabel', companySize: 'brandLogos.companySizeLabel', darkMode: 'brandLogos.darkLabel', companyName: 'brandLogos.nameLabel', kind: 'brandLogos.kindLabel',
+      projectName: 'brandLogos.projectLabel', titlePrefix: 'brandLogos.prefixLabel', titleMode: 'brandLogos.modeLabel',
+    };
+    const words: Partial<Record<keyof Draft, string>> = { size: 'size', logoSide: 'side', darkMode: 'mode', kind: 'kind', titleMode: 'tmode' };
+    const value = (k: keyof Draft, v: Draft): string => (k === 'companySize' ? t(v.companySize === 'same' ? 'brandLogos.csize_same' : (`brandLogos.size_${v.companySize}` as I18nKey))
+      : words[k] ? t(`brandLogos.${words[k]}_${v[k]}` as I18nKey) : v[k]);
+    return conflictBox(f, { label: (k) => t(label[k]), value, disabled: this.busy === 'save', refused: this.stale, chosen: () => this.requestUpdate() });
   }
 
   /** the draft as the placements draw it (the unsaved choice; the files are the saved ones) */
@@ -575,20 +605,29 @@ export class SystemBrandLogos extends LitElement {
   }
 
   private async save() {
+    const form = this.form;
+    if (!form.ready || this.busy === 'save') return;
+    const [sent, which] = [form.draft, form.changed];
     this.busy = 'save';
+    this.stale = false;
     this.error = '';
     try {
       if (isApi()) {
-        const d = this.draft;
-        const r = await putBrand({ company_name: d.companyName, company_kind: d.kind, logo_size: d.size, logo_side: d.logoSide, company_logo_size: d.companySize, dark_mode: d.darkMode, title_prefix: d.titlePrefix, title_mode: d.titleMode, project_name: d.projectName });
+        const r = await changeBrand(sentAs(part(FIELDS, which, sent)), sentAs(part(FIELDS, which, form.base)));
+        form.saved(sent, draftOf(brandFromView(r, this.saved)));
         this.adopt(r);
       } else {
         this.saved = { ...this.saved, ...this.draft };
         setBrandView({ company: { name: this.saved.companyName, kind: this.saved.kind, logo: this.saved.files, logo_file: this.saved.files }, size: this.saved.size, logo_side: this.saved.logoSide, company_logo_size: this.saved.companySize, dark_mode: this.saved.darkMode, title: { prefix: this.saved.titlePrefix, mode: this.saved.titleMode }, project: { name: this.saved.projectName } });
+        form.saved(sent, sent);
       }
       this.flash(t('brandLogos.saved'));
     } catch (err) {
-      this.error = describeError(err);
+      const now = isApi() && err instanceof ApiError && err.code === 'changed_meanwhile' ? await getBrand().catch(() => null) : null;
+      if (now) {
+        this.adopt(now);
+        this.stale = true; // the page says what was changed and what to choose
+      } else this.error = describeError(err);
     } finally {
       this.busy = null;
     }
@@ -609,6 +648,7 @@ export class SystemBrandLogos extends LitElement {
       this.files = r.files;
       setBrandView(r.view);
       this.saved = brandFromView(r.view, this.saved);
+      readAgain(this.form, draftOf(this.saved));
       this.warnings = r.warnings.map((w) => w.message);
       this.flash(t('brandLogos.uploaded'));
     } catch (err) {
@@ -790,9 +830,10 @@ export class SystemBrandLogos extends LitElement {
             <span class="muted">${t('brandLogos.previewNote')}</span>
           </aside>
         </div>
+        ${this.canEdit ? this.meanwhile() : nothing}
         <div class="foot">
-          ${this.canEdit ? html`<sw-button variant="primary" size="sm" icon="check" data-logo-save ?disabled=${!this.dirty || this.busy === 'save'} @click=${() => void this.save()}>${t('brandLogos.save')}</sw-button>` : nothing}
-          ${this.canEdit && this.dirty && !this.message && !this.error ? html`<span class="msg warn" role="status" data-logo-dirty>${t('brandLogos.unsaved')}</span>` : nothing}
+          ${this.canEdit ? html`<sw-button variant="primary" size="sm" icon="check" data-logo-save ?disabled=${!this.form.ready || this.busy === 'save'} @click=${() => void this.save()}>${t('brandLogos.save')}</sw-button>` : nothing}
+          ${this.canEdit && this.form.changed.length && !this.message && !this.error ? html`<span class="msg warn" role="status" data-logo-dirty>${t('brandLogos.unsaved')}</span>` : nothing}
           ${this.message ? html`<span class="msg ok" role="status" data-logo-message><sw-icon name="check" size=${13}></sw-icon>${this.message}</span>` : nothing}
           ${this.error ? html`<span class="msg err" role="alert" data-logo-error><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}
           <span class="grow"></span><span class="muted">${t('brandLogos.stays')}</span>

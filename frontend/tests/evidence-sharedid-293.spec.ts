@@ -14,7 +14,7 @@ import { settlePage } from './pixel-settle';
 //     without a phone number + the typed word before the button wakes up; the request carries exactly that;
 //   4 the weekly digest: the side panel and the full digest (gaps, slow revocations, who approved, codes);
 //   5 the identity card in the drawer: name drift and "push the name";
-//   6 the placement setting is saved through PUT /access-grants/settings;
+//   6 the placement setting is saved through /access-grants/settings, only what the dialog changed (LOST-EDITS-REST-2830);
 //   7 the attach of a recovered person: system administrators only;
 // plus the approval dialog (narrow only), the KPI filters, the empty / feature-off states, desktop and phone, light and dark.
 // Evidence screenshots: docs/design/evidence/SHAREDID-293/. Needs the Vite dev server or a built preview (SW_BASE_URL).
@@ -170,7 +170,7 @@ test('decision 6: the placement is a system administrator setting saved through 
   await shot(page, info, '08-settings');
   await dlg.locator('[data-settings-save]').click();
   await expect.poll(() => mock.settingsPuts.length).toBe(1);
-  expect(mock.settingsPuts[0]).toMatchObject({ placement: 'both', digest_channel: 'app_whatsapp', name_sync: 'auto', digest_day: 0, digest_hour: 8 });
+  expect(mock.settingsPuts[0]).toEqual({ placement: 'both', digest_channel: 'app_whatsapp', name_sync: 'auto' });
 });
 
 test('the build as shipped: the feature is off and the list is empty', async ({ page }, info) => {

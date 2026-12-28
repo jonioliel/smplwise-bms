@@ -172,7 +172,7 @@ export const en = {
   'שלח בקשה': 'Send request',
   'שמור': 'Save',
   'כתבו מה האירוע.': 'Write what the event is.',
-  'הבקשה נשלחה. נודיע כשתאושר.': 'The request was sent. We will let you know when it is approved.',
+  'הבקשה נשלחה. ב"ההזמנות שלי" רואים אם אושרה.': 'The request was sent. "My bookings" shows whether it is approved.',
   'החדר הוזמן': 'The room was booked',
   'האירוע נוסף ליומן': 'The event was added to the calendar',
   'לבטל את ההזמנה של {name}?': 'Cancel the booking of {name}?',
@@ -1372,4 +1372,7 @@ export const en = {
   'ההתראות לא נטענו': 'The alerts did not load',
   'אפשר לנסות שוב בעוד רגע.': 'You can try again in a moment.',
   'האירועים לא נטענו': 'The events did not load',
+  'החדרים לא נטענו': 'The rooms did not load',
+  'ההזמנות לא נטענו': 'The bookings did not load',
+  'לא נטען': 'Not loaded',
 };

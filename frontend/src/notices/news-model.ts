@@ -13,6 +13,8 @@ export const LOGO_MAX_BYTES = 300_000;
 /** One editable row: `id` is '' for a source that was never saved. */
 export interface Row {
   id: string;
+  /** what finds a row that has no id yet */
+  key?: string;
   name: string;
   url: string;
   enabled: boolean;

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import * as T from '../src/resident/text';
 import * as Dl from '../src/resident/download-page';
+import { sumText } from '../src/resident/bills-logic';
 import { chooseLang } from '../src/resident/flow';
 import { COMMITTEE_WORDS } from '../src/resident/committee-mode';
 import { PAY_WORDS, moneyOf } from '../src/resident/section-payments';
@@ -276,6 +277,11 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
     expect(moneyOf(120050, 'ILS', 'ru')).toMatch(/^1\s200,50\s₪$/);
     expect(moneyOf(120050, 'ILS', 'ar')).toMatch(/1,200\.50/);
     expect(moneyOf(25000, 'ILS', 'ar')).toMatch(/₪/);
+    for (const [lang, point] of [['ar', '.'], ['ru', ',']] as const) { // a sum of a bill has its agorot also when it is whole
+      for (const [sum, whole] of [['10.00', '10'], ['60', '60'], ['0.00', '0']]) expect(sumText(lang, sum), lang).toContain(`${whole}${point}00`);
+      expect(sumText(lang, '424.80'), lang).toContain(`424${point}80`);
+      expect(sumText(lang, '424.80'), lang).toContain('₪');
+    }
     expect(Dl.sizeText(15.25 * 1024 * 1024, 'ru')).toBe('15,3 МБ');
     expect(Dl.sizeText(15.25 * 1024 * 1024, 'en')).toBe('15.3 MB');
     for (const s of [T.dateText('ar', iso), T.dateText('ar', iso, true), whenText('ar', iso), moneyOf(120050, 'ILS', 'ar'), Dl.sizeText(15 * 1024 * 1024, 'ar')]) {

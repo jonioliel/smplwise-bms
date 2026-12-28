@@ -31,6 +31,7 @@ class BillReport(ExactModel):
     reported_at: str
     row_version: int
     paid_total: str | None  # of the bill this one corrects, which was marked as paid already (BILL-CORRECTED-LIST-2820)
+    left: str  # what the bill still asks for: less than its `total` when a part was paid (BILL-PAID-AMOUNT-2830)
     difference: str | None  # to the paid bill this one corrects, below 0 to refund (BILL-CORRECTED-LIST-2820)
 
 

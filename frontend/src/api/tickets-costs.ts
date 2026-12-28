@@ -8,7 +8,7 @@
  * STRINGS (`"120.50"`), never numbers - the server parses and recomputes every figure (11A.4). Display formatting lives in
  * tickets/cost-model.ts.
  */
-import { apiBlob, apiUrl, get, post, put, upload } from './client';
+import { apiBlob, apiUrl, get, patch, post, put, upload } from './client';
 import { dispositionName, saveBlob } from './download';
 import { isApi } from './session';
 import { mockCosts } from './tickets-costs-mock';
@@ -233,8 +233,8 @@ export interface DepartmentCosts extends Omit<Wire.DepartmentCosts, 'active' | '
   allowed_line_kinds?: LineKind[] | null;
 }
 export interface DepartmentCostsAnswer { departments: DepartmentCosts[]; installation: Omit<Wire.DepartmentCostsInstallation, 'mode' | 'allowed_line_kinds'> & { mode: CostMode; allowed_line_kinds?: LineKind[] } }
-/** `PUT tickets/costs/departments/{id}`: the requirement and window are always written (null = the installation's); the kinds only when sent. */
-export interface DepartmentCostsBody { cost_claim: CostMode | null; claim_window_days: number | null; allowed_line_kinds?: LineKind[] | null }
+/** What one press changes in a department; null = the installation's. */
+export interface DepartmentCostsChange { cost_claim?: CostMode | null; claim_window_days?: number | null; allowed_line_kinds?: LineKind[] | null }
 
 /** `POST tickets/{id}/assign/preview` (slice 4) - only the part slice 9 reads; the rest belongs to slice 4's assign dialog. */
 export interface CostClaimOption { default: CostMode; from: 'contact' | 'vendor' | 'department' | 'installation'; choices: CostMode[] }
@@ -259,7 +259,8 @@ export interface CostsBackend {
   /** TK258: "סימון כשולם" for several approved claims (a result per item) */
   markPaidBulk(items: BulkPaidItem[], paymentRef: string, paymentDate: string): Promise<BulkPaidAnswer>;
   departments(): Promise<DepartmentCostsAnswer>;
-  saveDepartment(id: string, body: DepartmentCostsBody): Promise<DepartmentCostsAnswer>;
+  /** `was`: what each changed field showed; 409 `changed_meanwhile` when another manager changed it since (LOST-EDITS-REST-C-2830) */
+  saveDepartment(id: string, changes: DepartmentCostsChange, was: DepartmentCostsChange): Promise<DepartmentCostsAnswer>;
   settings(): Promise<CostsSettingsDoc>;
   saveSettings(revision: number, costs: Partial<CostsSettings>): Promise<CostsSettingsDoc>;
   assignPreview(ticketId: string, contactId: string, requireCode?: boolean): Promise<AssignPreview>;
@@ -310,7 +311,7 @@ const rest: CostsBackend = {
   accountClaims: (q) => get<AccountClaims>(`${T}/costs/claims${reportQs(q)}`),
   markPaidBulk: (items, paymentRef, paymentDate) => post<BulkPaidAnswer>(`${T}/costs/mark-paid`, { items, payment_ref: paymentRef, payment_date: paymentDate }),
   departments: () => get<DepartmentCostsAnswer>(`${T}/costs/departments`),
-  saveDepartment: (id, body) => put<DepartmentCostsAnswer>(`${T}/costs/departments/${enc(id)}`, body),
+  saveDepartment: (id, changes, was) => patch<DepartmentCostsAnswer>(`${T}/costs/departments/${enc(id)}`, { changes, was }),
   settings: async () => {
     const doc = await get<{ revision: number; costs: CostsSettings }>(`${T}/settings`);
     return { revision: doc.revision, costs: doc.costs };

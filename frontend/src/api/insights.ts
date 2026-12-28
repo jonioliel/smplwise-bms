@@ -4,7 +4,7 @@
  * uniform 404 - `isOff()` tells that apart from a real failure. Door and waste rows carry names, never entity ids; the settings route (for
  * its managers) is the one exception: the door pairs are entity ids by nature.
  */
-import { ApiError, apiBlob, fieldsOf, get, post, put } from './client';
+import { ApiError, apiBlob, fieldsOf, get, patch, post, put } from './client';
 import { dispositionName, saveBlob } from './download';
 import type { InsightsRoutes } from './generated/wire-insights';
 import type { WireFit, WireFits } from './wire-fit';
@@ -75,7 +75,9 @@ export interface SettingsAnswer {
   domains: string[];
 }
 export const getSettings = () => get<SettingsAnswer>('insights/settings');
-export const putSettings = (body: { settings?: InsightSettings; switches?: Partial<Record<SwitchKey, boolean>> }) => put<SettingsAnswer>('insights/settings', body);
+export const putSwitches = (switches: Partial<Record<SwitchKey, boolean>>) => put<SettingsAnswer>('insights/settings', { switches });
+/** Only what the page changed, each field with its group before it (`doors.min_open_s`) and with what it was when the page was opened (LOST-EDITS-REST-B-2830). */
+export const changeSettings = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<SettingsAnswer>('insights/settings', { changes, was });
 
 /** The fields a 422 names (`details.fields`: `doors.min_open_s`, `doors.pairs[0].lock_entity_id`, ...); [] for any other error.
  * ADR-019 Step 1: read through the shared field reader. */
@@ -488,7 +490,10 @@ export interface DeliveryAnswer {
 }
 export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf' | 'attach_certificate'>> & { viewing?: boolean; viewing_users?: string[] };
 export const getDelivery = () => get<DeliveryAnswer>('reports/building/delivery');
-export const putDelivery = (body: { config?: DeliveryEdit; enabled?: boolean }) => put<DeliveryAnswer>('reports/building/delivery', body);
+/** LOST-EDITS-REST-2830: only what the form changed, each with the value it had when the form was opened (409 `changed_meanwhile`). */
+export const changeDelivery = (changes: DeliveryEdit, was: DeliveryEdit) => patch<DeliveryAnswer>('reports/building/delivery', { changes, was });
+/** The switch by itself: it needs its own permission and a complete setup. */
+export const switchDelivery = (enabled: boolean) => put<DeliveryAnswer>('reports/building/delivery', { enabled });
 /** 422 `setup_incomplete`: the missing pieces (`details.fields`). */
 export const isSetupIncomplete = (err: unknown): boolean => err instanceof ApiError && err.status === 422 && err.body.code === 'setup_incomplete';
 /** MONTHLY-REPORT-EMAIL-2650: the previous month's report now, to my own e-mail (`me`) or one notification address (its key). */
@@ -503,6 +508,7 @@ export type WireContract = WireFits<
   [
     WireFit<InsightsRoutes['GET /api/v1/reports/building/delivery'], DeliveryAnswer>,
     WireFit<InsightsRoutes['PUT /api/v1/reports/building/delivery'], DeliveryAnswer>,
+    WireFit<InsightsRoutes['PATCH /api/v1/reports/building/delivery'], DeliveryAnswer>,
     WireFit<InsightsRoutes['POST /api/v1/reports/building/delivery/test'], DeliveryTestResult>,
     WireFit<InsightsRoutes['POST /api/v1/reports/building/delivery/retry'], DeliveryAnswer & { queued: number }>,
   ]

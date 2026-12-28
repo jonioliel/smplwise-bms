@@ -70,8 +70,12 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
     # DANGER-SETTINGS-2820: only `tickets/intake/urgent-types`; the other routes stay on the ratchet
     "TicketsIntake": ("wire-tickets-intake.ts", ("tickets_intake",)),
+    # REPORT-STICKER-2820: only `maintenance/stickers`; the other routes stay on the ratchet
+    "Maintenance": ("wire-maintenance.ts", ("maintenance",)),
     # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
     "Insights": ("wire-insights.ts", ("insights",)),
+    # LOST-EDITS-REST-B-2830: only `PATCH presence/settings`; the other routes stay on the ratchet
+    "Presence": ("wire-presence.ts", ("presence",)),
 }
 
 IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
@@ -199,6 +203,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ShiftTasks": ("wire-shift-tasks.ts", ("shift_tasks",)),  # SHIFT-MAINTENANCE-2820: the person on shift does the tasks of the team
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
+    "CustomerResidentView": ("wire-customer-resident-view.ts", ("customer_resident_view",)),  # CUSTOMER-CARD-RESIDENT-VIEW-2810: what the app shows his people
     "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves
     "Customers": ("wire-customers.ts", ("customers",)),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents
     "CustomerTurnover": ("wire-customer-turnover.ts", ("customer_turnover",)),  # CUSTOMER-TURNOVER-2780: a unit passes to the next customer

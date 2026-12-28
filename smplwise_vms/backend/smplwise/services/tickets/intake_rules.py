@@ -31,8 +31,8 @@ TITLE_MIN = 8
 LAYER = {"cat": "cat", "loc": "loc", "high": "urg", "high_weak": "urg", "low": "urg", "grat": "misc", "follow": "misc"}
 GAP_MAX = 1  # unrelated tokens allowed inside a multi-token phrase
 # DANGER-SETTINGS-2820: the kinds of danger a manager may turn off, in the order of the page, and those of them where a life may depend on it.
-URGENT_TYPES = ("U-fire", "U-gas", "U-trapped", "U-medical", "U-electric", "U-help", "U-flood", "U-security")
-LIFE_TYPES = URGENT_TYPES[:6]
+URGENT_TYPES = ("U-fire", "U-gas", "U-trapped", "U-medical", "U-electric", "U-help", "U-marked", "U-flood", "U-security")  # U-marked: "dangerous", chosen on a sticker's page; it has no words
+LIFE_TYPES = URGENT_TYPES[:7]
 GAP_FALL = 7  # "נפל במדרגות בקומה 3 ליד המעלית ולא זז"; whether it is a person is asked separately (`_a_person_fell`)
 NEG_WINDOW = 2  # of the rules before DANGER-WORDS-2820 only (`known_dangers`)
 GAP_WIDE = 4  # the same for the seed's `safety_wide` ("תקועים כבר חצי שעה במעלית")

@@ -125,8 +125,8 @@ export const patchNoticesSettings = (body: Partial<Omit<NoticesSettings, 'news_s
 export const putTvDefaults = (body: Partial<TvDefaults & Tv2Defaults & TvFitDefaults>) => put<{ tv_defaults: TvDefaults; tv2_defaults?: Tv2Defaults & Partial<TvFitDefaults> }>('notices/tv-defaults', body);
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICERSS-295 (news sources).
 export const getNewsSources = () => get<NewsSourcesAnswer>('notices/news-sources');
-/** the whole list in the order shown; a source without an id is new */
-export const putNewsSources = (sources: { id?: string; name: string; url: string; enabled: boolean }[]) => put<NewsSourcesAnswer>('notices/news-sources', { sources });
+/** the list in the order shown and as it was when it was opened (LOST-EDITS-REST-B-2830); a source without an id is new */
+export const changeNewsSources = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<NewsSourcesAnswer>('notices/news-sources', { changes, was });
 export const uploadNewsLogo = (id: string, file: File) => {
   const form = new FormData();
   form.append('file', file);
@@ -181,7 +181,8 @@ export const getBoardLink = (id: string) => get<Wire.NoticeBoardLink>(`notices/b
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICEPERM-295 (permanent TV link).
 export const issueBoardLink = (id: string) => post<Omit<Wire.NoticeBoardNewToken, 'board'> & { board: FullBoard }>(`notices/boards/${encodeURIComponent(id)}/issue-link`);
 export const deleteBoard = (id: string) => del(`notices/boards/${encodeURIComponent(id)}`);
-export const putBoardItems = (id: string, notice_ids: string[]) => put<Wire.NoticeBoardItems>(`notices/boards/${encodeURIComponent(id)}/items`, { notice_ids });
+/** LOST-EDITS-REST-2830: the notices of a board after this screen's change, with the ones it was made from; what somebody else put on or took off meanwhile stays. */
+export const changeBoardItems = (id: string, notice_ids: string[], was: string[]) => patch<Wire.NoticeBoardItems>(`notices/boards/${encodeURIComponent(id)}/items`, { changes: { notice_ids }, was: { notice_ids: was } });
 export const boardControl = (id: string, cmd: 'next' | 'prev' | 'pause' | 'play') => post<Wire.NoticeBoardControl>(`notices/boards/${encodeURIComponent(id)}/control`, { cmd });
 
 /** The TV link of a board: the page next to the application root, the token in the fragment (never sent to a server). */

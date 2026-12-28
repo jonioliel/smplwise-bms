@@ -833,6 +833,7 @@ export interface AccessGrantsRoutes {
   "GET /api/v1/access-grants/settings": AccessGrantsSettings;
   "GET /api/v1/access-grants/readiness": AccessGrantsReadiness;
   "PUT /api/v1/access-grants/settings": AccessGrantsSettings;
+  "PATCH /api/v1/access-grants/settings": AccessGrantsSettings;
   "POST /api/v1/access-grants/revoke-all": AccessGrantsRevokeAll;
   "POST /api/v1/access-grants/links": AccessGrantsMatchLink;
   "DELETE /api/v1/access-grants/links/{link_id}": AccessGrantsUnlink;

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { groupDoc } from './shared-rows-mock';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,12 +79,11 @@ async function mock(page: Page, opts: { people?: Record<string, unknown>; perms?
       return json({ opted_out: st.optOut });
     }
     if (p === 'presence/people/me') return json({ opted_out: st.optOut, enabled: true });
-    if (p === 'presence/settings' && req.method() === 'PUT') {
-      const b = req.postDataJSON() as Record<string, unknown>;
+    if (p === 'presence/settings' && req.method() === 'PATCH') {
+      const b = (req.postDataJSON() as { changes: Record<string, unknown> }).changes; // LOST-EDITS-REST-B-2830: only what the page changed
       st.puts.push(b);
-      const next = { ...st.settings, ...b } as Record<string, unknown>;
+      const next = groupDoc(st.settings, b);
       if (b.wifi_sites) next.wifi_sites = (b.wifi_sites as Record<string, unknown>[]).map((w) => { const { add_ssids, ...rest } = w; return { ...rest, ssid_hash_salt: rest.ssid_hash_salt || 'salt0000salt0000', ssid_hashes: [...((rest.ssid_hashes as string[]) ?? []), ...((add_ssids as string[]) ?? []).map(() => 'b'.repeat(64))] }; });
-      if (b.people) next.people = { ...(st.settings.people as object), ...(b.people as object) };
       st.settings = next;
       return json({ settings: st.settings, sensors: [], devices: 3 });
     }
@@ -276,7 +276,7 @@ test.describe('הגדרות › אפליקציה לנייד › מקומות ו�
     await shot(page, 'screen-thresholds');
     await card.locator('[data-presence-screen-save]').click();
     await expect.poll(() => st.puts.length).toBe(1);
-    expect(st.puts[0]).toEqual({ people: { stale_minutes: 45, beacon_max_age_minutes: 10, wifi_max_age_minutes: 15, min_proximity: 'immediate', show_names: false, refresh_seconds: 30 } });
+    expect(st.puts[0]).toEqual({ 'people.stale_minutes': 45, 'people.min_proximity': 'immediate', 'people.show_names': false });
     // the pages are a deep link: back to the general page
     await page.locator('system-presence [data-presence-page="general"]').click();
     await expect(page.locator('system-presence [data-presence-card]')).toBeVisible();

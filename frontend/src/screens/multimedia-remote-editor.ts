@@ -2,13 +2,15 @@ import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
-import { describeError, get } from '../api/client';
+import { ApiError, describeError, get } from '../api/client';
 import { isApi } from '../api/session';
 import {
   DEFAULT_REMOTE, media,
   type DeviceRemoteBody, type Glyph, type MediaDeviceDetail, type RemoteConfig, type RemoteSection, type SourceItem,
 } from '../api/media-screens';
 import { ICON, SECTION_SHORT, glyphPath, tint } from '../components/media-remote-keys';
+import { conflictBox } from '../components/edit-conflict-box';
+import { remoteEdit, remoteWords, type RemoteEdit, type RemoteForm } from './remote-edit';
 import { moveSection, setMore, toggleSection } from '../components/media-remote-logic';
 import { remoteStyles } from '../components/media-remote-css';
 import { integrationName, integrationTitle } from './media-integration-names';
@@ -69,6 +71,10 @@ export class MediaRemoteEditor extends LitElement {
   private defaultCfg: RemoteConfig | null = null;
   /** The source / app lists were changed by the user: a late curation read must not overwrite them. */
   private listsTouched = false;
+  /** LOST-EDITS-REST-C-2830: what was read last, and what somebody else saved while the editor was open. */
+  private base: RemoteForm<Item> | null = null;
+  private revision: string | undefined;
+  @state() private edit: RemoteEdit<Item> | null = null;
 
   static styles = [
     remoteStyles,
@@ -294,6 +300,31 @@ export class MediaRemoteEditor extends LitElement {
       this.fromDevice();
       void this.loadCuration(this.device.key);
     }
+    this.edit?.set(this.form()); // a part that waits for a choice and was set by hand is chosen
+  }
+
+  private form(): RemoteForm<Item> {
+    return { sections: this.cfg.sections, more: this.cfg.more, sources: this.sources, apps: this.apps };
+  }
+  private show(f: RemoteForm<Item>): void {
+    this.cfg = { ...this.cfg, sections: f.sections, more: f.more };
+    this.sources = f.sources;
+    this.apps = f.apps;
+  }
+  /** Somebody else saved while this was open: his layout comes in, what was done here stays, and what both changed is asked about. */
+  private async meanwhile(): Promise<void> {
+    const base = this.base ?? this.form();
+    if (this.scope === 'default') {
+      this.defaultCfg = await media().remoteDefault();
+      this.base = { ...base, sections: this.defaultCfg.sections, more: this.defaultCfg.more };
+    } else {
+      const d = await media().get(this.device.key, { curation: true });
+      this.base = { sections: d.remote.sections, more: d.remote.more, sources: d.sources.map(itemOf), apps: d.apps.map(itemOf) };
+      this.revision = d.edit_revision;
+    }
+    const edit = remoteEdit(base, this.form(), this.base);
+    this.show(edit.draft);
+    this.edit = edit;
   }
 
   connectedCallback() {
@@ -312,6 +343,9 @@ export class MediaRemoteEditor extends LitElement {
     this.listsTouched = false;
     this.sources = d.sources.map(itemOf);
     this.apps = d.apps.map(itemOf);
+    this.revision = undefined;
+    this.edit = null;
+    this.base = this.form();
   }
 
   /** The editor's own read of the lists: the items the administrator hid (so a save never un-hides them) and each item's default
@@ -319,9 +353,11 @@ export class MediaRemoteEditor extends LitElement {
   private async loadCuration(key: string) {
     try {
       const full = await media().get(key, { curation: true });
-      if (key !== this.device?.key || this.listsTouched) return;
+      if (key !== this.device?.key || this.listsTouched || this.scope !== 'device') return;
       this.sources = full.sources.map(itemOf);
       this.apps = full.apps.map(itemOf);
+      this.revision = full.edit_revision;
+      this.base = { sections: full.remote.sections, more: full.remote.more, sources: this.sources, apps: this.apps };
     } catch {
       /* the lists of the ordinary read stay */
     }
@@ -354,8 +390,11 @@ export class MediaRemoteEditor extends LitElement {
         this.defaultCfg = { ...DEFAULT_REMOTE, scope: 'default' };
       }
       this.cfg = { sections: this.defaultCfg.sections.map((s) => ({ ...s })), more: [...this.defaultCfg.more], scope: 'default' };
+      this.edit = null;
+      this.base = this.form();
     } else {
       this.fromDevice();
+      void this.loadCuration(this.device.key);
     }
   }
 
@@ -419,6 +458,7 @@ export class MediaRemoteEditor extends LitElement {
   private body(): DeviceRemoteBody {
     const toItems = (l: Item[]) => l.map((i) => ({ id: i.id, label: i.label.trim() && i.label.trim() !== i.orig ? i.label.trim().slice(0, 40) : null, hidden: i.hidden, kind: i.kind, glyph: i.glyph }));
     return {
+      ...(this.revision ? { revision: this.revision } : {}),
       remote: { sections: this.cfg.sections, more: this.cfg.more },
       sources: toItems(this.sources),
       apps: toItems(this.apps).map(({ kind: _k, ...rest }) => rest),
@@ -430,14 +470,15 @@ export class MediaRemoteEditor extends LitElement {
     this.error = '';
     try {
       if (this.scope === 'default') {
-        await media().saveRemoteDefault({ ...this.cfg, scope: 'default' });
+        await media().saveRemoteDefault({ ...this.cfg, scope: 'default' }, this.base ?? this.form());
         this.dispatchEvent(new CustomEvent('editor-done', { detail: {}, bubbles: true, composed: true }));
       } else {
         const detail = await media().saveDeviceRemote(this.device.key, this.body());
         this.dispatchEvent(new CustomEvent('editor-done', { detail: { detail }, bubbles: true, composed: true }));
       }
     } catch (err) {
-      this.error = describeError(err);
+      if (err instanceof ApiError && err.code === 'changed_meanwhile') await this.meanwhile().catch((e) => (this.error = describeError(e)));
+      else this.error = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -491,7 +532,7 @@ export class MediaRemoteEditor extends LitElement {
         <span class="grip" aria-hidden="true">${ic('grip')}</span>
         <span class=${x.kind === 'app' ? 'gi' : 'gi src'} style=${x.kind === 'app' ? `--a1:${t.a1};--a2:${t.a2}` : ''}>${ic('', glyphPath(x.glyph))}</span>
         <input type="text" .value=${x.label} maxlength="40" placeholder=${x.orig} aria-label=${tr('שם: {orig}', { orig: x.orig })} @input=${(e: Event) => patch(i, { label: (e.target as HTMLInputElement).value })} />
-        <select aria-label=${tr('סמל: {orig}', { orig: x.orig })} @change=${(e: Event) => patch(i, { glyph: (e.target as HTMLSelectElement).value as Glyph })}>${(Object.keys(GLYPH_NAMES) as Glyph[]).map((g) => html`<option value=${g} ?selected=${x.glyph === g}>${GLYPH_NAMES[g]}</option>`)}</select>
+        <select aria-label=${tr('סמל: {orig}', { orig: x.orig })} @change=${(e: Event) => patch(i, { glyph: (e.target as HTMLSelectElement).value as Glyph })}>${(Object.keys(GLYPH_NAMES) as Glyph[]).map((g) => html`<option value=${g} .selected=${x.glyph === g}>${GLYPH_NAMES[g]}</option>`)}</select>
         <button type="button" class="ib" aria-label=${tr('הקדם: {orig}', { orig: x.orig })} ?disabled=${i === 0} @click=${() => this.moveIn(list, i, i - 1)}>${ic('up')}</button>
         <button type="button" class="ib" aria-label=${tr('אחר: {orig}', { orig: x.orig })} ?disabled=${i === items.length - 1} @click=${() => this.moveIn(list, i, i + 1)}>${ic('down')}</button>
         <sw-toggle .checked=${live(!x.hidden)} label=${tr('הצג: {orig}', { orig: x.orig })} labelHidden @change=${switchPress(!x.hidden, () => patch(i, { hidden: !x.hidden }))}></sw-toggle>
@@ -505,8 +546,9 @@ export class MediaRemoteEditor extends LitElement {
     return html`<div class="ed" data-mr-editor>
       <div class="bar"><span class="t">${ic('edit')}${tr('עריכת השלט')}</span>
         <button type="button" class="btn quiet" data-ed-cancel ?disabled=${this.busy} @click=${() => this.cancel()}>${tr('ביטול')}</button>
-        <button type="button" class="btn primary" data-ed-save ?disabled=${this.busy} @click=${() => void this.save()}>${ic('check')}${tr('שמירה')}</button></div>
+        <button type="button" class="btn primary" data-ed-save ?disabled=${this.busy || !!this.edit?.both.length} @click=${() => void this.save()}>${ic('check')}${tr('שמירה')}</button></div>
       ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
+      ${this.edit ? conflictBox(this.edit, { ...remoteWords, disabled: this.busy, refused: true, chosen: () => this.show(this.edit!.draft) }) : nothing}
       <sw-segmented radio block size="sm" label=${tr('היקף השינוי')} value=${dev ? 'device' : 'default'}
         @change=${(e: CustomEvent<SegmentedChange>) => void this.setScope(e.detail.value === 'default' ? 'default' : 'device')}
         .options=${[

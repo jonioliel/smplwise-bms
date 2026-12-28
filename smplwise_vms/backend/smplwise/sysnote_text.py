@@ -522,6 +522,9 @@ NOTES: dict[str, tuple[str, str]] = {
                                 "The previous bill was already paid, so only the difference is settled: refund ₪{sum}."),
     "bill.paid_before_add": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להשלמה {sum} ש״ח.",
                              "The previous bill was already paid, so only the difference is settled: to add ₪{sum}."),
+    # BILL-PAID-AMOUNT-2830: only a part of the bill before was paid
+    "bill.paid_before_part": ("על החשבון הקודם כבר התקבלו {paid} ש״ח, ולכן נשאר לשלם {sum} ש״ח.",
+                              "₪{paid} was already received for the previous bill, so ₪{sum} is left to pay."),
     # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
@@ -532,6 +535,9 @@ NOTES: dict[str, tuple[str, str]] = {
                                   "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                                   "opening reading, and minus what was taken off it because of a false jump."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
+    # services/energy_notify.days_not_billed (DAYS-NOT-BILLED-ALERT-2830): the head of the sentence of the notice
+    "bill.in_one_group": ("בקבוצת מונים אחת", "One meter group has"),
+    "bill.in_groups": ("ב־{count} קבוצות מונים", "{count} meter groups have"),
 
     # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)
     # Each answer is rendered in the reader's language by its route (i18n.localize_for); a cached answer keeps the notes (their value is

@@ -5,6 +5,7 @@
  */
 import { apiBlob, del, get, patch, post, put, upload } from './client';
 import { saveBlob } from './download';
+import type { MaintenanceRoutes } from './generated/wire-maintenance';
 
 export type TaskKind = 'certificate' | 'preventive' | 'round' | 'vendor_document';
 export const TASK_KINDS: readonly TaskKind[] = ['certificate', 'preventive', 'round', 'vendor_document'];
@@ -184,6 +185,11 @@ export interface Tag {
   target_task_kind?: TaskKind | null;
 }
 
+// REPORT-STICKER-2820: the public stickers, as the backend's models say
+export type StickerList = MaintenanceRoutes['GET /api/v1/maintenance/stickers'];
+export type PublicSticker = MaintenanceRoutes['POST /api/v1/maintenance/stickers'];
+export type StickerKind = PublicSticker['kind'];
+
 export type ScanAnswer =
   | { kind: 'task'; label: string; task: TaskDetail; route: string }
   | { kind: 'entity'; label: string; entity_id: string; route: string; tasks: Task[]; open_requests: number | null; can: { open_request: boolean } };
@@ -246,6 +252,11 @@ export const maintApi = {
   tags: () => get<{ items: Tag[]; base_url: string }>(`${B}/tags`),
   createTag: (body: { target_kind: 'task' | 'entity'; target_id: string; label?: string; medium?: TagMedium }) => post<Tag>(`${B}/tags`, body),
   revokeTag: (id: string) => del(`${B}/tags/${enc(id)}`),
+  stickers: () => get<StickerList>(`${B}/stickers`),
+  createSticker: (body: { name: string; place: string; kind: StickerKind; department_id: string; entity_id?: string }) => post<PublicSticker>(`${B}/stickers`, body),
+  replaceSticker: (id: string) => post<PublicSticker>(`${B}/stickers/${enc(id)}/replace`),
+  switchSticker: (id: string, on: boolean) => post<PublicSticker>(`${B}/stickers/${enc(id)}/state`, { on }),
+  removeSticker: (id: string) => del(`${B}/stickers/${enc(id)}`),
   scan: (token: string) => get<ScanAnswer>(`${B}/scan/${enc(token)}`),
   bySubject: (kind: 'elevator' | 'generator' | 'entity' | 'vendor', id: string) => get<{ kind: string; id: string; state: DueState; items: Task[] }>(`${B}/by-subject/${kind}/${enc(id)}`),
   reminderLog: (q: { event?: LogEvent; limit?: number } = {}) => {

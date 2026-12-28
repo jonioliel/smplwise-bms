@@ -403,11 +403,14 @@ let settings: BillingSettings = {
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6, hold_climb: true },
   catch_up: { hold: false, tell: true },
+  part_measured: { hold: true },
   silent: { tell: false },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
   pay_on_paper: true,
   paid_correction_to_pay: false,
+  overpaid: 'next_bill',
+  explain_unused_reading: true,
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };
@@ -602,6 +605,7 @@ function seedRatio(s: BillSnapshot): void {
  * its first reading, with the server's note) and the second has no opening reading at all ("לא נקלט"). Off by default. */
 function seedOpening(s: BillSnapshot): void {
   s.period.start_utc = `${addDays(s.period.from, -1)}T21:00:00Z`;
+  s.period.end_utc = `${s.period.to}T21:00:00Z`;
   s.period.timezone = 'Asia/Jerusalem';
   const [m0, m1] = s.meters;
   if (m0) {
@@ -624,6 +628,11 @@ async function tick(): Promise<void> {
 }
 const persona = () => demoControl().persona ?? 'full';
 const moneyAllowed = () => persona() !== 'view';
+/** BILL-DATES-CHECK-2830: as the server does it. */
+const guardDay = (b: StoredBill, at: string, confirmed?: boolean) => {
+  if (at > MOCK_TODAY) throw err(422, 'bill_day_future', `התאריך הזה עוד לא הגיע. אפשר לרשום עד היום, ${fmtDate(MOCK_TODAY)}.`, { fields: ['at'], today: MOCK_TODAY });
+  if (b.issue_date && at < b.issue_date && !confirmed) throw err(409, 'bill_day_before_issue', `החשבון הונפק רק ב-${fmtDate(b.issue_date)}. כדי לרשום תאריך מוקדם יותר צריך לאשר אותו.`, { fields: ['at'], issue_date: b.issue_date });
+};
 const guardMoney = (): void => {
   if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחשבונות.');
 };
@@ -651,6 +660,7 @@ const fullCust = (c: MCust, deep = false): Customer => {
 };
 const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
+  if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'part') return 'part_measured';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
   if (t?.readings.some((s) => s.kind === 'subtracted_silent' || s.kind === 'subtracted_opening')) return 'meter_silent';
@@ -669,7 +679,7 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 /** BILL-JUMP-REMOVE-2800: the jump of the demo control `readings` that was taken off, and the bill before that */
 let off: { amount: string; kwh: string; total: string } | null = null;
-const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] };
+const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [], pay_missing: false };
 /** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
 function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
   const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
@@ -710,7 +720,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
   if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
-  if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'part' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
   if (ctl === 'payment') return { ...NOTHING_TOLD, revision: 'demo-payment', payments: [{ number: '2026-09-0004', total: '743.40', on: '2026-10-02', from: '2026-09-01', to: '2026-09-30' }] };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
@@ -1226,7 +1236,7 @@ export const mockBackend: ElecBackend = {
     guardMoney();
     const b = getBillRaw(id);
     const left = b.state === 'issued' || b.state === 'sent' ? beforeOf(b, '0').paid_before : undefined;
-    return { ...toldOf(id), ...(left ? { payments: [{ number: left.number, total: left.total, on: left.on, from: b.period.from, to: b.period.to }] } : {}) }; // BILL-VOID-AFTER-PAID-2820
+    return { ...toldOf(id), pay_missing: !!demoControl().payMissing && b.state === 'draft', ...(left ? { payments: [{ number: left.number, total: left.total, on: left.on, from: b.period.from, to: b.period.to }] } : {}) }; // BILL-VOID-AFTER-PAID-2820
   },
   async previewJump(s, c) {
     await tick();
@@ -1286,6 +1296,7 @@ export const mockBackend: ElecBackend = {
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
+    guardDay(b, at, body.before_issue);
     b.state = 'sent';
     b.sent = { at, how: body.how, note: body.note ?? '' };
     log(b, `סומן כנשלח ${{ email: 'בדוא״ל', hand: 'במסירה ידנית', other: 'באופן אחר' }[body.how]}`);
@@ -1299,12 +1310,14 @@ export const mockBackend: ElecBackend = {
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
+    guardDay(b, at, body.before_issue);
     const reference = body.reference ?? '';
     b.state = 'paid';
     b.paid = { at, reference };
     log(b, reference ? `סומן כשולם, אסמכתה ${reference}` : 'סומן כשולם');
     return full(b);
   },
+  takePaymentBack: () => Promise.reject(err(409, 'bill_state', 'אי אפשר לבטל תשלום בהדגמה.')), // the demo marks bills as paid without a sum
   async correctBill(id) {
     await tick();
     guardMoney();

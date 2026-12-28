@@ -12,6 +12,10 @@ import { intakeApi, type IntakeDraft, type IntakeDraftRow, type IntakeEditKey, t
 import { itx, type IntakeKey } from '../i18n/intake';
 import { allEvidence, fieldValue, flagKeys, PAGE_SIZE, pager, segments, urgencyTone } from './intake-model';
 import { errLineStyles } from '../styles/fragments';
+import './sticker-report';
+import '../components/sw-icon';
+import { tr as st } from '../i18n/msg/stickers';
+import { dangerAnswer, moreDanger } from './sticker-words';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -45,6 +49,8 @@ export class TicketsIntakeChip extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: contents; }
     .chip { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
+    .tag.st { display: inline-flex; align-items: center; gap: var(--sw-s-1); color: var(--sw-accent-text); border-color: var(--sw-accent); max-inline-size: 12rem; }
+    .tag.st bdi { overflow: hidden; text-overflow: ellipsis; }
     .list { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: min(34rem, 80vw); }
     .item { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border);
       border-radius: var(--sw-r-sm); background: var(--sw-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -132,29 +138,74 @@ export class TicketsIntakeChip extends LitElement {
       this.dispatchEvent(new CustomEvent('ticket-changed', { bubbles: true, composed: true }));
     } catch (e) {
       this.error = e instanceof ApiError && e.status === 409 ? itx('changed') : describeError(e);
-      if (e instanceof ApiError && e.status === 409) {
-        this.draft = null;
-        await this.loadPage();
-      }
+      if (e instanceof ApiError && e.status === 409) await this.reread();
     } finally {
       this.busy = false;
     }
   }
 
-  private async saveEdit(key: IntakeEditKey, value: string): Promise<void> {
+  /** The request changed under the decision: it is read again and stays open, unless somebody decided it. STICKER-RING-CAP-2830: a report of danger that
+   * joined meanwhile is said in words, and is the one that is shown. */
+  private async reread(): Promise<void> {
+    const was = this.draft;
+    await this.loadPage();
+    const now = was ? await intakeApi.draft(was.id).catch(() => null) : null;
+    this.draft = now?.state === 'open' ? now : null;
+    this.rejectOpen = false;
+    this.error = was && this.draft && moreDanger(was, this.draft) ? st('הצטרף דיווח על סכנה. קראו אותו לפני ההחלטה.') : itx('changed');
+    await this.showSaved();
+  }
+
+  /** One field after the other: a second one that is left while the first is being saved is saved too. */
+  private saveEdit(key: IntakeEditKey, value: string): Promise<void> {
+    const id = this.draft?.id;
+    this.saving = this.saving.then(() => (this.draft?.id === id ? this.saveField(key, value) : undefined));
+    return this.saving;
+  }
+  private saving: Promise<void> = Promise.resolve();
+
+  private async saveField(key: IntakeEditKey, value: string): Promise<void> {
     const d = this.draft;
-    if (!d || this.busy || fieldValue(d, key) === value) return;
+    if (!d || fieldValue(d, key) === value) return;
+    if (this.busy) return this.showSaved(key); // a decision is on its way
     this.busy = true;
     this.error = '';
+    const values: Partial<Record<IntakeEditKey, string | null>> = { [key]: value || null };
+    if (key === 'department_id') values.category_id = null; // a category belongs to one department
     try {
-      const values: Partial<Record<IntakeEditKey, string | null>> = { [key]: value || null };
-      if (key === 'department_id') values.category_id = null; // a category belongs to one department
       this.draft = await intakeApi.edit(d, values);
     } catch (e) {
-      this.error = describeError(e);
-      await this.openDraft(d.id);
+      if (e instanceof ApiError && e.status === 409) {
+        await this.reread();
+        const now = this.draft;
+        if (now && fieldValue(now, key) !== fieldValue(d, key)) { // somebody else set this field: his value stands, and it is said
+          if (this.error !== itx('changed')) this.error += ` ${itx('changed')}`;
+        } else if (now) { // something else changed: what was typed is saved on the request as it is now
+          try {
+            this.draft = await intakeApi.edit(now, values);
+          } catch (again) {
+            this.error = describeError(again);
+          }
+        }
+      } else {
+        await this.openDraft(d.id);
+        this.error = describeError(e);
+      }
+      await this.showSaved(key);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /** The fields show what the server has, because that is what an approval opens. A value that did not change between two renders is not written again, so what
+   * was typed would stay on the screen. A field that somebody is typing in now is left alone (it is saved when he leaves it), unless it is `key`. */
+  private async showSaved(key?: IntakeEditKey): Promise<void> {
+    await this.updateComplete;
+    const d = this.draft;
+    if (!d) return;
+    for (const el of this.renderRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-intake-field]')) {
+      const k = el.dataset.intakeField as IntakeEditKey;
+      if (k === key || el !== (this.renderRoot as ShadowRoot).activeElement) el.value = fieldValue(d, k);
     }
   }
 
@@ -170,12 +221,20 @@ export class TicketsIntakeChip extends LitElement {
     return html`<span class="tag" data-tone=${urgencyTone(r.urgency)}>${this.urgencyLabel(r.urgency)}</span>`;
   }
 
+  /** A row says only what may need somebody now: a "no" is told inside the draft. */
+  private dangerTag(r: IntakeDraftRow) {
+    const v = r.sticker?.in_danger;
+    return v === 'yes' || v === 'unanswered' ? html`<span class="tag" data-tone=${v === 'yes' ? 'danger' : 'warning'} title=${dangerAnswer(v)} data-intake-danger=${v}>${v === 'yes' ? st('אדם בסכנה') : st('לא ענו אם יש סכנה')}</span>` : nothing;
+  }
+
   private listView() {
     const p = pager(this.total, this.offset, this.rows.length);
     return html`<div class="list" data-intake-list>
       ${this.rows.length ? this.rows.map((r) => html`<button type="button" class="item" data-intake-row=${r.id} @click=${() => void this.openDraft(r.id)}>
-        ${this.rowTag(r)}<span class="line" dir="auto">${r.first_line}</span>
-        <span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>
+        ${this.rowTag(r)}${this.dangerTag(r)}<span class="line" dir="auto">${r.first_line}</span>
+        ${r.sticker ? html`<span class="tag st" title=${st('ממדבקה')} data-intake-from="sticker"><sw-icon name="qr" size="12"></sw-icon><bdi>${r.sticker.name}</bdi></span>
+          ${(r.report_count ?? 1) > 1 ? html`<span class="tag" data-intake-reports>${st('{n} דיווחים', { n: r.report_count ?? 1 })}</span>` : nothing}`
+          : html`<span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>`}
         ${r.message_count > 1 ? html`<span class="tag">${r.message_count} ${itx('more')}</span>` : nothing}</button>`)
         : html`<div class="meta" data-intake-empty>${itx('empty')}</div>`}
       ${this.total > PAGE_SIZE ? html`<div class="pager"><sw-button size="sm" ?disabled=${p.prev === null} data-intake-prev @click=${() => p.prev !== null && void this.loadPage(p.prev)}>${itx('prev')}</sw-button>
@@ -194,8 +253,9 @@ export class TicketsIntakeChip extends LitElement {
     const cats = this.deptOptions().find((x) => x.id === dept)?.categories ?? [];
     const flags = flagKeys(d.flags);
     return html`<div data-intake-detail style="display:flex;flex-direction:column;gap:var(--sw-s-3)">
-      <div class="meta"><span dir="auto">${d.requester ? `${d.requester.name}${d.requester.org ? ' · ' + d.requester.org : ''}` : itx('unknownRequester')}</span>
-        <bdi dir="ltr">${d.requester?.phone_masked ?? ''}</bdi>${d.message_count > 1 ? html`<span>${d.message_count} ${itx('more')}</span>` : nothing}
+      ${d.sticker ? html`<tickets-sticker-report .draft=${d}></tickets-sticker-report>` : nothing}
+      <div class="meta">${d.sticker ? nothing : html`<span dir="auto">${d.requester ? `${d.requester.name}${d.requester.org ? ' · ' + d.requester.org : ''}` : itx('unknownRequester')}</span>
+        <bdi dir="ltr">${d.requester?.phone_masked ?? ''}</bdi>`}${d.message_count > 1 ? html`<span>${d.message_count} ${itx('more')}</span>` : nothing}
         ${d.duplicates.ticket_numbers.length || d.duplicates.drafts.length ? html`<span data-intake-dup>${itx('duplicates')}: ${d.duplicates.ticket_numbers.map((n) => `#${n}`).join(' ')}</span>` : nothing}</div>
       ${flags.length ? html`<div class="flags">${flags.map((k) => html`<span class="tag" data-tone=${k === 'safety' ? 'danger' : 'warning'}>${itx(k)}</span>`)}</div>` : nothing}
       ${this.text(d)}
@@ -216,7 +276,7 @@ export class TicketsIntakeChip extends LitElement {
       ${this.rejectOpen ? html`<div class="bar" data-intake-reject-bar>
         ${REASONS.map((r) => html`<sw-button size="sm" ?disabled=${this.busy} data-intake-reason=${r}
           @click=${() => void this.run(async () => { await intakeApi.reject(d, r, this.block); return itx('rejected'); })}>${itx(`reason_${r}` as IntakeKey)}</sw-button>`)}
-        <label class="bar"><sw-toggle size="sm" labelHidden in-label label=${itx('block')} data-intake-block .checked=${this.block} @change=${(e: Event) => (this.block = toggled(e))}></sw-toggle>${itx('block')}</label></div>` : nothing}
+        ${d.sticker ? nothing : html`<label class="bar"><sw-toggle size="sm" labelHidden in-label label=${itx('block')} data-intake-block .checked=${this.block} @change=${(e: Event) => (this.block = toggled(e))}></sw-toggle>${itx('block')}</label>`}</div>` : nothing}
       <div class="bar">
         <sw-button variant="primary" ?disabled=${this.busy || !dept} data-intake-approve
           @click=${() => void this.run(async () => { const r = await intakeApi.approve(d); return `${itx('approved')} #${r.number}`; })}>${itx('approve')}</sw-button>

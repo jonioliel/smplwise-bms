@@ -351,6 +351,7 @@ export interface HomeInterfaceRoutes {
   "PUT /api/v1/home/prefs": HomePrefs;
   "GET /api/v1/home/policies": HomePolicies;
   "PUT /api/v1/home/policies/{user_id}": HomePolicy;
+  "PATCH /api/v1/home/policies/{user_id}": HomePolicy;
   "PUT /api/v1/home/seed": HomeSeed;
   "PUT /api/v1/home/kiosk-code": KioskCodeSet;
   "POST /api/v1/home/kiosk/exit": HomeOk;

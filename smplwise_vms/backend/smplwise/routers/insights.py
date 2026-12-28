@@ -32,8 +32,10 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import insights_common as ic
+from ..services import shared_edit, shared_rows
 from ..wire import insights as W
 from ._common import rid
+from ._form_change import FormChange
 from ..wire import wire
 
 router = APIRouter()
@@ -122,6 +124,24 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(current_princi
         changed["switches"] = {k: v for k, v in body.switches.items() if before.get(k) != v}
     audit(conn, actor=principal, action="insights.settings.update", decision="allowed", resource_type="insights_settings", resource_id="settings", details=changed)
     return _settings_out(conn, principal)
+
+
+_SETTINGS_GROUPS = ("doors", "waste", "generator", "report")
+
+
+@router.patch("/insights/settings", **wire(W.InsightSettingsAnswer))
+def change_settings(body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What one form changed of the thresholds, each field named with its group ("doors.min_open_s"), and a door pair by its sensor (LOST-EDITS-REST-B-2830).
+    The switches are saved one at a time, as before."""
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    now = ic.load(conn)
+    merged = shared_rows.merge(shared_rows.dotted(now, _SETTINGS_GROUPS), body.was, body.changes, rows=("doors.pairs",), key="sensor_entity_id", lists=("waste.domains", "report.sections"))
+    doc = {**now, **shared_rows.undotted(merged, now, _SETTINGS_GROUPS)}
+    known = set(ic.known_sections(conn))  # and what this form listed, when the sections are what was changed (`ic.save`)
+    if "report.sections" in merged:
+        known |= {s for d in (body.was, body.changes) for s in d["report.sections"] if isinstance(s, str)}
+    doc["report"] = {**doc["report"], "known": [s for s in ic.SECTIONS if s in known]}
+    return put_settings(SettingsIn(settings=doc), principal, conn)
 
 
 @router.get("/insights/status")
@@ -293,6 +313,23 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
                    "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"],
                    "viewing": cfg["viewing"], "viewing_users": len(cfg["viewing_users"])})
     return _delivery_out(conn, principal)
+
+
+@router.patch("/reports/building/delivery", **wire(W.DeliveryView))
+def change_delivery(body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: the setup, only what the form changed; the lists of people keep what both managers added and took off. 409
+    `changed_meanwhile` when another field moved since the form was opened. The same checks as the PUT."""
+    from ..services import insights_delivery as dl
+
+    _off(conn, ic.SW_REPORT)
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    if set(body.changes) & set(dl.VIEWING_EDITABLE):
+        require(conn, principal, VIEWING_READ, INSTALLATION)
+    saved = dl.load(conn)
+    merged = shared_edit.merge({k: saved[k] for k in (*dl.EDITABLE, *dl.VIEWING_EDITABLE)}, body.was, body.changes, lists=("users", "email_users", "viewing_users"))
+    if isinstance(merged.get("users"), list):  # WhatsApp is on while somebody is chosen for it (the screen's rule), also after two lists were joined
+        merged["whatsapp"] = bool(merged["users"])
+    return put_delivery(DeliveryIn(config=merged), principal, conn)
 
 
 class DeliveryTestIn(BaseModel):

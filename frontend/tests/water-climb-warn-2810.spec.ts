@@ -2,6 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
+import { english, inLang } from './helpers/page-lang';
 import { noOverflow } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server. Every project: desktop, tablet, mobile.
@@ -19,7 +20,7 @@ const none = { billed: [], readings: [], small: [] as object[], removed: [], unb
 async function dialog(page: Page, small: object[], lang?: 'en') {
   const sent: Record<string, unknown>[] = [];
   await installWaterMock(page);
-  if (lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } }));
+  if (lang) await english(page);
   await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: { ...none, small } }));
   await page.route(/infra\/water\/bills\/b4\/issue$/, (r) => {
     sent.push(r.request().postDataJSON() as Record<string, unknown>);
@@ -27,6 +28,7 @@ async function dialog(page: Page, small: object[], lang?: 'en') {
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b4'));
+  await inLang(page, lang ?? 'he');
   await page.locator('[data-act="issue"]').click();
   await expect(page.locator('[data-dialog="issue"]')).toBeAttached();
   await settle(page);
@@ -85,7 +87,7 @@ async function settingsPage(page: Page, hold: boolean | null, o: { lang?: 'en'; 
   const saved: Record<string, unknown>[] = [];
   let now = hold;
   await installWaterMock(page, { rights: { can_manage: o.manage ?? true } });
-  if (o.lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': o.lang }, stored: ['ui.lang'] } }));
+  if (o.lang) await english(page);
   await page.route(/infra\/water\/settings$/, (r) => {
     if (r.request().method() === 'PUT') {
       const body = r.request().postDataJSON() as Record<string, boolean>;
@@ -97,6 +99,7 @@ async function settingsPage(page: Page, hold: boolean | null, o: { lang?: 'en'; 
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  await inLang(page, o.lang ?? 'he');
   await expect(page.locator('[data-card="shared"]')).toBeVisible();
   return { card: page.locator('[data-card="climb"]'), saved };
 }

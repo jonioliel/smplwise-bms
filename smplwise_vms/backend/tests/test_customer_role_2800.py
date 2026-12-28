@@ -31,6 +31,7 @@ OPENS: dict[str, set[str]] = {
     # ---------------------------------------------------------------- the customers
     "GET /customers": BOTH, "POST /customers": {MANAGE}, "GET /customers/{customer_id}": BOTH, "PATCH /customers/{customer_id}": {MANAGE},
     "GET /customers/overview": BOTH, "GET /customers/units/{unit_id}": BOTH, "GET /customers/{customer_id}/parts": BOTH,
+    "GET /customers/{customer_id}/resident-view": {BILLS}, "GET /customers/{customer_id}/resident-view/{card_id}": {BILLS},
     "GET /customers/account-choices": {MANAGE}, "POST /customers/preview": {MANAGE},
     "GET /customers/suggestions": {MANAGE}, "POST /customers/suggestions": {MANAGE},
     "POST /customers/{customer_id}/billing": {MANAGE}, "POST /customers/{customer_id}/separate": {MANAGE},
@@ -51,7 +52,8 @@ OPENS: dict[str, set[str]] = {
     "POST /energy/bills/{bid}/issue": {BILLS}, "POST /energy/bills/{bid}/sent": {BILLS},
     # BILL-JUMP-REMOVE-2800: what stands in the way of a bill is asked, and a false jump is taken off, by whoever issues it
     "GET /energy/bills/{bid}/before-issue": {BILLS}, "POST /energy/bills/{bid}/jumps": {BILLS}, "POST /energy/bills/{bid}/jumps/preview": {BILLS},
-    "POST /energy/bills/{bid}/paid": SHUT, "POST /energy/bills/{bid}/void": SHUT, "POST /energy/bills/{bid}/correct": SHUT, "GET /energy/auto-runs": SHUT,
+    "POST /energy/bills/{bid}/paid": SHUT, "POST /energy/bills/{bid}/paid/cancel": SHUT, "POST /energy/bills/{bid}/payments/{pid}/cancel": SHUT,
+    "POST /energy/bills/{bid}/void": SHUT, "POST /energy/bills/{bid}/correct": SHUT, "GET /energy/auto-runs": SHUT,
     "GET /energy/billing-settings/logo": {BILLS},  # the picture at the head of a bill
     **{r: SHUT for r in (
         "GET /energy/tariffs", "POST /energy/tariffs", "PATCH /energy/tariffs/{tid}", "DELETE /energy/tariffs/{tid}", "POST /energy/tariffs/{tid}/versions",
@@ -85,7 +87,8 @@ OPENS: dict[str, set[str]] = {
     "POST /infra/water/bills/{bid}/recalculate": {BILLS}, "DELETE /infra/water/bills/{bid}": {BILLS}, "POST /infra/water/bills/{bid}/issue": {BILLS},
     "POST /infra/water/bills/{bid}/sent": {BILLS}, "GET /infra/water/bills/{bid}/before-issue": {BILLS},
     "POST /infra/water/bills/{bid}/jumps": {BILLS}, "POST /infra/water/bills/{bid}/jumps/preview": {BILLS},
-    "POST /infra/water/bills/{bid}/paid": SHUT, "POST /infra/water/bills/{bid}/void": SHUT, "POST /infra/water/bills/{bid}/correct": SHUT,
+    "POST /infra/water/bills/{bid}/paid": SHUT, "POST /infra/water/bills/{bid}/paid/cancel": SHUT, "POST /infra/water/bills/{bid}/payments/{pid}/cancel": SHUT,
+    "POST /infra/water/bills/{bid}/void": SHUT, "POST /infra/water/bills/{bid}/correct": SHUT,
     **{r: SHUT for r in (
         "POST /infra/water/accounts/{aid}/days-without-bill", "DELETE /infra/water/accounts/{aid}/days-without-bill",
         "GET /infra/water/billing/shared", "GET /infra/water/tariffs", "POST /infra/water/tariffs", "PATCH /infra/water/tariffs/{tid}",
@@ -326,7 +329,7 @@ def test_the_form_of_an_account_gets_names_and_no_prices(w, water, rona):  # noq
         assert r.status_code == 200, r.text
         out = r.json()
         assert [set(t) for t in out["tariffs"]] == [{"id", "name"}] and out["tariffs"][0]["name"] == tariff
-        assert out["meters"] and all(set(m) == {"id", "name"} for m in out["meters"])
+        assert out["meters"] and all(set(m) == {"id", "name", *(() if medium == "electricity" else ("measured_from",))} for m in out["meters"])
         assert meter is None or [m["name"] for m in out["meters"]] == [meter]
         for hidden in ("0.5", "10.00", "5.00", "price", "sensor.", "rate"):
             assert hidden not in r.text

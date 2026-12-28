@@ -16,7 +16,7 @@ export const STATE_LABEL: Record<EntryState, string> = {
   pending: tr('ממתין לאישור'), confirmed: tr('מאושר'), rejected: tr('נדחה'), withdrawn: tr('בוטל על ידי המבקש'), expired: tr('פג'), cancelled: tr('בוטל'), displaced: tr('נדחק'), done: tr('הסתיים'),
 };
 export const OVERLAP_LABEL: Record<OverlapMode, string> = {
-  first_holds: tr('הראשון שאושר מחזיק, התחזוקה מחכה להחלטה'), override_notify: tr('התחזוקה גוברת ומודיעים למארגנים'), block: tr('אי אפשר להציב תחזוקה מעל הזמנה'), ask: tr('לשאול בכל חלון'),
+  first_holds: tr('הראשון שאושר מחזיק, התחזוקה מחכה להחלטה'), override_notify: tr('התחזוקה גוברת וההזמנות נדחקות'), block: tr('אי אפשר להציב תחזוקה מעל הזמנה'), ask: tr('לשאול בכל חלון'),
 };
 export const OVERLAP_SHORT: Record<OverlapMode, string> = { first_holds: tr('הראשון מחזיק'), override_notify: tr('התחזוקה גוברת'), block: tr('אי אפשר להציב'), ask: tr('לשאול בכל חלון') };
 export const APPROVAL_LABEL: Record<Calendar['approval_mode'], string> = { none: tr('ללא אישור'), always: tr('כל בקשה באישור'), outside_hours: tr('באישור מחוץ לשעות'), on_behalf: tr('באישור כשמזמינים בשם אחרים') };

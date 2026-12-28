@@ -3,7 +3,7 @@
  * The TV page (src/notice-tv/) has its own read of the digest and never imports this file. The per-screen choices are part of the board's
  * display settings (`display.transit`) and are saved through `patchBoard` (api/notices.ts).
  */
-import { get, post, put } from './client';
+import { get, patch, post } from './client';
 
 export interface TransitStop {
   code: number;
@@ -92,10 +92,11 @@ export interface CatalogueStop {
   lon: number | null;
 }
 
-type TransitConfigPatch = Partial<Omit<TransitConfig, 'stops'>> & { stops?: { code: number; name: string }[] };
+export type TransitConfigPatch = Partial<Omit<TransitConfig, 'stops'>> & { stops?: { code: number; name: string }[] };
 
 export const transitSettings = () => get<TransitSettings>('transit/settings');
-export const putTransitSettings = (body: TransitConfigPatch) => put<TransitSettings>('transit/settings', body);
+/** `was`: what each changed field showed; 409 `changed_meanwhile` when another administrator changed it since (LOST-EDITS-REST-C-2830) */
+export const saveTransitSettings = (changes: TransitConfigPatch, was: TransitConfigPatch) => patch<TransitSettings>('transit/settings', { changes, was });
 export const transitCities = () => get<{ cities: string[] }>('transit/cities');
 export const searchTransitStops = (city: string, q: string) =>
   get<{ stops: CatalogueStop[]; catalogue: CatalogueStatus }>(`transit/stops?city=${encodeURIComponent(city)}&q=${encodeURIComponent(q)}`);

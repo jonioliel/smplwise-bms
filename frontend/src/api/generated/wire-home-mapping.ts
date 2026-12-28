@@ -27,6 +27,14 @@ export interface HomeMappingApply {
   links: HomeMappingLinks;
 }
 
+export interface HomeMappingAreaRule {
+  mode: "area" | "map";
+}
+
+export interface HomeMappingAreaRuleDoors {
+  mode: "area" | "map";
+}
+
 export interface HomeMappingBuilding {
   id: string;
   name: string;
@@ -119,6 +127,8 @@ export interface HomeMappingRead {
   multi_building: boolean;
   can_toggle: boolean;
   building_reach: string;
+  area_rule: "area" | "map";
+  area_rule_doors: "area" | "map";
   can_set_reach: boolean;
   review_mode: "required" | "skip";
   can_set_review: boolean;
@@ -211,6 +221,8 @@ export interface HomeMappingRoutes {
   "PUT /api/v1/home/multi-building/review": HomeMultiBuildingReview;
   "PUT /api/v1/home/multi-building/filter": HomeMultiBuildingFilter;
   "PUT /api/v1/home/building-reach": HomeMappingReach;
+  "PUT /api/v1/home/area-rule": HomeMappingAreaRule;
+  "PUT /api/v1/home/area-rule-doors": HomeMappingAreaRuleDoors;
   "POST /api/v1/sites/{site_id}/mapping/apply": HomeMappingApply;
   "POST /api/v1/sites/{site_id}/mapping/versions/{number}/restore": HomeMappingRestore;
 }

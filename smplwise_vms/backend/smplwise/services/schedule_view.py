@@ -1079,7 +1079,7 @@ def _issues(ctx: Ctx, r: Row, cls: dict[str, Any]) -> list[str]:
                     break
         if "alarm_may_need_code" in issues:
             break
-    if core["enabled"] and _requested_disabled(ctx, core["id"]):
+    if not_disabled(ctx, r):
         issues.append("requested_disabled")
     if core["enabled"] and any(s.get("blocked") for s in cls["slots"]):
         # R6RA-02 (decision a): an ACTIVE schedule saved before 2.57 whose script now disarms / opens (itself or through what it calls) without the
@@ -1115,6 +1115,26 @@ def _requested_disabled(ctx: Ctx, sid: str) -> bool:
         if made and r["op"] != "enable" and meta.get("enabled") is False and r["status"] in ("ok", "unknown"):
             asked_at = r["requested_at"]
     return asked_at is not None
+
+
+NOT_DISABLED = {"path": "enabled", "code": "not_disabled", "message": "התזמון נוצר אך לא הושבת; השביתו אותו ידנית."}
+
+
+def not_disabled(ctx: Ctx, r: Row) -> list[dict[str, str]]:
+    """The warning of a schedule that was asked for disabled and is on: shown on the schedule itself, as the review lists it."""
+    return [dict(NOT_DISABLED)] if r.core["enabled"] and (_requested_disabled(ctx, r.core["id"]) or _maybe_requested_disabled(ctx, r)) else []
+
+
+def _maybe_requested_disabled(ctx: Ctx, r: Row) -> bool:
+    """SCHEDULE-CREATE-UNKNOWN-2830: nobody owns this schedule, and a request whose answer was lost asked for one of its name and content, disabled.
+    When several such requests wait none of them takes it, so it is listed here and not left on in silence."""
+    meta, item = r.meta, r.item
+    if meta is None or meta["created_via"] != "external":
+        return False
+    rows = ctx.conn.execute("SELECT * FROM schedule_ops WHERE status = 'unknown' AND op IN ('create', 'copy', 'restore', 'split') AND (schedule_id IS NULL OR op = 'split') "
+                            "AND requested_at <= ?", (meta["first_seen_at"],)).fetchall()
+    fp = model.fingerprint(item)
+    return any(store._op_field(o, "enabled") is False and store._op_name(o) == (item.get("name") or "") and store._op_field(o, "fp") == fp for o in rows)
 
 
 def _owner_still_holds(ctx: Ctx, owner: dict[str, Any], core: dict[str, Any], cls: dict[str, Any]) -> bool:

@@ -250,14 +250,19 @@ export const alsoText = (list: Also[], medium: Medium, issued: boolean): { rows:
 /** The key that opens the correction. */
 export const alsoKey = (a: Also): string => (a.correction_id ? tr('לטיוטת התיקון') : a.needs === 'this' ? tr('תיקון החשבון הזה') : tr('תיקון חשבון {no}', { no: a.bill?.number ?? '' }));
 
-/** BILL-VOID-AFTER-PAID-2820: bills for the same days that were marked as paid and voided since. The mark holds no sum, so nobody is told that he paid. */
+/** BILL-VOID-AFTER-PAID-2820: bills for the same days that were marked as paid and voided since. A mark without a sum names the bill and never says that somebody paid;
+ *  `received` is money that was written with its sum (BILL-PAID-AMOUNT-2830). */
 export function paymentsText(list: Payment[], most = SMALL): { rows: string[]; more: string; so: string } {
-  const lines = cut(list, most, (p) => tr('חשבון {no}, {days}, על סך {sum}, סומן כשולם ב־{date} ואחר כך בוטל.', { no: p.number, days: days(p).text, sum: ilsOr(p.total), date: fmtDate(p.on) }));
+  const lines = cut(list, most, (p) => {
+    const said = { no: p.number, days: days(p).text, sum: ilsOr(p.total), date: fmtDate(p.on) };
+    return p.received ? tr('על חשבון {no}, {days}, התקבלו {sum} עד {date}, ואחר כך הוא בוטל.', said) : tr('חשבון {no}, {days}, על סך {sum}, סומן כשולם ב־{date} ואחר כך בוטל.', said);
+  });
   return { ...lines, so: list.length > 1 ? tr('התשלומים האלה לא מקוזזים כאן, והחשבון ידרוש את מלוא הסכום.') : tr('התשלום הזה לא מקוזז כאן, והחשבון ידרוש את מלוא הסכום.') };
 }
 /** Before the void of a bill that corrects a marked one: no bill in force will remember the payment. */
-export const voidPaymentText = (p: Payment): string =>
-  tr('חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.',
+export const voidPaymentText = (p: Payment): string => p.received
+  ? tr('על החשבון הזה כבר התקבלו {sum}, עד {date}. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.', { sum: ilsOr(p.total), date: fmtDate(p.on) })
+  : tr('חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.',
     { no: p.number, sum: ilsOr(p.total), date: fmtDate(p.on) });
 
 /** The check of the payments failed, and a bill that corrects another one is about to be voided: silence would say that there is nothing to know. */
@@ -269,7 +274,7 @@ export const uncheckedAlsoText = (): string => tr('לא הצלחנו לבדוק 
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */
-export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_silent' | 'meter_climb' | 'previous_bill' | 'payment_marked' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_silent' | 'meter_climb' | 'part_measured' | 'previous_bill' | 'payment_marked' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
   switch (b.waits_for) {
     case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
     case 'payment_marked': return tr('מחכה לאישור: על הימים האלה כבר סומן תשלום');
@@ -277,6 +282,7 @@ export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'me
     case 'meter_silent': return tr('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי');
     case 'auto_failed': return tr('מחכה לאישור: בהפקה האוטומטית הייתה תקלה');
     case 'meter_climb': return medium === 'energy' ? tr('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה') : tr('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
+    case 'part_measured': return tr('מחכה לאישור: מונה אחד או יותר נמדד רק בחלק מהתקופה');
     case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');
     default: return tr('מחכה לאישור: בתקופה יש קריאה חריגה של מונה');
   }

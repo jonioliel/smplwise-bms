@@ -18,6 +18,7 @@ import '../components/sw-card';
 import '../components/sw-chip';
 import '../components/sw-badge';
 import '../components/sw-table';
+import { fitRows, pageAfter, type FitCap } from '../components/fit-rows';
 import type { TableColumn } from '../components/sw-table';
 import '../components/sw-player-pop';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -45,6 +46,7 @@ import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, backOnline, mergeById } from './wall-refresh';
 import { liveWaits } from '../api/live-waits';
 import { tr } from '../i18n/msg/live';
+import { loadFailed } from '../components/load-state';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, shortageCarries, type ShortagePage, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
@@ -248,6 +250,7 @@ export class LiveWall extends LitElement {
   /** owner decision 8: the recent events (the marks on the tiles, the focus mode's panel); null = not read (or not allowed) */
   @state() private events: VmsEvent[] | null = null;
   private eventsDenied = false;
+  @state() private eventsFailed = false;
   /** what the "עוד" menu's technical line says (worked out by the body) */
   private tech: { shown: number; total: number; profile: 'sub' | 'main'; transport: Transport; cap: number; n: number } | null = null;
   @state() private settings: ProductSettings | null = null;
@@ -1528,7 +1531,7 @@ export class LiveWall extends LitElement {
 
   updated() {
     this.measure();
-    this.measureList();
+    void this.measureList();
     this.observeTiles();
     this.reallocate();
   }
@@ -1801,10 +1804,14 @@ export class LiveWall extends LitElement {
       const r = await listEvents({ from: isoZ(now - back * 60_000), to: isoZ(now + 60_000), limit: 200 });
       if (!this.isConnected) return;
       this.events = r.events.filter((e) => !!e.camera_id);
+      this.eventsFailed = false;
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         this.eventsDenied = true;
+        this.eventsFailed = false;
         this.events = null;
+      } else {
+        this.eventsFailed = true;
       }
     }
   }
@@ -2009,9 +2016,10 @@ export class LiveWall extends LitElement {
   private orderIds: string[] = [];
   /** the cameras of the whole wall after the filter (the technical line's "of N") */
   private wallTotal = 0;
-  /** the list view's measured row and header heights (sw-table draws them); 0 = not measured yet */
-  private listRowPx = 0;
-  private listHeadPx = 0;
+  /** the rows a page of the list view holds, by the rows as sw-table draws them; 0 = not measured yet */
+  private listPer = 0;
+  private listCap: FitCap | undefined;
+  private listOf = '';
   private menuAnchor: HTMLElement | null = null;
 
   private renderApi() {
@@ -2260,6 +2268,7 @@ export class LiveWall extends LitElement {
       <div class="sidehead"><h2>${tr('אירועים')}</h2><span class="note">${tr('24 השעות האחרונות')}</span></div>
       <sw-segmented size="sm" block label=${tr('סוג אירוע')} data-wall-events-kind .options=${kinds} .value=${this.evKind} @change=${(e: CustomEvent<SegmentedChange>) => (this.evKind = e.detail.value as 'all' | 'motion' | 'line' | 'offline')}></sw-segmented>
       <div class="sidescroll">
+        ${this.eventsFailed ? loadFailed({ heading: tr('האירועים לא נטענו'), retry: () => this.loadEvents() }) : nothing}
         ${list.length
           ? html`<div class="evlist">${list.map((e) => {
               const c = byId.get(e.camera_id ?? '');
@@ -2269,7 +2278,7 @@ export class LiveWall extends LitElement {
                 <span><span class="n">${c.name}</span><span class="k" data-kind=${e.type}>${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}</span></span>
               </button>`;
             })}</div>`
-          : html`<div class="evnone" data-wall-events-empty>${this.events === null ? tr('טוען אירועים…') : tr('אין אירועים ב־24 השעות האחרונות')}</div>`}
+          : this.eventsFailed ? nothing : html`<div class="evnone" data-wall-events-empty>${this.events === null ? tr('טוען אירועים…') : tr('אין אירועים ב־24 השעות האחרונות')}</div>`}
       </div>
       <a class="all" href="#/investigate/events">${tr('כל האירועים')}</a>
     </div></sw-card>`;
@@ -2313,7 +2322,10 @@ export class LiveWall extends LitElement {
 
   private renderList(pool: Camera[], marks: Map<string, VmsEvent>) {
     const phone = this.phone.matches;
-    const size = listRowsFit(this.box.h, this.listRowPx || (phone ? LIST_ROW_PHONE : LIST_ROW), phone ? 0 : this.listHeadPx || LIST_HEAD);
+    const size = this.listPer || listRowsFit(this.box.h, phone ? LIST_ROW_PHONE : LIST_ROW, phone ? 0 : LIST_HEAD);
+    const of = [this.box.w, ...pool.map((c) => `${c.id} ${c.name}`)].join('\n');
+    if (of !== this.listOf) this.listCap = undefined; // other rows, or rows of another width: what was too much for the old ones may fit now
+    this.listOf = of;
     const paged = pageSlice(pool, size, this.page);
     this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
     // the list streams nothing: a still of each camera
@@ -2343,21 +2355,25 @@ export class LiveWall extends LitElement {
     </div>`;
   }
 
-  /** The list's real row and header heights (the table draws them; a phone row is a card): the rows a page holds follow them. */
-  private measureList() {
+  /** The rows a page holds follow the rows as they are drawn (the table draws them after this element; a phone row is a card). LIST-FIT-REST-2830:
+   * floor names of several lines make rows of different heights, so a count that followed the first row alone could go up and down for ever. */
+  private async measureList() {
     if (!this.listView) return;
-    const table = this.renderRoot.querySelector('sw-table');
-    const root = table?.shadowRoot;
-    const row = root?.querySelector<HTMLElement>('tbody tr');
-    if (!row) return;
-    const rowPx = Math.ceil(row.getBoundingClientRect().height);
-    const head = root?.querySelector<HTMLElement>('thead');
-    const headPx = head ? Math.ceil(head.getBoundingClientRect().height) : 0;
-    if (rowPx > 20 && (Math.abs(rowPx - this.listRowPx) > 1 || Math.abs(headPx - this.listHeadPx) > 1)) {
-      this.listRowPx = rowPx;
-      this.listHeadPx = headPx;
-      this.requestUpdate();
-    }
+    const room = this.renderRoot.querySelector<HTMLElement>('[data-wall-list]');
+    const table = room?.querySelector('sw-table');
+    await table?.updateComplete;
+    const rows = [...(table?.shadowRoot?.querySelectorAll('tbody tr') ?? [])].map((r) => r.getBoundingClientRect());
+    const first = Math.ceil(rows[0]?.height ?? 0);
+    if (!room || first <= 20) return;
+    const height = room.clientHeight - Math.ceil(table?.shadowRoot?.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+    if (height <= 0) return;
+    const end = room.getBoundingClientRect().bottom + 1;
+    const fit = fitRows({ height, gap: 0, first, drawn: rows.length, whole: rows.filter((r) => r.bottom <= end).length }, this.listCap);
+    this.listCap = fit.cap;
+    if (fit.per === this.listPer) return;
+    if (this.listPer) this.page = pageAfter(this.pageInfo.page, this.listPer, fit.per);
+    this.listPer = fit.per;
+    this.requestUpdate();
   }
 
   // ---------- the area tree (owner decision 4) ----------

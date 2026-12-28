@@ -20,13 +20,18 @@ def _marks(ids: Sequence[str]) -> str:
 def customers_of(conn: Any, card_ids: Sequence[str], *, every: bool = False) -> Rows:
     """(card_id, customer_id, energy_customer_id, bills_until) where the card is marked "receives bills" and the customer has a billing
     customer. `bills_until`: the mark's last day, included; null without one. `every`: also where the card is a contact without the mark."""
-    return conn.execute("SELECT k.card_id, k.customer_id, k.bills_until, c.energy_customer_id FROM customer_contacts k JOIN customers c ON c.id = k.customer_id "
+    return conn.execute("SELECT k.card_id, k.customer_id, k.bills_until, k.sees_bills, c.energy_customer_id FROM customer_contacts k JOIN customers c ON c.id = k.customer_id "
                         f"WHERE k.sees_bills >= ? AND c.energy_customer_id IS NOT NULL AND k.card_id IN ({_marks(card_ids)}) ORDER BY k.rowid",
                         (0 if every else 1, *card_ids)).fetchall()
 
 
 def is_marked(conn: Any, card_id: str) -> bool:
-    return conn.execute("SELECT 1 FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchone() is not None
+    return bool(marked(conn, [card_id]))
+
+
+def marked(conn: Any, card_ids: Sequence[str]) -> set[str]:
+    """Those of these cards that have the mark, at any customer."""
+    return {r[0] for r in conn.execute(f"SELECT DISTINCT card_id FROM customer_contacts WHERE sees_bills = 1 AND card_id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()}
 
 
 def end_marks(conn: Any, card_id: str) -> list[str]:
@@ -47,6 +52,13 @@ def marked_phones(conn: Any) -> list[str]:
     """The numbers (their keyed hashes) of the live cards that are marked "receives bills"."""
     return [r[0] for r in conn.execute("SELECT DISTINCT c.phone_key FROM customer_contacts k JOIN tenant_cards c ON c.id = k.card_id "
                                        "WHERE k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key").fetchall()]
+
+
+def phones_of(conn: Any, billing_customer: str) -> list[str]:
+    """`marked_phones` of one billing customer."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT c.phone_key FROM customers u JOIN customer_contacts k ON k.customer_id = u.id JOIN tenant_cards c ON c.id = k.card_id "
+                                       "WHERE u.energy_customer_id = ? AND k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key",
+                                       (billing_customer,)).fetchall()]
 
 
 def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:
@@ -77,6 +89,13 @@ def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> 
                          "WHERE id = ?", (*want, card))
             changed += 1
     return changed, later
+
+
+def cards(conn: Any, card_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """The rows of these cards, a removed one too, each with the building of its unit."""
+    return {r["id"]: dict(r) for r in conn.execute(
+        "SELECT c.*, f.building_id FROM tenant_cards c LEFT JOIN tenant_units u ON u.id = c.unit_id LEFT JOIN floors f ON f.id = u.floor_id "
+        f"WHERE c.id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()}
 
 
 def number_before(conn: Any, card_id: str, tail: str) -> str | None:

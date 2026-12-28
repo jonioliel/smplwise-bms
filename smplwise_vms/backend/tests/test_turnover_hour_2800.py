@@ -155,7 +155,7 @@ def test_an_hour_that_never_was_is_refused(w):  # noqa: F811
 def test_a_bill_of_the_whole_day_stands_in_the_way(w, state, code):  # noqa: F811
     bill = w.issue(w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-12"}))
     if state == "paid":
-        w.ask("POST", f"{API}/energy/bills/{bill['id']}/paid", {"row_version": bill["row_version"], "at": "2026-09-13", "reference": ""})
+        w.ask("POST", f"{API}/energy/bills/{bill['id']}/paid", {"row_version": bill["row_version"], "at": "2026-09-13", "before_issue": True, "reference": ""})
     p = w.preview(**NOON)
     assert codes(p["blockers"]) == [code] and "12.09.2026" in p["blockers"][0]["text"]
     assert w.preview(starts_on="2026-09-13")["blockers"] == [], "by midnight it is his day"

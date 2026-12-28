@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-button';
 import '../components/sw-drawer';
@@ -33,14 +34,15 @@ export class DoorEmergencyGrants extends LitElement {
     if (changed.has('open') && this.open) void this.load();
   }
 
-  private async load(): Promise<void> {
+  /** `keep`: after a save the place that was chosen stays, while it is still offered. */
+  private async load(keep = false): Promise<void> {
     this.error = '';
     try {
       this.view = await getEmergencyGrants();
       this.expiry = defaultExpiryValue(new Date(), this.view.default_hours);
       this.noExpiry = this.view.default_hours === 0 && this.view.can_no_expiry;
       const first = this.view.scopes[0];
-      this.place = first ? `${first.scope_type}:${first.scope_id}` : '';
+      if (!keep || !this.view.scopes.some((s) => `${s.scope_type}:${s.scope_id}` === this.place)) this.place = first ? `${first.scope_type}:${first.scope_id}` : '';
     } catch (err) {
       this.error = describeError(err);
     }
@@ -64,7 +66,7 @@ export class DoorEmergencyGrants extends LitElement {
       await grantEmergencyOpen(this.person, { scope_type: this.place.slice(0, at), scope_id: this.place.slice(at + 1) }, expiryToUtc(this.expiry), this.noExpiry);
       this.person = '';
       this.dispatchEvent(new CustomEvent('notice', { detail: dwt('grGranted'), bubbles: true, composed: true }));
-      await this.load();
+      await this.load(true);
     } catch (err) {
       this.fail(err);
     } finally {
@@ -79,7 +81,7 @@ export class DoorEmergencyGrants extends LitElement {
       await revokeEmergencyGrant(id);
       this.revoking = '';
       this.dispatchEvent(new CustomEvent('notice', { detail: dwt('grRevoked'), bubbles: true, composed: true }));
-      await this.load();
+      await this.load(true);
     } catch (err) {
       this.fail(err);
     } finally {
@@ -107,11 +109,11 @@ export class DoorEmergencyGrants extends LitElement {
         <section>
           <div class="field"><label for="dwg-person">${dwt('grPerson')}</label>
             <select id="dwg-person" data-dw-grant-person @change=${(e: Event) => (this.person = (e.target as HTMLSelectElement).value)}>
-              <option value="" ?selected=${this.person === ''}>${dwt('grChoose')}</option>
-              ${v.candidates.map((c) => html`<option value=${c.id} ?selected=${c.id === this.person}>${c.name}</option>`)}</select></div>
+              <option value="" .selected=${live(this.person === '')}>${dwt('grChoose')}</option>
+              ${v.candidates.map((c) => html`<option value=${c.id} .selected=${live(c.id === this.person)}>${c.name}</option>`)}</select></div>
           ${v.scopes.length > 1 ? html`<div class="field"><label for="dwg-place">${dwt('grPlace')}</label>
             <select id="dwg-place" data-dw-grant-place @change=${(e: Event) => (this.place = (e.target as HTMLSelectElement).value)}>
-              ${v.scopes.map((s) => html`<option value=${`${s.scope_type}:${s.scope_id}`} ?selected=${`${s.scope_type}:${s.scope_id}` === this.place}>${s.name}</option>`)}</select></div>` : nothing}
+              ${v.scopes.map((s) => html`<option value=${`${s.scope_type}:${s.scope_id}`} .selected=${live(`${s.scope_type}:${s.scope_id}` === this.place)}>${s.name}</option>`)}</select></div>` : nothing}
           <div class="field"><label for="dwg-expiry">${dwt('grExpiry')}</label>
             <input id="dwg-expiry" type="datetime-local" lang=${dateInputLang()} data-dw-grant-expiry .value=${this.expiry} ?disabled=${this.noExpiry}
               @input=${(e: Event) => (this.expiry = (e.target as HTMLInputElement).value)}></div>

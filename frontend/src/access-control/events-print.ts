@@ -45,12 +45,12 @@ export function printDocument(p: PrintInput): string {
 
 /** Give the frame's document the print look as a constructed stylesheet (no-op where the browser cannot adopt one: the
  * list then prints plain, still complete). */
-function adoptPrintCss(win: Window | null): void {
+function adoptPrintCss(win: Window | null, css: string): void {
   try {
     const w = win as (Window & { CSSStyleSheet: typeof CSSStyleSheet }) | null;
     if (!w || !('adoptedStyleSheets' in w.document)) return;
     const sheet = new w.CSSStyleSheet();
-    sheet.replaceSync(PRINT_CSS);
+    sheet.replaceSync(css);
     w.document.adoptedStyleSheets = [sheet];
   } catch {
     /* an older browser: plain print */
@@ -59,7 +59,7 @@ function adoptPrintCss(win: Window | null): void {
 
 /** Print the document through a hidden frame (the browser's print dialog). The frame is removed afterwards. Returns false
  * when the browser could not (no document, no frame) - the caller says so. */
-export function printHtml(html: string): boolean {
+export function printHtml(html: string, css: string = PRINT_CSS): boolean {
   if (typeof document === 'undefined') return false;
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -69,7 +69,7 @@ export function printHtml(html: string): boolean {
   const done = () => window.setTimeout(() => frame.remove(), 1500);
   frame.addEventListener('load', () => {
     try {
-      adoptPrintCss(frame.contentWindow);
+      adoptPrintCss(frame.contentWindow, css);
       frame.contentWindow?.focus();
       frame.contentWindow?.print();
     } finally {

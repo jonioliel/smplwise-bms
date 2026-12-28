@@ -1,18 +1,24 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { stepUpStatus, type StepUpStatus } from '../api/second-factor';
+import { ApiError } from '../api/client';
+import { isApi } from '../api/session';
 import { timeText } from '../api/day-format';
+import { tr } from '../i18n/msg/mfa';
 import { t, tf } from '../i18n/he';
 import { STEP_UP_VERIFIED } from '../shell/step-up';
+import { loadFailed } from './load-state';
 
 /**
  * MFA-STEPUP-TRAIN-2490 slice 2: one muted line under the step-up settings - the caller's own confirmation on THIS session: until when
  * it counts, "not confirmed now", or why step-up does not apply here (off / local network / token / no authenticator app). Read once
- * when shown (GET auth/step-up); nothing when the server does not answer (an old server, the demo).
+ * when shown (GET auth/step-up); nothing for a server that does not know it and in the demo, "not loaded" when the read failed
+ * (LOAD-FAILED-REST-A-2830).
  */
 @customElement('sw-step-up-status')
 export class SwStepUpStatus extends LitElement {
   @state() private status: StepUpStatus | null = null;
+  @state() private failed: unknown = null;
 
   static styles = css`
     :host {
@@ -36,8 +42,10 @@ export class SwStepUpStatus extends LitElement {
   private async load() {
     try {
       this.status = await stepUpStatus();
-    } catch {
-      this.status = null;
+      this.failed = null;
+    } catch (err) {
+      this.status = null; // how long it still counts is not known now
+      this.failed = !isApi() || (err instanceof ApiError && [403, 404].includes(err.status)) ? null : err;
     }
   }
 
@@ -51,6 +59,7 @@ export class SwStepUpStatus extends LitElement {
 
   render() {
     const s = this.status;
+    if (this.failed) return loadFailed({ heading: tr('האישור שלך לא נטען'), error: this.failed, retry: () => this.load() });
     return s ? html`<span data-step-up-mine=${s.applies ? (s.valid_until ? 'valid' : 'none') : s.reason ?? ''}>${this.text(s)}</span>` : nothing;
   }
 }

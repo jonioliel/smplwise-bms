@@ -11,6 +11,7 @@ import '../components/sw-building-filter';
 import { keepBuilding, pickChosen, readChosen, type BuildingFilterMeta } from '../components/building-filter-logic';
 import { describeError } from '../api/client';
 import { Latest } from '../api/latest';
+import { loadFailed } from '../components/load-state';
 import { calErrorText } from './conflict-hint';
 import type { Calendar, Equipment, Occurrence, RoomDay } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
@@ -188,6 +189,8 @@ export class CalResident extends LitElement {
   @state() private people = 1;
   @state() private cancelScope: 'occurrence' | 'series' = 'occurrence';
   @state() private alts: Alt[] | null = null;
+  /** CALENDAR-LOAD-FAILED-2830: the rooms were not read, so nothing is known about other times. */
+  @state() private altsFailed: { e: unknown } | null = null;
   @state() private altPick = 0;
   @state() private page = 1;
   /** MULTI-BUILDING-FILTER-2520: the rooms' building filter (null = none drawn), the chosen building ('' = the whole site) and the buildings
@@ -279,6 +282,8 @@ export class CalResident extends LitElement {
   /** STALE-ANSWERS-2540 (SCR-35): the newest day read wins - tap day 3 then day 5, and day 3's answer landing last is dropped (the
    * slot grid of day 5 was computed against day 3's bookings: taken slots read "free"). */
   private dayReads = new Latest();
+  private mineReads = new Latest();
+  private altReads = new Latest();
 
   private async loadDay(): Promise<void> {
     if (!this.ctx) return;
@@ -304,13 +309,16 @@ export class CalResident extends LitElement {
 
   private async loadMine(): Promise<void> {
     if (!this.ctx) return;
+    const current = this.mineReads.begin();
     try {
       const from = this.past ? addDays(this.now, -30) : this.now;
       const to = this.past ? this.now : addDays(this.now, 31);
       const r = await this.ctx.api.mine(from.toISOString(), to.toISOString());
+      if (!current()) return;
       this.mine = r.occurrences.filter((o) => o.state !== 'cancelled' && o.state !== 'withdrawn').sort((a, b) => a.start.localeCompare(b.start));
       this.mineError = '';
     } catch (e) {
+      if (!current()) return;
       this.mine = null;
       this.mineError = describeError(e);
     }
@@ -525,7 +533,7 @@ export class CalResident extends LitElement {
     const list = this.mine ?? [];
     const p = pageOf(list, this.page, perPageFor(this.lists.paged, this.per, list.length));
     return html`<section class="panel" data-res-view="mine">
-      ${this.done ? html`<div class="done" role="status" data-res-done><sw-icon name="check" size="18"></sw-icon><div><b>${this.done}</b><span class="muted">${tr('תקבל הודעה כשיוחלט')}</span></div></div>` : nothing}
+      ${this.done ? html`<div class="done" role="status" data-res-done><sw-icon name="check" size="18"></sw-icon><div><b>${this.done}</b><span class="muted">${tr('כאן רואים אם ההזמנה אושרה. בקשה שנדחתה לא מופיעה.')}</span></div></div>` : nothing}
       <sw-segmented radio style="align-self:center;flex:none" label=${tr('הזמנות')} value=${this.past ? 'past' : 'upcoming'}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.past = e.detail.value === 'past'; this.mine = null; void this.loadMine(); }}
         .options=${[{ value: 'upcoming', label: tr('קרובות'), attrs: { 'data-res-upcoming': '' } }, { value: 'past', label: tr('הסתיימו'), attrs: { 'data-res-past': '' } }]}></sw-segmented>
@@ -581,7 +589,9 @@ export class CalResident extends LitElement {
   /** Three alternatives for a displaced entry: the same room later that day, the same time the next day, another room at the same time. */
   private async openDisplaced(o: Occurrence): Promise<void> {
     if (!this.ctx) return;
+    const current = this.altReads.begin();
     this.alts = null;
+    this.altsFailed = null;
     this.altPick = 0;
     this.actionError = '';
     this.sheet = { kind: 'displaced', o };
@@ -593,6 +603,7 @@ export class CalResident extends LitElement {
     const out: Alt[] = [];
     try {
       const [today, next] = await Promise.all([api.roomsDay(isoDate(d0)), api.roomsDay(isoDate(addDays(d0, 1)))]);
+      if (!current()) return;
       const room = (list: RoomDay[], id: string) => list.find((r) => r.calendar_id === id);
       const same = room(today.rooms, o.calendar_id);
       const later = same && slotGrid(same.entries.filter((e) => e.event_id !== o.event_id), d0, same.open, dmin, 30, this.now).find((x) => x.free && x.start.getTime() >= new Date(o.end).getTime());
@@ -606,7 +617,8 @@ export class CalResident extends LitElement {
         && !r.entries.some((e) => e.state === 'confirmed' && new Date(e.start) < new Date(o.end) && new Date(e.end) > s0));
       if (other) out.push({ calendar_id: other.calendar_id, start: s0, end: new Date(o.end), note: `${tr('אותה שעה, חדר אחר')}${this.cal(other.calendar_id)?.approval_mode !== 'none' ? ` · ${tr('באישור')}` : ''}` });
     } catch (e) {
-      this.actionError = describeError(e);
+      if (!current()) return;
+      this.altsFailed = { e };
     }
     this.alts = out.slice(0, 3);
   }
@@ -651,8 +663,8 @@ export class CalResident extends LitElement {
           <b class="num" data-res-people>${this.people}</b><button type="button" aria-label=${tr('יותר')} @click=${() => (this.people = Math.min(r.capacity ?? 2000, this.people + 1))}>+</button>${r.capacity ? html`${tr('מתוך')} <span class="num">${r.capacity}</span>` : nothing}</span></div>
         <div class="lockline"><sw-icon name="lock" size="14"></sw-icon><span>${tr('הזמנה בשמך. הזמנה בשם חוג או לקוח רק לצוות.')}</span></div>
         ${approval ? html`<div class="note" data-res-approval><sw-icon name="info" size="18"></sw-icon><div><b>${tr('הבקשה תישלח ל{name}', { name: owner })}</b>
-          <span>${tr('בקשה לא שומרת את המועד.')}${pending ? ` ${pending === 1 ? tr('יש עוד בקשה אחת לחלון הזה; מי שיאושר ראשון יקבל אותו.') : tr('יש עוד {n} בקשות לחלון הזה; מי שיאושר ראשון יקבל אותו.', { n: pending })}` : ''} ${tr('אם לא תאושר, תקבל הצעות לזמן אחר.')}</span></div></div>
-          <div class="hint"><sw-icon name="clock" size="14"></sw-icon>${timeout ? tr('אם לא תהיה החלטה עד {time} לפני, הבקשה תפוג ותקבל הודעה.', { time: timeout === 1 ? tr('שעה') : timeout === 2 ? tr('שעתיים') : tr('{n} שעות', { n: timeout }) }) : tr('אם לא תהיה החלטה עד תחילת המועד, הבקשה תפוג.')}</div>` : nothing}
+          <span>${tr('בקשה לא שומרת את המועד.')}${pending ? ` ${pending === 1 ? tr('יש עוד בקשה אחת לחלון הזה; מי שיאושר ראשון יקבל אותו.') : tr('יש עוד {n} בקשות לחלון הזה; מי שיאושר ראשון יקבל אותו.', { n: pending })}` : ''} ${tr('אם לא תאושר, אפשר לבקש זמן אחר.')}</span></div></div>
+          <div class="hint"><sw-icon name="clock" size="14"></sw-icon>${timeout ? tr('אם לא תהיה החלטה עד {time} לפני, הבקשה תפוג ולא תופיע יותר בהזמנות שלך.', { time: timeout === 1 ? tr('שעה') : timeout === 2 ? tr('שעתיים') : tr('{n} שעות', { n: timeout }) }) : tr('אם לא תהיה החלטה עד תחילת המועד, הבקשה תפוג.')}</div>` : nothing}
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}
       </div>
       <footer><button type="button" class="btn pri" style="flex:1" data-res-submit ?disabled=${this.busy} @click=${() => void this.submit(cal, approval)}><sw-icon name="check" size="16"></sw-icon>${approval ? tr('שליחה לאישור') : tr('הזמנה')}</button>
@@ -690,7 +702,7 @@ export class CalResident extends LitElement {
         ${o.recurring ? html`<div role="radiogroup" aria-label=${tr('מה לבטל')} style="display:grid;gap:8px">
           ${occurrenceKey(o) ? html`<button type="button" class="opt" role="radio" aria-checked=${String(this.cancelScope === 'occurrence')} data-res-scope="occurrence" @click=${() => (this.cancelScope = 'occurrence')}><span class="rad"></span><div><b>${tr('רק {date}', { date: `${DAY_SHORT[new Date(o.start).getDay()]} ${ddmm(new Date(o.start))}` })}</b><small>${tr('שאר המועדים נשארים')}</small></div></button>` : nothing}
           <button type="button" class="opt" role="radio" aria-checked=${String(this.cancelScope === 'series')} data-res-scope="series" @click=${() => (this.cancelScope = 'series')}><span class="rad"></span><div><b>${tr('כל הסדרה')}</b><small>${tr('מועדים שעברו נשארים בהיסטוריה')}</small></div></button></div>` : nothing}
-        <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('החדר יתפנה מיד ומי שביקש אותו יקבל הודעה.')}</div>
+        <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('החדר יתפנה מיד. מי שמחכה לו לא מקבל הודעה.')}</div>
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}
       </div>
       <footer><button type="button" class="btn bad fill" style="flex:1" data-res-cancel-ok ?disabled=${this.busy} @click=${() => void this.cancel(o)}><sw-icon name="trash" size="16"></sw-icon>${o.recurring && this.cancelScope === 'series' ? tr('ביטול הסדרה') : tr('ביטול המועד')}</button>
@@ -729,6 +741,7 @@ export class CalResident extends LitElement {
         ${alts === null ? html`${[0, 1, 2].map(() => html`<div class="skel" style="block-size:56px"></div>`)}`
           : alts.length ? html`<div role="radiogroup" aria-label=${tr('זמן חלופי')} style="display:grid;gap:8px">${alts.map((a, i) => html`<button type="button" class="opt" role="radio" aria-checked=${String(this.altPick === i)} data-res-alt=${i}
             @click=${() => (this.altPick = i)}><span class="rad"></span><div><b class="num">${whenText(a.start.toISOString(), a.end.toISOString(), this.now)} · ${this.cal(a.calendar_id)?.name ?? ''}</b><small>${a.note}</small></div></button>`)}</div>`
+          : this.altsFailed ? loadFailed({ error: this.altsFailed.e, heading: tr('לא הצלחנו לטעון את החדרים'), retry: () => this.openDisplaced(o) })
           : html`<div class="note warn">${tr('אין כרגע זמן חלופי קרוב. אפשר לבחור זמן בלשונית "הזמנת חדר".')}</div>`}
         <div class="hint"><sw-icon name="info" size="14"></sw-icon>${tr('Arx לא מזיז הזמנות לבד. אם לא תבחר, ההזמנה נשארת "נדחק" עד שתבטל.')}</div>
         ${this.actionError ? html`<div class="note bad" role="alert" data-res-error>${this.actionError}</div>` : nothing}

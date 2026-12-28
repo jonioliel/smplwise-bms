@@ -62,7 +62,7 @@ def _since(conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any) 
     return (max([*days, min(read)]) if read else None), True
 
 
-def _covered(p: per.Period, bills: list[per.Period]) -> bool:
+def covered(p: per.Period, bills: list[per.Period]) -> bool:
     at = p.start
     for b in bills:  # by their first day
         if b.start <= at < b.end:
@@ -89,7 +89,7 @@ def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], pro
 
     current = per.period_containing(cycle, today)
     over = per.regular_periods(cycle, today) + ([current] if left and current is not None and current.end > today else [])
-    ended = [(p, said) for p in over if p.end >= oldest and (last is None or p.start <= last) and not _covered(p, bills) and (said := why(p))]
+    ended = [(p, said) for p in over if p.end >= oldest and (last is None or p.start <= last) and not covered(p, bills) and (said := why(p))]
     running = [current] if not left and current is not None and current.end > today and why(current) == PART else []
     if not ended and not running:
         return Lost([], [])

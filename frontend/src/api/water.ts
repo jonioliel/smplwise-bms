@@ -38,6 +38,8 @@ export type WaterSettingsWire = Wire.WaterSettings;
 export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';
 /** WATER-CLIMB-WARN-2810: true - an automatic bill with a large doubtful climb stays a draft; false - it is issued. */
 export const HOLD_CLIMB = 'water.auto_bill_hold_climb';
+/** WATER-PART-MEASURED-HOLD-2830: true - an automatic bill with a meter that was measured for a part of the period stays a draft; false - it is issued. */
+export const HOLD_PART = 'water.auto_bill_hold_part_measured';
 /** METER-CATCH-UP-HOLD-2820: a bill with a completion waits for a person; its note is on the customer's bill. */
 export const HOLD_CATCH_UP = 'water.auto_bill_hold_catch_up';
 export const TELL_CATCH_UP = 'water.bill_tell_catch_up';
@@ -112,7 +114,7 @@ export const water = {
     saveBlob(blob, dispositionName(headers.get('Content-Disposition'), 'water-alerts.csv'));
   },
   manualReadings: async (id: string): Promise<ManualReading[]> => (isApi() ? (await get<Wire.WaterManualReadings>(`${W}meters/${encodeURIComponent(id)}/manual-readings`)).items : []),
-  addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
+  addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string; dry_run?: boolean; corrected_bill?: boolean }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),
   undoManual: (id: string, readingId: string) => post<ManualReading>(`${W}meters/${encodeURIComponent(id)}/manual-readings/${encodeURIComponent(readingId)}/undo`, {}),
   /** UTIL-FOLLOWUPS-2580 (review CU2-27 b): one page of the log - `limit` rows (server default 200, at most 1000) older than `before`

@@ -9,6 +9,7 @@
  * edited only in the electricity settings.
  */
 import type { JumpChange } from '../electricity/bill-jump';
+import type { TakeBackBody } from '../electricity/bill-payments';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { everyPage } from './every-page';
 import { isApi } from './session';
@@ -62,16 +63,17 @@ interface WaterBillSnapshot {
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
   notes: { code: string; text_he: string; staff_only?: boolean }[];
   /** where the consumption of each meter begins; `first_reading`: it was added inside the period */
-  meters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
+  meters?: { meter_id: string; name: string; coefficient?: string; start: { at: string; kind: string; reading_m3?: string | null } }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
   paid_before?: BillSnapshot['paid_before'];
+  credit?: BillSnapshot['credit'];
   /** `from_time` / `to_time` as on an electricity bill: only of a day that a turnover cut */
   period?: BillSnapshot['period'];
 }
 
-export type Bill =Omit<Wire.WaterBill, 'snapshot'> & { snapshot: WaterBillSnapshot };
+export type Bill = Omit<Wire.WaterBill, 'snapshot' | 'payments' | 'credit'> & { snapshot: WaterBillSnapshot; payments?: Wire.BillPayments; credit?: Wire.BillCredit | null };
 export type BillEvent = Wire.WaterBillEvent;
 export type SharedSettings = Wire.WaterSharedSettings;
 export type SnoozeSettings = Wire.WaterSnooze;
@@ -140,7 +142,9 @@ export const waterBilling = {
   previewJump: (b: Bill, c: JumpChange) => post<Wire.EnergyJumpPreview>(`${W}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
   issue: (b: Bill, seen?: string, reason?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen, reason }),
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
-  markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
+  markPaid: (id: string, body: { at: string; reference: string; row_version: number; amount?: string; client_request_id?: string; before_issue?: boolean }) => post<Bill>(`${W}bills/${id}/paid`, body),
+  takePaymentBack: (id: string, payment: string | null, body: TakeBackBody) =>
+    post<Bill>(payment === null ? `${W}bills/${id}/paid/cancel` : `${W}bills/${id}/payments/${payment}/cancel`, body),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),
   correct: (b: Pick<Bill, 'id'>) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
   // the alert snooze (section 16)

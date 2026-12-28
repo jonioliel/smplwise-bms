@@ -16,7 +16,7 @@ from ..errors import ApiError, conflict, not_found
 from ..i18n import localize_for
 from ..rbac import Principal, authorize, require
 from ..services import anchors_store as store
-from ..services import door_authority, floor_images, plan_anchor_scope, plan_bakes
+from ..services import door_authority, floor_images, place_guard, plan_anchor_scope, plan_bakes
 from ..services.access import camera_reach_for_placement, camera_scope, floor_reach, require_camera_placement, require_floor_read
 from ._common import rid as _rid
 from .catalog import building_row, floor_row, get_building, get_floor, get_site, site_row
@@ -534,9 +534,11 @@ def create_anchor(floor_id: str, body: AnchorIn, request: Request, principal: Pr
     if dup:
         raise conflict("already_placed", "הפריט כבר מוצב על הקומה הזו.", anchor_id=dup["id"])
     aid, now = new_id(), now_iso()
+    guard = place_guard.PlaceGuard(conn, principal)
     store.insert_anchor(conn, (aid, floor_id, version["id"], body.resource_type, body.resource_id, body.x, body.y, body.rotation_degrees, body.field_of_view_degrees, body.layer_id, body.label, now,
                                principal.user_id, principal.user_id, now, body.coverage_radius, _check_polygon(body.coverage_polygon), body.label_pos, body.level_id or None, body.mount_height_m,
                                body.tilt_deg))
+    guard.check()
     door = body.resource_type == "ha_entity" and door_authority.is_door_entity(conn, body.resource_id)
     audit(conn, actor=principal, action="anchor.create", decision="allowed", resource_type="floor", resource_id=floor_id, request_id=_rid(request),
           details={"anchor_id": aid, "resource": f"{body.resource_type}:{body.resource_id}", "x": body.x, "y": body.y, **({"door": True} if door else {})})
@@ -562,10 +564,11 @@ ENTITY_PLACEMENT_TEXT = "מיקום התקן שמוצב בבניין אחר, א�
 def _require_entity_placement(conn: sqlite3.Connection, principal: Principal, request: Request, entity_id: str, floor_id: str) -> None:
     """FIX-SA4-2572 (fourth deep review SA4-01, owner decision a): an HA entity is put on a floor only by an editor who already
     holds placement.edit where it is now (services/access.entity_placement_allowed) - placing it otherwise hands the floor's
-    device-control and alarm holders a device of another building, or one nobody placed yet. Refused with an audited 403."""
+    device-control and alarm holders a device of another building, or one nobody placed yet. Refused with an audited 403.
+    PLACE-GUARD-2830: nor by an editor whom a deny on a place keeps from the device, when this mark would hand it to him."""
     from ..services.access import entity_anchor_floors, entity_placement_allowed
 
-    if entity_placement_allowed(conn, principal, entity_id):
+    if entity_placement_allowed(conn, principal, entity_id) and not place_guard.mark_frees(conn, principal, entity_id, floor_id):
         return
     placed = bool(entity_anchor_floors(conn, entity_id))
     audit(conn, actor=principal, action="anchor.create", decision="denied", resource_type="floor", resource_id=floor_id, reason="entity_placement_required",
@@ -698,6 +701,7 @@ def delete_anchor(anchor_id: str, request: Request, from_floor_id: str | None = 
     if door:
         _require_door_placement(conn, principal, request, a["resource_id"], a["floor_id"], "anchor.delete")  # SEC-WXD M2: the same reach as placing it
     now = now_iso()
+    guard = place_guard.PlaceGuard(conn, principal)
     store.end_anchor(conn, anchor_id, principal.user_id, now)
     from ..services import geometry_store
 
@@ -710,6 +714,7 @@ def delete_anchor(anchor_id: str, request: Request, from_floor_id: str | None = 
     from ..services import shared_spaces
 
     ended = shared_spaces.end_unplaced_memberships(conn, a["resource_type"], a["resource_id"], principal.user_id, now)
+    guard.check()  # takes the audit row above back as well
     for zid in ended:
         audit(conn, actor=principal, action="zone.share.member_remove", decision="allowed", resource_type="zone", resource_id=zid, request_id=_rid(request),
               details={"resource": f"{a['resource_type']}:{a['resource_id']}", "reason": "anchor_removed", "anchor_id": anchor_id})

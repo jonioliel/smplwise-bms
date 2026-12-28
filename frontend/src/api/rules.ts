@@ -47,8 +47,8 @@ export interface RuleBody {
  * ./generated/wire-rules.ts: a field the server renames or drops is a compile error here (code review 07:F8 step 2). The server passes a
  * rule's trigger / scope / window / actions through as stored (documents); they keep the body's hand-written shapes above. */
 export interface Rule extends RuleBody, Omit<Wire.AlarmRule, keyof RuleBody> {}
-/** What an editor and a save send of a stored rule: the body alone. `hidden_cameras` (CAMERA-DENY-REPORTS-2780) stays behind - the server
- * keeps the cameras it did not show. */
+/** What an editor and a save send of a stored rule: the body alone. `hidden_cameras` (CAMERA-DENY-REPORTS-2780) and
+ * `hidden_entities` (RULES-DEVICES-2830) stay behind - the server keeps the cameras and the devices it did not show. */
 export function ruleBody(r: Rule): RuleBody {
   const { name, description, enabled, owner, ha_automation_id, trigger, scope, window, cooldown_s, actions } = r;
   return JSON.parse(JSON.stringify({ name, description, enabled, owner, ha_automation_id, trigger, scope, window, cooldown_s, actions })) as RuleBody;
@@ -72,7 +72,9 @@ export const emptyRule = (): RuleBody => ({
 
 export const listRules = () => get<Omit<Wire.AlarmRuleList, 'rules'> & { rules: Rule[] }>('rules');
 export const createRule = (body: RuleBody) => post<Rule>('rules', body);
-export const updateRule = (id: string, body: RuleBody & { revision: number }) => patch<Rule>(path`rules/${id}`, body);
+/** What the editor was given of the cameras and the devices of a rule: the server takes out only what was shown. */
+export const ruleShown = (r: Rule) => ({ camera_ids: [...(r.scope.camera_ids ?? [])], entity_ids: [...(r.scope.entity_ids ?? [])] });
+export const updateRule = (id: string, body: RuleBody & { revision: number; shown: ReturnType<typeof ruleShown> }) => patch<Rule>(path`rules/${id}`, body);
 export const deleteRule = (id: string) => del(path`rules/${id}`);
 /** `ruleId`: the stored rule being edited, so the run covers its cameras the editor was not shown too. */
 export const dryRunRule = (rule: RuleBody, hours = 24, ruleId: string | null = null) => post<DryRunResult>('rules/dry-run', { rule, hours, ...(ruleId ? { rule_id: ruleId } : {}) });

@@ -175,5 +175,6 @@ test('compare shots: the account level and the open section, light and dark', as
     await expect(menu.locator('[data-my-security] sw-access-tokens [data-access-tokens-list]')).toBeVisible();
     await shot(page, `after-tokens-${scheme}`);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.goto('about:blank'); // the same address with a # is not loaded again, and the menu of this round would stay open
   }
 });

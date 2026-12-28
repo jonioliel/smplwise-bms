@@ -1,5 +1,6 @@
 /** WHOIN034-295: the pure parts of the place editors and the "מי במבנה" thresholds (screens/system-presence-places.ts), free of Lit. */
 import { PEOPLE_RANGES, type PeopleSettings, type PresenceBeacon, type PresenceSite, type PresenceWifiSite } from '../api/presence';
+import type { PlaceList, PlaceRow } from './system-presence-edit';
 
 export type PlaceKind = 'site' | 'beacon' | 'wifi';
 
@@ -8,17 +9,19 @@ export function problemsOf(all: string[], kind: PlaceKind, id: string): string[]
   return all.filter((p) => p.startsWith(`${kind}:${id}:`)).map((p) => p.split(':')[2]);
 }
 
-/** Pure: the body one save sends - the three lists whole (the server replaces them) with the write-only SSIDs trimmed. */
-export function placesBody(sites: PresenceSite[], beacons: PresenceBeacon[], wifi: PresenceWifiSite[]) {
-  return {
-    sites: sites.map((s) => ({ id: s.id, name: s.name.trim(), lat: Number(s.lat), lon: Number(s.lon), radius_m: Math.round(Number(s.radius_m)) })),
-    beacons: beacons.map((b) => ({ ...b, name: b.name.trim(), uuid: b.uuid.trim().toLowerCase(), major: b.major ?? null, minor: b.minor ?? null, floor_id: b.floor_id || null, zone_id: b.zone_id || null })),
-    wifi_sites: wifi.map((w) => {
-      const add = (w.add_ssids ?? []).map((s) => s.trim()).filter(Boolean);
-      const { add_ssids: _drop, ...rest } = w;
-      return { ...rest, name: w.name.trim(), floor_id: w.floor_id || null, ...(add.length ? { add_ssids: add } : {}) };
-    }),
-  };
+/** Pure: one place as it is sent (LOST-EDITS-REST-B-2830: also what tells whether it was changed), with the write-only SSIDs trimmed. */
+export function placeRow(row: PlaceRow, list: PlaceList): object {
+  if (list === 'sites') {
+    const s = row as PresenceSite;
+    return { id: s.id, name: s.name.trim(), lat: Number(s.lat), lon: Number(s.lon), radius_m: Math.round(Number(s.radius_m)) };
+  }
+  if (list === 'beacons') {
+    const b = row as PresenceBeacon;
+    return { ...b, name: b.name.trim(), uuid: b.uuid.trim().toLowerCase(), major: b.major ?? null, minor: b.minor ?? null, floor_id: b.floor_id || null, zone_id: b.zone_id || null };
+  }
+  const { add_ssids, ...w } = row as PresenceWifiSite;
+  const add = (add_ssids ?? []).map((s) => s.trim()).filter(Boolean);
+  return { ...w, name: w.name.trim(), floor_id: w.floor_id || null, ...(add.length ? { add_ssids: add } : {}) };
 }
 
 /** Pure: a threshold draft is valid (each number inside its range). */

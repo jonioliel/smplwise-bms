@@ -71,7 +71,7 @@ guard('tickets settings', {
   'tickets/settings-rules.ts': 1, // the rules' master switch (a rule's own switch is a draft)
   'tickets/settings-visits.ts': 1,
   'tickets/reports-settings.ts': 1,
-  'tickets/intake-settings.ts': 2,
+  'tickets/intake-settings.ts': 3, // toggle(), the stickers' switch, the classifier
   'tickets/notify-matrix.ts': 2,
   'tickets/handlers-members.ts': 3,
   'tickets/staff-mine.ts': 1,

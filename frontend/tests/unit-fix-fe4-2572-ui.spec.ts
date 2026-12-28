@@ -365,8 +365,41 @@ test('FE4-03: a manual reading is typed and shown in the installation\'s zone (T
   await at.fill('2026-11-29T10:00');
   await page.locator('water-meter-card #wrv').fill('5');
   await page.locator('water-meter-card [data-meter-reading-dialog] [data-dialog-save]').click();
-  await expect.poll(() => sent.filter((s) => s.method === 'POST' && /manual-readings$/.test(s.path)).length).toBe(1);
-  expect(sent.find((s) => s.method === 'POST' && /manual-readings$/.test(s.path))!.body).toMatchObject({ read_at: '2026-11-29T01:00:00.000Z' });
+  // METER-OPENING-READING-2830: the same reading is asked about first (dry_run), then saved
+  const saves = () => sent.filter((s) => s.method === 'POST' && /manual-readings$/.test(s.path) && !(s.body as { dry_run?: boolean }).dry_run);
+  await expect.poll(() => saves().length).toBe(1);
+  expect(saves()[0].body).toMatchObject({ read_at: '2026-11-29T01:00:00.000Z' });
+});
+
+test('UNIT-REDS-2830: a manual reading is said to be saved only once the readings were read after it; until then a key reads again, and nothing is sent twice', async ({ page }) => {
+  let down = false;
+  const sent = await setup(page, (s) => {
+    if (s.path === 'infra/water/status') return { body: waterStatus() };
+    if (s.method === 'GET' && s.path === 'infra/water/meters/A') return { body: meter('A', 5000) };
+    if (s.path.startsWith('infra/water/events?')) return { body: empty };
+    if (s.method === 'GET' && /manual-readings$/.test(s.path)) return down ? fail('unavailable', 'השרת לא זמין', 503) : { body: { items: [] } };
+    if (s.method === 'POST' && /manual-readings$/.test(s.path)) {
+      if (!(s.body as { dry_run?: boolean }).dry_run) down = true;
+      return { body: { reading: { id: 'r2' } } };
+    }
+    if (/\/series\?/.test(s.path)) return { body: { items: [] } };
+    return undefined;
+  });
+  await refreshWater(page);
+  await mountCard(page, 'A');
+  const card = page.locator('water-meter-card');
+  await card.locator('[data-reading]').click();
+  await card.locator('#wrv').fill('5');
+  await card.locator('[data-meter-reading-dialog] [data-dialog-save]').click();
+  const row = card.locator('[data-unverified]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('השרת לא זמין');
+  await expect(card).not.toContainText('הקריאה נשמרה');
+  down = false;
+  await row.getByRole('button').click();
+  await expect(card.locator('.notice')).toHaveText('הקריאה נשמרה');
+  await expect(row).toHaveCount(0);
+  expect(sent.filter((s) => s.method === 'POST' && /manual-readings$/.test(s.path) && !(s.body as { dry_run?: boolean }).dry_run)).toHaveLength(1);
 });
 
 test('FE4-02: an alert opened last week and snoozed for three days names both days, in the card and in the log chip', async ({ page }) => {

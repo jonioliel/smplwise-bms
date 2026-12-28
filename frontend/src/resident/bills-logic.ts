@@ -4,7 +4,7 @@
  * here: a total is written as the gate sent it.
  */
 import type { BillPlace, BillRow, Bills, UsageKind } from './api';
-import { dateText, localeOf, unitOf, type Lang } from './text';
+import { dateText, localeOf, unitOf, type Lang, type Words } from './text';
 
 type Period = BillRow['period'];
 type Month = UsageKind['months'][number];
@@ -75,6 +75,11 @@ export const siteOf = (address: string): string => (/^https:\/\/([^/?#]+)/i.exec
 /** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
 export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
 
+/** A sum of a bill, with its agorot also when it is whole: 10.00 beside 424.80. */
+export function sumText(lang: Lang, value: string): string {
+  return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency: 'ILS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minorOf(value) / 100);
+}
+
 /** BILL-CORRECTION-PAID-2810: which way the difference of a corrected bill to the one that was marked as paid goes, and its sum without the sign;
  *  below 0 is to refund. null: no sum came. */
 export function gapOf(difference: string | undefined): { way: 'refund' | 'add' | 'none'; sum: string } | null {
@@ -82,8 +87,28 @@ export function gapOf(difference: string | undefined): { way: 'refund' | 'add' |
   return Number.isNaN(minor) ? null : { way: minor < 0 ? 'refund' : minor > 0 ? 'add' : 'none', sum: difference!.replace('-', '') };
 }
 
+/** BILL-PAID-AMOUNT-2830: what is asked for now: a bill that was paid in part asks for the rest. */
+export const askedOf = (b: BillRow): string => (b.state === 'to_pay' ? b.left ?? b.total : b.total);
+
+/** What is said beside the sum of a bill about money that came, was taken off or was taken back. */
+const MONEY_WORDS = {
+  part: { he: 'התקבלו {sum} ב־{date}, מתוך {total}.', en: '{sum} of {total} was received on {date}.' },
+  credit: { he: 'סכום החשבון {total}. ירדו ממנו {sum} ששולמו בעודף על חשבון קודם.', en: 'The bill is {total}. {sum} that was overpaid on an earlier bill was taken off it.' },
+  takenBack: { he: 'אישור התשלום בוטל.', en: 'The payment confirmation was cancelled.' },
+} satisfies Record<string, Words>;
+
+interface MoneyNote { key: 'taken-back' | 'credit' | 'part'; text: string }
+/** The rule of these lines. The office's view of what he sees says the same (customer-card/resident-view-words.ts, held to this one by its test). */
+export function moneyNotes(b: BillRow, as: { say: (words: Words, vars?: Record<string, string>) => string; money: (sum: string) => string; day: (day: string) => string }): MoneyNote[] {
+  const out: MoneyNote[] = [];
+  if (b.payment_cancelled) out.push({ key: 'taken-back', text: as.say(MONEY_WORDS.takenBack) });
+  if (b.credit) out.push({ key: 'credit', text: as.say(MONEY_WORDS.credit, { sum: as.money(b.credit), total: as.money(b.total) }) });
+  if (b.state === 'to_pay' && b.received_on && askedOf(b) !== b.total) out.push({ key: 'part', text: as.say(MONEY_WORDS.part, { sum: as.money(b.received ?? ''), date: as.day(b.received_on), total: as.money(b.total) }) });
+  return out;
+}
+
 /** Nothing was used, or the bill gives money back: there is nothing to pay on it. */
-export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(b.total) <= 0;
+export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(askedOf(b)) <= 0;
 
 /** Still to pay as the resident sees it: whoever said "I paid" waits for an answer and is not asked again. */
 export const isDue = (b: BillRow): boolean => b.state === 'to_pay' && b.report?.state !== 'waiting' && !isNil(b);

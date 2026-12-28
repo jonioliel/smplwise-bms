@@ -23,6 +23,7 @@ export interface AlarmRule {
   updated_at: string;
   last_fired_at: string | null;
   hidden_cameras?: number;
+  hidden_entities?: number;
   alerts: RuleAlertCounts;
 }
 

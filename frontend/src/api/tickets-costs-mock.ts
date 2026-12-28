@@ -707,13 +707,15 @@ export const mockCosts: CostsBackend = {
     await sleep(60);
     return { departments: clone(depts), installation: { mode: costs.mode, claim_window_days: costs.claim_window_days, allowed_line_kinds: [...(costs.allowed_line_kinds ?? ['labor', 'parts'])] } };
   },
-  async saveDepartment(id, body) {
+  async saveDepartment(id, body, was) {
     await sleep(80);
     const d = depts.find((x) => x.id === id);
     if (!d) return refuse(404, 'department_not_found', 'המחלקה לא נמצאה.');
     if (body.allowed_line_kinds && !body.allowed_line_kinds.includes('labor')) return refuse(422, 'labor_required', 'עבודה תמיד מותרת.', { fields: [{ field: 'allowed_line_kinds', code: 'labor_required' }] });
-    d.cost_claim = body.cost_claim;
-    d.claim_window_days = body.claim_window_days;
+    const moved = (Object.keys(body) as (keyof typeof body)[]).filter((k) => ![was[k], body[k]].some((v) => JSON.stringify(v ?? null) === JSON.stringify(d[k] ?? null)));
+    if (moved.length) return refuse(409, 'changed_meanwhile', 'מישהו אחר שינה את זה בינתיים. הנתונים נטענו מחדש, בדקו ושמרו שוב.', { fields: moved });
+    if (body.cost_claim !== undefined) d.cost_claim = body.cost_claim;
+    if (body.claim_window_days !== undefined) d.claim_window_days = body.claim_window_days;
     if (body.allowed_line_kinds !== undefined) d.allowed_line_kinds = body.allowed_line_kinds ? [...new Set(body.allowed_line_kinds)] : null;
     return mockCosts.departments();
   },

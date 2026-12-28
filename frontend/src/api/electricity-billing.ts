@@ -9,7 +9,9 @@
  * store in ./electricity-billing-mock.ts (the schedules.ts / schedules-mock.ts pattern). The server drops every money key for
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
-import type { PaidBefore } from '../electricity/paid-before';
+import { paymentEventText } from '../electricity/bill-payments-text';
+import type { BillCredit, PaidBefore } from '../electricity/paid-before';
+import type { TakeBackBody } from '../electricity/bill-payments';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
@@ -256,6 +258,8 @@ export interface BillSnapshot {
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
   paid_before?: PaidBefore;
+  /** BILL-CREDIT-NEXT-2830: on a bill that what was paid above others comes off */
+  credit?: BillCredit;
   /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
   how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
@@ -277,6 +281,10 @@ export interface Bill extends BillSummary {
   sent: { at: string; how: SentHow; note: string } | null;
   /** `at` is a DATE (`YYYY-MM-DD`) */
   paid: { at: string; reference: string } | null;
+  /** BILL-PAID-AMOUNT-2830; absent from an older server, which marks a bill as paid and takes no sum */
+  payments?: Wire.BillPayments;
+  paid_before_moved?: boolean;
+  credit_moved?: boolean;
   void: { at: string; reason: string } | null;
   actions: BillAction[];
   /** absent from an older server: treated as "ready" */
@@ -293,12 +301,19 @@ interface SentBody {
   how: SentHow;
   note?: string;
   row_version?: number;
+  /** BILL-DATES-CHECK-2830: a day before the bill was issued was confirmed */
+  before_issue?: boolean;
 }
 /** POST /energy/bills/{id}/paid: `at` a date (`YYYY-MM-DD`) */
 interface PaidBody {
   at?: string;
   reference?: string;
   row_version?: number;
+  /** how much; `client_request_id`: the same press sent again writes nothing */
+  amount?: string;
+  client_request_id?: string;
+  /** BILL-DATES-CHECK-2830: a day before the bill was issued was confirmed */
+  before_issue?: boolean;
 }
 type BillEventWire = Wire.EnergyBillEvent;
 export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'next' | 'counts' | 'months'> & { items: BillSummary[] };
@@ -330,7 +345,14 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_on_paper?: boolean;
   /** BILL-CORRECTION-PAID-2810: absent from an older server */
   paid_correction_to_pay?: boolean;
+  /** ELEC-PART-MEASURED-HOLD-2830: absent from an older server */
+  part_measured?: Wire.EnergyPartMeasuredSettings;
+  /** BILL-CREDIT-NEXT-2830: absent from an older server */
+  overpaid?: Overpaid;
+  /** WATER-OPENING-READING-2830: absent from an older server */
+  explain_unused_reading?: boolean;
 };
+export type Overpaid = Wire.EnergyBillingSettings['overpaid'];
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
 /** What a change of the bank account, the payment link, the free words or the fixed note takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
@@ -350,11 +372,14 @@ export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   catch_up?: Partial<BillingSettings['catch_up']>;
+  part_measured?: BillingSettings['part_measured'];
   silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
   paid_correction_to_pay?: boolean;
+  overpaid?: Overpaid;
+  explain_unused_reading?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };
@@ -481,9 +506,11 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment' | 'part';
   /** WATER-BILLS-200-2820: this many older bills, one for every month before those of the demo */
   history?: number;
+  /** BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay */
+  payMissing?: boolean;
 }
 export function demoControl(): DemoControl {
   try {
@@ -553,6 +580,8 @@ export interface ElecBackend {
   issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
+  /** BILL-PAID-AMOUNT-2830: `payment` null is the mark that has no sum */
+  takePaymentBack(id: string, payment: string | null, body: TakeBackBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
   voidBill(id: string, reason: string): Promise<Bill>;
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
@@ -624,6 +653,8 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 /** Hebrew line of the bill log for a server event. */
 export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
+  const money = paymentEventText(e);
+  if (money) return money;
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
     case 'draft':
@@ -838,6 +869,7 @@ const rest: ElecBackend = {
   issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
+  takePaymentBack: (id, payment, body) => post<Bill>(payment === null ? `${E}bills/${id}/paid/cancel` : `${E}bills/${id}/payments/${payment}/cancel`, body),
   giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
   takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
@@ -861,6 +893,8 @@ const rest: ElecBackend = {
 };
 
 /** Today's local date: the fixed demo date in demo mode (specs), the browser's date with a server. */
+/** An id for one press that writes money. */
+export const newId = uid;
 export function elecToday(): string {
   return isApi() ? new Date().toLocaleDateString('sv-SE') : MOCK_TODAY;
 }

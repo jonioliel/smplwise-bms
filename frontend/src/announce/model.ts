@@ -64,10 +64,11 @@ export function toggleLang(selected: AnnounceLang[], l: AnnounceLang, on: boolea
 // ---------------------------------------------------------------- the templates editor
 
 export function blankTemplate(existing: AnnounceTemplate[], kind: AnnounceTemplateKind = 'routine'): AnnounceTemplate {
-  let n = existing.length + 1;
   const ids = new Set(existing.map((t) => t.id));
-  while (ids.has(`template_${n}`)) n += 1;
-  return { id: `template_${n}`, kind, name: { he: '' }, text: { he: '' } };
+  let id = '';
+  // LOST-EDITS-REST-B-2830: not a running number. Two people who each add one at the same time have added two
+  do id = `template_${Math.random().toString(36).slice(2, 10)}`; while (ids.has(id));
+  return { id, kind, name: { he: '' }, text: { he: '' } };
 }
 
 export function setField(list: AnnounceTemplate[], id: string, field: 'name' | 'text', lang: AnnounceLang, value: string): AnnounceTemplate[] {

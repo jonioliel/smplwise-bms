@@ -290,7 +290,7 @@ def dry_run(conn, principal: Any, raw: Any, now: dt.datetime | None = None) -> d
         raise rules_doc.Invalid(problems)
     now = now or utcnow()
     doc = rules_doc.read(conn)
-    reach = Reach(conn, principal)
+    reach = Reach(conn, principal, screens=True)
     rows = [n for n in store_rules.open_alerts(conn, rule["source"], rule["subject_id"], None, limit=200) if reach.can_see(_note_view(n))]
     held_before = iso_utc(now - dt.timedelta(minutes=rule["hold_min"]))
     held = [n for n in rows if n["first_at"] <= held_before]

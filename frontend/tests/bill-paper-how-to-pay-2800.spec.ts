@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { EL, noOverflow, open, screen, watchErrors } from './electricity-ui';
+import { english, inLang } from './helpers/page-lang';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-PAPER-HOW-TO-PAY-2800: the bill itself says how to pay, as it was on the day it was issued, unless the setting says it does not.
@@ -109,8 +110,9 @@ test('paper: the longest details stay on the sheet', async ({ page }, info) => {
 for (const lang of ['he', 'en'] as const) {
   test(`paper: the water bill says it too, ${lang}`, async ({ page }, info) => {
     await installWaterMock(page, { pay: PAY });
-    if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    if (lang === 'en') await english(page);
     await page.goto(waterUrl('/infra/water/bills/b1'));
+    await inLang(page, lang);
     const pay = page.locator(`[data-bill-paper] ${box}`);
     await expect(pay).toBeVisible({ timeout: 20_000 });
     expect(await words(pay)).toContain(lang === 'he' ? 'איך משלמים' : 'How to pay');

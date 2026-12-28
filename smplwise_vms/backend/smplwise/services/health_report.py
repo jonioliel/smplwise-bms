@@ -482,6 +482,8 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     if cut is not None:
         said = t("health.restore.undone", archive=cut["archive"]) if cut["undone"] else t("health.restore.left", archive=cut["archive"], n=cut["left_count"])
         detail = join(" · ", [said, detail])
+    if last and last.get("missing_files"):  # BACKUP-HONEST-REST-2830: a number and no warning, the files are gone from the disk and not from the backup
+        detail = join(" · ", [detail, t("health.backups.missing_files", n=last["missing_files"])])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
     checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or cut is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
@@ -510,6 +512,23 @@ def _portal_check() -> dict[str, Any] | None:
         return _check("portal_start", t("health.portal.label"), "warn" if ps["dropped_1h"] else "ok",
                       t("health.portal.detail", accepted=ps["accepted"], dropped=ps["dropped"], dropped_1h=ps["dropped_1h"], depth=ps["depth"], max=ps["max"]), **ps)
     return None
+
+
+def tickets_outbox_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """TICKET-QUEUE-ALONE-2830: messages of requests that an unexpected error of the system stopped. An orange line of the report, never the top banner:
+    how many, and never a text, a recipient or the error's own words."""
+    from .tickets import access, messaging
+
+    try:
+        n = messaging.RUNTIME.faults(conn) if access.module_on(conn) else {}
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    said = [t(f"health.tickets_outbox.{kind}_one") if n[kind] == 1 else t(f"health.tickets_outbox.{kind}", n=n[kind]) for kind in ("lost", "delayed", "unrecorded") if n.get(kind)]
+    if n.get("again"):
+        said.insert(1, t("health.tickets_outbox.again"))
+    if not said:
+        return None
+    return _check("tickets_outbox", t("health.tickets_outbox.label"), "warn", join(" ", [*said, t("health.tickets_outbox.what_now")]), **n)
 
 
 def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -754,7 +773,7 @@ def offbox_key_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, 
 
 
 # what does not happen while a job fails, in the order it is said; every other job is said with one sentence, by their number
-TOLD_JOBS = ("water alerts", "water sampler", "energy sampler", "meter alerts", "water billing", "energy billing", "maintenance")
+TOLD_JOBS = ("ticket messages", "water alerts", "water sampler", "energy sampler", "meter alerts", "water billing", "energy billing", "maintenance")
 # the jobs that go over things one by one, and where their names are
 TOLD_ITEMS = {"water alerts": ("water_meters", "display_name"), "water sampler": ("water_meters", "display_name"), "energy sampler": ("energy_meters", "display_name"),
               "meter alerts": ("energy_meters", "display_name"), "generator alerts": ("generator_devices", "name"), "elevator alerts": ("infra_elevators", "name")}
@@ -798,7 +817,7 @@ def background_jobs_check(conn: sqlite3.Connection, *, names: bool = False) -> d
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach", "offbox_key", "background_jobs"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach", "offbox_key", "background_jobs", "tickets_outbox", "people_writes"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -966,6 +985,35 @@ def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
     return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="now", conflicts=found, ha_version=ha, wiskey_version=version)
 
 
+def people_writes_check(conn: sqlite3.Connection, now: float | None = None) -> dict[str, Any] | None:
+    """PEOPLE-WRITES-OPEN-2830: writes to people that WisKey never clearly answered (services/people_writes_open), per channel, with the time
+    of the oldest. An orange warning in the report, never the top banner; shown only while there is one. Counts only, never a person."""
+    from datetime import datetime, timezone
+
+    from . import people_writes_open
+    from .timeutil import iso_from_epoch_or_none, site_zone
+
+    try:
+        v = people_writes_open.view(conn, now)
+        since = v.pop("since_ts")
+        at = None if since is None else datetime.fromtimestamp(since, timezone.utc).astimezone(site_zone(conn)).strftime("%d.%m %H:%M")
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    n, unread = v["regular"] + (v["direct"] or 0), v["direct"] is None
+    if not n and not unread:
+        return None
+    parts: list[Any] = []
+    if n:
+        parts = [t("health.people_writes.one") if n == 1 else t("health.people_writes.many", n=n), t("health.people_writes.rule")]
+        if at:
+            parts.append(t("health.people_writes.since", at=at))
+        if not unread:
+            parts.append(t("health.people_writes.channels", regular=v["regular"], direct=v["direct"]))
+    if unread:
+        parts.append(t("health.people_writes.unread"))
+    return _check("people_writes", t("health.people_writes.label"), "warn", join(" · ", parts), since=iso_from_epoch_or_none(since), **v)
+
+
 def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     """RECORDING-PROOF-2640: the newest night's recording proof (stored results, no device call) - a WARNING (orange) while a camera has a gap
     or keeps fewer days than its target; shown only while the check is on and has cameras."""
@@ -1026,9 +1074,10 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tickets_outbox_check(conn), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn), critical_reach_check(conn), offbox_key_check(settings, conn), background_jobs_check(conn, names=names)):
+                  critical_mail_check(conn), critical_reach_check(conn), offbox_key_check(settings, conn), background_jobs_check(conn, names=names),
+                  people_writes_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

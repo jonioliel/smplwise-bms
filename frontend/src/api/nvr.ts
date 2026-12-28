@@ -103,13 +103,15 @@ export interface CameraSchedules {
   modes: string[];
 }
 export const cameraSchedules = (cameraId: string) => get<CameraSchedules>(path`cameras/${cameraId}/schedules`);
-export const setArming = (cameraId: string, kind: ArmingKind, days: WeekRange[][]) => put<NvrChange>(path`cameras/${cameraId}/schedules/${kind}`, { days });
-export const setRecordSchedule = (cameraId: string, body: { days?: WeekRange[][]; enabled?: boolean; schedule_enabled?: boolean }) => put<NvrChange>(path`cameras/${cameraId}/record-schedule`, body);
+/** `was` (here, in the recording schedule and in the smart rules): what the form was opened with; 409 `changed_meanwhile` when the recorder holds something else by now,
+ * and nothing is written (LOST-EDITS-REST-C-2830) */
+export const setArming = (cameraId: string, kind: ArmingKind, days: WeekRange[][], was: WeekRange[][]) => put<NvrChange>(path`cameras/${cameraId}/schedules/${kind}`, { days, was: { days: was } });
+export const setRecordSchedule = (cameraId: string, body: { days?: WeekRange[][]; enabled?: boolean; schedule_enabled?: boolean; was?: Partial<NonNullable<CameraSchedules['record']>> }) => put<NvrChange>(path`cameras/${cameraId}/record-schedule`, body);
 interface SmartLine { id: number; enabled: boolean; sensitivity: number; direction: string; points: number[][]; human: boolean; vehicle: boolean }
 interface SmartRegion { id: number; sensitivity: number; points: number[][]; human: boolean; vehicle: boolean }
 export interface CameraSmart { camera_id: string; channel: number; can_write: boolean; /** CR-NVR-GUARD-2438: the recorder's "allow settings changes" switch is on (`can*` flags already include it). */ writes_enabled?: boolean; line: { enabled: boolean; lines: SmartLine[] } | null; field: { enabled: boolean; regions: SmartRegion[] } | null }
 export const cameraSmart = (cameraId: string) => get<CameraSmart>(path`cameras/${cameraId}/smart`);
-export const setSmart = (cameraId: string, body: { line?: { enabled?: boolean; lines?: Partial<SmartLine>[] }; field?: { enabled?: boolean; regions?: Partial<SmartRegion>[] } }) => put<Record<string, NvrChange & { enable_refused?: boolean }>>(path`cameras/${cameraId}/smart`, body);
+export const setSmart = (cameraId: string, body: { line?: { enabled?: boolean; lines?: Partial<SmartLine>[] }; field?: { enabled?: boolean; regions?: Partial<SmartRegion>[] }; was?: Partial<Pick<CameraSmart, 'line' | 'field'>> }) => put<Record<string, NvrChange & { enable_refused?: boolean }>>(path`cameras/${cameraId}/smart`, body);
 export const writeChannelName = (cameraId: string, name?: string) => post<NvrChange & { name: string }>(path`cameras/${cameraId}/osd/name`, name ? { name } : {});
 
 // ---- CAMERA-REBOOT-2407: reboot ONE camera through its NVR channel (sensitive permission, NVR-writes switch, confirmation) ----

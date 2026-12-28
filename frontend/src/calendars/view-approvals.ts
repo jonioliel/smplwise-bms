@@ -8,12 +8,15 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
-import { calErrorText } from './conflict-hint';
+import { calErrorText, displaceAsked } from './conflict-hint';
+import './displace-list';
+import { namedRows, type DisplaceRow } from './displace-list';
 import type { CalRequest, Occurrence } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import { calCss } from './styles';
 import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
+import { loadFailed } from '../components/load-state';
 import { addDays, colorVar, ddmm, DAY_SHORT, hm, pageOf, queueOrder, rowsThatFit, startOfDay, whenText } from './model';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { errLineStyles } from '../styles/fragments';
@@ -111,8 +114,13 @@ export class CalViewApprovals extends LitElement {
   @state() private choice: 'approve' | 'keep' = 'approve';
   @state() private pick = '';
   @state() private lanes: Lane[] = [];
+  /** Who holds the window of the open request: only after a read that came is it known (CALENDAR-LOAD-FAILED-2830). */
+  @state() private holderAt: 'loading' | 'ready' | 'failed' = 'loading';
+  private readSeq = 0;
   @state() private series: Occurrence[] = [];
   @state() private skip = new Set<string>();
+  /** CALENDAR-DISPLACE-GUARD-2830: every booking that approving request `id` displaces, on every date, as the server listed them when it refused. */
+  @state() private asked: { id: string; rows: DisplaceRow[] } | null = null;
   @state() private rejecting: CalRequest | null = null;
   @state() private note = '';
   @state() private busy = false;
@@ -196,11 +204,12 @@ export class CalViewApprovals extends LitElement {
     return queueOrder(group, this.ctx?.access.ui.contested_order ?? 'first_come');
   }
 
-  private async select(r: CalRequest, open = true): Promise<void> {
+  private async select(r: CalRequest, open = true, named: DisplaceRow[] = []): Promise<void> {
     if (!this.ctx) return;
     this.selId = r.event_id;
     this.actErr = '';
     this.skip = new Set();
+    this.asked = null;
     this.series = [];
     this.lanes = [];
     if (open && this.panelMode() === 'overlay') this.overlay = true;
@@ -209,43 +218,70 @@ export class CalViewApprovals extends LitElement {
     // owner answer 11: first come / by kind name the first in line; manual leaves the choice to the manager (nothing preselected)
     this.pick = order === 'manual' ? (rivals.length > 1 ? '' : r.event_id) : (rivals.find((x) => x.suggested) ?? rivals[0] ?? r).event_id;
     this.choice = 'approve';
+    await this.readWindow(r, named);
+  }
+
+  /** The entries around the request: its own dates (a series) and whoever holds the window. Only the last request asked for is written. `named`: the
+   * bookings that the server refused the approval for - also those outside the hours of the opened request. */
+  private async readWindow(r: CalRequest, named: DisplaceRow[] = []): Promise<void> {
+    if (!this.ctx) return;
+    const seq = ++this.readSeq;
+    this.holderAt = 'loading';
+    const rivals = this.rivals(r);
     const h = this.holderOf(r);
+    const color = this.ctx.cals.find((c) => c.id === h)?.color ?? r.calendar.color;
     const from = startOfDay(new Date(r.start));
+    // the timeline is one day long: bookings of other dates of a series are in the list below it
+    const day = named.filter((c) => new Date(c.start) < addDays(from, 1) && new Date(c.end) > from);
+    const byName = (seen: string[] = []) => day.filter((c, i) => !seen.includes(c.event_id) && day.findIndex((x) => x.event_id === c.event_id) === i)
+      .map((c): Lane => ({ id: c.event_id, title: c.title ?? tr('תפוס'), who: '', start: c.start, end: c.end, holder: true, req: null, color }));
     try {
       if (r.recurring) {
         const { occurrences } = await this.ctx.api.occurrences(from.toISOString(), addDays(from, 61).toISOString(), [h]);
+        if (seq !== this.readSeq) return;
         this.series = occurrences.filter((o) => o.event_id === r.event_id).slice(0, 12);
       }
       const { occurrences } = await this.ctx.api.occurrences(from.toISOString(), addDays(from, 1).toISOString(), [h]);
+      if (seq !== this.readSeq) return;
       const held = occurrences.filter((o) => o.state === 'confirmed' && o.start < r.end && o.end > r.start && o.kind !== 'holiday' && !rivals.some((q) => q.event_id === o.event_id));
-      const color = this.ctx.cals.find((c) => c.id === h)?.color ?? r.calendar.color;
       this.lanes = [
+        ...byName(held.map((o) => o.event_id)),
         ...held.map((o): Lane => ({ id: o.event_id, title: o.title ?? tr('תפוס'), who: o.organizer?.name ?? o.on_behalf_label ?? '', start: o.start, end: o.end, holder: true, req: null, color })),
         ...rivals.map((q): Lane => ({ id: q.event_id, title: q.title ?? tr('בקשה'), who: [q.organizer?.name, q.headcount ? tr('{n} משתתפים', { n: q.headcount.toLocaleString(uiLocale()) }) : ''].filter(Boolean).join(' · '), start: q.start, end: q.end, holder: false, req: q, color: q.calendar.color })),
       ];
+      this.holderAt = 'ready';
     } catch {
-      this.lanes = rivals.map((q): Lane => ({ id: q.event_id, title: q.title ?? tr('בקשה'), who: q.organizer?.name ?? '', start: q.start, end: q.end, holder: false, req: q, color: q.calendar.color }));
+      if (seq !== this.readSeq) return;
+      this.holderAt = 'failed';
+      this.lanes = [...byName(), ...rivals.map((q): Lane => ({ id: q.event_id, title: q.title ?? tr('בקשה'), who: q.organizer?.name ?? '', start: q.start, end: q.end, holder: false, req: q, color: q.calendar.color }))];
     }
   }
 
-  private async decide(r: CalRequest, decision: 'approve' | 'reject', opts: { displace?: boolean; note?: string; except?: string[] } = {}): Promise<boolean> {
+  private async decide(r: CalRequest, decision: 'approve' | 'reject', opts: { displace?: DisplaceRow[]; note?: string; except?: string[] } = {}): Promise<boolean> {
     if (!this.ctx) return false;
     this.busy = true;
     this.actErr = '';
     try {
-      await this.ctx.api.decide(r.event_id, { decision, revision: r.revision, room_calendar_id: r.room_calendar_id, note: opts.note || undefined, displace_existing: opts.displace || undefined,
+      await this.ctx.api.decide(r.event_id, { decision, revision: r.revision, room_calendar_id: r.room_calendar_id, note: opts.note || undefined, displace: opts.displace?.length ? namedRows(opts.displace) : undefined,
         except_occurrences: opts.except?.length ? opts.except : undefined });
-      this.decided = [{ r, decision, at: new Date(), displaced: !!opts.displace }, ...this.decided].slice(0, 50);
+      this.decided = [{ r, decision, at: new Date(), displaced: !!opts.displace?.length }, ...this.decided].slice(0, 50);
       const t = r.title ?? tr('הבקשה');
-      emit(this, CAL_EVENTS.toast, decision === 'approve' ? (opts.displace ? tr('"{title}" אושרה; ההזמנה שהחזיקה את החלון נדחקה', { title: t }) : tr('"{title}" אושרה', { title: t })) : tr('"{title}" נדחתה', { title: t }));
+      emit(this, CAL_EVENTS.toast, decision === 'approve' ? (opts.displace?.length ? (opts.displace.length > 1 ? tr('"{title}" אושרה; {n} הזמנות נדחקו', { title: t, n: opts.displace.length }) : tr('"{title}" אושרה; ההזמנה שהחזיקה את החלון נדחקה', { title: t })) : tr('"{title}" אושרה', { title: t })) : tr('"{title}" נדחתה', { title: t }));
       emit(this, CAL_EVENTS.changed);
       this.overlay = false;
       await this.load();
       return true;
     } catch (e) {
       this.actErr = this.errText(e);
-      if (e instanceof ApiError && e.code === 'slot_held') await this.select(r);
-      if (e instanceof ApiError && e.code === 'slot_held') this.actErr = this.errText(e);
+      const rows = displaceAsked(e);
+      if (rows) {
+        const skip = opts.except ? new Set(opts.except) : new Set<string>();
+        await this.select(r, true, rows);
+        this.skip = skip; // the dates that were left out stay out
+        this.asked = { id: r.event_id, rows };
+        this.pick = r.event_id; // the refusal is about this one, not about the first in line
+        this.actErr = this.errText(e);
+      }
       return false;
     } finally {
       this.busy = false;
@@ -256,6 +292,7 @@ export class CalViewApprovals extends LitElement {
     if (e instanceof ApiError) {
       // RESPONSE-HINTS-2480: the refusal also says which approved entry holds the window, and when
       if (e.code === 'slot_held') return calErrorText(e, tr('החלון כבר תפוס על ידי הזמנה שאושרה קודם. אפשר לאשר עם דחיקה או לדחות.'));
+      if (e.code === 'displace_changed') return displaceAsked(e)?.length ? describeError(e) : tr('ההזמנות שהוצגו כבר לא מחזיקות את החלון. אפשר לאשר.');
       if (e.code === 'displace_disabled') return calErrorText(e, tr('בהתקנה הזאת אי אפשר לדחוק הזמנה שאושרה. אפשר לדחות את הבקשה.'));
       if (e.status === 403) return tr('דחיקה של הזמנה מאושרת דורשת את אישור מנהל היומן עצמו.');
       if (e.code === 'stale') return tr('הבקשה עודכנה בינתיים. הרשימה רועננה.');
@@ -271,8 +308,20 @@ export class CalViewApprovals extends LitElement {
       return;
     }
     const target = rivals.find((q) => q.event_id === this.pick) ?? r;
-    const held = this.lanes.some((l) => l.holder) || target.conflicts_now > 0;
-    await this.decide(target, 'approve', { displace: held && this.ctx?.access.ui.allow_displace !== false, except: [...this.skip] });
+    await this.decide(target, 'approve', { displace: this.displacing(target), except: [...this.skip] });
+  }
+
+  /** The bookings that approving `q` displaces, as far as this screen shows them: what the server listed for it, or else the holders in the lanes. Only these
+   * are sent, and the server refuses when it finds any other (every date of a series, a neighbour inside the buffer) and lists them all. */
+  private displacing(q: CalRequest | null): DisplaceRow[] {
+    if (!q || this.ctx?.access.ui.allow_displace === false) return [];
+    if (this.asked?.id === q.event_id) return this.asked.rows;
+    return this.lanes.filter((l) => l.holder).map((l) => ({ event_id: l.id, calendar_id: this.holderOf(q), start: l.start, end: l.end, title: l.title }));
+  }
+
+  private askedList(q: CalRequest | null) {
+    const rows = q && this.asked?.id === q.event_id ? this.asked.rows : [];
+    return rows.length ? html`<cal-displace-list .ctx=${this.ctx} .rows=${rows} .few=${this.device === 'phone' ? 2 : 3} .per=${this.device === 'phone' ? 3 : 4}></cal-displace-list>` : nothing;
   }
 
   render() {
@@ -308,7 +357,7 @@ export class CalViewApprovals extends LitElement {
     const list = this.reqs ?? [];
     if (!list.length) {
       return html`<div class="reqs-empty" data-cal-state="empty"><sw-state-panel icon="calendar" state="empty" heading=${tr('אין בקשות שממתינות לך')}
-        hint=${tr('כשמישהו יבקש חדר ביומן שבאחריותך, הבקשה תופיע כאן ותקבל התראה.')}></sw-state-panel></div>`;
+        hint=${tr('כשמישהו יבקש חדר ביומן שבאחריותך, הבקשה תופיע כאן.')}></sw-state-panel></div>`;
     }
     const pg = pageOf(list, this.page, perPageFor(this.lists.paged, this.perPage(), list.length));
     return html`<div class="list" data-req-list>${pg.items.map((q) => this.card(q))}</div>${this.pager(pg.page, pg.pages)}`;
@@ -374,11 +423,12 @@ export class CalViewApprovals extends LitElement {
 
   private detail(r: CalRequest, overlay: boolean) {
     const contested = this.lanes.length > 1 || r.competing_count > 1;
-    const series = r.recurring && !contested;
+    const series = r.recurring && (!contested || (this.asked?.id === r.event_id && r.competing_count <= 1)); // with its dates, so that one can be left out
     const head = contested ? `${r.calendar.name} · ${whenText(r.start, r.end, this.ctx?.now ?? new Date()).split(' · ')[0]}` : r.title ?? tr('בקשה');
     return html`<aside class=${`panel ${overlay ? 'overlay' : ''}`} role=${overlay ? 'dialog' : 'complementary'} aria-label=${tr('פרטי הבקשה')} data-detail=${contested ? 'contested' : series ? 'series' : 'single'}>
       <div class="ph"><h2 class="ell" title=${head}>${head}</h2>
         ${overlay ? html`<span class="sp"></span><button type="button" class="btn icon sm" aria-label=${tr('סגירה')} data-detail-close @click=${() => (this.overlay = false)}><sw-icon name="close" size="14"></sw-icon></button>` : nothing}</div>
+      ${this.holderAt === 'failed' ? loadFailed({ heading: tr('לא נטען אם המועד כבר תפוס'), retry: () => this.readWindow(r) }) : nothing}
       ${series ? this.seriesBody(r) : this.contestBody(r)}
       ${this.actErr ? html`<div class="err" role="alert" data-act-error>${this.actErr}</div>` : nothing}
     </aside>`;
@@ -403,6 +453,7 @@ export class CalViewApprovals extends LitElement {
     const order = ui?.contested_order ?? 'first_come';
     const mid = new Date((a.getTime() + b.getTime()) / 2);
     const needPick = choice === 'approve' && !target;
+    const takes = target ? this.displacing(target).length : holder ? 1 : 0; // how many bookings an approval displaces, as far as is known here
     return html`
       <div class="muted"><b class="num" style="color:var(--sw-heading)">${reqs.length}</b> ${reqs.length === 1 ? tr('מבקש לאותו חלון') : tr('מבקשים לאותו חלון')}${holder ? ` · ${tr('מי שאושר ראשון מחזיק')}` : ''}
         · ${order === 'manual' ? tr('הסדר: המנהל בוחר') : order === 'by_kind' ? tr('הסדר: לפי סוג') : tr('הסדר: לפי סדר הגעה')}</div>
@@ -418,18 +469,20 @@ export class CalViewApprovals extends LitElement {
       <div role="radiogroup" aria-label=${tr('מה לעשות')} style="display:flex;flex-direction:column;gap:8px">
         <button type="button" class="opt" role="radio" aria-checked=${String(choice === 'approve')} aria-disabled=${String(approveBlocked)} data-choice="approve"
           @click=${() => { if (!approveBlocked) this.choice = 'approve'; }}><span class="rad"></span><span>
-          <b>${target ? tr('לאשר את "{title}"', { title: target.title ?? tr('הבקשה') }) : tr('לאשר את הבקשה שתבחר')}${holder ? ` ${tr('ולדחוק')}` : ''}</b>
+          <b>${target ? tr('לאשר את "{title}"', { title: target.title ?? tr('הבקשה') }) : tr('לאשר את הבקשה שתבחר')}${takes ? ` ${tr('ולדחוק')}` : ''}</b>
           <small>${approveBlocked ? tr('בהתקנה הזאת דחיקה של הזמנה מאושרת כבויה (הגדרות ‹ יומנים). אפשר רק לדחות את הבקשות.')
-            : holder ? `${tr('"{title}" נדחקת ולא נמחקת; {who} יבחר זמן חלופי מתוך 3 הצעות.', { title: holder.title, who: holder.who || tr('המארגן') })}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
-            : reqs.length > 1 ? tr('הבקשה מאושרת; שאר הבקשות לחלון נשארות ממתינות ויוכרעו מול ההזמנה שאושרה.') : tr('הבקשה מאושרת והמבקש מקבל הודעה.')}</small></span></button>
+            : takes > 1 ? `${tr('ההזמנות ברשימה נדחקות ולא נמחקות. המארגנים לא מקבלים הודעה, וצריך להודיע להם.')}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
+            : holder && takes ? `${tr('"{title}" נדחקת ולא נמחקת. המארגן לא מקבל הודעה, וצריך להודיע לו. ביומן הוא יכול לבחור זמן אחר.', { title: holder.title })}${reqs.length > 1 ? ` ${tr('שאר הבקשות נשארות ממתינות.')}` : ''}`
+            : reqs.length > 1 ? tr('הבקשה מאושרת; שאר הבקשות לחלון נשארות ממתינות ויוכרעו מול ההזמנה שאושרה.') : tr('הבקשה מאושרת. המבקש רואה את זה ביומן, ולא מקבל הודעה.')}</small></span></button>
         <button type="button" class="opt" role="radio" aria-checked=${String(choice === 'keep')} data-choice="keep" @click=${() => (this.choice = 'keep')}><span class="rad"></span><span>
           <b>${holder ? tr('להשאיר למחזיק ולדחות את הבקשות') : tr('לדחות את כל הבקשות לחלון')}</b>
-          <small>${reqs.length > 1 ? tr('{n} הבקשות נדחות עם הערה', { n: reqs.length }) : tr('הבקשה נדחית עם הערה')} ${tr('והמבקשים מקבלים הצעות לזמן אחר.')}</small></span></button>
+          <small>${reqs.length > 1 ? tr('{n} הבקשות נדחות עם הערה. המבקשים לא מקבלים הודעה, וצריך להודיע להם.', { n: reqs.length }) : tr('הבקשה נדחית עם הערה. המבקש לא מקבל הודעה, וצריך להודיע לו.')}</small></span></button>
       </div>
+      ${choice === 'approve' ? this.askedList(target) : nothing}
       <div class="hintline"><sw-icon name="shield" size="14"></sw-icon>${ui?.displace_approver === 'any_manager' ? tr('מחליט: מנהל היומן, מנהל האזור או מנהל המערכת') : tr('מחליט: מנהל היומן. דחיקה רק באישור מנהל היומן עצמו')}</div>
       <div class="foot">
         <button type="button" class="btn yes" ?disabled=${this.busy || needPick} data-apply @click=${() => { this.choice = choice; void this.applyChoice(r); }}>
-          <sw-icon name="check" size="14"></sw-icon>${choice === 'keep' ? tr('דחיית הבקשות') : holder ? tr('אישור ודחיקה') : tr('אישור')}</button>
+          <sw-icon name="check" size="14"></sw-icon>${choice === 'keep' ? tr('דחיית הבקשות') : takes ? tr('אישור ודחיקה') : tr('אישור')}</button>
         <button type="button" class="btn no" ?disabled=${this.busy || !target} @click=${() => { if (target) { this.rejecting = target; this.note = ''; } }}>${tr('דחייה עם הערה')}</button>
       </div>`;
   }
@@ -441,6 +494,8 @@ export class CalViewApprovals extends LitElement {
   private seriesBody(r: CalRequest) {
     const occ = this.series;
     const first = occ[0];
+    const listed = this.asked?.id === r.event_id && this.asked.rows.length > 0;
+    const blocked = this.ctx?.access.ui.allow_displace === false;
     return html`
       <div class="muted">${r.calendar.name}${r.organizer?.name ? ` · ${tr('ביקש/ה {name}', { name: r.organizer.name })}` : ''}</div>
       ${first ? html`<div style="font-weight:700;color:var(--sw-heading)">${tr('המועד הראשון:')} <span class="num">${DAY_SHORT[new Date(first.start).getDay()]} ${ddmm(new Date(first.start))} · <span class="ltr">${hm(first.start)}–${hm(first.end)}</span></span></div>` : nothing}
@@ -449,13 +504,15 @@ export class CalViewApprovals extends LitElement {
         const k = this.localKey(o);
         const off = this.skip.has(k);
         return html`<button type="button" class="date" aria-pressed=${String(off)} title=${off ? tr('יידחה') : tr('יאושר')} data-date=${k}
-          @click=${() => { const s = new Set(this.skip); if (off) s.delete(k); else s.add(k); this.skip = s; }}>
+          @click=${() => { const s = new Set(this.skip); if (off) s.delete(k); else s.add(k); this.skip = s; this.asked = null; }}>
           <span class="num">${ddmm(new Date(o.start))}</span>${o.contested && !off ? html`<span class="chip bad">${tr('מתנגש')}</span>` : off ? html`<sw-icon name="close" size="12"></sw-icon>` : html`<sw-icon class="ok-ic" name="check" size="12"></sw-icon>`}</button>`;
       })}</div>` : nothing}
-      <div class="note"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('אפשר לאשר את הסדרה ולדחות מועדים בודדים')}</b><span class="muted">${tr('לחיצה על תאריך מוציאה אותו. המבקש יראה "אושר למעט N מועדים".')}</span></div></div>
+      ${listed ? this.askedList(r)
+        : html`<div class="note"><sw-icon name="info" size="16"></sw-icon><div><b>${tr('אפשר לאשר את הסדרה ולדחות מועדים בודדים')}</b><span class="muted">${tr('לחיצה על תאריך מוציאה אותו. המבקש יראה "אושר למעט N מועדים".')}</span></div></div>`}
+      ${listed && blocked ? html`<div class="note warn"><sw-icon name="info" size="16"></sw-icon><div>${tr('בהתקנה הזאת דחיקה של הזמנה מאושרת כבויה (הגדרות ‹ יומנים). אפשר רק לדחות את הבקשות.')}</div></div>` : nothing}
       <div class="foot">
-        <button type="button" class="btn yes" ?disabled=${this.busy} data-apply @click=${() => void this.decide(r, 'approve', { except: [...this.skip] })}>
-          <sw-icon name="check" size="14"></sw-icon>${this.skip.size ? html`${tr('אישור למעט')} <span class="num">${this.skip.size}</span>` : tr('אישור הסדרה')}</button>
+        <button type="button" class="btn yes" ?disabled=${this.busy || (listed && blocked)} data-apply @click=${() => void this.decide(r, 'approve', { displace: listed ? this.displacing(r) : undefined, except: [...this.skip] })}>
+          <sw-icon name="check" size="14"></sw-icon>${listed ? tr('אישור ודחיקה') : this.skip.size ? html`${tr('אישור למעט')} <span class="num">${this.skip.size}</span>` : tr('אישור הסדרה')}</button>
         <button type="button" class="btn no" ?disabled=${this.busy} @click=${() => { this.rejecting = r; this.note = ''; }}>${tr('דחייה עם הערה')}</button>
       </div>`;
   }

@@ -1500,3 +1500,83 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-RESIDENT-CARD-LOW-PHONE-2830-1 | V2 | RESIDENT-CARD-LOW-PHONE-2830 | AT-RESIDENT-CARD-LOW-PHONE-2830-1 | At 390x620, and with the keyboard open, the end of the resident's card is not cut; the exemption for a card at rest on a low phone leaves customer-strip-one-frame-2820 |
 | R-SHIFT-FOLLOWUPS-SCREENS-2830-1 | V2 | SHIFT-FOLLOWUPS-SCREENS-2830 | AT-SHIFT-FOLLOWUPS-SCREENS-2830-1 | Every kind of alert that the shift can take has a row on the notifications page, so it can be marked to ring also for those who are not on shift; the settings and messages of SHIFT-FOLLOWUPS-2830 have their controls, in Hebrew and in English, in the three sizes |
 | R-SHIFT-RING-WHATSAPP-2820-1 | V2 | SHIFT-RING-WHATSAPP-2820 | AT-SHIFT-RING-WHATSAPP-2820-1 | Every ring of a shift is one WhatsApp message to each person |
+| R-CALL-ON-WALL-KIOSK-2830-1 | V2 | CALL-ON-WALL-KIOSK-2830 | AT-CALL-ON-WALL-KIOSK-2830-1 | No screen shows a call until it is switched on; A screen shows the entrance and the time, and nothing on it can be pressed; The picture is shown only where it was switched on; The state of the system on the kiosk stays in sight during a call |
+| R-REQUIRED-FIELD-SEEN-2830-1 | V2 | REQUIRED-FIELD-SEEN-2830 | AT-REQUIRED-FIELD-SEEN-2830-1 | After Save the first field that is marked is whole on the screen with its message, and has the focus, at three sizes; Whoever asked for less motion gets no animation; Whoever went on to another field is not moved |
+| R-RELEASE-2830-TRAIN-1 | V2 | RELEASE-2830-TRAIN | AT-RELEASE-2830-TRAIN-1 | The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English |
+| R-ALARM-PAGES-2830-1 | V2 | ALARM-PAGES-2830 | AT-ALARM-PAGES-2830-1 | Closing both alarm pages takes the alarm off every screen, or off those pages alone, by a setting |
+| R-AREA-RULE-2830-1 | V2 | AREA-RULE-2830 | AT-AREA-RULE-2830-1 | A setting decides whether a device follows its mark on the map or its area |
+| R-AREA-RULE-DOORS-2830-1 | V2 | AREA-RULE-DOORS-2830 | AT-AREA-RULE-DOORS-2830-1 | Opening a door or a lock has its own setting; by default the area decides |
+| R-AREA-RULE-NOTICE-2830-1 | V2 | AREA-RULE-NOTICE-2830 | AT-AREA-RULE-NOTICE-2830-1 | One notice after the upgrade |
+| R-BACKUP-CHECKED-2830-1 | V2 | BACKUP-CHECKED-2830 | AT-BACKUP-CHECKED-2830-1 | An archive is read back before it counts, and a copy outside the computer that failed is sent again |
+| R-BACKUP-HONEST-REST-2830-1 | V2 | BACKUP-HONEST-REST-2830 | AT-BACKUP-HONEST-REST-2830-1 | The health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and the button that asks for it is BACKUP-START-HERE-2830 |
+| R-BACKUP-START-HERE-2830-1 | V2 | BACKUP-START-HERE-2830 | AT-BACKUP-START-HERE-2830-1 | The button that starts a new count of the measurements of a backup |
+| R-BILL-CREDIT-NEXT-2830-1 | V2 | BILL-CREDIT-NEXT-2830 | AT-BILL-CREDIT-NEXT-2830-1 | What was paid above a bill comes off the next one (with BILL-CREDIT-ONCE and BILL-CREDIT-MARK) |
+| R-BILL-DATES-CHECK-2830-1 | V2 | BILL-DATES-CHECK-2830 | AT-BILL-DATES-CHECK-2830-1 | The day a bill was sent and the day it was paid are checked |
+| R-BILL-NO-PAY-DETAILS-2830-1 | V2 | BILL-NO-PAY-DETAILS-2830 | AT-BILL-NO-PAY-DETAILS-2830-1 | The issue dialog says that the bill will not tell how to pay |
+| R-BILL-PAID-AMOUNT-2830-1 | V2 | BILL-PAID-AMOUNT-2830 | AT-BILL-PAID-AMOUNT-2830-1 | How much was paid, and taking a payment back |
+| R-BILL-PAYMENT-TELL-2830-1 | V2 | BILL-PAYMENT-TELL-2830 | AT-BILL-PAYMENT-TELL-2830-1 | Telling the resident that a payment was cancelled |
+| R-BILL-PUT-BACK-LIMIT-2830-1 | V2 | BILL-PUT-BACK-LIMIT-2830 | AT-BILL-PUT-BACK-LIMIT-2830-1 | A jump that is put back does not leave the other one on the bill |
+| R-BILL-RESTORE-COUNT-2830-1 | V2 | BILL-RESTORE-COUNT-2830 | AT-BILL-RESTORE-COUNT-2830-1 | A restore says how many payments it deletes |
+| R-BILL-WINDOWS-DIRECTION-2830-1 | V2 | BILL-WINDOWS-DIRECTION-2830 | AT-BILL-WINDOWS-DIRECTION-2830-1 | The windows of a bill read in the right order in English |
+| R-BILLS-TIME-BUDGET-2830-1 | V2 | BILLS-TIME-BUDGET-2830 | AT-BILLS-TIME-BUDGET-2830-1 | Leak alerts do not wait for the bills |
+| R-BUTTON-DISABLED-2830-1 | V2 | BUTTON-DISABLED-2830 | AT-BUTTON-DISABLED-2830-1 | A button that is off takes no press beside it; arming and the emergency announcement check it themselves |
+| R-CALENDAR-COUNT-SPLIT-2830-1 | V2 | CALENDAR-COUNT-SPLIT-2830 | AT-CALENDAR-COUNT-SPLIT-2830-1 | A series with a number of dates that is edited from a date on keeps its number, and is compared on the dates that are stored |
+| R-CALENDAR-DISPLACE-GUARD-2830-1 | V2 | CALENDAR-DISPLACE-GUARD-2830 | AT-CALENDAR-DISPLACE-GUARD-2830-1 | A booking is displaced only when the request names it |
+| R-CALENDAR-LOAD-FAILED-2830-1 | V2 | CALENDAR-LOAD-FAILED-2830 | AT-CALENDAR-LOAD-FAILED-2830-1 | What the calendar did not read is not shown as free |
+| R-CALENDAR-ROOM-MOVE-2830-1 | V2 | CALENDAR-ROOM-MOVE-2830 | AT-CALENDAR-ROOM-MOVE-2830-1 | A booking that moves or comes back asks for its rooms by the rules of a new booking |
+| R-CALENDAR-TOLD-2830-1 | V2 | CALENDAR-TOLD-2830 | AT-CALENDAR-TOLD-2830-1 | The calendar does not promise a message that is not sent, and says who has to be told (wording only) |
+| R-CUSTOMER-RESIDENT-VIEW-2830-1 | V2 | CUSTOMER-RESIDENT-VIEW-2830 | AT-CUSTOMER-RESIDENT-VIEW-2830-1 | What the residents' app shows the people of a customer, on the customer's card |
+| R-DAYS-NOT-BILLED-ALERT-2830-1 | V2 | DAYS-NOT-BILLED-ALERT-2830 | AT-DAYS-NOT-BILLED-ALERT-2830-1 | A notice about days that no bill will have |
+| R-DOOR-LISTS-2830-1 | V2 | DOOR-LISTS-2830 | AT-DOOR-LISTS-2830-1 | In the emergency panel of the doors the lists show the value of the form; after a save the place stays and the person is empty |
+| R-ELEC-PART-MEASURED-HOLD-2830-1 | V2 | ELEC-PART-MEASURED-HOLD-2830 | AT-ELEC-PART-MEASURED-HOLD-2830-1 | An automatic bill of a part of the period waits for a person, with a setting for each kind |
+| R-ENTRY-BUDGET-2830-1 | V2 | ENTRY-BUDGET-2830 | AT-ENTRY-BUDGET-2830-1 | The sections of "my account" and the demo's sites are fetched on demand; the entry chunk is under its budget again, and the budget did not change |
+| R-HOLIDAY-KIND-2830-1 | V2 | HOLIDAY-KIND-2830 | AT-HOLIDAY-KIND-2830-1 | The lists of the holidays of the door windows show the kind of day that is saved or that will be saved |
+| R-HOME-CONFIRM-DOUBLE-2830-1 | V2 | HOME-CONFIRM-DOUBLE-2830 | AT-HOME-CONFIRM-DOUBLE-2830-1 | The "yes" of a question in the home interface, and of the door question of a call, counts only once the question has stood for 800 ms, so a double tap does not answer it |
+| R-LIST-FIT-REST-2830-1 | V2 | LIST-FIT-REST-2830 | AT-LIST-FIT-REST-2830-1 | The list of the camera wall and the cards of the stations hold whole rows |
+| R-LOAD-FAILED-REST-A-2830-1 | V2 | LOAD-FAILED-REST-A-2830 | AT-LOAD-FAILED-REST-A-2830-1 | A read that failed is said, not shown as "none" |
+| R-LOAD-FAILED-REST-A2-2830-1 | V2 | LOAD-FAILED-REST-A2-2830 | AT-LOAD-FAILED-REST-A2-2830-1 | LOAD-FAILED-REST-A-2830, second part - bookmarks, shared rooms and "my bookings" |
+| R-LOAD-FAILED-REST-B-2830-1 | V2 | LOAD-FAILED-REST-B-2830 | AT-LOAD-FAILED-REST-B-2830-1 | A read that failed is said, not shown as "none" |
+| R-LOST-EDITS-REST-2830-1 | V2 | LOST-EDITS-REST-2830 | AT-LOST-EDITS-REST-2830-1 | LOST-EDITS-REST-2830 |
+| R-LOST-EDITS-REST-B-2830-1 | V2 | LOST-EDITS-REST-B-2830 | AT-LOST-EDITS-REST-B-2830-1 | LOST-EDITS-REST-B-2830 |
+| R-LOST-EDITS-REST-C-2830-1 | V2 | LOST-EDITS-REST-C-2830 | AT-LOST-EDITS-REST-C-2830-1 | The last pages that two people may have open at once |
+| R-METER-LEVEL-SPEED-2830-1 | V2 | METER-LEVEL-SPEED-2830 | AT-METER-LEVEL-SPEED-2830-1 | The hourly deletion of old readings goes meter by meter |
+| R-METER-OPENING-READING-2830-1 | V2 | METER-OPENING-READING-2830 | AT-METER-OPENING-READING-2830-1 | What a typed reading adds is said before it is saved |
+| R-NOTICE-LENGTH-2830-1 | V2 | NOTICE-LENGTH-2830 | AT-NOTICE-LENGTH-2830-1 | Two notices whose end was cut are shorter, and a test measures every notice whose text is fixed |
+| R-NOTICES-PLACE-2830-1 | V2 | NOTICES-PLACE-2830 | AT-NOTICES-PLACE-2830-1 | A notice to a floor is decided on that floor |
+| R-ONCE-REST-2830-1 | V2 | ONCE-REST-2830 | AT-ONCE-REST-2830-1 | A backup and a temperature report that are asked for again happen once |
+| R-OPENING-READING-CORRECTED-2830-1 | V2 | OPENING-READING-CORRECTED-2830 | AT-OPENING-READING-CORRECTED-2830-1 | The opening reading of a meter is typed in the draft of a corrected bill |
+| R-PAGE-ACCESS-SELECT-2830-1 | V2 | PAGE-ACCESS-SELECT-2830 | AT-PAGE-ACCESS-SELECT-2830-1 | The lists of the page access screen show the choice that is applied, also after a cancel |
+| R-PEOPLE-WRITES-OPEN-2830-1 | V2 | PEOPLE-WRITES-OPEN-2830 | AT-PEOPLE-WRITES-OPEN-2830-1 | Writes to people without a clear answer are counted in the health report |
+| R-PLACE-DENY-NOTICE-2830-1 | V2 | PLACE-DENY-NOTICE-2830 | AT-PLACE-DENY-NOTICE-2830-1 | One notice to the administrators after the upgrade |
+| R-PLACE-GUARD-2830-1 | V2 | PLACE-GUARD-2830 | AT-PLACE-GUARD-2830-1 | One comparison for every change of the place of a device, an area or a floor |
+| R-REPORT-STICKER-2820-1 | V2 | REPORT-STICKER-2820 | AT-REPORT-STICKER-2820-1 | A fault-report sticker that anybody may scan; every report waits for a person; off at first |
+| R-RESULTS-FIT-2830-1 | V2 | RESULTS-FIT-2830 | AT-RESULTS-FIT-2830-1 | A page of a list is what its panel holds |
+| R-ROUTE-SCAN-2830-1 | V2 | ROUTE-SCAN-2830 | AT-ROUTE-SCAN-2830-1 | The scan of the page routes keeps every function that asks for a permission (tests) |
+| R-RULES-DEVICES-2830-1 | V2 | RULES-DEVICES-2830 | AT-RULES-DEVICES-2830-1 | The devices of an alarm rule follow the reach of whoever reads it |
+| R-SCHEDULE-CREATE-UNKNOWN-2830-1 | V2 | SCHEDULE-CREATE-UNKNOWN-2830 | AT-SCHEDULE-CREATE-UNKNOWN-2830-1 | A schedule whose answer was lost is read back and never sent twice |
+| R-SHIFT-FOLLOWUPS-2830-1 | V2 | SHIFT-FOLLOWUPS-2830 | AT-SHIFT-FOLLOWUPS-2830-1 | A date more than a year ahead is said, a limit of open requests to swap, reminders to a worker of the team; server and screens (`SHIFT-FOLLOWUPS-2850.md`) |
+| R-SHIFT-REMINDER-HOUR-2830-1 | V2 | SHIFT-REMINDER-HOUR-2830 | AT-SHIFT-REMINDER-HOUR-2830-1 | "due soon" goes to the shift that will do the task |
+| R-STICKER-DANGER-ASK-2830-1 | V2 | STICKER-DANGER-ASK-2830 | AT-STICKER-DANGER-ASK-2830-1 | A serious report without words rings at night only after "is a person in danger now?" was answered yes |
+| R-STICKER-DANGER-SCREENS-2830-1 | V2 | STICKER-DANGER-SCREENS-2830 | AT-STICKER-DANGER-SCREENS-2830-1 | That question on the report page, its setting and the queue |
+| R-STICKER-RING-CAP-2830-1 | V2 | STICKER-RING-CAP-2830 | AT-STICKER-RING-CAP-2830-1 | How often the reports of the stickers may ring; what does not ring still waits in the queue |
+| R-STICKER-SCREENS-2820-1 | V2 | STICKER-SCREENS-2820 | AT-STICKER-SCREENS-2820-1 | The screens of the stickers |
+| R-TICKET-QUEUE-ALONE-2830-1 | V2 | TICKET-QUEUE-ALONE-2830 | AT-TICKET-QUEUE-ALONE-2830-1 | One message of a request never holds the messages after it |
+| R-TURNOVER-WAITS-WHY-2830-1 | V2 | TURNOVER-WAITS-WHY-2830 | AT-TURNOVER-WAITS-WHY-2830-1 | The turnover window says why the last bill of the customer who left waits |
+| R-UNIT-REDS-2830-1 | V2 | UNIT-REDS-2830 | AT-UNIT-REDS-2830-1 | The card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again |
+| R-WATER-OPENING-READING-2830-1 | V2 | WATER-OPENING-READING-2830 | AT-WATER-OPENING-READING-2830-1 | An opening reading in the draft of a water bill; a reading that changes nothing is not said to be saved, and whether the reason is told is a setting |
+| R-WATER-PART-MEASURED-HOLD-2830-1 | V2 | WATER-PART-MEASURED-HOLD-2830 | AT-WATER-PART-MEASURED-HOLD-2830-1 | An automatic bill of a part of the period waits for a person, with a setting for each kind |
+| R-BACKUP-ROWS-2830-1 | V2 | BACKUP-ROWS-2830 | AT-BACKUP-ROWS-2830-1 | The approval of the texts of the backup (documents; `test_backup_honest_rest_2830.py` reads them) |
+| R-BILL-CREDIT-KEPT-2830-1 | V2 | BILL-CREDIT-KEPT-2830 | AT-BILL-CREDIT-KEPT-2830-1 | The retention years do not take a bill while money of the customer hangs on it |
+| R-BILL-MARK-CUSTOMER-2830-1 | V2 | BILL-MARK-CUSTOMER-2830 | AT-BILL-MARK-CUSTOMER-2830-1 | A payment that is taken back leaves the mark of another customer |
+| R-BILLS-REDS-N2-2830-1 | V2 | BILLS-REDS-N2-2830 | AT-BILLS-REDS-N2-2830-1 | Tests of the merged tree |
+| R-FIX-BACKUP-TEST-2830-1 | V2 | FIX-BACKUP-TEST-2830 | AT-FIX-BACKUP-TEST-2830-1 | A test of the backups does not depend on the second in which they are made |
+| R-FIX-ISSUE-DIALOG-FIT-2830-1 | V2 | FIX-ISSUE-DIALOG-FIT-2830 | AT-FIX-ISSUE-DIALOG-FIT-2830-1 | The issue dialog does not scroll when missing payment details stand beside other bills and readings |
+| R-FIX-KIOSK-MEASURE-2830-1 | V2 | FIX-KIOSK-MEASURE-2830 | AT-FIX-KIOSK-MEASURE-2830-1 | A test reads the place of the call card after its entrance |
+| R-FIX-STICKER-LIMIT-TEXT-2830-1 | V2 | FIX-STICKER-LIMIT-TEXT-2830 | AT-FIX-STICKER-LIMIT-TEXT-2830-1 | The window of a sticker shows the limits that the server keeps |
+| R-FIX-UNITS-CALENDAR-2830-1 | V2 | FIX-UNITS-CALENDAR-2830 | AT-FIX-UNITS-CALENDAR-2830-1 | The list of the bookings that give way has the colours of its page, and two tests |
+| R-FIX-UNITS-SHIFT-2830-1 | V2 | FIX-UNITS-SHIFT-2830 | AT-FIX-UNITS-SHIFT-2830-1 | Tests of the merged tree |
+| R-FIX-UNITS-STICKERS-2830-1 | V2 | FIX-UNITS-STICKERS-2830 | AT-FIX-UNITS-STICKERS-2830-1 | A sticker action is said to be done once the list shows it |
+| R-LANG-LOADS-ONCE-2830-1 | V2 | LANG-LOADS-ONCE-2830 | AT-LANG-LOADS-ONCE-2830-1 | The specs that look at a page in English open it in English, with one load (tests only) |
+| R-LIVE-SPECS-2830-1 | V2 | LIVE-SPECS-2830 | AT-LIVE-SPECS-2830-1 | Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only) |
+| R-RESIDENT-VIEW-SUMS-2830-1 | V2 | RESIDENT-VIEW-SUMS-2830 | AT-RESIDENT-VIEW-SUMS-2830-1 | The customer's card shows the sum of a bill as the residents' app shows it |
+| R-STICKER-BACKUP-NAMED-2830-1 | V2 | STICKER-BACKUP-NAMED-2830 | AT-STICKER-BACKUP-NAMED-2830-1 | The tables of the stickers in what a backup holds |

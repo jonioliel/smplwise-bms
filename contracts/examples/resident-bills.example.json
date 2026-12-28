@@ -18,6 +18,7 @@
         "state": "to_pay",
         "corrected": null,
         "receipt": null,
+        "received": "0.00", "received_on": null, "credit": null, "left": "221.17", "payment_cancelled": false,
         "report": {"state": "waiting", "on": "2030-03-05"},
         "can_report": false,
         "file": true
@@ -36,6 +37,7 @@
         "state": "paid",
         "corrected": null,
         "receipt": {"paid_on": "2030-03-10", "total": "98.55", "name": "Example Resident", "means": "transfer"},
+        "received": null, "received_on": null, "credit": null, "left": null, "payment_cancelled": false,
         "report": null,
         "can_report": false,
         "file": false
@@ -54,6 +56,7 @@
         "state": "corrected_after_payment",
         "corrected": {"number": "2030-01-1007", "paid_total": "131.02", "paid_on": "2030-02-20", "difference": "-3.44", "settles": null},
         "receipt": null,
+        "received": null, "received_on": null, "credit": null, "left": null, "payment_cancelled": false,
         "report": null,
         "can_report": false,
         "file": true
@@ -72,6 +75,7 @@
         "state": "to_pay",
         "corrected": {"number": "2030-01-1007/2", "paid_total": "61.32", "paid_on": "2030-02-20", "difference": "-7.88", "settles": {"he": "החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 7.88 ש״ח.", "en": "The previous bill was already paid, so only the difference is settled: refund ₪7.88.", "ar": "الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: للإرجاع 7.88 ₪.", "ru": "Предыдущий счёт уже оплачен, поэтому остаётся только разница: к возврату 7.88 ₪."}},
         "receipt": null,
+        "received": null, "received_on": null, "credit": null, "left": "53.44", "payment_cancelled": false,
         "report": null,
         "can_report": true,
         "file": true
@@ -96,6 +100,7 @@
       "state": "to_pay",
       "corrected": null,
       "receipt": null,
+      "received": "0.00", "received_on": null, "credit": null, "left": "221.17", "payment_cancelled": false,
       "report": null,
       "can_report": true,
       "file": true
@@ -154,6 +159,7 @@
         "reported_at": "2030-03-05T09:12:00Z",
         "row_version": 2,
         "paid_total": null,
+        "left": "221.17",
         "difference": null
       }
     ]
