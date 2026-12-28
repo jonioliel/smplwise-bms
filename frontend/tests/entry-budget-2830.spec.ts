@@ -57,8 +57,8 @@ test('a slow answer: the row says it is loading, nothing moves, and the keyboard
   await menu.locator('[data-menu-account]').click();
   const row = menu.locator('[data-my-lang] summary');
   await row.focus();
-  const boxes = () => menu.locator('ul[data-menu-level="account"] > li').evaluateAll((all) => all.map((li) => Math.round(li.getBoundingClientRect().height)));
   await settle(page);
+  const boxes = () => menu.locator('ul[data-menu-level="account"] > li').evaluateAll((all) => all.map((li) => Math.round(li.getBoundingClientRect().height)));
   const before = await boxes();
   await page.keyboard.press('Enter');
   await expect(row.locator('[data-section-loading]')).toBeVisible();
