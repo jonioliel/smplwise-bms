@@ -9,6 +9,8 @@ const rows = (page: Page) => screen(page).locator('[data-backup-row]');
 
 interface Parts extends World {
   parts: 'ok' | 'hold' | 'broken' | 'checking' | 'unconfirmed';
+  /** "Create a backup" is answered when this is over. */
+  making?: Promise<void>;
 }
 
 async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts> {
@@ -16,6 +18,7 @@ async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts>
   let received = 0;
   const state = () => ({ id: 'u1', name: 'copy.zip', bytes: total, received, chunk_bytes: 8, checking: w.parts === 'checking' && received >= total, backup: null });
   const over: Partial<Parts> = { max: 64 * 1024 * MB, parts: how, list: { upload_chunk_bytes: 8 }, more: async (route, p, method) => {
+    if (p === 'backups' && method === 'POST') await w.making;
     if (!p.startsWith('backups/uploads')) return false;
     if (p === 'backups/uploads') {
       total = (route.request().postDataJSON() as { bytes: number }).bytes;
@@ -108,4 +111,22 @@ test('while the server checks a large file the row says so and offers no cancel;
   w.parts = 'ok';
   await expect(screen(page).locator('[data-backup-msg]')).toContainText(NEW, { timeout: 10_000 });
   await expect(rows(page).filter({ hasText: NEW })).toHaveCount(1);
+});
+
+test('an upload that ends while a backup is being made does not free the page before that backup is there', async ({ page }) => {
+  const w = await openParts(page, 'checking');
+  let ready: () => void = () => undefined;
+  w.making = new Promise((done) => { ready = done; });
+  await choose(page);
+  await expect(screen(page).locator('[data-backup-upload="going"]')).toBeVisible();
+  const create = screen(page).locator('[data-backup-create]');
+  await create.click();
+  await expect(create).toHaveAttribute('disabled', '');
+  w.parts = 'ok';
+  await expect(rows(page).filter({ hasText: NEW })).toHaveCount(1, { timeout: 10_000 });
+  await expect(screen(page).locator('[data-backup-upload]')).toHaveCount(0);
+  await expect(create).toHaveAttribute('disabled', '');
+  await expect(rows(page).first().locator('[data-backup-remove]')).toHaveAttribute('disabled', '');
+  ready();
+  await expect(create).not.toHaveAttribute('disabled', '');
 });

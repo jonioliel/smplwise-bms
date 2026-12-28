@@ -301,7 +301,7 @@ def test_the_name_is_one_that_no_archive_in_the_making_holds(client, settings, m
     now = dt.datetime.now(dt.timezone.utc)
     taken = [svc.backups_dir(settings) / f"upload-{(now + dt.timedelta(seconds=s)).strftime('%Y%m%d-%H%M%S')}.zip" for s in range(120)]
     for path in taken:
-        monkeypatch.setitem(svc._WRITING, path, 0)
+        monkeypatch.setitem(svc._WRITING, path, 2**50)  # and no room for them: the file is up already, so its end needs none
     done = client.post(f"{put_whole(client, crafted(GOOD))}/finish")
     assert done.status_code == 201, done.text
     assert done.json()["name"].endswith("-2.zip") and list(svc._WRITING) == taken, "a name of its own, and let go at the end"
