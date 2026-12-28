@@ -17,7 +17,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
+import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, longest, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, openingSource, readingText } from './elec-format';
 import type { EnergyReadingUse } from '../api/generated/wire-consumption';
 import { addManualReading, parseReading } from '../api/electricity-readings';
@@ -443,7 +443,7 @@ export class ElecBillPage extends ElecBase {
     const nextRev = `${baseNumber(b.number ?? '')}-${b.revision + 1}`;
     const reasonEmpty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${tr('הנפקת חשבון')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
+      <elec-dialog heading=${tr('הנפקת חשבון')} row ?tight=${longest(this.told)} ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החשבון יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
         <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${asksToPay(b.snapshot.paid_before, b.snapshot.credit) ? tr('סה״כ לתשלום') : billSum}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}${creditRows(b.snapshot.credit)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}

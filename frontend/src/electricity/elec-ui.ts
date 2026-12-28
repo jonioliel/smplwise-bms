@@ -95,6 +95,8 @@ export class ElecDialog extends LitElement {
   @property({ type: Boolean }) locked = false;
   /** Two short buttons stay beside each other on a phone too (a dialog that has much to say needs the height). */
   @property({ type: Boolean, reflect: true }) row = false;
+  /** With `row`: its parts stand closer on a tablet and a phone, so the longest list it can hold does not scroll (ISSUE-DIALOG-EN-2850). */
+  @property({ type: Boolean, reflect: true }) tight = false;
 
   static styles = css`
     :host {
@@ -114,6 +116,9 @@ export class ElecDialog extends LitElement {
     @media (max-width: 1100px) {
       :host([row]) .body {
         gap: 10px;
+      }
+      :host([row][tight]) .body {
+        gap: 6px;
       }
     }
     @media (max-width: 767px) {

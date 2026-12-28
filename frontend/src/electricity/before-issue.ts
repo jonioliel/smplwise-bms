@@ -69,6 +69,9 @@ function payMissingNotice(): TemplateResult {
   return html`<div data-pay-missing>${alertBox('warn', html`<div class="row"><span class="grow">${tr('הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.')}</span>${may ? html`<sw-button size="sm" data-pay-missing-go @click=${() => go(route.settings('business'))}>${tr('לפרטי התשלום')}</sw-button>` : nothing}</div>`)}</div>`;
 }
 
+/** Everything that is long at once: other bills, readings, and no payment details. The dialog then stands its parts closer. */
+export const longest = (found: BeforeIssue | null): boolean => !!found && found.pay_missing && found.billed.length > 0 && found.readings.length > 0;
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;

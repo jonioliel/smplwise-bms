@@ -10,7 +10,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // may write it. It stops nothing.
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'BILL-NO-PAY-DETAILS-2830');
 const SAYS = 'הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.';
-const SAYS_EN = 'The tenant will not see how to pay, because the payment details are not filled in yet.';
+const SAYS_EN = 'The tenant will not see how to pay: details not filled in yet.';
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
@@ -94,17 +94,36 @@ test.describe('electricity', () => {
     await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
     const d = await elecDialog(page, { payMissing: true }, 'dark');
     await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
-    await expect(d.locator('[data-pay-missing-go]')).toHaveText('To the payment details');
+    await expect(d.locator('[data-pay-missing-go]')).toHaveText('Payment details');
     await shot(page, info, 'elec-en-dark');
+    await fits(page);
+  });
+
+  test('English, beside the longest list of other bills and readings it still fits', async ({ page }, info) => {
+    await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+    const d = await elecDialog(page, { payMissing: true, sameDays: 'both' });
+    await expect(d.locator('[data-pay-missing]')).toContainText(SAYS_EN);
+    await expect(d.locator('[data-same-days]')).toBeVisible();
+    await shot(page, info, 'elec-en-both');
     await fits(page);
   });
 });
 
 test.describe('water', () => {
   const TOLD = { revision: null, unchecked_until: null, billed: [], small: [], readings: [], removed: [], unbilled_hours: [], reason_required: false, also: [], pay_missing: true };
-  const water = async (page: Page, o: Parameters<typeof installWaterMock>[1] = {}) => {
+  // the longest: six other bills, a jump that can be taken off, a reading that is held, and the reason
+  const METER = { id: 'w2', name: 'משרדים צפון' };
+  const step = (o: object) => ({ meter: METER, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
+  const NAMES = ['דנה כהן', 'משרד עורכי דין לוי ושות׳', 'מרפאת שיניים הדר', 'יוסי מזרחי', 'חברת הייטק בע״מ', 'סטודיו לעיצוב נועה'];
+  const LONGEST = {
+    ...TOLD, revision: 'w-9', reason_required: true,
+    billed: NAMES.map((name, i) => ({ bill_id: `x${i}`, account_id: 'ac2', account_name: name, customer: { id: `cx${i}`, customer_number: 1040 + i, name }, number: `2026-10-${1040 + i}`, meters: [METER], from: '2026-10-16', to: '2026-10-31', multiplied: false })),
+    readings: [step({ take_off: '3.000' }), step({ kind: 'held', at: '2026-10-31T15:00:00Z', day: '2026-10-31', last_day: '2026-10-31', amount: '1.200' })],
+  };
+  const water = async (page: Page, o: Parameters<typeof installWaterMock>[1] = {}, told: object = TOLD, lang: 'he' | 'en' = 'he') => {
     await installWaterMock(page, o);
-    await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: TOLD }));
+    if (lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: told }));
     await page.goto('about:blank');
     await page.goto(waterUrl('/infra/water/bills/b4'));
     await page.locator('[data-act="issue"]').click();
@@ -119,6 +138,18 @@ test.describe('water', () => {
     await shot(page, info, 'water');
     await fits(page);
   });
+
+  for (const lang of ['he', 'en'] as const) {
+    test(`${lang}: beside the longest list of other bills and readings it still fits`, async ({ page }, info) => {
+      const d = await water(page, { holds: ['energy.manage'] }, LONGEST, lang);
+      await expect(d.locator('[data-pay-missing]')).toContainText(lang === 'en' ? SAYS_EN : SAYS);
+      await expect(d.locator('[data-same-days]')).toBeVisible();
+      await expect(d.locator('[data-odd-row]').first()).toBeVisible();
+      await expect(d.locator('[data-issue-reason]')).toBeVisible();
+      await shot(page, info, `water-${lang}-longest`);
+      await fits(page);
+    });
+  }
 
   test('the bills of water alone: the sentence without the key', async ({ page }) => {
     const d = await water(page);
