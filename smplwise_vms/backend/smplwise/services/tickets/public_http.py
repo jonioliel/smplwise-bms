@@ -62,7 +62,7 @@ from . import image_intake, links, public_prefix
 from .cost_files import PDF_MAX_BYTES
 from .public_log import SERVER_LOG, PublicStats, exception_summary, log_request
 from .public_ports import ModuleSwitch
-from .ratelimit import STICKER_KINDS, TOKEN_KINDS, Network, PublicRateGate, RequestCost, classify_client, forwarded_values
+from .ratelimit import STICKER_KINDS, TOKEN_KINDS, Network, PublicRateGate, RequestCost, classify_client, client_address, forwarded_values, network_shares
 
 KiB = 1024
 MULTIPART_SLACK = 64 * KiB
@@ -73,13 +73,26 @@ CLAIM_FILE_MAX = PDF_MAX_BYTES + MULTIPART_SLACK
 RFQ_UPLOAD_MAX = 10 * 1024 * KiB + MULTIPART_SLACK  # RFQ-VENDOR-UPLOAD: a document's 10 MiB (rfq_files.DOCUMENT_MAX_BYTES) + framing
 JSON_DEADLINE_S = 10.0
 UPLOAD_DEADLINE_S = 60.0
+STICKER_PHOTO_DEADLINE_S = 80.0  # REPORT-PAGE-PLACES-2850: the page itself waits 90 seconds
 BODY_IDLE_S = 5.0  # the longest pause between two body chunks (code review V2)
 MAX_IN_FLIGHT = 16  # requests in progress at once (V5)
 MAX_BODY_REQUESTS_PER_TOKEN = 2  # requests with a body in progress at once per token
-# REPORT-STICKER-2820: a sticker's code is shared, so its places are counted per client network (a slow upload of one phone leaves room for the others at
-# the sticker), and all stickers together leave places of MAX_IN_FLIGHT to the other links
+# REPORT-STICKER-2820, REPORT-PAGE-PLACES-2850: a sticker's code is shared, so its places are counted per client and not per link. A request of a sticker
+# with a body starts in a place for words (StickerBody); a photo needs a place for photos beside it, a part of them for one address and for one network.
+# Both are counted apart from MAX_IN_FLIGHT, so neither side can take the places of the other
+STICKER_BODIES_PER_ADDRESS = 3
 STICKER_BODIES_PER_NETWORK = 4
 STICKER_BODIES = 10
+STICKER_WORDS = 24  # words are small: when all are taken, the oldest one of the network that holds the most makes room
+STICKER_WORDS_GRACE_S = 1.0  # a network with no more than its part is not asked to make room before this
+WORDS_DEADLINE_S = 10.0
+# the least a photo may bring, over each window: 8 KiB a second is about the weakest cellular data a photo of the page (1600 pixels) still arrives with in
+# STICKER_PHOTO_DEADLINE_S, and such a phone may stand still for six of the ten seconds
+PHOTO_MIN_RATE = 3 * KiB
+PHOTO_RATE_WINDOW_S = 10.0
+LINGER_S = 20.0  # a report was stored before its photo arrived: the rest is read and dropped after the answer, MAX_LINGERS at once
+MAX_LINGERS = 6
+_STICKER_BODY_PATHS = ("/api/sticker/report", "/api/sticker/check")
 MAX_DRAINS = 4  # early answers draining a small body at once (V1)
 BUSY_RETRY_S = 1
 STATE_KEY = "sw_public"
@@ -241,7 +254,7 @@ ROUTES: tuple[RouteRule, ...] = (
     # all of them while `intake.stickers` is off (the default)
     RouteRule("GET", r"/t/api/sticker", "/t/api/sticker", "sticker_read"),
     _json("/t/api/sticker/check", "sticker_read", 256),
-    RouteRule("POST", r"/t/api/sticker/report", "/t/api/sticker/report", "sticker_report", "multipart", PHOTO_MAX, UPLOAD_DEADLINE_S),
+    RouteRule("POST", r"/t/api/sticker/report", "/t/api/sticker/report", "sticker_report", "multipart", PHOTO_MAX, STICKER_PHOTO_DEADLINE_S),
 )
 # VPORTAL: the portal session cookie. COOKIE-HOST-PREFIX-PUBLIC-2740: `__Host-` - Secure (the browser keeps it only from an HTTPS
 # answer and sends it only over HTTPS), Path=/ and no Domain (a sibling hostname of the same site can neither plant nor shadow it) -,
@@ -352,6 +365,7 @@ class PublicRequest:
     source: str = "peer"  # where the client address came from: header | peer | trusted_no_header | unknown
     prefix: str = "t"  # TK255: the public prefix this request used (`support`, or `t` for a legacy link): the shell points its assets at it
     portal_session: str | None = None  # VPORTAL: the portal cookie's value (PORTAL_SESSION_ROUTES only; strictly shaped, never logged)
+    sending: "StickerBody | None" = None  # REPORT-PAGE-PLACES-2850: the place its body arrives in
     crowded: bool = False  # REPORT-STICKER-2820: a sticker's request without a place for its body: the route looks the code up and refuses
     portal_legacy: bool = False  # COOKIE-HOST-PREFIX-PUBLIC-2740: the request carried the legacy portal cookie (PORTAL_SESSION_ROUTES only)
 
@@ -458,6 +472,49 @@ def is_json_type(value: str | None) -> bool:
     return params in ("", "charset=utf-8")
 
 
+class StickerBody:
+    """REPORT-PAGE-PLACES-2850: where one request of a sticker is while its body arrives: in a place for words, then - only when it brings a photo - in a
+    place for photos."""
+
+    __slots__ = ("edge", "net", "site", "addr", "since", "words", "photo", "cut", "mark_at", "mark_bytes")
+
+    def __init__(self, edge: "PublicEdge", net: str, addr: str, since: float) -> None:
+        self.edge, self.net, self.addr, self.since = edge, net, addr, since
+        self.site = network_shares(net)[-1][0]  # with IPv6 the whole site is one
+        self.words, self.photo, self.cut = True, False, False
+        self.mark_at: float | None = None
+        self.mark_bytes = 0
+
+    def words_done(self) -> None:
+        """The words arrived: their place is free."""
+        self.edge._leave_words(self)
+
+    def take_photo(self) -> bool:
+        """A place for the photo, or False. The place for words is free either way."""
+        self.words_done()
+        if not self.photo:
+            self.photo = self.edge._take_body("", "sticker_report", self.net, self.addr)
+            if not self.photo:
+                self.edge.stats.bump("sticker_photos_refused")
+        return self.photo
+
+    def close(self) -> None:
+        self.words_done()
+        if self.photo:
+            self.photo = False
+            self.edge._give_body("", "sticker_report", self.net, self.addr)
+
+    def too_slow(self, now: float, received: int) -> bool:
+        """Whether the photo brought less than PHOTO_MIN_RATE over the window that just ended."""
+        if self.mark_at is None:
+            self.mark_at, self.mark_bytes = now, received
+        if now - self.mark_at < PHOTO_RATE_WINDOW_S:
+            return False
+        slow = received - self.mark_bytes < PHOTO_MIN_RATE * PHOTO_RATE_WINDOW_S
+        self.mark_at, self.mark_bytes = now, received
+        return slow
+
+
 class PublicEdge:
     """The ASGI app uvicorn runs for the public listener. `app` is the public FastAPI app."""
 
@@ -483,7 +540,9 @@ class PublicEdge:
         self._lock = threading.Lock()  # the listener has one loop; tests may drive the edge from several
         self._in_flight = 0
         self._drains = 0
+        self._lingers = 0
         self._bodies: dict[str, int] = {}
+        self._words: list[StickerBody] = []  # the oldest first
         self.prefix = public_prefix.validate_prefix(path_prefix)
         self.legacy_t = bool(legacy_t)
         self.loose_root = False  # VPORTAL: the bare root in any letter case - only while the vendor portal is on (public_runtime)
@@ -525,24 +584,51 @@ class PublicEdge:
         with self._lock:
             setattr(self, counter, getattr(self, counter) - 1)
 
-    def _body_places(self, token_key: str, kind: str, net: str) -> dict[str, int]:
+    def _take_words(self, net: str, addr: str) -> StickerBody | None:
+        """A place for the words of a sticker's request (STICKER_WORDS). When all are taken, the oldest body of the network that holds the most makes room: a
+        body that only occupies its place never keeps a new report out. None only while many networks each hold no more than their part, all of it new."""
+        now = self._mono()
+        with self._lock:
+            if len(self._words) >= STICKER_WORDS:
+                held = [b.site for b in self._words]
+                most = max(held.count(n) for n in set(held))
+                old = next(b for b in self._words if held.count(b.site) == most)
+                if most <= STICKER_BODIES_PER_NETWORK and now - old.since < STICKER_WORDS_GRACE_S:
+                    return None
+                old.cut, old.words = True, False
+                self._words.remove(old)
+                self.stats.bump("sticker_words_cut")
+            body = StickerBody(self, net, addr, now)
+            self._words.append(body)
+            return body
+
+    def _leave_words(self, body: StickerBody) -> None:
+        with self._lock:
+            if body.words:
+                body.words = False
+                self._words.remove(body)
+
+    def _body_places(self, token_key: str, kind: str, net: str, addr: str = "") -> dict[str, int]:
         """{what a request with a body holds a place of: how many places it has}."""
         if kind in STICKER_KINDS:
-            return {f"sticker:{net}": STICKER_BODIES_PER_NETWORK, "sticker:*": STICKER_BODIES}
+            places = {f"sticker:{key}": STICKER_BODIES_PER_NETWORK * n for key, n in network_shares(net)}
+            if addr:
+                places[f"sticker:@{addr}"] = STICKER_BODIES_PER_ADDRESS
+            return {**places, "sticker:*": STICKER_BODIES}
         return {token_key: self.body_requests_per_token}
 
-    def _take_body(self, token_key: str, kind: str, net: str) -> bool:
+    def _take_body(self, token_key: str, kind: str, net: str, addr: str = "") -> bool:
         with self._lock:
-            places = self._body_places(token_key, kind, net)
+            places = self._body_places(token_key, kind, net, addr)
             if any(self._bodies.get(k, 0) >= cap for k, cap in places.items()):
                 return False
             for k in places:
                 self._bodies[k] = self._bodies.get(k, 0) + 1
             return True
 
-    def _give_body(self, token_key: str, kind: str, net: str) -> None:
+    def _give_body(self, token_key: str, kind: str, net: str, addr: str = "") -> None:
         with self._lock:
-            for k in self._body_places(token_key, kind, net):
+            for k in self._body_places(token_key, kind, net, addr):
                 n = self._bodies.get(k, 0) - 1
                 if n <= 0:
                     self._bodies.pop(k, None)
@@ -561,9 +647,11 @@ class PublicEdge:
             return
         started = self._mono()
         box: dict[str, Any] = {"status": 0, "template": "unmatched", "cost": None, "drain_ms": 0, "body_ms": 0}
-        admitted = self._take("_in_flight", self.max_in_flight)
+        # REPORT-PAGE-PLACES-2850: a sticker's bodies have places of their own (and the listener's connections are capped)
+        own = scope.get("method") == "POST" and str(scope.get("path") or "").endswith(_STICKER_BODY_PATHS)
+        admitted = not own and self._take("_in_flight", self.max_in_flight)
         try:
-            if admitted:
+            if admitted or own:
                 await self._handle(scope, receive, send, started, box)
             else:
                 self.stats.bump("busy_refusals")
@@ -630,6 +718,17 @@ class PublicEdge:
         finally:
             self._give("_drains")
             box["drain_ms"] = int((self._mono() - t0) * 1000)
+
+    async def _linger(self, receive: Callable) -> None:
+        """Read and drop what still arrives of a body, for LINGER_S at most."""
+        until = self._mono() + LINGER_S
+        while (left := until - self._mono()) > 0:
+            try:
+                message = await asyncio.wait_for(receive(), min(left, BODY_IDLE_S))
+            except asyncio.TimeoutError:
+                return
+            if message.get("type") != "http.request" or not message.get("more_body", False):
+                return
 
     async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable, started: float, box: dict[str, Any]) -> None:
         method = scope.get("method") or ""
@@ -750,21 +849,26 @@ class PublicEdge:
                 await refuse(413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
         body_slot = None
-        if has_body and token_key is not None:
+        if has_body and token_key is not None and rule.kind in STICKER_KINDS:
+            flags["place"] = self._take_words(net, str(client_address(peer, forwarded, self.trusted) or ""))
+            if flags["place"] is None:
+                self.stats.bump("token_bodies_refused")
+                flags["crowded"] = True
+        elif has_body and token_key is not None:
             if self._take_body(token_key, rule.kind, net):
                 body_slot = token_key
             else:
                 self.stats.bump("token_bodies_refused")
-                if rule.kind not in STICKER_KINDS:
-                    await refuse(429, payload("busy", retry_after_s=2), close=True, extra=[(b"retry-after", b"2")])
-                    return
-                flags["crowded"] = True
+                await refuse(429, payload("busy", retry_after_s=2), close=True, extra=[(b"retry-after", b"2")])
+                return
         try:
             await self._forward(scope, receive, send, started, box, rule, raw_headers, wanted, flags, declared, cost, net, source,
                                 token_hash, token_key, content_type)
         finally:
             if body_slot is not None:
                 self._give_body(body_slot, rule.kind, net)
+            if flags.get("place") is not None:
+                flags["place"].close()
 
     async def _forward(self, scope: dict[str, Any], receive: Callable, send: Callable, started: float, box: dict[str, Any],
                        rule: RouteRule, raw_headers: list[tuple[bytes, bytes]], wanted: dict[bytes, list[bytes]],
@@ -780,29 +884,39 @@ class PublicEdge:
                                          session=_single(wanted[b"x-ticket-session"]),
                                          user_agent=(_single(wanted[b"user-agent"]) or "")[:512],
                                          content_type=content_type, content_length=declared, started=started,
-                                         cost=cost, source=source, prefix=box["public_prefix"], crowded=bool(flags.get("crowded")),
+                                         cost=cost, source=source, prefix=box["public_prefix"], crowded=bool(flags.get("crowded")), sending=flags.get("place"),
                                          portal_session=portal.value, portal_legacy=portal.legacy_present)
         child["state"] = state
         deadline = started + rule.deadline_s
+        place: StickerBody | None = flags.get("place")
 
         async def limited_receive() -> dict[str, Any]:
             if flags["tripped"]:
                 return {"type": "http.disconnect"}
             if flags["complete"]:
                 return await receive()  # the body is in: a later receive() only waits for a disconnect (streaming answers)
-            now = self._mono()
-            if "body_from" not in flags:
-                flags["body_from"] = now  # the idle clock starts when the route starts reading, not while it waits for a slot
-            idle_until = flags.get("last_chunk", now) + rule.idle_s
-            remaining = min(deadline, idle_until) - now
-            if remaining <= 0:
-                flags["tripped"] = "deadline" if deadline <= idle_until else "idle"
-                raise BodyDeadline()
-            try:
-                message = await asyncio.wait_for(receive(), remaining)
-            except asyncio.TimeoutError:
-                flags["tripped"] = "deadline" if deadline <= idle_until else "idle"
-                raise BodyDeadline() from None
+            while True:
+                now = self._mono()
+                if "body_from" not in flags:
+                    flags["body_from"] = now  # the idle clock starts when the route starts reading, not while it waits for a slot
+                idle_until = flags.get("last_chunk", now) + rule.idle_s
+                until = deadline if place is None or place.photo else min(deadline, started + WORDS_DEADLINE_S)
+                remaining = min(until, idle_until) - now
+                if remaining <= 0:
+                    flags["tripped"] = "deadline" if until <= idle_until else "idle"
+                    raise BodyDeadline()
+                if place is not None:  # looked at again and again: whether another report needs its place, and what the photo brought
+                    if place.cut or (place.photo and place.too_slow(now, flags["received"])):
+                        flags["tripped"] = "cut" if place.cut else "slow"
+                        raise BodyDeadline()
+                    remaining = min(remaining, 0.25)
+                try:
+                    message = await asyncio.wait_for(receive(), remaining)
+                    break
+                except asyncio.TimeoutError:
+                    if place is None:
+                        flags["tripped"] = "deadline" if until <= idle_until else "idle"
+                        raise BodyDeadline() from None
             flags["last_chunk"] = self._mono()
             if message.get("type") == "http.request":
                 flags["received"] += len(message.get("body") or b"")
@@ -827,6 +941,17 @@ class PublicEdge:
                 moved = portal_move_cookies(box["public_prefix"], portal, state.get(PORTAL_MOVE_KEY)) if box["status"] < 400 else []
                 message = {**message, "headers": final_headers(message.get("headers") or [], close=not ended,
                                                                portal_cookie_ok=rule.template in PORTAL_COOKIE_SETTERS, portal_moved=moved)}
+            if place is not None and message.get("type") == "http.response.body" and box["status"] == 200 and not flags["complete"] \
+                    and not message.get("more_body", False) and self._take("_lingers", MAX_LINGERS):
+                # stored without the photo that is still on its way: the whole answer goes out now, and the connection closes only after the rest of the
+                # body was dropped, or the phone could lose the answer (see DRAIN_MAX)
+                try:
+                    place.close()  # what is dropped needs no place
+                    await send({**message, "more_body": True})
+                    await self._linger(receive)
+                finally:
+                    self._give("_lingers")
+                message = {"type": "http.response.body", "body": b"", "more_body": False}
             await send(message)
 
         # The public app maps BodyTooLarge / BodyDeadline to 413 / 408 itself (its exception handlers) and answers any other

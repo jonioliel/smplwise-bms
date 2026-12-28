@@ -6,6 +6,8 @@ through `PublicDeps.extra_routers`. The code is the token of the `X-Ticket-Token
 - the windows of a sticker are judged AFTER that lookup (ratelimit: STICKER_KINDS), so a used-up code that died never answers 429;
 - every client network has its own part of the limits: reads are counted per network, reports apart from them, and a report of danger is read and kept
   whatever its windows say (without its photo); every refusal of a live sticker carries `help` (report_stickers.help_of);
+- the words of a report arrive before its photo and are read first, in a place of their own (REPORT-PAGE-PLACES-2850): only a photo waits for a place, for
+  memory and for the phone's other upload. A danger whose photo has no place, or does not arrive, is stored with its words at once;
 - nothing here opens a request: `report` stores a draft for a person (report_stickers.submit)."""
 from __future__ import annotations
 
@@ -31,7 +33,8 @@ from .image_intake import IntakeError
 from .keyring import KEYS
 from .module_key import ModuleKeyError
 from .public_app import PublicError, begin_body, parse_client_request_id, public_request, read_json, unavailable, validation_fields
-from .public_multipart import FieldRule, MultipartError, boundary_of, parse_form
+from .public_http import BodyDeadline
+from .public_multipart import FieldRule, MultipartError, before_file, boundary_of, parse_form
 from .ratelimit import Limits, ScopedRateLimiter, network_shares, times
 from .text_hygiene import clean_str
 
@@ -47,6 +50,9 @@ NET_STICKER_JOINS: Limits = ((86400.0, 40),)
 NET_STICKER_DANGERS: Limits = ((86400.0, 60),)
 NET_DRAFT_TEXTS: Limits = ((86400.0, 10),)
 NET_BYTES = 12 * 1024 * 1024  # the bodies of one client network at once: never the whole upload memory of the listener
+ALL_BYTES = 16 * 1024 * 1024  # and of all of them: half of that memory stays for the uploads of the other links
+WORDS_MAX = 16 * 1024  # every field of the form but the photo, with its framing; a longer body is a photo's
+TRAP = "trap"
 SCAN_NOTE: Limits = ((60.0, 1),)  # "last scanned" is written at most once a minute
 _TEXT = {"problem": 32, "mode": 16, "details": rs.DETAILS_MAX * 4 + 64, "phone": 64, "lang": 8, "client_request_id": 64, "website": 512, "in_danger": 16}
 _REQUIRED = frozenset({"problem", "client_request_id"})
@@ -81,7 +87,7 @@ class NetBytes:
     @contextlib.contextmanager
     def claim(self, net: str, need: int) -> Iterator[None]:
         with self._lock:
-            if self._held[net] + need > NET_BYTES:
+            if self._held[net] + need > NET_BYTES or self._held.total() + need > ALL_BYTES:
                 raise IntakeError("busy", 429, retry_after_s=5)
             self._held[net] += need
         try:
@@ -201,41 +207,86 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
         wait = max(gate.sticker_report_wait(pr.cost), gate.limiter.check(who, PHONE_LIMITS))
         if wait > 0 and gate.sticker_over_wait(pr.cost) > 0:
             raise await refuse(s, wait)
-        need = pr.content_length or pr.rule.max_body
-        with guards.in_flight.claim(who), sending.claim(pr.net, need):
-            async with guards.memory(need, s["id"]):
-                begin_body(request, over=wait > 0)  # an attempt is paid from here on, whatever follows
-                raw = bytearray()
-                async for chunk in request.stream():
-                    raw += chunk
+        begin_body(request, over=wait > 0)  # an attempt is paid from here on, whatever follows
+        stream, raw, words, whole = request.stream(), bytearray(), None, True
+        try:
+            boundary = boundary_of(pr.content_type)
+        except MultipartError as exc:
+            raise _form(exc) from None
+        async for chunk in stream:
+            raw += chunk
+            words = before_file(raw, boundary)
+            if words is not None or len(raw) > WORDS_MAX:
+                whole = False  # a photo follows: it needs a place of its own
+                break
+        rep, serious, photo, lost = None, False, None, False
+        if words is not None:
+            with contextlib.suppress(PublicError):  # words that are not valid by themselves are judged with the whole form
+                rep = _words(s, words, boundary)[0]
+        if rep is not None:
+            if rep == TRAP:
+                return JSONResponse({"state": "received"})
+            serious = await run_in_threadpool(read, rs.is_serious, s, rep)
+            if wait > 0 and not serious:
+                raise await refuse(s, wait)
+        async with contextlib.AsyncExitStack() as held:
+            if whole or (serious and wait > 0):  # past its windows a danger keeps its words, not its photo: that one is not waited for
+                if pr.sending is not None:
+                    pr.sending.words_done()
+                lost = not whole
+            else:
                 try:
-                    form = parse_form(raw, boundary_of(pr.content_type), FIELDS)
-                    values = {k: p.text() for k, p in form.items() if k != "file"}
-                except MultipartError as exc:
-                    raise PublicError(422, "invalid", fields=[{"field": "form", "code": exc.code}]) from None
-                finally:
-                    del raw
-                data = form["file"].data if "file" in form else None
-                del form
-                try:
-                    body = ReportIn.model_validate(values)
-                except ValidationError as exc:
-                    raise PublicError(422, "invalid", fields=validation_fields(exc, ReportIn)) from None
-                if not rs.problem_ok(s, body.problem):
-                    raise _bad("problem", "choice")
-                try:
-                    phone = rs.digits_of(body.phone)
-                except ContactInvalid:
-                    raise _bad("phone", "format") from None
-                rep = rs.Report(problem=body.problem, mode=body.mode, details=body.details, phone=phone, lang=body.lang,
-                                client_request_id=parse_client_request_id(body.client_request_id), in_danger=body.in_danger)
-                if body.website:
+                    held.enter_context(guards.in_flight.claim(who))
+                    if pr.sending is not None and not pr.sending.take_photo():
+                        raise IntakeError("busy", 429, retry_after_s=2)
+                    need = pr.content_length or pr.rule.max_body
+                    held.enter_context(sending.claim(pr.net, need))
+                    await held.enter_async_context(guards.memory(need, s["id"]))
+                    async for chunk in stream:
+                        raw += chunk
+                    whole = True
+                except (IntakeError, BodyDeadline) as exc:
+                    if not serious or (isinstance(exc, IntakeError) and exc.code != "busy"):
+                        raise
+                    lost = True  # no place for it, or it stopped arriving
+            if whole:
+                rep, photo = _words(s, raw, boundary)
+                if rep == TRAP:
                     return JSONResponse({"state": "received"})  # the field no person sees
                 serious = await run_in_threadpool(read, rs.is_serious, s, rep)
                 if wait > 0 and not serious:
                     raise await refuse(s, wait)
-                answer = await _store(request, s, rep, data, who, serious, wait > 0)
+                if not serious and photo is None:
+                    held.enter_context(guards.in_flight.claim(who))
+            del raw
+            assert rep is not None
+            answer = await _store(request, s, rep, photo, who, serious, wait > 0, lost)
         return JSONResponse(answer)
+
+    def _form(exc: MultipartError) -> PublicError:
+        return PublicError(422, "invalid", fields=[{"field": "form", "code": exc.code}])
+
+    def _words(s: dict[str, Any], raw: bytes | bytearray, boundary: bytes) -> tuple[rs.Report | str, bytes | None]:
+        """The report of a form and its photo; TRAP instead of a report when the field no person sees was filled."""
+        try:
+            form = parse_form(raw, boundary, FIELDS)
+            values = {k: p.text() for k, p in form.items() if k != "file"}
+        except MultipartError as exc:
+            raise _form(exc) from None
+        data = form["file"].data if "file" in form else None
+        try:
+            body = ReportIn.model_validate(values)
+        except ValidationError as exc:
+            raise PublicError(422, "invalid", fields=validation_fields(exc, ReportIn)) from None
+        if not rs.problem_ok(s, body.problem):
+            raise _bad("problem", "choice")
+        try:
+            phone = rs.digits_of(body.phone)
+        except ContactInvalid:
+            raise _bad("phone", "format") from None
+        rep = rs.Report(problem=body.problem, mode=body.mode, details=body.details, phone=phone, lang=body.lang,
+                        client_request_id=parse_client_request_id(body.client_request_id), in_danger=body.in_danger)
+        return (TRAP if body.website else rep), data
 
     async def _picture(data: bytes, deps: Any, guards: Any) -> Any:
         """The picture encoded again; None when the decoder is busy: the report matters more than its photo."""
@@ -247,15 +298,15 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                 raise
             return None
 
-    async def _store(request: Request, s: dict[str, Any], rep: rs.Report, data: bytes | None, who: str, serious: bool, over: bool) -> dict[str, Any]:
-        """`over`: a danger past the windows - its words are kept, its photo is not."""
+    async def _store(request: Request, s: dict[str, Any], rep: rs.Report, data: bytes | None, who: str, serious: bool, over: bool, lost: bool = False) -> dict[str, Any]:
+        """`over`: a danger past the windows - its words are kept, its photo is not. `lost`: the photo did not arrive."""
         pr, deps, gate = public_request(request), request.app.state.deps, request.app.state.gate
         guards = request.app.state.uploads
         answer: dict[str, Any] = {"state": "received"}
         root, stored = deps.attachments_root, None
         async with guards.processing():
             image = await _picture(data, deps, guards) if data is not None and not over else None
-            if data is not None and image is None:
+            if lost or (data is not None and image is None):
                 answer["photo_saved"] = False
             if image is not None:
                 try:
@@ -286,8 +337,10 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                     raise await refuse(s, wait)
                 done = await run_in_threadpool(write)
                 keep = done.kept_photo
-                if data is not None and not keep and not done.again:
-                    answer["photo_saved"] = False  # the draft has its photos already, or the report was only counted
+                if done.had_photo:
+                    answer.pop("photo_saved", None)  # the first try brought it
+                elif data is not None and not keep:
+                    answer["photo_saved"] = False  # the draft has its photos already, the report was only counted, or its words are here since a first try
             except rs.Gone:
                 raise unavailable() from None
             except rs.Full as exc:

@@ -117,7 +117,7 @@ def test_a_busy_moment_says_it_too(w, monkeypatch):
     from smplwise.services.tickets import public_sticker as ps
 
     monkeypatch.setattr(ps, "NET_BYTES", 0)
-    r = report(w.a, w.code, "noise")
+    r = report(w.a, w.code, "noise", photo=jpeg())
     assert (r.status_code, r.json()["code"], r.json()["help"]["kind"]) == (429, "busy", "elevator") and w.stored() == 0
 
 
@@ -297,8 +297,10 @@ def test_a_report_without_a_place_for_its_body_is_told_whom_to_call(w):
     edge, net = w.app.edge, "198.51.100.0/24"
     while edge._take_body("tl:x", "sticker_report", net):
         pass
-    r = report(w.a, w.code, "noise", details=FIRE)
+    r = report(w.a, w.code, "noise", photo=jpeg())
     assert (r.status_code, r.json()["code"], r.json()["help"]["emergency_phone"]) == (429, "busy", NUMBER) and w.stored() == 0
+    r = report(w.a, w.code, "noise", details=FIRE, photo=jpeg())  # REPORT-PAGE-PLACES-2850: a danger is taken, without the photo that had no place
+    assert (r.status_code, r.json()) == (200, {"state": "received", "photo_saved": False}) and w.stored() == 1
     assert report(w.a, GUESS, "noise").status_code == 404
     assert report(w.b, w.code, "noise", details=FIRE).status_code == 200
 
