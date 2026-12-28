@@ -71,7 +71,7 @@ The water dialog, the same day, with a new case (six other bills, a jump, a held
 With the 6 pixels: all 12 water cases passed in three sizes. Types and lint passed on the change of the screen, before the last three lines of the new case (how it asks for English); NOT_RUN on those.
 
 The same spec on fb34bc1cd3, another computer, 2026-12-28: 35 passed, 1 failed, the electricity dialog in English on a phone, 8 pixels: its letters are a little wider there. The
-dialog may now be taller in that case (94 % of the height in place of 86 %, on a phone 95 % in place of 88 %), about 46 pixels more on a tablet and 59 on a phone by calculation, and the
+dialog may now be taller in that case (94 % of the height in place of 86 %, on a phone 95 % in place of 88 %), about 61 pixels more on a tablet and 59 on a phone by calculation, and the
 spec asks for 24 pixels to spare in every case it opens. No text and no text size changed. NOT_RUN on it: everything.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
