@@ -53,7 +53,7 @@ test.describe('incoming call banner: honest door outcome, no swap under the fing
     await openApp(page, '#/explore/floors/f0');
     await expect(page.locator(BANNER)).toBeVisible({ timeout: 30_000 });
     await inBanner(page, '[data-call-door="1"]').click();
-    await inBanner(page, '[data-call-door-yes]').click();
+    await inBanner(page, '[data-call-door-yes] button').click();
     await expect(inBanner(page, '[data-call-note="warn"]')).toContainText('לא ידוע אם הפתיחה בוצעה');
     await expect(inBanner(page, '[data-call-note]')).not.toContainText('לא נפתחה');
     const door = inBanner(page, '[data-call-door="1"]');
@@ -71,7 +71,7 @@ test.describe('incoming call banner: honest door outcome, no swap under the fing
     await openApp(page, '#/explore/floors/f0');
     await expect(page.locator(BANNER)).toBeVisible({ timeout: 30_000 });
     await inBanner(page, '[data-call-door="1"]').click();
-    await inBanner(page, '[data-call-door-yes]').click();
+    await inBanner(page, '[data-call-door-yes] button').click();
     await expect(inBanner(page, '[data-call-note="error"]')).toContainText('הדלת לא נפתחה');
     await expect(inBanner(page, '[data-call-door="1"]')).toHaveAttribute('data-call-door-held', 'false');
     await expect(inBanner(page, '[data-call-door="1"]')).not.toHaveAttribute('disabled', '');
