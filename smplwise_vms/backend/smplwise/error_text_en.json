@@ -10,6 +10,7 @@
 "אין בחשבון הזה סימון תשלום בלי סכום.": "This bill has no payment mark without an amount.",
 "חובה לכתוב למה מבטלים את התשלום.": "A reason for cancelling the payment is required.",
 "הגיבוי עדיין נוצר. הוא יופיע ברשימה כשיסתיים.": "The backup is still being made. It will appear in the list when it is done.",
+"הקובץ נבדק עכשיו. בקובץ גדול זה נמשך כמה דקות.": "The file is being checked now. A large one takes a few minutes.",
 "הגיבוי נכתב פגום ולכן לא נשמר. הגיבויים הקיימים נשארו כמו שהם. כדאי לבדוק את הדיסק ולנסות שוב.": "The backup was written damaged, so it was not kept. The existing backups stay as they are. Check the disk and try again.",
 "החלק הזה לא ממשיך מהמקום שבו ההעלאה עומדת.": "This part does not go on from where the upload stands.",
 "ההעלאה עוד לא הושלמה.": "The upload is not complete yet.",
