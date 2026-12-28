@@ -56,7 +56,7 @@ test.describe('the incoming-call banner says what the release answer says', () =
       const banner = page.locator(BANNER);
       await expect(banner).toBeVisible({ timeout: 30_000 });
       await banner.locator('[data-call-door="1"]').click();
-      await banner.locator('[data-call-door-yes]').click();
+      await banner.locator('[data-call-door-yes] button').click();
       const line = banner.locator('[data-door-outcome]');
       await expect(line).toHaveAttribute('data-door-outcome', c.outcome, { timeout: 15_000 });
       await expect(line).toHaveAttribute('data-call-note', c.tone);

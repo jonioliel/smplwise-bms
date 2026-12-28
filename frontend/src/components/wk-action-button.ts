@@ -21,6 +21,8 @@ export class WkActionButton extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'icon-only' }) iconOnly = false;
   @property({ type: Boolean, reflect: true }) disabled = false;
   @property({ type: Boolean, reflect: true }) busy = false;
+  /** The "yes" of a question that has just opened (components/question-settle): not taken yet, said to assistive technology only - the look stays. */
+  @property({ type: Boolean, reflect: true }) waiting = false;
   /** The first tap of a two-tap control: ringed until the second tap or the timeout. */
   @property({ type: Boolean, reflect: true }) armed = false;
   @property({ type: Boolean, reflect: true }) block = false;
@@ -159,7 +161,7 @@ export class WkActionButton extends LitElement {
     const text = this.iconOnly ? nothing : html`<span><slot></slot></span>`;
     const name = this.label || nothing;
     if (this.href && !this.disabled) return html`<a class="btn" href=${this.href} aria-label=${name}>${this.glyph()}${text}</a>`;
-    return html`<button class="btn" type="button" ?disabled=${this.disabled} aria-label=${name} aria-busy=${this.busy ? 'true' : nothing}>${this.glyph()}${text}</button>`;
+    return html`<button class="btn" type="button" ?disabled=${this.disabled} aria-label=${name} aria-busy=${this.busy ? 'true' : nothing} aria-disabled=${this.waiting ? 'true' : nothing}>${this.glyph()}${text}</button>`;
   }
 }
 

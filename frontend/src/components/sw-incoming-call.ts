@@ -22,6 +22,7 @@ import { setCallScreenUp } from './call-presence';
 import { callSpot, onCallSpot, within } from './call-cover';
 import { IN_WINDOW, deepActive, focusLost } from './modal-stack';
 import { setTopLayer } from './top-layer';
+import { QuestionSettle } from './question-settle';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
@@ -81,6 +82,8 @@ export class SwIncomingCall extends LitElement {
   @state() protected notes: Record<string, Note> = {};
   @state() protected busy: Record<string, string> = {};
   @state() protected doorAsk: string | null = null;
+  /** HOME-CONFIRM-DOUBLE-2830: the door question takes a "yes" only once it has stood. */
+  protected doorYes = new QuestionSettle(this, () => this.doorAsk);
   @state() protected caps: CapsView = LEGACY_VIEW;
   /** PHYSICAL-CONFIRM-2540 (SCR-12): the doors (`station/lock`) whose release is on its way, and those held after an unknown outcome
    * (until when, wall clock ms). */
@@ -967,7 +970,7 @@ export class SwIncomingCall extends LitElement {
       return html`<div class="ask" role="group" data-call-door-ask=${ask}>
         <span>${doorQuestion(c, ask, ict())}</span>
         <div class="row">
-          <wk-action-button tone="primary" icon="unlock" size="lg" block data-call-door-yes ?disabled=${!offered} @click=${() => { if (offered && this.settled(c)) void this.openDoor(c, ask); }}>${t.doorYes}</wk-action-button>
+          <wk-action-button tone="primary" icon="unlock" size="lg" block data-call-door-yes ?disabled=${!offered} ?waiting=${!this.doorYes.ready} @click=${() => { if (offered && this.doorYes.ready && this.settled(c)) void this.openDoor(c, ask); }}>${t.doorYes}</wk-action-button>
           <wk-action-button size="lg" block data-call-door-no @click=${() => (this.doorAsk = null)}>${t.doorNo}</wk-action-button>
         </div>
         ${offered ? nothing : html`<span class="line" role="status" data-call-door-wait>${t.doorNotNow}</span>`}

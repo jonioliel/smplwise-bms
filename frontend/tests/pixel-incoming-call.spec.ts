@@ -57,7 +57,7 @@ test.describe('incoming call banner pixels', () => {
     await expect(b).toBeVisible({ timeout: 30_000 });
     await expect(b.locator('[data-call-picture="still"] img')).toBeVisible();
     await b.locator('[data-call-door="1"]').click();
-    await b.locator('[data-call-door-yes]').click();
+    await b.locator('[data-call-door-yes] button').click();
     await expect(b.locator('[data-call-note="warn"]')).toBeVisible();
     await expect(b.locator('[data-call-door="1"]')).toHaveAttribute('data-call-door-held', 'true');
     await page.evaluate(() => document.fonts.ready);

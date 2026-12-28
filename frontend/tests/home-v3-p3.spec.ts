@@ -176,6 +176,7 @@ test.describe('HOME-V3-P3-2432 behaviour', () => {
     await shadowClick(page, '[data-p3-grp="sp_yuval"]');
     await shadowClick(page, '[data-p3-grp-save]');
     await expect(inHome(page).locator('.sheet.dialog h2')).toContainText('לנגן ב-3 חדרים?');
+    await expect(inHome(page).locator('[data-act="askYes"]')).toBeEnabled();
     await shadowClick(page, '[data-act="askYes"]');
     await expect.poll(() => callsTo(m, 'media/join').length).toBe(2);
     const last = callsTo(m, 'media/join')[1].body as { leader_key: string; member_keys: string[]; confirmed: boolean };

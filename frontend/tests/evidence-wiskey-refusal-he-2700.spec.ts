@@ -37,7 +37,7 @@ for (const [code, words] of [['door_exotic_code', 'מסיבה שאינה מוכ�
     const banner = page.locator(BANNER);
     await expect(banner).toBeVisible({ timeout: 30_000 });
     await banner.locator('[data-call-door="1"]').click();
-    await banner.locator('[data-call-door-yes]').click();
+    await banner.locator('[data-call-door-yes] button').click();
     const line = banner.locator('[data-door-outcome]');
     await expect(line).toHaveAttribute('data-door-outcome', 'refused', { timeout: 15_000 });
     await expect(line).toContainText('WisKey דחה את הפעולה');
