@@ -32,8 +32,9 @@ and the dialog keeps what it was told.
 - When the details were written and the setting `pay_on_paper` is off, nothing is said: it was somebody's decision, and the app shows them.
 - A bill that is issued automatically has no dialog, so nobody is told there.
 - There is no action that issues several bills at once. The line is a part of the dialog of one bill, once.
-- In English the dialog of the issue still scrolls when this line stands beside other bills and readings of the same days: by 9 pixels on a tablet and on a phone, with the
-  shorter English of ISSUE-DIALOG-EN-2850 (28 and 49 before it). The line is as low as its key, so no shorter text can give these 9. In Hebrew it does not scroll.
+- The dialog of the issue holds the longest case without scrolling, in Hebrew and in English: other bills, readings and no payment details at once. On a tablet and on a phone the parts
+  of the electricity dialog then stand 6 pixels apart in place of 10, in that case only (ISSUE-DIALOG-EN-2850, `tight` of `elec-dialog`). The water dialog keeps its 10 pixels: its longest
+  case in English was not measured.
 
 ## 4. For whoever merges
 
@@ -61,8 +62,9 @@ stands beside the sentence in every size, and in that dialog the line has the sm
 
 `bill-no-pay-details-2830.spec.ts` on that fix, a workstation, 2026-12-27: 27 passed in three sizes. NOT_RUN on it: types, lint and the other specs of the dialog.
 
-ISSUE-DIALOG-EN-2850, a workstation, 2026-12-28: 28 passed, 2 failed. The two are the new case, English beside the longest list, on a tablet and on a phone (9 pixels each). Measured in the page
-only: with 8 pixels between the parts of this dialog in place of 10, English fits in every size, with about a pixel to spare.
+ISSUE-DIALOG-EN-2850, a workstation, 2026-12-28. With the shorter English alone: 28 passed, 2 failed (the new case, English beside the longest list, on a tablet and on a phone, 9 pixels each).
+With the 6 pixels: `bill-no-pay-details-2830.spec.ts` 30 passed in three sizes, types of the application and the build passed. NOT_RUN on it: lint, the types of the tests and the other
+specs of the dialog.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
