@@ -194,8 +194,9 @@ export class TicketsDeptEditor extends LitElement {
     this.catStale = false;
     this.requestUpdate();
   }
-  private saveCat(id: string): Promise<void> {
-    const form = this.cat!;
+  private async saveCat(id: string): Promise<void> {
+    const form = this.cat;
+    if (!form?.ready || this.busy) return;
     const sent = form.draft;
     this.catStale = false;
     return this.act(async () => {
@@ -231,12 +232,12 @@ export class TicketsDeptEditor extends LitElement {
         <button type="button" class="rm" aria-label=${`${tt('depRemove')} ${c.name}`} data-cat-remove=${c.id} ?disabled=${this.busy} @click=${() => void this.act(() => ticketsApi().deleteCategory(c.id))}>×</button></span>`) : html`<span class="muted">${tt('depCatNone')}</span>`}</div>
       ${sel && draft ? html`${this.catMeanwhile(this.cat!)}<div class="fields" data-cat-editor=${sel.id}>
         <label class="fld">${tt('catParent')}<select class="in" data-cat-parent @change=${(e: Event) => this.setCat({ parent: (e.target as HTMLSelectElement).value })}>
-          <option value="" ?selected=${!draft.parent}>${tt('catNoParent')}</option>
-          ${live.filter((c) => c.id !== sel.id && !c.parent_id).map((c) => html`<option value=${c.id} ?selected=${draft.parent === c.id}>${c.name}</option>`)}
+          <option value="" .selected=${!draft.parent}>${tt('catNoParent')}</option>
+          ${live.filter((c) => c.id !== sel.id && !c.parent_id).map((c) => html`<option value=${c.id} .selected=${draft.parent === c.id}>${c.name}</option>`)}
         </select></label>
         <label class="fld">${tt('catDefaultPrio')}<select class="in" data-cat-prio @change=${(e: Event) => this.setCat({ prio: (e.target as HTMLSelectElement).value })}>
-          <option value="" ?selected=${!draft.prio}>${tt('catNoPrio')}</option>
-          ${d.priorities.filter((p) => p.active).map((p) => html`<option value=${p.id} ?selected=${draft.prio === p.id}>${p.name}</option>`)}
+          <option value="" .selected=${!draft.prio}>${tt('catNoPrio')}</option>
+          ${d.priorities.filter((p) => p.active).map((p) => html`<option value=${p.id} .selected=${draft.prio === p.id}>${p.name}</option>`)}
         </select></label>
         <label class="fld">${tt('catDomains')}<input class="in" dir="ltr" maxlength="400" data-cat-domains aria-invalid=${String(domainsBad)} placeholder="climate, fan" .value=${draft.domains}
           @input=${(e: Event) => this.setCat({ domains: (e.target as HTMLInputElement).value })} /><span>${tt('catDomainsSub')}</span></label>

@@ -248,7 +248,7 @@ export class InsightsSettings extends LitElement {
       (s) => html`<label><input type="checkbox" data-section=${s} .checked=${sections.includes(s)} @change=${() => { const n = this.toggleIn(sections, s) as SectionId[]; if (n.length) this.change({ sections: n }); else this.requestUpdate(); }} />${ix(`sec_${s}` as IxKey)}</label>`,
     )}</span>
       <label class="formrow" style="margin-block-start:12px">${ix('runsModeTitle')}<select class="inp" data-runs-mode @change=${(e: Event) => this.change({ runs: (e.target as HTMLSelectElement).value as RunsMode })}>
-        ${RUNS_MODES.map((m) => html`<option value=${m} ?selected=${m === runs}>${ix(`runs_${m}` as IxKey)}</option>`)}</select>
+        ${RUNS_MODES.map((m) => html`<option value=${m} .selected=${m === runs}>${ix(`runs_${m}` as IxKey)}</option>`)}</select>
         ${hasField(this.bad, 'report.generator_runs') ? html`<span class="ferr">${ix('fieldInvalid')}</span>` : nothing}</label></div></div>`;
   }
 
@@ -527,11 +527,11 @@ export class InsightsSettings extends LitElement {
       ${!d.can_enable && !on ? html`<div class="pad muted">${ix('deliveryNeedsAdmin')}</div>` : nothing}
       <div class="fields">
         <label>${ix('deliveryDom')}<select class="inp" data-delivery-dom @change=${(e: Event) => this.setDel({ dom: Number((e.target as HTMLSelectElement).value) })}>
-          ${Array.from({ length: 28 }, (_, i) => i + 1).map((n) => html`<option value=${n} ?selected=${n === this.dv('dom')}>${n}</option>`)}</select></label>
+          ${Array.from({ length: 28 }, (_, i) => i + 1).map((n) => html`<option value=${n} .selected=${n === this.dv('dom')}>${n}</option>`)}</select></label>
         <label>${ix('deliveryAt')}<input class="inp" type="time" lang=${dateInputLang()} data-delivery-at .value=${this.dv('at')} @input=${(e: Event) => this.setDel({ at: (e.target as HTMLInputElement).value })} /></label>
         <label>${ix('deliveryLang')}<select class="inp" data-delivery-lang @change=${(e: Event) => this.setDel({ lang: (e.target as HTMLSelectElement).value as 'he' | 'en' | 'recipient' })}>
-          <option value="he" ?selected=${this.dv('lang') === 'he'}>${'עברית' /* i18n-keep: the Hebrew language's own name */}</option><option value="en" ?selected=${this.dv('lang') === 'en'}>English</option>
-          <option value="recipient" ?selected=${this.dv('lang') === 'recipient'}>${ix('deliveryLangRecipient')}</option></select></label>
+          <option value="he" .selected=${this.dv('lang') === 'he'}>${'עברית' /* i18n-keep: the Hebrew language's own name */}</option><option value="en" .selected=${this.dv('lang') === 'en'}>English</option>
+          <option value="recipient" .selected=${this.dv('lang') === 'recipient'}>${ix('deliveryLangRecipient')}</option></select></label>
       </div>
       <div class="sw opt"><span>${ix('deliveryAttach')}</span>
         <sw-toggle data-delivery-attach .checked=${attach} label=${ix('deliveryAttach')} labelHidden @change=${(e: Event) => this.setDel({ attach_pdf: toggled(e) })}></sw-toggle></div>

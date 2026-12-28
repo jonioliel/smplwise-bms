@@ -31,11 +31,11 @@ async function fits(page: Page, save: Locator) {
 const SHIFT = 'shift-handovers/delivery';
 async function openShift(page: Page) {
   await installShift(page);
-  await page.goto(url('/system/security/shift'));
-  await expect(page.locator('sw-app system-security shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
-  const pane = page.locator('sw-app system-security shift-settings-page [data-shift-settings-panes]');
+  await page.goto(url('/system/shift'));
+  await expect(page.locator('sw-app system-shift shift-settings-form [data-shift-settings]')).toBeVisible({ timeout: 30_000 });
+  const pane = page.locator('sw-app system-shift shift-settings-page [data-shift-settings-panes]');
   if (await pane.isVisible()) await pane.locator('[data-pane="auto"]').click();
-  const card = page.locator('sw-app system-security shift-delivery-card');
+  const card = page.locator('sw-app system-shift shift-delivery-card');
   await expect(card.locator('[data-delivery-save]')).toBeVisible();
   return card;
 }
@@ -192,7 +192,9 @@ test('the home interface: nothing else is pressed while a press is saved, and th
   await expect(box).not.toBeChecked();
   await expect(box).toBeFocused();
   await page.keyboard.press('Space');
-  await expect.poll(async () => (await savedNow(page, PERSON)).modules, 'the second press is saved too').toContain('lights');
+  // everything is on again, and that is saved as "no list" (`null`: also what is added to the interface later)
+  await expect.poll(async () => (await savedNow(page, PERSON)).modules, 'the second press is saved too').toBeNull();
+  await expect(box).toBeChecked();
 });
 
 test('the home interface: a switch keeps the keyboard too, unless the person went on to another place', async ({ page }) => {

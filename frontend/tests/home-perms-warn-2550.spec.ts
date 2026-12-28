@@ -89,8 +89,12 @@ test.describe('HOME-PERMS-WARN-2550 site-wide data warning', () => {
     await page.route('**/api/v1/home/policies/dev-yuval', (r) => { saved = r.request().postDataJSON(); return ok(r, {}); });
     await page.unroute('**/api/v1/home/policies');
     await page.route('**/api/v1/home/policies', (r) => ok(r, { users: [person({ siteWide: ['bills'], modules: ALL.filter((m) => m !== 'bills') })], modules: ALL, seed: {}, kiosk_code_set: true, shared_scope: SITE }));
-    await detail.locator('label.chk', { hasText: 'חשבון חשמל' }).locator('input').uncheck();
+    // LOST-EDITS-REST-2830: the box asks, as the switches of this page do, and moves when the saved answer is read; uncheck() reads its state at once
+    const box = detail.locator('label.chk', { hasText: 'חשבון חשמל' }).locator('input');
+    await expect(box).toBeChecked();
+    await box.click();
     await expect.poll(() => saved).toMatchObject({ changes: { modules: ALL.filter((m) => m !== 'bills') } });
+    await expect(box).not.toBeChecked();
     await expect(el.locator('[data-home-detail] [data-home-site-wide]')).toHaveCount(0);
   });
 

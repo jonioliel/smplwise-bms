@@ -228,13 +228,13 @@ export class SystemPresencePlaces extends LitElement {
 
   private siteSelect(value: string, on: (v: string) => void) {
     return html`<sw-field label=${pt('site')}><select .value=${value} data-presence-f="site" @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>
-      ${this.sites.map((s) => html`<option value=${s.id} ?selected=${s.id === value}>${s.name || s.id}</option>`)}</select></sw-field>`;
+      ${this.sites.map((s) => html`<option value=${s.id} .selected=${s.id === value}>${s.name || s.id}</option>`)}</select></sw-field>`;
   }
 
   private floorSelect(value: string | null, on: (v: string | null) => void) {
     return html`<sw-field label=${pt('floor')}><select data-presence-f="floor" @change=${(e: Event) => on((e.target as HTMLSelectElement).value || null)}>
-      <option value="" ?selected=${!value}>${pt('none')}</option>
-      ${this.floors.map((f) => html`<option value=${f.id} ?selected=${f.id === value}>${f.name}</option>`)}</select></sw-field>`;
+      <option value="" .selected=${!value}>${pt('none')}</option>
+      ${this.floors.map((f) => html`<option value=${f.id} .selected=${f.id === value}>${f.name}</option>`)}</select></sw-field>`;
   }
 
   private done() {
@@ -276,7 +276,7 @@ export class SystemPresencePlaces extends LitElement {
                 <sw-field label=${pt('minor')}><input type="number" min="0" max="65535" .value=${b.minor === null ? '' : String(b.minor)} data-presence-f="minor" @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; this.patchBeacon(b.id, { minor: v === '' ? null : Number(v) }); }} /></sw-field>
                 ${this.floorSelect(b.floor_id, (v) => this.patchBeacon(b.id, { floor_id: v, zone_id: null }))}
                 <sw-field label=${pt('zone')}><select ?disabled=${!b.floor_id} data-presence-f="zone" @change=${(e: Event) => this.patchBeacon(b.id, { zone_id: (e.target as HTMLSelectElement).value || null })}>
-                  <option value="" ?selected=${!b.zone_id}>${pt('none')}</option>${zones.map((z) => html`<option value=${z.id} ?selected=${z.id === b.zone_id}>${z.name}</option>`)}</select></sw-field>
+                  <option value="" .selected=${!b.zone_id}>${pt('none')}</option>${zones.map((z) => html`<option value=${z.id} .selected=${z.id === b.zone_id}>${z.name}</option>`)}</select></sw-field>
                 ${this.done()}</form>`
             : nothing}`;
       })}</ul>`
@@ -425,7 +425,7 @@ export class SystemPresenceScreen extends LitElement {
         ${this.num('stale_minutes', 'staleMin')}${this.num('beacon_max_age_minutes', 'beaconAge')}${this.num('wifi_max_age_minutes', 'wifiAge')}
         <sw-field label=${pt('minProximity')}><select ?disabled=${!this.editable || this.busy} data-presence-people="min_proximity"
           @change=${(e: Event) => this.change({ min_proximity: (e.target as HTMLSelectElement).value as Proximity })}>
-          ${PROXIMITIES.map((p) => html`<option value=${p} ?selected=${p === d.min_proximity}>${pt(PROX_KEY[p])}</option>`)}</select></sw-field>
+          ${PROXIMITIES.map((p) => html`<option value=${p} .selected=${p === d.min_proximity}>${pt(PROX_KEY[p])}</option>`)}</select></sw-field>
         ${this.num('refresh_seconds', 'refreshSec')}
         <div class="row"><span class="lbl">${pt('showNames')}<span class="muted">${pt('showNamesHint')}</span></span>
           <sw-toggle ?checked=${d.show_names} ?disabled=${!this.editable || this.busy} label=${pt('showNames')} labelHidden data-presence-people="show_names"
