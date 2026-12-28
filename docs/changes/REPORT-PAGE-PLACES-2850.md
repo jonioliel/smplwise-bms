@@ -34,7 +34,8 @@ reports a danger, its words are now stored.
 - When a report is stored before its photo arrived, the answer goes out at once and the rest of the body is read and dropped for up to 20 seconds
   (6 at once), so that the phone does not lose the answer.
 - A report that is sent again (the answer was lost) is the same report: one row, one request. When its words were stored without the photo, the photo of
-  the second try is not added, and the answer says so (`photo_saved: false`).
+  the second try is added to it: once, with the same limits of size, count and rate, and only while the report waits in the queue. When it cannot be added
+  the answer says so (`photo_saved: false`).
 - A client that sends a file before the fields is judged as before, after the whole body.
 
 ## Tests

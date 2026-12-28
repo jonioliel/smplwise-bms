@@ -438,7 +438,7 @@ class Stored:
     opened: bool  # a new draft
     joined: bool = False  # a row beside an open one
     wrote_in: str | None = None  # the draft where it took a place of the ordinary words
-    again: bool = False  # stored before under the same request id, with whatever photo it had then (`had_photo`)
+    again: bool = False  # stored before under the same request id; `had_photo`: with its photo. `kept_photo`: the photo came now
     had_photo: bool = False
 
 
@@ -457,9 +457,15 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     s = lookup(conn, code_hash)
     if s is None:
         raise Gone()  # turned off while the photo travelled
-    before = conn.execute("SELECT photo_path FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?", (s["id"], rep.client_request_id)).fetchone()
-    if before is not None:
-        return Stored(False, False, again=True, had_photo=before["photo_path"] is not None)
+    before = conn.execute("SELECT id, draft_id, photo_path FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?",
+                          (s["id"], rep.client_request_id)).fetchone()
+    if before is not None:  # its words are here; a photo that did not arrive then is added once, while the draft waits and has room
+        had = before["photo_path"] is not None
+        keep = image is not None and not had and store_stickers.is_open(conn, before["draft_id"]) and _photo_room(conn, before["draft_id"])
+        if image is not None and keep:
+            conn.execute("UPDATE report_sticker_reports SET photo_path = ?, photo_sha256 = ?, photo_bytes = ?, photo_width = ?, photo_height = ? WHERE id = ?",
+                         (image.rel_path, image.sha256, image.bytes, image.width, image.height, before["id"]))
+        return Stored(keep, False, again=True, had_photo=had)
     at, day, hour = iso_s(now), iso_s(now - dt.timedelta(days=1)), iso_s(now - dt.timedelta(hours=1))
     danger = _urgent(conn, s["kind"], rep)
     serious = danger or rep.problem in SERIOUS
@@ -469,8 +475,7 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
         if draft is None and not serious:
             raise Full(1200)
     did = draft["id"] if draft is not None else _open_draft(conn, s, rep, now, danger, who)
-    photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
-    keep = image is not None and photos < PHOTOS_PER_DRAFT
+    keep = image is not None and _photo_room(conn, did)
     if serious:
         room = _count(conn, f"report_sticker_reports WHERE draft_id = ? AND {_SERIOUS_ROW} AND details IS NOT NULL", did) < REPORTS_WITH_TEXT + DANGER_TEXTS
         room_for_phone = _count(conn, f"report_sticker_reports WHERE draft_id = ? AND {_SERIOUS_ROW} AND last4 IS NOT NULL", did) < REPORTS_WITH_TEXT
@@ -501,6 +506,10 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
         _tell_limit(conn, s, did, verdict)
     REFUSALS.flush(conn)
     return Stored(keep, draft is None, draft is not None, did if room and not serious and (words or phone) else None)
+
+
+def _photo_room(conn: sqlite3.Connection, draft_id: str) -> bool:
+    return _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", draft_id) < PHOTOS_PER_DRAFT
 
 
 def _no_room(conn: sqlite3.Connection, sticker_id: str, day: str, hour: str, serious: bool) -> bool:

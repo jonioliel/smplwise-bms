@@ -340,7 +340,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                 if done.had_photo:
                     answer.pop("photo_saved", None)  # the first try brought it
                 elif data is not None and not keep:
-                    answer["photo_saved"] = False  # the draft has its photos already, the report was only counted, or its words are here since a first try
+                    answer["photo_saved"] = False  # the draft has its photos already or is decided, or the report was only counted
             except rs.Gone:
                 raise unavailable() from None
             except rs.Full as exc:

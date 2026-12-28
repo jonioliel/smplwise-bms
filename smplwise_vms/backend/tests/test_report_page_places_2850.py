@@ -14,9 +14,9 @@ import time
 import uuid
 
 import pytest
-from test_report_sticker_2820 import code_of, drafts, files, jpeg, make, on, rows, s4  # noqa: F401 - `s4` is the fixture
+from test_report_sticker_2820 import API, code_of, drafts, files, jpeg, make, on, rows, s4  # noqa: F401 - `s4` is the fixture
 
-from smplwise.services.tickets import public_http as ph, public_server as ps
+from smplwise.services.tickets import public_http as ph, public_server as ps, report_stickers as rs
 from smplwise.services.tickets.public_multipart import before_file, parse_form
 from smplwise.services.tickets.public_sticker import FIELDS
 
@@ -223,13 +223,34 @@ def test_a_report_that_is_sent_again_is_one_report(page, monkeypatch):
         time.sleep(0.1)
     first.close()  # nobody read the answer
     alone = form("between", in_danger="yes", client_request_id=crid)
-    assert page.send("203.0.113.1", body)[:2] == (200, {"state": "received", "photo_saved": False}), "its photo is not promised"
-    both = [page.begin("198.51.100.1", alone, len(alone)) for _ in range(2)]
+    both = [page.begin("198.51.100.1", b, len(b)) for b in (alone, alone)]
     assert [answer(s) for s in both] == [(200, {"state": "received"})] * 2
     assert kept(page) == 1 and files(page.s4) == []
+    both = [page.begin("203.0.113.1", b, len(b)) for b in (body, body)]
+    assert [answer(s) for s in both] == [(200, {"state": "received"})] * 2, "the photo that did not arrive is added"
+    first_photo = files(page.s4)
+    assert kept(page) == 1 and len(first_photo) == 1
+    assert page.send("203.0.113.1", form("between", in_danger="yes", photo=jpeg(320, 240), client_request_id=crid))[:2] == (200, {"state": "received"})
+    assert files(page.s4) == first_photo, "once: a later photo does not replace it"
     found = drafts(page.s4)
     assert len(found) == 1 and found[0]["report_count"] == 1
     assert len(rows(page.s4, "SELECT 1 FROM report_sticker_rings")) <= 1
+
+
+@pytest.mark.parametrize("why", ["the draft has its photos", "the draft is decided"])
+def test_a_photo_that_comes_later_keeps_the_limits(page, why):
+    crid = str(uuid.uuid4())
+    assert page.send("203.0.113.1", form("between", in_danger="yes", client_request_id=crid))[:2] == (200, {"state": "received"})
+    if why == "the draft is decided":
+        d = drafts(page.s4)[0]
+        assert page.s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/approve", json={"revision": d["revision"]}).status_code == 200
+    else:
+        for i in range(rs.PHOTOS_PER_DRAFT):
+            assert page.send(f"198.51.{i}.1", form("between", in_danger="yes", photo=jpeg()))[1] == {"state": "received"}
+    before = files(page.s4)
+    assert page.send("203.0.113.1", form("between", in_danger="yes", photo=jpeg(), client_request_id=crid))[:2] == (200, {"state": "received", "photo_saved": False})
+    assert files(page.s4) == before
+    assert rows(page.s4, "SELECT photo_path FROM report_sticker_reports WHERE client_request_id = ?", crid) == [{"photo_path": None}]
 
 
 def test_one_address_and_one_network_hold_a_part_of_the_photo_places(page):
