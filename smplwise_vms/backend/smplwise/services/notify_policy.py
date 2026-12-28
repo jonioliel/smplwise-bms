@@ -203,6 +203,11 @@ SOURCES: tuple[Source, ...] = (
     _s("access.place_deny", "חסימה על מקום, לפי האזור", "system", "info", "חסימה על מקום חלה גם לפי האזור",
        "חסימה על קומה או על בניין חלה עכשיו גם על התקנים ששייכים לשם לפי האזור, ולא רק על התקנים שמסומנים במפה. מספר המשתמשים: {number}. לצפייה: הגדרות › משתמשים והרשאות.",
        who="managers", push=False, subject="system", resolves=False),
+    # AREA-RULE-NOTICE-2830 (services/area_rule_notice): once, after the upgrade - to how many people the mark on the map opens devices whose area is denied
+    _s("access.area_rule", "הסימון במפה קובע גם באזור חסום", "system", "info", "הסימון במפה קובע גם באזור חסום",
+       "התקן שמסומן בקומה מותרת, והאזור שלו חסום, פתוח עכשיו לצפייה ולהפעלה, לפי ההרשאות. דלתות ומנעולים שהיו סגורים נשארו סגורים. "
+       "משתמשים: {number}. התקנים שנפתחו: {devices}. דלתות סגורות: {doors}.",
+       who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.
     _s("partner.token_expiring", "ממשק שותפים: אסימון עומד לפוג", "system", "info", "אסימון שותף עומד לפוג", "{name}: בתוקף עד {detail}.", who="managers",

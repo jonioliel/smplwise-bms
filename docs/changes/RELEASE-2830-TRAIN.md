@@ -88,6 +88,8 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 73 | HOME-CONFIRM-DOUBLE-2830 | `1a103801f2`, `2f91c8dc2c`, `8c03fd1ec1` | `dc2aac8684`, `f52c790f6a` |
 | 74 | HOLIDAY-KIND-2830 | `da86479f42`, `69ede45b49` | `e4a2bb147c` |
 | 75 | DOOR-LISTS-2830 | `a11874d2bb`, `fd3d1c79aa` | `086f0d94fc` |
+| 76 | AREA-RULE-DOORS-2830 | `53e7b5bc96` | `4cb1a21020` |
+| 77 | BACKUP-START-HERE-2830 | `32eb98faba` | `1fb1b51fa6` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -120,7 +122,7 @@ What each one is:
 - BILL-MARK-CUSTOMER-2830: a payment that is taken back leaves the mark of another customer
 - BILLS-TIME-BUDGET-2830: leak alerts do not wait for the bills
 - CUSTOMER-RESIDENT-VIEW-2830: what the residents' app shows the people of a customer, on the customer's card
-- BACKUP-HONEST-REST-2830: the health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and the button that asks for it is BACKUP-START-HERE-2830, not in this version yet
+- BACKUP-HONEST-REST-2830: the health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and the button that asks for it is BACKUP-START-HERE-2830
 - ONCE-REST-2830: a backup and a temperature report that are asked for again happen once
 - LOAD-FAILED-REST-A-2830, LOAD-FAILED-REST-B-2830: a read that failed is said, not shown as "none"
 - CALENDAR-LOAD-FAILED-2830: what the calendar did not read is not shown as free
@@ -157,6 +159,8 @@ What each one is:
 - CALENDAR-TOLD-2830: the calendar does not promise a message that is not sent, and says who has to be told (wording only)
 - PAGE-ACCESS-SELECT-2830: the lists of the page access screen show the choice that is applied, also after a cancel
 - LIVE-SPECS-2830: two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)
+- BACKUP-START-HERE-2830: the button that starts a new count of the measurements of a backup
+- AREA-RULE-DOORS-2830: opening a door or a lock has its own setting; by default the area decides
 - UNIT-REDS-2830: the card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again
 - BUTTON-DISABLED-2830: a button that is off takes no press beside it; arming and the emergency announcement check it themselves
 - HOME-CONFIRM-DOUBLE-2830: the "yes" of a question in the home interface, and of the door question of a call, counts only once the question has stood for 800 ms, so a double tap does not answer it
@@ -228,7 +232,6 @@ The rows 51 to 61 were left out of the table of the branches and were found on t
 | BILLS-MEASURED-2830 | `d722a68b63` | closed | Taken out in `25bac47f9c`. Measured in six sizes of a window: on a tablet the page stops scrolling and shows 3 to 7 bills instead of 8 to 13, and on a computer it loses a row that fits. In its place, in 2.85, a small correction of the count in electricity |
 | Another department for a sticker that exists | - | 2.85 | Not built |
 | The issue dialog in English | - | 2.85 | A known limit: with everything that can stand in it at once, the dialog still scrolls in English |
-| BACKUP-START-HERE-2830 | `1b29474f52` | 2.83 or 2.85 | The button that starts a new count of the measurements of a backup. The owner approved its wording, and its look is waited for: approved before the full gate it joins 2.83, later it goes to 2.85 |
 | INTAKE-KINDS-ACCEPTED-2830 | `cc563a240f` | open | A decision of the owner is waited for |
 | AUTOMATIONS-WRITE-UNKNOWN-2830 | `f611531156` | open | An analysis and a failing test only; not approved |
 
@@ -261,14 +264,12 @@ Done:
 - [x] the short checks on the test server (section 7)
 - [x] an upgrade of a database of 2.82.0 with rows, on the test server at `110c6038e3` (28.12.2026): bills of electricity and water, bookings with their dates and rooms, requests that wait, blocks, marks on the map, customers and meters have the same rows, sums and states before it, after it and after a second start; every step of the new migrations was stopped and went on (at `8b1474d7f5`)
 - [x] the owner approved the texts of BACKUP-HONEST-REST-2830 (26.12.2026)
-
-Open:
-
-- [ ] the owner approved the new texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade), of PEOPLE-WRITES-OPEN-2830 (one line of the health page), of TURNOVER-WAITS-WHY-2830 (three sentences) and of STICKER-RING-CAP-2830
-- [ ] the changelog: the section of 2.83.0 is written as a draft; the lines that wait for an answer of the owner or for a result are marked "[not final]" and "[not verified]"
-- [ ] the rows are registered on the last head (`register_2830.py --write`, then `scripts/project_status.py --write`)
-- [ ] the version and the build
-- [ ] the pictures are compared on the head that was built, and each one that changed is explained
+- [x] the owner approved on 28.12.2026: the rule of the doors (AREA-RULE-DOORS-2830), the texts of PLACE-DENY-NOTICE-2830 and ALARM-PAGES-2830 (one notice each to the administrators after the upgrade) and of PEOPLE-WRITES-OPEN-2830, and the look and the texts of BACKUP-START-HERE-2830
+- [x] the texts of TURNOVER-WAITS-WHY-2830 and of STICKER-RING-CAP-2830 were on the same page of questions and he did not answer them: by his standing rule the recommendation is taken, and he may still change them
+- [x] the changelog: no line of the section of 2.83.0 is marked any more; its heading loses the word DRAFT with the version commit
+- [x] the rows are registered (`register_2830.py --write`, then `scripts/project_status.py --write`)
+- [x] the version (`ff79e9437e`) and the interface, built on the test server from it (`d8d4567a85`)
+- [x] the pictures were compared on the built interface: 587 passed and 3 fell, all of the card of the legacy import on a phone, one pixel lower. BACKUP-START-HERE-2830 adds a row of settings above that card. The six pictures of the card on a phone were made again, and compared once more: 6 passed. The matrix: 75 passed
 
 ## 7. Checks so far
 
@@ -312,11 +313,20 @@ the files that need a development server, 147 passed, none failed; the five file
 
 HOME-CONFIRM-DOUBLE-2830 at `8c03fd1ec1`, on the workstation: its unit file, 30 of 30.
 
-At `d4ed0571c2`, on the test server: the whole set of unit specs, 8,092 passed and 30 failed, all 30 in the unit file of HOME-CONFIRM-DOUBLE-2830 as it was before `8c03fd1ec1`; the file as it is now passed, 30 of 30. Of the checks of that row, 147 passed,
-10 were skipped as a whole and 3 failed, for the environment or in a spec that was out of date. The 17 failures of the unit specs that open a page are the same as before. AREA-RULE-DOORS-2830 on that tree, which is not in this train: 38 passed and one was skipped as a whole (`evidence-backup.spec.ts`).
+At `8eaea4cc04`, on the test server: the whole set of unit specs, 8,092 passed and 30 failed, all 30 in the unit file of HOME-CONFIRM-DOUBLE-2830 as it was before `8c03fd1ec1`. The whole set did not run again on `d4ed0571c2`; there the file as it is now passed, 30 of 30. Of the checks of that row, 147 passed,
+10 were skipped as a whole and 3 failed, for the environment or in a spec that was out of date. The 17 failures of the unit specs that open a page are the same as before. A trial tree on `d4ed0571c2` with AREA-RULE-DOORS-2830 and BACKUP-START-HERE-2830 (`86e88c95ce`): of 39 checks, 38 passed and one was skipped as a whole (`evidence-backup.spec.ts`).
 
 HOLIDAY-KIND-2830 and DOOR-LISTS-2830, their unit files on the test server: 5 of 5 and 4 of 4; on the code before, 2 of the 5 and 3 of the 4 failed, as expected.
-NOT_RUN, when this was written: the whole set of unit specs, the types and the browser specs of the doors on the tree with these two rows.
+On their branches (`69ede45b49` and `fd3d1c79aa`), on the test server: ten more checks each, the three type checks, five unit files and two browser files of the door screens at the three sizes; all passed.
+
+At `57326557a6`, the tree with these two rows, on the test server: the whole set of unit specs, 8,131 passed, none failed, 36 skipped; the three type checks, ESLint on the source and on the tests, the static checks and the build passed;
+the entry chunk is 693,942 B gzip against 699,000. The unit specs that open a page, with no development server: 268 passed, 17 failed, 261 skipped, and none of the 17 is new. The five files of those 17, with a development server: 39 passed, 14 skipped and one failed,
+`unit-plan-3d-determinism.spec.ts`, which has no base pictures there and runs in the full gate. `evidence-fix-mh3-2571.spec.ts`, with a build: 12 passed, 54 skipped. NOT_RUN on this tree itself: the browser specs of the doors; they ran on the two branches.
+
+A trial tree on `57326557a6` with AREA-RULE-DOORS-2830 and BACKUP-START-HERE-2830 (`1a7789ab2e`), before the owner answered, on the test server: of 40 checks, 39 passed and one was skipped as a whole (`evidence-backup.spec.ts`).
+The trial tree is not the tree that ships. NOT_RUN on it: the whole set of unit specs.
+
+At `afedcd8f8b`, on the test server: the 25 server test files of the rule of the doors, the places and the devices, 655 passed, none failed; ruff passed. The new case of `test_area_rule_doors_2830.py` fails on the rule as it was before that commit.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.

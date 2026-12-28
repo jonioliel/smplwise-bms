@@ -297,6 +297,24 @@ def tell_place_deny(app: FastAPI, settings: Settings, applied: list[int] | None)
         log.exception("could not tell the administrators about the denied places")
 
 
+def tell_area_rule(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """AREA-RULE-NOTICE-2830: the first start of this version tells the administrators, once, to how many people the mark on the map opens devices
+    whose area is denied to them (services/area_rule_notice.tell_after_upgrade); without any, nothing. Read only at every later start."""
+    try:
+        from .db import get_setting
+        from .services import area_rule_notice, place_deny_notice
+
+        with app.state.db.connection(mode="read", label="access.area_rule.check") as conn:
+            if get_setting(conn, area_rule_notice.TOLD):
+                return
+        with app.state.db.connection(label="access.area_rule.tell") as conn:
+            told = area_rule_notice.tell_after_upgrade(conn, place_deny_notice.FIRST_OF_2820 in (applied or []), dev_mode=bool(settings.dev_user))
+        if told:
+            log.info("permissions: the administrators were told about %s person(s) and the rule of the map", told)
+    except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
+        log.exception("could not tell the administrators about the rule of the map")
+
+
 AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     keep_home_interface_defaults,
     move_classic_skin_once,
@@ -313,6 +331,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     tell_mail_people,
     tell_alarm_pages,
     tell_place_deny,
+    tell_area_rule,
     settle_bulk_device_actions,
     reconcile_switch_protection,
     backfill_ha_event_cameras,

@@ -235,6 +235,7 @@ test.describe('TKUI5: the public page in the approved look', () => {
     let doc = 0;
     let arrival = 0;
     let evidence = 0;
+    let report = 0;
     const lang: Record<string, number> = { ar: 0, ru: 0 };
     for (const f of fs.readdirSync(path.join(BUNDLE, 'assets'))) {
       if (!/\.(js|css)$/.test(f)) continue;
@@ -248,6 +249,7 @@ test.describe('TKUI5: the public page in the approved look', () => {
       else if (/^doc-(page|text)[-.]/.test(f)) doc += n; // CR-VENDORQ-294 (as the unit guard): the document page's lazy chunk, own 4 KB cap
       else if (/^arrival-(card|text|model)[-.]/.test(f)) arrival += n; // GRANTS3-295 (as the unit guard): the arrival step's lazy chunk + stylesheet, own 8 KB cap
       else if (/^evidence-(page|text|logic)[-.]/.test(f)) evidence += n; // EVIDENCE-LINK-2680 (as the unit guard): the evidence page (`#e.<token>`), a lazy chunk + stylesheet fetched only on an evidence link, own 14 KB cap
+      else if (/^report-page[-.]/.test(f)) report += n; // STICKER-SCREENS-2820 (as the unit guard): the page of a fault-report sticker, a lazy chunk a ticket link never fetches, own 12.5 KB cap
       else if (/^consent-(page|text)[-.]/.test(f)) consent += n; // WA-CONSENT-LINK (integ/270, as the unit guard): the consent page, own 5 KB cap
       else if (/^lang-(ar|ru)[-.]/.test(f)) lang[f.slice(5, 7)] += n; // LAZYLANG-295 (as the unit guard): Arabic / Russian words, one lazy chunk each, 6 KB caps
       else gz += n;
@@ -267,6 +269,7 @@ test.describe('TKUI5: the public page in the approved look', () => {
     // 2.67.0 release gate counted it into the ticket page (69,576 B), which without it stays under its unchanged 62 KB cap
     expect(evidence).toBeLessThanOrEqual(14 * 1024);
     expect(arrival).toBeLessThanOrEqual(8 * 1024);
+    expect(report).toBeLessThanOrEqual(12.5 * 1024);
     // LAZYLANG-295 (2.10.1): the ticket page 62,708 -> 52,087 B measured (headroom 11,401 B); lang-ar 5,239 B, lang-ru 5,717 B
     expect(lang.ar).toBeLessThanOrEqual(6 * 1024);
     expect(lang.ru).toBeLessThanOrEqual(6 * 1024);

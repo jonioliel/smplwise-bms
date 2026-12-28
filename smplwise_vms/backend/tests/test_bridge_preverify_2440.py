@@ -204,7 +204,7 @@ def _building_presence_routes() -> list[tuple[str, str]]:
         assert isinstance(r, APIRoute)
         for m in sorted(set(r.methods or ()) - {"HEAD"}):
             out.append((m, API + r.path.replace("{area_id}", "a1")))
-    assert len(out) == 8
+    assert len(out) == 9  # the ninth: PATCH of the sensors, the merge of rows of LOST-EDITS-REST-B-2830
     return out
 
 
@@ -230,7 +230,7 @@ def test_the_light_routes_run_the_shared_steps_on_their_own_connection(world, mo
     c = world["c"]
     for method, path in _building_presence_routes():
         calls.clear()
-        r = c.request(method, path, json={"entity_id": "binary_sensor.x"} if path.endswith("/room") else {} if method == "PUT" else None)
+        r = c.request(method, path, json={"entity_id": "binary_sensor.x"} if path.endswith("/room") else {} if method in ("PUT", "PATCH") else None)
         assert r.status_code != 401
         assert calls == [("presence", path), ("home", path)], (method, path, calls)  # the gates, and never the two steps these routes never ran
     calls.clear()

@@ -24967,5 +24967,1285 @@
     "test_ids": [
       "AT-SHIFT-RING-WHATSAPP-2820-1"
     ]
+  },
+  {
+    "id": "R-CALL-ON-WALL-KIOSK-2830-1",
+    "title": "A call from a door station on a wall display and on the kiosk page, a setting of each screen",
+    "statement": "No screen shows a call until it is switched on; A screen shows the entrance and the time, and nothing on it can be pressed; The picture is shown only where it was switched on; The state of the system on the kiosk stays in sight during a call",
+    "task_ids": [
+      "CALL-ON-WALL-KIOSK-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALL-ON-WALL-KIOSK-2830-1"
+    ]
+  },
+  {
+    "id": "R-REQUIRED-FIELD-SEEN-2830-1",
+    "title": "A form that is not saved because of a field goes to that field",
+    "statement": "After Save the first field that is marked is whole on the screen with its message, and has the focus, at three sizes; Whoever asked for less motion gets no animation; Whoever went on to another field is not moved",
+    "task_ids": [
+      "REQUIRED-FIELD-SEEN-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REQUIRED-FIELD-SEEN-2830-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2830-TRAIN-1",
+    "title": "Release 2.83.0: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2830-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2830-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-PAGES-2830-1",
+    "title": "Closing the alarm pages takes the alarm off every screen",
+    "statement": "Closing both alarm pages takes the alarm off every screen, or off those pages alone, by a setting",
+    "task_ids": [
+      "ALARM-PAGES-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-PAGES-2830-1"
+    ]
+  },
+  {
+    "id": "R-AREA-RULE-2830-1",
+    "title": "The mark or the area decides",
+    "statement": "A setting decides whether a device follows its mark on the map or its area",
+    "task_ids": [
+      "AREA-RULE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-RULE-2830-1"
+    ]
+  },
+  {
+    "id": "R-AREA-RULE-DOORS-2830-1",
+    "title": "Opening a door has its own setting",
+    "statement": "Opening a door or a lock has its own setting; by default the area decides",
+    "task_ids": [
+      "AREA-RULE-DOORS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-RULE-DOORS-2830-1"
+    ]
+  },
+  {
+    "id": "R-AREA-RULE-NOTICE-2830-1",
+    "title": "One notice after the upgrade",
+    "statement": "One notice after the upgrade",
+    "task_ids": [
+      "AREA-RULE-NOTICE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-RULE-NOTICE-2830-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-CHECKED-2830-1",
+    "title": "An archive is read back, and an off-box copy that failed is sent again",
+    "statement": "An archive is read back before it counts, and a copy outside the computer that failed is sent again",
+    "task_ids": [
+      "BACKUP-CHECKED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-CHECKED-2830-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-HONEST-REST-2830-1",
+    "title": "What is left of \"nobody is told that there is a good backup when there is none\" (server, 2.83)",
+    "statement": "The health and the readiness pages say what a backup misses; the server can start a new count of the measurements, and the button that asks for it is BACKUP-START-HERE-2830",
+    "task_ids": [
+      "BACKUP-HONEST-REST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-HONEST-REST-2830-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-START-HERE-2830-1",
+    "title": "\"it is meant, start from here\" on the backup page",
+    "statement": "The button that starts a new count of the measurements of a backup",
+    "task_ids": [
+      "BACKUP-START-HERE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-START-HERE-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CREDIT-NEXT-2830-1",
+    "title": "What was paid above a bill comes off the next one",
+    "statement": "What was paid above a bill comes off the next one (with BILL-CREDIT-ONCE and BILL-CREDIT-MARK)",
+    "task_ids": [
+      "BILL-CREDIT-NEXT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CREDIT-NEXT-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-DATES-CHECK-2830-1",
+    "title": "The day a bill was sent and the day it was paid",
+    "statement": "The day a bill was sent and the day it was paid are checked",
+    "task_ids": [
+      "BILL-DATES-CHECK-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-DATES-CHECK-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-NO-PAY-DETAILS-2830-1",
+    "title": "A bill that does not say how to pay",
+    "statement": "The issue dialog says that the bill will not tell how to pay",
+    "task_ids": [
+      "BILL-NO-PAY-DETAILS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-NO-PAY-DETAILS-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAID-AMOUNT-2830-1",
+    "title": "How much was paid, and taking a payment back",
+    "statement": "How much was paid, and taking a payment back",
+    "task_ids": [
+      "BILL-PAID-AMOUNT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAID-AMOUNT-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAYMENT-TELL-2830-1",
+    "title": "Telling the resident that a payment was cancelled",
+    "statement": "Telling the resident that a payment was cancelled",
+    "task_ids": [
+      "BILL-PAYMENT-TELL-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAYMENT-TELL-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PUT-BACK-LIMIT-2830-1",
+    "title": "A jump that is put back does not leave the other one on the bill",
+    "statement": "A jump that is put back does not leave the other one on the bill",
+    "task_ids": [
+      "BILL-PUT-BACK-LIMIT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PUT-BACK-LIMIT-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-RESTORE-COUNT-2830-1",
+    "title": "A restore says how many payments it deletes",
+    "statement": "A restore says how many payments it deletes",
+    "task_ids": [
+      "BILL-RESTORE-COUNT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-RESTORE-COUNT-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WINDOWS-DIRECTION-2830-1",
+    "title": "The windows of a bill in English",
+    "statement": "The windows of a bill read in the right order in English",
+    "task_ids": [
+      "BILL-WINDOWS-DIRECTION-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WINDOWS-DIRECTION-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILLS-TIME-BUDGET-2830-1",
+    "title": "Leak alerts do not wait for the bills",
+    "statement": "Leak alerts do not wait for the bills",
+    "task_ids": [
+      "BILLS-TIME-BUDGET-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILLS-TIME-BUDGET-2830-1"
+    ]
+  },
+  {
+    "id": "R-BUTTON-DISABLED-2830-1",
+    "title": "A button that is off takes no press, and a physical action does not depend on the button alone",
+    "statement": "A button that is off takes no press beside it; arming and the emergency announcement check it themselves",
+    "task_ids": [
+      "BUTTON-DISABLED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BUTTON-DISABLED-2830-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-COUNT-SPLIT-2830-1",
+    "title": "A series that is split goes on counting its dates",
+    "statement": "A series with a number of dates that is edited from a date on keeps its number, and is compared on the dates that are stored",
+    "task_ids": [
+      "CALENDAR-COUNT-SPLIT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-COUNT-SPLIT-2830-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-DISPLACE-GUARD-2830-1",
+    "title": "A booking is displaced only when the request names it",
+    "statement": "A booking is displaced only when the request names it",
+    "task_ids": [
+      "CALENDAR-DISPLACE-GUARD-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-DISPLACE-GUARD-2830-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-LOAD-FAILED-2830-1",
+    "title": "What the calendar did not read is not shown as free",
+    "statement": "What the calendar did not read is not shown as free",
+    "task_ids": [
+      "CALENDAR-LOAD-FAILED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-LOAD-FAILED-2830-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-ROOM-MOVE-2830-1",
+    "title": "A booking that moves or comes back asks for its rooms by the rules of a new booking",
+    "statement": "A booking that moves or comes back asks for its rooms by the rules of a new booking",
+    "task_ids": [
+      "CALENDAR-ROOM-MOVE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-ROOM-MOVE-2830-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-TOLD-2830-1",
+    "title": "The calendar does not promise a message that is not sent",
+    "statement": "The calendar does not promise a message that is not sent, and says who has to be told (wording only)",
+    "task_ids": [
+      "CALENDAR-TOLD-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-TOLD-2830-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-RESIDENT-VIEW-2830-1",
+    "title": "\"what the resident sees\" on the customer's card, for the office, over 2.81",
+    "statement": "What the residents' app shows the people of a customer, on the customer's card",
+    "task_ids": [
+      "CUSTOMER-RESIDENT-VIEW-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-RESIDENT-VIEW-2830-1"
+    ]
+  },
+  {
+    "id": "R-DAYS-NOT-BILLED-ALERT-2830-1",
+    "title": "Days that no bill will have are told",
+    "statement": "A notice about days that no bill will have",
+    "task_ids": [
+      "DAYS-NOT-BILLED-ALERT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DAYS-NOT-BILLED-ALERT-2830-1"
+    ]
+  },
+  {
+    "id": "R-DOOR-LISTS-2830-1",
+    "title": "The lists of a door panel show the value of the form",
+    "statement": "In the emergency panel of the doors the lists show the value of the form; after a save the place stays and the person is empty",
+    "task_ids": [
+      "DOOR-LISTS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOOR-LISTS-2830-1"
+    ]
+  },
+  {
+    "id": "R-ELEC-PART-MEASURED-HOLD-2830-1",
+    "title": "An automatic electricity bill of a part of the period waits for a person",
+    "statement": "An automatic bill of a part of the period waits for a person, with a setting for each kind",
+    "task_ids": [
+      "ELEC-PART-MEASURED-HOLD-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ELEC-PART-MEASURED-HOLD-2830-1"
+    ]
+  },
+  {
+    "id": "R-ENTRY-BUDGET-2830-1",
+    "title": "The entry chunk back under its budget",
+    "statement": "The sections of \"my account\" and the demo's sites are fetched on demand; the entry chunk is under its budget again, and the budget did not change",
+    "task_ids": [
+      "ENTRY-BUDGET-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ENTRY-BUDGET-2830-1"
+    ]
+  },
+  {
+    "id": "R-HOLIDAY-KIND-2830-1",
+    "title": "The lists of the door calendar show the kind that is saved",
+    "statement": "The lists of the holidays of the door windows show the kind of day that is saved or that will be saved",
+    "task_ids": [
+      "HOLIDAY-KIND-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOLIDAY-KIND-2830-1"
+    ]
+  },
+  {
+    "id": "R-HOME-CONFIRM-DOUBLE-2830-1",
+    "title": "A double tap does not answer a question that has just opened",
+    "statement": "The \"yes\" of a question in the home interface, and of the door question of a call, counts only once the question has stood for 800 ms, so a double tap does not answer it",
+    "task_ids": [
+      "HOME-CONFIRM-DOUBLE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOME-CONFIRM-DOUBLE-2830-1"
+    ]
+  },
+  {
+    "id": "R-LIST-FIT-REST-2830-1",
+    "title": "The list of the camera wall and the cards of the stations hold whole rows, for rows of any height",
+    "statement": "The list of the camera wall and the cards of the stations hold whole rows",
+    "task_ids": [
+      "LIST-FIT-REST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LIST-FIT-REST-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOAD-FAILED-REST-A-2830-1",
+    "title": "Four more places that turned a failed read into something else",
+    "statement": "A read that failed is said, not shown as \"none\"",
+    "task_ids": [
+      "LOAD-FAILED-REST-A-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOAD-FAILED-REST-A-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOAD-FAILED-REST-A2-2830-1",
+    "title": "LOAD-FAILED-REST-A-2830, second part - bookmarks, shared rooms and \"my bookings\"",
+    "statement": "LOAD-FAILED-REST-A-2830, second part - bookmarks, shared rooms and \"my bookings\"",
+    "task_ids": [
+      "LOAD-FAILED-REST-A2-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOAD-FAILED-REST-A2-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOAD-FAILED-REST-B-2830-1",
+    "title": "The reads that were left: a failure is said, not shown as \"none\"",
+    "statement": "A read that failed is said, not shown as \"none\"",
+    "task_ids": [
+      "LOAD-FAILED-REST-B-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOAD-FAILED-REST-B-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOST-EDITS-REST-2830-1",
+    "title": "LOST-EDITS-REST-2830",
+    "statement": "LOST-EDITS-REST-2830",
+    "task_ids": [
+      "LOST-EDITS-REST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOST-EDITS-REST-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOST-EDITS-REST-B-2830-1",
+    "title": "LOST-EDITS-REST-B-2830",
+    "statement": "LOST-EDITS-REST-B-2830",
+    "task_ids": [
+      "LOST-EDITS-REST-B-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOST-EDITS-REST-B-2830-1"
+    ]
+  },
+  {
+    "id": "R-LOST-EDITS-REST-C-2830-1",
+    "title": "The last pages that two people may have open at once",
+    "statement": "The last pages that two people may have open at once",
+    "task_ids": [
+      "LOST-EDITS-REST-C-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOST-EDITS-REST-C-2830-1"
+    ]
+  },
+  {
+    "id": "R-METER-LEVEL-SPEED-2830-1",
+    "title": "What grows with two years of readings, and the hourly deletion",
+    "statement": "The hourly deletion of old readings goes meter by meter",
+    "task_ids": [
+      "METER-LEVEL-SPEED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LEVEL-SPEED-2830-1"
+    ]
+  },
+  {
+    "id": "R-METER-OPENING-READING-2830-1",
+    "title": "An opening reading that is right, in electricity and in water",
+    "statement": "What a typed reading adds is said before it is saved",
+    "task_ids": [
+      "METER-OPENING-READING-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-OPENING-READING-2830-1"
+    ]
+  },
+  {
+    "id": "R-NOTICE-LENGTH-2830-1",
+    "title": "A notice whose end was cut",
+    "statement": "Two notices whose end was cut are shorter, and a test measures every notice whose text is fixed",
+    "task_ids": [
+      "NOTICE-LENGTH-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NOTICE-LENGTH-2830-1"
+    ]
+  },
+  {
+    "id": "R-NOTICES-PLACE-2830-1",
+    "title": "A notice to a floor is decided on that floor",
+    "statement": "A notice to a floor is decided on that floor",
+    "task_ids": [
+      "NOTICES-PLACE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NOTICES-PLACE-2830-1"
+    ]
+  },
+  {
+    "id": "R-ONCE-REST-2830-1",
+    "title": "A backup and a temperature report that are asked for again happen once",
+    "statement": "A backup and a temperature report that are asked for again happen once",
+    "task_ids": [
+      "ONCE-REST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ONCE-REST-2830-1"
+    ]
+  },
+  {
+    "id": "R-OPENING-READING-CORRECTED-2830-1",
+    "title": "The opening reading of a meter, after the bill was issued",
+    "statement": "The opening reading of a meter is typed in the draft of a corrected bill",
+    "task_ids": [
+      "OPENING-READING-CORRECTED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OPENING-READING-CORRECTED-2830-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-ACCESS-SELECT-2830-1",
+    "title": "On the page access screen the list shows the choice that is applied",
+    "statement": "The lists of the page access screen show the choice that is applied, also after a cancel",
+    "task_ids": [
+      "PAGE-ACCESS-SELECT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-ACCESS-SELECT-2830-1"
+    ]
+  },
+  {
+    "id": "R-PEOPLE-WRITES-OPEN-2830-1",
+    "title": "Writes to people without a clear answer are counted in the health report",
+    "statement": "Writes to people without a clear answer are counted in the health report",
+    "task_ids": [
+      "PEOPLE-WRITES-OPEN-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PEOPLE-WRITES-OPEN-2830-1"
+    ]
+  },
+  {
+    "id": "R-PLACE-DENY-NOTICE-2830-1",
+    "title": "One notice after the upgrade",
+    "statement": "One notice to the administrators after the upgrade",
+    "task_ids": [
+      "PLACE-DENY-NOTICE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACE-DENY-NOTICE-2830-1"
+    ]
+  },
+  {
+    "id": "R-PLACE-GUARD-2830-1",
+    "title": "One comparison for every change of place",
+    "statement": "One comparison for every change of the place of a device, an area or a floor",
+    "task_ids": [
+      "PLACE-GUARD-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACE-GUARD-2830-1"
+    ]
+  },
+  {
+    "id": "R-REPORT-STICKER-2820-1",
+    "title": "A fault-report sticker anybody may scan: contract and threat model",
+    "statement": "A fault-report sticker that anybody may scan; every report waits for a person; off at first",
+    "task_ids": [
+      "REPORT-STICKER-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REPORT-STICKER-2820-1"
+    ]
+  },
+  {
+    "id": "R-RESULTS-FIT-2830-1",
+    "title": "A page of a list is what its panel holds",
+    "statement": "A page of a list is what its panel holds",
+    "task_ids": [
+      "RESULTS-FIT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESULTS-FIT-2830-1"
+    ]
+  },
+  {
+    "id": "R-ROUTE-SCAN-2830-1",
+    "title": "The scan of the page routes keeps every function that asks for a permission",
+    "statement": "The scan of the page routes keeps every function that asks for a permission (tests)",
+    "task_ids": [
+      "ROUTE-SCAN-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROUTE-SCAN-2830-1"
+    ]
+  },
+  {
+    "id": "R-RULES-DEVICES-2830-1",
+    "title": "The devices of an alarm rule follow the reader's reach",
+    "statement": "The devices of an alarm rule follow the reach of whoever reads it",
+    "task_ids": [
+      "RULES-DEVICES-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RULES-DEVICES-2830-1"
+    ]
+  },
+  {
+    "id": "R-SCHEDULE-CREATE-UNKNOWN-2830-1",
+    "title": "A schedule write whose answer was lost is unknown, read back and never sent twice",
+    "statement": "A schedule whose answer was lost is read back and never sent twice",
+    "task_ids": [
+      "SCHEDULE-CREATE-UNKNOWN-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULE-CREATE-UNKNOWN-2830-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-FOLLOWUPS-2830-1",
+    "title": "What the shift area left for 2.83",
+    "statement": "A date more than a year ahead is said, a limit of open requests to swap, reminders to a worker of the team; server and screens (`SHIFT-FOLLOWUPS-2850.md`)",
+    "task_ids": [
+      "SHIFT-FOLLOWUPS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-FOLLOWUPS-2830-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-REMINDER-HOUR-2830-1",
+    "title": "\"due soon\" goes to the shift that will do the task",
+    "statement": "\"due soon\" goes to the shift that will do the task",
+    "task_ids": [
+      "SHIFT-REMINDER-HOUR-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-REMINDER-HOUR-2830-1"
+    ]
+  },
+  {
+    "id": "R-STICKER-DANGER-ASK-2830-1",
+    "title": "A serious sticker report without words rings at night only after \"is a person in danger now?\" was answered yes",
+    "statement": "A serious report without words rings at night only after \"is a person in danger now?\" was answered yes",
+    "task_ids": [
+      "STICKER-DANGER-ASK-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKER-DANGER-ASK-2830-1"
+    ]
+  },
+  {
+    "id": "R-STICKER-DANGER-SCREENS-2830-1",
+    "title": "\"is a person in danger now?\" on a sticker's report",
+    "statement": "That question on the report page, its setting and the queue",
+    "task_ids": [
+      "STICKER-DANGER-SCREENS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKER-DANGER-SCREENS-2830-1"
+    ]
+  },
+  {
+    "id": "R-STICKER-RING-CAP-2830-1",
+    "title": "The ring limit of the report stickers",
+    "statement": "How often the reports of the stickers may ring; what does not ring still waits in the queue",
+    "task_ids": [
+      "STICKER-RING-CAP-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKER-RING-CAP-2830-1"
+    ]
+  },
+  {
+    "id": "R-STICKER-SCREENS-2820-1",
+    "title": "The screens of the fault-report stickers",
+    "statement": "The screens of the stickers",
+    "task_ids": [
+      "STICKER-SCREENS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKER-SCREENS-2820-1"
+    ]
+  },
+  {
+    "id": "R-TICKET-QUEUE-ALONE-2830-1",
+    "title": "One message of a request never holds the messages after it",
+    "statement": "One message of a request never holds the messages after it",
+    "task_ids": [
+      "TICKET-QUEUE-ALONE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TICKET-QUEUE-ALONE-2830-1"
+    ]
+  },
+  {
+    "id": "R-TURNOVER-WAITS-WHY-2830-1",
+    "title": "The last bill waits because of its days, and the turnover window says so",
+    "statement": "The turnover window says why the last bill of the customer who left waits",
+    "task_ids": [
+      "TURNOVER-WAITS-WHY-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TURNOVER-WAITS-WHY-2830-1"
+    ]
+  },
+  {
+    "id": "R-UNIT-REDS-2830-1",
+    "title": "Three unit checks that the 2.83 train broke",
+    "statement": "The card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again",
+    "task_ids": [
+      "UNIT-REDS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-REDS-2830-1"
+    ]
+  },
+  {
+    "id": "R-WATER-OPENING-READING-2830-1",
+    "title": "An opening reading in the draft of a water bill, and a reading that changes nothing is not \"saved\"",
+    "statement": "An opening reading in the draft of a water bill; a reading that changes nothing is not said to be saved, and whether the reason is told is a setting",
+    "task_ids": [
+      "WATER-OPENING-READING-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-OPENING-READING-2830-1"
+    ]
+  },
+  {
+    "id": "R-WATER-PART-MEASURED-HOLD-2830-1",
+    "title": "An automatic water bill of a part of the period waits for a person",
+    "statement": "An automatic bill of a part of the period waits for a person, with a setting for each kind",
+    "task_ids": [
+      "WATER-PART-MEASURED-HOLD-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-PART-MEASURED-HOLD-2830-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-ROWS-2830-1",
+    "title": "The approval of the texts of the backup (documents; `test_backup_honest_rest_2830.py` reads them)",
+    "statement": "The approval of the texts of the backup (documents; `test_backup_honest_rest_2830.py` reads them)",
+    "task_ids": [
+      "BACKUP-ROWS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-ROWS-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CREDIT-KEPT-2830-1",
+    "title": "The retention years do not take a bill while money of the customer hangs on it",
+    "statement": "The retention years do not take a bill while money of the customer hangs on it",
+    "task_ids": [
+      "BILL-CREDIT-KEPT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CREDIT-KEPT-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILL-MARK-CUSTOMER-2830-1",
+    "title": "A payment that is taken back leaves the mark of another customer",
+    "statement": "A payment that is taken back leaves the mark of another customer",
+    "task_ids": [
+      "BILL-MARK-CUSTOMER-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-MARK-CUSTOMER-2830-1"
+    ]
+  },
+  {
+    "id": "R-BILLS-REDS-N2-2830-1",
+    "title": "Tests of the merged tree",
+    "statement": "Tests of the merged tree",
+    "task_ids": [
+      "BILLS-REDS-N2-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILLS-REDS-N2-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-BACKUP-TEST-2830-1",
+    "title": "A test of the backups does not depend on the second in which they are made",
+    "statement": "A test of the backups does not depend on the second in which they are made",
+    "task_ids": [
+      "FIX-BACKUP-TEST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-BACKUP-TEST-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-ISSUE-DIALOG-FIT-2830-1",
+    "title": "The issue dialog does not scroll when missing payment details stand beside other bills and readings",
+    "statement": "The issue dialog does not scroll when missing payment details stand beside other bills and readings",
+    "task_ids": [
+      "FIX-ISSUE-DIALOG-FIT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-ISSUE-DIALOG-FIT-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-KIOSK-MEASURE-2830-1",
+    "title": "A test reads the place of the call card after its entrance",
+    "statement": "A test reads the place of the call card after its entrance",
+    "task_ids": [
+      "FIX-KIOSK-MEASURE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-KIOSK-MEASURE-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-STICKER-LIMIT-TEXT-2830-1",
+    "title": "The window of a sticker shows the limits that the server keeps",
+    "statement": "The window of a sticker shows the limits that the server keeps",
+    "task_ids": [
+      "FIX-STICKER-LIMIT-TEXT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-STICKER-LIMIT-TEXT-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-UNITS-CALENDAR-2830-1",
+    "title": "The list of the bookings that give way has the colours of its page, and two tests",
+    "statement": "The list of the bookings that give way has the colours of its page, and two tests",
+    "task_ids": [
+      "FIX-UNITS-CALENDAR-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-UNITS-CALENDAR-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-UNITS-SHIFT-2830-1",
+    "title": "Tests of the merged tree",
+    "statement": "Tests of the merged tree",
+    "task_ids": [
+      "FIX-UNITS-SHIFT-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-UNITS-SHIFT-2830-1"
+    ]
+  },
+  {
+    "id": "R-FIX-UNITS-STICKERS-2830-1",
+    "title": "A sticker action is said to be done once the list shows it",
+    "statement": "A sticker action is said to be done once the list shows it",
+    "task_ids": [
+      "FIX-UNITS-STICKERS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-UNITS-STICKERS-2830-1"
+    ]
+  },
+  {
+    "id": "R-LANG-LOADS-ONCE-2830-1",
+    "title": "The specs that look at a page in English open it in English, with one load (tests only)",
+    "statement": "The specs that look at a page in English open it in English, with one load (tests only)",
+    "task_ids": [
+      "LANG-LOADS-ONCE-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LANG-LOADS-ONCE-2830-1"
+    ]
+  },
+  {
+    "id": "R-LIVE-SPECS-2830-1",
+    "title": "Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)",
+    "statement": "Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only)",
+    "task_ids": [
+      "LIVE-SPECS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LIVE-SPECS-2830-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-VIEW-SUMS-2830-1",
+    "title": "The customer's card shows the sum of a bill as the residents' app shows it",
+    "statement": "The customer's card shows the sum of a bill as the residents' app shows it",
+    "task_ids": [
+      "RESIDENT-VIEW-SUMS-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-VIEW-SUMS-2830-1"
+    ]
+  },
+  {
+    "id": "R-STICKER-BACKUP-NAMED-2830-1",
+    "title": "The tables of the stickers in what a backup holds",
+    "statement": "The tables of the stickers in what a backup holds",
+    "task_ids": [
+      "STICKER-BACKUP-NAMED-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKER-BACKUP-NAMED-2830-1"
+    ]
   }
 ]

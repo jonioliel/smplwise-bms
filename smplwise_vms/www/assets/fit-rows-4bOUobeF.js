@@ -1,1 +1,0 @@
-function a(h,e){const i=Math.max(1,Math.floor((h.height+h.gap)/(h.first+h.gap))),r=e&&h.height<=e.height?e:void 0;let t=Math.min(i,r?.rows??i);return h.whole<h.drawn&&h.drawn<=i&&(t=Math.min(t,Math.max(1,h.whole))),{per:t,cap:r?.rows===t?r:{rows:t,height:h.height}}}export{a as f};
