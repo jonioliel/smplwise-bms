@@ -155,6 +155,8 @@ export class TenantsResidents extends LitElement {
     .people .pill { max-inline-size: calc((100% - var(--sw-s-1h)) / 2); min-inline-size: 0; padding-inline: var(--sw-s-1) var(--sw-s-3); }
     .people .pill span { overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
     .people .pill.former { opacity: 0.7; }
+    /* RESIDENT-CARD-LOW-PHONE-2850: the card has no room for one line and the keys of its pages, so the rows over it stand closer */
+    .panel:has(> tenants-resident-card[data-fit='3']) { gap: var(--sw-s-1); }
     .unit-top { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
     .unit-top sw-pager { flex: none; }
     /* the building's name gives way to its picker in the heading: it ends in an ellipsis (the whole name stays in its title and in the
