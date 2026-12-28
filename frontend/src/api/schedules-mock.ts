@@ -758,6 +758,7 @@ export class ScheduleDemoStore {
           domain: e.domain,
           class: e.class,
           sensitive,
+          one_by_one: sensitive,
           area_id: e.area_id,
           area_name: e.area_name,
           floor_id: e.floor_id,

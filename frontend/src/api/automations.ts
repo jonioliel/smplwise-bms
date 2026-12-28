@@ -221,6 +221,8 @@ export interface ActionSpec { action: string; label: string; role: 'device' | 's
 export interface CatalogEntity { entity_id: string; name: string; domain: string; floor: { id: string; name: string } | null; area: { id: string; name: string } | null;
   /** Sensitive class (`alarm|lock|gate|door|garage|siren`) or null. */
   class: string | null; state: string | null; missing: boolean;
+  /** PICK-WHOLE-ROOM-2850: a press on its whole room or floor leaves it out; it is marked by a press of its own. */
+  one_by_one: boolean;
   /** Which typed trigger types may watch it, and which action ids (keys of `catalog.actions`) may drive it. */
   triggers: Array<'state' | 'numeric_state'>; actions: string[] }
 export interface AutomationCatalog {

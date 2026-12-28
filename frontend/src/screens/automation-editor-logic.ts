@@ -649,6 +649,14 @@ export const CAPTURE_DOMAIN_LABEL: Record<string, string> = { light: tr('תאו�
 export type FieldKind = 'number' | 'boolean' | 'select' | 'text' | 'entity';
 /** The Hebrew word of a device domain, for the one-line summary of an entity field. */
 const DOMAIN_WORD: Record<string, string> = { light: tr('תאורה'), switch: tr('מתג'), cover: tr('תריס'), climate: tr('מזגן'), fan: tr('מאוורר'), media_player: tr('מדיה'), lock: tr('מנעול'), sensor: tr('חיישן'), binary_sensor: tr('חיישן'), person: tr('אדם'), scene: tr('סצנה'), script: tr('סקריפט') };
+/** The word for a kind of device; the kind itself when there is none. */
+export const domainWord = (domain: string): string => DOMAIN_WORD[domain] ?? domain;
+/** PICK-WHOLE-ROOM-2850: why the draft holds more devices than fit in one item; '' when it fits. */
+export function tooManyDevices(draft: AnyDraft): string {
+  const n = draftTargets(draft).length;
+  const max = 'members' in draft ? CAPS.members_max : CAPS.targets_max;
+  return n > max ? tr('אפשר עד {max} מכשירים, ונבחרו {n}. צריך להוריד לפני השמירה.', { max, n }) : '';
+}
 export const FIELD_KIND_LABEL: Record<FieldKind, string> = { number: tr('מספר'), boolean: tr('כן / לא'), select: tr('בחירה'), text: tr('טקסט'), entity: tr('מכשיר') };
 export function newField(kind: FieldKind, existing: readonly string[]): ScriptDraft['fields'][number] {
   let n = existing.length + 1;

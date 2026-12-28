@@ -479,6 +479,9 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
     ctx.preload([r[0] for r in rows])
     floors: dict[str, dict[str, Any]] = {}
     areas: dict[str, dict[str, Any]] = {}
+    from .device_bulk import SwitchPolicy
+
+    group = SwitchPolicy(ctx.conn)
     specs = action_specs(ctx)
     by_domain: dict[str, list[str]] = {}
     for dom_specs in specs.values():
@@ -507,7 +510,7 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
             areas[info["area_id"]] = {"id": info["area_id"], "name": info["area_name"] or info["area_id"], "floor": info["floor_id"]}
         numeric = domain in ("sensor", "number", "input_number", "climate") or (info["state"] or "").replace(".", "", 1).lstrip("-").isdigit()
         ents.append({"entity_id": e, "name": info["name"], "domain": domain, "floor": {"id": info["floor_id"], "name": info["floor_name"]} if info["floor_id"] else None,
-                     "area": {"id": info["area_id"], "name": info["area_name"]} if info["area_id"] else None, "class": sens, "device_class": info["device_class"] or None, "state": info["state"], "missing": False,
+                     "area": {"id": info["area_id"], "name": info["area_name"]} if info["area_id"] else None, "class": sens, "one_by_one": sens is not None or group.one_by_one(info), "device_class": info["device_class"] or None, "state": info["state"], "missing": False,
                      "triggers": ["state", "numeric_state"] if numeric else ["state"], "actions": by_domain.get(domain, []) if controllable else []})
         if len(ents) >= CATALOG_LIMIT:
             break

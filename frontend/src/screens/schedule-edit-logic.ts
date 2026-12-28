@@ -465,6 +465,18 @@ function actionProblems(a: DraftAction, path: string, ctx: ValidationCtx, err: R
   deviceProblems(a, m, path, ctx, err, warn);
 }
 
+/** The server's limits (services/schedule_model.py): the actions of one slot, the devices of one schedule. */
+const MAX_SLOT_ACTIONS = 20;
+const MAX_DEVICES = 50;
+
+/** PICK-WHOLE-ROOM-2850: why these slots, or `chosen` devices for a slot that is still to be drawn, hold more than a schedule can; '' when they fit. */
+export function tooMuch(slots: readonly DraftSlot[], chosen: readonly string[]): string {
+  const n = slots.length ? Math.max(...slots.map((s) => s.actions.length)) : chosen.length;
+  if (n > MAX_SLOT_ACTIONS) return tr('עד {max} פעולות במשבצת אחת, ועם הבחירה הזו יהיו {n}. אפשר לחלק את ההתקנים לכמה תזמונים.', { max: MAX_SLOT_ACTIONS, n });
+  const devices = new Set([...entitiesOf([...slots]), ...chosen]).size;
+  return devices > MAX_DEVICES ? tr('עד {max} התקנים בתזמון אחד, ונבחרו {n}. אפשר לחלק את ההתקנים לכמה תזמונים.', { max: MAX_DEVICES, n: devices }) : '';
+}
+
 /** The client-side checks of a draft. Messages are the server's, in Hebrew, so a refusal reads the same either way. */
 export function validateDraft(draft: ScheduleDraft, ctx: ValidationCtx): { errors: Problem[]; warnings: Problem[] } {
   const errors: Problem[] = [];
@@ -488,7 +500,7 @@ export function validateDraft(draft: ScheduleDraft, ctx: ValidationCtx): { error
     if (sl.stop && !stop) err(`slots[${i}].stop`, 'time', tr('שעת סיום לא תקינה.'));
     if (start && stop && sl.stop !== '00:00:00' && timeMinutes(stop, ctx.sun) <= timeMinutes(start, ctx.sun)) err(`slots[${i}].stop`, 'order', tr('שעת הסיום לפני שעת ההתחלה.'));
     if (!sl.actions.length) err(`slots[${i}].actions`, 'required', tr('לכל משבצת נדרשת פעולה.'));
-    if (sl.actions.length > 20) err(`slots[${i}].actions`, 'too_many', tr('יותר מדי פעולות במשבצת אחת.'));
+    if (sl.actions.length > MAX_SLOT_ACTIONS) err(`slots[${i}].actions`, 'too_many', tr('יותר מדי פעולות במשבצת אחת.'));
     sl.actions.forEach((a, j) => actionProblems(a, `slots[${i}].actions[${j}]`, ctx, err, warn));
   });
 

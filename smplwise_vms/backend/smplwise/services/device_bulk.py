@@ -308,6 +308,11 @@ class SwitchPolicy:
         return None
 
 
+    def one_by_one(self, e: dict[str, Any]) -> bool:
+        """PICK-WHOLE-ROOM-2850: a press on a whole room or floor leaves it out: what a group action leaves out, on or off."""
+        return self.excluded_reason(e) is not None or e["entity_id"] in self.sensitive_on
+
+
 EXCLUDED_LABELS = {
     "alarm_managed": "נשלט ממסך האזעקה - מתג עקיפה של חיישן אזעקה לעולם לא בפעולה מרוכזת",
     "door_cover": "דלת / שער / חניה - תנועה של מעבר אינה נכללת בפעולה מרוכזת",

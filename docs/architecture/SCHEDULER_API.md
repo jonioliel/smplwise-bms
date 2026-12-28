@@ -384,14 +384,14 @@ Query `q`, `floor`, `area`, `class`.
 
 ```json
 { "entities": [
-  { "entity_id": "cover.gym_shutter", "name": "תריס אולם", "domain": "cover", "class": "cover", "sensitive": false,
+  { "entity_id": "cover.gym_shutter", "name": "תריס אולם", "domain": "cover", "class": "cover", "sensitive": false, "one_by_one": false,
     "area_id": "gym", "area_name": "אולם ספורט", "floor_id": "f0", "floor_name": "קומת קרקע", "available": true,
     "selectable": true, "reason": null, "attributes": { "current_position": 100 },
     "actions": [
       { "service": "cover.close_cover", "label": "סגירה", "lowering": false, "args": [] },
       { "service": "cover.set_cover_position", "label": "מיקום", "lowering": false,
         "args": [ { "name": "position", "type": "int", "min": 0, "max": 100, "required": true } ] } ] },
-  { "entity_id": "switch.boiler", "name": "דוד", "domain": "switch", "class": "switch", "sensitive": false,
+  { "entity_id": "switch.boiler", "name": "דוד", "domain": "switch", "class": "switch", "sensitive": false, "one_by_one": false,
     "area_id": "kitchen", "area_name": "מטבח", "floor_id": "f0", "floor_name": "קומת קרקע", "available": true,
     "selectable": true, "reason": null, "attributes": {},
     "actions": [
@@ -402,7 +402,9 @@ Query `q`, `floor`, `area`, `class`.
 
 Non-selectable entities appear (with reason) when visible and their class is enabled; alarm bypass controls and
 scheduler switches never appear. `args[].type`: `int | float | enum | str | bool`, with `min/max` or `choices` (taken
-from the entity: `hvac_modes`, `fan_modes`, `preset_modes`, `min_temp`/`max_temp`). Limit 500 (`truncated`).
+from the entity: `hvac_modes`, `fan_modes`, `preset_modes`, `min_temp`/`max_temp`). Limit 2000 (`truncated`).
+`one_by_one` (PICK-WHOLE-ROOM-2850): a press on a whole room or floor in the picker leaves the entity out: a sensitive one, and what a group action leaves out, on or off
+(`device_bulk.SwitchPolicy.one_by_one`). It says nothing about `selectable`: a person may still choose it alone. `GET /automations/catalog` carries the same field.
 
 ### 3.4b `GET /schedules/condition-candidates`
 

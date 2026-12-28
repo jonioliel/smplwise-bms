@@ -611,7 +611,7 @@ export class AutomationsMockStore implements AutomationsAdapter {
     const entities: CatalogEntity[] = Object.entries(ENT).filter(([id]) => !id.startsWith('scene.') && !id.startsWith('script.')).filter(([id]) => entityInScope(placeOf(id) ?? { floor: null, area: null }, u.scope, 'watch')).map(([id, e]) => {
       const dom = catalogDomain(id);
       const controllable = !!actionsByDomain[dom] && (wide || !!placeOf(id));
-      return { entity_id: id, name: e.name, domain: dom, floor: entFloor(e.area), area: entArea(e.area), class: e.cls ?? null, state: e.st ?? null, missing: !!e.missing,
+      return { entity_id: id, name: e.name, domain: dom, floor: entFloor(e.area), area: entArea(e.area), class: e.cls ?? null, one_by_one: !!e.cls, state: e.st ?? null, missing: !!e.missing,
         triggers: ['binary_sensor', 'sensor', 'person', 'light', 'switch', 'climate', 'alarm_control_panel', 'lock', 'cover', 'zone', 'media_player'].includes(dom) ? (dom === 'sensor' || dom === 'zone' || dom === 'climate' ? ['state', 'numeric_state'] : ['state']) : [],
         actions: controllable ? (actionsByDomain[dom] ?? []).map((s) => s.action) : [] } as CatalogEntity;
     });

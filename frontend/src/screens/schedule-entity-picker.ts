@@ -2,12 +2,14 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-drawer';
 import '../components/sw-button';
+import '../components/sw-checkbox';
 import '../components/sw-icon';
 import type { IconName } from '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { CLASS_LABEL, getScheduleCatalog, type CatalogEntity, type ScheduleClass } from '../api/schedules';
 import { tr } from '../i18n/msg/automation';
+import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
  * CR-014 S4: "בחירת התקנים" (mockup 08): the devices a schedule may act on, by room or by type, with multi-select. The list is
@@ -16,6 +18,9 @@ import { tr } from '../i18n/msg/automation';
  *
  *   confirm {ids, entities}   the chosen set (the editor adds / removes the difference)
  *   close
+ *
+ * PICK-WHOLE-ROOM-2850: by room, the heading of a floor and of a room is a box that marks its devices at once (./pick-whole.ts). `problem` says why a choice does
+ * not fit in the schedule; it is shown before the confirmation, which waits.
  */
 
 const CLASS_ICON: Record<ScheduleClass, IconName> = {
@@ -24,17 +29,24 @@ const CLASS_ICON: Record<ScheduleClass, IconName> = {
   siren: 'bell', media: 'volume', number: 'ruler', select: 'list',
 };
 
+/** How many of the chosen devices are named above the list; a whole floor would push the list away. */
+const CHIPS = 8;
+
 @customElement('schedule-entity-picker')
 export class ScheduleEntityPicker extends LitElement {
   @property({ type: Boolean, reflect: true }) open = false;
   /** Entity ids already on the schedule. */
   @property({ attribute: false }) selected: string[] = [];
+  @property({ attribute: false }) problem: (ids: string[], entities: CatalogEntity[]) => string = () => '';
   @state() private entities: CatalogEntity[] = [];
   @state() private loading = false;
   @state() private error = '';
   @state() private picked = new Set<string>();
   @state() private q = '';
   @state() private by: 'area' | 'class' = 'area';
+  @state() private cut = false;
+  /** A whole room or floor was marked since the picker opened: the note about a fixed list is shown. */
+  @state() private wholeUsed = false;
   private wasOpen = false;
 
   static styles = css`
@@ -129,6 +141,66 @@ export class ScheduleEntityPicker extends LitElement {
       color: var(--sw-text-3);
       font-weight: var(--sw-fw-regular);
     }
+    /* the box stands in the column of the devices' own boxes; the whole heading is the target */
+    label.whole {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 22px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      min-inline-size: 0;
+      min-block-size: 36px;
+      padding-inline: 4px;
+      border-radius: var(--sw-r-sm);
+      cursor: pointer;
+    }
+    label.whole b {
+      font-weight: inherit;
+      overflow-wrap: anywhere;
+    }
+    h4:has(label.whole) {
+      margin-block: 10px 0;
+    }
+    h4.floor {
+      margin-block-start: 18px;
+      font-size: var(--sw-fs-base);
+      font-weight: var(--sw-fw-bold);
+    }
+    .left {
+      margin: 0 0 4px;
+      padding-inline-start: 34px;
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
+    }
+    .note {
+      margin: 0 0 8px;
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-sm);
+    }
+    /* what has to be known before the confirmation stands beside it, so the list does not move under the finger */
+    .foot {
+      flex: 1;
+      min-inline-size: 0;
+      align-self: center;
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-sm);
+    }
+    .foot.over {
+      color: var(--sw-danger);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      label.whole:hover {
+        background: var(--sw-surface-2);
+      }
+    }
+    @media (max-width: 768px), (pointer: coarse) {
+      label.whole {
+        min-block-size: 44px;
+      }
+      .foot {
+        flex-basis: 100%;
+      }
+    }
     label.item {
       display: grid;
       grid-template-columns: 22px 1fr auto;
@@ -183,6 +255,7 @@ export class ScheduleEntityPicker extends LitElement {
     if (changed.has('open') && this.open && !this.wasOpen) {
       this.picked = new Set(this.selected);
       this.q = '';
+      this.wholeUsed = false;
       void this.load();
     }
     if (changed.has('open')) this.wasOpen = this.open;
@@ -192,7 +265,9 @@ export class ScheduleEntityPicker extends LitElement {
     this.loading = true;
     this.error = '';
     try {
-      this.entities = (await getScheduleCatalog()).entities;
+      const r = await getScheduleCatalog();
+      this.entities = r.entities;
+      this.cut = r.truncated;
     } catch (e) {
       this.error = e instanceof Error ? e.message : tr('לא הצלחנו לטעון את ההתקנים.');
     }
@@ -204,6 +279,46 @@ export class ScheduleEntityPicker extends LitElement {
     if (next.has(id)) next.delete(id);
     else next.add(id);
     this.picked = next;
+  }
+
+  private mark(list: CatalogEntity[]): WholeMark {
+    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one);
+  }
+
+  private press(m: WholeMark) {
+    if (m.on < m.ids.length) this.wholeUsed = true;
+    this.picked = new Set(pressWhole([...this.picked], m));
+  }
+
+  /** The heading of a room or a floor: the box of its devices, the name, and how many of them are marked. Without devices to mark it is a plain heading. */
+  private heading(id: string, name: string, label: string, list: CatalogEntity[], floor = false) {
+    const m = this.mark(list);
+    const cls = floor ? 'floor' : '';
+    if (!m.ids.length) return html`<h4 class=${cls}>${name}<span>${list.length}</span></h4>`;
+    const all = m.on === m.ids.length;
+    return html`<h4 class=${cls}><label class="whole" data-whole=${id}>
+        <sw-checkbox in-label labelHidden label=${label} ?checked=${all} ?indeterminate=${!all && m.on > 0} @change=${() => this.press(m)}></sw-checkbox>
+        <b>${name}</b><span>${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span>
+      </label></h4>
+      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}`;
+  }
+
+  private byPlace(shown: CatalogEntity[]) {
+    const floors = groupByPlace(shown, (e) => ({
+      floor: e.floor_id ? { id: e.floor_id, name: e.floor_name ?? e.floor_id } : null,
+      room: e.area_id ? { id: e.area_id, name: e.area_name ?? e.area_id } : null,
+    }));
+    const named = floors.filter((f) => f.floor).length;
+    return floors.map((f) => html`${f.floor && showsFloor(named, f.rooms.length)
+      ? this.heading(f.floor.id, f.floor.name, tr('כל ההתקנים: {name}', { name: f.floor.name }), f.rooms.flatMap((r) => r.items), true) : nothing}
+      ${f.rooms.map((r) => html`${r.room ? this.heading(r.room.id, r.room.name, tr('כל ההתקנים: {name}', { name: r.room.name }), r.items)
+        : html`<h4>${tr('ללא אזור')}<span>${r.items.length}</span></h4>`}${r.items.map((e) => this.item(e))}`)}`);
+  }
+
+  private byClass(shown: CatalogEntity[]) {
+    const groups = new Map<string, CatalogEntity[]>();
+    for (const e of shown) groups.set(CLASS_LABEL[e.class], [...(groups.get(CLASS_LABEL[e.class]) ?? []), e]);
+    return [...groups.entries()].map(([name, list]) => html`<h4>${name}<span>${list.length}</span></h4>${list.map((e) => this.item(e))}`);
   }
 
   private close() {
@@ -219,14 +334,20 @@ export class ScheduleEntityPicker extends LitElement {
     return this.entities.find((e) => e.entity_id === id)?.name ?? id;
   }
 
+  private item(e: CatalogEntity) {
+    const ok = e.selectable || this.picked.has(e.entity_id);
+    return html`<label class="item ${ok ? '' : 'no'}" data-picker-item=${e.entity_id}>
+      <input type="checkbox" ?disabled=${!ok} .checked=${this.picked.has(e.entity_id)} @change=${() => this.toggle(e.entity_id)} />
+      <span class="nm"><sw-icon name=${CLASS_ICON[e.class]} size="16"></sw-icon>${e.name}${this.by === 'class' && e.area_name ? html`<small>${e.area_name}</small>` : nothing}</span>
+      <small class="${e.sensitive ? 'sens' : ''}">${e.sensitive ? html`<sw-icon name="shield" size="12"></sw-icon> ` : nothing}${this.by === 'area' ? CLASS_LABEL[e.class] : ''}</small>
+      ${!e.selectable && e.reason ? html`<span class="why"><sw-icon name="lock" size="12"></sw-icon>${e.reason.message}</span>` : nothing}
+    </label>`;
+  }
+
   render() {
     const q = this.q.trim().toLowerCase();
     const shown = this.entities.filter((e) => !q || e.name.toLowerCase().includes(q) || (e.area_name ?? '').toLowerCase().includes(q) || e.entity_id.toLowerCase().includes(q));
-    const groups = new Map<string, CatalogEntity[]>();
-    for (const e of shown) {
-      const key = this.by === 'area' ? e.area_name ?? tr('ללא אזור') : CLASS_LABEL[e.class];
-      groups.set(key, [...(groups.get(key) ?? []), e]);
-    }
+    const over = this.loading ? '' : this.problem([...this.picked], this.entities.filter((e) => this.picked.has(e.entity_id)));
     return html`<sw-drawer modal ?open=${this.open} heading=${tr('בחירת התקנים')} subheading=${tr('התקנים ברשותכם בלבד. התקנים שאינם ניתנים לתזמון מסומנים עם הסיבה.')} data-entity-picker @close=${this.close}>
       <div class="tools">
         <div class="search"><input type="search" data-picker-search placeholder=${tr('חיפוש התקן או אזור')} aria-label=${tr('חיפוש התקן')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /><sw-icon name="search" size="15"></sw-icon></div>
@@ -235,30 +356,22 @@ export class ScheduleEntityPicker extends LitElement {
       </div>
       <div class="chosen" data-picker-chosen>
         ${this.picked.size
-          ? [...this.picked].map((id) => html`<span class="chip">${this.nameOf(id)}<button type="button" aria-label=${tr('הסרת {name}', { name: this.nameOf(id) })} @click=${() => this.toggle(id)}><sw-icon name="close" size="12"></sw-icon></button></span>`)
+          ? html`${[...this.picked].slice(0, CHIPS).map((id) => html`<span class="chip">${this.nameOf(id)}<button type="button" aria-label=${tr('הסרת {name}', { name: this.nameOf(id) })} @click=${() => this.toggle(id)}><sw-icon name="close" size="12"></sw-icon></button></span>`)}${this.picked.size > CHIPS ? html`<span class="none" data-more>${tr('ועוד {n}', { n: this.picked.size - CHIPS })}</span>` : nothing}`
           : html`<span class="none">${tr('לא נבחר דבר')}</span>`}
       </div>
+      ${this.cut ? html`<p class="note" data-cut>${tr('מוצגים {n} ההתקנים הראשונים. סימון של חדר או קומה כולל רק אותם.', { n: this.entities.length })}</p>` : nothing}
       ${this.loading
         ? html`<div class="state">${tr('טוען…')}</div>`
         : this.error
           ? html`<div class="state err">${this.error}</div>`
           : !shown.length
             ? html`<div class="state">${tr('לא נמצאו התקנים')}</div>`
-            : [...groups.entries()].map(
-                ([name, list]) => html`<h4>${name}<span>${list.length}</span></h4>
-                  ${list.map((e) => {
-                    const ok = e.selectable || this.picked.has(e.entity_id);
-                    return html`<label class="item ${ok ? '' : 'no'}" data-picker-item=${e.entity_id}>
-                      <input type="checkbox" ?disabled=${!ok} .checked=${this.picked.has(e.entity_id)} @change=${() => this.toggle(e.entity_id)} />
-                      <span class="nm"><sw-icon name=${CLASS_ICON[e.class]} size="16"></sw-icon>${e.name}${this.by === 'class' && e.area_name ? html`<small>${e.area_name}</small>` : nothing}</span>
-                      <small class="${e.sensitive ? 'sens' : ''}">${e.sensitive ? html`<sw-icon name="shield" size="12"></sw-icon> ` : nothing}${this.by === 'area' ? CLASS_LABEL[e.class] : ''}</small>
-                      ${!e.selectable && e.reason ? html`<span class="why"><sw-icon name="lock" size="12"></sw-icon>${e.reason.message}</span>` : nothing}
-                    </label>`;
-                  })}`,
-              )}
-      <div slot="footer" style="display:flex;gap:8px;justify-content:flex-end;inline-size:100%">
+            : this.by === 'area' ? this.byPlace(shown) : this.byClass(shown)}
+      <div slot="footer" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;inline-size:100%">
+        ${over ? html`<span class="foot over" role="alert" data-over>${over}</span>`
+          : this.wholeUsed ? html`<span class="foot" role="status" data-fixed-list>${tr('נבחרו ההתקנים שיש שם עכשיו. התקן חדש לא יצטרף לבד.')}</span>` : nothing}
         <sw-button data-picker-cancel @click=${this.close}>${tr('ביטול')}</sw-button>
-        <sw-button variant="primary" data-picker-ok @click=${this.confirm}>${tr('אישור ({n})', { n: this.picked.size })}</sw-button>
+        <sw-button variant="primary" data-picker-ok ?disabled=${!!over} @click=${this.confirm}>${tr('אישור ({n})', { n: this.picked.size })}</sw-button>
       </div>
     </sw-drawer>`;
   }
