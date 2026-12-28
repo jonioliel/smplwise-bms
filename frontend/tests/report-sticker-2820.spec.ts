@@ -678,7 +678,7 @@ test('the queue: a field that is left while another is being saved is saved too'
     const b = r.request().postDataJSON() as { revision: number; values: Record<string, unknown> };
     sent.push(b);
     edited = { ...edited, ...b.values };
-    await new Promise((done) => setTimeout(done, 300));
+    await new Promise((done) => setTimeout(done, 1000));
     return r.fulfill({ json: { ...first, revision: b.revision + 1, edited } });
   });
   await app(page, 'he', '/tickets');
@@ -687,6 +687,8 @@ test('the queue: a field that is left while another is being saved is saved too'
   await page.locator('[data-intake-row="i1"]').click();
   first = (await (await read).json()) as Record<string, unknown>;
   await page.locator('[data-intake-field="title"]').fill('תקיעה בקומה 3');
+  await page.locator('[data-intake-field="title"]').press('Tab'); // the field is saved when it is left, as by a person
+  await expect.poll(() => sent.length).toBe(1);
   await page.locator('[data-intake-field="priority_key"]').selectOption('low');
   await expect.poll(() => sent).toEqual([{ revision: 1, values: { title: 'תקיעה בקומה 3' } }, { revision: 2, values: { priority_key: 'low' } }]);
   await expect(page.locator('[data-intake-field="title"]')).toHaveValue('תקיעה בקומה 3');
