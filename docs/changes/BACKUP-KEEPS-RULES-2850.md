@@ -15,5 +15,6 @@ Line for the release notes: "A backup now also keeps the choices about the rule 
 reaches, for a new installation."
 
 ## Tests
-`tests/test_backup_keeps_rules_2850.py`. 17 passed on this branch (28.12, workstation). The neighbouring files,
-the backend lint and the rest of the suite did not run on this branch: NOT_RUN.
+`tests/test_backup_keeps_rules_2850.py`. 17 passed on this branch (28.12, workstation). `test_backup` 8, `test_backup_drill`
+13, `test_backup_honest_rest_2830` 17, `test_pre_upgrade_copy_2800` 25 and `test_secfix_restore_settings_2520` 21 passed. The type check of the screens
+and of their tests: no finding. The backend lint and the rest of the suite: NOT_RUN.
