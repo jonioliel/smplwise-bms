@@ -1,11 +1,15 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { sendTo } from './helpers/one-step-route';
+import { settle } from './helpers/settle';
 import { installMfaMock, isPhone } from './mfa-screens-mocks';
 
 // ENTRY-BUDGET-2830: the sections of "החשבון שלי" are a chunk that the user menu fetches when that level opens (shell/account-sections.ts).
 // Nobody fetches it before; every section opens and draws what is in it; a slow answer moves nothing and keeps the keyboard where it was; an
 // answer that did not come says so and is asked for again; the language still changes the whole page; and the sign-out
 // of the remote entry needs nothing of it.
+// the app's service worker would answer for the chunk itself, past page.route
+test.use({ serviceWorkers: 'block' });
+
 const CHUNK = /\/account-sections-[^/?]*\.js(\?.*)?$/;
 const SECTIONS = {
   'data-my-lang': 'sw-lang-prefs [data-my-ui-lang]',
@@ -54,9 +58,11 @@ test('a slow answer: the row says it is loading, nothing moves, and the keyboard
   const row = menu.locator('[data-my-lang] summary');
   await row.focus();
   const boxes = () => menu.locator('ul[data-menu-level="account"] > li').evaluateAll((all) => all.map((li) => Math.round(li.getBoundingClientRect().height)));
+  await settle(page);
   const before = await boxes();
   await page.keyboard.press('Enter');
   await expect(row.locator('[data-section-loading]')).toBeVisible();
+  await settle(page);
   expect(await boxes()).toEqual(before);
   await expect(row).toBeFocused();
   answer();
@@ -108,11 +114,14 @@ test('the remote entry signs out also when the sections did not come', async ({ 
     if (route.request().method() === 'DELETE') signedIn = false;
     return route.fulfill({ json: {} });
   });
+  // a user of the product's own accounts: the session is a cookie, so the page keeps no tokens
+  const me = { user: { id: 'l_01', username: 'admin', display_name: 'מנהל', source: 'local' }, channel: 'remote', remote: { path: '/arx/' }, active: true, bindings: [], permissions_installation: ['video.live'],
+    permissions_any: ['video.live'], has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' };
   await page.route('**/arx/api/v1/me', (route) => (signedIn
-    ? route.fallback()
+    ? route.fulfill({ json: me })
     : route.fulfill({ status: 401, json: { code: 'remote_login_required', user_message: 'נדרשת כניסה', retryable: false } })));
   await page.route(CHUNK, (route) => route.abort());
-  await page.goto('/arx/?design=a#/system/access');
+  await page.goto('/arx/?design=a#/live');
   await page.locator(isPhone(page) ? 'sw-app [data-nav-me]' : 'sw-app [data-profile-menu]').click();
   const menu = page.locator('sw-app sw-user-menu [data-profile-menu-panel]');
   await menu.locator('[data-menu-account]').click();
