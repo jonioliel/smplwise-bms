@@ -37,6 +37,7 @@ export interface BackupBackupManifest {
   missing_files_count?: number;
   without_files?: boolean;
   measured_from?: string[];
+  access_rules?: Record<string, unknown>;
   energy: BackupBackupManifestEnergy;
   water: BackupBackupManifestEnergy;
   sensitive: BackupBackupManifestSensitive;

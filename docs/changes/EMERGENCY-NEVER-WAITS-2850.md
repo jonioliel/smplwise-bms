@@ -1,7 +1,6 @@
 # EMERGENCY-NEVER-WAITS-2850 - an emergency and disarming wait for nothing
 
-A small fix that can ship alone: branch `local/EMERGENCY-NEVER-WAITS-2850`, straight over the 2.83 candidate (2dd3e1d946). Full interface only; nothing changed on the
-server. The measurement is in OPERATE-ONCE-2850.
+Release 2.83.1. Full interface only; nothing changed on the server. The measurement is in OPERATE-ONCE-2850.
 
 ## What was wrong
 A command that gets no answer has no time limit in the browser, and three screens held the wrong thing back until it ended:

@@ -30,7 +30,7 @@ from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from ..test_reset import register_reset
 from . import backup_sensitive as sens
-from . import backup_left_out, backup_measured, backup_space, restore_files, safe_paths
+from . import backup_access_rules, backup_left_out, backup_measured, backup_space, restore_files, safe_paths
 
 log = logging.getLogger("smplwise.backup")
 
@@ -417,7 +417,8 @@ SETTINGS_KEEP = SETTINGS_KEEP | {"security.second_factor_policy", "security.seco
                                  "security.area_rule_doors",  # AREA-RULE-DOORS-2830: the same about opening a door
                                  "security.alarm_pages", "page_access.alarm_told",  # ALARM-PAGES-2830: what closing the alarm pages takes away, and its notice
                                  "access.place_deny_told",  # PLACE-DENY-NOTICE-2830: told once in an installation
-                                 "access.area_rule_told"}  # AREA-RULE-NOTICE-2830: the same
+                                 "access.area_rule_told",  # AREA-RULE-NOTICE-2830: the same
+                                 "access.upgraded_from"}  # UPGRADE-NOTICE-2850: the release that ran before here; a restore writes its own
 # SEC-FIX-2520 SEC-3: the security and remote-access families are kept BY DEFAULT (fail closed): a `security.*` / `remote.*` key is
 # never exported and never restored unless it is named in SETTINGS_TRAVEL - presentation and resource preferences that hold no
 # sign-in or access rule. Every key of the families is classified by name in SETTINGS_KEEP or SETTINGS_TRAVEL
@@ -786,7 +787,7 @@ def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
 
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
               backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None,
-              with_files: bool = True, not_included: list[str] | None = None, start_here: bool = False) -> Path:
+              with_files: bool = True, not_included: list[str] | None = None, start_here: bool = False, access_rules: dict[str, str] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
@@ -845,6 +846,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "missing_files_count": len(missing),
             **({} if with_files else {"without_files": True}),
             **({} if not_included is None else {"not_included": not_included}),
+            **({} if access_rules is None else {backup_access_rules.FIELD: access_rules}),
             **({"measured_from": backup_measured.carried(starts)} if starts else {}),
             "energy": energy,
             "water": water,
@@ -896,7 +898,8 @@ def _check_manifest(m: Any) -> None:
     of earlier versions have fewer."""
     if not isinstance(m, dict) or type(m.get("format")) is not int or m["format"] != FORMAT:
         raise ValueError("unsupported backup format")
-    for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int)):
+    for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int),
+                      (backup_access_rules.FIELD, dict)):
         if m.get(key) is not None and _of(m, key, kind) is None:
             raise ValueError(f"the manifest is damaged ({key})")
     if not all(type(n) is int and _sendable(t) for t, n in (m.get("tables") or {}).items()):
@@ -1053,6 +1056,7 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
     data = snapshot(conn, include_access, include_audit, include_events)
     energy_history, water_history = energy_backup.include_history(conn), water_backup.include_history(conn)
     return {"data": data, "kind": kind, "schema": schema_version(conn), "note": note,
+            "access_rules": backup_access_rules.chosen(conn) if include_access else None,
             "energy_history": energy_history, "water_history": water_history,
             "not_included": backup_left_out.topics(conn, data, energy_history=energy_history, water_history=water_history),
             "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn), "start_here": start_here}
@@ -1063,7 +1067,7 @@ def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, An
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
                     backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"], not_included=p["not_included"],
-                    start_here=p["start_here"])
+                    start_here=p["start_here"], access_rules=p["access_rules"])
     return entry(out)
 
 
@@ -1531,6 +1535,11 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
     if scope == "project+access":
+        # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
+        if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
+            log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
+            if UPDATE_SWITCH_KEY in rules_back:  # UPDATE-SWITCH-RESTORE-2850: only "off" comes back
+                update_switch = {"kept": False, "archive": False, "differed": False}
         if process_hooks:
             from . import support_windows
 
@@ -1580,6 +1589,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     from . import plan_bakes
 
     bakes_swept = plan_bakes.sweep_orphans(settings, conn, swap.remove)  # CR-029 S3: bakes of floors the restored project no longer has
+    if process_hooks and scope == "project+access":
+        from . import upgrade_origin
+
+        upgrade_origin.restored(conn, int(manifest.get("schema_version") or 0), dev_mode=bool(settings.dev_user))  # UPGRADE-NOTICE-2850: the people came with it
     if skipped:
         log.warning("restore skipped %s row(s) with an unsafe id or path", sum(skipped.values()))
     if files_skipped:
@@ -1768,7 +1781,7 @@ def _lease_settings_report(conn: sqlite3.Connection, data: dict[str, list[dict[s
 
 
 def _update_switch(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    """SEC246 L4: the self-update switch a restore keeps (the current value, never the archive's) and what the archive held
+    """SEC246 L4: the self-update switch a restore keeps (the current value, never a row of the archive) and what the archive held
     (None when the archive has no row - every archive written since this rule, and every one from before 2.4.4)."""
     from .self_update import apply_enabled
 
@@ -1869,18 +1882,18 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, Any] | 
             if stored == __version__:
                 return None, None
             data, schema, split = snapshot(conn), schema_version(conn), _energy_backup.split_days(conn)
-            left_out = backup_left_out.topics(conn, data)
+            left_out, rules = backup_left_out.topics(conn, data), backup_access_rules.chosen(conn)
         finally:
             conn.close()
         note = f"before upgrade {stored or 'unknown'} -> {__version__}"
         try:
-            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, not_included=left_out)
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, not_included=left_out, access_rules=rules)
         except (OSError, sqlite3.Error) as exc:
             if not backup_space.is_full(exc):
                 raise
             # BACKUP-SIZE-2820: the tables alone are still the way back on this installation, whose files stay where they are. It is said like a
             # missing copy, and the older ones, which have their files, all stay
-            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False, not_included=left_out)
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False, not_included=left_out, access_rules=rules)
             log.warning("pre-upgrade backup written without the stored files: %s", exc)
             return out, {"to": __version__, "at": now_iso(), "reason": "no_space", "without_files": True, **backup_space.numbers(exc)}
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
