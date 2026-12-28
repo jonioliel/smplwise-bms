@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 from conftest import bind
+from test_alarm import _fresh_limits, alarm_app  # noqa: F401 - fixtures
+from test_alarm_pages_2830 import house  # noqa: F401 - fixture
 from test_area_rule_2830 import API, two  # noqa: F401 - fixture
 from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
 from test_place_deny_2830 import _deny, _role
@@ -11,10 +13,11 @@ from test_wiskey_door_path import ENTRY
 
 from smplwise import startup_steps
 from smplwise.db import now_iso, set_setting
-from smplwise.services import area_rule_notice, backup, door_authority, place_deny_notice
+from smplwise.services import area_rule_notice, backup, door_authority, page_access_alarm, place_deny_notice
 from smplwise.services.access_grants import principal_of
 
 NOTICES = (place_deny_notice, area_rule_notice)
+ALL = (*NOTICES, page_access_alarm)
 
 
 def _before(w, version: str) -> None:
@@ -71,8 +74,8 @@ def _restored(w, monkeypatch, schema: int, scope: str = "project+access", *, sai
     with app.state.db.connection() as conn:
         conn.execute("DELETE FROM bindings")
         if not said_here:
-            conn.executemany("DELETE FROM notifications WHERE source = ?", [(n.SOURCE,) for n in NOTICES])
-        for n in NOTICES:
+            conn.executemany("DELETE FROM notifications WHERE source = ?", [(n.SOURCE,) for n in ALL])
+        for n in ALL:
             set_setting(conn, n.TOLD, "1")
     with app.state.db.connection() as conn:
         backup.restore(s, conn, backup.backups_dir(s) / name, "replace", scope)
@@ -108,6 +111,30 @@ def test_a_restore_before_the_devices_were_read_is_told_at_the_next_start(two, m
     _start(two, [])
     said = _said(two)
     assert said["access.place_deny"] == [] and len(said["access.area_rule"]) == 1
+
+
+def _alarm_said(w) -> int:
+    with w["app"].state.db.connection(mode="read") as conn:
+        return conn.execute("SELECT COUNT(*) FROM notifications WHERE source = ?", (page_access_alarm.SOURCE,)).fetchone()[0]
+
+
+@pytest.mark.parametrize(("schema", "times"), [(269, 1), (275, 1), (276, 0)])
+def test_the_notice_about_the_alarm_pages_comes_with_a_restored_backup_too(house, monkeypatch, schema, times):  # noqa: F811
+    with house["app"].state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET removed_at = ?", (now_iso(),))  # it counts people and pages, no devices
+    _restored(house, monkeypatch, schema)
+    assert _alarm_said(house) == times
+    _start(house, [])
+    assert _alarm_said(house) == times, "once"
+
+
+def test_the_notice_about_the_alarm_pages_is_not_said_again(house, monkeypatch):  # noqa: F811
+    with house["app"].state.db.connection() as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (page_access_alarm.TOLD,))
+    _start(house, [])
+    assert _alarm_said(house) == 1
+    _restored(house, monkeypatch, 275, said_here=True)
+    assert _alarm_said(house) == 1
 
 
 def _keys(w, scope: tuple[str, str]) -> None:
