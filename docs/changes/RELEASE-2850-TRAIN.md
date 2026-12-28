@@ -65,6 +65,7 @@ Two small things, found by the checks on the merged tree and corrected in the br
 | HA-CONNECT-HANG-2850 | `aad96ab193` | Waits for its checks on the test server. It is in `local/TRAIN-2831-DRAFT2`; it is not merged here apart |
 | EMERGENCY-NEVER-WAITS-2850 | `63529606a1` | It is in `local/TRAIN-2831-DRAFT2`; it is not merged here apart |
 | BACKUP-KEEPS-RULES-2850 | `9d2b799d50` | Stands on UPGRADE-NOTICE-2850 and brings it. After it `scripts/api_inventory.py` and `scripts/gen_wire_types.py` run again: one more field in the model of a backup. Waits for its checks on the test server. The small 2.83.1 takes it only up to `b177db273a`; its last commit, `9d2b799d50` (14 more settings), stays for 2.85 and is merged here after the base |
+| SPEC-LANE-CHECK-2850 | `f510099a4c` | Stands on `442c16bc07`, so it comes in only after the base is the published 2.83. A check of the spec files, with its test. No product code |
 | FLOOR-LISTS-2850 | `d894df21d2` | Waits for its checks on the test server. One file of the screen, `screens/plan-studio-panel.ts` |
 | LIST-RATCHET-2850 | `af417994dd` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
@@ -89,6 +90,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
 - [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850, the texts of SIGN-OUT-WAIT-2850 and the two of SEND-ONCE-2850 (**not approved** on 28.12.2026)
+- [ ] `scripts/gate/lint_spec_lane.py --new-since <base>` finds nothing on the last head. On 28.12.2026, before the merges, the specs of the train and of the rows that wait were read with it: none is on the wrong server; three bill specs of ISSUE-DIALOG-EN-2850 name no size in their header, so the gate would run them on a desktop only
 - [ ] the budget of the entry chunk is measured again on the last head: at `b5c85d1969` it is 694,571 B of 699,000 (gzip), 4,429 B are left
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
