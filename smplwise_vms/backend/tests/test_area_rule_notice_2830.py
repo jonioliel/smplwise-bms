@@ -12,7 +12,7 @@ from test_wiskey_door_path import ENTRY
 
 from smplwise import startup_steps
 from smplwise.db import now_iso
-from smplwise.services import area_rule_notice, building_scope, notify_visibility, place_deny_notice
+from smplwise.services import area_rule_notice, building_scope, notify_policy, notify_visibility, place_deny_notice
 from smplwise.services.access_grants import principal_of
 from smplwise.services.notify_policy_en import TEMPLATES_EN
 
@@ -62,21 +62,36 @@ def test_the_administrators_are_told_once_how_many_people_and_devices(two):  # n
     assert _opened(two) == ({"dev-whole"}, {"light.lobby", "lock.front"}), "whoever holds single places had them by the mark before"
     assert _kept(two) == (set(), set()), "nobody holds the keys"
     (row,) = _started(two)
-    assert "מספר המשתמשים: 1." in row["body"] and "התקנים שנפתחו: 2." in row["body"] and "דלתות שנשארו סגורות: 0." in row["body"]
+    assert "משתמשים: 1." in row["body"] and "התקנים שנפתחו: 2." in row["body"] and "דלתות סגורות: 0." in row["body"]
     assert (row["severity"], row["link"]) == ("info", "#/system/diagnostics?tab=buildings")
     said = json.dumps(row, ensure_ascii=False)
     assert "whole" not in said and "lobby" not in said and "lock.front" not in said, "numbers, never who or which"
     assert len(_started(two)) == 1, "once"
 
 
-def test_an_intercom_door_counts_for_every_kind_of_holder(two):  # noqa: F811
+def test_a_door_that_stayed_closed_is_counted_apart(two):  # noqa: F811
+    """One person sees the door now, and still does not open it: a device he sees. The others had it in view before and got nothing: not counted."""
     _door(two)
     everybody = {"dev-whole", "dev-site", "dev-floor", "dev-both"}
     assert _opened(two) == ({"dev-whole"}, {"light.lobby", "lock.front"}) and _kept(two) == (everybody, {"lock.front"})
-    assert _opened(two, older=True) == (set(), set()) and _kept(two, older=True) == (everybody, {"lock.front"}), "an earlier release judged the doors alone by the area"
+    with two["app"].state.db.connection(mode="read") as conn:
+        now = area_rule_notice.opened(conn, dev_mode=True)
+    assert {permission for _who, permission, device in now if device == "lock.front"} & {"devices.read", "door.unlock"} == {"devices.read"}
     _again(two)
-    (row,) = _started(two, (place_deny_notice.FIRST_OF_2820,))
-    assert "מספר המשתמשים: 4." in row["body"] and "התקנים שנפתחו: 0." in row["body"] and "דלתות שנשארו סגורות: 1." in row["body"]
+    (row,) = _started(two)
+    assert "משתמשים: 1." in row["body"] and "התקנים שנפתחו: 2." in row["body"] and "דלתות סגורות: 1." in row["body"]
+
+
+def test_nobody_is_told_when_only_doors_stayed_closed(two):  # noqa: F811
+    _door(two)
+    assert _opened(two, older=True) == (set(), set()) and _kept(two, older=True)[1] == {"lock.front"}, "an earlier release judged the doors alone by the area"
+    _again(two)
+    assert _started(two, (place_deny_notice.FIRST_OF_2820,)) == []
+    with two["app"].state.db.connection() as conn:
+        conn.execute("DELETE FROM bindings WHERE subject_id = 'dev-whole'")
+    assert _opened(two) == (set(), set()) and _kept(two)[1] == {"lock.front"}
+    _again(two)
+    assert _started(two) == []
 
 
 def test_with_the_doors_by_the_mark_they_count_as_opened(two):  # noqa: F811
@@ -128,3 +143,9 @@ def test_the_english_carries_the_numbers_and_the_mark_stays_out_of_a_backup():
 
     assert all(n in TEMPLATES_EN[area_rule_notice.SOURCE][1] for n in ("{number}", "{devices}", "{doors}"))
     assert area_rule_notice.TOLD in backup.SETTINGS_KEEP
+
+
+@pytest.mark.parametrize("lang", ["he", "en"])
+def test_the_whole_text_fits_in_a_notice(lang):
+    _title, body = notify_policy.render(area_rule_notice.SOURCE, {"number": 123, "devices": 456, "doors": 789}, lang)
+    assert body.endswith("789."), "a longer body is cut"

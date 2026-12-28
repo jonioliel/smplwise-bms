@@ -112,8 +112,8 @@ class FloorSet(set):
 OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bulk", "door.unlock", "alarm.arm", "alarm.disarm", "alarm.bypass",
                      "media.control", "media.power", "media.public", "media.bulk", "media.group", "media.queue", "media.cast"})
 _PLACES = ("floor", "building", "site")
-# the permissions that open a door: a lock, and a door, a gate or a garage door that is a cover
-_OPENS = frozenset({"door.unlock", "ha.entity.control", "devices.control", "devices.control_bulk"})
+# the permissions that open a door, and whether everything they reach is one: a lock always, a cover when it is a door, a gate or a garage door
+_OPENS = {"door.unlock": True, "ha.entity.control": False, "devices.control": False, "devices.control_bulk": False}
 
 
 def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: str) -> tuple[bool, FloorSet]:
@@ -176,7 +176,7 @@ def _area_out(conn: sqlite3.Connection, permission: str, mapped_out: frozenset[s
         return mapped_out
     if not everywhere or permission not in _OPENS or not building_scope.doors_by_area(conn):
         return frozenset()
-    if permission == "door.unlock":
+    if _OPENS[permission]:
         return mapped_out
     return mapped_out & {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE domain = 'cover' AND device_class IN ('door', 'garage', 'gate')")}
 

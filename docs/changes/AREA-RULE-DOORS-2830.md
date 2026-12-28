@@ -16,7 +16,7 @@ action that does not open one, follow the first setting.
   cover of the class door, gate or garage, which is opened by the general permission to operate.
 - `PUT /home/area-rule-doors` (needs `rbac.roles.manage` on the installation, audited, checked by `place_guard`); `area_rule_doors` in the mapping document.
 - Settings, "How the mapping behaves", under the first setting; shown only while it changes something.
-- `services/area_rule_notice.py`: the notice after the upgrade counts the doors that stayed closed too.
+- `services/area_rule_notice.py`: the notice after the upgrade counts the doors that stayed closed apart; without a person who got something, there is no notice.
 - The setting is not part of a backup (`SETTINGS_KEEP`).
 
 ## Tests

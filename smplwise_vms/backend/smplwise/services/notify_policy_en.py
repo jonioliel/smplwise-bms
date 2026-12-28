@@ -82,9 +82,8 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
                           'A block on a floor or a building now also applies to devices that belong there by their area, not only to devices marked on the map. '
                           'Users: {number}. See: Settings › Users and permissions.', 'Ended'),
     'access.area_rule': ('The mark on the map decides in a blocked area too',
-                         'A device marked on the map of an allowed floor, whose area is in a blocked place, is now open to view and to operate, '
-                         "by each user's permissions. Doors and locks that were closed stay closed. Users: {number}. Devices opened: {devices}. Doors kept closed: {doors}. "
-                         'To change: Settings › Buildings and mapping › How the mapping behaves.', 'Ended'),
+                         'A device on an allowed floor, whose area is blocked, can now be viewed and operated, by permissions. Closed doors and locks stay closed. '
+                         'Users: {number}. Devices: {devices}. Closed: {doors}.', 'Ended'),
     'notify.mail_people': ('Check the mail addresses of the notifications', '{name} See: Settings › Notifications › Outgoing mail.', 'Ended'),
     'notify.channel': ('Notification channel not working', '{name}.', 'Channel is back'),
     'partner.token_expiring': ('Partner token about to expire', '{name}: valid until {detail}.', 'Ended'),

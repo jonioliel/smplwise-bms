@@ -79,15 +79,16 @@ def _doors(conn: sqlite3.Connection, who: Principal, dev_mode: bool) -> set[str]
 
 
 def tell_after_upgrade(conn: sqlite3.Connection, older: bool = False, *, dev_mode: bool = False) -> int:
-    """Once in an installation. It says how many, never who or which."""
+    """Once in an installation, and only when somebody got something. It says how many, never who or which. A door he may see now and still not open
+    counts as a device he sees; whoever only had a door kept closed is not counted."""
     from . import notify
 
     if get_setting(conn, TOLD):
         return 0
     now = opened(conn, older, dev_mode=dev_mode)
-    doors = kept(conn, now, older, dev_mode=dev_mode)
-    people = {who for who, _permission, _device in now | doors}
+    people = {who for who, _permission, _device in now}
     if people:
+        doors = kept(conn, now, older, dev_mode=dev_mode)
         params = {"number": len(people), "devices": len({e for _who, _permission, e in now}), "doors": len({e for _who, _permission, e in doors})}
         notify.emit(conn, notify.Signal(SOURCE, "system", "area_rule", params=params, link="#/system/diagnostics?tab=buildings"))
     set_setting(conn, TOLD, "1")
