@@ -24,26 +24,28 @@ const SIZES = [
 test.use({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
 test.setTimeout(90_000);
 
-let bundled = '';
-async function bundle(): Promise<string> {
-  bundled ||= (await build({
-    entryPoints: [path.join(HERE, '../src/main.ts')],
-    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(HERE, '../tsconfig.json'), logLevel: 'error',
-    loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
-    define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
-  })).outputFiles[0]!.text;
+const bundled = new Map<string, string>();
+/** The files of the application by address; in parts, because modules that wait for one another do not start inside one file. */
+async function bundle(): Promise<Map<string, string>> {
+  if (!bundled.size)
+    for (const f of (await build({
+      entryPoints: { app: path.join(HERE, '../src/main.ts') },
+      bundle: true, splitting: true, outdir: HERE, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(HERE, '../tsconfig.json'), logLevel: 'error',
+      loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
+      define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
+    })).outputFiles) bundled.set(`/${path.basename(f.path)}`, f.text);
   return bundled;
 }
 /** The page and its script; the mocks a case installs after this answer the API. */
 async function serve(page: Page, clock = true) {
-  const js = await bundle();
+  const files = await bundle();
   const css = readFileSync(path.join(HERE, '../src/styles/base.css'), 'utf8');
   if (clock) await page.clock.install({ time: new Date(NOW_ISO) });
   await page.routeWebSocket(/.*/, () => undefined);
   await page.route(`${ORIGIN}/**`, (r) => {
     const p = new URL(r.request().url()).pathname;
-    if (p === '/app/app.js') return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: js });
-    if (p === '/app/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><script type="module" src="app.js"></script></head><body><sw-app></sw-app></body></html>` });
+    if (files.has(p)) return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: files.get(p)! });
+    if (p === '/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><script type="module" src="app.js"></script></head><body><sw-app></sw-app></body></html>` });
     return r.fulfill({ status: 404, body: '' });
   });
 }
@@ -87,7 +89,7 @@ const spot = async (page: Page, sel: string) => {
   const b = (await page.locator(sel).first().boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
-const look = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { const c = getComputedStyle(el); return [c.opacity, c.backgroundColor, c.color, c.cursor, c.pointerEvents]; });
+const look = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { for (const a of el.getAnimations()) a.finish(); const c = getComputedStyle(el); return [c.opacity, c.backgroundColor, c.color, c.cursor, c.pointerEvents]; });
 
 for (const s of SIZES) {
   test.describe(s.id, () => {
@@ -97,7 +99,7 @@ for (const s of SIZES) {
     test('a double tap on "yes, lock" locks and does not arm; one tap after that arms', async ({ page }) => {
       await serve(page);
       const m = await mockFavs(page, { backDoor: true, armCode: 'none' });
-      await page.goto(`${ORIGIN}/app/#/home/scenes`);
+      await page.goto(`${ORIGIN}/#/home/scenes`);
       await page.locator('sw-home [data-act="scene"][data-scene="leave"]').first().click({ timeout: 45_000 });
       const lock = 'sw-home [data-scene-next="lock"] [data-act="scNextYes"]';
       const arm = 'sw-home [data-scene-next="arm"] [data-act="scNextYes"]';
@@ -118,7 +120,7 @@ for (const s of SIZES) {
       test(`${c.id}: "no" at once, "yes" once the question stood`, async ({ page }) => {
         await serve(page);
         const sent = await c.mock(page);
-        await page.goto(`${ORIGIN}/app/${c.hash}`);
+        await page.goto(`${ORIGIN}/${c.hash}`);
         const opener = page.locator(c.opener).first();
         const yes = page.locator(c.yes);
         await expect(opener).toBeVisible({ timeout: 45_000 });
@@ -128,15 +130,15 @@ for (const s of SIZES) {
         await tap(page, await spot(page, c.no));
         await expect(yes, '"no" closes the question at once').toHaveCount(0);
         await open();
-        const before = await look(page, c.yes);
         await tap(page, await spot(page, c.yes));
         await expect(yes, 'the question is still there').toBeVisible();
         expect.soft(sent(), 'a tap at once sends nothing').toEqual([]);
         await expect(yes, 'said to a screen reader').toHaveAttribute('aria-disabled', 'true');
+        const waiting = await look(page, c.yes); // the pointer is on it, as it is after the wait
         await stand(page);
         await expect(yes).toBeEnabled();
         await expect(yes).not.toHaveAttribute('aria-disabled', 'true');
-        expect(await look(page, c.yes), 'the look does not change').toEqual(before);
+        expect(await look(page, c.yes), 'the look does not change').toEqual(waiting);
         expect(sent()).toEqual([]);
         await tap(page, await spot(page, c.yes));
         await expect.poll(sent).toEqual([c.want]);
@@ -179,7 +181,7 @@ for (const s of PLACES) {
         await page.goto('about:blank');
         await serve(page, !found.length && c === UNDER[0]);
         const sent = await c.mock(page);
-        await page.goto(`${ORIGIN}/app/${c.hash}`);
+        await page.goto(`${ORIGIN}/${c.hash}`);
         const openers = page.locator(c.opener);
         await expect(openers.first()).toBeVisible({ timeout: 45_000 });
         await still(page);
@@ -214,7 +216,7 @@ for (const c of [CASES[0]!, CASES[4]!])
     test(`${c.id}, by the keyboard: ${key} waits as a tap does`, async ({ page }) => {
       await serve(page);
       const sent = await c.mock(page);
-      await page.goto(`${ORIGIN}/app/${c.hash}`);
+      await page.goto(`${ORIGIN}/${c.hash}`);
       await expect(page.locator(c.opener).first()).toBeVisible({ timeout: 45_000 });
       await still(page);
       await page.locator(c.opener).first().press(key);
@@ -232,7 +234,7 @@ test('a screen reader activates "yes" without a pointer: one activation is enoug
   await serve(page);
   const c = CASES[0]!;
   const sent = await c.mock(page);
-  await page.goto(`${ORIGIN}/app/${c.hash}`);
+  await page.goto(`${ORIGIN}/${c.hash}`);
   await expect(page.locator(c.opener).first()).toBeVisible({ timeout: 45_000 });
   await still(page);
   await page.locator(c.opener).first().click();
@@ -245,7 +247,7 @@ test('a screen reader activates "yes" without a pointer: one activation is enoug
 test('the digits of a code and their "ok" never wait', async ({ page }) => {
   await serve(page);
   const m = await mockFavs(page, { armCode: 'pin' });
-  await page.goto(`${ORIGIN}/app/#/home/security`);
+  await page.goto(`${ORIGIN}/#/home/security`);
   await expect(page.locator(act('almArm')).first()).toBeVisible({ timeout: 45_000 });
   await still(page);
   await page.locator(act('almArm')).first().click();
