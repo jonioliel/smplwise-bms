@@ -256,6 +256,7 @@ test('the grid: one booking that is displaced, and a request that is rejected - 
   await inView(page, `${V} cal-peek [data-cal-pk="displace"]`);
   await pk.locator('[data-cal-pk="displace"]').click();
   await expect(said).toContainText('ההזמנה הקודמת נדחקה. צריך להודיע למארגן.');
+  await setRows(page, []); // nothing stands in the way: the stand-in of the server refuses any decision while something does
   await peek();
   await pk.locator('[data-cal-pk="reject"]').click();
   await expect(said).toContainText('הבקשה נדחתה. צריך להודיע למארגן.');
