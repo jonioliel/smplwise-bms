@@ -99,6 +99,7 @@ export class NoticeNewsSources extends LitElement {
 
   /** The server's list is the new baseline, and the boards' pickers get it. */
   private applyAnswer(a: NewsSourcesAnswer, sent?: typeof this.form.draft): void {
+    this.sources = a.sources; // before the host sets it: this element updates first, and would read the list of before once more
     this.read(a.sources, sent);
     this.dispatchEvent(new CustomEvent<NewsSource[]>('news-sources-change', { detail: a.sources, bubbles: true, composed: true }));
   }

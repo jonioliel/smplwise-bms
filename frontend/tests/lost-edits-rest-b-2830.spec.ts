@@ -96,7 +96,10 @@ const CASES: Record<string, Case> = {
       const config = { enabled: true, engine: '', engine_kind: 'local', cloud_enabled: false, cloud_key_set: false, emergency_languages: ['he'], language: 'he', devices: [], max_per_minute: 6, max_text: 200, cooldown_s: 5, volume: null,
         pause_music: false, quiet: { enabled: false, from: '22:00', to: '07:00', days: [], mode: 'suppress', night_volume: null }, notify: { enabled: false, scope: 'area', ref: '', categories: [], min_severity: 'alert' } };
       const templates = structuredClone(TEMPLATES);
-      await page.route(/\/api\/v1\/announcements(\/|\?|$)/, (r) => r.fulfill({ json: new URL(r.request().url()).pathname.endsWith('/config') ? { config, speakers: [], engines: [], history: [], templates } : {} }));
+      await page.route(/\/api\/v1\/announcements(\/|\?|$)/, (r) => {
+        const p = new URL(r.request().url()).pathname;
+        return r.fulfill({ json: p.endsWith('/config') ? { config, speakers: [], engines: [], history: [], templates } : p.endsWith('/areas') ? { areas: [] } : {} });
+      });
       const form = await serveShared(page, 'announcements/templates', { now: { templates }, rows: { templates: 'id' }, view: (now) => now });
       await page.goto('/?design=a#/system/multimedia?tab=announce');
       const at = page.locator('sw-app system-multimedia system-announcements system-announce-templates');

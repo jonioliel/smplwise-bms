@@ -70,6 +70,7 @@ export class SystemAnnounceTemplates extends LitElement {
   }
 
   private async save() {
+    if (!this.form.ready || this.busy) return;
     const t = announceText();
     const problem = templatesProblem(this.draft);
     if (problem) {
@@ -117,8 +118,8 @@ export class SystemAnnounceTemplates extends LitElement {
         <div class="grid">
           <span>${t.kind}</span>
           <sw-field><select data-announce-template-kind aria-label=${t.kind} @change=${(e: Event) => this.edit(setKind(this.draft, x.id, (e.target as HTMLSelectElement).value as AnnounceTemplateKind))}>
-            <option value="routine" ?selected=${x.kind === 'routine'}>${t.kindRoutine}</option>
-            <option value="emergency" ?selected=${x.kind === 'emergency'}>${t.kindEmergency}</option></select></sw-field>
+            <option value="routine" .selected=${x.kind === 'routine'}>${t.kindRoutine}</option>
+            <option value="emergency" .selected=${x.kind === 'emergency'}>${t.kindEmergency}</option></select></sw-field>
           ${ANNOUNCE_LANGS.map((l) => html`
             <span>${t.tplName} · ${t.langName[l]}</span>
             <input type="text" maxlength=${NAME_MAX} data-announce-template-name=${l} dir=${l === 'he' ? 'rtl' : 'ltr'} aria-label=${`${t.tplName} ${t.langName[l]}`} .value=${x.name[l] ?? ''}

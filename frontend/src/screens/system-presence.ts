@@ -359,8 +359,8 @@ export class SystemPresence extends LitElement {
         <div class="grid" data-presence-sensors>${SENSOR_KEYS.map((k) => html`<label class="chk"><input type="checkbox" data-presence-sensor=${k} .checked=${d.sensors_allowed.includes(k)} ?disabled=${!editable || this.busy} @change=${(e: Event) => this.toggleSensor(k, (e.target as HTMLInputElement).checked)} /> ${SENSOR_LABEL[k]}</label>`)}</div>
         <div class="row" data-presence-row="wifi-mode"><span class="lbl">${tr('התאמת Wi-Fi לאתר')}<span class="muted">${tr('בטלפון: הטלפון שולח רק "מחובר לרשת אתר"; בשרת: הטלפון שולח גיבוב של שם הרשת והשרת משווה')}</span></span>
           <sw-field><select data-presence-wifi-mode ?disabled=${!editable || this.busy} @change=${(e: Event) => this.patch({ wifi_match_mode: (e.target as HTMLSelectElement).value as 'phone' | 'server' })}>
-            <option value="phone" ?selected=${(d.wifi_match_mode ?? 'phone') === 'phone'}>${tr('בטלפון (ברירת מחדל)')}</option>
-            <option value="server" ?selected=${d.wifi_match_mode === 'server'}>${tr('בשרת (גיבוב)')}</option>
+            <option value="phone" .selected=${(d.wifi_match_mode ?? 'phone') === 'phone'}>${tr('בטלפון (ברירת מחדל)')}</option>
+            <option value="server" .selected=${d.wifi_match_mode === 'server'}>${tr('בשרת (גיבוב)')}</option>
           </select></sw-field></div>
         <div class="row" data-presence-row="value-check"><span class="lbl">${pt('valueCheck')}<span class="muted">${pt('valueCheckHint')}</span></span>
           <sw-segmented label=${pt('valueCheck')} data-presence-value-check value=${valueCheckOf(d.value_check)} ?disabled=${!editable || this.busy} @change=${(e: CustomEvent<SegmentedChange>) => this.patch({ value_check: e.detail.value as ValueCheck })}
@@ -369,7 +369,7 @@ export class SystemPresence extends LitElement {
         <textarea data-presence-notice maxlength="8000" placeholder=${tr('טקסט ההודעה לעובדים (ניסוח משפטי של בעל המערכת)')} .value=${d.notice_text} ?disabled=${!editable || this.busy} @input=${(e: Event) => this.patch({ notice_text: (e.target as HTMLTextAreaElement).value })}></textarea>
         <div class="row" data-presence-row="retention"><span class="lbl">${tr('שמירת יומן הדיווחים')}</span>
           <sw-field><select data-presence-retention ?disabled=${!editable || this.busy} @change=${(e: Event) => this.patch({ retention_days: Number((e.target as HTMLSelectElement).value) })}>
-            ${RETENTION_CHOICES.map((n) => html`<option value=${n} ?selected=${d.retention_days === n}>${tr('{n} ימים', { n })}</option>`)}
+            ${RETENTION_CHOICES.map((n) => html`<option value=${n} .selected=${d.retention_days === n}>${tr('{n} ימים', { n })}</option>`)}
           </select></sw-field></div>
       </sw-card>
       <sw-card heading=${tr('חיישנים נדרשים לשימוש מהאפליקציה')} subheading=${tr('מי שלא הפעיל חיישן נדרש לא ייכנס מהאפליקציה; מנהלי מערכת לעולם לא נחסמים')} data-presence-policy>

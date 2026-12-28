@@ -428,7 +428,7 @@ export class SystemMessagingAccounts extends LitElement {
   // ---------------------------------------------------------------- actions
 
   private async save(confirmQueued = false): Promise<void> {
-    if (!this.view || !this.draft || this.busy) return;
+    if (!this.view || !this.draft || this.busy || this.shared?.both.length) return;
     for (const a of this.draft.accounts) {
       const p = pacingProblem(this.view, a.pacing);
       if (p) {
@@ -568,7 +568,7 @@ export class SystemMessagingAccounts extends LitElement {
     return html`<div class="usegroup" data-use=${use.key}>
       <div class="row"><span class="lbl">${use.label}<span class="muted">${sub}${use.queued ? ` · ${wt('queued', { n: use.queued })}` : ''}</span>${this.warnChips(useWarnings(view, use.key, null))}</span>
         <span class="ctl"><sw-field><select class="in" data-use-pick=${use.key} aria-label=${use.label} ?disabled=${!this.editable || this.busy} @change=${(e: Event) => this.setUse(use.key, (e.target as HTMLSelectElement).value)}>
-          ${useOptions(view, draft, use).map((o) => html`<option value=${o.value} ?selected=${o.value === value}>${o.label}</option>`)}
+          ${useOptions(view, draft, use).map((o) => html`<option value=${o.value} .selected=${o.value === value}>${o.label}</option>`)}
         </select></sw-field></span></div>
       ${use.per_department && depts.length ? html`
         <button type="button" class="linkbtn depts" aria-expanded=${String(open)} data-depts-toggle=${use.key} @click=${() => (this.openDepts = { ...this.openDepts, [use.key]: !open })}><sw-icon name="chevronDown" size="14"></sw-icon>${wt('deptsToggle', { n: depts.length })}</button>
@@ -577,7 +577,7 @@ export class SystemMessagingAccounts extends LitElement {
           const dv = draft.uses[k] ?? '';
           return html`<div class="row dept" data-dept-row=${d.id}><span class="lbl">${bidi(d.name)}<span class="muted">${dv ? wt('deptOwn') : wt('deptDefault')}</span>${this.warnChips(useWarnings(view, use.key, d.id))}</span>
             <span class="ctl"><sw-field><select class="in" data-dept-pick=${k} aria-label=${d.name} ?disabled=${!this.editable || this.busy} @change=${(e: Event) => this.setUse(k, (e.target as HTMLSelectElement).value)}>
-              ${useOptions(view, draft, use, true).map((o) => html`<option value=${o.value} ?selected=${o.value === dv}>${o.label}</option>`)}
+              ${useOptions(view, draft, use, true).map((o) => html`<option value=${o.value} .selected=${o.value === dv}>${o.label}</option>`)}
             </select></sw-field></span></div>`;
         }) : nothing}` : nothing}
     </div>`;

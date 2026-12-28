@@ -306,7 +306,7 @@ export class SystemMultimedia extends LitElement {
   }
 
   private async saveRemote() {
-    if (!this.remote) return;
+    if (!this.remote || !this.remoteDirty || this.remoteEdit?.both.length) return;
     this.error = ''; // FIX-SA5-2573 / SA5-07
     try {
       this.remote = this.remoteBase = await media().saveRemoteDefault(this.remote, this.remoteBase ?? this.remote);
