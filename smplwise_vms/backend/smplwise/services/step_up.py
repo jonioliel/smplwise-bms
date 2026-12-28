@@ -148,6 +148,9 @@ READ_ONLY_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/access-control/installer/platform/maintenance/preview"): "a maintenance preview - nothing is queued",
     ("POST", "/tickets/admin/message-templates/preview"): "renders a template with sample values",
     ("POST", "/tickets/rules/test"): "a dry run of a rule on a read connection",
+    # Rests on the id: random, given only to the person who opened the upload, never listed by a route and never written to the audit log. Keep it so.
+    ("PUT", "/backups/uploads/{upload_id}"): "one part of an upload that `POST /backups/uploads` opened behind the gate, into a file nothing reads "
+                                             "before `finish`, which asks again (BACKUP-UPLOAD-PARTS-2820: a large file has hundreds of parts)",
 }
 
 API_PREFIX = "/api/v1"
