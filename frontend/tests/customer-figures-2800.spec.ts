@@ -9,6 +9,9 @@ import { at } from './page-access-mock';
 // A11Y-EXTREME-2800: a phone number and a consumption are whole wherever a customer is shown (invented customers only).
 //   npx playwright test tests/customer-figures-2800.spec.ts --project=desktop --workers=2
 
+/** The strip names a month of last year with its year, so its labels are longer from 1 January. */
+const WHEN = [['', ''], [', in January', '2027-01-05']] as const;
+
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'desktop', 'every size is set here'); });
 
 for (const [width, height] of [[360, 740], [768, 1024], [1024, 768], [1366, 768]] as const) {
@@ -26,15 +29,17 @@ for (const [width, height] of [[360, 740], [768, 1024], [1024, 768], [1366, 768]
     expect(cut).toEqual([]);
   });
 
-  for (const [what, amount] of [['a shop', '98214030.55'], ['a flat', '412.4']] as const) {
-    test(`the last consumption has its figure and its unit over the residents of a unit, ${what}, ${width}x${height}`, async ({ page }) => {
+  for (const [what, amount] of [['a shop', '98214030.55'], ['a flat', '412.4']] as const) for (const [when, today] of WHEN) {
+    test(`the last consumption has its figure and its unit over the residents of a unit, ${what}, ${width}x${height}${when}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await residents(page, true, 'he', ['energy.view', 'energy.bills', 'energy.manage', 'water.view', 'water.manage', 'water.bills']);
+      if (today) await page.clock.setFixedTime(new Date(`${today}T10:00:00+02:00`));
       const w = unitWire('u412');
       await page.route('**/api/v1/customers/units/u412', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...w, bills: { to_pay: '1595222.95', open: 60, late: 3 }, use: { power: { ends_on: '2026-11-30', amount }, water: null } }) }));
       await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
       const strip = page.locator('customer-unit-strip');
       await expect(strip).toContainText('1,595,222.95');
+      await expect(strip).toContainText(today ? 'נובמבר 2026' : 'נובמבר');
       const cut = await strip.evaluate(async (host) => {
         const el = host as HTMLElement & { tight: boolean; updateComplete: Promise<unknown> };
         el.tight = false; // with all the figures, before it measures its room again
