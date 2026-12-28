@@ -130,6 +130,16 @@ def test_a_vendor_and_its_person(s4):
     assert s4.c.post(f"{API}/tickets/contacts/{s4.vendor['id']}/erase", json={"confirm": True}).status_code == 409, "persons first"
 
 
+def test_the_list_of_the_persons_names_their_company(s4):
+    """CONTACT-COMPANY-2850: also when the companies are not part of the answer (persons only, a search that finds the person)."""
+    vid, name = s4.vendor["id"], s4.vendor["display_name"]
+    pid = s4.add_contact(display_name="אלון", vendor_id=vid).json()["id"]
+    for q in ({}, {"kind": "person"}, {"q": "אלון"}, {"kind": "person", "q": "אלון"}):
+        row = next(c for c in listing(s4, "joni", **q).json()["contacts"] if c["id"] == pid)
+        assert (row["vendor_id"], row["vendor_name"]) == (vid, name), q
+    assert {c["vendor_name"] for c in listing(s4, "joni", kind="person").json()["contacts"] if not c["vendor_id"]} <= {None}
+
+
 def test_a_stale_revision_is_409(s4):
     cid = s4.contact["id"]
     rev = s4.contact_rev(cid)
