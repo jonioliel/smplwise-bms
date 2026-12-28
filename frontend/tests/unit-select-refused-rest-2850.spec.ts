@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mount } from './helpers/form-page';
-import { Server, choose, openScreen, refused } from './helpers/refused-list';
+import { Server, WHY, choose, openScreen, refused } from './helpers/refused-list';
 import { DEPTS, adminDept } from './tickets-mocks';
 
 // SELECT-REFUSED-2850: the other screens whose lists save the moment something is chosen. The reason is in unit-select-refused-2850.spec.ts.
@@ -102,9 +102,10 @@ test('a screen of the multimedia', async ({ page }) => {
   await mount(page, 'system-multimedia', {});
   await set(page, 'system-multimedia', { editing: ['tv'] });
   const form = page.locator('[data-mm-form="tv"]');
-  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'screen', 'speaker', 'chosen, open');
-  await refused(server, 'profile', form.locator('[data-mm-profile]'), 'generic', 'lg_webos', 'chosen, open');
-  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp', 'chosen, open');
+  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'screen', 'speaker');
+  await refused(server, 'profile', form.locator('[data-mm-profile]'), 'generic', 'lg_webos');
+  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp');
+  await expect.soft(page.locator('system-multimedia').getByText(WHY)).toBeVisible({ timeout: 1000 });
 });
 
 test('a player of the multimedia', async ({ page }) => {
@@ -113,9 +114,10 @@ test('a player of the multimedia', async ({ page }) => {
   await mount(page, 'system-multimedia-players', {});
   await set(page, 'system-multimedia-players', { editing: ['box'] });
   const form = page.locator('[data-mm-form="box"]');
-  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'speaker', 'player', 'chosen, open');
-  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp', 'chosen, open');
-  await refused(server, 'room', form.locator('[data-mm-area]'), '', 'a1', 'chosen, open');
+  await refused(server, 'kind', form.locator('[data-mm-kind]'), 'speaker', 'player');
+  await refused(server, 'amplifier', form.locator('[data-mm-link]'), '', 'amp');
+  await refused(server, 'room', form.locator('[data-mm-area]'), '', 'a1');
+  await expect.soft(page.locator('system-multimedia-players').getByText(WHY)).toBeVisible({ timeout: 1000 });
 });
 
 test('the casting to screens', async ({ page }) => {

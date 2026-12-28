@@ -9,11 +9,14 @@ is saved. Where the next person or device is drawn in the same place, the list s
 ## The cause
 The options marked the current value with the `selected` attribute, which is only the default of an option: once somebody picked an option by hand, the browser no
 longer reads it. After a refusal the saved value is the same as before, so a plain property has nothing to write either. The options now compare with the page
-itself: `.selected=${savedValue(...)}`, or `live(...)` in the multimedia and in the list of the password reset.
+itself: `.selected=${savedValue(...)}`, or `live(...)` in the list of the password reset.
 
 While a save is on its way the list is disabled and keeps what was chosen; after the answer it shows the value that is saved. `components/saved-value` does this
 for the lists that are disabled during a save. A list that is drawn for another row or another person meanwhile shows the value of that one at once. The list of
-the password reset shows the saved value also during the save. The lists of the multimedia are not disabled during a save, as before.
+the password reset shows the saved value also during the save.
+
+The lists of a device in the two screens of the multimedia were not disabled during a save. They are now, all of the same device together. The first of the two
+screens (`system-multimedia`) also lost the message of a refusal, because the reading after it cleared it; the message now stays.
 
 ## Where
 | File under `frontend/src` | Lists |
@@ -46,8 +49,9 @@ A workstation, 2026-12-28, on 57326557a6 with this change and ALARM-USER-CLEAN-2
 | `unit-select-refused-rest-2850.spec.ts` on the change | 9 passed, in two runs |
 
 The runs above are on 61a7f25d55, where a list went back to the saved value already during the save. `components/saved-value` and the cases with a held answer
-(what the list shows while it is saved, and a refusal that comes when another person or row is drawn) came after it. NOT_RUN on them: everything, the two specs above and
-`unit-alarm-user-clean-2850.spec.ts` included.
+(what the list shows while it is saved, and a refusal that comes when another person or row is drawn) came after it. The two specs above and
+`unit-alarm-user-clean-2850.spec.ts` on them: 17 passed, 1 failed on d58417fa83 (a player of the multimedia: with an older message on the screen the choice jumped back during the
+save), and 18 passed with the change of the two multimedia screens.
 
 NOT_RUN: types, lint, the screen specs of these screens, the whole unit suite and the full gate.
 

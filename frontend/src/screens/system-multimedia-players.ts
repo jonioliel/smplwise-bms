@@ -1,7 +1,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { savedValue } from '../components/saved-value';
 import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-toggle';
@@ -89,6 +89,7 @@ export class SystemMultimediaPlayers extends LitElement {
   @state() private view: ListView = { ...DEFAULT_VIEW };
   @state() private npOpen = false;
   @state() private saved = '';
+  @state() private saving = '';
   @state() private error = '';
   @state() private note = '';
   @state() private deleting: GroupPreset | null = null;
@@ -336,6 +337,16 @@ export class SystemMultimediaPlayers extends LitElement {
 
   // ------------------------------------------------------------------------------------------------ writes
 
+  /** Chosen in a list: until the answer it stays chosen, and the lists of the device are disabled (SELECT-REFUSED-2850). */
+  private async pick(d: AdminDevice, p: AdminDevicePatch) {
+    this.saving = d.key;
+    try {
+      await this.patchDevice(d, p);
+    } finally {
+      this.saving = '';
+    }
+  }
+
   private async patchDevice(d: AdminDevice, p: AdminDevicePatch) {
     this.error = '';
     try {
@@ -506,15 +517,15 @@ export class SystemMultimediaPlayers extends LitElement {
           <input type="text" .value=${d.name} maxlength="60" data-mm-name=${d.key} @change=${(e: Event) => void this.patchDevice(d, { display_name: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="f">${tr('סוג')}
-          ${d.kind === 'group' ? html`<span>${ANY_KIND_LABEL.group}</span>` : html`<sw-field><select data-mm-kind=${d.key} @change=${(e: Event) => void this.patchDevice(d, { kind: (e.target as HTMLSelectElement).value as AdminDevice['kind'] })}>
-            ${KIND_CHOICES.map((k) => html`<option value=${k} .selected=${live(d.kind === k)}>${ANY_KIND_LABEL[k]}</option>`)}
+          ${d.kind === 'group' ? html`<span>${ANY_KIND_LABEL.group}</span>` : html`<sw-field><select data-mm-kind=${d.key} ?disabled=${this.saving === d.key} @change=${(e: Event) => void this.pick(d, { kind: (e.target as HTMLSelectElement).value as AdminDevice['kind'] })}>
+            ${KIND_CHOICES.map((k) => html`<option value=${k} .selected=${savedValue(this.saving === d.key, d.kind === k, d.key)}>${ANY_KIND_LABEL[k]}</option>`)}
           </select></sw-field>`}
         </label>
         <span class="f">${tr('זיהוי')}<sw-badge kind=${d.confidence === 'weak' ? 'stale' : 'neutral'} label=${CONFIDENCE_LABEL[d.confidence]}></sw-badge></span>
         <label class="f">${tr('חדר')}
           ${unplaced && this.areas.length
-            ? html`<sw-field><select data-mm-area=${d.key} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) void this.patchDevice(d, { area_id: v }); }}>
-                <option value="" .selected=${live(true)}>${tr('ללא חדר')}</option>${this.areas.map((a) => html`<option value=${a.id}>${a.name}${a.floor_name ? ` · ${a.floor_name}` : ''}</option>`)}</select></sw-field>`
+            ? html`<sw-field><select data-mm-area=${d.key} ?disabled=${this.saving === d.key} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) void this.pick(d, { area_id: v }); }}>
+                <option value="" .selected=${savedValue(this.saving === d.key, true, d.key)}>${tr('ללא חדר')}</option>${this.areas.map((a) => html`<option value=${a.id}>${a.name}${a.floor_name ? ` · ${a.floor_name}` : ''}</option>`)}</select></sw-field>`
             : html`<span data-mm-place=${d.key}>${place || tr('ללא חדר')}</span>`}
         </label>
         ${d.zones?.length ? html`<span class="f">${tr('אזורים')}<span>${d.zones.map((z) => z.name).join(' · ')}</span></span>` : nothing}
@@ -522,9 +533,9 @@ export class SystemMultimediaPlayers extends LitElement {
       </div>
       <div class="line">
         ${d.kind !== 'receiver' && d.kind !== 'group' ? html`<label class="f">${tr('מגבר מקושר')}
-          <sw-field><select data-mm-link=${d.key} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.patchDevice(d, { audio_link_key: v || null }); }}>
-            <option value="" .selected=${live(!d.audio_link_key)}>${tr('ללא')}</option>
-            ${amps.map((r) => html`<option value=${r.key} .selected=${live(d.audio_link_key === r.key)}>${r.name}</option>`)}
+          <sw-field><select data-mm-link=${d.key} ?disabled=${this.saving === d.key} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.pick(d, { audio_link_key: v || null }); }}>
+            <option value="" .selected=${savedValue(this.saving === d.key, !d.audio_link_key, d.key)}>${tr('ללא')}</option>
+            ${amps.map((r) => html`<option value=${r.key} .selected=${savedValue(this.saving === d.key, d.audio_link_key === r.key, d.key)}>${r.name}</option>`)}
           </select></sw-field></label>` : nothing}
         <label class="f">${tr('תקרת עוצמה')}
           <input type="number" min="0" max="100" .value=${d.volume_max === null ? '' : String(d.volume_max)} placeholder=${tr('ללא')} data-mm-volmax=${d.key}
