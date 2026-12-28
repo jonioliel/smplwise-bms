@@ -150,7 +150,8 @@ def test_ratchet_fails_only_when_a_count_goes_up(tmp_path):
 
 
 def _list(options: str) -> str:
-    return "export const t = (h) => html`<select @change=${(e) => h.set(e.target.value)}>" + options + "</select>`;\n"
+    # in an sw-field, as every list is written: a bare one is refused by native-select
+    return "export const t = (h) => html`<sw-field><select @change=${(e) => h.set(e.target.value)}>" + options + "</select></sw-field>`;\n"
 
 
 OLD_LIST = _list('<option value="" ?selected=${!h.x}>-</option>${h.all.map((o) => html`<option value=${`u:${o.id}`} ?selected=${o.id === h.x}>${o.name}</option>`)}')

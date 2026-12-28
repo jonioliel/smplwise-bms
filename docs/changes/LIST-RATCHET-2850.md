@@ -28,7 +28,8 @@ only lowers (the other metrics too). If it says "NOT raised", a branch brought a
 
 ## Tests
 `smplwise_vms/backend/tests/test_build_guards_2438.py`: a new list in the old writing is refused and the same list with `live` passes, also for an option built away from its list; a
-list with only some options marked is refused. NOT_RUN when this was written. The script itself was run on this tree: no count above the baseline.
+list with only some options marked is refused. 14 passed on the workstation
+(2026-12-28 13:01). `test_release_check.py`: NOT_RUN when this was written.
 
 ## For the register
 LIST-RATCHET-2850, release 2.85. To REVIEW once merged.
