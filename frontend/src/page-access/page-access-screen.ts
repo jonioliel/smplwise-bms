@@ -1007,7 +1007,7 @@ export class PageAccessScreen extends LitElement {
       if (s && s.kind === kind && s.id === this.subjectId && !all.some((x) => x.id === s.id)) return [{ id: s.id, name: s.name }, ...all];
       return [...all];
     };
-    const options = (kind: SubjectKind, all: readonly Named[]) => all.map((x) => html`<option value=${`${kind}/${x.id}`} ?selected=${`${kind}/${x.id}` === here}>${x.name}</option>`);
+    const options = (kind: SubjectKind, all: readonly Named[]) => all.map((x) => html`<option value=${`${kind}/${x.id}`} .selected=${`${kind}/${x.id}` === here}>${x.name}</option>`);
     const users = list('user', this.users);
     const roles = list('role', this.roles);
     return html`<sw-field class="who"><select aria-label=${pt('who')} title=${pt('who')} data-who .value=${here} @change=${(e: Event) => void this.pickWho(e.target as HTMLSelectElement)}>
@@ -1058,13 +1058,13 @@ export class PageAccessScreen extends LitElement {
     const mode = html`<sw-segmented label=${pt('mode')} data-mode .options=${modes} value=${doc.subject.admin ? 'perm' : a.mode} ?disabled=${lock} ?block=${phone} size=${phone ? 'sm' : 'md'}
       @change=${(e: CustomEvent<SegmentedChange>) => this.setAccess({ ...a, mode: e.detail.value as AccessMode })}></sw-segmented>`;
     const home = html`${phone ? nothing : html`<span class="lbl">${pt('home')}</span>`}<sw-field label=${phone ? pt('home') : ''}><select aria-label=${pt('home')} data-home ?disabled=${lock || !openPages.length} @change=${(e: Event) => this.setAccess({ ...a, home: (e.target as HTMLSelectElement).value })}>
-      ${openPages.length ? html`<option value="" ?selected=${!openPages.some((p) => p.href === a.home)}>${pt('homeAuto')}</option>` : html`<option value="">${pt('homeNone')}</option>`}
-      ${open.map((x) => html`<optgroup label=${x.label}>${pagesOf(x).map((p) => html`<option value=${p.href} ?selected=${p.href === a.home}>${p.label}</option>`)}</optgroup>`)}
+      ${openPages.length ? html`<option value="" .selected=${!openPages.some((p) => p.href === a.home)}>${pt('homeAuto')}</option>` : html`<option value="">${pt('homeNone')}</option>`}
+      ${open.map((x) => html`<optgroup label=${x.label}>${pagesOf(x).map((p) => html`<option value=${p.href} .selected=${p.href === a.home}>${p.label}</option>`)}</optgroup>`)}
     </select></sw-field>`;
     const templates = phone
       ? html`<sw-field label=${pt('templates')}><select data-templates ?disabled=${lock} @change=${(e: Event) => { const el = e.target as HTMLSelectElement; const v = el.value as Template | ''; el.value = t; if (v) this.pickTemplate(v); }}>
-          <option value="" ?selected=${!t}>${pt('t_none')}</option>
-          ${(['live', 'view', 'norec'] as const).map((k) => html`<option value=${k} ?selected=${t === k}>${pt(`t_${k}`)}</option>`)}
+          <option value="" .selected=${!t}>${pt('t_none')}</option>
+          ${(['live', 'view', 'norec'] as const).map((k) => html`<option value=${k} .selected=${t === k}>${pt(`t_${k}`)}</option>`)}
         </select></sw-field>`
       : html`<span class="lbl">${pt('templates')}</span><sw-chip-choice label=${pt('templates')} data-templates value=${t} ?disabled=${lock} .options=${(['live', 'view', 'norec'] as const).map((k) => ({ value: k, label: pt(`t_${k}`) }))}
           @change=${(e: CustomEvent<ChipChoiceChange>) => this.pickTemplate(e.detail.value as Template)}></sw-chip-choice>`;
