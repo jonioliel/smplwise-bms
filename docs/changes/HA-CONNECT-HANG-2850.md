@@ -24,7 +24,7 @@ Every user of `ws_session` has the limit, not the sync alone. They already handl
 
 `tests/test_ha_connect_hang_2850.py`, against a WebSocket server on the same machine: both steps, at the first attempt and after a session that worked.
 Without the change six of the nine cases fail: no other attempt (4), and nothing in the summary after a start (2). With it all nine pass.
-Run on a PC, one file at a time: this file, `test_followups_2406.py` and `test_ha_restart_status.py` passed. NOT_RUN: the rest of the suite.
+Run on a PC, one file at a time: this file, `test_followups_2406.py`, `test_ha_restart_status.py` and `test_ha_sync_1000.py` passed. NOT_RUN: the rest of the suite.
 
 ## Not changed
 
