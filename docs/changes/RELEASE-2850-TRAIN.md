@@ -43,6 +43,9 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 30 | AUTOMATIONS-WRITE-UNKNOWN-2850 | `782f5b92d1` | `d283e4914f` |
 | 31 | STEP-UP-LOCAL-METHOD-2850 | `7634203027` | `5fea444a58` |
 | 32 | CAMERA-BIG-CSP-2850 | `c558ceeebd` | `5030bd5edc` |
+| 33 | REPORT-PAGE-PLACES-2850, its last commit (row 2) | `aafd56f202` | `a02be2fbd1` |
+| 34 | CUSTOMER-NEW-SPEC-2850 | `6aef0853b5` | `0c45f07804` |
+| 35 | BILLS-LIST-GUESS-2850 | `a0045013c3` | `d250bca650` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -82,6 +85,11 @@ its own side is taken, and the other lists of the file stay as in the train.
 - STEP-UP-LOCAL-METHOD-2850: asking on the local network also needs an authenticator code. Server only. **Its text is not approved**
 - CAMERA-BIG-CSP-2850: the enlarged picture of a camera card keeps its look under the strict policy
 
+- REPORT-PAGE-PLACES-2850, the last commit: a photo that comes with the second try of a report joins the report; server only
+- CUSTOMER-NEW-SPEC-2850: tests only
+- BILLS-LIST-GUESS-2850: the first page of the electricity bills fits the window of a computer
+
+The head of the train before the rows 33 to 35 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
 The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
 
 ## 2. Migrations
@@ -174,3 +182,5 @@ texts of the refusals and the count forms - passed. On `d283e4914f`, before the 
 the design ratchet and the strictness of the requests - passed. The unused exports: NOT_RUN on this head, they are in the list of the test server.
 
 NOT_RUN on the merged tree of today: the test server (one list is ready), the whole set of unit specs, the browser specs, the full gate. Nothing was installed at a site.
+
+After the rows 33 to 35 nothing ran on the merged tree yet: NOT_RUN. BILLS-LIST-GUESS-2850 has its own checks in its document, and its specs and those of the other two are in the list of the test server.
