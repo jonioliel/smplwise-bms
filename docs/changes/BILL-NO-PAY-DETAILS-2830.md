@@ -84,7 +84,7 @@ Measured on it, a workstation, 2026-12-28, the longest cases only: 16 passed. Pi
 | Water, English | 147 | 79 | 114 | scrolls, 92 too long |
 
 On the low phone the buttons stay on the screen without scrolling, whole and with nothing over them, and the spec asks for that there. What lies below the edge is the field of the
-reason, and in English also the end of the line about the payment details. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
+reason, and in the electricity dialog in English also the end of the line about the payment details. "Issue anyway" is disabled until the reason is written, so there the field is found by scrolling. NOT_RUN on it: the other cases of the spec, types, lint, and the same spec on the other computer.
 
 NOT_RUN: the screen spec on the code before this row, the full gate, a real installation.
 
