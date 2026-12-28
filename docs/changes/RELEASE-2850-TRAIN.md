@@ -21,6 +21,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 8 | SIGN-OUT-WAIT-2850 | `a3a805754c` | `e0b829c3a4` |
 | 9 | SEND-ONCE-2850 (SEND-ONCE-AGAIN-2820, with SEND-ONCE-2820) | `410af4cc7f` (from `a3e6ef2ac3`) | `6a59509eb3` |
 | 10 | BACKUP-UPLOAD-PARTS-2850 | `23b3186345` | `af91642026` |
+| 11 | SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 and ALARM-USER-CLEAN-2850 | `4c148a2b61` (on `397981d73f`) | `c2b09d2b25` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -33,6 +34,7 @@ the routes, which is the one of the train (it adds no route). The tenth was buil
 - ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85. At `fb34bc1cd3` one case failed on the test server (English, a phone, electricity: 8 px of scrolling). **Its new head, `36fe43b250`, is not merged yet**: it waits for the test server. In it `reasonField` of `electricity/before-issue.ts` has a fourth parameter, `asked`. The new head replaces this one before the cut
 - SEND-ONCE-2850: a notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer. Shown on the code before: a new notice made two notices and two rings; an update and a link, two messages each; a message of a price request, two lines; a message to a vendor and a forwarded note, two lines in the conversation (of the message to a vendor one message left). "Send again" of a notice was already held back for a minute. **Its two texts are not approved**
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
+- SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 on which it stands: the lists that save at once show the value that is saved also after a save that was refused, in the alarm, the users, the multimedia, the requests, the special days of electricity, the places of presence and the contact card. **Not checked on the test server yet**, neither of the two
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - BACKUP-UPLOAD-PARTS-2850: a backup file of any size goes up in parts, with the progress on the page, and goes on after a cut (`BACKUP-UPLOAD-PARTS-2850.md`). **Its six texts are not approved**
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
@@ -51,8 +53,6 @@ Nothing so far. The checks on the merged tree are in section 7.
 
 | Row | Head | Why |
 |---|---|---|
-| SELECT-REFUSED-2850 | `397981d73f` | Waits for its checks on the test server. Its 18 unit cases passed on a workstation |
-| SELECT-SAVED-REST-2850 | `4c148a2b61` | Stands on SELECT-REFUSED-2850 and goes in after it. Waits for its checks on the test server |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
 | FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
 | INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
@@ -100,6 +100,7 @@ Each branch alone, before the merge:
 | SELECT-SELECTED-2850 | Workstation, on `31eaa88525`: `select-shows-saved-2850.spec.ts` 3 of 3, `unit-select-selected-2850.spec.ts` 20 of 20, types and ESLint | The test server, and a screen spec for the other files one by one |
 | BACKUP-UPLOAD-NAME-2850 | Workstation: its file, 4 passed, and six files of the backup near it | The test server. `test_singletons_registered.py` was cut after 10 minutes |
 | BACKUP-UPLOAD-PARTS-2850 | Workstation: seven server files, 93 passed; the texts, the generated types, the strictness of the requests and the design ratchet | Its screen specs, at every size; the unit set, types and ESLint; `test_singletons_registered.py` |
+| SELECT-SAVED-REST-2850, with SELECT-REFUSED-2850 | Workstation, on the branch: its unit specs and those of SELECT-REFUSED-2850, 42 passed; five cases of two server files; types; ESLint on its four files | The lists of both for the test server; the screen specs; everything on the merged tree |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
 | SIGN-OUT-WAIT-2850 | Workstation: `sign-out-wait-2850.spec.ts` 18 of 18, 46 unit specs, the types and the build | **Not green**: `evidence-arx-sessions.spec.ts` failed three times, each time at another wait of 5 seconds for a page of a fresh server; the waits are 15 seconds now, and it did not run with them. The budget of the entry chunk on the merged tree |
 | SEND-ONCE-2850 | Workstation, on the merged tree: its file, 14 passed, and eight files near it: 9, 16, 15, 3, 9, 38, 43 and 43 passed | Its screen spec and its unit spec, the types, ESLint |
