@@ -1,6 +1,6 @@
 # RELEASE-2830-TRAIN - the train of 2.83.0
 
-Branch `local/TRAIN-2830-NEXT7`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `97dd137db7` (`local/TRAIN-2830-NEXT6`), `31eaa88525` (`local/TRAIN-2830-NEXT5`), `ef999bf271` (`-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
+Branch `local/TRAIN-2830-NEXT8`, on 2.82.0 (`release/2820-all`, `ca6a901159`). It stands on `d4ed0571c2` (`local/TRAIN-2830-NEXT7`), `97dd137db7` (`local/TRAIN-2830-NEXT6`), `31eaa88525` (`local/TRAIN-2830-NEXT5`), `ef999bf271` (`-NEXT4`), `9c1e58e3c2` (`-NEXT2`) and `ca126f4c05` (`-NEXT`); those are
 frozen, because the short checks on the test server read them. The train is the trial tree itself: what was tried is what ships. Plain merges only.
 
 New migrations: `0276_report_stickers.sql`, `0277_intake_draft_stickers.sql`, `0278_report_sticker_reports.sql`, `0279_sticker_danger_answer.sql`, `0280_bill_payments.sql`, `0281_bill_credit_uses.sql`, `0282_sticker_rings.sql`.
@@ -86,6 +86,8 @@ A row without a merge of its own came inside the merge of the row that is named.
 | 71 | UNIT-REDS-2830 | `1ebc05899c` | `7628df185f` |
 | 72 | BUTTON-DISABLED-2830 | `342e2f7b22` | `1167188b96` |
 | 73 | HOME-CONFIRM-DOUBLE-2830 | `1a103801f2`, `2f91c8dc2c`, `8c03fd1ec1` | `dc2aac8684`, `f52c790f6a` |
+| 74 | HOLIDAY-KIND-2830 | `da86479f42`, `69ede45b49` | `e4a2bb147c` |
+| 75 | DOOR-LISTS-2830 | `a11874d2bb`, `fd3d1c79aa` | `086f0d94fc` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -158,6 +160,8 @@ What each one is:
 - UNIT-REDS-2830: the card of a water meter says that a reading was saved only after it was read again; the settings screen is under its budget again
 - BUTTON-DISABLED-2830: a button that is off takes no press beside it; arming and the emergency announcement check it themselves
 - HOME-CONFIRM-DOUBLE-2830: the "yes" of a question in the home interface, and of the door question of a call, counts only once the question has stood for 800 ms, so a double tap does not answer it
+- HOLIDAY-KIND-2830: the lists of the holidays of the door windows show the kind of day that is saved or that will be saved
+- DOOR-LISTS-2830: in the emergency panel of the doors the lists show the value of the form; after a save the place stays and the person is empty
 
 ## 1. A fault of 2.82 that is corrected here: a room could be booked twice
 
@@ -306,7 +310,13 @@ At `408e9797c4`, the five server files of the stickers and of the costs of a req
 At `97dd137db7`, on the test server: the whole set of unit specs, 8,092 passed, none failed; of the list of what changed, 71 rows passed and one was skipped as a whole (`evidence-backup.spec.ts`); the unused exports, the types and ESLint passed;
 the files that need a development server, 147 passed, none failed; the five files of the pages, 39 passed. On the workstation the short checks passed. NOT_RUN there: `unit-plan-3d-determinism.spec.ts`.
 
-HOME-CONFIRM-DOUBLE-2830 at `8c03fd1ec1`, on the workstation: its unit file, 30 of 30. NOT_RUN, when this was written: its checks on the test server, and the whole set of unit specs on the tree with it. That tree is `97dd137db7` and this one row.
+HOME-CONFIRM-DOUBLE-2830 at `8c03fd1ec1`, on the workstation: its unit file, 30 of 30.
+
+At `d4ed0571c2`, on the test server: the whole set of unit specs, 8,092 passed and 30 failed, all 30 in the unit file of HOME-CONFIRM-DOUBLE-2830 as it was before `8c03fd1ec1`; the file as it is now passed, 30 of 30. Of the checks of that row, 147 passed,
+10 were skipped as a whole and 3 failed, for the environment or in a spec that was out of date. The 17 failures of the unit specs that open a page are the same as before. AREA-RULE-DOORS-2830 on that tree, which is not in this train: 38 passed and one was skipped as a whole (`evidence-backup.spec.ts`).
+
+HOLIDAY-KIND-2830 and DOOR-LISTS-2830, their unit files on the test server: 5 of 5 and 4 of 4; on the code before, 2 of the 5 and 3 of the 4 failed, as expected.
+NOT_RUN, when this was written: the whole set of unit specs, the types and the browser specs of the doors on the tree with these two rows.
 
 NOT_RUN: `evidence-backup.spec.ts` needs `SW_LIVE=1` and a backend that holds a published plan, and no job of the repository starts one for it; it did not change since 2.82.0.
 NOT_RUN: `evidence-media-live.spec.ts` needs the backend of `tests/fixtures/media_fake_ha.py`, with `SW_LIVE=1` and `SW_MEDIA_FIXTURE=1`, which the runner of the lists does not start; it did not change since 2.82.0.
