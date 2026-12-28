@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 // Needs the Vite DEV server (the electricity harness page). Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // ELEC-PART-MEASURED-HOLD-2830: an automatic electricity bill with a meter that was measured for only a part of the period, or did not report, waits for a person, unless
 // the billing settings say otherwise. The water of it, with the same card, is water-part-measured-hold-2830.spec.ts.

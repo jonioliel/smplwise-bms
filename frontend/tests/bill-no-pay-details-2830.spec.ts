@@ -5,6 +5,7 @@ import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-NO-PAY-DETAILS-2830: nobody wrote how to pay, so the tenant does not see it on the bill. The issue dialog says so, with a key to the settings for whoever
 // may write it. It stops nothing.

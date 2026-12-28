@@ -6,6 +6,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-CORRECTION-PAID-2810: a bill that corrects one that was marked as paid says which bill that was, its sum and the difference, on the bill and
 // in its details, in electricity and in water. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented names and numbers only.
+//   --project=desktop --project=tablet --project=mobile
 // SW_BILLS_OUT=<folder> keeps a picture; with SW_BILLS_TODAY=1 also of the same bill without it, which is how 2.80 draws it.
 const box = '[data-paper-paid-before]';
 const words = async (l: Locator) => (await l.innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();

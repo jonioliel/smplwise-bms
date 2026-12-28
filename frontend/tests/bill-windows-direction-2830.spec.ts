@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EL, open, screen, type Ctl } from './electricity-ui';
 // Needs the Vite DEV server (the electricity harness page), as bill-catch-up-hold-2820.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-WINDOWS-DIRECTION-2830: the windows of a bill in English. A Hebrew name does not turn round what is written after it, and the arrow of a change goes from what was to what will be.
 type Lang = 'he' | 'en';

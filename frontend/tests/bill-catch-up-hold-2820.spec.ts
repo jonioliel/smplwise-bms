@@ -5,6 +5,7 @@ import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electrici
 import { settle } from './helpers/settle';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as bill-jump-remove-2800.spec.ts. Every project: desktop, tablet, mobile. SW_SHOTS keeps pictures.
+//   --project=desktop --project=tablet --project=mobile
 
 // METER-CATCH-UP-HOLD-2820: a jump that is the use of days in which the number of the meter did not move. The issue dialog says that, and how many days; it
 // proposes nothing, and whoever wants to take it off all the same can, with an amount and a reason.
