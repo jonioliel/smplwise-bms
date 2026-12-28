@@ -46,6 +46,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 33 | REPORT-PAGE-PLACES-2850, its last commit (row 2) | `aafd56f202` | `a02be2fbd1` |
 | 34 | CUSTOMER-NEW-SPEC-2850 | `6aef0853b5` | `0c45f07804` |
 | 35 | BILLS-LIST-GUESS-2850 | `a0045013c3` | `d250bca650` |
+| 36 | RESIDENT-CARD-LOW-PHONE-2850 | `5ff03f13ac` | `beaff6bb73` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -88,8 +89,9 @@ its own side is taken, and the other lists of the file stay as in the train.
 - REPORT-PAGE-PLACES-2850, the last commit: a photo that comes with the second try of a report joins the report; server only
 - CUSTOMER-NEW-SPEC-2850: tests only
 - BILLS-LIST-GUESS-2850: the first page of the electricity bills fits the window of a computer
+- RESIDENT-CARD-LOW-PHONE-2850: the card of a resident is whole on a low phone; at 360x620 it is still cut
 
-The head of the train before the rows 33 to 35 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
+The head of the train before the rows 33 to 36 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
 The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
 
 ## 2. Migrations
@@ -183,4 +185,4 @@ the design ratchet and the strictness of the requests - passed. The unused expor
 
 NOT_RUN on the merged tree of today: the test server (one list is ready), the whole set of unit specs, the browser specs, the full gate. Nothing was installed at a site.
 
-After the rows 33 to 35 nothing ran on the merged tree yet: NOT_RUN. BILLS-LIST-GUESS-2850 has its own checks in its document, and its specs and those of the other two are in the list of the test server.
+After the rows 33 to 36 nothing ran on the merged tree yet: NOT_RUN. BILLS-LIST-GUESS-2850 and RESIDENT-CARD-LOW-PHONE-2850 have their own checks in their documents; the specs of all four are in the list of the test server.
