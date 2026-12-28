@@ -51,16 +51,17 @@ without an answer, the refusal, and a new sign-in after an unconfirmed sign-out.
 the order push, token, session; it looks for the session request under its new name.
 
 `tests/evidence-arx-sessions.spec.ts` (live, the fixture backend) looks for "signing out…" after the press, gives the sign-in page 20 s (the
-10 s of the wait and its load), and gives the second browser 15 s.
+10 s of the wait and its load), and gives a page load from a fresh server 15 s.
 
 Results on the workstation:
 
 - `sign-out-wait-2850`: 18 of 18 (desktop, tablet, phone); on the base build 6 of 6 fail on desktop.
 - `entry-budget-2830`: 15 of 15. Node unit specs of the sign-in, the sign-out and the English texts: 46 of 46.
 - Build with type check, type check of the tests, `lazy-tags-check`: OK. `bundle-budget --enforce --dir dist`: within, 694,389 B gzip, 4,611 B left.
-- `evidence-arx-sessions`: **not green yet**. One run passed the sign-out of this browser and failed on the 5 s it gave the second browser; the
-  run after that change failed at the start, on the 5 s for the first sign-in page of a fresh server, before any sign-out. A copy with
-  long waits passed on this branch, twice. To be run again.
+- `evidence-arx-sessions`: **not green yet**. Three runs on this branch, each stopped at another 5 s wait for a page to load from a server that
+  had just started: the second browser's sign-in page (after this browser's sign-out had passed), the first sign-in page, and the
+  settings screen (both before any sign-out by the user). These three waits are 15 s now (`PAGE_LOAD_MS`): a wait for a fresh server, not
+  a change of what is required. The spec with the last two of them: NOT_RUN. A copy with 60 s waits passed on this branch, twice.
 - Backend tests: NOT_RUN (no backend change). Pictures, the full gate: NOT_RUN.
 
 ## 5. Not in this row
