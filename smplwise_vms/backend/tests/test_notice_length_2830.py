@@ -10,8 +10,6 @@ from smplwise.services.notify_policy_en import TEMPLATES_EN
 
 NUMBERS = {"number", "count", "devices", "minutes", "failed", "critical", "rules"}
 BIG = "99999"
-# longer than a notice since before this test, in the language named; shortening them is a separate decision
-KNOWN = {("security.second_factor_reset", "he"), ("security.second_factor_reset", "en")}
 
 
 def test_a_fixed_body_is_never_cut():
@@ -25,4 +23,11 @@ def test_a_fixed_body_is_never_cut():
             if render(source.key, dict.fromkeys(holes, BIG), lang)[1] != " ".join(body.format(**dict.fromkeys(holes, BIG)).split()):
                 cut.add((source.key, lang))
     assert judged > 30, "the bodies were read"
-    assert cut == KNOWN
+    assert not cut
+
+
+def test_what_to_do_comes_before_the_details():
+    """Were it cut after all, the person still reads what happened and whom to turn to."""
+    for lang, act, details in (("he", "פנה למנהל המערכת", "הוסרו"), ("en", "contact them", "Removed")):
+        body = render("security.second_factor_reset", {}, lang)[1]
+        assert 0 < body.index(act) < body.index(details)
