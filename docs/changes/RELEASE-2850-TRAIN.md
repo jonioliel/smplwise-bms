@@ -25,7 +25,7 @@ The seven merged one after the other without a conflict.
 
 - CALENDAR-REST-2850: "this and following" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds
 - REPORT-PAGE-PLACES-2850: the public report page reads the words of a report before its photo, so a report without a photo does not wait for the photos of others; server only
-- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85
+- ISSUE-DIALOG-EN-2850: the dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water; two English texts are shorter (`BILL-NO-PAY-DETAILS-2830.md`). **The two texts are not approved.** They wait for the owner with the texts of 2.85. **A new head is on its way**: at `fb34bc1cd3` one case failed on the test server (English, a phone, electricity: 8 px of scrolling). The new head replaces this one before the cut
 - SELECT-SELECTED-2850: the lists of 19 more files show the value that is saved, also after a save that was refused
 - BACKUP-UPLOAD-NAME-2850: two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take
 - UPGRADE-REHEARSAL-2850: a document only. What the rehearsal of an upgrade still has to expect of a full restore; the work itself is open
@@ -43,15 +43,19 @@ Nothing so far. The checks on the merged tree are in section 7.
 
 | Row | Head | Why |
 |---|---|---|
-| SELECT-REFUSED-2850 | - | In work. `3e45fa58c1` (`-PROOF`) holds its spec alone |
+| SELECT-REFUSED-2850 | - | Waits for its checks on the test server. `3e45fa58c1` (`-PROOF`) holds its spec alone |
 | SIGN-OUT-WAIT-2850 | `2b76ccd851` | In work. It has new texts |
 | PRESENCE-PLACE-2850 | - | No commit. Waits for an answer of the owner |
-| FORM-LISTS-2850 | - | In work |
+| FORM-LISTS-2850 | `b401fe0057` | Waits for its checks on the test server. On the code before, 6 of its 7 cases failed, as expected |
+| INTAKE-LIST-2850 | `ad5e01adda` | Waits for its checks on the test server. It conflicts with SELECT-SELECTED-2850 in one line of `tickets/intake-queue.ts`, the list of the categories; its own side is taken there, and the other lists of the file stay as in the train |
+| LIST-RATCHET-2850 | `4e14923177` | Goes in last, after every row that changes a list, and then `python scripts/design_ratchet.py --update` in a commit of `scripts/design_ratchet_baseline.json` alone. Its two counts may only go down from 749 and 36; `--allow-raise` is not used |
 | SELECT-SELECTED-REST-2850 | `1711db8938` | The same change as SELECT-SELECTED-2850 (`d0d931d663`), on another base |
 | SHIFT-FOLLOWUPS-2850 | `617a57b65d` | Is in 2.83, as SHIFT-FOLLOWUPS-2830 |
 | BASE-IMAGE-2840 | `bd28ff74ac` | 2.84, the infrastructure alone. It comes in with 2.84 |
 | BILLS-MEASURED-2840 | `d722a68b63` | Closed: it showed fewer rows. In its place a small correction of the count of the rows in electricity, which is not built |
 | BACKUP-START-HERE-2830 | `32eb98faba` | 2.83 with the owner's yes, or else here |
+| SEND-ONCE-AGAIN-2820 (with SEND-ONCE-2820) | `a3e6ef2ac3` | Written for 2.82 and in no train since. A notice or a message that is sent again after a lost answer leaves once. Conflicts in two files. Open: the lead decides |
+| BACKUP-UPLOAD-PARTS-2820 | `e2d1c2d366` | Written for 2.82 and in no train since. A large backup file is uploaded in parts. Conflicts in seven files, and it meets BACKUP-UPLOAD-NAME-2850. Open: the lead decides |
 
 Rows of 2.85 without a branch: another department for a sticker that exists; a bill that was cancelled with money on it; notices whose changing part is long; an upload of a backup that holds the write lock (measured and put aside);
 the count of the rows in the list of the electricity bills; the doors, the alarm and the scenes of the home interface while an action is on its way.
@@ -64,6 +68,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 
 - [ ] 2.83.0 and 2.84.0 are published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
+- [ ] the new head of ISSUE-DIALOG-EN-2850 is in, and LIST-RATCHET-2850 is the last merge, with its ceiling written after it
 - [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850 (**not approved** on 28.12.2026)
 - [ ] the work of UPGRADE-REHEARSAL-2850 is done, or the row moves to a later version
 - [ ] the changelog, the release message, the register, the version and the build
@@ -77,12 +82,14 @@ Each branch alone, before the merge:
 |---|---|---|
 | CALENDAR-REST-2850 | Workstation: the 23 server files of the calendar, 2,240 passed; 87 unit specs; types; ESLint on its files. Test server: its list, 10 of 10 | - |
 | REPORT-PAGE-PLACES-2850 | Test server: its list, 26 of 26 | A real phone on a slow network |
-| ISSUE-DIALOG-EN-2850 | Workstation: `bill-no-pay-details-2830.spec.ts`, 30 passed in three sizes for electricity; the 12 cases of water passed | The test server, the other specs of the dialog, types and ESLint on the last lines of the spec |
+| ISSUE-DIALOG-EN-2850 | Workstation: `bill-no-pay-details-2830.spec.ts`, 30 passed in three sizes for electricity; the 12 cases of water passed | The other specs of the dialog, types and ESLint on the last lines of the spec. On the test server one case **failed**, see section 1 |
 | SELECT-SELECTED-2850 | Workstation, on `31eaa88525`: `select-shows-saved-2850.spec.ts` 3 of 3, `unit-select-selected-2850.spec.ts` 20 of 20, types and ESLint | The test server, and a screen spec for the other files one by one |
 | BACKUP-UPLOAD-NAME-2850 | Workstation: its file, 4 passed, and six files of the backup near it | The test server. `test_singletons_registered.py` was cut after 10 minutes |
 | UPGRADE-REHEARSAL-2850 | Nothing to run: a document | - |
 | ROLE-LISTS-2850 | Test server: 27 of its list passed and 4 were skipped as a whole. Its unit file: 5 cases failed on the code before, as expected, and 13 of 13 passed on the change | The four that were skipped: `evidence-access`, and the evidence specs of the custom roles, the delegation of groups and the scope of the cameras |
 
 `57326557a6`, on the test server: the whole set of unit specs, 8,131 passed, none failed, and the three type checks.
+
+On the merged tree, on the workstation: the source and the tests compile on CPython 3.14.9 (3,963 files; one known warning, in `test_monthly_report_review_2650.py`).
 
 NOT_RUN on the merged tree: the whole set of unit specs, the types, ESLint, the unused exports, the browser specs, the full gate. Nothing was installed at a site.
