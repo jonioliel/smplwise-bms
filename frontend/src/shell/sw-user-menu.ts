@@ -1,22 +1,21 @@
 import { holdsTab, removeLayer, syncLayer, takesEscape } from '../components/modal-stack';
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
-import '../components/sw-remote-sessions';
+import '../components/sw-state-panel';
+import { chunkLoader, reloadPage } from '../components/chunk-loader';
 // CR-SHELL-LAZY-2436 (review 07:F24) / MFA-SCREENS-2510: החשבון שלי › אבטחה (<sw-account-security>: the authenticator code with its QR
 // library, passkeys, phone keys, access tokens) is imported when its section is first opened (onFactorToggle)
-import '../components/sw-native-device-card';
 import { nativeCan } from '../arx/native-app';
 // PERF-2490: <sw-home-personal> is fetched when "המסך שלי" first opens (onHomeToggle)
 import { t } from '../i18n/he';
-import './sw-wiskey-prefs';
-import './sw-video-prefs';
-import './sw-lang-prefs';
+// ENTRY-BUDGET-2830: the other sections of החשבון שלי (language, video, WisKey, sign-ins, device) are fetched when that level opens
 import { tr } from '../i18n/msg/shell';
 import { tr as trm } from '../i18n/msg/mfa';
+import { tr as trc } from '../i18n/msg/components';
 import { can, canAnywhere, cap } from '../api/session';
 import { WISKEY_HIDDEN } from './nav';
 import { ticketsEnabled } from '../tickets/gate';
@@ -28,6 +27,11 @@ import { inAndroidApp, switchServer } from '../arx/android-app';
 function alertCountText(n: number): string {
   return n > 99 ? '99+' : String(n);
 }
+
+/** The elements of shell/account-sections.ts. */
+const SECTION_TAGS = ['sw-lang-prefs', 'sw-video-prefs', 'sw-wiskey-prefs', 'sw-remote-sessions', 'sw-native-device-card'];
+const loadSections = chunkLoader(() => import('./account-sections'), 'account sections', () => SECTION_TAGS.every((tag) => !!customElements.get(tag)));
+type Section = 'langOpen' | 'videoOpen' | 'wiskeyOpen' | 'sessionsOpen' | 'deviceOpen';
 
 /** "התראה פתוחה אחת" / "N התראות פתוחות" (the avatar's accessible name, the chip's label). */
 export function openAlertsText(n: number): string {
@@ -92,6 +96,10 @@ export class SwUserMenu extends LitElement {
   @state() private factorReady = typeof customElements !== 'undefined' && !!customElements.get('sw-account-security');
   /** PERF-2490: <sw-home-personal>'s chunk landed (see onHomeToggle). */
   @state() private homeReady = typeof customElements !== 'undefined' && !!customElements.get('sw-home-personal');
+  /** ENTRY-BUDGET-2830: the section that was pressed before its chunk landed; it opens when the chunk did, or did not. */
+  @state() private waiting: Section | '' = '';
+  /** "נסו שוב" did not help: only a new page load is left (components/chunk-loader.ts). */
+  @state() private retryFailed = false;
   @state() private deviceOpen = false;
   @state() private staffOpen = false; // TKSTAFF1 review F3: the own work-link mobile
 
@@ -381,6 +389,10 @@ export class SwUserMenu extends LitElement {
       background: var(--sw-danger-soft);
       color: var(--sw-danger);
     }
+    .wait {
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
+    }
     details > summary::-webkit-details-marker {
       display: none;
     }
@@ -466,6 +478,7 @@ export class SwUserMenu extends LitElement {
     this.factorOpen = false;
     this.deviceOpen = false;
     this.staffOpen = false;
+    this.waiting = '';
   }
 
   /** CR-SHELL-LAZY-2436 (review 07:F24): the security section opened - its element (and the QR library it carries) is a chunk of
@@ -489,8 +502,41 @@ export class SwUserMenu extends LitElement {
     );
   }
 
+  /** ENTRY-BUDGET-2830: a section that is pressed before the chunk landed stays closed until it did, with "loading" at the end of its row: the row
+   * keeps the focus and nothing jumps. When the chunk did not load, the section opens on its failed state. */
+  private async onSectionPress(section: Section, e: Event) {
+    const details = (e.currentTarget as HTMLElement).parentElement as HTMLDetailsElement;
+    if (details.open || loadSections.state() === 'ok') return; // the browser opens and closes it
+    e.preventDefault();
+    this.waiting = section;
+    await loadSections();
+    if (this.waiting !== section) return; // the menu or the level was left, or another section was pressed
+    this.waiting = '';
+    details.open = true;
+  }
+
+  private async retrySections(e: Event) {
+    const details = (e.currentTarget as HTMLElement).closest('details');
+    this.retryFailed = !(await loadSections());
+    if (this.retryFailed) return;
+    this.requestUpdate();
+    details?.querySelector('summary')?.focus({ preventScroll: true }); // the button that was pressed goes away
+  }
+
+  private sectionEnd(section: Section) {
+    return this.waiting === section ? html`<span class="wait" role="status" data-section-loading>${trc('טוען…')}</span>` : html`<sw-icon class="chev" name="chevron" size=${14}></sw-icon>`;
+  }
+
+  private sectionBody(section: Section, content: TemplateResult) {
+    if (!this.open || !this[section]) return nothing;
+    if (loadSections.state() === 'ok') return content;
+    return html`<sw-state-panel compact state="error" data-section-failed hint=${this.retryFailed ? trc('רעננו את הדף ונסו שוב') : trc('ייתכן שהחיבור נקטע לרגע')}
+      actionLabel=${this.retryFailed ? trc('רענן את הדף') : trc('נסו שוב')} @action=${(e: Event) => (this.retryFailed ? reloadPage() : void this.retrySections(e))}></sw-state-panel>`;
+  }
+
   private goLevel(level: 'main' | 'account') {
     this.level = level;
+    if (level === 'account') void loadSections();
     this.closeSections();
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(level === 'account' ? 'header button[data-menu-back]' : 'ul a[href], ul button')?.focus({ preventScroll: true }));
   }
@@ -622,26 +668,26 @@ export class SwUserMenu extends LitElement {
           : nothing}
         ${acc.lang
           ? html`<li><details data-my-lang @toggle=${(e: Event) => (this.langOpen = (e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span class="ic"><sw-icon name="globe" size=${18}></sw-icon></span><span class="txt">${tr('שפה')}</span><sw-icon class="chev" name="chevron" size=${14}></sw-icon></summary>
-              <div class="sessions">${this.open && this.langOpen ? html`<sw-lang-prefs></sw-lang-prefs>` : nothing}</div>
+              <summary aria-busy=${this.waiting === 'langOpen'} @click=${(e: Event) => void this.onSectionPress('langOpen', e)}><span class="ic"><sw-icon name="globe" size=${18}></sw-icon></span><span class="txt">${tr('שפה')}</span>${this.sectionEnd('langOpen')}</summary>
+              <div class="sessions">${this.sectionBody('langOpen', html`<sw-lang-prefs></sw-lang-prefs>`)}</div>
             </details></li>`
           : nothing}
         ${acc.video
           ? html`<li><details data-my-video @toggle=${(e: Event) => (this.videoOpen = (e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span class="ic"><sw-icon name="live" size=${18}></sw-icon></span><span class="txt">${tr('וידאו')}</span><sw-icon class="chev" name="chevron" size=${14}></sw-icon></summary>
-              <div class="sessions">${this.open && this.videoOpen ? html`<sw-video-prefs></sw-video-prefs>` : nothing}</div>
+              <summary aria-busy=${this.waiting === 'videoOpen'} @click=${(e: Event) => void this.onSectionPress('videoOpen', e)}><span class="ic"><sw-icon name="live" size=${18}></sw-icon></span><span class="txt">${tr('וידאו')}</span>${this.sectionEnd('videoOpen')}</summary>
+              <div class="sessions">${this.sectionBody('videoOpen', html`<sw-video-prefs></sw-video-prefs>`)}</div>
             </details></li>`
           : nothing}
         ${acc.wiskey
           ? html`<li><details data-my-wiskey @toggle=${(e: Event) => (this.wiskeyOpen = (e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span class="ic"><sw-icon name="door" size=${18}></sw-icon></span><span class="txt">WisKey</span><sw-icon class="chev" name="chevron" size=${14}></sw-icon></summary>
-              <div class="sessions">${this.open && this.wiskeyOpen ? html`<sw-wiskey-prefs></sw-wiskey-prefs>` : nothing}</div>
+              <summary aria-busy=${this.waiting === 'wiskeyOpen'} @click=${(e: Event) => void this.onSectionPress('wiskeyOpen', e)}><span class="ic"><sw-icon name="door" size=${18}></sw-icon></span><span class="txt">WisKey</span>${this.sectionEnd('wiskeyOpen')}</summary>
+              <div class="sessions">${this.sectionBody('wiskeyOpen', html`<sw-wiskey-prefs></sw-wiskey-prefs>`)}</div>
             </details></li>`
           : nothing}
         ${acc.sessions
           ? html`<li><details data-my-sessions @toggle=${(e: Event) => (this.sessionsOpen = (e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span class="ic"><sw-icon name="users" size=${18}></sw-icon></span><span class="txt">${tr('הכניסות שלי')}</span><sw-icon class="chev" name="chevron" size=${14}></sw-icon></summary>
-              <div class="sessions">${this.open && this.sessionsOpen ? html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean }>) => void arxLogout(e.detail?.everywhere ? 'everywhere' : 'logout')}></sw-remote-sessions>` : nothing}</div>
+              <summary aria-busy=${this.waiting === 'sessionsOpen'} @click=${(e: Event) => void this.onSectionPress('sessionsOpen', e)}><span class="ic"><sw-icon name="users" size=${18}></sw-icon></span><span class="txt">${tr('הכניסות שלי')}</span>${this.sectionEnd('sessionsOpen')}</summary>
+              <div class="sessions">${this.sectionBody('sessionsOpen', html`<sw-remote-sessions compact scope="own" @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean }>) => void arxLogout(e.detail?.everywhere ? 'everywhere' : 'logout')}></sw-remote-sessions>`)}</div>
             </details></li>`
           : nothing}
         ${acc.staff
@@ -661,8 +707,8 @@ export class SwUserMenu extends LitElement {
           : nothing}
         ${acc.device
           ? html`<li><details data-my-device @toggle=${(e: Event) => (this.deviceOpen = (e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span class="ic"><sw-icon name="sensor" size=${18}></sw-icon></span><span class="txt">${t('nativeDevice.title')}</span><sw-icon class="chev" name="chevron" size=${14}></sw-icon></summary>
-              <div class="sessions">${this.open && this.deviceOpen ? html`<sw-native-device-card></sw-native-device-card>` : nothing}</div>
+              <summary aria-busy=${this.waiting === 'deviceOpen'} @click=${(e: Event) => void this.onSectionPress('deviceOpen', e)}><span class="ic"><sw-icon name="sensor" size=${18}></sw-icon></span><span class="txt">${t('nativeDevice.title')}</span>${this.sectionEnd('deviceOpen')}</summary>
+              <div class="sessions">${this.sectionBody('deviceOpen', html`<sw-native-device-card></sw-native-device-card>`)}</div>
             </details></li>`
           : nothing}
         ${acc.android

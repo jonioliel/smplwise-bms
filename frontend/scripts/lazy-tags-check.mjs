@@ -116,6 +116,9 @@ const NOT_IN_ENTRY = [
   'tickets/ticket-create.ts', // the device popup's new-ticket form
   'components/sw-second-factor.ts', // the user menu's second factor section, with its QR library
   'components/sw-account-security.ts', // MFA-SCREENS-2510: the user menu's security section (it carries sw-second-factor)
+  'shell/account-sections.ts', // ENTRY-BUDGET-2830: the other sections of the user menu's account level
+  'components/sw-remote-sessions.ts',
+  'fixtures/catalog.ts', // ENTRY-BUDGET-2830: the demo's lists (api/catalog.ts fetches them where no session answers)
   'arx/boot.ts', // the remote start-up (main.ts, only on the remote channel)
   'arx/arx-login.ts',
   'arx/arx-welcome.ts',
