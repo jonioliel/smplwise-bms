@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-icon';
 import '../components/sw-place-tree';
 import '../components/sw-segmented';
@@ -8,7 +9,7 @@ import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { isOff, type RangeId, type RangeQuery } from '../api/insights';
 import { insightsAccess, onInsightsAccess, STATUS_EVENT, type InsightsAccess } from './access';
-import { ALL_PLACES, customRange, placeTree, type PlaceNode } from './model';
+import { ALL_PLACES, customRange, placeTree, type Placed, type PlaceNode } from './model';
 import { ix } from '../i18n/insights';
 import { SkinController } from '../design/skin';
 
@@ -36,7 +37,7 @@ export abstract class InsightList<A> extends LitElement {
 
   protected abstract fetchData(q: RangeQuery): Promise<A>;
   /** One entry per row of the answer, with its floor / area and its weight in the tree's counts. */
-  protected abstract placed(a: A): { floor: string | null; area: string | null; w?: number }[];
+  protected abstract placed(a: A): Placed[];
 
   connectedCallback() {
     super.connectedCallback();
@@ -59,7 +60,7 @@ export abstract class InsightList<A> extends LitElement {
       if (n !== this.seq) return;
       this.data = a;
       this.phase = 'ready';
-      if (!this.treeNodes().some((x) => x.id === this.place)) this.place = ALL_PLACES;
+      if (!this.pickNodes().some((x) => x.id === this.place)) this.place = ALL_PLACES;
     } catch (e) {
       if (n !== this.seq) return;
       this.phase = isOff(e) ? 'off' : e instanceof ApiError && e.status === 403 ? 'forbidden' : 'error';
@@ -68,6 +69,11 @@ export abstract class InsightList<A> extends LitElement {
 
   protected treeNodes(): PlaceNode[] {
     return this.data ? placeTree(this.placed(this.data), this.collapsed) : [];
+  }
+
+  /** Every place that can be chosen now: also the rooms of a sub-area that is folded in the tree. */
+  private pickNodes(): PlaceNode[] {
+    return this.data ? placeTree(this.placed(this.data), 'open') : [];
   }
 
   protected setRange(r: RangeId) {
@@ -84,10 +90,10 @@ export abstract class InsightList<A> extends LitElement {
   }
 
   /** The phone form of the tree: one chip-shaped picker. */
-  protected placeSelect(nodes: readonly PlaceNode[]): TemplateResult {
+  protected placeSelect(): TemplateResult {
     return html`<label class="chip place-m" data-place-select><sw-icon name="pin"></sw-icon>
       <select aria-label=${ix('places')} style="border:0;background:none;color:inherit;font:inherit" @change=${(e: Event) => (this.place = (e.target as HTMLSelectElement).value)}>
-        ${nodes.map((n) => html`<option value=${n.id} ?selected=${n.id === this.place}>${n.depth ? '  ' : ''}${n.name} (${n.count})</option>`)}</select></label>`;
+        ${this.pickNodes().map((n) => html`<option value=${n.id} .selected=${live(n.id === this.place)}>${'  '.repeat(n.depth)}${n.name} (${n.count})</option>`)}</select></label>`;
   }
 
   protected tree(nodes: readonly PlaceNode[]): TemplateResult {

@@ -51,7 +51,10 @@ import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, shortageCarries, type ShortagePage, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
 import { WallShortage, tileIdOf } from './wall-shortage';
-import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, inArea, parseRoomKey, type WallFilter } from './wall-filter';
+import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, inArea, parseRoomKey, parseSubKey, type WallFilter } from './wall-filter';
+import type { SubAreaRef } from '../api/sub-areas';
+import { tr as subTr } from '../i18n/msg/sub-areas';
+import type { PlaceRow } from './wiskey-stations-logic';
 import { listViews } from '../api/views';
 import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
 import { isoZ } from '../api/day-format';
@@ -222,7 +225,7 @@ export class LiveWall extends LitElement {
   @state() private areaFilter = (() => { try { return localStorage.getItem('sw.wall.area') ?? ''; } catch { return ''; } })();
   @state() private floors: { id: string; name: string }[] = [];
   /** WALL-ROOMS-2630: the rooms the visible cameras sit in (GET /cameras `rooms`, the area registry's order); [] on an older server */
-  @state() private rooms: { id: string; name: string; floor_id?: string | null }[] = [];
+  @state() private rooms: { id: string; name: string; floor_id?: string | null; sub_area?: SubAreaRef | null }[] = [];
   /** the floors of the tree the viewer folded */
   @state() private treeFolded: ReadonlySet<string> = new Set(readKey(TREE_FOLDED_KEY).split(',').filter(Boolean));
   @state() private query = '';
@@ -1482,7 +1485,7 @@ export class LiveWall extends LitElement {
   private filteredPool(): Camera[] | null {
     if (!this.cams) return null;
     const picked = this.picked;
-    const cams = filterWallCameras(this.cams, this.filter, this.floorIdSet);
+    const cams = filterWallCameras(this.cams, this.filter, this.floorIdSet, this.rooms);
     if (!picked.length) return wallCameras(cams);
     if (this.cameras) return cams.filter((c) => picked.includes(c.id));
     const byId = new Map(cams.map((c) => [c.id, c]));
@@ -2024,7 +2027,7 @@ export class LiveWall extends LitElement {
 
   private renderApi() {
     // CAMWALL-SCALE-2590: the filter (recorder, area, name search) narrows the wall and an explicit selection alike
-    const enabled = this.cams ? filterWallCameras(this.cams, this.filter, this.floorIdSet) : this.cams;
+    const enabled = this.cams ? filterWallCameras(this.cams, this.filter, this.floorIdSet, this.rooms) : this.cams;
     const cams = enabled ? wallCameras(enabled) : enabled; // "לא להציג" cameras are out of the wall grid, its stream budget and its footer count
     const hiddenCount = enabled && cams ? enabled.length - cams.length : 0;
     if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
@@ -2380,7 +2383,7 @@ export class LiveWall extends LitElement {
 
   /** CAMWALL-FOLLOWUP-2631: what the tree, the area dropdown and the area filter read - the server's list, or (no backend) the demo wall's
    * cameras with their floors and rooms (fixtures/catalog.ts), so the demo shows the rooms too */
-  private get placeData(): { cams: readonly { id: string; status: string; recorder_id: string; floor_ids?: string[]; room_id?: string | null }[]; floors: readonly { id: string; name: string }[]; rooms: readonly { id: string; name: string; floor_id?: string | null }[] } {
+  private get placeData(): { cams: readonly { id: string; status: string; recorder_id: string; floor_ids?: string[]; room_id?: string | null }[]; floors: readonly { id: string; name: string }[]; rooms: readonly { id: string; name: string; floor_id?: string | null; sub_area?: SubAreaRef | null }[] } {
     if (!isApi()) return { cams: DEMO_TREE, floors: demoWallFloors, rooms: demoWallRooms };
     return { cams: this.cams ? wallCameras(this.cams) : [], floors: this.floors, rooms: this.rooms };
   }
@@ -2434,13 +2437,15 @@ export class LiveWall extends LitElement {
     const floors = listed.map((f) => ({ id: `f:${f.id}`, label: f.name, group: tr('קומות'), count: all.filter((c) => (c.floor_ids ?? []).includes(f.id)).length })).filter((i) => i.count > 0);
     const recs = isApi() && this.recorders.length >= 2 ? this.recorders.map((r) => ({ id: `r:${r.id}`, label: r.name, group: tr('מקליטים'), count: all.filter((c) => c.recorder_id === r.id).length })) : [];
     // WALL-ROOMS-2630: the rooms, a group per floor (the tree's rows - every floor open); a room of cameras on no floor: its own group
-    const rooms = wallTreeRows(all, listed, '', roomList)
-      .filter((r) => parseRoomKey(r.id))
-      .map((r) => {
-        const floor = parseRoomKey(r.id)?.floor ?? '';
-        return { id: `f:${r.id}`, label: r.name, group: floor ? `${listed.find((f) => f.id === floor)?.name ?? ''} · ${tr('חדרים')}` : tr('חדרים'), count: r.count ?? 0 };
-      });
-    return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...rooms, ...recs];
+    // FLOOR-SUBAREAS-2850: and the sub-areas of each floor, a group before its rooms
+    const under = (key: (id: string) => { floor: string } | null, title: string) => (r: PlaceRow): DropdownItem[] => {
+      const k = key(r.id);
+      return k ? [{ id: `f:${r.id}`, label: r.name, group: k.floor ? `${listed.find((f) => f.id === k.floor)?.name ?? ''} · ${title}` : title, count: r.count }] : [];
+    };
+    const rows = wallTreeRows(all, listed, '', roomList, 'open');
+    const subs = rows.flatMap(under(parseSubKey, subTr('תתי אזורים')));
+    const rooms = rows.flatMap(under(parseRoomKey, tr('חדרים')));
+    return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...subs, ...rooms, ...recs];
   }
 
   private get areaValue(): string {

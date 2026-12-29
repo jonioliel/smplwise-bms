@@ -29,7 +29,7 @@ export class InsightsDoors extends InsightList<DoorsAnswer> {
     return getDoors(q);
   }
   protected placed(a: DoorsAnswer) {
-    return a.doors.map((d) => ({ floor: d.floor, area: d.area, w: d.openings }));
+    return a.doors.map((d) => ({ floor: d.floor, area: d.area, sub_area: d.sub_area, w: d.openings }));
   }
 
   private rangeText(): string {
@@ -89,7 +89,7 @@ export class InsightsDoors extends InsightList<DoorsAnswer> {
     return html`<div class="kpis" role="group" aria-label=${ix('result')} data-kpis>
         ${pill('all', c.all, 'openings', 'unk')}${pill('unexplained', c.unexplained, 'vUnexplained', 'bad')}${pill('unverifiable', c.unverifiable, 'vUnverifiable', 'warn')}${pill('explained', c.explained, 'vExplained', 'ok')}</div>
       <div class="layout">${this.tree(nodes)}
-        <div class="card"><div class="toolbar">${this.placeSelect(nodes)}${this.rangeBar()}</div>
+        <div class="card"><div class="toolbar">${this.placeSelect()}${this.rangeBar()}</div>
           ${none
             ? html`<div class="blank" data-state="empty"><sw-icon class="ok" name="check"></sw-icon><b>${ix('emptyDoorsTitle')}</b>
                 <span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: placeLabel(nodes, this.place) })}</span></div>`

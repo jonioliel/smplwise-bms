@@ -19,6 +19,7 @@ import { AREA_RULES, BUILDING_REACH_CHOICES, BUILDING_REACH_TEXT, loadMapping, r
 import { tr } from '../i18n/msg/system-b';
 import { FILTER_MODES, needsCheck, REVIEW_MODES, setFilterMode, setReview, type FilterMode, type ReviewMode } from '../api/mb-safety';
 import './mb-enable-check';
+import './sub-areas-editor';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
@@ -379,7 +380,7 @@ export class SystemMapping extends LitElement {
       ? html`<mapping-assistant .data=${d} start=${this.assistant.start} ?advancedOpen=${this.assistant.advanced}
           @close=${() => { this.assistant = null; void this.load(); }} @applied=${() => void 0}></mapping-assistant>`
       : nothing;
-    if (this.single) return html`${this.renderSwitch()}${this.renderSingle()}${assistant}${this.renderFloorDialog()}${this.renderCheck()}`;
+    if (this.single) return html`${this.renderSwitch()}${this.renderSingle()}${this.compact ? nothing : this.renderSubAreas()}${assistant}${this.renderFloorDialog()}${this.renderCheck()}`;
     const c = this.computed();
     if (this.compact)
       return html`${this.renderSwitch()}<div class="head" style="margin-block-start:12px"><p>${d.versions.length ? tr('המיפוי הוחל (גרסה {n}).', { n: d.versions[0].number }) : tr('עדיין לא מופה: איזה שם במערכת הבית שייך לאיזה בניין אצלנו.')}</p>
@@ -394,7 +395,14 @@ export class SystemMapping extends LitElement {
         <div class="col">${this.renderHealth(c.health)}${this.renderSwitch()}${this.renderBuildings(c.sum)}</div>
         <div class="col">${this.renderVersions()}${this.renderSettings()}</div>
       </div>
+      ${this.renderSubAreas()}
       ${assistant}${this.renderRestoreDialog()}${this.renderReachConfirm()}${this.renderCheck()}`;
+  }
+
+  /** FLOOR-SUBAREAS-2850: dividing a large floor into groups of rooms, on a site of one building as well as of several. Not in the start wizard
+   * (its short form), and not in the demo, which has no server to keep a division. */
+  private renderSubAreas() {
+    return isApi() ? html`<sub-areas-editor></sub-areas-editor>` : nothing;
   }
 
   /** FIX-SA4-2572 (fourth deep review SA4-07 item 6): "building permission by" decides who reaches devices through the area mapping -

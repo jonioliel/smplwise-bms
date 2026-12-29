@@ -35,7 +35,7 @@ export class InsightsWaste extends InsightList<WasteAnswer> {
     return getWaste(q);
   }
   protected placed(a: WasteAnswer) {
-    return a.devices.items.map((d) => ({ floor: d.floor, area: d.area, w: 1 }));
+    return a.devices.items.map((d) => ({ floor: d.floor, area: d.area, sub_area: d.sub_area, w: 1 }));
   }
 
   private rangeText(): string {
@@ -77,7 +77,7 @@ export class InsightsWaste extends InsightList<WasteAnswer> {
     return html`<div class="kpis" role="group" aria-label=${ix('kind')} data-kpis>
         ${pill('all', 'all', 'unk')}${pill('empty_room', 'kEmpty', 'warn')}${pill('after_hours', 'kAfter', 'warn')}${pill('night', 'kNight', 'bad')}</div>
       <div class="layout">${this.tree(nodes)}
-        <div class="stack"><div class="card"><div class="toolbar">${this.placeSelect(nodes)}${this.rangeBar()}</div>
+        <div class="stack"><div class="card"><div class="toolbar">${this.placeSelect()}${this.rangeBar()}</div>
           ${this.filter === 'night' ? nothing : empty
             ? html`<div class="blank" data-state="empty"><sw-icon class="ok" name="check"></sw-icon><b>${ix('emptyWasteTitle')}</b><span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: placeLabel(nodes, this.place) })}</span></div>`
             : rows}

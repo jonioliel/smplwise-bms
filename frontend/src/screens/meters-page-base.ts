@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-icon';
 import '../components/sw-button';
 import '../components/sw-place-tree';
@@ -7,6 +8,8 @@ import '../components/sw-state-panel';
 import '../components/sw-building-filter';
 import { pickChosen, readChosen, type BuildingFilterMeta } from '../components/building-filter-logic';
 import type { PlaceRow } from './wiskey-stations-logic';
+import { SUB_PREFIX, withSubAreas, type RoomRow } from '../components/sub-area-rows';
+import type { SubAreaRef } from '../api/sub-areas';
 import { describeError } from '../api/client';
 import { navigate } from '../router';
 import { SkinController } from '../design/skin';
@@ -49,8 +52,10 @@ interface MetersFloorNode {
   floor_id: string;
   name: string;
   count: number;
-  areas: { area_id: string; name: string; count: number }[];
+  areas: { area_id: string; name: string; count: number; sub?: SubAreaRef }[];
 }
+
+const roomRows = (f: MetersFloorNode): RoomRow[] => f.areas.map((a) => ({ row: { id: a.area_id, kind: 'area', name: a.name, depth: 1, count: a.count, dot: null }, sub: a.sub }));
 
 interface MetersAccess {
   view: boolean;
@@ -263,7 +268,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     return true;
   }
   protected abstract areaTree(): MetersFloorNode[];
-  /** `area` is the tree's key: an area id or `floor:<id>`. */
+  /** `area` is the tree's key: an area id, `sub:<id>` or `floor:<id>`. */
   protected abstract inArea(m: M, area: string): boolean;
   /** `needle` is trimmed and lower-case. */
   protected abstract matchesSearch(m: M, needle: string): boolean;
@@ -332,7 +337,9 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   }
 
   protected get areaFilter(): string {
-    return this.params.get('area') ?? '';
+    const area = this.params.get('area') ?? '';
+    // FLOOR-SUBAREAS-2850: a saved address of a sub-area that was deleted filters nothing - the whole list, never an empty one
+    return area.startsWith(SUB_PREFIX) && !this.meters.some((m) => this.inArea(m, area)) ? '' : area;
   }
 
   protected setParams(patch: Record<string, string | null>) {
@@ -389,7 +396,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     for (const f of this.areaTree()) {
       const open = !this.collapsed.includes(f.floor_id);
       rows.push({ id: `floor:${f.floor_id}`, kind: 'floor', name: f.name, depth: 0, count: f.count, dot: null, open });
-      if (open) for (const a of f.areas) rows.push({ id: a.area_id, kind: 'area', name: a.name, depth: 1, count: a.count, dot: null });
+      if (open) rows.push(...withSubAreas(roomRows(f), this.collapsed));
     }
     return rows;
   }
@@ -416,7 +423,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
     const t = this.texts();
     return html`<sw-place-tree data-area-tree heading=${t.areas} foldLabel=${t.fold} unfoldLabel=${t.unfold} .rows=${this.placeRows()} .selected=${this.areaFilter || 'all'}
       @place-select=${(e: CustomEvent<string>) => this.setParams({ area: e.detail === 'all' ? null : e.detail })}
-      @place-toggle=${(e: CustomEvent<string>) => this.toggleFloor(e.detail.slice(6))}></sw-place-tree>`;
+      @place-toggle=${(e: CustomEvent<string>) => this.toggleFloor(e.detail.startsWith('floor:') ? e.detail.slice(6) : e.detail)}></sw-place-tree>`;
   }
 
   private addButton(): Slot {
@@ -431,8 +438,8 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
       <div class="seg desk-only" role="group" aria-label=${t.view}><button type="button" aria-pressed=${this.view === 'cards' ? 'true' : 'false'} data-view="cards" @click=${() => this.setView('cards')}>${t.cards}</button><button type="button" aria-pressed=${this.view === 'table' ? 'true' : 'false'} data-view="table" @click=${() => this.setView('table')}>${t.table}</button></div>
       <span class="sp"></span>
       <label class="inp phone-only"><select data-area-select aria-label=${t.area} @change=${(e: Event) => this.setParams({ area: (e.target as HTMLSelectElement).value || null })}>
-        <option value="" ?selected=${!this.areaFilter}>${t.allAreas}</option>
-        ${this.morePlaces().map((p) => html`<option value=${p.id} ?selected=${p.id === this.areaFilter}>${p.name}</option>`)}${tree.flatMap((f) => f.areas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === this.areaFilter}>${a.name}</option>`))}</select></label>
+        <option value="" .selected=${live(!this.areaFilter)}>${t.allAreas}</option>
+        ${this.morePlaces().map((p) => html`<option value=${p.id} .selected=${live(p.id === this.areaFilter)}>${p.name}</option>`)}${tree.flatMap((f) => withSubAreas(roomRows(f), 'open').map((r) => html`<option value=${r.id} .selected=${live(r.id === this.areaFilter)}>${r.depth > 1 ? '\u2003' : ''}${r.name}</option>`))}</select></label>
       ${this.addButton()}
     </div>`;
   }

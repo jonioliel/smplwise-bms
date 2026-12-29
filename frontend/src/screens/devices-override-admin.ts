@@ -3,6 +3,9 @@ import { state } from 'lit/decorators.js';
 import '../components/sw-card';
 import '../components/sw-state-panel';
 import { post, describeError } from '../api/client';
+import { getDevicesTree } from '../api/devices';
+import type { SubAreaRef } from '../api/sub-areas';
+import { SUB_PREFIX, withSubAreas } from '../components/sub-area-rows';
 import { parseRoute } from '../router';
 import { tr } from '../i18n/msg/devices';
 
@@ -183,13 +186,22 @@ interface PlacedRow {
   area_name?: string | null;
 }
 
+/** FLOOR-SUBAREAS-2850: the sub-area of each room, read once for all the cards of the page; without an answer the lists are as on a floor that is not divided. */
+let rooms: Promise<ReadonlyMap<string, SubAreaRef>> | null = null;
+const subAreaOfRooms = () =>
+  (rooms ??= getDevicesTree().then(
+    (t) => new Map(t.floors.flatMap((f) => (f.sub_areas ?? []).flatMap((s, position) => s.area_ids.map((id) => [id, { sub_area_id: s.sub_area_id, name: s.name, position }] as const)))),
+    () => new Map<string, SubAreaRef>(),
+  ).finally(() => setTimeout(() => (rooms = null), 5_000)));
+
 /** What the two long lists share: filters that reset the paging, selection with a Shift+click range, floor / area options, chunked save. */
-export abstract class DevicesOverrideListAdmin<Row extends PlacedRow, F extends { floor: string }> extends DevicesOverrideAdmin<Row> {
+export abstract class DevicesOverrideListAdmin<Row extends PlacedRow, F extends { floor: string; area: string }> extends DevicesOverrideAdmin<Row> {
   @state() protected selected = new Set<string>();
   @state() protected shown = OVERRIDE_PAGE;
   @state() protected busy = false;
   @state() protected result = '';
   protected last: string | null = null;
+  @state() private subOf: ReadonlyMap<string, SubAreaRef> = new Map();
 
   protected abstract f: F;
   /** The ids a Shift+click selects between the last clicked row and this one (the card's own rule for rows that cannot be selected). */
@@ -216,10 +228,26 @@ export abstract class DevicesOverrideListAdmin<Row extends PlacedRow, F extends 
     return [...new Map(rows.filter((r) => r.floor_id).map((r) => [r.floor_id!, r.floor_name ?? r.floor_id!])).entries()];
   }
 
-  /** The areas of the chosen floor (every area while no floor is chosen). */
+  /** The areas of the chosen floor (every area while no floor is chosen); on a divided floor its sub-areas, each before its rooms. */
   protected areaOptions(rows: Row[]): [string, string][] {
     const floor = this.f.floor;
-    return [...new Map(rows.filter((r) => r.area_id && (!floor || r.floor_id === floor)).map((r) => [r.area_id!, r.area_name ?? r.area_id!])).entries()];
+    const areas = [...new Map(rows.filter((r) => r.area_id && (!floor || r.floor_id === floor)).map((r) => [r.area_id!, r])).values()];
+    return [...new Set(areas.map((r) => r.floor_id))].flatMap((f) =>
+      withSubAreas(areas.filter((r) => r.floor_id === f).map((r) => ({ row: { id: r.area_id!, kind: 'area', name: r.area_name ?? r.area_id!, depth: 0, count: 0, dot: null }, sub: this.subOf.get(r.area_id!) })), 'open')
+        .map((r): [string, string] => [r.id, `${r.depth ? '\u2003' : ''}${r.name}`]));
+  }
+
+  /** The rows and the filters the card's own logic reads: a chosen sub-area is taken here, by its rooms. One that is gone filters nothing. */
+  protected narrowed(rows: Row[]): [Row[], F] {
+    const id = this.f.area.startsWith(SUB_PREFIX) ? this.f.area.slice(SUB_PREFIX.length) : '';
+    if (!id) return [rows, this.f];
+    const inIt = rows.filter((r) => r.area_id && this.subOf.get(r.area_id)?.sub_area_id === id);
+    return [inIt.length ? inIt : rows, { ...this.f, area: '' }];
+  }
+
+  protected async load() {
+    void subAreaOfRooms().then((m) => (this.subOf = m));
+    await super.load();
   }
 
   protected place(r: Row): string {

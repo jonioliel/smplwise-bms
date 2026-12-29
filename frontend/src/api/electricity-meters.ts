@@ -9,7 +9,8 @@
 import { ApiError, del, get, GET_DEADLINE_MS, patch, post } from './client';
 import { isApi } from './session';
 import { lazy, lazyAdapter } from './demo-load';
-import { spotOf } from '../electricity/unit-name';
+import { spotOf, subAreaOf } from '../electricity/unit-name';
+import type { SubAreaRef } from './sub-areas';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
 import type { BuildingFilterMeta } from '../components/building-filter-logic';
@@ -34,6 +35,8 @@ export interface Meter {
   /** The floor of the area (from the devices tree; the meters endpoint has none). null = unknown. */
   floor_id: string | null;
   floor_name: string | null;
+  /** FLOOR-SUBAREAS-2850: the sub-area of the area; absent when it is in none. */
+  sub_area?: SubAreaRef;
   status: MeterStatus;
   reading_kwh: number | null;
   /** METER-REPLACE-START-2800 (the detail only): what the source shows now, on the face of the meter, when it is not a number of this meter any more. */
@@ -258,6 +261,7 @@ export function wireMeter(w: WireMeter, floors = floorsOf([w])): Meter {
     area_name: w.area_name,
     floor_id: w.place ? (floors.get(w.place.floor_name) ?? `place:${w.place.floor_id}`) : (w.floor_id ?? null),
     floor_name: w.place ? w.place.floor_name : (w.floor_name ?? null),
+    ...(w.sub_area ? { sub_area: w.sub_area } : {}),
     status: st === 'paused' ? 'paused' : st === 'not_reporting' ? 'stale' : 'reporting',
     reading_kwh: w.value_kwh,
     new_meter_kwh: w.new_meter_kwh ?? null,
@@ -581,6 +585,8 @@ export interface AreaNode {
   area_id: string;
   name: string;
   count: number;
+  /** FLOOR-SUBAREAS-2850: the sub-area of the room (never of a unit or of the shared meters). */
+  sub?: SubAreaRef;
 }
 interface FloorNode {
   floor_id: string;
@@ -598,7 +604,8 @@ export function buildAreaTree(list: Meter[]): FloorNode[] {
     const aid = spot.id ?? '_none';
     let a = f.areas.find((x) => x.area_id === aid);
     if (!a) {
-      a = { area_id: aid, name: spot.name ?? tr('ללא אזור'), count: 0 };
+      const sub = subAreaOf(m);
+      a = { area_id: aid, name: spot.name ?? tr('ללא אזור'), count: 0, ...(sub ? { sub } : {}) };
       f.areas.push(a);
     }
     a.count += 1;

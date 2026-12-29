@@ -9,6 +9,8 @@ import type { PanelState } from '../components/sw-state-panel';
 import type { AccessStation, CallState, StationCodes, StationPrograms, StationProgram, WeekdayName, Period } from '../api/access-stations';
 import type { DeviceTree } from '../api/devices';
 import type { DisplayZone, IntercomFeedState, IntercomLock } from '../api/intercom';
+import type { SubAreaRef } from '../api/sub-areas';
+import { SUB_PREFIX, withSubAreas, type RoomRow } from '../components/sub-area-rows';
 import { askedDoor } from '../access-control/door-question';
 import { doorsOf } from '../access-control/schedules-logic';
 import { fill, ws, type StationsText } from '../i18n/wiskey-stations';
@@ -215,7 +217,8 @@ export class CallClock {
  * authoritative station placement (CR-033 D2) is not part of this build. One function (`derivePlaces`) is the seam. */
 export interface PlaceMap {
   floors: { id: string; name: string }[];
-  areas: { id: string; name: string; floor: string | null }[];
+  /** `sub`: the sub-area of the floor that the room is in (FLOOR-SUBAREAS-2850). */
+  areas: { id: string; name: string; floor: string | null; sub?: SubAreaRef }[];
   /** station id -> area id. A station absent here has no place. */
   byStation: Record<string, string>;
 }
@@ -231,7 +234,11 @@ export function derivePlaces(
   for (const f of tree.floors ?? []) {
     const real = f.floor_id !== 'none';
     if (real) floors.push({ id: f.floor_id, name: f.name });
-    for (const a of f.areas ?? []) areas.push({ id: a.area_id, name: a.name, floor: real ? f.floor_id : null });
+    const subs = new Map((f.sub_areas ?? []).flatMap((s, position) => s.area_ids.map((id) => [id, { sub_area_id: s.sub_area_id, name: s.name, position }] as const)));
+    for (const a of f.areas ?? []) {
+      const sub = subs.get(a.area_id);
+      areas.push({ id: a.area_id, name: a.name, floor: real ? f.floor_id : null, ...(sub ? { sub } : {}) });
+    }
   }
   const areaIds = new Set(areas.map((a) => a.id));
   const areaOf = new Map<string, string>();
@@ -256,22 +263,24 @@ export function placeLabelOf(stationId: string, map: PlaceMap | null): string {
   return floor ? `${floor.name} · ${area.name}` : area.name;
 }
 
-/** The place filter ids: 'all', `floor:<id>`, `area:<id>`, 'none' (a station with no place). */
+/** The place filter ids: 'all', `floor:<id>`, `sub:<id>`, `area:<id>`, 'none' (a station with no place). */
 export function inPlaceFilter(stationId: string, place: string, map: PlaceMap | null): boolean {
   if (place === 'all' || !map) return true;
   const aid = map.byStation[stationId];
   if (place === 'none') return !aid;
   if (!aid) return false;
   if (place.startsWith('area:')) return aid === place.slice(5);
+  if (place.startsWith(SUB_PREFIX)) return map.areas.find((a) => a.id === aid)?.sub?.sub_area_id === place.slice(SUB_PREFIX.length);
   if (place.startsWith('floor:')) return floorOfArea(map, aid) === place.slice(6);
   return true;
 }
 
 export interface PlaceRow {
   id: string;
-  kind: 'all' | 'floor' | 'area' | 'none';
+  /** sub: a group of rooms inside a floor (FLOOR-SUBAREAS-2850), foldable as a floor is. */
+  kind: 'all' | 'floor' | 'sub' | 'area' | 'none';
   name: string;
-  depth: 0 | 1;
+  depth: 0 | 1 | 2;
   count: number;
   /** Every station there online / none / some. */
   dot: 'live' | 'off' | 'mixed' | 'alarm' | 'warn' | 'ok' | null; // alarm / warn / ok: CR-MAINT215 (a due state, the worst under the place)
@@ -298,10 +307,12 @@ export function placeRows(stations: readonly Pick<AccessStation, 'id' | 'online'
       rows.push({ id, kind: 'floor', name: g.name, depth: 0, count: inFloor.length, dot: null, open: !collapsed.has(id) });
       if (collapsed.has(id)) continue;
     }
+    const rooms: RoomRow[] = [];
     for (const a of map.areas.filter((x) => x.floor === g.floor)) {
       const here = inFloor.filter((s) => areaOf(s) === a.id);
-      if (here.length) rows.push({ id: `area:${a.id}`, kind: 'area', name: a.name, depth: g.floor === null ? 0 : 1, count: here.length, dot: dotOf(here) });
+      if (here.length) rooms.push({ row: { id: `area:${a.id}`, kind: 'area', name: a.name, depth: g.floor === null ? 0 : 1, count: here.length, dot: dotOf(here) }, sub: a.sub });
     }
+    rows.push(...withSubAreas(rooms, collapsed));
   }
   const none = stations.filter((s) => !areaOf(s));
   if (none.length) rows.push({ id: 'none', kind: 'none', name: text.places.none, depth: 0, count: none.length, dot: dotOf(none) });
