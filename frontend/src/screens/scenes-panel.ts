@@ -365,7 +365,7 @@ export class ScenesPanel extends LitElement {
       const draft = d.draft as SceneDraft;
       this.members = draft.members ?? [];
       this.editorName = draft.name || d.name;
-      if (!this.entities.length) this.entities = draft.members.map((m) => ({ entity_id: m.entity_id, name: m.entity_id, domain: m.entity_id.split('.')[0], floor: null, area: null, class: null, state: null, missing: false, triggers: [], actions: [] }));
+      if (!this.entities.length) this.entities = draft.members.map((m) => ({ entity_id: m.entity_id, name: m.entity_id, domain: m.entity_id.split('.')[0], floor: null, area: null, class: null, state: null, missing: false, one_by_one: true, triggers: [], actions: [] }));
     } catch (err) {
       const f = mapAutomationError(err);
       this.say(f.message, 'error');

@@ -31,7 +31,7 @@ import './automation-presence-forms';
 import { extDialogStyles } from './automation-ext-dialogs';
 import {
   EMPTY_CATALOG, MODE_LABEL, MODE_SUMMARY, ROOT, TYPES_OF, TYPE_POP_TITLE, addBlock, allLists, blockIcon, buildEnv, canMove, canonicalOf, capReached, clone, diffDrafts, duplicateBlock, freshDraftUids, grantText, issueLine, locate, lockedFingerprints,
-  makeBlock, mergeIssues, moveBlock, moveBlockTo, placeChips, removeBlock, resolveList, saveRoute, scanJson, storedConfigOf, subtreeUids, updateBlock, withTemplateText,
+  makeBlock, mergeIssues, moveBlock, moveBlockTo, placeChips, removeBlock, resolveList, saveRoute, scanJson, storedConfigOf, subtreeUids, tooManyDevices, updateBlock, withTemplateText,
   type EditorEnv, type Section,
 } from './automation-editor-logic';
 import { KeyedMemo } from './editor-guards';
@@ -1408,7 +1408,7 @@ export abstract class AutomationEditorBase extends LitElement {
     const r = this.picker;
     if (!r || !this.env) return nothing;
     return html`<div class="scrim" data-scrim @click=${() => (this.picker = null)}></div>
-      <automation-entity-picker class="pickpop" .env=${this.env} .filter=${r.filter} .where=${r.where ?? null} .selected=${r.selected} .multi=${r.multi ?? true}
+      <automation-entity-picker class="pickpop" .env=${this.env} .filter=${r.filter} .where=${r.where ?? null} .selected=${r.selected} .multi=${r.multi ?? true} .whole=${r.whole ?? null} over=${r.whole && this.draft ? tooManyDevices(this.draft) : ''}
         @picker-change=${(e: CustomEvent<{ ids: string[] }>) => { r.apply(e.detail.ids); this.picker = { ...r, selected: e.detail.ids }; }}
         @picker-done=${() => (this.picker = null)}></automation-entity-picker>`;
   }

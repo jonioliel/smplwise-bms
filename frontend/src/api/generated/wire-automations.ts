@@ -150,11 +150,13 @@ export interface AutomationsCatalogEntity {
   floor: AutomationsAutomationsStatusScopeFloor | null;
   area: AutomationsAutomationsStatusScopeFloor | null;
   class: string | null;
+  one_by_one: boolean;
   device_class: string | null;
   state: string;
   missing: boolean;
   triggers: string[];
   actions: string[];
+  hvac_modes?: string[];
 }
 
 export interface AutomationsCatalogNotifyTarget {

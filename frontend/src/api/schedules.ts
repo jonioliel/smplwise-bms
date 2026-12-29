@@ -398,6 +398,8 @@ export interface CatalogEntity {
   domain: string;
   class: ScheduleClass;
   sensitive: boolean;
+  /** PICK-WHOLE-ROOM-2850: a press on its whole room or floor leaves it out; it is marked by a press of its own. */
+  one_by_one: boolean;
   area_id: string | null;
   area_name: string | null;
   floor_id: string | null;
