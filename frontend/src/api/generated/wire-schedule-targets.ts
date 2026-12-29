@@ -3,7 +3,7 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** A place to choose. `parent_id`: the floor of a room. `counts`: of a room, the devices of each kind that would join. */
+/** A place to choose. `parent_id`: the sub-area of a room, or its floor when it is in none; the floor of a sub-area. `counts`: of a room, the devices of each kind that would join. */
 export interface ScheduleTargetChoice {
   kind: "area" | "floor" | "sub_area";
   id: string;

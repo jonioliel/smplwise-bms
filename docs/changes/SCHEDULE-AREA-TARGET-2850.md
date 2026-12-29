@@ -67,6 +67,8 @@ out by hand.
 - `draft.target` in `POST /schedules`, `PUT /schedules/{id}` and `POST /schedules/preview`; the slots of such a draft have no actions.
 - `target` on every schedule of the list, the detail and the trash; null for a schedule of devices. `entities` is empty for it in the list and the trash.
 - `GET /schedules/targets/places`, `POST /schedules/targets/preview`, `GET /schedules/{id}/target` (devices, exclusions, last runs).
+- A sub-area (FLOOR-SUBAREAS-2850) is a place like a floor: its rooms are read when the schedule acts, a deleted one does nothing (`gone`) and never becomes the whole
+  floor. In the places to choose from it is under its floor, and its rooms are under it. One without rooms is not offered.
 - `capabilities.area_target` in `GET /schedules/status`; `place_gone` in the review list.
 - Every name and number in these answers is of devices the reader may see.
 
@@ -85,7 +87,6 @@ out by hand.
 - A wall switch, or the home platform itself, is not "somebody operated it through Arx": the schedule goes on with such a device.
 - A player or speaker without a power control is listed as one that cannot be turned off. A receiver with several zones is turned off at its main power control.
 - A schedule that is saved more than ten minutes after its slot started does nothing until the next time (decided 29.12). An ordinary schedule of a device acts at once.
-- `sub_area` is refused when saving until the sub-areas are in the version (FLOOR-SUBAREAS-2850).
 
 ## After the update
 The bridge 0.11.0 needs one restart of the home platform. Until then everything else works as before, and the choice of a place is not offered.

@@ -11,7 +11,7 @@ from typing import Any
 
 from ..errors import ApiError
 from ..rbac import Principal
-from . import device_bulk, ha_bridge, schedule_target_send
+from . import device_bulk, floor_sub_areas, ha_bridge, schedule_target_send
 from . import devices as dsvc
 from . import schedule_model as model
 from . import schedule_targets as targets
@@ -197,6 +197,10 @@ def places_payload(ctx: view.Ctx, principal: Principal) -> dict[str, Any]:
     wide = ctx.access.whole(view.MANAGE)
     rooms = [a for i, a in op.there.areas.items() if i != dsvc.UNASSIGNED and (wide or i in counts)]
     floors = {a.get("floor_id") for a in rooms}
+    names = floor_sub_areas.Names(ctx.conn, principal, view.MANAGE)
+    subs = {f: names.on_floor(f, [a["area_id"] for a in rooms if a.get("floor_id") == f]).get("sub_areas", []) for f in floors if f in op.there.floors}
+    inside = {a: s["sub_area_id"] for rows in subs.values() for s in rows for a in s["area_ids"]}
     return {"places": [{"kind": "floor", "id": i, "name": f["name"], "parent_id": None, "counts": {}} for i, f in op.there.floors.items() if i != dsvc.NO_FLOOR and (wide or i in floors)]
-            + [{"kind": "area", "id": a["area_id"], "name": a["name"], "parent_id": a["floor_id"] if a.get("floor_id") in op.there.floors else None, "counts": counts.get(a["area_id"], {})} for a in rooms],
+            + [{"kind": "sub_area", "id": s["sub_area_id"], "name": s["name"], "parent_id": f, "counts": {}} for f, rows in subs.items() for s in rows]
+            + [{"kind": "area", "id": a["area_id"], "name": a["name"], "parent_id": inside.get(a["area_id"]) or a["floor_id"] if a.get("floor_id") in op.there.floors else None, "counts": counts.get(a["area_id"], {})} for a in rooms],
             "kinds": _kinds(kinds)}

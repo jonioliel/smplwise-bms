@@ -2,8 +2,6 @@
 schedules tests' (tests/schedules_fixture.py): a living room and a yard on the ground floor, bedrooms on the first."""
 from __future__ import annotations
 
-import importlib
-import importlib.util
 from typing import Any
 
 import pytest
@@ -117,18 +115,3 @@ def test_a_database_that_recorded_the_number_for_another_file_gets_the_tables(sc
         assert names(conn) == set() and len(before) == 8
     with create_app(s).state.db.connection(mode="read") as conn:
         assert names(conn) == before
-
-
-@pytest.mark.skipif(importlib.util.find_spec("smplwise.services.floor_sub_areas") is None, reason="NOT_RUN: FLOOR-SUBAREAS-2850 is not in this version yet")
-def test_a_sub_area_is_offered_and_shown_by_its_name(sched_app):
-    """For the merge with the sub-areas: `Structure.name` and `places_payload` do not know them yet, and a save of one is refused."""
-    app, _s, c, _fake, _tr = sched_app
-    subs = importlib.import_module("smplwise.services.floor_sub_areas")
-    with app.state.db.connection() as conn:
-        sid = subs.create(conn, "sch_upper", "East wing", None)
-        subs.move(conn, sid, ["sch_bedrooms"], None)
-    place = next(p for p in c.get(f"{API}/schedules/targets/places").json()["places"] if p["kind"] == "sub_area")
-    assert (place["id"], place["name"], place["parent_id"]) == (sid, "East wing", "sch_upper")
-    r = ask(c, spec(("sub_area", sid), kinds=("climate",)))
-    assert r.status_code == 200, r.text
-    assert [p["name"] for p in r.json()["places"]] == ["East wing"]

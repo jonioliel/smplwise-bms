@@ -112,7 +112,7 @@ class ScheduleTargetSaved(ScheduleTargetPreview):
 
 
 class ScheduleTargetChoice(ExactModel):
-    """A place to choose. `parent_id`: the floor of a room. `counts`: of a room, the devices of each kind that would join."""
+    """A place to choose. `parent_id`: the sub-area of a room, or its floor when it is in none; the floor of a sub-area. `counts`: of a room, the devices of each kind that would join."""
     kind: PlaceKind
     id: str
     name: str

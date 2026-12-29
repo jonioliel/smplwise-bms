@@ -29,7 +29,7 @@ from ..errors import ApiError
 from ..i18n import Msg, register
 from ..i18n import t as _t
 from ..rbac import LOCAL_ID_PREFIX, Principal, audited_refusal, permissions_anywhere
-from . import device_activity, device_bulk, ha_bridge
+from . import device_activity, device_bulk, floor_sub_areas, ha_bridge
 from . import devices as dsvc
 from . import schedule_model as model
 from . import schedule_view as view
@@ -124,15 +124,6 @@ def _bad(message: str, *fields: str) -> ApiError:
 
 # ---------------------------------------------------------------- the place
 
-def _sub_area_rooms(conn: sqlite3.Connection, sub_area_id: str) -> list[str] | None:
-    """The rooms of a sub-area (FLOOR-SUBAREAS-2850): [] when it has none, None when it was deleted - or when this version has no sub-areas."""
-    try:
-        from . import floor_sub_areas
-    except ImportError:
-        return None
-    return floor_sub_areas.areas_of_sub_area(conn, sub_area_id)
-
-
 class Structure:
     """The floors and rooms as the home platform reported them, read once."""
 
@@ -141,6 +132,8 @@ class Structure:
         self.conn = conn
         self.floors = {f["floor_id"]: f for f in floors}
         self.areas = {a["area_id"]: a for a in areas}
+        self._inside: dict[str, list[str] | None] = {}  # of a sub-area
+        self._sub_names: dict[str, str] | None = None
 
     @property
     def read(self) -> bool:
@@ -152,12 +145,17 @@ class Structure:
             return [a for a, r in self.areas.items() if r.get("floor_id") == place_id] if place_id in self.floors else None
         if kind == "area":
             return [place_id] if place_id in self.areas else None
-        rooms = _sub_area_rooms(self.conn, place_id)
+        if place_id not in self._inside:
+            self._inside[place_id] = floor_sub_areas.areas_of_sub_area(self.conn, place_id)
+        rooms = self._inside[place_id]
         return None if rooms is None else [a for a in rooms if a in self.areas]
 
     def name(self, kind: str, place_id: str) -> str | None:
         if kind == "sub_area":
-            return None  # named with the sub-areas' own module, when it is here
+            if self._sub_names is None:
+                all_ = floor_sub_areas.overview(self.conn)
+                self._sub_names = {s["sub_area_id"]: s["name"] for f in (*all_["floors"], *all_["lost_floors"]) for s in f["sub_areas"]}
+            return self._sub_names.get(place_id)
         row = (self.floors if kind == "floor" else self.areas).get(place_id)
         return row["name"] if row else None
 
