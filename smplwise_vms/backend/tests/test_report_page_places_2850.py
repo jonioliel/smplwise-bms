@@ -116,7 +116,7 @@ def kept(p: Page) -> int:
 @pytest.mark.parametrize("slow", ["words", "photo", "check", "both"])
 @pytest.mark.parametrize("where", ["elsewhere", "same network"])
 def test_a_danger_is_taken_while_others_send_slowly(page, slow, where):
-    ips = OTHERS if where == "elsewhere" else ("100.64.9.8",)
+    ips = OTHERS if where == "elsewhere" else ("198.18.9.8",)
     each = 12 // len(ips)
     socks = []
     if slow in ("words", "both"):
@@ -127,11 +127,11 @@ def test_a_danger_is_taken_while_others_send_slowly(page, slow, where):
         socks += words_only(page, ips, each, "check")
     page.trickle(socks)
     time.sleep(1.0)
-    status, doc, took = page.send("100.64.9.9", form("between", in_danger="yes"))
+    status, doc, took = page.send("198.18.9.9", form("between", in_danger="yes"))
     assert (status, doc) == (200, {"state": "received"}) and took < 3
-    status, doc, took = page.send("100.64.9.9", form("noise", details=FIRE, photo=jpeg()))
+    status, doc, took = page.send("198.18.9.9", form("noise", details=FIRE, photo=jpeg()))
     assert status == 200 and doc["state"] == "received" and took < 9, "with a photo too: its words at least"
-    status, doc, _ = page.send("100.64.9.7", form("noise"))
+    status, doc, _ = page.send("198.18.9.7", form("noise"))
     assert status == 200, "an ordinary report without a photo has places of its own"
     assert kept(page) == 3 and {d["urgency"] for d in drafts(page.s4)} == {"urgent"}
 
@@ -141,7 +141,7 @@ def test_words_that_do_not_arrive_make_room_for_the_next_report(page):
     page.trickle(socks)
     time.sleep(1.0)
     assert len(page.app.edge._words) == ph.STICKER_WORDS
-    for ip in ("100.64.9.9", OTHERS[0]):  # also of a network that has many on their way
+    for ip in ("198.18.9.9", OTHERS[0]):  # also of a network that has many on their way
         status, doc, took = page.send(ip, form("between", in_danger="yes"))
         assert (status, doc) == (200, {"state": "received"}) and took < 3
     assert kept(page) == 2
