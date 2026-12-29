@@ -1145,6 +1145,7 @@ function sensitiveClassesOf(draft: AnyDraft): SensitiveClass[] {
 const ARGS: Record<string, ActionSpec['args']> = {
   'light.turn_on': [{ key: 'brightness_pct', label: 'בהירות', kind: 'number', min: 1, max: 100, step: 1, unit: '%' }, { key: 'color_temp_kelvin', label: 'טמפרטורת צבע', kind: 'number', min: 2000, max: 6500, step: 100, unit: 'K' }],
   'climate.set_temperature': [{ key: 'temperature', label: 'טמפרטורה', kind: 'number', required: true, min: 16, max: 30, step: 0.5, unit: '°' }],
+  'climate.set_hvac_mode': [{ key: 'hvac_mode', label: 'מצב פעולה', kind: 'select', required: true, options: [{ value: 'cool', label: 'קירור' }, { value: 'heat', label: 'חימום' }] }],
   'cover.set_cover_position': [{ key: 'position', label: 'מיקום', kind: 'number', required: true, min: 0, max: 100, step: 5, unit: '%' }],
   'media_player.volume_set': [{ key: 'volume_level', label: 'עוצמה', kind: 'number', required: true, min: 0, max: 1, step: 0.05 }],
   'fan.set_percentage': [{ key: 'percentage', label: 'מהירות', kind: 'number', required: true, min: 0, max: 100, step: 10, unit: '%' }],

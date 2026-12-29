@@ -309,7 +309,7 @@ for (const size of SIZES) {
       await item('climate.salon').click();
       await p.locator('[data-picker-done]').click();
       await ed.locator('[data-fld="action"]').selectOption('climate.set_hvac_mode');
-      await ed.locator('[data-fld="hvac_mode"]').selectOption('cool');
+      await ed.locator('[data-fld="data.hvac_mode"]').selectOption('cool');
       await ed.locator('[data-entity-add]').click();
       for (const h of await p.locator('[data-whole]').all()) if ((await h.getAttribute('aria-checked')) !== 'true') await h.click();
       await expect(item('climate.salon')).toHaveAttribute('aria-checked', 'true');
