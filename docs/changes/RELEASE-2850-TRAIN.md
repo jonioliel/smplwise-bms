@@ -55,6 +55,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 43 | NIGHTLY-SPECS-2850, with TESTS-SILENT-STALE-2850 (`7a248120f6`) | `fca0128fc6` | `7fc00214c6` |
 | 44 | PAGER-TOUCH-2850 | `cd78006763` | `01ac9f9be5` |
 | 45 | PICK-WHOLE-ROOM-2850, with its corrections | `07a28c9034` | `457e81f771`, and `7b25b63a63` for its sizes and two exports |
+| 47 | RESTORE-ONE-MESSAGE-2850 | in the train | `6bc5f2ae39`, `59b9b8a663` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
