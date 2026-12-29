@@ -174,6 +174,46 @@ test.describe('the filter trees', () => {
     });
   }
 
+  // each of these remembers what is folded; the insights do not
+  const OLD: Record<string, [key: string, folded: string]> = {
+    'the stations': ['sw.wiskey.stations.treeCollapsed', '["floor:f2"]'], 'the live wall': ['sw.wall.tree_folded', 'f2'],
+    'the electricity meters': ['sw.elec.meters.collapsed', '["f2"]'], 'the water meters': ['sw.water.meters.collapsed', '["f2"]'],
+  };
+  for (const l of LISTS.filter((x) => OLD[x.name]))
+    test(`${l.name}: what one person opened and folded is not what another one sees in the same browser`, async ({ page }) => {
+      const [old, folded] = OLD[l.name]!;
+      const part = page.locator(l.tree);
+      const floor = part.locator('[data-place-fold]').first();
+      const sub = part.locator('[data-place-fold^="sub:"]').filter({ visible: true }).first();
+      const looks = (f: string, r: string | null) => expect.poll(async () => [await floor.getAttribute('aria-expanded'), (await sub.count()) ? await sub.getAttribute('aria-expanded') : null]).toEqual([f, r]);
+      // the answers of each mock stay as they are, only the person changes
+      await page.addInitScript(() => {
+        const real = window.fetch;
+        window.fetch = async (...a) => {
+          const res = await real(...a);
+          if (!/\/api\/v1\/me$/.test(new URL(res.url).pathname)) return res;
+          const body = await res.json();
+          const [id, late] = (localStorage.getItem('who') ?? 'dana 0').split(' ');
+          await new Promise((ok) => setTimeout(ok, Number(late)));
+          return Response.json({ ...body, user: { ...body.user, id } });
+        };
+      });
+      const back = async (id: string, wait = 0) => { await page.evaluate((v) => localStorage.setItem('who', v), `${id} ${wait}`); await page.reload(); await expect(floor).toBeVisible({ timeout: 45_000 }); };
+      await page.addInitScript(([k, v]) => { if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem(k!, v!); } }, [old, folded]);
+      await go(page, l, divided());
+      await looks('false', null); // what was folded before the person was in the key
+      await floor.click();
+      await looks('true', 'false');
+      await sub.click();
+      await looks('true', 'true');
+      await back('ron');
+      await looks('false', null);
+      await back('dana', 1500); // the screen may be up before it is known who looks
+      await looks('true', 'true');
+      expect(await page.evaluate((k) => localStorage.getItem(k), old), 'nothing is written without the person').toBe(folded);
+      expect(await page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(k)), old)).toEqual(expect.arrayContaining([old, `${old}.dana`]));
+    });
+
   for (const l of LISTS.slice(2, 4))
     test(`${l.name}: a room of a sub-area that is folded in the tree is named above the list once it is chosen`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });

@@ -28,6 +28,7 @@ import { navigate } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { PhoneWidth, phoneRestricted } from '../shell/phone';
 import { canAnywhere, isApi, webrtcServer } from '../api/session';
+import { FoldedPlaces } from '../components/folded-places';
 import { WEBRTC_REQUIRED_SHORT, WEBRTC_REQUIRED_TEXT, WEBRTC_SETTINGS_HREF, WEBRTC_SETTINGS_LABEL } from '../api/camera-visibility';
 import { snapshotUrl, type ProductSettings, type Transport } from '../api/media';
 import { listCameras, updateCamera } from '../api/maps';
@@ -97,7 +98,7 @@ const VIEW_KEY = 'sw.wall.view';
 const TREE_KEY = 'sw.wall.tree';
 const FOCUS_N_KEY = 'sw.wall.focus_n';
 const FLOORS_KEY = 'sw.wall.floors';
-/** WALL-ROOMS-2630: the floors of the tree the viewer folded (ids, comma separated; this device) */
+/** WALL-ROOMS-2630: the floors of the tree the viewer folded (components/folded-places.ts) */
 const TREE_FOLDED_KEY = 'sw.wall.tree_folded';
 const EVENTS_KEY = 'sw.wall.events';
 const FILL_KEY = 'sw.wall.fill';
@@ -227,7 +228,7 @@ export class LiveWall extends LitElement {
   /** WALL-ROOMS-2630: the rooms the visible cameras sit in (GET /cameras `rooms`, the area registry's order); [] on an older server */
   @state() private rooms: { id: string; name: string; floor_id?: string | null; sub_area?: SubAreaRef | null }[] = [];
   /** the floors of the tree the viewer folded */
-  @state() private treeFolded: ReadonlySet<string> = new Set(readKey(TREE_FOLDED_KEY).split(',').filter(Boolean));
+  private readonly folded = new FoldedPlaces(this, TREE_FOLDED_KEY);
   @state() private query = '';
   /** CAMWALL-REDESIGN-2630 (owner decision 3): the mode this device picked in "עוד" ('' = the installation's ui.wall_mode); `?mode=` wins */
   @state() private modeChoice = readKey(MODE_KEY);
@@ -1497,13 +1498,6 @@ export class LiveWall extends LitElement {
     return new Set(this.floors.map((f) => f.id));
   }
 
-  private toggleTreeFloor(id: string) {
-    const next = new Set(this.treeFolded);
-    if (!next.delete(id)) next.add(id);
-    this.treeFolded = next;
-    writeKey(TREE_FOLDED_KEY, [...next].join(','));
-  }
-
   private setArea(id: string) {
     this.areaFilter = id;
     this.setPage(0);
@@ -2420,9 +2414,9 @@ export class LiveWall extends LitElement {
     return html`<sw-card class="side" data-wall-tree><div class="sidein">
       <div class="sidehead"><h2>${tr('אזורים')}</h2><button type="button" class="tbkey" data-wall-tree-fold aria-label=${tr('קיפול העץ')} title=${tr('קיפול העץ')} @click=${() => this.setTreeOpen(false)}><sw-icon name="chevron" size=${16}></sw-icon></button></div>
       <div class="sidescroll">
-        ${floors.length || rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, floors, tr('כל הבניין'), rooms, this.treeFolded)} .selected=${this.areaKey || 'all'} data-wall-place-tree
+        ${floors.length || rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, floors, tr('כל הבניין'), rooms, this.folded.ids)} .selected=${this.areaKey || 'all'} data-wall-place-tree
           @place-select=${(e: CustomEvent<string>) => this.setArea(e.detail === 'all' ? '' : e.detail)}
-          @place-toggle=${(e: CustomEvent<string>) => this.toggleTreeFloor(e.detail)}></sw-place-tree>` : nothing}
+          @place-toggle=${(e: CustomEvent<string>) => this.folded.toggle(e.detail)}></sw-place-tree>` : nothing}
         ${isApi() && this.recorders.length >= 2
           ? html`<div class="lbl">${tr('מקליטים')}</div>
             <div class="chips">${this.recorders.map((r) => html`<sw-chip ?selected=${this.recorderFilter === r.id} icon="storage" .count=${all.filter((c) => c.recorder_id === r.id).length} data-wall-recorder-chip=${r.id} @click=${() => this.setRecorder(this.recorderFilter === r.id ? '' : r.id)}>${r.name}</sw-chip>`)}</div>`

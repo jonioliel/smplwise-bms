@@ -79,6 +79,7 @@ import { can as capCan, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from 
 import { timeText } from '../api/day-format';
 import { LongListsController } from '../api/long-lists';
 import { fitCards, pageAfter } from '../components/fit-rows';
+import { FoldedPlaces } from '../components/folded-places';
 import { cardLive, chooseAll, chooseOne, currentPicture, generalToggle, LIVE_RETRY_MS, pictureOf, PICTURE_EVENT, savePicture, stationMediaFor, StillWatch, videoOf, type PictureChoice, type PictureMode } from '../wiskey/station-picture';
 
 type ViewMode = 'cards' | 'list' | 'table';
@@ -104,14 +105,6 @@ function store(key: string, value: string): void {
 const readView = (): ViewMode => {
   const v = stored(VIEW_KEY);
   return v === 'list' || v === 'table' ? v : 'cards';
-};
-const readCollapsed = (): ReadonlySet<string> => {
-  try {
-    const raw = JSON.parse(stored(TREE_KEY) ?? '[]');
-    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []);
-  } catch {
-    return new Set();
-  }
 };
 
 const ZONE = { kind: 'iana', name: 'Asia/Jerusalem' } as const;
@@ -148,7 +141,7 @@ export class WiskeyStations extends LitElement {
   @state() private view: ViewMode = readView();
   @state() private place = 'all';
   @state() private places: PlaceMap | null = null;
-  @state() private collapsed: ReadonlySet<string> = readCollapsed();
+  private readonly folded = new FoldedPlaces(this, TREE_KEY);
   @state() private selected: string | null = null;
   @state() private sheet = false;
   @state() private announceOpen = false;
@@ -727,14 +720,6 @@ export class WiskeyStations extends LitElement {
     store(VIEW_KEY, v);
   }
 
-  private toggleFloor(id: string) {
-    const next = new Set(this.collapsed);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    this.collapsed = next;
-    store(TREE_KEY, JSON.stringify([...next]));
-  }
-
   private pickPlace(id: string) {
     this.place = id;
     this.sheet = false;
@@ -834,7 +819,7 @@ export class WiskeyStations extends LitElement {
   private renderReady(all: readonly AccessStation[]) {
     const t = ws();
     const v = this.ctx();
-    const rowsOf = placeRows(all, this.places, this.collapsed, t);
+    const rowsOf = placeRows(all, this.places, this.folded.ids, t);
     const hasTree = rowsOf.length > 0;
     const place = hasTree && rowsOf.some((r) => r.id === this.place) ? this.place : 'all';
     const shown = visibleStations(all, this.filter, this.query, place, this.places);
@@ -869,7 +854,7 @@ export class WiskeyStations extends LitElement {
           : nothing}
         <div class="layout ${hasTree ? '' : 'no-tree'}">
           ${hasTree
-            ? html`<aside class="treecol"><sw-card flush><sw-place-tree data-wk-tree .rows=${rowsOf} .selected=${place} heading=${t.places.title} foldLabel=${t.places.fold} unfoldLabel=${t.places.unfold} @place-select=${(e: CustomEvent<string>) => this.pickPlace(e.detail)} @place-toggle=${(e: CustomEvent<string>) => this.toggleFloor(e.detail)}></sw-place-tree></sw-card></aside>`
+            ? html`<aside class="treecol"><sw-card flush><sw-place-tree data-wk-tree .rows=${rowsOf} .selected=${place} heading=${t.places.title} foldLabel=${t.places.fold} unfoldLabel=${t.places.unfold} @place-select=${(e: CustomEvent<string>) => this.pickPlace(e.detail)} @place-toggle=${(e: CustomEvent<string>) => this.folded.toggle(e.detail)}></sw-place-tree></sw-card></aside>`
             : nothing}
           <section class="main">
             ${all.length
@@ -911,7 +896,7 @@ export class WiskeyStations extends LitElement {
     const t = ws();
     if (!rowsOf.length) return nothing;
     return html`<sw-drawer modal ?open=${this.sheet} heading=${t.places.sheet} data-wk-places-sheet @close=${(e: Event) => e.target === e.currentTarget && (this.sheet = false)}>
-      <sw-place-tree .rows=${rowsOf} .selected=${place} heading=${t.places.title} foldLabel=${t.places.fold} unfoldLabel=${t.places.unfold} @place-select=${(e: CustomEvent<string>) => this.pickPlace(e.detail)} @place-toggle=${(e: CustomEvent<string>) => this.toggleFloor(e.detail)}></sw-place-tree>
+      <sw-place-tree .rows=${rowsOf} .selected=${place} heading=${t.places.title} foldLabel=${t.places.fold} unfoldLabel=${t.places.unfold} @place-select=${(e: CustomEvent<string>) => this.pickPlace(e.detail)} @place-toggle=${(e: CustomEvent<string>) => this.folded.toggle(e.detail)}></sw-place-tree>
     </sw-drawer>`;
   }
 
