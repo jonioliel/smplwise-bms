@@ -269,6 +269,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "restore_no_admin": ("השחזור היה משאיר את המערכת בלי מנהל מערכת פעיל, ולכן לא בוצע. שום דבר לא השתנה.",
                          "The restore would have left the system without an active system administrator, so it was not done. Nothing has changed."),
     "system_admin_inside_only": ("שינוי של מנהל מערכת נעשה רק מתוך הרשת של הבניין.", "A system administrator is changed only from the building's own network."),
+    "admin_without_method_inside_only": ("למנהל המערכת הזה לא מחובר כרגע אמצעי אימות, ולכן קובעים לו סיסמה רק מתוך הרשת של הבניין. אפשר לקבוע אותה מהבניין, או לבקש ממנו להתחבר קודם ולחבר אפליקציית אימות.",
+                                         "This system administrator has no sign-in method connected, so the password is set only from the building's own network. Set it from the building, or ask them to sign in first and connect an authenticator app."),
     "system_admin_appoint_inside_only": ("מנהל מערכת ממנים רק מתוך הרשת של הבניין.", "A system administrator is appointed only from the building's own network."),
     "local_deny": ("למשתמש Arx אין חסימות: יש לו תפקיד אחד בהיקף אחד.", "An Arx user has no blocks: they have one role in one scope."),
     "permission_unknown": ("הרשאה לא מוכרת.", "Unknown permission."),

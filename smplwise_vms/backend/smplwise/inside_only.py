@@ -116,8 +116,16 @@ def is_system(conn: sqlite3.Connection, user_id: str) -> bool:
 
 def refuses_about(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
     """What is done to a person's sign-in or account (disable, delete, links, sign-in methods), when that person is a system administrator:
-    from outside nobody does it, whoever asks. Changing a password that exists is not here (it is not enough to sign in as them)."""
+    from outside nobody does it, whoever asks. Changing a password that exists is `refuses_password`."""
     return is_system(conn, user_id) and refuses(request, conn, principal, "system_admin_target")
+
+
+def refuses_password(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
+    """The password of a system administrator who has no sign-in method besides it. Then the password alone would be the way in, and whoever
+    signs in with it connects a method of his own; so it is changed from inside, the first one as well."""
+    from .services import local_identity as li
+
+    return refuses_about(request, conn, principal, user_id) and not li.has_factor(conn, user_id)
 
 
 def is_manager(conn: sqlite3.Connection, user_id: str) -> bool:

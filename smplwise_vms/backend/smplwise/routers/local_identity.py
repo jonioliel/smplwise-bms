@@ -699,7 +699,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     """CR-LOCAL-USER-CREATE-2438 (owner 18.11): the administrator sets the password of an existing Arx user. Like a link that was
     used: the user's sessions, open links, reset codes and phone credentials end, the failure counters clear. `must_change` (default
     on) sends the user to choose their own password at the next sign-in. An administrative target from the remote channel
-    (PASSWORD-CHANGE-2860, owner 29.12): a password that exists may be changed; a first one, like the links, stays on the local channel."""
+    (PASSWORD-CHANGE-2860, owner 29.12): a password that exists may be changed; a first one, like the links, stays on the local channel.
+    ARX-SYSTEM-ADMIN-2860: a system administrator's only while a sign-in method of his is connected (inside_only.refuses_password)."""
     _manage(conn, principal)
     _feature_on(conn)
     row = _user_row(conn, user_id)
@@ -714,6 +715,12 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     if user_id == principal.user_id:
         refused("self_target")
         raise ApiError(409, "self_target", SELF_PASSWORD_HE)
+    def method_needed() -> None:
+        if inside_only.refuses_password(request, conn, principal, user_id):
+            refused("admin_without_method_inside_only")
+            raise ApiError(403, "admin_without_method_inside_only", t("rbac.admin_without_method_inside_only"))
+
+    method_needed()
     if admin and not row["has_password"] and _target_refused(request, conn, principal, user_id):
         refused("admin_target_remote")
         raise ApiError(404, "not_found", "Not found")
@@ -728,6 +735,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     except ApiError as exc:
         refused(exc.code, policy=exc.details.get("reason"))
         raise
+    method_needed()  # again, with nothing between this and the write: preparing the password takes time
     parting = notify_parting.devices_of(conn, user_id, mail=True)  # before they are signed out: the notice below still goes to them
     now = now_iso()
     store.set_password_by_admin(conn, user_id, phc, version, 1 if body.must_change else 0, now)
