@@ -298,7 +298,7 @@ def _pair() -> None:
     """The integration's config flow (a signed ping at bridge 0.3.0), then the feature on with the Shabbat sensor set."""
     from smplwise.services import ha_bridge
 
-    for _ in range(120):
+    for _ in range(600):  # five minutes: on a busy machine the backend needs more than one
         try:
             with httpx.Client(timeout=5) as c:
                 r = c.get(f"{BASE}/ha/bridge/pairing")

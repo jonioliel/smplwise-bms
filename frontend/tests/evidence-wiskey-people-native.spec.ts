@@ -88,6 +88,7 @@ test.describe('the data path: typed reads only, filters are the server\'s', () =
     await ready(page);
     await rows(page).first().click();
     await expect(drawer(page).locator('[data-person-section="details"]')).toBeVisible();
+    await expect.poll(() => st.hits.some((h) => h.split('?')[0] === 'GET access-control/people/p1')).toBe(true); // the drawer is drawn from the row; its own read comes after
     const used = new Set(st.hits.map((h) => h.split('?')[0].replace(/^(GET|POST|PUT|PATCH|DELETE) /, '')));
     for (const path of used) if (/people|stations|groups|features/.test(path)) expect(path, path).toMatch(/^access-control\//);
     // `intercom/calls/active` is the app-wide incoming-call banner (WISKEY-INBOUND-CALLS-2382, mounted by the shell on every

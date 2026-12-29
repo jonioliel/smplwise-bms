@@ -85,6 +85,7 @@ export interface DeviceAreaHeader {
   floor_name: string | null;
   level: number | null;
   map?: DeviceAreaMap | null;
+  sub_area?: SubAreaRef;
 }
 
 /** K88: the plan room linked to the area (services/plan_area_links.area_to_zone) - "הצג על המפה". */
@@ -98,6 +99,7 @@ export interface DeviceAreaSibling {
   name: string;
   icon: string | null;
   counts: DeviceCounts;
+  sub_area?: SubAreaRef;
 }
 
 /** A change of many devices in one call: per id `{entity_id, ok, reason, changed}`. */
@@ -542,6 +544,7 @@ export interface DeviceTreeFloor {
   areas: DeviceTreeArea[];
   counts: DeviceCounts;
   climate: DeviceClimateSummary[];
+  sub_areas?: SubArea[];
   can_bulk?: boolean;
 }
 
@@ -615,6 +618,23 @@ export interface DevicesSync {
   registry_events: number;
   auth_refusals: number;
   next_attempt_at: string | null;
+}
+
+/** `area_ids`: its rooms on the floor now, in their order. */
+export interface SubArea {
+  sub_area_id: string;
+  name: string;
+  area_ids: string[];
+}
+
+/**
+ * The sub-area of a room, beside the room. The field is absent for a room without one, and when the room itself is not open to the person.
+ * `position`: its place in the order of the floor, once somebody set that order; without it, by the number in the name.
+ */
+export interface SubAreaRef {
+  sub_area_id: string;
+  name: string;
+  position?: number;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

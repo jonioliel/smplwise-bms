@@ -79,8 +79,9 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # TRIAL-2820: SHIFT-ROSTER, SHIFT-ALERT and TENANT-DOCUMENTS numbered theirs 0271, 0272 and 0275 on their branches; here they are 0270 to 0272,
 # because the sequence has no gap. A database that ran a branch recorded these numbers for other files, so all three are guarded
 # (tests/test_migration_numbers_2820.py)
+# FLOOR-SUBAREAS-2850: 0283 (the sub-areas of a floor); a database that ran the branch of BILL-PAID-AMOUNT-2830 recorded 283 for its file.
 # SCHEDULE-AREA-TARGET-2850: 0284 (the schedules on a place); a database that ran the branch of BILL-CREDIT-NEXT-2830 recorded 284 for its file.
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268", "0269", "0270", "0271", "0272", "0273", "0274", "0275", "0280", "0281", "0284")
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268", "0269", "0270", "0271", "0272", "0273", "0274", "0275", "0280", "0281", "0283", "0284")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

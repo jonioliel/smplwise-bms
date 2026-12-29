@@ -40,7 +40,7 @@ from ..services import device_bulk as bulk
 from ..services import device_types
 from ..services import devices as svc
 from ..services import devices_store as store
-from ..services import building_scope, door_authority, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, switch_protection, user_prefs
+from ..services import building_scope, door_authority, floor_sub_areas, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, switch_protection, user_prefs
 from ..services import service_identity
 from ..services.timeutil import parse_utc
 from ..wire import devices as W
@@ -103,7 +103,7 @@ _configure_holder_ro = _configure_holder_early_ro
 def tree(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     reads = _RequestReads(conn)
     entities, scoped = _visible_entities(conn, principal, reads)
-    body = svc.build_tree(conn, entities, scoped=scoped)
+    body = svc.build_tree(conn, entities, scoped=scoped, names=floor_sub_areas.Names(conn, principal, READ))
     # CR-007 slice 3: where this caller may start a bulk action (devices.control_bulk at the entities' own floors;
     # the building only installation-wide). The screens render the floor menu / area popover / building buttons
     # only where this is true; the server checks it again on every request.
@@ -233,7 +233,7 @@ def area(area_id: str, principal: Principal = Depends(current_principal_ro), con
     reads = _RequestReads(conn)
     entities, scoped = _visible_entities(conn, principal, reads)
     control_of = ha_scope.control_checker(conn, principal)
-    body = svc.build_area(conn, entities, area_id, scoped=scoped, control_of=control_of)
+    body = svc.build_area(conn, entities, area_id, scoped=scoped, control_of=control_of, names=floor_sub_areas.Names(conn, principal, READ))
     if body is None:
         raise ApiError(404, "not_found", "האזור לא נמצא.")
     # CR-010 review B1: what the alarm section owns (the panel, a zone's bypass control) is listed read-only here

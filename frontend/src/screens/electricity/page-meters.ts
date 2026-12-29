@@ -13,7 +13,8 @@ import { addMeters, buildAreaTree, countMeters, listMeters, meterBuildingFilter,
 import type { EnergyTotal } from '../../api/electricity-totals';
 import { saidOf } from '../../electricity/totals';
 import { TotalsRead } from '../../electricity/totals-read';
-import { spotOf, spotText } from '../../electricity/unit-name';
+import { SUB_PREFIX } from '../../components/sub-area-rows';
+import { spotOf, spotText, subAreaOf } from '../../electricity/unit-name';
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
 import { fmtInt, fmtKwh, fmtTime } from '../../electricity/format';
@@ -248,6 +249,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   protected inArea(m: Meter, area: string): boolean {
     if (area === VIRTUAL) return false;
+    if (area.startsWith(SUB_PREFIX)) return subAreaOf(m)?.sub_area_id === area.slice(SUB_PREFIX.length);
     const floor = area.startsWith('floor:') ? area.slice(6) : '';
     return floor ? (m.floor_id ?? m.floor_name ?? '_none') === floor : spotOf(m).id === area;
   }

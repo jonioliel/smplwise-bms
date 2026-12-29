@@ -39,4 +39,6 @@ they are smaller than the least size the product keeps. The keys are the same in
 The nine: four are the card of the resident, corrected here. The other five fall the same on the code before this row: `evidence-camera-card` asks for a server of its own, `evidence-review-2600c-fixes`
 needs the built app, and `evidence-automations-list` pressed twice within the time that OPERATE-ONCE-2850 counts as one press (corrected in the train, a commit of its own).
 
-NOT_RUN: the pixel pictures on the last code, a tablet for the 88 files, a real phone, the whole unit suite, the full gate.
+The pixel pictures ran on the merged tree (RELEASE-2850-TRAIN.md, section 7): five changed by this row, were taken again and looked at. The last is the board of the tickets on the tablet: the row of the pager is 10 higher, and the search box beside it is shorter. The whole set of unit specs passed there too.
+
+NOT_RUN: a tablet for the 88 files, a real phone, the full gate.

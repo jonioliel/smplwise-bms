@@ -46,7 +46,7 @@ async function serve(page: Page, level: () => Level) {
 async function open(page: Page, skin: string, scheme: string, hash = '/devices/building') {
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${scheme}#${hash}`);
-  await expect(page.locator('sw-app [data-sys-banner]')).toBeVisible();
+  await expect(page.locator('sw-app [data-sys-banner]')).toBeVisible({ timeout: 20_000 }); // the first draw, on a busy machine
   expect(await page.evaluate(() => [document.documentElement.getAttribute('data-skin'), document.documentElement.getAttribute('data-theme')])).toEqual([skin, scheme]);
 }
 
@@ -108,6 +108,7 @@ async function shot(page: Page, name: string) {
 
 for (const skin of SELECTABLE_SKIN_IDS) {
   test(`${skin}: nothing shows through the system banner, red and orange, light and dark`, async ({ page }) => {
+    test.setTimeout(120_000); // four whole loads of the app
     let level: Level = 'error';
     await serve(page, () => level);
     const through: string[] = [];

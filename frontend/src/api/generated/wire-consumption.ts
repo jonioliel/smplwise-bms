@@ -1103,6 +1103,7 @@ export interface EnergyMeter {
   area_name: string | null;
   floor_id: string | null;
   floor_name: string | null;
+  sub_area?: SubAreaRef;
   status: "active" | "paused" | "retired";
   status_reason: string | null;
   max_kw: number;
@@ -2105,6 +2106,16 @@ export interface PowerLines {
 }
 
 /**
+ * The sub-area of a room, beside the room. The field is absent for a room without one, and when the room itself is not open to the person.
+ * `position`: its place in the order of the floor, once somebody set that order; without it, by the number in the name.
+ */
+export interface SubAreaRef {
+  sub_area_id: string;
+  name: string;
+  position?: number;
+}
+
+/**
  * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
  * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
  * and never writes a word of its own before a label.
@@ -2835,6 +2846,7 @@ export interface WaterMeter {
   area_name: string | null;
   floor_id: string | null;
   floor_name: string | null;
+  sub_area?: SubAreaRef;
   status: "active" | "paused" | "retired";
   status_reason: string | null;
   max_flow_lph: number;

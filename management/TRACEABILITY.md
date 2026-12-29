@@ -1587,3 +1587,53 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-UPGRADE-NOTICE-2850-1 | V2 | UPGRADE-NOTICE-2850 | AT-UPGRADE-NOTICE-2850-1 | The notices after an upgrade count from the right release |
 | R-DISARM-NOT-CURRENT-2850-1 | V2 | DISARM-NOT-CURRENT-2850 | AT-DISARM-NOT-CURRENT-2850-1 | Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md) |
 | R-TESTS-SILENT-STALE-2850-1 | V2 | TESTS-SILENT-STALE-2850 | AT-TESTS-SILENT-STALE-2850-1 | Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day |
+| R-RELEASE-2850-TRAIN-1 | V2 | RELEASE-2850-TRAIN | AT-RELEASE-2850-TRAIN-1 | The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English |
+| R-ALARM-SINCE-NOW-2850-1 | V2 | ALARM-SINCE-NOW-2850 | AT-ALARM-SINCE-NOW-2850-1 | Without an answer of the server the alarm screen says since what time |
+| R-ALARM-USER-CLEAN-2850-1 | V2 | ALARM-USER-CLEAN-2850 | AT-ALARM-USER-CLEAN-2850-1 | The alarm card of a user opens clean |
+| R-ALERT-TYPES-ROWS-2850-1 | V2 | ALERT-TYPES-ROWS-2850 | AT-ALERT-TYPES-ROWS-2850-1 | Every alert that can go to a shift has its row on the page of the notifications |
+| R-AUTOMATIONS-WRITE-UNKNOWN-2850-1 | V2 | AUTOMATIONS-WRITE-UNKNOWN-2850 | AT-AUTOMATIONS-WRITE-UNKNOWN-2850-1 | When the answer to a write of an automation is lost, the server reads whether it was done |
+| R-BACKUP-SIGNIN-CHOICES-2850-1 | V2 | BACKUP-SIGNIN-CHOICES-2850 | AT-BACKUP-SIGNIN-CHOICES-2850-1 | The stricter choices about signing in are part of a backup and come back on a new computer |
+| R-BACKUP-UPLOAD-NAME-2850-1 | V2 | BACKUP-UPLOAD-NAME-2850 | AT-BACKUP-UPLOAD-NAME-2850-1 | Two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take |
+| R-BACKUP-UPLOAD-PARTS-2850-1 | V2 | BACKUP-UPLOAD-PARTS-2850 | AT-BACKUP-UPLOAD-PARTS-2850-1 | A backup file of any size goes up in parts, with the progress on the page, and goes on after a cut |
+| R-BILLS-LIST-GUESS-2850-1 | V2 | BILLS-LIST-GUESS-2850 | AT-BILLS-LIST-GUESS-2850-1 | The first page of the electricity bills fits the window of a computer |
+| R-CALENDAR-REST-2850-1 | V2 | CALENDAR-REST-2850 | AT-CALENDAR-REST-2850-1 | "this and following" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds |
+| R-CAMERA-BIG-CSP-2850-1 | V2 | CAMERA-BIG-CSP-2850 | AT-CAMERA-BIG-CSP-2850-1 | The enlarged picture of a camera card keeps its look under the strict policy |
+| R-CAMERAS-OFF-ZERO-2850-1 | V2 | CAMERAS-OFF-ZERO-2850 | AT-CAMERAS-OFF-ZERO-2850-1 | The tile of the disconnected cameras is red only while there is one |
+| R-CONTACT-COMPANY-2850-1 | V2 | CONTACT-COMPANY-2850 | AT-CONTACT-COMPANY-2850-1 | The list of the contacts names the company of a person, and the manager of a department chooses one of the companies that he reads |
+| R-CUSTOMER-NEW-SPEC-2850-1 | V2 | CUSTOMER-NEW-SPEC-2850 | AT-CUSTOMER-NEW-SPEC-2850-1 | The pictures of a new resident answer like the server. Tests only |
+| R-FIRE-BAR-ON-TOP-2850-1 | V2 | FIRE-BAR-ON-TOP-2850 | AT-FIRE-BAR-ON-TOP-2850-1 | The bar of a fire alarm stays above an open window, drawer, editor and player. It is drawn in the labelled demo only for now |
+| R-FLOOR-LISTS-2850-1 | V2 | FLOOR-LISTS-2850 | AT-FLOOR-LISTS-2850-1 | The lists of the plan editor show the selected item as it is saved |
+| R-FLOOR-MAP-UNIT-NUMBERS-2850-1 | V2 | FLOOR-MAP-UNIT-NUMBERS-2850 | AT-FLOOR-MAP-UNIT-NUMBERS-2850-1 | The number of every unit is read in the picture of the residents |
+| R-FLOOR-MAP-UNITS-REST-2850-1 | V2 | FLOOR-MAP-UNITS-REST-2850 | AT-FLOOR-MAP-UNITS-REST-2850-1 | The number of every unit is read in the picture of the payments too |
+| R-FLOOR-SUBAREAS-2850-1 | V2 | FLOOR-SUBAREAS-2850 | AT-FLOOR-SUBAREAS-2850-1 | A floor with many rooms is divided into sub-areas in the settings, and they are seen on the home screen, in the choice of a room and in the filters of the lists; migration 0283 |
+| R-FORM-LISTS-2850-1 | V2 | FORM-LISTS-2850 | AT-FORM-LISTS-2850-1 | The lists of a request, of a new department member, of a maintenance task and of the name mapping rules show what will be saved |
+| R-HOME-BILL-PERIOD-2850-1 | V2 | HOME-BILL-PERIOD-2850 | AT-HOME-BILL-PERIOD-2850-1 | An electricity bill of a part of a month is named by its days in the home app |
+| R-HOME-ONCE-2850-1 | V2 | HOME-ONCE-2850 | AT-HOME-ONCE-2850-1 | One press in the home interface sends a physical action once |
+| R-INTAKE-LIST-2850-1 | V2 | INTAKE-LIST-2850 | AT-INTAKE-LIST-2850-1 | A request that waits for approval shows the category that is saved on it |
+| R-INTAKE-SAVE-LIMIT-2850-1 | V2 | INTAKE-SAVE-LIMIT-2850 | AT-INTAKE-SAVE-LIMIT-2850-1 | A save in the queue of requests ends after 20 seconds without an answer, and the screen reads what happened |
+| R-LIST-RATCHET-2850-1 | V2 | LIST-RATCHET-2850 | AT-LIST-RATCHET-2850-1 | A check: the number of the lists in the old writing may not grow. No product code |
+| R-MAP-STATION-DOOR-2850-1 | V2 | MAP-STATION-DOOR-2850 | AT-MAP-STATION-DOOR-2850-1 | A station's door on the floor map waits 36 seconds for its answer, as on the other screens |
+| R-NIGHTLY-SPECS-2850-1 | V2 | NIGHTLY-SPECS-2850 | AT-NIGHTLY-SPECS-2850-1 | The browser specs that run on request get a place in the nightly check. Tests and tooling only |
+| R-OPERATE-ONCE-2850-1 | V2 | OPERATE-ONCE-2850 | AT-OPERATE-ONCE-2850-1 | One press in the full interface sends a physical action once; a command without an answer ends after 20 seconds, the door of a station after 36, and the screen says that it is not known |
+| R-PAGER-TOUCH-2850-1 | V2 | PAGER-TOUCH-2850 | AT-PAGER-TOUCH-2850-1 | The keys that turn the pages of a list are large enough for a finger |
+| R-PICK-WHOLE-ROOM-2850-1 | V2 | PICK-WHOLE-ROOM-2850 | AT-PICK-WHOLE-ROOM-2850-1 | One press marks a whole room or floor in the pickers of a schedule, an automation and a scene |
+| R-PRESENCE-COUNT-2850-1 | V2 | PRESENCE-COUNT-2850 | AT-PRESENCE-COUNT-2850-1 | The people in a place that is closed to the viewer are counted, without names and without the floor |
+| R-RED-SPECS-2850-1 | V2 | RED-SPECS-2850 | AT-RED-SPECS-2850-1 | The specs that fell in the round of the train. Tests only |
+| R-REPORT-PAGE-PLACES-2850-1 | V2 | REPORT-PAGE-PLACES-2850 | AT-REPORT-PAGE-PLACES-2850-1 | The public report page reads the words of a report before its photo, a report of danger is taken also when every place is full, and a photo of a second try joins the report |
+| R-RESIDENT-CARD-LOW-PHONE-2850-1 | V2 | RESIDENT-CARD-LOW-PHONE-2850 | AT-RESIDENT-CARD-LOW-PHONE-2850-1 | The card of a resident is whole on a low phone; at 360x620 it is still cut |
+| R-REVIEW-FIXES-2850-1 | V2 | REVIEW-FIXES-2850 | AT-REVIEW-FIXES-2850-1 | Four small corrections of the server after the review of the train |
+| R-REVIEW-FIXES-UI-2850-1 | V2 | REVIEW-FIXES-UI-2850 | AT-REVIEW-FIXES-UI-2850-1 | The end of a backup upload, the save of two multimedia devices together, and disarming with several panels |
+| R-ROLE-LISTS-2850-1 | V2 | ROLE-LISTS-2850 | AT-ROLE-LISTS-2850-1 | A list whose options change shows the value of the form: who handles a shift event, and the place in the user forms |
+| R-SELECT-REFUSED-2850-1 | V2 | SELECT-REFUSED-2850 | AT-SELECT-REFUSED-2850-1 | The lists that save at once go back to the saved value when the save was not accepted |
+| R-SELECT-SAVED-REST-2850-1 | V2 | SELECT-SAVED-REST-2850 | AT-SELECT-SAVED-REST-2850-1 | The special days of the electricity, the presence places and the contact card show the value that is saved, also after a save that was refused |
+| R-SELECT-SELECTED-2850-1 | V2 | SELECT-SELECTED-2850 | AT-SELECT-SELECTED-2850-1 | The lists of 19 more files show the value that is saved, also after a save that was refused |
+| R-SEND-ONCE-2820-1 | V2 | SEND-ONCE-2820 | AT-SEND-ONCE-2820-1 | A notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer |
+| R-SHIFT-AREA-SWITCH-2850-1 | V2 | SHIFT-AREA-SWITCH-2850 | AT-SHIFT-AREA-SWITCH-2850-1 | The page access screen reads the switch of the shift area |
+| R-SIGN-OUT-WAIT-2850-1 | V2 | SIGN-OUT-WAIT-2850 | AT-SIGN-OUT-WAIT-2850-1 | The page says "signing out" from the press, the wait is bounded, and the sign-in page says when the server did not confirm |
+| R-SPEC-LANE-CHECK-2850-1 | V2 | SPEC-LANE-CHECK-2850 | AT-SPEC-LANE-CHECK-2850-1 | A check that says in seconds which spec the gate would run on the wrong server or on a desktop only. No product code |
+| R-STEP-UP-LOCAL-METHOD-2850-1 | V2 | STEP-UP-LOCAL-METHOD-2850 | AT-STEP-UP-LOCAL-METHOD-2850-1 | Asking on the local network also needs an authenticator code, and "My account" says so after the code was removed |
+| R-UPDATE-SWITCH-RESTORE-2850-1 | V2 | UPDATE-SWITCH-RESTORE-2850 | AT-UPDATE-SWITCH-RESTORE-2850-1 | "install updates from Arx" that was off is off on a new computer that is restored from a backup |
+| R-UPGRADE-REHEARSAL-2850-1 | V2 | UPGRADE-REHEARSAL-2850 | AT-UPGRADE-REHEARSAL-2850-1 | A document only: what the rehearsal of an upgrade still has to expect of a full restore. The work itself moves to a later version |
+| R-ISSUE-DIALOG-EN-2850-1 | V2 | ISSUE-DIALOG-EN-2850 | AT-ISSUE-DIALOG-EN-2850-1 | The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`) |
+| R-RESTORE-ONE-MESSAGE-2850-1 | V2 | RESTORE-ONE-MESSAGE-2850 | AT-RESTORE-ONE-MESSAGE-2850-1 | A restore that failed or was refused is told in one message on the page of the backups and not in two |
+| R-TESTS-YEAR-TURN-2850-1 | V2 | TESTS-YEAR-TURN-2850 | AT-TESTS-YEAR-TURN-2850-1 | The customer specs have a clock of their own, so the turn of the year does not change them. Tests only |

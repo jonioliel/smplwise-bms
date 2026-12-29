@@ -138,7 +138,7 @@ export class DevicesTypeAdmin extends DevicesOverrideListAdmin<DeviceTypeRow, Ty
     if (this.error && !rows) return this.errorCard(tr('לא ניתן לטעון את ההתקנים'));
     if (!rows) return this.loadingCard();
     const f = this.f;
-    const list = applyTypeFilters(rows, f);
+    const list = applyTypeFilters(...this.narrowed(rows));
     const page = list.slice(0, this.shown);
     const floors = this.floorOptions(rows);
     const areas = this.areaOptions(rows);

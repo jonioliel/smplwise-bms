@@ -159,7 +159,7 @@ def test_a_report_whose_words_arrived_is_not_asked_to_make_room(page, monkeypatc
 
     monkeypatch.setattr(rs, "is_serious", crowd)
     body = form("noise", photo=jpeg())
-    sock = page.begin("100.64.9.9", body[:900], len(body))
+    sock = page.begin("198.18.9.9", body[:900], len(body))
     until = 100
     while len(others) < ph.STICKER_WORDS and until:
         until -= 1

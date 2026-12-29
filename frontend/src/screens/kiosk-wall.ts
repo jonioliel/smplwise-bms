@@ -883,7 +883,7 @@ export class KioskWall extends LitElement {
     // ("לא להציג" in סידור הקיר); "all" follows the wall arrangement and leaves those out
     // CAMWALL-SCALE-2590: a saved view (`view=`) is such a list too, read from the server; the filter (recorder / area / words) narrows any
     const ids = this.view.view ? this.saved?.cameras ?? [] : this.view.cameras;
-    const cams = filterWallCameras(this.cams ?? [], this.view.filter, this.area.floorIds);
+    const cams = filterWallCameras(this.cams ?? [], this.view.filter, this.area.floorIds, this.rooms);
     if (this.view.view && !this.saved) return [];
     if (!ids.length) return cams.filter((c) => isOnWall(c));
     const byId = new Map(cams.map((c) => [c.id, c]));
