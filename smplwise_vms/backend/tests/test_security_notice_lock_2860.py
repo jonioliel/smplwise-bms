@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from smplwise.services import notify, notify_policy, notify_sources
+from smplwise.services import notify, notify_policy, notify_sources, push
 
 from test_local_identity import _remote_admin
 from test_local_passkeys import _with_passkey, px  # noqa: F401 - fixture
@@ -126,6 +126,46 @@ def test_a_stored_off_switch_and_stored_recipients_do_not_count(lx, fake_push):
     assert len(fake_push.to(b)) == 1 and len(fake_push.to(manager)) == 1
     got = lx.rows("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id WHERE n.source = ?", (MINE,))
     assert got == [{"user_id": uid}]  # nobody else reads the user's own notice
+
+
+@pytest.fixture()
+def one_push_left(monkeypatch):
+    """Everybody has one push left, in the browser and on the phone, and no more for a long time."""
+    monkeypatch.setattr(push, "RATE_BURST", 1)
+    monkeypatch.setattr(push, "RATE_PER_MIN", 0.0001)
+    push.reset_limits()
+    yield
+    push.reset_limits()
+
+
+@pytest.mark.parametrize("used_up", [True, False])
+def test_the_push_allowance_neither_stops_nor_counts_the_locked_notices(lx, fake_push, relay, one_push_left, used_up):
+    lx.enable()
+    created, c = lx.ready("boss", "site_admin")
+    uid = created["user"]["id"]
+    b = browser(c, "boss-laptop")
+    phone(lx, uid)
+    manager = browser(_remote_admin(lx), "owner-laptop")
+    phone(lx, "dev-joni", token="relay-token-2", device="dev_p2", install="install-2")
+    owner = lx.rows("SELECT user_id FROM push_subscriptions WHERE user_id <> ?", (uid,))[0]["user_id"]
+    lanes = [(uid, "alert"), (uid, "app"), (owner, "alert"), ("dev-joni", "app")]
+    if used_up:
+        assert [push.take_token(*x) for x in lanes] == [True] * 4
+    change(lx, lx.admin, uid)
+    deliver(lx)
+    assert len(fake_push.to(b)) == 1 and len(fake_push.to(manager)) == 1
+    assert sorted(k["relay_token"] for k in relay.calls) == ["relay-token-1", "relay-token-2"]
+    assert [push.take_token(*x) for x in lanes] == [not used_up] * 4  # what was left for the other notices is still there
+
+
+def test_the_push_allowance_still_limits_every_other_notice(px, fake_push, one_push_left):
+    px.configure()
+    uid, _c, _auth = _with_passkey(px)
+    manager = browser(_remote_admin(px), "owner-laptop")
+    assert push.take_token(px.rows("SELECT user_id FROM push_subscriptions WHERE user_id <> ?", (uid,))[0]["user_id"]) is True
+    assert px.admin.request("DELETE", f"/api/v1/auth/second-factor/users/{uid}", json={"confirm": "maria"}).status_code == 200
+    deliver(px)
+    assert fake_push.to(manager) == []
 
 
 def test_a_channel_the_site_added_stays(lx, smtp):

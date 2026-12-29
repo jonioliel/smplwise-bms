@@ -562,7 +562,7 @@ class AppPushChannel(notify_channels.Channel):
             if d.severity != "critical" and d.mode != "escalate" and _dnd_holds(conn, uid, d.n["category"], d.now, d.tz):  # HOME-V3-P2-2431
                 out.append(notify_channels.Target(self.name, uid, ref, "skipped", "dnd"))
                 continue
-            if d.severity != "critical" and d.mode != "escalate" and not push.take_token(uid, "app"):
+            if d.over_allowance(uid, "app"):
                 push.STATS["rate_limited"] += 1
                 out.append(notify_channels.Target(self.name, uid, ref, "skipped", "rate_limited"))
                 continue

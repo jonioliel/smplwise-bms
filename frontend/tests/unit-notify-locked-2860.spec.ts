@@ -34,7 +34,7 @@ async function open(page: Page, lang: 'he' | 'en' = 'he') {
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (p === '/arx/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}" dir="${lang === 'en' ? 'ltr' : 'rtl'}"><head><title>t</title></head><body></body></html>` });
     if (p === `${V1}/me`) return json(200, { user: { id: 'me', username: 'dana', display_name: 'דנה', source: 'ingress' }, has_access: true, permissions_installation: ['notify.manage'], permissions_any: ['notify.manage'] });
-    if (p === `${V1}/notify/settings`) return json(200, DEFAULT_SETTINGS);
+    if (p === `${V1}/notify/settings`) return json(200, DEFAULT_SETTINGS());
     if (p === `${V1}/notify/policies`) return json(200, { policies });
     return json(404, { code: 'not_found', user_message: '', details: {} });
   });

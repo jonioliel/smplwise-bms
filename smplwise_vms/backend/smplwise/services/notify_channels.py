@@ -43,7 +43,7 @@ from . import notify
 from . import notify_settings as nsettings
 from . import notify_morning, notify_parting, notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
-from .notify_policy import get_policy, passes_quiet
+from .notify_policy import LOCKED_SOURCES, get_policy, passes_quiet
 from .notify_visibility import Reach, principal_of, principals_of
 from .timeutil import iso_utc, parse_utc, zone
 
@@ -125,6 +125,13 @@ class Dispatch:
             if mode != "matrix":
                 return mode == "hold"
         return not bool(self.settings["pass_through"][self.severity].get(channel))
+
+    def over_allowance(self, user_id: str, lane: str = "alert") -> bool:
+        """The user's push allowance is used up; when it is not, this push counts. Critical notifications, escalations and the locked notices
+        (PASSWORD-CHANGE-2860) neither count nor stop: what makes a locked notice has a limit of its own."""
+        if self.severity == "critical" or self.mode == "escalate" or self.n.get("source") in LOCKED_SOURCES:
+            return False
+        return not push.take_token(user_id, lane)
 
     def reach(self, user_id: str) -> Reach | None:
         """The user's visibility, evaluated NOW on the planning connection; None for an inactive or unknown user."""
@@ -370,7 +377,7 @@ class WebPushChannel(Channel):
             if key is None:
                 out.append(Target(self.name, uid, host, "skipped", "no_key"))
                 continue
-            if d.severity != "critical" and d.mode != "escalate" and not push.take_token(uid):
+            if d.over_allowance(uid):
                 push.STATS["rate_limited"] += 1
                 out.append(Target(self.name, uid, host, "skipped", "rate_limited"))
                 continue
@@ -493,8 +500,9 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             by_channel.append((ch, dd, planned))
             targets.extend(planned)
         if (item.get("parting") or {}).get("mail"):  # PASSWORD-CHANGE-2860: also the mail of the user it is about, whatever the policy's e-mail column says
-            own = notify_email.OWN_MAIL.plan(d, conn)
-            by_channel.append((notify_email.OWN_MAIL, d, own))
+            own_mail = notify_email.OwnMailChannel()
+            own = own_mail.plan(d, conn)
+            by_channel.append((own_mail, d, own))
             targets.extend(own)
         if shift is None and mode != "resolved" and notify_reach.nobody(n, d.users, channels, targets):
             targets.append(Target("inbox", None, "", "skipped", "no_reach"))

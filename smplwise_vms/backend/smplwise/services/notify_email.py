@@ -1502,8 +1502,6 @@ class OwnMailChannel(Channel):
             worker.schedule(0.0, job)
 
 
-OWN_MAIL = OwnMailChannel()
-
 
 # ---------------------------------------------------------------- the test button
 
