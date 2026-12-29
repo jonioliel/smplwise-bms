@@ -216,7 +216,7 @@ def test_a_right_that_was_taken_away_in_the_middle_holds_for_the_next_part(floor
     assert len(floor.fake.calls) == 2 and set(row(floor)[1]["unsent"]) == set(lights(6)[2:])
 
 
-# ---------------------------------------------------------------- a run that breaks later, and a refusal in the middle
+# ---------------------------------------------------------------- a run that breaks later, a refusal in the middle, and two runs at once
 
 def test_a_later_part_that_breaks_ends_the_run_and_all_of_it_is_counted(floor, monkeypatch):
     real, n = schedule_target_send._part, []
@@ -249,3 +249,55 @@ def test_a_later_part_that_is_refused_is_counted_in_the_notice(floor, monkeypatc
     assert row(floor)[1]["unsent"] == {e: "refused" for e in lights(6)[2:]}
     said = notices(floor, "schedule.not_confirmed")
     assert len(said) == 1 and "4 מתוך 6" in said[0]
+
+
+LATER = "2026-12-29T18:01:00Z"
+
+
+def both(house: House, *place: tuple[str, str]) -> str:  # noqa: F811
+    spec = {"places": [{"kind": k, "id": i} for k, i in place], "kinds": ["lighting"], "excluded": [], "slots": ["on", "off"]}
+    from test_schedule_area_target_2850 import person
+
+    with house.app.state.db.connection() as conn:
+        return schedule_targets.save_target(conn, person("joni"), "s-1", spec)
+
+
+def states(house: House, ids: list[str]) -> set[str]:  # noqa: F811
+    with house.app.state.db.connection(mode="read") as conn:
+        return {r[0] for r in conn.execute(f"SELECT state FROM ha_entities WHERE entity_id IN ({','.join('?' * len(ids))})", ids).fetchall()}
+
+
+@pytest.mark.parametrize("target_ids", ["one", "two"])
+def test_the_off_comes_while_the_on_of_ninety_devices_is_still_sent(house, target_ids):  # noqa: F811
+    """Three parts of 40: the first is on its way when the later start comes. What was sent is turned off after it, what was not is not turned on."""
+    many = lights(90)
+    house.add("r3", *many, state="off")
+    house.fake.hold_prefix = "light.a01"
+    t = both(house, ("area", "r3"))
+    other = t if target_ids == "one" else both(house, ("area", "r3"))
+    assert schedule_targets.attempt(house.app.state.db, house.s, t, 0, START).result == "sent"
+    until(lambda: len(house.fake.calls) >= 30)
+    assert schedule_targets.attempt(house.app.state.db, house.s, other, 1, LATER).result == "sent"
+    house.fake.release.set()
+    schedule_target_send.wait()
+    assert states(house, many) == {"off"}
+    on = {p["data"]["entity_id"] for p in house.fake.calls if p["service"] == "turn_on"}
+    assert on == set(many[:40])
+    d = json.loads(_runs(house)[START][1])
+    assert set(d["unsent"]) == set(many[40:]) and set(d["unsent"].values()) == {"later"}
+    assert notices(house, "schedule.not_confirmed") == [] and notices(house, "bulk.partial") == []
+
+
+def test_an_earlier_start_that_comes_after_a_later_one_changes_nothing(house):  # noqa: F811
+    many = lights(90)
+    house.add("r3", *many)
+    t = both(house, ("area", "r3"))
+    schedule_targets.attempt(house.app.state.db, house.s, t, 1, LATER)
+    assert schedule_targets.attempt(house.app.state.db, house.s, t, 0, START).result == "later"
+    schedule_target_send.wait()
+    assert states(house, many) == {"off"} and {p["service"] for p in house.fake.calls} == {"turn_off"}
+
+
+def _runs(house: House) -> dict[str, tuple[str, str]]:  # noqa: F811
+    with house.app.state.db.connection(mode="read") as conn:
+        return {r[0]: (r[1], r[2]) for r in conn.execute("SELECT started_at, result, detail_json FROM schedule_target_runs").fetchall()}

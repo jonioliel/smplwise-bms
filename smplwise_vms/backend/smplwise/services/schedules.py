@@ -788,6 +788,8 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
     slot is compared with what its service expects (`ha_bridge.ACTIONS` expect / attribute_reached). All confirmed ->
     `confirmed`; any unavailable -> `skipped`; some not reached -> `not_confirmed`; nothing observable -> `unknown`.
     Returns how many were settled. Wording downstream is never "failed"."""
+    from . import schedule_targets
+
     now = now or MIRROR.now()
     cutoff = _iso(now - dt.timedelta(seconds=RUN_SETTLE_S))
     settled = 0
@@ -797,12 +799,12 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
         result = "unknown"
         sched_name = ""
         not_done = None
-        place = _place_run(conn, run, now) if row is not None and model.target_id(model.normalize(item_of(row))) else None
+        place = _place_run(conn, run, now) if _on_place(conn, run["schedule_id"], row) else None
         if place is not None:  # SCHEDULE-AREA-TARGET-2850: Arx sent it, so its own record says what happened
             if place[0] == "pending":
                 continue
             result, entities, not_done = place
-            sched_name = str(model.normalize(item_of(row)).get("name") or "")
+            sched_name = schedule_targets.name_of(conn, run["schedule_id"])
         elif row is not None:
             core = model.normalize(item_of(row))
             sched_name = str(core.get("name") or "")
@@ -822,6 +824,11 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
 
 
 PLACE_WAIT_S = 900.0  # a group action of many devices takes longer than one device
+NOT_MEANT = ("later", "before_save")  # not acted on, as it should be: a later start acts for its devices, or its hour was before it was saved
+
+
+def _on_place(conn: sqlite3.Connection, schedule_id: str, row: sqlite3.Row | None) -> bool:
+    return row is not None and model.target_id(model.normalize(item_of(row))) is not None
 
 
 def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> tuple[str, list[dict[str, Any]], str | None]:
@@ -830,14 +837,21 @@ def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> 
 
     start = _parse(run["started_at"]) or now
     waiting = "pending" if (now - start).total_seconds() < PLACE_WAIT_S else "unknown"
-    near = [_iso(start - dt.timedelta(seconds=300)), _iso(start + dt.timedelta(seconds=300))] if run["via"] != "run_now" else [run["started_at"]] * 2
-    r = conn.execute("SELECT * FROM schedule_target_runs WHERE schedule_id = ? AND (? IS NULL OR slot = ?) AND started_at BETWEEN ? AND ? ORDER BY ABS(julianday(started_at) - julianday(?)) LIMIT 1",
+    def around(seconds: int) -> list[str]:
+        return [_iso(start - dt.timedelta(seconds=seconds)), _iso(start + dt.timedelta(seconds=seconds))]
+
+    # a sun time is off by a minute or two; the run of a fixed hour that is minutes away is the run of another hour, from before the schedule was changed
+    near = [*around(300), *around(60)] if run["via"] != "run_now" else [run["started_at"]] * 4
+    r = conn.execute("SELECT * FROM schedule_target_runs WHERE schedule_id = ? AND slot >= 0 AND (? IS NULL OR slot = ?) AND started_at BETWEEN ? AND ? "
+                     "AND (json_extract(detail_json, '$.sun') IS NOT NULL OR started_at BETWEEN ? AND ?) ORDER BY ABS(julianday(started_at) - julianday(?)) LIMIT 1",
                      (run["schedule_id"], run["slot_index"], run["slot_index"], *near, run["started_at"])).fetchone()
     if r is None:
         return waiting, [], None
     detail = json.loads(r["detail_json"] or "{}")
     if r["result"] == "nothing":
         return ("confirmed" if detail.get("members") else "unknown"), [], None
+    if r["result"] in NOT_MEANT:
+        return "skipped", [], r["result"]
     if r["result"] != "sent":
         return "not_confirmed", [], "no_bridge" if detail.get("code") == "bridge_not_paired" else r["result"]
     if detail["open"]:
@@ -846,7 +860,7 @@ def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> 
     unsent = detail["unsent"]
     items = [i for b in detail["bulks"] for i in device_bulk.load(conn, b)["items"] if i["entity_id"] not in unsent]
     entities = [{"entity_id": i["entity_id"], "expected": i["expected_state"], "observed": i["observed_state"], "result": names.get(i["outcome"], "unknown")} for i in items]
-    entities += [{"entity_id": e, "expected": None, "observed": None, "result": "unknown" if why in ("person", "changed") else "not_confirmed", "not_sent": why} for e, why in unsent.items()]
+    entities += [{"entity_id": e, "expected": None, "observed": None, "result": "unknown" if why in ("person", "changed", "later") else "not_confirmed", "not_sent": why} for e, why in unsent.items()]
     return _overall([e["result"] for e in entities]), entities, None
 
 

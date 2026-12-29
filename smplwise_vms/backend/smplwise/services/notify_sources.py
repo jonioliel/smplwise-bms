@@ -838,6 +838,8 @@ def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str,
     params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
     origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
     why = _place_not_done(conn, run["result"], detail)
+    if run["result"] in ("later", "before_save"):  # as it should be: a later start acts for its devices, or its hour was before it was saved
+        return
     if why:
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
     elif detail.get("lost"):

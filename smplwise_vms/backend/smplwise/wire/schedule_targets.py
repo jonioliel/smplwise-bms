@@ -76,7 +76,8 @@ class ScheduleTargetExcluded(ExactModel):
 
 class ScheduleTargetRunDetail(ExactModel):
     """The numbers are of the devices the reader may see. `manual`: somebody pressed "run now". `open`: it is still being sent. `by_person`: somebody operated
-    them since the run started, so it left them alone. `not_sent`: the time was over, another action held them, the home platform was not reached, or Arx stopped. `away_from`, `away_to`: when
+    them since the hour of the run, so it left them alone. `by_later`: a later start acts for them, so it left them too. `not_sent`: the time was over, another action held them, the home
+    platform was not reached, Arx stopped, or the run broke. `away_from`, `away_to`: when
     Arx was not connected, for a run that was skipped for it."""
     manual: bool = False
     members: int = 0
@@ -87,13 +88,15 @@ class ScheduleTargetRunDetail(ExactModel):
     code: str = ""
     open: bool = False
     by_person: int = 0
+    by_later: int = 0
     not_sent: int = 0
     away_from: str | None = None
     away_to: str | None = None
 
 
 class ScheduleTargetRun(ExactModel):
-    """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late (more than ten minutes)."""
+    """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late (more than ten minutes), later (a later start acts for
+    all of its devices), before_save (its hour was before the schedule was saved)."""
     started_at: str
     slot: int
     result: str

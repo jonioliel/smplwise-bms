@@ -75,6 +75,136 @@ def on_off(c, on: str = "13:05:00", off: str = "13:08:00") -> str:
     return made(c, on_place("Evening", aim(LIVING, kinds=L, slots=("on", "off")), (on, off)))["id"]
 
 
+# ---------------------------------------------------------------- a later start on the same devices
+
+def test_a_missed_on_is_not_made_up_for_after_the_off(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    sid = on_off(c)
+    away(app, fake, 450)  # back at 13:07:30
+    late(app, s)
+    fake.tick(35)
+    sent()
+    fake.tick(30)
+    late(app, s)
+    assert light(app) == "off" and (LIGHT, "turn_on") not in home
+    assert runs(c, sid) == [("2026-09-30T10:08:00Z", "nothing"), (HOUR, "later")]
+    assert notices(app, "schedule.not_confirmed") == []
+
+
+@pytest.mark.parametrize("first", ["on", "off"])
+def test_two_missed_schedules_of_one_place_leave_what_the_later_one_asks(world, home, first):  # noqa: F811
+    app, s, c, fake, _tr = world
+    make = {"on": lambda: made(c, on_place("on", aim(LIVING, kinds=L, slots=("on",)), ("13:05:00",))), "off": lambda: made(c, on_place("off", aim(LIVING, kinds=L), ("13:07:00",)))}
+    for which in (first, "off" if first == "on" else "on"):
+        make[which]()
+    away(app, fake, 600)
+    fake.tick(61)
+    assert late(app, s) == 2
+    assert light(app) == "off" and home == []
+    assert ran(app) == [(HOUR, "later"), ("2026-09-30T10:07:00Z", "nothing")]
+
+
+def test_only_the_devices_of_the_later_one_are_left_out(world, home):  # noqa: F811
+    """The room is turned off at 13:07, the whole floor was to be turned on at 13:05: the rest of the floor still is."""
+    app, s, c, fake, _tr = world
+    floor = made(c, on_place("floor", aim(GROUND, kinds=("lighting", "switches"), slots=("on",)), ("13:05:00",)))["id"]
+    made(c, on_place("room", aim(LIVING, kinds=L), ("13:07:00",)))
+    away(app, fake, 600)
+    fake.tick(61)
+    late(app, s)
+    assert (LIGHT, "turn_on") not in home and ("switch.garden_pump", "turn_on") in home
+    d = info(c, floor)["runs"][0]
+    assert d["result"] == "sent" and d["detail"]["by_later"] >= 1 and d["detail"]["not_sent"] == 0
+
+
+def test_a_later_schedule_of_the_device_itself_counts_too(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    made(c, on_place("place", aim(LIVING, kinds=L, slots=("on",)), ("13:05:00",)))
+    r = post_json(c, "/schedules", {"draft": draft_of("device", [slot("13:07:00", None, act("light.turn_off", LIGHT))]), "enabled": True, "client_request_id": rid()})
+    assert r.status_code == 201, r.text
+    away(app, fake, 600)
+    fake.tick(61)
+    late(app, s)
+    assert home == [] and ran(app) == [(HOUR, "later")]
+
+
+def test_a_later_schedule_that_its_conditions_held_back_does_not_count(world, home):  # noqa: F811
+    from schedules_fixture import cond
+
+    app, s, c, fake, _tr = world
+    made(c, on_place("place", aim(LIVING, kinds=L, slots=("on",)), ("13:05:00",)))
+    made(c, on_place("later", aim(LIVING, kinds=L), ("13:07:00",), conditions=[cond("on")]))
+    away(app, fake, 600)
+    fake.tick(61)
+    late(app, s)
+    assert home == [(LIGHT, "turn_on")] and ran(app) == [(HOUR, "sent")]
+
+
+def test_without_a_later_one_what_was_missed_is_done_by_the_hour(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    made(c, on_place("second", aim(("area", "sch_yard"), kinds=("switches",), slots=("on",)), ("13:06:00",)))
+    made(c, on_place("first", aim(LIVING, kinds=L, slots=("on",)), ("13:05:00",)))
+    away(app, fake, 600)
+    fake.tick(61)
+    late(app, s)
+    assert home[0] == (LIGHT, "turn_on") and set(home[1:]) == {("switch.garden_pump", "turn_on")}
+
+
+# ---------------------------------------------------------------- the hour is the one that is written now
+
+@pytest.mark.parametrize("move", [1, 5, 14, 20])
+def test_an_hour_that_was_moved_after_it_ran_runs_again(world, home, move):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = made(c, on_place("Off", aim(LIVING, kinds=L), ("13:05:00",)))["id"]
+    fake.tick(301)
+    sent()
+    assert light(app) == "off"
+    light(app, "on")
+    r = edit(c, sid, slots=[slot(f"13:{5 + move:02d}:00", None)])
+    assert r.status_code == 200, r.text
+    fake.tick(move * 60)
+    for _twice in range(2):  # (the fake starts a slot once a day, so its message is sent here; the second one is what a restart in the middle sends)
+        send(app, s, {"target_id": target_of(fake, sid)})
+        sent()
+    assert light(app) == "off" and runs(c, sid) == [(f"2026-09-30T10:{5 + move:02d}:00Z", "sent"), (HOUR, "sent")]
+
+
+def test_a_sun_hour_that_moves_by_a_minute_is_the_same_start(world):  # noqa: F811
+    app, s, c, fake, _tr = world
+    sid = made(c, on_place("Sun", aim(LIVING, kinds=L), ("sunset+00:00:00",)))["id"]
+    tid = target_of(fake, sid)
+    fake.tick(5 * 3600 + 15 * 60 + 1)
+    first = runs(c, sid)
+    assert len(first) == 1
+    fake.sun["sunset"] += 90  # today's sunset, as it is computed after the sun set
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = json_set(attributes_json, '$.next_setting', ?) WHERE entity_id = 'sun.sun'", ("2026-10-01T15:16:30+00:00",))
+    fake.tick(30)
+    send(app, s, {"target_id": tid})
+    sent()
+    assert runs(c, sid) == first
+
+
+def test_the_runs_of_a_moved_hour_are_told_apart_in_the_log(world, home):  # noqa: F811
+    """The new hour is five minutes after the old one, and its message never comes: the log does not show the old run for it."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = made(c, on_place("Off", aim(LIVING, kinds=L), ("13:05:00",)))["id"]
+    fake.tick(301)
+    sent()
+    mirror_switch(app, fake, sid)
+    fake.tick(100)
+    assert edit(c, sid, slots=[slot("13:09:00", None)]).status_code == 200
+    with app.state.db.connection() as conn:
+        schedules.settle_runs(conn, fake.now())
+        conn.execute("INSERT INTO schedule_runs(id, schedule_id, slot_index, started_at, result, via) VALUES ('r-new', ?, 0, '2026-09-30T10:09:00Z', 'pending', 'component')", (sid,))
+    fake.tick(200)
+    with app.state.db.connection() as conn:
+        schedules.settle_runs(conn, fake.now())
+        assert conn.execute("SELECT result FROM schedule_runs WHERE id = 'r-new'").fetchone()[0] == "pending"
+
+
 # ---------------------------------------------------------------- a run that broke
 
 def broken(app) -> tuple[str, dict[str, Any]]:
@@ -120,3 +250,39 @@ def test_when_it_cannot_be_written_either_the_janitor_ends_it(world, home, monke
     down[0] = False
     late(app, s)
     assert broken(app)[1]["open"] is False and len(notices(app, "schedule.not_confirmed")) == 1 and home == []
+
+
+# ---------------------------------------------------------------- a person, from the hour on
+
+def test_a_person_after_the_hour_comes_before_a_late_run(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    sid = made(c, on_place("Off", aim(LIVING, kinds=L), ("13:05:00",)))["id"]
+    away(app, fake, 420)
+    light(app, "on")
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO ha_actions(id, entity_id, action_id, arguments_json, principal_user_id, principal_username, client_request_id, status, requested_at, via) "
+                     "VALUES ('p1', ?, 'light.turn_on', '{}', 'dev-joni', 'joni', 'p1', 'done', '2026-09-30T10:06:00Z', 'devices')", (LIGHT,))
+    fake.tick(61)
+    late(app, s)
+    assert light(app) == "on" and (LIGHT, "turn_off") not in home
+    assert info(c, sid)["runs"][0]["detail"]["by_person"] == 1
+
+
+# ---------------------------------------------------------------- a message about an hour from before the save
+
+@pytest.mark.parametrize("how", ["new", "moved"])
+def test_a_message_in_the_middle_of_a_slot_that_was_just_saved_is_not_a_late_run(world, home, how):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    if how == "new":
+        sid = made(c, {**on_place("Long", aim(LIVING, kinds=L), ("12:00:00",)), "slots": [slot("12:00:00", "15:00:00")]})["id"]
+    else:
+        sid = made(c, {**on_place("Long", aim(LIVING, kinds=L), ("16:00:00",)), "slots": [slot("16:00:00", "17:00:00")]})["id"]
+        fake.tick(60)
+        r = edit(c, sid, slots=[slot("12:00:00", "15:00:00")])
+        assert r.status_code == 200, r.text
+    fake.tick(2)
+    send(app, s, {"target_id": target_of(fake, sid)})
+    sent()
+    assert notices(app, "schedule.not_confirmed") == [] and home == []
+    assert [r for _at, r in runs(c, sid)] == ["before_save"]

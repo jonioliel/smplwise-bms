@@ -18,6 +18,7 @@ import json
 import secrets
 import sqlite3
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -302,6 +303,14 @@ def load(conn: sqlite3.Connection, target_id: str) -> Target | None:
                   {x["registry_id"]: x["name_when_excluded"] for x in conn.execute("SELECT * FROM schedule_target_excluded WHERE target_id = ?", (target_id,)).fetchall()})
 
 
+def held_by(conn: sqlite3.Connection, core: dict[str, Any]) -> Target | None:
+    """The target of a schedule as the component holds it. None: the schedule names its devices - or it holds an id that is not (any more) this schedule's here:
+    after the restore of an older backup, or a copy that was made outside Arx."""
+    tid = model.target_id(core)
+    t = load(conn, tid) if tid else None
+    return t if t is not None and len(t.slots) == len(core["slots"]) and t.schedule_id in (None, core["id"]) else None
+
+
 def open_target(conn: sqlite3.Connection, target_id: str, slot: int) -> dict[str, Any]:
     """Who the schedule acts for now: `members`, and `send` - the ones that are not in the asked state yet."""
     t = load(conn, target_id)
@@ -434,11 +443,11 @@ def name_of(conn: sqlite3.Connection, schedule_id: str) -> str:
     return "" if row is None else str(model.normalize(store.item_of(row)).get("name") or "")
 
 
-def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str, away: tuple[str, str] | None = None) -> bool:
-    """Write down a start that was not acted on at all. False: it was written already. `away`: from when to when Arx did not listen."""
+def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str, away: tuple[str, str] | None = None, sun: str = "") -> bool:
+    """Write down a start that was not acted on at all. False: it was written already. `away`: from when to when Arx did not listen. `sun`: as in `attempt`."""
     with db.connection(label="schedule target not done") as conn:
         t = load(conn, target_id)
-        return t is not None and _write_run(conn, t, slot, started_at, result, None, {**_detail(Opened(result)), **({"away_from": away[0], "away_to": away[1]} if away else {})})
+        return t is not None and _write_run(conn, t, slot, started_at, result, None, {**_detail(Opened(result)), **({"sun": sun} if sun else {}), **({"away_from": away[0], "away_to": away[1]} if away else {})})
 
 
 def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
@@ -471,15 +480,24 @@ def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> 
     return o
 
 
-def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S, actor: Principal | None = None) -> Attempt:
+def _claims(conn: sqlite3.Connection, opener: Opener, target_id: str, slot: int) -> list[str]:
+    t = load(conn, target_id)
+    o = opener.slot(t, slot) if t is not None else None
+    return o.members if o is not None and o.state == "ready" else []
+
+
+def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S, actor: Principal | None = None, sun: str = "",
+            coming: Iterable[tuple[str, int]] = ()) -> Attempt:
     """Start one run. `started_at`: the planned start of the slot. It is sent in parts (services/schedule_target_send.py); a part whose devices another action
     holds waits up to `wait_s`, and with 0 nothing starts while one of the devices is held.
-    `actor`: whoever pressed "run now"; it is then their command, not the saver's."""
-    from . import schedule_target_send as sender  # it opens the place through this module
+    `actor`: whoever pressed "run now"; it is then their command, not the saver's. `sun`: the sun time of the slot, as it is written.
+    `coming`: (target, slot) of later starts that have no run yet: what they act for is not touched, nor is what a later start that was written down acts for."""
+    from . import schedule_target_order as order
+    from . import schedule_target_send as sender  # they open the place through this module
 
     key = (target_id, slot, started_at)
     until = time.monotonic() + sender.RUN_S
-    began = now_iso()
+    began = now_iso() if actor is not None else min(now_iso(), started_at)
     if not sender.hold(key):
         return Attempt("again")
     go: sender.Run | None = None
@@ -498,16 +516,24 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
             if o.state in ("ready", "empty"):
                 others = [opener.slot(t, t.slots.index(a)).rows for a in set(t.slots) if a != t.slots[slot]]
                 note_members(conn, t.id, {**{k: v for rows in others for k, v in rows.items()}, **o.rows})
-            result = "sent" if o.targets else "nothing" if o.state in ("ready", "empty") else o.state
+            ask = o.send
+            if actor is None and o.state == "ready":  # one that is held may be on its way out of the asked state: it is looked at again when it is let go
+                held = device_bulk.RUNNER.held(set(o.members))
+                ask = [e for e in o.members if e in held or e in ask]
+            result = "sent" if ask else "nothing" if o.state in ("ready", "empty") else o.state
             if result == "sent" and not wait_s and sender.busy(t.id, set(o.send)):
                 result = "busy"
-            detail = _detail(o, actor)
+            detail = {**_detail(o, actor), **({"sun": sun} if sun else {})}
+            taken = order.later(conn, started_at, ask) | {e for tid, n in coming for e in _claims(conn, opener, tid, n)} if result == "sent" else set()
+            if taken.issuperset(ask) and result == "sent":
+                result = "later"
             saver = actor or principal_of(conn, t.saved_by)
             secret = ha_bridge.signing_key(conn)
             if result == "sent" and (saver is None or not secret or not get_setting(conn, "bridge.paired_at")):
                 result, detail["code"] = "refused", "bridge_not_paired" if saver else "no_owner"
             if result == "sent":
-                detail = sender.new_detail(detail, o.send)
+                detail = sender.new_detail(detail, ask)
+                detail["unsent"] = {e: sender.LATER for e in ask if e in taken}
                 go = sender.Run(db, settings, t, slot, started_at, actor, saver, secret, began, until, wait_s or BUSY_WAIT_S)
             _write_run(conn, t, slot, started_at, result, None, detail)
         written = True
@@ -516,7 +542,7 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
             sender.drop(key)
     if go is None:
         return Attempt(result)
-    got = sender.start(go, detail["asked"])
+    got = sender.start(go, [e for e in ask if e not in taken])
     if got != "sent":
         return Attempt("failed" if got == "failed" else "refused")
     with db.connection(mode="read") as conn:

@@ -4,8 +4,8 @@ The place goes out in parts of PART devices. Every part is an ordinary group act
 next one starts when the calls of the one before were made, without waiting for their confirmations: a person who wants some of the devices waits for one
 part at most, not for the schedule.
 
-A person comes before a schedule. A device that anybody operated since the run started is not touched by it any more. A part whose devices another
-action holds is tried again after the others.
+A person comes before a schedule. A device that anybody operated since the hour of the run is not touched by it any more, and so is a device that a later
+start acts for (services/schedule_target_order.py). A part whose devices another action holds is tried again after the others.
 
 What was not sent within RUN_S is written down with its reason, and said once with the number. There is one row for a run, whatever its number of parts:
 after a restart in the middle nothing of it is sent again, and `close_interrupted` writes what was left. A run that breaks is over, and is said."""
@@ -29,6 +29,7 @@ from ..errors import ApiError
 from ..rbac import Principal
 from ..test_reset import register_reset
 from . import device_bulk, media_model, notify_sources
+from . import schedule_target_order as order
 from . import schedule_targets as targets
 from .timeutil import iso_utc
 
@@ -65,7 +66,7 @@ class Run(NamedTuple):
     actor: Principal | None
     saver: Principal
     secret: str
-    began: str
+    began: str  # what a person did from here on comes first: the hour of the slot, or the press of "run now"
     until: float
     wait_s: float
 
@@ -174,7 +175,7 @@ def _taken(conn: sqlite3.Connection, run: Run, ids: list[str]) -> dict[str, str]
     """The devices among `ids` that are not this run's any more, with the reason."""
     if not ids:
         return {}
-    return dict.fromkeys(operated(conn, ids, run.began), PERSON)
+    return {**dict.fromkeys(order.later(conn, run.started_at, ids), LATER), **dict.fromkeys(operated(conn, ids, run.began), PERSON)}
 
 
 def _record(conn: sqlite3.Connection, run: Run, bulk_id: str, o: Any, send: list[dict[str, Any]], not_after: dt.datetime) -> str | None:

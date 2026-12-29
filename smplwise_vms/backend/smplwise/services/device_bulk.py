@@ -832,6 +832,11 @@ class _Runner:
             self._entities.pop(bulk_id, None)
             self._threads.pop(bulk_id, None)
 
+    def held(self, entity_ids: set[str]) -> set[str]:
+        """Which of them a running bulk holds now."""
+        with self._lock:
+            return entity_ids.intersection(*[set().union(*self._entities.values())])
+
     def running(self, bulk_id: str) -> bool:
         with self._lock:
             return bulk_id in self._entities

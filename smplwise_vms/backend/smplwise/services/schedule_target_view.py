@@ -37,9 +37,8 @@ def _service(kind: str, action: str, domain: str) -> str:
 def expand(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any]:
     """The schedule with the devices its place opens to now as the actions of its slots, and `target` / `opened` beside them. A schedule that names
     its devices, and one whose target this installation does not know, is returned as it is."""
-    tid = None if core.get("target") else model.target_id(core)
-    t = targets.load(ctx.conn, tid) if tid else None
-    if t is None or len(t.slots) != len(core["slots"]) or t.schedule_id not in (None, core["id"]):  # (another one with the id: copied outside Arx)
+    t = None if core.get("target") else targets.held_by(ctx.conn, core)
+    if t is None:
         return core
     opened = {a: opener_of(ctx).slot(t, t.slots.index(a)) for a in set(t.slots)}
     return {**core, "slots": [{**s, "actions": actions_of(opened[a], a)} for s, a in zip(core["slots"], t.slots)], "target": t, "opened": opened, "stored": core}
@@ -163,9 +162,10 @@ def preview_payload(ctx: view.Ctx, principal: Principal, spec: dict[str, Any], s
 def _run(ctx: view.Ctx, r: sqlite3.Row) -> dict[str, Any]:
     d = json.loads(r["detail_json"] or "{}")
     unsent = {e: d["unsent"][e] for e in shown(ctx, list(d.get("unsent") or {}))}
-    by_person = sum(why == schedule_target_send.PERSON for why in unsent.values())
+    by_person, by_later = (sum(why == x for why in unsent.values()) for x in (schedule_target_send.PERSON, schedule_target_send.LATER))
     return {"started_at": r["started_at"], "slot": r["slot"], "result": r["result"],
-            "detail": {**{k: d[k] for k in ("manual", "gone", "code", "away_from", "away_to") if k in d}, "open": bool(d.get("open")), "by_person": by_person, "not_sent": len(unsent) - by_person,
+            "detail": {**{k: d[k] for k in ("manual", "gone", "code", "away_from", "away_to") if k in d}, "open": bool(d.get("open")), "by_person": by_person, "by_later": by_later,
+                       "not_sent": len(unsent) - by_person - by_later,
                        **{k: len(shown(ctx, d.get(k) or [])) for k in ("members", "sent", "left_out", "lost")}}}
 
 
