@@ -5,7 +5,7 @@ import './sw-icon';
 import { castStop, type CastSession, type CastStopResult } from '../api/cast';
 import { describeError } from '../api/client';
 import { castStore } from './cast-store';
-import { powerOffOffered } from '../screens/cast-logic';
+import { powerOffOffered } from '../screens/cast-logic-entry';
 import { t } from '../i18n/he';
 
 /**

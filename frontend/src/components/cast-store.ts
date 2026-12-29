@@ -4,11 +4,11 @@
  * with this person's own permissions) and keeps a one-second clock while anything is open, so countdowns tick without a request.
  * The socket and the clock exist only while something listens. A failure keeps the last list (never invents sessions).
  */
-import { subscribeHa } from '../api/ha';
+import { subscribeHa } from '../api/ha-entry';
 import { serverNow } from '../api/server-clock';
 import { castSessions, type CastSession } from '../api/cast';
 import { canAnywhere, isApi } from '../api/session';
-import { isOpen } from '../screens/cast-logic';
+import { isOpen } from '../screens/cast-logic-entry';
 import { onPageLimits } from '../shell/page-gate';
 
 type Listener = () => void;
