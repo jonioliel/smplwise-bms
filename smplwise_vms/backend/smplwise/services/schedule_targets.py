@@ -213,7 +213,7 @@ class Opener:
             if e.get("area_id"):
                 self.by_room.setdefault(e["area_id"], []).append(e)
         self.may = device_bulk.reachable(conn)
-        self.policy = device_bulk.SwitchPolicy(conn)
+        self._group_policy = device_bulk.SwitchPolicy(conn)  # for sort_entities only (tests/test_switch_protection_reach_guard.py)
         self._verdicts: dict[str, dict[str, str]] = {}
         self._savers: dict[str, view.Ctx | None] = {}
 
@@ -237,7 +237,7 @@ class Opener:
         if verdicts is not None:  # a player no schedule may name is still said, with its reason
             verdicts = {eid: v if eid in known or v in ("skip", *MEDIA_OUT) else "unclassified" for eid, v in verdicts.items()}
             known |= {e["entity_id"] for e in rows if verdicts.get(e["entity_id"], "unclassified") in MEDIA_OUT}
-        done = device_bulk.sort_entities(bulk_kind, rows, ok.__contains__, lambda eid: eid in known and self.may(eid), self.policy, verdicts)
+        done = device_bulk.sort_entities(bulk_kind, rows, ok.__contains__, lambda eid: eid in known and self.may(eid), self._group_policy, verdicts)
         if kind == "screens":
             done.excluded[:] = [{**x, "reason_label": REASON_LABELS.get(x["reason"], x["reason_label"])} for x in done.excluded]
         return done, ok

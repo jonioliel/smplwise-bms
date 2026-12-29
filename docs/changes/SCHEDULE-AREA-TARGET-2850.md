@@ -26,6 +26,10 @@ out by hand.
   only when a mirrored, enabled schedule holds this target now and one of its slots is due (`services/schedule_target_events.py`).
 - Arx then opens the place, checks every device against the rights of whoever chose it, and sends through the group action of the home (`services/device_bulk.py`),
   with its protections: protected devices, doors, players that were not approved, calls signed for each device.
+- Switch protection (CR-019) still applies to group actions only, and a schedule on a place is one: a protected switch stays out of it, also when it is marked later. A
+  protected switch that is chosen by itself is scheduled as before. `test_switch_protection_reach_guard.py`, which keeps the modules of schedules, automations and
+  notifications from reading the protection, allows one use more, by the structure of the code: `services/schedule_targets.py` makes one policy and hands it to
+  `device_bulk.sort_entities`, in the only call there is. Any other read in that module, or of what it keeps in another module, still fails, and the test shows that it does.
 - The place is sent in parts of 40 devices (`services/schedule_target_send.py`). Every part is an ordinary group action that holds its own devices only, and the next
   one starts when the calls of the one before were made, without waiting for their confirmations. The group action that a person starts is as it was, with its 30 seconds.
 - A person comes before a schedule: a device that somebody operated through Arx since the run started is left alone and written down as such.
