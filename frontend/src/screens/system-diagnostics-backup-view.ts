@@ -290,6 +290,7 @@ async function doRestore(h: SystemDiagnostics) {
       const kept = err.body.details?.safety;
       if (typeof kept === 'string') h.setError('backup', `${describeError(err)} ${obr('safetyKept', { safety: kept })}`);
       await h.loadBackups();
+      if (!h.restoreTarget) closeRestore(h); // closed before the list was here: the note says it now, once
     }
   } finally {
     h.backupBusy = false;
