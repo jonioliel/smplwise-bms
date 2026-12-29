@@ -403,7 +403,8 @@ Query `q`, `floor`, `area`, `class`.
 Non-selectable entities appear (with reason) when visible and their class is enabled; alarm bypass controls and
 scheduler switches never appear. `args[].type`: `int | float | enum | str | bool`, with `min/max` or `choices` (taken
 from the entity: `hvac_modes`, `fan_modes`, `preset_modes`, `min_temp`/`max_temp`). Limit 2000 (`truncated`).
-`one_by_one` (PICK-WHOLE-ROOM-2850): a press on a whole room or floor in the picker leaves the entity out: a sensitive one, and what a group action leaves out, on or off
+`one_by_one` (PICK-WHOLE-ROOM-2850): a press on a whole room or floor in the picker leaves the entity out: a sensitive one, a kind that no group action reaches (a scene, a script,
+a helper, a number, a select ...), and what a group action leaves out, on or off
 (`device_bulk.SwitchPolicy.one_by_one`). It says nothing about `selectable`: a person may still choose it alone. `GET /automations/catalog` carries the same field.
 
 ### 3.4b `GET /schedules/condition-candidates`

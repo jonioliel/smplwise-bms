@@ -141,6 +141,8 @@ KINDS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 
+# every domain some group action reaches; what is not here is operated one at a time (scenes, scripts, helpers, numbers, selects ...)
+GROUP_DOMAINS = frozenset(domain for parts in KINDS.values() for domain, _action in parts)
 SWITCHES_CHOICES = ("typed", "all")
 
 
@@ -309,8 +311,8 @@ class SwitchPolicy:
 
 
     def one_by_one(self, e: dict[str, Any]) -> bool:
-        """PICK-WHOLE-ROOM-2850: a press on a whole room or floor leaves it out: what a group action leaves out, on or off."""
-        return self.excluded_reason(e) is not None or e["entity_id"] in self.sensitive_on
+        """PICK-WHOLE-ROOM-2850: a press on a whole room or floor leaves it out: a kind that no group action reaches, and what one leaves out, on or off."""
+        return e["domain"] not in GROUP_DOMAINS or self.excluded_reason(e) is not None or e["entity_id"] in self.sensitive_on
 
 
 EXCLUDED_LABELS = {
