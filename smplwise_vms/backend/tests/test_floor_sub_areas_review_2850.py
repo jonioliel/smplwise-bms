@@ -10,10 +10,13 @@ from collections.abc import Iterable
 from typing import Any
 
 import pytest
+from conftest import as_user
 from meter_control_world import API, ENERGY, World
 from test_floor_sub_areas_2850 import FLOORS, app, c, inside, make, rooms, sync  # noqa: F401 - app and c are fixtures
-from test_floor_sub_areas_rows_2850 import LISTS, _divide, w  # noqa: F401 - w is a fixture
+from test_floor_sub_areas_rows_2850 import LISTS, _divide
+from test_floor_sub_areas_rows_2850 import w as home  # noqa: F401 - a fixture
 from test_meter_totals_2790 import TOTALS, run, world  # noqa: F401 - world is a fixture
+from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture of `world`
 
 from smplwise.services import ha_sync
 
@@ -57,14 +60,12 @@ def test_a_sub_area_that_is_gone_or_empty_is_not_the_whole_building(world, flats
         assert (t["reason"], t["today"]["total"], t["areas"]) == ("no_meters", None, [])
 
 
-def test_the_numbers_of_a_sub_area_are_told_with_its_name_only(w):  # noqa: F811
-    ids = _divide(w)
-    told = [i for i in ids.values() if w.get(TOTALS, params={"area": f"sub:{i}"}).json()["reason"] is None]
+def test_the_numbers_of_a_sub_area_are_told_with_its_name_only(home):  # noqa: F811
+    ids = _divide(home)
+    told = [i for i in ids.values() if home.get(TOTALS, params={"area": f"sub:{i}"}).json()["reason"] is None]
     assert sorted(told) == sorted(ids.values())
-    from conftest import as_user
-
-    named = {m["sub_area"]["sub_area_id"] for m in w.get(LISTS["meters"], headers=as_user("ron")).json()["items"] if m.get("sub_area")}
-    assert {i for i in ids.values() if w.get(TOTALS, params={"area": f"sub:{i}"}, headers=as_user("ron")).json()["reason"] is None} == named == {ids["a"]}
+    named = {m["sub_area"]["sub_area_id"] for m in home.get(LISTS["meters"], headers=as_user("ron")).json()["items"] if m.get("sub_area")}
+    assert {i for i in ids.values() if home.get(TOTALS, params={"area": f"sub:{i}"}, headers=as_user("ron")).json()["reason"] is None} == named == {ids["a"]}
 
 
 # ---------------------------------------------------------------- "understood" only hides the message
@@ -131,8 +132,6 @@ def test_a_room_that_was_hidden_is_told_again_after_its_sub_area_was_on_its_floo
 
 
 def test_understood_needs_whoever_may_divide(app, c):  # noqa: F811
-    from conftest import as_user
-
     make(c, "צפון", 12)
     sync(app, rooms((12, "f3")))
     assert c.post(f"{URL}/detached/seen", json={"area_ids": ["r12"]}, headers=as_user("nobody")).status_code == 403
