@@ -102,7 +102,7 @@ for (const size of SIZES) {
       await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
       await p.locator('[data-place="floor:f1"] .t').click();
       expect([await heard(p, 'floor:f1'), await heard(p, 'area:hall')]).toEqual(['true', 'true']);
-      await expect(box(p, 'area:hall'), 'a room of a chosen floor cannot be taken out by itself').toHaveAttribute('aria-disabled', 'true');
+      await expect(box(p, 'area:hall'), 'a room of a chosen floor cannot be taken out by itself').toBeDisabled();
       await expect(p.locator('[data-area-line]')).toContainText('5 התקנים נכללים עכשיו · 2 מהם דולקים');
       expect(await fits(page)).toBe(true);
       await shot(page, 'places', size);
@@ -151,6 +151,8 @@ for (const size of SIZES) {
       await ed.locator('[data-editor-save]').click();
       await expect.poll(() => sent(page)).toHaveLength(1);
       expect((await sent(page))[0].target).toEqual({ places: [{ kind: 'floor', id: 'f1' }, { kind: 'area', id: 'west' }], kinds: ['lighting'], excluded: ['reg_light.hall_3'], slots: ['off'] });
+      await expect(ed.locator('[data-editor-save]').getByRole('button'), 'the save has ended').toBeDisabled();
+      await expect(ed.locator('[data-editor-save]')).toHaveText('שמירה');
       await side.locator('[data-remove-place="west"]').click();
       await expect(side.locator('[data-target-gone]')).toHaveCount(0);
       await ed.locator('[data-editor-save]').click();
@@ -240,7 +242,8 @@ test('televisions, speakers and players are named before the save, each can be l
   await p.locator('[data-picker-ok]').click();
   await expect(ed.locator('[data-target-players]')).toContainText('הכיבוי כולל גם את טלוויזיה.');
   await expect(ed.locator('[data-target-effect]')).toContainText('חל על 6 התקנים.');
-  await ed.locator('schedule-slot-panel [data-turn="on"]').click();
+  await ed.locator('[data-view-btn="table"]').click();
+  await ed.locator('schedule-table-view [data-cell="turn"]').selectOption('on');
   await expect(ed.locator('[data-target-effect]')).toContainText('חל על 5 התקנים.');
   await expect(ed.locator('[data-target-players]')).toHaveCount(0);
 });
@@ -287,7 +290,7 @@ test('a refusal of the server stops the confirmation, and a place that is not th
   await expect(ok).toBeDisabled();
 });
 
-test('the list names the place in its row and card, and finds it by its floor', async ({ page }) => {
+test('the list names the place in its row, finds it by its floor, and names it in the recycle bin', async ({ page }) => {
   await boot(page, DESKTOP);
   const id = await save(page, draft(FLOOR, [time('22:00:00')], 'כיבוי קומה'));
   await page.evaluate(() => document.body.append(document.createElement('devices-schedules')));
@@ -298,4 +301,10 @@ test('the list names the place in its row and card, and finds it by its floor', 
   await expect(row).toBeVisible();
   await page.locator('devices-schedules [data-floor="f0"]').click();
   await expect(row).toHaveCount(0);
+  await page.evaluate(async (id) => {
+    const { store } = window as unknown as { store: { get: (id: string) => Promise<{ revision: string }>; remove: (id: string, rev: string) => Promise<unknown> } };
+    await store.remove(id, (await store.get(id)).revision);
+    (document.querySelector('devices-schedules') as unknown as { go: (sub: string) => void }).go('trash');
+  }, id);
+  await expect(page.locator('devices-schedules [data-trash-item]').filter({ hasText: 'כיבוי קומה' })).toContainText('קומה 1 · תאורה');
 });

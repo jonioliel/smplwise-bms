@@ -286,7 +286,7 @@ export class ScheduleActions extends LitElement {
             (sl) => html`<label class="opt"><input type="radio" name="slot" .checked=${d.slot === sl.index} @change=${() => (this.dialog = { ...d, slot: sl.index })} data-run-slot=${sl.index} /><span><span class="n">${windowText(sl)}</span><small>${slotChips(sl, s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}</small></span></label>`,
           )}</div>`
         : html`<p>${s.slots[0] ? `${windowText(s.slots[0])} · ${slotChips(s.slots[0], s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}` : ''}</p>`}
-      ${runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
+      ${s.target || runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
       ${s.conditions.items.length ? html`<label class="check"><sw-toggle size="sm" labelHidden in-label label=${tr('להריץ גם אם התנאים אינם מתקיימים')} .checked=${d.skip} @change=${(e: Event) => (this.dialog = { ...d, skip: toggled(e) })} data-run-skip></sw-toggle>${tr('להריץ גם אם התנאים אינם מתקיימים')}</label>` : nothing}
       ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
       ${this.buttons('run', tr('הרץ'), tr('מריץ…'), d, () => (lowering ? this.askLoweringForRun(d) : void this.submit()), { disabled: !can })}

@@ -1028,7 +1028,7 @@ export class DevicesSchedules extends LitElement {
     const canPurge = !!this.status?.can.configure && !!this.status?.can.manage;
     return html`<div class="rows" data-sched-trash>${this.trash.map(
       (t) => html`<div class="li glass" data-trash-item=${t.trash_id}>
-        <div><div class="t">${bidi(t.name || tr('תזמון ללא שם'))}</div><div class="d">${t.entities.map((e) => e.name).join(' · ')}</div><div class="d">${deletedText(t.deleted_at)}${t.deleted_by ? ` · ${t.deleted_by.display_name}` : ''} · ${keptText(t.expires_at)}</div></div>
+        <div><div class="t">${bidi(t.name || tr('תזמון ללא שם'))}</div><div class="d">${t.target ? devicesLine(t) : t.entities.map((e) => e.name).join(' · ')}</div><div class="d">${deletedText(t.deleted_at)}${t.deleted_by ? ` · ${t.deleted_by.display_name}` : ''} · ${keptText(t.expires_at)}</div></div>
         <div class="lops">${t.sensitive ? html`<sw-schedule-markers .sensitive=${true}></sw-schedule-markers>` : nothing}
           <button type="button" class="btn sm primary" data-restore=${t.trash_id} ?disabled=${!t.can_restore} title=${t.can_restore ? '' : tr('אין הרשאה לשחזר תזמון זה')} @click=${() => void this.restore(t.trash_id, t)}>${aIcon('restore')}${tr('שחזור')}</button>
           ${canPurge ? html`<button type="button" class="rb sm" aria-label=${tr('מחיקה לצמיתות')} title=${tr('מחיקה לצמיתות')} data-purge=${t.trash_id} @click=${() => (this.purging = t)}>${aIcon('trash')}</button>` : nothing}</div>

@@ -479,6 +479,8 @@ export interface TrashItem {
   expires_at: string;
   deleted_by: PersonRef | null;
   entities: ScheduleEntity[];
+  /** SCHEDULE-AREA-SCREEN-2850: the place of a schedule on a place, which has no list of devices. */
+  target?: ScheduleTarget | null;
   sensitive: boolean;
   can_restore: boolean;
 }

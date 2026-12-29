@@ -1036,7 +1036,7 @@ export class ScheduleDemoStore {
     return {
       items: this.trashItems.map((t) => {
         const b = this.build(t.seed);
-        return { trash_id: t.trash_id, schedule_id: t.seed.id, name: t.seed.name, deleted_at: t.deleted_at, expires_at: t.expires_at, deleted_by: t.deleted_by, entities: b.entities, sensitive: b.sensitive, can_restore: this.canManage && (!b.sensitive || this.canSensitive) && this.writable };
+        return { trash_id: t.trash_id, schedule_id: t.seed.id, name: t.seed.name, deleted_at: t.deleted_at, expires_at: t.expires_at, deleted_by: t.deleted_by, entities: b.entities, target: b.target, sensitive: b.sensitive, can_restore: this.canManage && (!b.sensitive || this.canSensitive) && this.writable };
       }),
     };
   }
