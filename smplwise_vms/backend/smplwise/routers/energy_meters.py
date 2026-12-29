@@ -24,7 +24,7 @@ from ..audit import audit
 from ..auth import current_principal, get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, effective_permissions, require
-from ..services import account_span, building_filter
+from ..services import account_span, building_filter, floor_sub_areas
 from ..services import energy_billing as billing
 from ..services import energy_calibration as ecal
 from ..services import energy_meters as meters
@@ -189,8 +189,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), building
     statuses = p.statuses(ids)
     counts = meters.accounts_counts(conn, ids)
     now, places = p.now(), mp.Reader(conn, principal)
-    used = _used(p, rows, now)
-    out: dict[str, Any] = {"items": [_meter_out(p, r, statuses[r["id"]], now, places, used, counts[r["id"]]) for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
+    used, names = _used(p, rows, now), floor_sub_areas.Names(conn, principal, es.VIEW)
+    out: dict[str, Any] = {"items": [{**_meter_out(p, r, statuses[r["id"]], now, places, used, counts[r["id"]]), **names.beside(r["eff_area_id"])} for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
     bf = building_filter.prepare(conn, building)
     if bf is not None:
         building_filter.apply(bf, out["items"], [bf.place(areas=[m["area_id"]], floors=[(m["place"] or {}).get("floor_id")]) for m in out["items"]], out, "items")

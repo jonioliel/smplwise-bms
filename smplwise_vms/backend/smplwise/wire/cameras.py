@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from . import WireModel
+from .floor_sub_areas import SubAreaRef
 
 # routes without a JSON body
 NO_JSON = frozenset({"GET /cameras/{camera_id}/snapshot.jpg"})
@@ -69,6 +70,7 @@ class CameraRoomRef(WireModel):
     name: str
     floor_id: str | None
     """Our floor the home mapping puts the room on - only when it is one of `CameraList.floors` (else null)."""
+    sub_area: SubAreaRef = None  # FLOOR-SUBAREAS-2850
 
 
 class CameraRecorder(WireModel):
