@@ -143,6 +143,21 @@ def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | Non
         log.exception("could not store when the recorder alerts of 2.64.1 began")
 
 
+def remember_release(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """UPGRADE-NOTICE-2850: the release that ran before, kept before `record_version` writes this one (services/upgrade_origin). Read only at every
+    later start."""
+    try:
+        from .services import upgrade_origin
+
+        with app.state.db.connection(mode="read", label="access.upgraded_from.check") as conn:
+            if not upgrade_origin.wanted(conn):
+                return
+        with app.state.db.connection(label="access.upgraded_from") as conn:
+            upgrade_origin.remember(conn)
+    except Exception:  # noqa: BLE001 - never block the start; the notices then go by the migrations of this start alone
+        log.exception("could not keep the release that ran before")
+
+
 def record_version(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     from .services import backup as backup_svc
 
@@ -284,13 +299,13 @@ def tell_place_deny(app: FastAPI, settings: Settings, applied: list[int] | None)
     their area too (services/place_deny_notice.tell_after_upgrade); without any, nothing. Read only at every later start."""
     try:
         from .db import get_setting
-        from .services import place_deny_notice
+        from .services import place_deny_notice, upgrade_origin
 
         with app.state.db.connection(mode="read", label="access.place_deny.check") as conn:
             if get_setting(conn, place_deny_notice.TOLD):
                 return
         with app.state.db.connection(label="access.place_deny.tell") as conn:
-            told = place_deny_notice.tell_after_upgrade(conn, place_deny_notice.FIRST_OF_2820 in (applied or []))
+            told = place_deny_notice.tell_after_upgrade(conn, upgrade_origin.older(conn, applied), dev_mode=bool(settings.dev_user))
         if told:
             log.info("permissions: the administrators were told about %s person(s) with a denied place", told)
     except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
@@ -302,13 +317,13 @@ def tell_area_rule(app: FastAPI, settings: Settings, applied: list[int] | None) 
     whose area is denied to them (services/area_rule_notice.tell_after_upgrade); without any, nothing. Read only at every later start."""
     try:
         from .db import get_setting
-        from .services import area_rule_notice, place_deny_notice
+        from .services import area_rule_notice, upgrade_origin
 
         with app.state.db.connection(mode="read", label="access.area_rule.check") as conn:
             if get_setting(conn, area_rule_notice.TOLD):
                 return
         with app.state.db.connection(label="access.area_rule.tell") as conn:
-            told = area_rule_notice.tell_after_upgrade(conn, place_deny_notice.FIRST_OF_2820 in (applied or []), dev_mode=bool(settings.dev_user))
+            told = area_rule_notice.tell_after_upgrade(conn, upgrade_origin.older(conn, applied), dev_mode=bool(settings.dev_user))
         if told:
             log.info("permissions: the administrators were told about %s person(s) and the rule of the map", told)
     except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
@@ -324,6 +339,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     ensure_tenants_privacy_schema,
     fill_tenants_number_watch,
     mark_uptime_rules,
+    remember_release,  # before record_version: it reads the version that this one writes
     record_version,
     settle_update_run,
     note_release_restart,

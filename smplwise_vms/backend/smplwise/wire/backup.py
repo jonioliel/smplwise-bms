@@ -246,6 +246,7 @@ class BackupBackupManifest(ExactModel):
     missing_files_count: Num = None  # since 2.83
     without_files: bool = None
     measured_from: list[str] = None  # BACKUP-HONEST-REST-2830: only after a "start from here"; the newest first
+    access_rules: dict[str, Any] = None  # BACKUP-KEEPS-RULES-2850: services/backup_access_rules; absent before 2.83.1 and without the users
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
