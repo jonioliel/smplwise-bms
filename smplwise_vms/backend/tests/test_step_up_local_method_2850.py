@@ -10,7 +10,7 @@ from smplwise.services import step_up
 from test_mfa_devicekey_2490 import Phone, register
 from test_mfa_passkeys_2490 import configure
 from test_mfa_stepup_2490 import clock  # noqa: F401 - `clock` is a fixture
-from test_second_factor import arx, bump_step, code_now, fresh_login  # noqa: F401 - `arx` is the fixture
+from test_second_factor import arx, bump_step, code_now, fresh_login, secret_of  # noqa: F401 - `arx` is the fixture
 from webauthn_fake import FakeAuthenticator
 
 ME = "dev-joni"  # the person of the local channel, a system administrator
@@ -93,3 +93,40 @@ def test_what_is_on_already_and_the_way_off_are_not_looked_at(arx, local):
     arx.setting("security.step_up_local", "on")
     assert patch(local, step_up="on", step_up_local="on").status_code == 200  # the same values: no change
     assert patch(local, step_up_local="off").status_code == 200
+
+
+@pytest.mark.parametrize("have, method", [(add_phone_key, "device_key"), (add_passkey, "passkey")])
+def test_a_new_phone_from_the_first_step_to_the_last(arx, local, clock, have, method):
+    """The authenticator app moves to another phone: remove with a recovery code, add again, go on. What the account page reads on the way
+    (`GET auth/step-up`) is what its message stands on; the confirmation itself is asked all along."""
+    assert local.post("/api/v1/auth/second-factor/enroll").status_code == 200
+    recovery = local.post("/api/v1/auth/second-factor/confirm", json={"code": code_now(arx, ME)}).json()["recovery_codes"]
+    before = secret_of(arx, ME)
+    have(arx, local)
+    assert patch(local, step_up_local="on").status_code == 200
+    clock.advance(6)
+    assert local.post("/api/v1/auth/second-factor/disable", json={"code": recovery[0]}).status_code == 200
+    now = local.get("/api/v1/auth/step-up").json()
+    assert (now["enabled"], now["local_channel"], now["methods"]) == (True, True, [method])
+    assert patch(local, step_up_minutes="7").json()["code"] == "step_up_required"
+    assert patch(local, step_up_local="off").json()["code"] == "step_up_required"
+    add_code(arx, local)
+    assert secret_of(arx, ME) != before
+    assert "totp" in local.get("/api/v1/auth/step-up").json()["methods"]
+    assert patch(local, step_up_minutes="7").status_code == 200
+    clock.advance(8)
+    assert patch(local, step_up_minutes="6").json()["code"] == "step_up_required"
+    bump_step(arx, ME)
+    assert local.post("/api/v1/auth/step-up/verify", json={"code": code_now(arx, ME)}).status_code == 200
+    assert patch(local, step_up_minutes="6").status_code == 200
+
+
+def test_without_another_method_nothing_is_asked_after_the_code_was_removed(arx, local, clock):
+    add_code(arx, local)
+    assert patch(local, step_up_local="on").status_code == 200
+    clock.advance(6)
+    bump_step(arx, ME)
+    assert local.post("/api/v1/auth/second-factor/disable", json={"code": code_now(arx, ME)}).status_code == 200
+    now = local.get("/api/v1/auth/step-up").json()
+    assert (now["applies"], now["methods"]) == (False, [])
+    assert patch(local, step_up_minutes="7").status_code == 200
