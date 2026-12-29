@@ -84,6 +84,7 @@ out by hand.
   devices, the one that is taken as the later may not be the one that started later.
 - A wall switch, or the home platform itself, is not "somebody operated it through Arx": the schedule goes on with such a device.
 - A player or speaker without a power control is listed as one that cannot be turned off. A receiver with several zones is turned off at its main power control.
+- A schedule that is saved more than ten minutes after its slot started does nothing until the next time (decided 29.12). An ordinary schedule of a device acts at once.
 - `sub_area` is refused when saving until the sub-areas are in the version (FLOOR-SUBAREAS-2850).
 
 ## After the update
