@@ -71,7 +71,7 @@ from ..services import local_identity as li
 from ..services import local_identity_store as store
 from ..services import local_passwords as lp
 from ..services import local_reset as lr
-from ..services import notify_mail_people, notify_sources, presence, revocation, support_windows
+from ..services import notify_mail_people, notify_parting, notify_sources, presence, revocation, support_windows
 from ..services import second_factor as sf
 from ..services.local_identity_end import end_access as _end_access
 from ..services.rbac_admin import keep_an_admin
@@ -704,6 +704,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     except ApiError as exc:
         refused(exc.code, policy=exc.details.get("reason"))
         raise
+    parting = notify_parting.devices_of(conn, user_id)  # before they are signed out: the notice below still goes to them
     now = now_iso()
     store.set_password_by_admin(conn, user_id, phc, version, 1 if body.must_change else 0, now)
     li.TIERS.acct_clear_name(row["username"])
@@ -718,7 +719,9 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
                                              **({"ip": hua.masked_client(request)} if channel == "remote" else {})})
     revocation.changed([user_id])
     if row["has_password"]:  # PASSWORD-CHANGE-2860: a first password is not a change
-        notify_sources.second_factor_changed(conn, user_id, "password_by_admin")
+        notify_sources.second_factor_changed(conn, user_id, "password_by_admin", parting=parting)
+        if admin:
+            notify_sources.password_changed_by_admin(conn, remote=channel == "remote")
     if ended:
         li.close_sockets_from_thread()
     return localize_for(conn, principal, {**_user_dict(conn, _user_row(conn, user_id), reader=principal), "sessions_ended": ended, "links_invalidated": links})  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language

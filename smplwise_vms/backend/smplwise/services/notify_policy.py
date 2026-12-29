@@ -306,6 +306,10 @@ SOURCES: tuple[Source, ...] = (
     _s("security.second_factor_reset_by_admin", "מנהל איפס דרכי אימות של משתמש", "security", "alert", "בוצע איפוס דרכי אימות",
        "מנהל איפס את דרכי האימות של משתמש ({channel}). כל הכניסות של המשתמש נותקו. פרטים באודיט.", window_s=3600, who="managers",
        subject="system", resolves=False),
+    # PASSWORD-CHANGE-2860: the same for the password of an administrator that another administrator changed
+    _s("security.password_changed_by_admin", "מנהל החליף סיסמה של מנהל אחר", "security", "alert", "הוחלפה סיסמה של מנהל",
+       "מנהל החליף את הסיסמה של מנהל אחר ({channel}). כל הכניסות של אותו מנהל נותקו. פרטים באודיט.", window_s=3600, who="managers",
+       subject="system", resolves=False),
     # MFA-DEVICEKEY-2490 (design 8.3): a phone key was added to the account - the account's own user is told on every device (never the key,
     # never the label they typed)
     # MFA-SECFIX-2500 SR-3: an authenticator app or a passkey was added to the account - the account's own user is told on every device
@@ -519,6 +523,7 @@ NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
     "security.new_signin": {"name": ("bell",), "place": ("bell",)},
     "door.ring": {"name": ("bell",), "place": ("bell",)},
     "security.second_factor_reset_by_admin": {"channel": ("bell",)},
+    "security.password_changed_by_admin": {"channel": ("bell",)},
     "security.second_factor_added": {"name": ("bell",)},
     "ticket.staff_mobile": {"title": ("mobile",), "body": ("mobile",)},
 }

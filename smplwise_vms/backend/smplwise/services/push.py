@@ -509,6 +509,7 @@ class Job:
     delivery_id: str | None = None  # the delivery-log row this attempt updates
     mode: str = "new"  # new | renotify | escalate | resolved
     in_care: bool = False  # SHIFT-ALERT-2820: an escalation that is wanted although somebody holds the alert
+    parting: bool = False  # PASSWORD-CHANGE-2860: the change this notice is about signed the browser out (services/notify_parting): its row is gone
 
 
 # test-only: legacy notice planner; its only caller is the queue fed by PushNotifier.enqueue (test-only); used by tests/test_push.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -569,7 +570,10 @@ def still_allowed(conn: sqlite3.Connection, job: Job) -> Job | None:
     from .access import row_scope
 
     s = conn.execute("SELECT * FROM push_subscriptions WHERE id = ?", (job.sub_id,)).fetchone()
-    if s is None or s["user_id"] != job.user_id:
+    if job.parting:
+        if conn.execute("SELECT 1 FROM push_subscriptions WHERE endpoint = ?", (job.endpoint,)).fetchone() is not None:
+            return None  # somebody registered this browser since
+    elif s is None or s["user_id"] != job.user_id:
         return None
     u = conn.execute("SELECT id, username, display_name, active FROM users WHERE id = ?", (job.user_id,)).fetchone()
     if u is None or not u["active"]:
@@ -586,7 +590,8 @@ def still_allowed(conn: sqlite3.Connection, job: Job) -> Job | None:
     elif not row_scope(conn, principal, "events.read").allows_row(job.camera_id, job.recorder_id):
         STATS["refused"] += 1
         return None
-    job.endpoint, job.p256dh, job.auth = s["endpoint"], s["p256dh"], s["auth"]
+    if s is not None:
+        job.endpoint, job.p256dh, job.auth = s["endpoint"], s["p256dh"], s["auth"]
     return job
 
 

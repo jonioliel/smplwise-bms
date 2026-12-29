@@ -86,6 +86,7 @@ class Signal:
     link: str | None = None
     area_id: str | None = None
     place: str | None = None             # shown next to the title ("type · place"); also params['place']
+    parting: dict[str, Any] | None = None  # PASSWORD-CHANGE-2860: the devices this change signs out (services/notify_parting.devices_of): told once more, and the user's own mail
 
 
 @dataclass
@@ -401,7 +402,7 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
     for uid in users:
         conn.execute("INSERT INTO notification_recipients(notification_id, user_id, decision, added_at) VALUES (?,?,?,?)", (nid, uid, policies.effective_recipients(policy, nsettings.failures_audience(conn))["rule"], stamp))
     if not s.silent:
-        _enqueue(conn, "dispatch", nid, {"mode": "new"})
+        _enqueue(conn, "dispatch", nid, {"mode": "new", **({"parting": s.parting} if s.parting else {})})
     _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": category, "severity": severity, "unread": True}}], users)
     if s.silent:
         return EmitResult(nid, "created")
