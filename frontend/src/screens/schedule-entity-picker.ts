@@ -15,7 +15,7 @@ import { tr } from '../i18n/msg/automation';
 import { tr as tt } from '../i18n/msg/schedule-targets';
 import { notIncludedText } from './schedule-edit-logic';
 import './schedule-target-panel';
-import { askedOf, countNow, membersIn, missingPlaces, stateText } from './schedule-target-logic';
+import { askedOf, countNow, membersIn, missingPlaces, playersText, stateText } from './schedule-target-logic';
 import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
@@ -308,6 +308,14 @@ export class ScheduleEntityPicker extends LitElement {
       min-block-size: var(--sw-s-8);
       font-size: var(--sw-fs-sm);
     }
+    .areafoot .loud {
+      display: flex;
+      gap: var(--sw-s-1);
+      margin: 0;
+      color: var(--sw-warning-text);
+      font-size: var(--sw-fs-xs);
+      line-height: 1.5;
+    }
     .areafoot .bad {
       color: var(--sw-danger);
     }
@@ -581,6 +589,7 @@ export class ScheduleEntityPicker extends LitElement {
           ? html`<div class="state">${tr('טוען…')}</div>`
           : html`<schedule-target-panel .places=${this.places} .value=${c} .now=${this.now} .names=${this.placeNames} ?members=${this.who} aria-busy=${this.asking ? 'true' : 'false'}
               @target-change=${(e: CustomEvent<{ value: TargetChoice }>) => this.setChoice(e.detail.value)} @members-close=${() => this.showWho(false)}></schedule-target-panel>`}`, foot: html`<div slot="footer" class="areafoot">
+        ${ready && this.now && !this.who && playersText(this.now) ? html`<p class="loud" data-area-players><sw-icon name="warning" size="14"></sw-icon>${playersText(this.now)}</p>` : nothing}
         <div class="sum"><span role="status" data-area-line>${this.areaLine()}</span>
           ${ready && this.now && !this.who && (this.now.members.length || this.now.left_out.length) ? html`<sw-button size="sm" data-area-members @click=${() => this.showWho(true)}>${tt('מי נכלל')}</sw-button>` : nothing}</div>
         <div class="btns"><sw-button data-picker-cancel @click=${this.close}>${tr('ביטול')}</sw-button>

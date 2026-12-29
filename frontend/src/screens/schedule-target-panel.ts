@@ -7,7 +7,7 @@ import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-icon';
 import type { PlaceRef, TargetChoice, TargetMember, TargetNow, TargetPlaces } from '../api/schedule-targets';
-import { devicesWord, joinedOf, kindWords, leftOnText, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type PlaceNode } from './schedule-target-logic';
+import { devicesWord, isPlayer, joinedOf, kindWords, leftOnText, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type PlaceNode } from './schedule-target-logic';
 import { tr } from '../i18n/msg/schedule-targets';
 
 /**
@@ -162,6 +162,14 @@ export class ScheduleTargetPanel extends LitElement {
     .lost {
       color: var(--sw-warning-text);
     }
+    .loud {
+      display: flex;
+      gap: var(--sw-s-1);
+      margin: 0 0 var(--sw-s-1);
+      color: var(--sw-warning-text);
+      font-size: var(--sw-fs-xs);
+      line-height: 1.5;
+    }
     .none {
       color: var(--sw-text-3);
     }
@@ -250,10 +258,12 @@ export class ScheduleTargetPanel extends LitElement {
     const now = this.now;
     const fresh = now ? joinedOf(now) : [];
     const rooms = new Map<string, TargetMember[]>();
-    for (const m of now?.members ?? []) if (!m.joined_at) rooms.set(m.area_name ?? '', [...(rooms.get(m.area_name ?? '') ?? []), m]);
+    const players = (now?.members ?? []).filter((m) => isPlayer(m) && !m.joined_at);
+    for (const m of now?.members ?? []) if (!m.joined_at && !isPlayer(m)) rooms.set(m.area_name ?? '', [...(rooms.get(m.area_name ?? '') ?? []), m]);
     const group = (name: string, n: number, body: unknown, hook = '') => html`<section data-group=${hook || name}><h4 class="grp">${name}<span>${n}</span></h4>${body}</section>`;
     return html`${this.readOnly ? nothing : html`<button class="back" type="button" data-members-back @click=${() => this.dispatchEvent(new CustomEvent('members-close', { bubbles: true, composed: true }))}><sw-icon name="chevronBack" size="16"></sw-icon>${tr('חזרה לבחירה')}</button>`}
       ${fresh.length ? group(tr('הצטרפו מאז השמירה'), fresh.length, fresh.map((m) => this.device(m, m.area_name ?? '')), 'joined') : nothing}
+      ${players.length ? group(tr('טלוויזיות, מגברים, רמקולים ונגנים'), players.length, html`<p class="loud" data-players-note><sw-icon name="warning" size="14"></sw-icon>${tr('ייכבו בכיבוי, ולא נכללים בהדלקה. אפשר להחריג כל אחד.')}</p>${players.map((m) => this.device(m, m.area_name ?? ''))}`, 'players') : nothing}
       ${now?.left_out.length ? group(tr('לא נכללים'), now.left_out.length, now.left_out.map((x) => html`<div class="dev" data-left-out=${x.entity_id}><span><span class="nm">${x.name}</span> <small>${x.area_name ?? ''}</small></span><small><sw-icon name="lock" size="12"></sw-icon> ${x.reason_label}</small></div>`), 'left-out') : nothing}
       ${[...rooms].map(([name, list]) => group(name || tr('ללא חדר'), list.length, list.map((m) => this.device(m))))}
       ${now && !now.members.length && !now.left_out.length ? html`<p class="none">${tr('אין כרגע מי שנכלל.')}</p>` : nothing}`;

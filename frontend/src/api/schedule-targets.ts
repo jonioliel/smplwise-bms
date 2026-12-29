@@ -100,7 +100,8 @@ export interface TargetNow {
   state: TargetState;
   members: TargetMember[];
   left_out: TargetLeftOut[];
-  places: (PlaceRef & { name: string; state: PlaceState })[];
+  /** The name is null for a place that is not there any more. */
+  places: (PlaceRef & { name: string | null; state: PlaceState })[];
   /** For each slot: how many devices it applies to, and how many of them are not yet as it leaves them. */
   slots: { action: Turn; count: number; send: number }[];
 }
@@ -114,8 +115,8 @@ export interface TargetRun {
 
 /** The same for a saved schedule, with what happened in its last runs. */
 export interface SavedTargetNow extends TargetNow {
-  kinds: string[];
-  excluded: { registry_id: string; name: string }[];
+  kinds: TargetKind[];
+  excluded: { registry_id: string; name: string | null }[];
   saved_by: string | null;
   saved_at: string | null;
   runs: TargetRun[];

@@ -7,6 +7,8 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 - The device picker of the schedule editor has a switch: "התקנים" (as before) or "אזור שלם". With a whole area the person chooses kinds of devices and places. A device of
   these kinds that is added there later joins the schedule by itself; one that moves to another room leaves it.
 - "מי נכלל" lists who is in now by room, who joined since the save, and who is not in and why. A device can be left out and put back.
+- Televisions, amplifiers, speakers and players of the place turn off with a slot that turns off. They are named beside the count before the save, have a group of their own in the
+  list of who is in, and each can be left out. A slot that turns on does not take them.
 - Each slot turns on or off. A kind that the server marks as turned off only (air conditioners, heating, televisions and players) is not turned on by a slot; when only such kinds
   are chosen, a slot that turns on is an error.
 - The editor says before the save how many devices the schedule applies to and what it would do now. A place that was deleted is shown with a button that removes it.

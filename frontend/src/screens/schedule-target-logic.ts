@@ -214,3 +214,15 @@ export function runText(r: TargetRun): string {
     default: return tr('לא בוצע');
   }
 }
+
+/** Televisions, amplifiers, speakers and players: a person who turns off "an area" may not think of them, so they are named before the save. */
+export const isPlayer = (m: TargetMember): boolean => m.entity_id.startsWith('media_player.');
+
+/** The players that a slot turns off, named; '' without such a slot or without players that are in. */
+export function playersText(now: TargetNow): string {
+  const names = now.slots.some((s) => s.action === 'off') ? membersIn(now).filter(isPlayer).map((m) => m.name) : [];
+  if (!names.length) return '';
+  if (names.length === 1) return tr('הכיבוי כולל גם את {name}.', { name: names[0] });
+  const shown = names.slice(0, 3).join(', ');
+  return tr('הכיבוי כולל גם {n} טלוויזיות, מגברים, רמקולים ונגנים: {names}.', { n: names.length, names: names.length > 3 ? tr('{name} ועוד {n}', { name: shown, n: names.length - 3 }) : shown });
+}

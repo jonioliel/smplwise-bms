@@ -85,7 +85,7 @@ export function demoTarget(t: TargetSpec, devices: readonly DemoDevice[]): Sched
 export function demoSaved(t: TargetSpec, devices: readonly DemoDevice[], by: string | null, at: string | null): SavedTargetNow {
   const now = demoNow(t, devices);
   return {
-    ...now, kinds: [...t.kinds], excluded: now.members.filter((m) => m.excluded).map((m) => ({ registry_id: m.registry_id, name: m.name })),
+    ...now, kinds: KINDS.filter((k) => t.kinds.includes(k.value)), excluded: now.members.filter((m) => m.excluded).map((m) => ({ registry_id: m.registry_id, name: m.name })),
     saved_by: by, saved_at: at, runs: [], others: false,
   };
 }

@@ -4,7 +4,7 @@ import '../components/sw-button';
 import '../components/sw-icon';
 import './schedule-target-panel';
 import type { PlaceRef, SavedTargetNow, TargetKind, TargetNow } from '../api/schedule-targets';
-import { countNow, joinedOf, joinedText, kindWords, leftOutText, membersIn, stateText, targetLine } from './schedule-target-logic';
+import { countNow, joinedOf, joinedText, kindWords, leftOutText, membersIn, playersText, stateText, targetLine } from './schedule-target-logic';
 import { tr } from '../i18n/msg/schedule-targets';
 
 /**
@@ -71,6 +71,7 @@ export class ScheduleTargetSection extends LitElement {
     const others = 'others' in now && now.others;
     return html`<p data-target-now>${head} ${leftOutText(now.left_out)} ${others ? tr('ועוד התקנים שאינם ברשותכם.') : nothing}
         ${now.state === 'ready' && words ? tr('התקן חדש מהסוג הזה ({kinds}) יצטרף לבד.', { kinds: words }) : nothing}</p>
+      ${playersText(now) ? html`<p class="gone" data-target-players><sw-icon name="warning" size="14"></sw-icon> ${playersText(now)}</p>` : nothing}
       ${joinedOf(now).length ? html`<p class="new" data-target-joined>${joinedText(joinedOf(now).length)}</p>` : nothing}`;
   }
 

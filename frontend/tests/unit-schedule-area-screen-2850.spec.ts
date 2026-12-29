@@ -217,6 +217,34 @@ test('only what may be turned off: a slot that turns on is an error, and cannot 
   await expect.poll(() => sent(page)).toHaveLength(1);
 });
 
+test('televisions, speakers and players are named before the save, each can be left out, and a slot that turns on does not take them', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.evaluate(() => { const w = window as unknown as { DEMO_ENTITIES: { entity_id: string; class: string }[] }; for (let i = w.DEMO_ENTITIES.length; i--; ) if (w.DEMO_ENTITIES[i].class === 'media' && w.DEMO_ENTITIES[i].entity_id !== 'media_player.hall') w.DEMO_ENTITIES.splice(i, 1); w.DEMO_ENTITIES.push(Object.assign({ entity_id: 'media_player.amp', name: 'מגבר לובי', domain: 'media_player', class: 'media' }, { area_id: 'hall', area_name: 'אולם', floor_id: 'f1', floor_name: 'קומה 1' })); });
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]));
+  const ed = await edit(page, id);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker');
+  await expect(p.locator('[data-area-line]')).toContainText('5 התקנים');
+  await expect(p.locator('[data-area-players]')).toHaveCount(0);
+  await p.locator('[data-kind="screens"]').click();
+  await expect(p.locator('[data-area-players]')).toHaveText('הכיבוי כולל גם 2 טלוויזיות, מגברים, רמקולים ונגנים: טלוויזיה, מגבר לובי.');
+  await shot(page, 'players', DESKTOP);
+  await p.locator('[data-area-members]').click();
+  const players = p.locator('[data-group="players"]');
+  await expect(players.locator('[data-member]')).toHaveCount(2);
+  await expect(players.locator('[data-players-note]')).toHaveText('ייכבו בכיבוי, ולא נכללים בהדלקה. אפשר להחריג כל אחד.');
+  await shot(page, 'players-list', DESKTOP);
+  await players.locator('[data-member="media_player.amp"] [data-leave-out]').click();
+  await p.locator('[data-members-back]').click();
+  await expect(p.locator('[data-area-players]')).toHaveText('הכיבוי כולל גם את טלוויזיה.');
+  await p.locator('[data-picker-ok]').click();
+  await expect(ed.locator('[data-target-players]')).toContainText('הכיבוי כולל גם את טלוויזיה.');
+  await expect(ed.locator('[data-target-effect]')).toContainText('חל על 6 התקנים.');
+  await ed.locator('schedule-slot-panel [data-turn="on"]').click();
+  await expect(ed.locator('[data-target-effect]')).toContainText('חל על 5 התקנים.');
+  await expect(ed.locator('[data-target-players]')).toHaveCount(0);
+});
+
 test('from devices to a floor and back: each slot keeps turning on or off', async ({ page }) => {
   await boot(page, DESKTOP);
   const act = (service: string) => ({ service, entity_id: 'light.yard', data: {} });

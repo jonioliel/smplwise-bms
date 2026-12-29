@@ -118,7 +118,7 @@ test('the list names the place, colours its slots and finds a floor also by a ro
   expect(ids({ q: 'קומה 2' })).toEqual(['one']);
   expect(placeOptions([s, room], 'floor').map((o) => o.label)).toEqual(['קומה 1', 'קומה 2']);
   expect(placeOptions([s, room], 'area').map((o) => o.label)).toEqual(['חדר ג']);
-  expect(groupSchedules([s, room], 'floor').map((g) => g.label)).toEqual(['קומה 2', 'קומה 1']);
+  expect(groupSchedules([s, room], 'floor').map((g) => g.label)).toEqual(['קומה 1', 'קומה 2']);
   expect(targetLine([{ name: 'א' }, { name: 'ב' }, { name: 'ג' }], KINDS.slice(0, 2))).toBe('א ועוד 2 · תאורה, מיזוג');
 });
 
