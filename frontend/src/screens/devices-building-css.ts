@@ -1197,14 +1197,14 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     /* FLOOR-SUBAREAS-2850: a sub-area stands under the floor's name, its rooms one step further in */
     .tree-floor.tree-sub {
       margin-block-start: 0;
-      padding-inline-start: 14px;
+      padding-inline-start: var(--sw-s-3h);
     }
     .tree-floor.tree-sub .tree-row {
-      gap: 4px;
+      gap: var(--sw-s-1);
       font-weight: var(--sw-fw-medium);
     }
     .tree-deep .tree-area {
-      padding-inline-start: 38px;
+      padding-inline-start: var(--sw-s-10);
     }
     .rn {
       flex: none;
@@ -1214,22 +1214,33 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       font-variant-numeric: tabular-nums;
     }
     /* beside the cards the tree is too narrow for the words, and a bare number beside the lights' number says nothing */
-    @media (min-width: 761px) {
-      .tree-sub .rn {
-        display: none;
-      }
+    .tree-sub .rn {
+      display: none;
     }
     .selected .rn {
       color: inherit;
     }
     .sub-none {
-      padding: 10px 10px 4px;
+      padding: var(--sw-s-2) var(--sw-s-2) var(--sw-s-1);
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-2);
     }
     .tree .sub-none {
-      padding-inline-start: 44px;
-      padding-block: 8px 2px;
+      padding-inline-start: var(--sw-s-10);
+      padding-block: var(--sw-s-2) 0;
+    }
+    /* a narrow card: the number of the rooms goes under the name, which stays whole */
+    .sub-name {
+      display: flex;
+      flex: 1;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: var(--sw-s-2);
+      min-inline-size: 0;
+    }
+    .sub-head .sub-name .nm {
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .sub-head .chev {
       flex: none;
@@ -1244,8 +1255,8 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     .sub-head .lit {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      min-inline-size: 30px;
+      gap: var(--sw-s-1);
+      min-inline-size: 2.5em;
       justify-content: flex-end;
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
@@ -1259,20 +1270,25 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     }
     .sub-rooms {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-      gap: 4px;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr));
+      gap: var(--sw-s-1);
     }
     .sub-head + .sub-rooms {
-      padding-block-end: 8px;
+      padding-block-end: var(--sw-s-2);
     }
     section.fcard[data-divided] {
       grid-column: 1 / -1;
     }
+    .fcard header h2.of-part {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+    }
     .sub-of {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      margin-inline-start: 6px;
+      gap: var(--sw-s-1);
+      margin-inline-start: var(--sw-s-1h);
       font-size: 0.85em;
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-text-2);
@@ -1280,13 +1296,13 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     }
     .tile-sub {
       display: grid;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .tile-sub h3 {
       display: flex;
       align-items: baseline;
-      gap: 8px;
-      margin: 4px 0 0;
+      gap: var(--sw-s-2);
+      margin: var(--sw-s-1) 0 0;
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-text-2);
@@ -1722,6 +1738,9 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       }
     }
     @media (max-width: 767px) {
+      .tree-sub .rn {
+        display: inline;
+      }
       .kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }

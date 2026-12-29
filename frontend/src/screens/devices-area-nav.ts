@@ -282,13 +282,13 @@ export class DevicesAreaNav extends LitElement {
       }
     }
     .head {
-      padding: 10px 10px 4px;
+      padding: var(--sw-s-2) var(--sw-s-2) var(--sw-s-1);
       color: var(--sw-text-2);
       font-size: var(--sw-fs-xs);
       font-weight: var(--sw-fw-semibold);
     }
     .head:first-child {
-      padding-block-start: 4px;
+      padding-block-start: var(--sw-s-1);
     }
     .note {
       padding: 8px 10px;

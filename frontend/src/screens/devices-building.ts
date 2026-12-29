@@ -2425,7 +2425,7 @@ export class DevicesBuilding extends LitElement {
     return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
       const key = `${picked ? 'shut' : 'card'}:${sub.sub_area_id}`;
       const open = this.openSubs.has(key) !== picked;
-      return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(key)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+      return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(key)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="sub-name"><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></span>${this.renderSubLit(areas)}</button>
         ${open ? html`<div class="sub-rooms">${rows(areas)}</div>` : nothing}`;
     })}${g.loose.length ? html`<div class="sub-none">${trs('בלי תת אזור')}</div><div class="sub-rooms">${rows(g.loose)}</div>` : nothing}`;
   }
@@ -2445,7 +2445,7 @@ export class DevicesBuilding extends LitElement {
       <header>
         <div class="fh-top">
           ${it?.icon ? html`<sw-icon class="lay-title-icon" .name=${it.icon} size=${16}></sw-icon>` : nothing}
-          <h2><button type="button" class="ftitle" data-floor-title=${f.floor_id} data-lines=${this.floorTitleLines} aria-current=${this.selected === f.floor_id && !part ? 'true' : 'false'} title=${tr('{titleOf} · פתח קומה', { titleOf: titleOf(it, f.name) })} @click=${() => this.pick(f.floor_id)}>${bidi(titleOf(it, f.name))}</button>${this.renderSubOf(part)}</h2>
+          <h2 class=${part ? 'of-part' : nothing}><button type="button" class="ftitle" data-floor-title=${f.floor_id} data-lines=${this.floorTitleLines} aria-current=${this.selected === f.floor_id && !part ? 'true' : 'false'} title=${tr('{titleOf} · פתח קומה', { titleOf: titleOf(it, f.name) })} @click=${() => this.pick(f.floor_id)}>${bidi(titleOf(it, f.name))}</button>${this.renderSubOf(part)}</h2>
           ${this.bulkAllowed && f.can_bulk ? this.renderFloorOff(f) : nothing}
         </div>
         <div class="fh-chips">
