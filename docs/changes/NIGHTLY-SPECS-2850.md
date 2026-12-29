@@ -29,3 +29,7 @@ The nightly itself does not call the job yet: `nightly_tests.sh` and the crontab
 | `test_fixture_job.py`, `node --test scripts/on-request-rule.test.mjs` | 19 passed; 3 passed |
 | `tsc -p tsconfig.tests.json` | exit 0 |
 | `nightly_people` and `nightly_alarm` on the workstation | 12 passed; 4 passed, 11 skipped (the demo part, which the gate runs) |
+| `npm run lint:tests` (all of tests/); a made-up new spec that runs only on request | exit 0; reported, exit 1 |
+| The whole set once on the test server at `cc07e942d0`, one worker | 194 passed, 31 skipped (sizes and the demo part), 0 failed; 1038 s, and 133 s for the build |
+
+By group, in seconds: pictures 217, dev 56 + 141, people 48, alarm 12, pages 503. The rest is starting and stopping the servers.
