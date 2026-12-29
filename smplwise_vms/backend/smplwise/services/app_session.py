@@ -515,8 +515,8 @@ class _Cache(SessionCache[AppWebSession]):
         self._cleared_at = None
         return False
 
-    def _put_refused_locked(self, s: AppWebSession) -> bool:
-        return self._clear_held_locked(_now()) or super()._put_refused_locked(s)
+    def _over_locked(self, s: AppWebSession) -> bool:
+        return self._clear_held_locked(_now()) or super()._over_locked(s)
 
     def drop(self, sid_hashes: set[str]) -> None:
         with self._lock:
@@ -745,7 +745,7 @@ def still_live(principal: Principal, conn_like: Any) -> bool:
 
 def holds_live_cookie(cookie_value: str | None) -> bool:
     """body_limit's credential tier: memory only, never an authentication."""
-    return bool(is_cookie(cookie_value) and CACHE.get(sid_hash_of(cookie_value or "")) is not None)
+    return bool(is_cookie(cookie_value) and CACHE.known(sid_hash_of(cookie_value or "")))
 
 
 # ---------------------------------------------------------------- ending

@@ -347,6 +347,7 @@ class _Cache(SessionCache[LocalSession]):
     def drop(self, sid_hash: str) -> None:
         with self._lock:
             self._by_sid.pop(sid_hash, None)
+            self._known.pop(sid_hash, None)
 
     def drop_chains(self, chains: set[str]) -> None:
         with self._lock:
@@ -757,7 +758,7 @@ def still_live(principal: Principal, conn_like: Any) -> bool:
 
 def holds_live_cookie(cookie_value: str | None) -> bool:
     """body_limit's credential tier: memory only, never an authentication."""
-    return bool(cookie_value and cookie_value.startswith(COOKIE_PREFIX) and CACHE.peek_live(sid_hash_of(cookie_value)))
+    return bool(cookie_value and cookie_value.startswith(COOKIE_PREFIX) and CACHE.known(sid_hash_of(cookie_value)))
 
 
 # ---------------------------------------------------------------- revocation
