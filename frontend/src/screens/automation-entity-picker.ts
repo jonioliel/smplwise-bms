@@ -254,7 +254,7 @@ export class AutomationEntityPicker extends LitElement {
     return html`<h5 class=${cls}><button class="prow whole" type="button" role="menuitemcheckbox" aria-label=${label} aria-checked=${all ? 'true' : m.on ? 'mixed' : 'false'} data-whole=${id ?? ''} @click=${() => this.press(m)}>
         ${pre}<span class="nm">${name}</span><span class="n">${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span><span class="ck">${all ? icon('check') : m.on ? icon('minus') : nothing}</span>
       </button></h5>
-      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}`;
+      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}`;
   }
 
   private done() {

@@ -319,7 +319,7 @@ export class ScheduleEntityPicker extends LitElement {
         <sw-checkbox in-label labelHidden label=${label} .checked=${live(all)} .indeterminate=${live(!all && m.on > 0)} @change=${() => this.press(m)}></sw-checkbox>
         <b>${name}</b><span>${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span>
       </label></h4>
-      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}${out}`;
+      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}${out}`;
   }
 
   private byPlace(shown: CatalogEntity[]) {

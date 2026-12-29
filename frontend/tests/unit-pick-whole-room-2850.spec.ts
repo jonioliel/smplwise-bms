@@ -69,7 +69,7 @@ type Got = Window & { got: string[] };
 
 async function schedule(page: Page, selected: string[] = [], over = 0): Promise<Locator> {
   await page.evaluate(({ selected, over }) => {
-    const el = document.createElement('schedule-entity-picker') as HTMLElement & { open: boolean; selected: string[]; problem?: (ids: string[]) => string };
+    const el = document.createElement('schedule-entity-picker') as unknown as HTMLElement & { open: boolean; selected: string[]; problem?: (ids: string[]) => string };
     el.selected = selected;
     if (over) el.problem = (ids) => (ids.length > over ? `יותר מ־${over}` : '');
     el.addEventListener('confirm', (e) => ((window as unknown as Got).got = (e as CustomEvent<{ ids: string[] }>).detail.ids));
@@ -167,7 +167,7 @@ for (const size of SIZES) {
     test('schedule: a press on a floor marks its rooms and says what it did not take', async ({ page }) => {
       await open(page, size, HOUSE);
       const p = await schedule(page);
-      await expect(p.locator('[data-whole-left]')).toHaveText(['2 לא נכללו. מסמנים אותם אחד אחד.']);
+      await expect(p.locator('[data-whole-left]')).toHaveText(['2 התקנים לא נכללו. מסמנים אותם אחד אחד.']);
       await expect(p.locator('[data-fixed-list]')).toHaveCount(0);
       await whole(p, 'קומה 1').click();
       expect(await chosen(p)).toEqual(['climate.a3', 'light.a1', 'light.a2', 'light.b1']);
@@ -180,7 +180,7 @@ for (const size of SIZES) {
       await open(page, size, HOUSE);
       const p = await schedule(page);
       await p.locator('[data-picker-item="lock.a4"] input').check();
-      await expect(p.locator('[data-whole-left]')).toHaveText(['אחד לא נכלל. מסמנים אותו בנפרד.']);
+      await expect(p.locator('[data-whole-left]')).toHaveText(['התקן אחד לא נכלל. מסמנים אותו בנפרד.']);
       await whole(p, R101).click();
       await whole(p, R101).click();
       expect(await chosen(p)).toEqual(['lock.a4']);
@@ -230,7 +230,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => (window as unknown as Got).got.length)).toBe(3);
       expect(await whole(p, R101).getAttribute('aria-checked')).toBe('true');
       expect(await whole(p, 'קומה 1').getAttribute('aria-checked')).toBe('mixed');
-      await expect(p.locator('[data-whole-left]')).toHaveText(['2 לא נכללו. מסמנים אותם אחד אחד.']);
+      await expect(p.locator('[data-whole-left]')).toHaveText(['2 התקנים לא נכללו. מסמנים אותם אחד אחד.']);
       await whole(p, 'קומה 1').click();
       expect(await whole(p, 'קומה 1').getAttribute('aria-checked')).toBe('true');
       await whole(p, 'קומה 1').click();
@@ -285,6 +285,7 @@ for (const size of SIZES) {
       await open(page, size, HOUSE, false, true);
       await page.evaluate(() => document.body.append(Object.assign(document.createElement('automation-builder'), { mode: 'create' })));
       const ed = page.locator('automation-builder');
+      await ed.locator('[data-template="blank"]').click();
       await ed.locator('[data-add="action"]').click();
       await ed.locator('[data-type="device"]').click();
       await ed.locator('[data-entity-add]').click();
