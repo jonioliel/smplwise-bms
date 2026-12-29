@@ -58,15 +58,16 @@ were one group. A choice that does not fit in one schedule was refused after the
 - English: When you choose the devices of a schedule or an automation, one press marks a whole room or a whole floor. Locks, doors, alarms, sirens and protected switches are marked only one by one. A choice that is too large for one schedule is said before you confirm.
 
 ## Tests
-- `test_pick_whole_room_2850.py` (new): 7 passed. Each failed without its part of the change. The catalogue of 1,213 devices is answered in 0.9 s.
+- `test_pick_whole_room_2850.py` (new): 8 passed. Each failed without its part of the change. The catalogue of 1,213 devices is answered in 0.9 s.
 - `test_switch_protection_reach_guard.py`: 27 passed; 12 of them change the real code in a way that is not allowed and see the guard fail.
-- `unit-pick-whole-idle-2850.spec.ts` (new), the editor of a schedule on a phone and a desktop: 26 passed. On the code before the picker
-  knew the slots 8 of the first 8 failed; on the code before the rule about the kinds 18 failed, and the 8 that passed hold what did not change (a slot that turns off takes every kind).
+- `unit-pick-whole-idle-2850.spec.ts` (new), the editor of a schedule on a phone and a desktop: 40 passed. On the code before the picker
+  knew the slots 8 of the first 8 failed; on the code before the rule about the kinds 18 failed, and the 8 that passed hold what
+  did not change then; on the code before the last round (shutters, templates, the scene, heating, a deleted slot) 14 failed.
 - `unit-pick-whole-room-2850.spec.ts` (new), phone, tablet and desktop, with the two editors: 45 passed.
-- The unit specs of schedules, automations, scenes, menus, texts and counted texts: 409 passed with the two above, 8 skipped.
+- The unit specs of schedules, automations, scenes, menus, texts and counted texts: 423 passed with the two above, 8 skipped.
 - `evidence-schedules-editor`, `evidence-schedules-list`, `evidence-automations-builder` and `schedule-unknown-2830` on a build, three sizes: 365 passed, 43 skipped. One old case changed: a person of one
   floor now sees its heading, by the decision above.
-- 23 server files that touch the group actions, the two catalogues, the switch protection and the media devices: 570 passed.
+- 42 server files that touch the group actions, the two catalogues, the switch protection, the media devices and the answer models: 1,167 passed.
 - Types and lint are clean. Not run: the pixel specs, the whole suites and the gate.
 
 ## For the register
