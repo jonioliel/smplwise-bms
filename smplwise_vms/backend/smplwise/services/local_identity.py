@@ -426,10 +426,11 @@ def _principal_of_row(row, factor_ok: bool) -> Principal:
 
 def _gate_for(conn, user_id: str, must_change: bool, factor_shown: bool) -> str:
     """What this sign-in may do: "" everything the person holds, "change" only choose a password, "enrol" only set up the second factor.
-    ARX-SYSTEM-ADMIN-2860: a system administrator gets in only with the factor shown in this very sign-in, whatever the policy says."""
+    ARX-SYSTEM-ADMIN-2860: a system administrator gets in only with the factor shown in this very sign-in, whatever the policy says, and only
+    while he has one: a factor that is gone was shown by nobody. The browser, the app and the saved sign-in of the app all ask here."""
     if must_change:
         return "change"
-    if not factor_shown:
+    if not factor_shown or not has_factor(conn, user_id):
         from ..rbac import is_system_admin
 
         if is_system_admin(conn, user_id):
