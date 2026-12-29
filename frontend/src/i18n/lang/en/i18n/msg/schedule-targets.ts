@@ -53,7 +53,6 @@ export const en = {
   'לא בוצע: יותר מדי התקנים': 'Not done: too many devices',
   'לא בוצע: פעולה אחרת עוד רצה': 'Not done: another action was still running',
   'לא בוצע: עברו יותר מ־10 דקות מהשעה': 'Not done: more than 10 minutes passed since its time',
-  'לא בוצע: המערכת לא פעלה בשעה הזו': 'Not done: the system was not running at that time',
   'לא בוצע': 'Not done',
   'חדרים של {name}': 'Rooms of {name}',
   '{name}: המקום לא נמצא.': '{name}: the place was not found.',

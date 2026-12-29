@@ -55,7 +55,7 @@ test.describe('notifications client: severity, catalog, defaults', () => {
     const keys = SOURCE_CATALOG.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
     for (const k of ['rule.alert', 'camera.offline', 'nvr.offline', 'nvr.storage', 'door.ring', 'alarm.triggered', 'alarm.arm_failed', 'alarm.state', 'sensor.leak', 'sensor.smoke', 'sensor.gas', 'sensor.co',
-      'opening.left_open', 'device.unavailable', 'device.battery_low', 'schedule.not_confirmed', 'automation.failed', 'automation.notify', 'bulk.partial', 'system.health', 'backup.failed',
+      'opening.left_open', 'device.unavailable', 'device.battery_low', 'schedule.not_confirmed', 'schedule.partial', 'automation.failed', 'automation.notify', 'bulk.partial', 'system.health', 'backup.failed',
       'backup.stale', 'update.available', 'security.new_signin', 'security.lockout', 'camera.motion', 'camera.person', 'camera.vehicle']) expect(keys, k).toContain(k);
     expect(sourcesByCategory().map((g) => g.category)).toEqual(['safety', 'device_faults', 'system', 'doors', 'automations', 'security', 'alerts']);
     expect(sourcesByCategory()[0].label).toBe(CATEGORY_LABEL.safety);

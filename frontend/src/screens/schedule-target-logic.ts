@@ -206,7 +206,8 @@ export function effectLines(now: TargetNow): string[] {
 export function runText(r: TargetRun): string {
   const d = r.detail ?? {};
   const lost = d.lost ? ` ${d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost })}` : '';
-  const gone = d.gone?.length ? ` ${tr('נמחק: {names}.', { names: d.gone.join(', ') })}` : '';
+  const names = d.gone?.filter(Boolean).join(', ');
+  const gone = names ? ` ${tr('נמחק: {names}.', { names })}` : '';
   switch (r.result) {
     case 'sent': return `${!d.sent ? tr('נשלח') : d.sent === 1 ? tr('נשלח להתקן אחד') : tr('נשלח ל־{n} התקנים', { n: d.sent })}${lost || gone ? '.' : ''}${lost}${gone}`;
     case 'nothing': return tr('לא היה מה לשנות');
@@ -215,7 +216,6 @@ export function runText(r: TargetRun): string {
     case 'too_many': return tr('לא בוצע: יותר מדי התקנים');
     case 'busy': return tr('לא בוצע: פעולה אחרת עוד רצה');
     case 'late': return tr('לא בוצע: עברו יותר מ־10 דקות מהשעה');
-    case 'missed': return tr('לא בוצע: המערכת לא פעלה בשעה הזו');
     default: return tr('לא בוצע');
   }
 }
