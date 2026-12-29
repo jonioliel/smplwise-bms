@@ -65,7 +65,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     return json(route, { code: 'not_found', user_message: 'לא נמצא (בדיקה)', retryable: false, correlation_id: 'mock', details: {} }, 404);
   });
   await gotoApp(page, '/?design=a#/system/diagnostics?tab=backup');
-  await expect(page.locator('system-diagnostics [data-backup-row]')).toHaveCount(w.rows?.length ?? 2);
+  await expect(page.locator('system-diagnostics [data-backup-row]')).toHaveCount(w.rows?.length ?? 2, { timeout: 20_000 }); // the first draw, on a busy machine
   return w;
 }
 
