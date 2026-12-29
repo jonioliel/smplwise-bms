@@ -370,6 +370,35 @@ test('SHIFT-SCREENS-2820: a new page that the upgrade left closed is drawn close
   await expect(screen(page).locator('[data-page="#/shift/now"]')).toContainText('חדש');
 });
 
+test('SHIFT-AREA-SWITCH-2850: the pages of the shift follow the switch of the installation', async ({ page }) => {
+  const access = { enabled: true, show: false, tabs: [], can_create_team: false, can_configure: false, teams: 1, on_shift: false, open_alerts: 0, waiting_swaps: 0, whatsapp_waiting: false };
+  const mock = await installPageAccessMock(page);
+  let answer = () => undefined as void;
+  const drawn = new Promise<void>((done) => (answer = done));
+  await page.route('**/api/v1/shift/access', async (route) => {
+    await drawn; // the answer comes after the page was drawn
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(access) });
+  });
+  const his = mock.docs['user/yossi'];
+  if (!his) throw new Error('no such person');
+  his.access.closed = [...his.access.closed, '#/shift/now'];
+  const now = screen(page).locator('[data-page="#/shift/now"]');
+  await gotoApp(page, at('/system/access/pages/user/yossi'));
+  await expect(screen(page).locator('[data-card]')).toBeVisible();
+  await expect(screen(page).locator('[data-note="new"]')).toHaveCount(0);
+  answer();
+  await expect(screen(page).locator('[data-note="new"]')).toContainText('חסום עד שתחליטו');
+  await row(page, '#/shift/now', 'shift');
+  await expect(now).toContainText('חדש');
+  await expect(now).not.toContainText('מודול כבוי');
+  await expect(page.locator('sw-app a[href^="#/shift/"]')).toHaveCount(0);
+  access.enabled = false;
+  await page.reload();
+  await row(page, '#/shift/now', 'shift');
+  await expect(now).toContainText('מודול כבוי');
+  await expect(screen(page).locator('[data-note="new"]')).toHaveCount(0);
+});
+
 test('ALARM-PAGES-2830: with both alarm pages closed the screen says what that takes away, and the setting changes it for everybody', async ({ page }) => {
   const mock = await installPageAccessMock(page);
   const his = mock.docs['user/yossi'];

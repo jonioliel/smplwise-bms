@@ -20,7 +20,7 @@ import { listRoles, listUsers } from '../api/access';
 import { ApiError, describeError } from '../api/client';
 import { addPagePermissions, clearPageAccess, getPageAccess, putPageAccess, putPageAccessSettings, type PageAccessDocument, type SubjectKind } from '../api/page-access';
 import { navigate, parseRoute, replaceRoute } from '../router';
-import { pageSwitchedOff } from '../shell/nav';
+import { onTabsConfig, pageSwitchedOff } from '../shell/nav';
 import { pt, type PageAccessKey } from '../i18n/page-access';
 import { t } from '../i18n/he';
 import './page-tree';
@@ -481,8 +481,12 @@ export class PageAccessScreen extends LitElement {
     }
   `;
 
+  /** SHIFT-AREA-SWITCH-2850: a switch of the installation was read after the page was drawn. */
+  private offTabs?: () => void;
+
   connectedCallback(): void {
     super.connectedCallback();
+    this.offTabs = onTabsConfig(() => this.requestUpdate());
     this.onHash();
     window.addEventListener('hashchange', this.onHash);
     window.addEventListener('beforeunload', this.onBeforeUnload);
@@ -515,6 +519,7 @@ export class PageAccessScreen extends LitElement {
   };
 
   disconnectedCallback(): void {
+    this.offTabs?.();
     window.removeEventListener('hashchange', this.onHash);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('click', this.onDocClick, true);
