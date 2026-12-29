@@ -209,7 +209,7 @@ def entity_pool(principal: Principal = Depends(current_principal_ro), conn: sqli
     out = []
     for e in entities[:ENTITY_POOL_MAX]:
         row = svc.card_row(e, False)
-        out.append({"entity_id": e["entity_id"], "name": row["name"], "card": e["card"], "domain": e["domain"], "group": row.get("group"), "door": bool(row.get("door_class")), "area_id": e.get("area_id"), "area_name": e.get("area_name"), "state": e.get("state")})
+        out.append({"entity_id": e["entity_id"], "name": row["name"], "card": e["card"], "domain": e["domain"], "group": row.get("group"), "door": bool(row.get("door_class")), "area_id": e.get("area_id"), "area_name": e.get("area_name"), "floor_name": e.get("ha_floor_name"), "state": e.get("state")})
     return {"entities": out, "truncated": len(entities) > ENTITY_POOL_MAX}
 
 

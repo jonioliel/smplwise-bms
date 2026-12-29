@@ -112,6 +112,8 @@ class DeviceTreeFloor(WireModel):
     climate: list[DeviceClimateSummary]
     sub_areas: list[SubArea] = None
     """FLOOR-SUBAREAS-2850: absent on a floor that is not divided, or when no room of a sub-area is open to the person."""
+    map_floors: list[str] = None
+    """RENAME-PLACES-2860: on a floor under a name of ours only - the floors of the map that have the platform's name."""
     can_bulk: bool = None
 
 
@@ -430,6 +432,7 @@ class DevicePoolEntity(WireModel):
     door: bool
     area_id: str | None
     area_name: str | None
+    floor_name: str | None
     state: str | None
 
 

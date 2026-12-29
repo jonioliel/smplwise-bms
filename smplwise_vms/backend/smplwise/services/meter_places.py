@@ -106,6 +106,16 @@ def placed_meters(conn: sqlite3.Connection, *, unit_id: str | None = None, floor
     return out
 
 
+def home_floors(conn: sqlite3.Connection) -> dict[str, str]:
+    """{name: the floor of the home system}. A floor of the building is listed with the one of its name there. By the name that is shown, then by the
+    platform's own (RENAME-PLACES-2860): a floor that was renamed on one side only stays one floor."""
+    out: dict[str, str] = {}
+    for sql in ("SELECT floor_id, name FROM ha_floors ORDER BY position, floor_id", "SELECT floor_id, source_name AS name FROM ha_floors WHERE source_name IS NOT NULL ORDER BY position, floor_id"):
+        for r in conn.execute(sql).fetchall():
+            out.setdefault(r["name"], r["floor_id"])
+    return out
+
+
 # ---------------------------------------------------------------- what one person sees and may choose
 
 class Reader:
@@ -115,6 +125,7 @@ class Reader:
         from .tenants import access
 
         self.places = Places(conn)
+        self._home = home_floors(conn)
         viewer = access.Viewer(conn, principal) if self.places.units and access.module_on(conn) else None
         self._sees = {b: viewer is not None and viewer.holds("tenants.view", b) for b in {f.building_id for f in self.places.floors.values()}}
 
@@ -136,7 +147,7 @@ class Reader:
         shown = u if u is not None and self._sees[f.building_id] else None
         return {"floor_id": f.id, "floor_name": f.name, "building_id": f.building_id, "building_name": f.building_name,
                 "unit_id": shown.id if shown else None, "unit_label": shown.label if shown else None,
-                "unit_kind": shown.kind if shown else None}
+                "unit_kind": shown.kind if shown else None, **({"home_floor_id": home} if (home := self._home.get(f.name)) else {})}
 
     def hides_unit(self, floor_id: str | None, unit_id: str | None, floor: str) -> bool:
         """The place of two stored ids is a unit on `floor` that this person is shown as the floor alone."""

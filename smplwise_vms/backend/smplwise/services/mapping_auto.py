@@ -62,7 +62,7 @@ def _settings(raw: str | None) -> dict[str, str]:
 
 
 def _snapshot(conn: sqlite3.Connection, site_id: str, state_json: str, settings_json: str) -> _Snap | None:
-    from .home_mapping_store import labels as _labels, site_buildings as _site_buildings, site_floors as _site_floors  # CR-ROUTER-SQL-2450: not through the router
+    from .home_mapping_store import labels as _labels, platform_areas, platform_floors, site_buildings as _site_buildings, site_floors as _site_floors  # CR-ROUTER-SQL-2450: not through the router
 
     if not conn.execute("SELECT 1 FROM sites WHERE id = ? AND deleted_at IS NULL", (site_id,)).fetchone():
         return None
@@ -74,11 +74,11 @@ def _snapshot(conn: sqlite3.Connection, site_id: str, state_json: str, settings_
         state = json.loads(state_json or "{}")
     except ValueError:
         return None
-    items = [eng.Item(id=r["floor_id"], kind="floor", name=r["name"], level=r["level"]) for r in conn.execute("SELECT floor_id, name, level FROM ha_floors ORDER BY position, name")]
+    items = [eng.Item(id=r["floor_id"], kind="floor", name=r["name"], level=r["level"]) for r in platform_floors(conn)]
     # 2360 train: the labels the sync mirrors (HA-LABELS-SYNC-2351), read exactly as the assistant's read route serves them, so the job
     # and the browser reach the same answer ("בתווית" rules, label conflicts left open)
     area_labels = _labels(conn)[0]
-    items += [eng.Item(id=r["area_id"], kind="area", name=r["name"], floor_id=r["floor_id"], labels=area_labels.get(r["area_id"], [])) for r in conn.execute("SELECT area_id, name, floor_id FROM ha_areas ORDER BY position, name")]
+    items += [eng.Item(id=r["area_id"], kind="area", name=r["name"], floor_id=r["floor_id"], labels=area_labels.get(r["area_id"], [])) for r in platform_areas(conn)]
     buildings = [{"id": b["id"], "name": b["name"]} for b in _site_buildings(conn, site_id)]
     floors = [{"id": f["id"], "building_id": f["building_id"], "name": f["name"], "level": f["level"]} for f in _site_floors(conn, site_id)]
     all_links = {

@@ -16,7 +16,7 @@ from __future__ import annotations
 import sqlite3
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import device_types, ha_sync, home_screen, plan_area_links
+from . import device_types, ha_sync, home_screen, place_names, plan_area_links
 from .device_activity import ACTIVITY_DOMAINS, SECURITY_PERMISSIONS, activity_kind
 
 if TYPE_CHECKING:
@@ -465,12 +465,13 @@ def build_tree(conn: sqlite3.Connection, entities: list[dict[str, Any]], *, scop
         return out[:60]
 
     out_floors = []
+    also = place_names.map_floors(conn)
     for f in floors:
         fl_areas = by_floor.pop(f["floor_id"], [])
         if scoped and not fl_areas:
             continue
         out_floors.append({"floor_id": f["floor_id"], "name": f["name"], "level": f.get("level"), "icon": f.get("icon"), "areas": fl_areas, "counts": _sum_counts([a["counts"] for a in fl_areas]), "climate": _climate_strip(fl_areas),
-                           **(names.on_floor(f["floor_id"], (a["area_id"] for a in fl_areas)) if names else {})})
+                           **(names.on_floor(f["floor_id"], (a["area_id"] for a in fl_areas)) if names else {}), **({"map_floors": also[f["floor_id"]]} if f["floor_id"] in also else {})})
     loose = by_floor.pop(None, [])
     for fid, rest in by_floor.items():  # an area whose floor id names no floor: shown as "ללא קומה" rather than dropped
         loose.extend(rest)

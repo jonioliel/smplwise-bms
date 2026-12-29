@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from smplwise.db import now_iso
 from smplwise.main import create_app
-from smplwise.services import backup, ha_client, ha_sync, mapping_auto, meter_totals, plan_area_links, switch_protection
+from smplwise.services import backup, ha_client, ha_sync, mapping_auto, meter_places, meter_totals, plan_area_links, switch_protection
 from smplwise.services import home_mapping_store as mapping
 
 API = "/api/v1"
@@ -234,14 +235,33 @@ def test_the_job_of_the_mapping_reads_the_same_names(app, c):
 
 
 def test_a_meter_stays_on_its_floor_when_one_of_the_two_floors_takes_another_name(app, c):
-    from types import SimpleNamespace
-
-    scope = SimpleNamespace(places={"m": {"floor_id": "p2", "floor_name": "קומה 2"}}, known=[{"id": "m", "floor_id": None, "floor_name": None}])
+    seed_tree(c)
+    with app.state.db.connection(mode="read") as conn:
+        assert meter_places.home_floors(conn)["קומה 2"] == "f2"
     give(c, "floor", "f2", "קומת הנהלה")
     with app.state.db.connection(mode="read") as conn:
-        assert meter_totals.floor_keys(conn, scope) == {"m": "f2"}
-        scope.places["m"]["floor_name"] = "קומת הנהלה"
-        assert meter_totals.floor_keys(conn, scope) == {"m": "f2"}, "and when both took it"
+        floors = meter_places.home_floors(conn)
+        assert floors["קומה 2"] == "f2", "the floor of the map kept its name"
+        assert floors["קומת הנהלה"] == "f2", "and when both took it"
+        place = {"floor_id": "p2", "floor_name": "קומה 2", "home_floor_id": floors["קומה 2"]}
+        scope = SimpleNamespace(places={"m": place, "n": {"floor_id": "p9", "floor_name": "מרתף"}}, known=[{"id": i, "floor_id": None, "floor_name": None} for i in "mn"])
+        assert meter_totals.floor_keys(scope) == {"m": "f2", "n": "place:p9"}
+
+
+def test_the_tree_tells_which_floor_of_the_map_has_the_platforms_name(app, c):
+    """The section of the building puts a floor that nobody linked on the floor of the map that has its name."""
+    ids = seed_tree(c)
+    theirs = rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"])[0][0]
+    refresh(c, {"f2": theirs})
+
+    def told() -> list[Any]:
+        return [f.get("map_floors") for f in c.get(f"{API}/devices/tree").json()["floors"] if f["floor_id"] == "f2"]
+
+    assert told() == [None], "the names are the same: nothing to tell"
+    give(c, "floor", "f2", "קומת הנהלה")
+    assert told() == [[ids["floor2"]]]
+    give(c, "floor", "f2", None)
+    assert told() == [None]
 
 
 def test_the_room_of_the_plan_is_suggested_by_either_name(app, c):
@@ -311,6 +331,14 @@ def test_a_place_of_several_rooms_on_the_map_is_not_offered_as_one(app, c):
     assert c.get(url("area", "r12")).json()["map"] is None
     assert c.put(url("area", "r12"), json={"name": "משרד", "with_map": True}).status_code == 409
     assert shown(app)["r12"] == "חדר 12", "both or none"
+
+
+def test_a_name_that_is_taken_changes_nothing_on_the_map(app, c):
+    ids = seed_tree(c)
+    z = zone(app, ids["floor2"], "חדר 12", "r12")
+    assert c.put(url("area", "r12"), json={"name": "חדר 9", "with_map": True}).status_code == 409
+    assert (shown(app)["r12"], rows(app, "SELECT name FROM spatial_zones WHERE id = ?", z)) == ("חדר 12", [("חדר 12",)])
+    assert c.put(url("area", "gone"), json={"name": "חדר 9", "with_map": True}).status_code == 404
 
 
 # ---------------------------------------------------------------- who, the record, the backup

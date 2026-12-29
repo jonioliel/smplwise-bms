@@ -2622,6 +2622,11 @@
 "הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers.",
 "תת האזור לא נמצא.": "The sub-area was not found.",
 "כבר יש בקומה תת אזור בשם הזה.": "The floor already has a sub-area with this name.",
+"כבר יש קומה בשם הזה.": "There is already a floor with this name.",
+"כבר יש בקומה הזאת חדר בשם הזה.": "This floor already has a room with this name.",
+"כבר יש חדר בשם הזה.": "There is already a room with this name.",
+"המקום לא מקושר למקום אחד במפה. השם לא שונה.": "This place is not linked to one place on the map. The name was not changed.",
+"החדר לא נמצא.": "The room was not found.",
 "הקומה של תת האזור קיימת, ולכן הוא נשאר בה.": "The floor of the sub-area exists, so the sub-area stays on it.",
 "אחד החדרים כבר לא בקומה הזאת. שום חדר לא הועבר.": "One of the rooms is no longer on this floor. No room was moved.",
 "אחד החדרים לא נמצא. שום חדר לא הועבר.": "One of the rooms was not found. No room was moved."

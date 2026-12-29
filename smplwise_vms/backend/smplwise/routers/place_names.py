@@ -1,0 +1,85 @@
+"""RENAME-PLACES-2860: a name of our own for a floor or a room of the home platform (services/place_names.py; docs/changes/RENAME-PLACES-2860.md). The
+floors of the platform belong to no site of ours, so whoever may configure the content of every site names them - the rule of the sub-areas. Nothing is
+written to the platform itself."""
+from __future__ import annotations
+
+import sqlite3
+from typing import Annotated, Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from ..audit import audit
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..db import now_iso
+from ..errors import conflict
+from ..rbac import Principal, authorize, require
+from ..services import catalog_store, ha_sync, zones_store
+from ..services import place_names as svc
+from ..wire import place_names as W
+from ..wire import wire
+from ._common import rid as _rid
+from .floor_sub_areas import _require_edit
+
+router = APIRouter()
+
+
+class PlaceNameIn(BaseModel):
+    """`name` null: the platform's own name again. `with_map`: the linked floor or room of the map takes the name too."""
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=svc.NAME_MAX)] | None
+    with_map: bool = False
+
+
+def _doc(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> dict[str, Any]:
+    p, m = svc.read(conn, kind, place_id), svc.on_map(conn, kind, place_id)
+    if m is not None and kind == "area" and not authorize(conn, principal, "placement.edit", ("floor", m["floor_id"])).allowed:
+        m = None
+    return {**p, "map": {"name": m["name"], "place": m["place"], "together": bool(m["alone"]) and m["name"] == p["name"]} if m else None}
+
+
+@router.get("/place-names/{kind}/{place_id}", **wire(W.PlaceName))
+def read_place_name(kind: svc.Kind, place_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    _require_edit(conn, principal)
+    return _doc(conn, principal, kind, place_id)
+
+
+@router.put("/place-names/{kind}/{place_id}", **wire(W.PlaceName))
+def give_place_name(kind: svc.Kind, place_id: str, body: PlaceNameIn, request: Request, background: BackgroundTasks, principal: Principal = Depends(current_principal),
+                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The place and the map: both or none."""
+    _require_edit(conn, principal)
+    svc.read(conn, kind, place_id)
+    linked = _linked(conn, principal, kind, place_id) if body.with_map else None  # before anything is written: a refusal commits what was
+    before, after, source = svc.give(conn, kind, place_id, body.name, principal.user_id)
+    if linked is not None:
+        _name_on_map(conn, principal, request, kind, linked, after)
+    audit(conn, actor=principal, action="home.place.rename" if after != source else "home.place.rename_reset", decision="allowed", resource_type=f"ha_{kind}", resource_id=place_id,
+          request_id=_rid(request), details={"before": before, "after": after, "source": source, "with_map": body.with_map})
+    background.add_task(_told)
+    return _doc(conn, principal, kind, place_id)
+
+
+def _linked(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> dict[str, Any]:
+    m = svc.on_map(conn, kind, place_id)
+    if m is None:
+        raise conflict("place_not_on_map", "המקום לא מקושר למקום אחד במפה. השם לא שונה.")
+    if kind == "area":
+        require(conn, principal, "placement.edit", ("floor", m["floor_id"]))
+    return m
+
+
+def _name_on_map(conn: sqlite3.Connection, principal: Principal, request: Request, kind: svc.Kind, m: dict[str, Any], name: str) -> None:
+    if kind == "floor":
+        catalog_store.patch_row(conn, "floors", m["id"], {"name": name}, now_iso())
+    else:
+        revision = conn.execute("SELECT revision FROM spatial_zones WHERE id = ?", (m["id"],)).fetchone()[0]
+        zones_store.patch_zone(conn, m["id"], {"name": name, "revision": revision + 1, "updated_at": now_iso()})
+    audit(conn, actor=principal, action="floor.update" if kind == "floor" else "zone.update", decision="allowed", resource_type="floor" if kind == "floor" else "zone", resource_id=m["id"],
+          request_id=_rid(request), details={"name": name, "before": m["name"], "via": "home.place"})
+
+
+def _told() -> None:
+    """The open screens read the places again, as after a refresh that changed them."""
+    ha_sync.STATE.last_structure_at = now_iso()
+    ha_sync.publish({"type": "structure_changed", "reason": "names", "changed": True, "last_registry_at": ha_sync.STATE.last_registry_at})

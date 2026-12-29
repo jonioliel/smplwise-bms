@@ -2058,6 +2058,7 @@ export interface MeterPlace {
   unit_id: string | null;
   unit_label: string | null;
   unit_kind: string | null;
+  home_floor_id?: string;
 }
 
 /** The whole tree in one answer. `revision` goes back with the save. `configured`: at least one meter has a parent. */
