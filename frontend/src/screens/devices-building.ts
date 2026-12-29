@@ -35,8 +35,10 @@ import { getSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
 import { LiveController } from '../api/live-refresh'; // HOMELIVE-295
 import { hl } from '../i18n/home-live';
-import { haPushLive, subscribeHa, type HaSyncState } from '../api/ha';
-import { ALARM_HE, alarmWarm, getDevicesTree, mergeAlarm, refreshDevicesFromHa, type DeviceArea, type DeviceCounts, type DeviceFloor, type DeviceTree } from '../api/devices';
+import { haPushLive, subscribeHa } from '../api/ha-entry';
+import type { HaSyncState } from '../api/ha';
+import { ALARM_HE, alarmWarm, getDevicesTree, mergeAlarm, refreshDevicesFromHa } from '../api/devices-entry';
+import type { DeviceArea, DeviceCounts, DeviceFloor, DeviceTree } from '../api/devices';
 import { mapHrefForArea } from '../api/plan-links';
 import { loadTree as loadCatalogTree } from '../api/catalog';
 import type { Floor as PlanFloor } from '../api/types';
@@ -52,7 +54,8 @@ import type { BulkRequest, DevicesBulkDialog } from './devices-bulk';
 import { applyDevicesPrefs, DEVICES_PREFS_DEFAULT, loadDevicesPrefs, type DevicesPrefs } from './devices-style';
 import { DevicesLayoutController, titleOf, type LayoutGrid, type MeasuredGrid } from './devices-layout';
 import type { ItemsFilter } from './devices-tiles-panel'; // CR-HOME-LAZY-2440: the type only - the panel's module is a lazy chunk
-import { TILE_KINDS, type ItemsScope, type TileKind } from '../api/devices';
+import { TILE_KINDS } from '../api/devices-entry';
+import type { ItemsScope, TileKind } from '../api/devices';
 import { effectiveTileSetting, TileLayoutController } from '../api/tile-layout';
 import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
 import { phoneRestricted } from '../shell/phone';
@@ -85,7 +88,7 @@ import { tr as trs } from '../i18n/msg/sub-areas-home';
 import { MINI_SITE_LEVEL, miniBuilding, miniModel, type MiniFloor, type MiniModel } from '../xsection/xs-mini-model'; // XS-MINI-WIDGET-2351
 import { floorLightsTarget, onXsOptions, xsOptions, type FloorSignal } from '../xsection/xs-model';
 import { demoSignals } from '../xsection/xs-data';
-import { xt } from '../i18n/xsection';
+import { xt } from '../i18n/xsection-entry';
 import { fireReport } from '../xsection/fire-store';
 import { navigate } from '../router';
 import { multiBuildingOn } from '../api/mapping';
@@ -96,7 +99,7 @@ import { demoSite } from './home-site-demo';
 // CR-HOME-LAZY-2440: <home-site-view> and <home-site-off> are fetched only on a multi-building site
 import type { SiteGo } from './home-site-view';
 import type { HomeSiteOff, SiteOffBuilding } from './home-site-off';
-import { media } from '../api/media-screens';
+import { media } from '../api/media-screens-entry';
 import { hueOf, SkinController } from '../design/skin';
 import { areaIndicators, effectiveRows, floorKinds, loadPersonalRow, lockUnknown, ROW_MAX_PHONE, ROW_MAX_WIDE, splitRow, type AreaRowPersonal, type FloorItem, type Indicator } from '../api/area-row';
 import { dayTimeText, timeText } from '../api/day-format';
@@ -107,7 +110,8 @@ import { devicesBuildingStyles } from './devices-building-css';
 import { srOnlyStyles } from '../styles/fragments';
 // CR-G1-HOME-AREA-2440 (06:DUP-10): the pieces the area screen and the quick sheet share live in devices-shared.ts (the area screen no
 // longer imports this module for five small helpers); they stay exported from here for any older importer.
-import { alarmTone, findArea as areaById, FIT_MIN_WIDTH, fitStep, jsonClone, REFRESH_WINDOW_MS, ReloadThrottle, routeDevicePush, scrollParentOf, STRUCTURE_FLASH_MS, withConnected, type FitLevel } from './devices-shared';
+import { alarmTone, findArea as areaById, FIT_MIN_WIDTH, fitStep, jsonClone, REFRESH_WINDOW_MS, ReloadThrottle, routeDevicePush, scrollParentOf, STRUCTURE_FLASH_MS, withConnected } from './devices-shared-entry';
+import type { FitLevel } from './devices-shared';
 import { tr } from '../i18n/msg/devices';
 import { canOpen } from '../shell/can-open';
 export { alarmTone, FIT_MIN_WIDTH, REFRESH_WINDOW_MS, scrollParentOf, STRUCTURE_FLASH_MS };
