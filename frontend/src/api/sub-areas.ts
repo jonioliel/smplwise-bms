@@ -35,17 +35,17 @@ export interface RoomGroups<A> {
   /** The rooms in no sub-area: always after the sub-areas. */
   loose: A[];
 }
-/** The rooms of a floor by sub-area. null = the floor is not divided: the caller draws its rooms as it always did. */
+/** The rooms of a floor by sub-area, out of the `areas` that are shown: a sub-area without one of them is left out (the building that is picked, a
+ * filter). null = nothing here is divided: the caller draws its rooms as it always did. */
 export function groupRooms<A extends { area_id: string; name: string }>(areas: readonly A[], subAreas: readonly FloorSubArea[] | null | undefined): RoomGroups<A> | null {
-  if (!subAreas?.length) return null;
   const left = new Map(areas.map((a) => [a.area_id, a]));
-  const subs = subAreas.map((sub) => ({
+  const subs = (subAreas ?? []).map((sub) => ({
     sub,
     areas: sub.area_ids.flatMap((id) => {
       const a = left.get(id);
       left.delete(id);
       return a ? [a] : [];
     }),
-  }));
-  return { subs, loose: [...left.values()].sort(byRoomNumber) };
+  })).filter((g) => g.areas.length);
+  return subs.length ? { subs, loose: [...left.values()].sort(byRoomNumber) } : null;
 }
