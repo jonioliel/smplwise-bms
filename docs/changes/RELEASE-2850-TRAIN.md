@@ -228,13 +228,25 @@ The last round, 29.12.2026, after the rows 41 to 45. The code of the product is 
 | `457e81f771` | Test server: the whole set of unit specs | 8,993 passed, 36 skipped, none failed |
 | `457e81f771` | Test server: `layout-electricity`, `customer-strip-one-frame-2820`, `evidence-review-2600c-fixes`, `evidence-device-activity`, `pager-touch-2850`, `bills-list-guess-2850`, and 41 server files | passed |
 | `7b25b63a63` | Test server: the editors of a schedule, an automation and a scene, six files | five passed, one case of the sixth fell on a wait (below) |
-| `7b25b63a63` | Test server: the browser specs that run on request (`fixture_job.py --nightly`), in six groups | five groups passed; the group of the page access: one case of nine fell under the load, the first screen was not up in 30 seconds. On `f1807b3ebb` the file ran alone twice, nine of nine both times. A run under the load on purpose: NOT_RUN yet |
-| `7b25b63a63` | Test server: `evidence-devices`, `evidence-home-screen`, `evidence-camera-card`, with their own server | many fell: the fake bridge gave up after a minute, before the backend was up. It waits five minutes now (`e2087182df`). On that head `evidence-home-screen` passed; `evidence-devices` was cut off at its limit of time with four cases that fell, not explained yet |
+| `7b25b63a63` | Test server: the browser specs that run on request (`fixture_job.py --nightly`), in six groups | five groups passed; the group of the page access: one case of nine fell under the load, the first screen was not up in 30 seconds. It did not come back: alone on `f1807b3ebb` and beside other jobs on `7b20d8188a` (a load of 26 and of 33), twice each, nine of nine every time. Not explained |
+| `7b25b63a63` | Test server: `evidence-devices`, `evidence-home-screen`, `evidence-camera-card`, with their own server | many fell: the fake bridge gave up after a minute, before the backend was up. It waits five minutes now (`e2087182df`). On that head `evidence-home-screen` passed; `evidence-devices` was cut off at its limit of time with four cases that fell. Alone on `05db56a757` one case of 118 fell, a tab bar that changed in 2.82 (`c05c06df8d`); on `c05c06df8d` another one, once: the slider of the brightness on a phone, within its 2 seconds |
 | `7b25b63a63`, `f1807b3ebb` | Test server: the 66 pixel files | two pictures changed, by the row 44 (taken again and looked at), and two more on the tablet in `visual-matrix` (`05db56a757`); the files that fell under the load ran again alone, 130 passed |
 | `f1807b3ebb` | Test server: the two waits for the schedules page, with eight side by side | 120 of 120; with 5 seconds 9 of 120 fell. When the page is never drawn both specs still fall, at that line |
 
 - the lint of the server code (ruff) has findings in test files only, as before: a fixture that is imported by name
 - `test_fix_cd5_2573.py`, the mail cases, fell once on another branch. **Not explained.** It did not come back in 8 runs here, up to a load of 62
 
-NOT_RUN: the full gate; the whole server suite; the browser specs that neither list names (both are running now, in parts: what ran is written here at the end); `evidence-notify-live`, `evidence-video` and `evidence-bubble-screens`, which no job runs; the unit specs on the last head itself; a real
+The afternoon of 29.12.2026: the files that neither list names, 1,336 of the server and the first 307 of the browser.
+
+| Head | Ran | Result |
+|---|---|---|
+| several heads up to `05db56a757` | Test server: 1,336 server files | 52,667 passed, 9 fell. Seven were in the tests: addresses in two files and the order of the imports in one, corrected and passed. `test_release_check` waits for the build of the UI. `test_camwall_snapshot_sec2590` measures time, falls the same on 2.83.1, and the gate leaves it to its lane of timing |
+| `e2087182df` | Test server: 307 browser files | 5,718 passed, 7 fell. Two were a fault of the product, RESTORE-ONE-MESSAGE-2850 below. Two were waits (`evidence-banner-opaque-2660`, `evidence-wiskey-people-native`), corrected. Three passed twice alone: a case of `evidence-maskui-295`, of `evidence-nvr-cameras-write` and of `evidence-nvr-cameras-batch` |
+| `7b20d8188a` | Test server: the types of the app and of the tests, ESLint on what changed since 2.83.1, the unused exports and the static checks | 15 of 15 |
+
+RESTORE-ONE-MESSAGE-2850: a restore that was refused, with its window closed before the list of the backups was read, said so twice on the page. Now one message stays. It was so in 2.83.1. Red before
+(`6bc5f2ae39`), green after: the list tells of it, does not tell of it, or is not read; the window closed after the list came; and a restore that worked. With eight side by side 79 of 80 passed; one fell at
+the first draw of the page, before the restore, and that wait is longer now.
+
+NOT_RUN: the full gate; `evidence-notify-live`, `evidence-video` and `evidence-bubble-screens`, which no job runs; the unit specs on the last head itself; a real
 phone, and any site.
