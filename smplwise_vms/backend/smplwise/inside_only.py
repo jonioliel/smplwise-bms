@@ -27,6 +27,7 @@ class Action:
 CLOSED = (
     Action("home_bridge", False, "calls of a machine on the internal network, with no person behind them", ("/ha/bridge/ping", "/ha/bridge/directory")),
     Action("stored_secrets", False, "the passwords and keys kept in the system", ("/system/secrets",)),
+    Action("recorder_push_key", False, "a recorder's own key for the alarms it sends, shown inside its connection page"),
     Action("service_identity", False, "the user of the home system that acts for Arx users", ("/identity/service-identity",)),
     Action("service_identity_extended", False, "what the service user may do for Arx users"),
     Action("bridge_key", False, "the key between Arx and the home system", ("/system/bridge-key",)),

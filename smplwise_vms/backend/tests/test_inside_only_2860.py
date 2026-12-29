@@ -41,7 +41,7 @@ def manager(w: Lx, name: str = "sitey"):
 # ---------------------------------------------------------------- the list itself
 
 ROUTES = {k for k, a in inside_only.ACTIONS.items() if a.prefixes}
-TRIED = {"service_identity_extended", "backup_key", "door_test", "factor_reset_from_anywhere", "system_admin_target", "tickets_address", "arx_sign_in_settings",
+TRIED = {"recorder_push_key", "service_identity_extended", "backup_key", "door_test", "factor_reset_from_anywhere", "system_admin_target", "tickets_address", "arx_sign_in_settings",
          "arx_users_purge", "backup_targets", "app_sign_in", "partner_api", "calendar_document_switch", "admin_target"}
 
 
@@ -49,7 +49,7 @@ def test_the_closed_ones_are_exactly_these():
     """The owner's decision of 2026-12-29: the system's own keys, the stored passwords and the service user. Changing this list is his call."""
     assert {k for k, a in inside_only.ACTIONS.items() if not a.open} == {
         "home_bridge", "stored_secrets", "service_identity", "service_identity_extended", "bridge_key", "wiskey_pairing", "backup_key", "calendar_document",
-        "door_test", "factor_reset_from_anywhere", "system_admin_target"}
+        "door_test", "factor_reset_from_anywhere", "system_admin_target", "recorder_push_key"}
 
 
 def test_every_action_is_tried():

@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..config import DEV_NVR_PLACEHOLDER
@@ -388,6 +389,10 @@ def recorder_push_setup(recorder_id: str, request: Request, response: Response, 
     require(conn, principal, PERMISSION, INSTALLATION)
     require_system_admin(conn, principal, action=PUSH_SETUP_READ, text="רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.",
                          request_id=_rid(request), resource_type="recorder", resource_id=recorder_id, configure_checked=True)
+    if inside_only.refuses(request, conn, principal, "recorder_push_key"):  # ARX-SYSTEM-ADMIN-2860: a stored password, like the others
+        audit(conn, actor=principal, action=PUSH_SETUP_READ, decision="denied", resource_type="recorder", resource_id=recorder_id,
+              reason="local_only", request_id=_rid(request))
+        raise ApiError(403, "local_only", "הערכים לדחיפת ההתראות מוצגים רק מתוך הרשת של הבניין.")
     settings = recorder_settings(request, conn, recorder_id, principal, PERMISSION)
     if settings.nvr_vendor != "provision_isr":
         raise ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"})
