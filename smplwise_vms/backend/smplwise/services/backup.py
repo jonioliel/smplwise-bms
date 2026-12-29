@@ -1193,6 +1193,15 @@ def _insert_rows(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]
     return n
 
 
+def _rooms_to_the_sub_areas_here(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
+    """FLOOR-SUBAREAS-2850, a merge: a sub-area of the archive whose floor has one of that name already is not written (the name is unique on
+    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE)."""
+    here = {(r[0], r[1]): r[2] for r in conn.execute("SELECT ha_floor_id, name, id FROM floor_sub_areas").fetchall()}
+    moved = {str(r.get("id")): here[key] for r in data.get("floor_sub_areas", []) if (key := (str(r.get("ha_floor_id")), str(r.get("name")))) in here}
+    for r in data.get("area_sub_areas", []):
+        r["sub_area_id"] = moved.get(str(r.get("sub_area_id")), r.get("sub_area_id"))
+
+
 # CR-PATH-CONFINE-2438 (code review 2026-11-13, 05:P3-06): the restored ids that name a folder besides the floors' (`skins/<floor
 # id>/`): `cases/<case id>/`, `plans/<asset id>/`, `thumbs/frames/<camera id>/`. {table: the column other tables point at it with}.
 FOLDER_ID_TABLES = {"cases": "case_id", "plan_assets": "asset_id", "cameras": "camera_id"}
@@ -1446,6 +1455,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             skipped["settings"] = skipped.get("settings", 0) + len(settings_invalid)
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
+        if mode == "merge":
+            _rooms_to_the_sub_areas_here(conn, data)
         counts: dict[str, int] = {}
         kept_pictures = _pictures_here(settings, conn, data) if mode == "merge" else set()
         from .tenants import unit_types

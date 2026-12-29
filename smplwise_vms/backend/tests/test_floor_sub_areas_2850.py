@@ -238,3 +238,62 @@ def test_a_database_that_recorded_the_number_for_another_file_gets_the_tables(se
         conn.execute("DROP TABLE floor_sub_areas")
     with TestClient(create_app(settings)) as client:
         assert client.get(URL).status_code == 200
+
+
+def division(app) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    """The sub-areas (floor, name, id) and which one every room is in."""
+    with app.state.db.connection(mode="read") as conn:
+        subs = [tuple(r) for r in conn.execute("SELECT ha_floor_id, name, id FROM floor_sub_areas ORDER BY ha_floor_id, name")]
+        return subs, {r[0]: r[1] for r in conn.execute("SELECT area_id, sub_area_id FROM area_sub_areas")}
+
+
+def saved(app, settings) -> Path:
+    with app.state.db.connection() as conn:
+        return backup.backups_dir(settings) / backup.create(settings, conn)["name"]
+
+
+def restored(app, settings, archive: Path, mode: str) -> dict[str, Any]:
+    with app.state.db.connection() as conn:
+        return backup.restore(settings, conn, archive, mode, "project")
+
+
+def test_a_merge_gives_the_rooms_to_the_sub_area_of_that_name_that_is_here(app, c, settings):
+    old = make(c, "צפון", 12, 13)
+    south = make(c, "דרום", 17)
+    archive = saved(app, settings)
+    for sid in (old, south):
+        assert c.delete(f"{URL}/{sid}").status_code in (200, 204)
+    new = make(c, "צפון")
+    west = make(c, "מערב", 13)
+    restored(app, settings, archive, "merge")
+    subs, at = division(app)
+    assert subs == sorted([("f2", "דרום", south), ("f2", "מערב", west), ("f2", "צפון", new)])
+    assert at == {"r12": new, "r13": west, "r17": south}, "a room that is in a sub-area here stays in it"
+
+
+def test_a_merge_goes_by_the_name_when_the_old_sub_area_is_here_under_another_name(app, c, settings):
+    a = make(c, "צפון", 12)
+    archive = saved(app, settings)
+    assert c.patch(f"{URL}/{a}", json={"name": "דרום"}).status_code == 200
+    assert put(c, None, 12).status_code == 200
+    b = make(c, "צפון")
+    restored(app, settings, archive, "merge")
+    assert division(app) == (sorted([("f2", "דרום", a), ("f2", "צפון", b)]), {"r12": b})
+
+
+def test_a_merge_does_not_take_the_same_name_on_another_floor(app, c, settings):
+    old = make(c, "צפון", 12)
+    archive = saved(app, settings)
+    assert c.delete(f"{URL}/{old}").status_code in (200, 204)
+    other = make(c, "צפון", floor="f3")
+    restored(app, settings, archive, "merge")
+    assert division(app) == ([("f2", "צפון", old), ("f3", "צפון", other)], {"r12": old})
+
+
+def test_a_full_restore_brings_the_division_of_the_backup(app, c, settings):
+    old = make(c, "צפון", 12, 13)
+    archive = saved(app, settings)
+    assert c.delete(f"{URL}/{old}").status_code in (200, 204)
+    make(c, "צפון", 17)
+    restored(app, settings, archive, "replace")
+    assert division(app) == ([("f2", "צפון", old)], {"r12": old, "r13": old})
