@@ -31,6 +31,7 @@ Administration (`identity.directory.read` to read, `identity.local.manage` - sys
 `PATCH  identity/local-users/{id}`          display_name, email, notes, active, reset_mode
 `DELETE identity/local-users/{id}`          soft delete (sessions, links, device tokens and the binding end at once)
 `PUT    identity/local-users/{id}/role`     replace the one binding (revoke + create in one transaction)
+`DELETE identity/local-users/{id}/held-admin`  the system administrator role a restore brought back is not given (ARX-SYSTEM-ADMIN-2860)
 `POST   identity/local-users/{id}/link`     a new first-login / reset link (shown once)
 `POST   identity/local-users/{id}/unlock`   clear the per-account delay
 `POST   identity/local-users/{id}/sessions/revoke`
@@ -704,7 +705,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     if user_id == principal.user_id:
         refused("self_target")
         raise ApiError(409, "self_target", SELF_PASSWORD_HE)
-    if admin and is_remote(request) and not row["has_password"]:
+    if admin and not row["has_password"] and _target_refused(request, conn, principal, user_id):
         refused("admin_target_remote")
         raise ApiError(404, "not_found", "Not found")
     if not row["active"]:

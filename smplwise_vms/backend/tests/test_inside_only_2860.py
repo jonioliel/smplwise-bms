@@ -175,7 +175,9 @@ def test_the_interface_for_partners(lx, monkeypatch):
 def test_the_address_of_the_handlers_page(lx):
     _uid, admin, _ = arx_admin(lx)
     home = _remote_admin(lx)
-    body = {"revision": -1, "public": {"base_url": "https://tickets.example.org"}}
+    r = lx.admin.patch(f"{API}/settings", json={"tickets.enabled": "true"})
+    assert r.status_code == 200, r.text
+    body = {"revision": 999, "public": {"base_url": "https://tickets.example.org"}}
     assert home.put(f"{ARX}/tickets/settings", json=body).json()["code"] == "local_only"
     assert admin.put(f"{ARX}/tickets/settings", json=body).json()["code"] == "settings_stale"  # past the rule: the revision is an old one
 
@@ -221,6 +223,15 @@ def test_a_manager_who_is_not_a_system_administrator(lx):
         assert (c.patch(f"{ARX}/identity/local-users/{uid}", json={"active": False}).status_code == 200) is ok
     assert home.delete(f"{ARX}/identity/local-users/{uid}").status_code == 404
     assert admin.delete(f"{ARX}/identity/local-users/{uid}").status_code == 200
+
+
+def test_the_first_password_of_another_manager(lx):
+    _uid, admin, _ = arx_admin(lx)
+    home = _remote_admin(lx)
+    uid = lx.create("north", role_id="site_admin")["user"]["id"]
+    body = {"password": "seven green boats 91", "must_change": True}
+    assert home.put(f"{ARX}/identity/local-users/{uid}/password", json=body).status_code == 404
+    assert admin.put(f"{ARX}/identity/local-users/{uid}/password", json=body).status_code == 200
 
 
 def test_another_system_administrator_stays_inside(lx):
