@@ -16,6 +16,7 @@ out by hand.
 1. Air conditioners through a place: off only.
 2. Arx did not run at the hour: up to ten minutes late it still acts. Later it is skipped, with a notice.
 3. Whoever chose the place lost the right to part of it: it goes on with the rest, and the managers get a notice.
+   A device this person could not operate on the day the place was saved, and that never was in the target since, is not a loss.
 4. Televisions, players, speakers and amplifiers are turned off with the place, also public screens, and are never turned on by it. Each can be taken out.
 
 ## How it works
@@ -53,6 +54,8 @@ out by hand.
   target (`left_json`). The sign that the component did it itself: Arx was connected when it went, at the end of the slot; or its switch is off since the end of the
   slot. Then it is made up for within the ten minutes. It went while Arx was not connected, and there is no sign: it is `unsure`, not done, with a notice. Deleted or
   turned off by a person through Arx, or off before its hour: nothing is said.
+- A place that was deleted. All of them: the run is `gone`. Some of them: the others go on. The managers hear once of each, not after every run, until a run is whole
+  again; the same for a lost right. The review list has `place_gone` as long as it lasts.
 - A schedule whose target Arx does not have (an older backup was restored, or it was copied or changed outside Arx) does nothing when its hour comes. The managers get
   one notice, and the list and the review list have the warning `place_unknown`.
 - The component starts a slot in its middle when a schedule is saved. More than ten minutes after the start, and the start was before the save: the run is `before_save`,
@@ -69,6 +72,10 @@ out by hand.
 - `GET /schedules/targets/places`, `POST /schedules/targets/preview`, `GET /schedules/{id}/target` (devices, exclusions, last runs).
 - A sub-area (FLOOR-SUBAREAS-2850) is a place like a floor: its rooms are read when the schedule acts, a deleted one does nothing (`gone`) and never becomes the whole
   floor. In the places to choose from it is under its floor, and its rooms are under it. One without rooms is not offered.
+  A sub-area whose floor is not there any more is `gone`, like the floor. One that has no rooms now, on a floor that is there, is `empty`.
+- The floor filter of the list finds a schedule by the floor of its place too, also of a sub-area or a floor that is empty.
+- A backup that is merged: a schedule that the merge writes, on a sub-area that is not here any more, gets the sub-area that has its name on the same floor. A schedule
+  that is here already stays as it is.
 - `capabilities.area_target` in `GET /schedules/status`; `place_gone` in the review list.
 - Every name and number in these answers is of devices the reader may see.
 

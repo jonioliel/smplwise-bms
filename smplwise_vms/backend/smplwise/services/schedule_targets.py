@@ -95,6 +95,10 @@ class Target:
     kinds: list[str]
     excluded: dict[str, str | None]  # registry id -> its name when it was taken out
 
+    @property
+    def keys(self) -> list[tuple[str, str]]:
+        return [(p["kind"], p["id"]) for p in self.places]
+
 
 @dataclass
 class Opened:
@@ -303,6 +307,40 @@ class Opener:
             o.lost = [eid for eid in o.lost if self.key[eid] in had]
         return o
 
+    def offered(self, principal: Principal | None) -> list[dict[str, Any]]:
+        """Every place this person may schedule, with how many devices of each kind would join from each room."""
+        ctx = self.saver(principal)
+        if ctx is None or principal is None:
+            return []
+        there = self.there
+        o = self.open(principal, [{"kind": "area", "id": a} for a in there.areas], [k for k in KINDS if KINDS[k].cls in ctx.enabled_classes()], set(), "off")
+        counts: dict[str, dict[str, int]] = {}
+        for e in o.rows.values():
+            room = counts.setdefault(e["area_id"], {})
+            room[e["kind"]] = room.get(e["kind"], 0) + 1
+        wide, whole = ctx.access.wide(view.MANAGE), ctx.access.whole(view.MANAGE)
+        names = floor_sub_areas.Names(self.conn, principal, view.MANAGE)
+
+        def theirs(room: str) -> bool:
+            """PLACE-DENY-2830: with a denied place, a room without a device to schedule is given when it does not stand in that place."""
+            if wide or room in counts:
+                return True
+            here = self.by_room.get(room, ())
+            return whole and names._may_see(room) and (not here or any(ctx.access.allowed(view.MANAGE, e["entity_id"]) for e in here))
+
+        rooms = [a for i, a in there.areas.items() if i != dsvc.UNASSIGNED and theirs(i)]
+        floors = {a.get("floor_id") for a in rooms}
+        subs = {f: names.on_floor(f, [a["area_id"] for a in rooms if a.get("floor_id") == f]).get("sub_areas", []) for f in floors if f in there.floors}
+        inside = {a: s["sub_area_id"] for rows in subs.values() for s in rows for a in s["area_ids"]}
+        return ([{"kind": "floor", "id": i, "name": f["name"], "parent_id": None, "counts": {}} for i, f in there.floors.items() if i != dsvc.NO_FLOOR and (wide or i in floors)]
+                + [{"kind": "sub_area", "id": s["sub_area_id"], "name": s["name"], "parent_id": f, "counts": {}} for f, rows in subs.items() for s in rows]
+                + [{"kind": "area", "id": a["area_id"], "name": a["name"], "parent_id": inside.get(a["area_id"]) or a["floor_id"] if a.get("floor_id") in there.floors else None,
+                    "counts": counts.get(a["area_id"], {})} for a in rooms])
+
+    def may_choose(self, principal: Principal, places: list[dict[str, Any]], kept: Iterable[tuple[str, str]] = ()) -> bool:
+        """Whether all of the places are ones that `offered` gives this person, or were in the schedule that is being edited."""
+        ctx, asked = self.saver(principal), {(p["kind"], p["id"]) for p in places} - set(kept)
+        return not asked or ctx is not None and (ctx.access.wide(view.MANAGE) or asked <= {(p["kind"], p["id"]) for p in self.offered(principal)})
 
 
 def load(conn: sqlite3.Connection, target_id: str) -> Target | None:
@@ -370,11 +408,13 @@ def check_spec(conn: sqlite3.Connection, spec: dict[str, Any]) -> dict[str, Any]
     return {"places": places, "kinds": kinds, "slots": slots, "excluded": out}
 
 
-def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None) -> tuple[dict[str, Any], dict[str, Opened]]:
-    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get (its audit row is written)."""
+def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None, kept: Iterable[tuple[str, str]] = ()) -> tuple[dict[str, Any], dict[str, Opened]]:
+    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get (its audit row is written).
+    `kept`: the places of the schedule that is being edited."""
     spec = check_spec(conn, spec)
     opener = opener or Opener(conn)
     opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in ACTIONS if a in spec["slots"]}
+    may = opener.may_choose(principal, spec["places"], kept)
     for o in opened.values():
         if o.state == "unread":
             raise ApiError(503, "ha_unavailable", "רשימת החדרים עוד לא נקראה. נסו שוב בעוד רגע.", retryable=True)
@@ -382,7 +422,7 @@ def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any]
             raise _bad("אחד המקומות שנבחרו לא נמצא.", "places")
         if o.state == "too_many":
             raise _bad(tpl("במקום הזה יש יותר מ־{max_devices} התקנים מהסוגים שנבחרו. בחרו מקום קטן יותר.", max_devices=MAX_DEVICES), "places")
-        if o.state == "refused":
+        if o.state == "refused" or not may:
             raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE}),
                                   action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"])
     return spec, opened
@@ -442,9 +482,9 @@ def left(conn: sqlite3.Connection, schedule_id: str) -> dict[str, Any] | None:
     return json.loads(r["left_json"]) if r is not None else None
 
 
-def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any], opener: Opener | None = None) -> str:
+def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any], opener: Opener | None = None, kept: Iterable[tuple[str, str]] = ()) -> str:
     """Write a new target, always a new row: what the component holds decides which one is in use. Returns its id."""
-    spec, opened = preview(conn, principal, spec, opener)
+    spec, opened = preview(conn, principal, spec, opener, kept)
     first = next(iter(opened.values()))
     tid, now = secrets.token_hex(12), store._iso(store.MIRROR.now())
     conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,?,?,?,?,?)",
