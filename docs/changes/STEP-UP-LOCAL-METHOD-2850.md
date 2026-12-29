@@ -19,6 +19,7 @@ changed. When the local network still asks and the code was the method that answ
 - The message is read from `GET auth/step-up`: both switches are on, another method is left, and the code is not. With no method left nothing is asked, so there is no message.
 - It stays until a code is added or the message is closed, also when the account is closed and opened again. A reload of the page ends it.
 - While it stands, its button replaces "Turn on" of the row above, so there is one button for one act.
+- It is read again after a phone key or a passkey was changed on the page (`sw-passkeys.ts` tells the page, as `sw-device-keys.ts` did). The overview above is read again too.
 - An answer that was not read shows no message. It is read again when the account is opened.
 
 `frontend/src/components/sw-second-factor.ts`. The text of the refused save was shortened to the same style.
@@ -28,10 +29,13 @@ changed. When the local network still asks and the code was the method that answ
 new one, and passes (8). On the workstation, one file at a time, these passed as they were: `test_mfa_stepup_2490`, `test_mfa_stepup_gates_2490`, `test_mfa_passkeys_2490`,
 `test_mfa_devicekey_2490`, `test_mfa_t095_rest_2530`, `test_mfa_reset_channel_ui_2520` and `test_i18n_errors_en_2520`.
 
-`frontend/tests/unit-local-code-note-2850.spec.ts`: 7 pass (the real card on a page of its own, phone and desktop; needs no server). `unit-i18n-en-ratchet-2490`: 6 pass.
+`frontend/tests/unit-local-code-note-2850.spec.ts`: 9 pass (the real card on a page of its own, phone and desktop; needs no server). `unit-i18n-en-ratchet-2490`: 6 pass.
 After the message was added, `test_i18n_errors_en_2520` (9) and `test_settings_patch_audit_order` (8) passed again.
 
-NOT RUN: the lint of the server, the rest of the server suite, the older browser specs of the card, and the settings screen in a browser.
+The older specs of the account, desktop, on a dev server of a Windows workstation: 22 pass, 3 are skipped, 1 fails: `unit-mfa-recovery-codes-2490`, "the first batch is shown
+once", where the copied codes are read back from the clipboard with other line ends. The copy itself was not touched here; the spec was not run on the base.
+
+NOT RUN: the lint of the server, the rest of the server suite, and the settings screen in a browser.
 
 ## For the register
 STEP-UP-LOCAL-METHOD-2850. To REVIEW once merged.

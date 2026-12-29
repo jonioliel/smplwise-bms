@@ -9,13 +9,13 @@ import { fileURLToPath } from 'node:url';
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, '../src');
-const ORIGIN = 'http://arx.test';
+const ORIGIN = 'http://localhost'; // answered by the test; a passkey needs a secure page
 const SHOTS = process.env.SW_SHOTS || '';
 
 let files: Map<string, string> | null = null;
 async function bundle(): Promise<Map<string, string>> {
   files ??= new Map((await build({
-    stdin: { contents: "import './design/boot';\nimport './components/sw-second-factor';\nObject.assign(window, { READY: true });", resolveDir: SRC, loader: 'ts', sourcefile: 'app.ts' },
+    stdin: { contents: "import './design/boot';\nimport './components/sw-second-factor';\nimport './components/sw-passkeys';\nObject.assign(window, { READY: true });", resolveDir: SRC, loader: 'ts', sourcefile: 'app.ts' },
     bundle: true, splitting: true, outdir: SRC, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(SRC, '../tsconfig.json'), logLevel: 'error', entryNames: 'app',
     loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
@@ -40,6 +40,13 @@ async function open(page: Page, init: Partial<State> = {}) {
     if (p === 'auth/second-factor/confirm') { st.code = true; return json({ ...status, enabled: true, recovery_codes: ['7KQ2-M9XD'] }); }
     if (p === 'auth/second-factor/disable') { st.code = false; return json({ enabled: false, enabled_at: null, last_used_at: null }); }
     if (p === 'auth/recovery-codes') return json({ available: st.code, remaining: 9, total: 10, created_at: null, last_used_at: null, low: false, low_at: 3 });
+    const key = { id: 'pk_1', label: 'א', created_at: '2026-12-01T09:00:00Z', last_used_at: null, synced: true, backed_up: true, transports: ['internal'], usable: true, user_verifying: true };
+    if (p === 'auth/passkeys') return json({ available: true, rp_id: 'localhost', origin: ORIGIN, first_allowed: false, first_on: false, only_on: false, only_effective: false,
+      credentials: st.others.includes('passkey') ? [key] : [], recent_auth: true, recent_auth_left_s: 240, totp: st.code, user_kind: 'user' });
+    if (p === 'auth/passkeys/register/options') return json({ user_verification_required: false, publicKey: { rp: { id: 'localhost', name: 'Arx' }, user: { id: 'dXNlcg', name: 'x', displayName: 'x' }, challenge: 'Y2hhbGxlbmdl',
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }], timeout: 60000, attestation: 'none', authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'preferred' }, excludeCredentials: [] } });
+    if (p === 'auth/passkeys/register') { st.others = ['passkey']; return json({ passkey: key, first_factor: true, other_sessions_ended: 0 }, 201); }
+    if (p === 'auth/passkeys/pk_1') { st.others = []; return json({ removed: true, other_sessions_ended: 0 }); }
     if (p === 'auth/step-up' && !st.stepUpFails) {
       const methods = [...(st.code ? ['totp'] : []), ...st.others];
       return json({ enabled: st.on, minutes: 5, local_channel: st.local, applies: st.on && st.local && methods.length > 0, reason: null, methods, valid_until: null });
@@ -116,6 +123,34 @@ for (const [why, init] of [['the main switch is off', { on: false }], ['the loca
     await expect(note(page)).toHaveCount(0);
   });
 }
+
+const passkeys = (page: Page) => page.evaluate(() => document.body.append(document.createElement('sw-passkeys')));
+
+test('the code was removed and then the passkey too: nothing is asked, and the message goes', async ({ page }) => {
+  await open(page, { others: ['passkey'] });
+  await passkeys(page);
+  await removeCode(page);
+  await expect(note(page)).toBeVisible();
+  await page.locator('[data-pk-remove]').click();
+  await page.locator('[data-pk-remove-confirm]').click();
+  await expect(page.locator('[data-pk-item]')).toHaveCount(0);
+  await expect(note(page)).toHaveCount(0);
+  await expect(page.locator('[data-sf-enable]')).toBeVisible();
+});
+
+test('the code was removed and then a passkey was added: the message comes', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await open(page, { others: [] });
+  await passkeys(page);
+  await removeCode(page);
+  await expect(page.locator('[data-sf-enable]')).toBeVisible();
+  await expect(note(page)).toHaveCount(0); // nothing is left, so nothing is asked
+  await page.locator('[data-pk-add]').click();
+  await expect(page.locator('[data-pk-item]')).toHaveCount(1);
+  await expect(note(page)).toBeVisible();
+});
 
 test('not read after the removal: it is read again when the account is opened', async ({ page }) => {
   const st = await open(page, { stepUpFails: true });
