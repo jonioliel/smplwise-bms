@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resetAutomationsMock, type AutomationsMockStore, type MockUserId } from '../src/api/automations-mock';
 import { ApiError } from '../src/api/client';
+import { FRONT_SETTLE_MS } from '../src/components/incoming-call-logic';
 import { appReady } from './helpers/app-ready';
 import { skipDesktopSizeOnPhone } from './helpers/phone-project';
 import { settle } from './helpers/settle';
@@ -16,6 +17,12 @@ import { phoneSkipDesktopShot } from './helpers/phone-skip-shots';
 // permission-gated navigation and what the client sends. S4's editors open as the real sheets over the list (the wiring of S3 and S4).
 //   SW_BASE_URL=http://127.0.0.1:4711/ npx playwright test tests/evidence-automations-list.spec.ts --project=desktop --workers=1
 // Screenshots: docs/design/evidence/CR-017/s3/.
+
+/** From here on a press of the same action is a new one: the second tap of a double tap is not sent (OPERATE-ONCE-2850). */
+async function nextPress(page: Page): Promise<void> {
+  const at = await page.evaluate(() => performance.now());
+  await page.waitForFunction((until) => performance.now() > until, at + FRONT_SETTLE_MS);
+}
 
 const EVIDENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/CR-017/s3');
 const SIZES = { '1440': { width: 1440, height: 900 }, '820': { width: 820, height: 1100 }, '390': { width: 390, height: 844 } } as const;
@@ -384,6 +391,7 @@ test.describe('the detail drawer', () => {
     await d.locator('[data-drawer-run]').click();
     await expect(scr(page).locator('[data-auto-note]')).toContainText('הבקשה להפעלת האוטומציה נשלחה');
     await expect(d.locator('[data-run-row]').first()).toContainText('היום');
+    await nextPress(page);
     await d.locator('[data-drawer-run]').click();
     await expect(scr(page).locator('[data-auto-note]')).toContainText('הפריט הורץ ממש עכשיו');
     // sensitive: the same confirmation manual control shows, with the one line of what it includes
@@ -560,6 +568,7 @@ test.describe('scenes', () => {
     await expect(panel(page).locator('[data-scene-hidden-toggle]')).toHaveCount(0);
     await expect(panel(page).locator('.scard')).toHaveCount(6); // shown again: it joins its area
     // a second activation of the same scene at once is refused kindly
+    await nextPress(page);
     await scene(page, 'סלון · סרט').locator('[data-scene-activate]').click();
     await expect(scr(page).locator('[data-auto-note]')).toContainText('ממש עכשיו');
   });
