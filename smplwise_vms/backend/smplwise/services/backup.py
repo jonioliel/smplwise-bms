@@ -1200,11 +1200,17 @@ def _insert_rows(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]
 
 def _rooms_to_the_sub_areas_here(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
     """FLOOR-SUBAREAS-2850, a merge: a sub-area of the archive whose floor has one of that name already is not written (the name is unique on
-    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE)."""
+    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE).
+    SCHEDULE-AREA-TARGET-2850: so does a schedule on a sub-area that is not here any more, when the merge writes it. One that is here already keeps
+    its places: a second row would make it wider."""
     here = {(r[0], r[1]): r[2] for r in conn.execute("SELECT ha_floor_id, name, id FROM floor_sub_areas").fetchall()}
     moved = {str(r.get("id")): here[key] for r in data.get("floor_sub_areas", []) if (key := (str(r.get("ha_floor_id")), str(r.get("name")))) in here}
     for r in data.get("area_sub_areas", []):
         r["sub_area_id"] = moved.get(str(r.get("sub_area_id")), r.get("sub_area_id"))
+    known, held = set(here.values()), {r[0] for r in conn.execute("SELECT id FROM schedule_targets").fetchall()}
+    for r in data.get("schedule_target_places", []):
+        if r.get("kind") == "sub_area" and r.get("place_id") not in known and r.get("target_id") not in held:
+            r["place_id"] = moved.get(str(r.get("place_id")), r.get("place_id"))
 
 
 # CR-PATH-CONFINE-2438 (code review 2026-11-13, 05:P3-06): the restored ids that name a folder besides the floors' (`skins/<floor
