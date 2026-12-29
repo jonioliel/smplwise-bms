@@ -106,6 +106,9 @@ def _a(name: str, typ: str, lo: float | None = None, hi: float | None = None, *,
 
 
 # service id -> its arguments. Everything not listed here is refused with `service_not_allowed`.
+RUN_TARGET = "smplwise_bridge.run_target"  # 0.11.0 (SCHEDULE-AREA-TARGET-2850): not in the table below, which is of services on an entity
+TARGET_ID_RE = re.compile(r"^[0-9a-f]{24}$")
+
 ACTION_ARGS: dict[str, tuple[Arg, ...]] = {
     "light.turn_on": (_a("brightness", "int", 0, 255), _a("brightness_pct", "int", 1, 100)),
     "light.turn_off": (),
@@ -351,6 +354,19 @@ def _validate_condition(cond: Any, path: str) -> None:
         raise _bad(f"{path}.value")
 
 
+def _run_target(action: Any, path: str) -> bool:
+    """0.11.0: whether the action is the one of a schedule on a place - the id of the target, no entity and nothing else."""
+    if not isinstance(action, Mapping) or action.get("service") != RUN_TARGET:
+        return False
+    _closed(action, ACTION_KEYS, path)
+    if action.get("entity_id") is not None:
+        raise _bad(f"{path}.entity_id")
+    data = action.get("service_data")
+    if not isinstance(data, Mapping) or set(data) != {"target_id"} or not _is_str(data["target_id"]) or not TARGET_ID_RE.fullmatch(data["target_id"]):
+        raise _bad(f"{path}.service_data")
+    return True
+
+
 def _validate_action(action: Any, path: str) -> ActionRef:
     if not isinstance(action, Mapping):
         raise _bad(path)
@@ -395,6 +411,10 @@ def _validate_slot(slot: Any, path: str) -> list[ActionRef]:
     actions = slot.get("actions")
     if not isinstance(actions, (list, tuple)) or not 1 <= len(actions) <= MAX_ACTIONS_PER_SLOT:
         raise _bad(f"{path}.actions")
+    if any(_run_target(a, f"{path}.actions[{i}]") for i, a in enumerate(actions)):
+        if len(actions) != 1:
+            raise _bad(f"{path}.actions")
+        return []  # no entity to check here: Arx checks every device when the slot is due
     return [_validate_action(a, f"{path}.actions[{i}]") for i, a in enumerate(actions)]
 
 

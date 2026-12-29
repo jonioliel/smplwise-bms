@@ -147,7 +147,7 @@ def on_event(db: Database | None, settings: Any, frame: Any) -> None:
         return
     data = event.get("data") if isinstance(event.get("data"), dict) else {}
     tid = data.get("target_id")
-    if not isinstance(tid, str) or not model.TARGET_ID.match(tid):
+    if not isinstance(tid, str) or not model.TARGET_ID.fullmatch(tid):
         return
     came = store.MIRROR.now()
 
