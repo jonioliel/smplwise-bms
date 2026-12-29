@@ -86,6 +86,6 @@ export function demoSaved(t: TargetSpec, devices: readonly DemoDevice[], by: str
   const now = demoNow(t, devices);
   return {
     ...now, kinds: KINDS.filter((k) => t.kinds.includes(k.value)), excluded: now.members.filter((m) => m.excluded).map((m) => ({ registry_id: m.registry_id, name: m.name })),
-    saved_by: by, saved_at: at, runs: [], others: false,
+    saved_by: by, saved_at: at, runs: [],
   };
 }

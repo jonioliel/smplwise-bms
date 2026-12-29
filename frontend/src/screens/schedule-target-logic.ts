@@ -114,10 +114,15 @@ export const onlyOff = (chosen: readonly string[], kinds: readonly TargetKind[])
 
 export const kindWords = (chosen: readonly string[], kinds: readonly TargetKind[]): string => kinds.filter((k) => chosen.includes(k.value)).map((k) => k.label).join(', ');
 
+/** The kinds that are only turned off, in the words of a sentence; a kind that is new here keeps the server's label. */
+const offWord = (k: TargetKind): string => (k.value === 'climate' ? tr('המזגנים') : k.value === 'heating' ? tr('החימום') : k.value === 'screens' ? tr('הטלוויזיות והנגנים') : k.label);
+
 /** The chosen kinds that a slot that turns on leaves as they are; '' when there are none. */
 export function leftOnText(chosen: readonly string[], kinds: readonly TargetKind[]): string {
-  const off = kinds.filter((k) => k.off_only && chosen.includes(k.value)).map((k) => k.value);
-  return off.length ? tr('בבחירה של אזור שלם אפשר רק לכבות: {kinds}.', { kinds: kindWords(off, kinds) }) : '';
+  const off = kinds.filter((k) => k.off_only && chosen.includes(k.value)).map(offWord);
+  if (!off.length) return '';
+  const last = off.pop()!;
+  return tr('באזור שלם אפשר רק לכבות את {kinds} שבו.', { kinds: off.length ? tr('{names} ואת {last}', { names: off.reduce((a, b) => tr('{a}, את {b}', { a, b })), last }) : last });
 }
 
 /** The target as it is asked about. A kind that is only turned off is counted as such also while a slot still turns on; that slot is an error of its own. */
@@ -171,7 +176,7 @@ export function stateText(now: TargetNow): string {
     case 'empty': return tr('אין כרגע התקנים מהסוג הזה במקום שנבחר. אפשר לשמור, ומי שיתווסף יצטרף.');
     case 'gone': return tr('המקום נמחק, ולכן התזמון לא מפעיל דבר.');
     case 'refused': return tr('למי ששמר את התזמון אין הרשאה למקום הזה, ולכן התזמון לא מפעיל בו דבר.');
-    case 'too_many': return tr('יש במקום הזה יותר מדי התקנים לתזמון אחד. בוחרים מקום קטן יותר או פחות סוגים.');
+    case 'too_many': return tr('יש במקום הזה יותר מדי התקנים לתזמון אחד. אפשר לבחור מקום קטן יותר או פחות סוגים.');
     default: return tr('רשימת החדרים עוד לא נטענה. אפשר לנסות שוב בעוד רגע.');
   }
 }

@@ -160,18 +160,18 @@ for (const size of SIZES) {
       expect((await sent(page))[1].target).toMatchObject({ places: [{ kind: 'floor', id: 'f1' }], excluded: ['reg_light.hall_3'] });
     });
 
-    test('the details: the place, who is in, others that are not shown, and why a run was not done', async ({ page }) => {
+    test('the details: the place, who is in, no hint of devices that the viewer may not see, and why a run was not done', async ({ page }) => {
       await boot(page, size);
       const id = await save(page, draft(FLOOR, [time('22:00:00')]),
-        "now.others = true; now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'late', detail: null }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 12 } }]");
+        "now.others = true; now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'late', detail: null }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 12, lost: 0 } }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 3, lost: 2 } }]");
       await page.evaluate(async (id) => {
         const { store } = window as unknown as { store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown> } };
         document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true }));
       }, id);
       const d = page.locator('schedule-drawer');
       await expect(d.locator('[data-section="target"] [data-target-line]')).toHaveText(/קומה 1 · תאורה/);
-      await expect(d.locator('[data-target-now]')).toContainText('ועוד התקנים שאינם ברשותכם.');
-      await expect(d.locator('[data-target-run]')).toHaveText([/לא בוצע: עברו יותר מ־10 דקות מהשעה/, /נשלח ל־12 התקנים/]);
+      await expect(d.locator('[data-target-now]'), 'the same words with and without more devices there').toHaveText(/^\s*5 התקנים נכללים עכשיו\.\s+התקן חדש מהסוג הזה \(תאורה\) יצטרף לבד\.\s*$/);
+      await expect(d.locator('[data-target-run]')).toHaveText([/לא בוצע: עברו יותר מ־10 דקות מהשעה/, /נשלח ל־12 התקנים$/, /נשלח ל־3 התקנים\. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם\.$/]);
       await expect(d.locator('[data-slot-row]')).toContainText('קומה 1');
       await expect(d.locator('[data-slot-row]')).not.toContainText('ללא התקן');
       await expect(d.locator('[data-open-picker]'), 'the details change nothing').toHaveCount(0);
@@ -206,12 +206,12 @@ test('only what may be turned off: a slot that turns on is an error, and cannot 
   await p.locator('[data-kind="lighting"]').click();
   await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
   await p.locator('[data-kind="climate"]').click();
-  await expect(p.locator('[data-off-only]')).toHaveText('בבחירה של אזור שלם אפשר רק לכבות: מיזוג.');
+  await expect(p.locator('[data-off-only]')).toHaveText('באזור שלם אפשר רק לכבות את המזגנים שבו.');
   await box(p, 'floor:f1').click();
   await expect(p.locator('[data-area-line]')).toContainText('3 התקנים נכללים עכשיו');
   await p.locator('[data-picker-ok]').click();
   await ed.locator('[data-editor-save]').click();
-  await expect(ed.locator('[data-validation-status]')).toContainText('בבחירה של אזור שלם אפשר רק לכבות: מיזוג.');
+  await expect(ed.locator('[data-validation-status]')).toContainText('באזור שלם אפשר רק לכבות את המזגנים שבו.');
   expect(await sent(page)).toHaveLength(0);
   await ed.locator('schedule-slot-panel [data-turn="off"]').click();
   await expect(ed.locator('schedule-slot-panel [data-turn="on"]')).toBeDisabled();

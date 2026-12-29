@@ -110,6 +110,7 @@ export interface TargetRun {
   started_at: string;
   slot: number;
   result: string;
+  /** Only of the devices that the viewer may see. `lost`: those that the person who saved may not operate any more. */
   detail: { members?: number; sent?: number; left_out?: number; lost?: number; gone?: string[] } | null;
 }
 
@@ -120,8 +121,6 @@ export interface SavedTargetNow extends TargetNow {
   saved_by: string | null;
   saved_at: string | null;
   runs: TargetRun[];
-  /** There are more devices there that the viewer may not see. */
-  others: boolean;
 }
 
 export const placeKey = (p: PlaceRef): string => `${p.kind}:${p.id}`;

@@ -3,7 +3,7 @@ import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type T
 import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
 import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
 import {
-  askedOf, effectLines, findPlace, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
+  askedOf, effectLines, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
   targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
@@ -88,6 +88,15 @@ test('the checks before the save: a place, a kind, and no turning on for what ma
   expect(validateDraft(d, ctx).errors.map((e) => e.code)).toEqual(['required']);
 });
 
+test('what is only turned off is said in a sentence', () => {
+  const all = [...KINDS, { value: 'heating', label: 'חימום', off_only: true }, { value: 'new', label: 'משהו חדש', off_only: true }];
+  expect(leftOnText(['climate', 'lighting'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים שבו.');
+  expect(leftOnText(['climate', 'screens'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים ואת הטלוויזיות והנגנים שבו.');
+  expect(leftOnText(['climate', 'screens', 'heating'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים, את הטלוויזיות והנגנים ואת החימום שבו.');
+  expect(leftOnText(['new'], all)).toBe('באזור שלם אפשר רק לכבות את משהו חדש שבו.');
+  expect(leftOnText(['lighting'], all)).toBe('');
+});
+
 test('a split gives each half what its own slots do', () => {
   const base = { ...emptyDraft(), name: 'שם', weekdays: ['daily' as const], slots: [{ start: '08:00:00', stop: null, actions: [] }, { start: '20:00:00', stop: null, actions: [] }], target: T };
   const plan = planSplit(base, base, { days: ['fri'], slots: [{ start: '09:00:00', stop: null, actions: [] }], turns: ['off'] });
@@ -141,6 +150,8 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   expect(leftOutText([out('protected'), out('other')])).toBe('2 לא נכללים.');
   const run = (result: string, detail: object | null = null) => runText({ started_at: '', slot: 0, result, detail });
   expect(run('sent', { sent: 12 })).toBe('נשלח ל־12 התקנים');
+  expect(run('sent', { sent: 12, lost: 0 }), 'the viewer may see none of those that were skipped').toBe('נשלח ל־12 התקנים');
+  expect(run('sent', {}), 'no number is given').toBe('נשלח');
   expect(run('sent', { sent: 1, lost: 2, gone: ['אגף מערב'] })).toBe('נשלח להתקן אחד. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם. נמחק: אגף מערב.');
   expect(run('late')).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
   expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');

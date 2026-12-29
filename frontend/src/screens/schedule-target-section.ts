@@ -68,8 +68,7 @@ export class ScheduleTargetSection extends LitElement {
     const words = kindWords(this.kinds.map((k) => k.value), this.kinds);
     const state = stateText(now);
     const head = state || `${countNow(membersIn(now).length)}.`;
-    const others = 'others' in now && now.others;
-    return html`<p data-target-now>${head} ${leftOutText(now.left_out)} ${others ? tr('ועוד התקנים שאינם ברשותכם.') : nothing}
+    return html`<p data-target-now>${head} ${leftOutText(now.left_out)}
         ${now.state === 'ready' && words ? tr('התקן חדש מהסוג הזה ({kinds}) יצטרף לבד.', { kinds: words }) : nothing}</p>
       ${playersText(now) ? html`<p class="gone" data-target-players><sw-icon name="warning" size="14"></sw-icon> ${playersText(now)}</p>` : nothing}
       ${joinedOf(now).length ? html`<p class="new" data-target-joined>${joinedText(joinedOf(now).length)}</p>` : nothing}`;
