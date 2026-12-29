@@ -50,6 +50,11 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 38 | ALERT-TYPES-ROWS-2850 | `3d9760bf0b` | `cc2ca511b1` |
 | 39 | STEP-UP-LOCAL-METHOD-2850, its last two commits (row 31) | `42c2b82a62` | `9c3f2de5e4` |
 | 40 | SHIFT-AREA-SWITCH-2850 | `b2371d3452` | `2795fb7795` |
+| 41 | RED-SPECS-2850 | `6bba83648e` | `f9f4087166` |
+| 42 | REVIEW-FIXES-UI-2850 | `b098e44cb0` | `e9adbaf884` |
+| 43 | NIGHTLY-SPECS-2850, with TESTS-SILENT-STALE-2850 (`7a248120f6`) | `fca0128fc6` | `7fc00214c6` |
+| 44 | PAGER-TOUCH-2850 | `cd78006763` | `01ac9f9be5` |
+| 45 | PICK-WHOLE-ROOM-2850, with its corrections | `07a28c9034` | `457e81f771`, and `7b25b63a63` for its sizes and two exports |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -97,7 +102,14 @@ its own side is taken, and the other lists of the file stay as in the train.
 - ALERT-TYPES-ROWS-2850: every alert that can go to a shift has its row on the page of the notifications; with a team the page is longer, up to 60 rows
 - STEP-UP-LOCAL-METHOD-2850, the last two commits: a message in "My account" after the code was removed. **Its text is not approved**
 - SHIFT-AREA-SWITCH-2850: the page access screen reads the switch of the shift area; screens only
+- RED-SPECS-2850: tests only, the specs that fell in the round of the draft (`RED-SPECS-2850.md`)
+- REVIEW-FIXES-UI-2850: three findings of the review of the screens (`REVIEW-FIXES-UI-2850.md`)
+- NIGHTLY-SPECS-2850: tests and test tooling only, the browser specs that run on request run in the nightly check
+- PAGER-TOUCH-2850: the keys that turn the pages of every list are large enough for a finger (`PAGER-TOUCH-2850.md`)
+- PICK-WHOLE-ROOM-2850: one press marks a whole room or floor in the pickers of a schedule, an automation and a scene (`PICK-WHOLE-ROOM-2850.md`). It adds texts
+- in the train itself: the two pictures of the kiosk tiles (`8e6d303eeb`), and `evidence-automations-list`, which pressed twice within the time that OPERATE-ONCE-2850 counts as one press (`eeee889230`)
 
+The head of the train before the rows 44 and 45 is `eeee889230`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-PICK`; before the rows 41 to 43 it is `b96f90cf7e`, kept as `local/TRAIN-2850-DRAFT-BEFORE-RED`.
 The head of the train before the rows 39 and 40 is `6075c2c16b`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-TWO`.
 The head of the train before the rows 33 to 38 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
 The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
@@ -139,7 +151,7 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 - [ ] 2.84.0 is published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] after the last merge that changes a list, `python scripts/design_ratchet.py --update` again, in a commit of its own (written on 28.12.2026: `option-old-mark` 615, `option-half-marked` 34)
-- [ ] the two pictures `mr-kiosk-stats` are taken again on the test server (CAMERAS-OFF-ZERO-2850)
+- [x] the two pictures `mr-kiosk-stats` are taken again on the test server (CAMERAS-OFF-ZERO-2850; 29.12.2026, `8e6d303eeb`)
 - [ ] the owner approved the two English texts of ISSUE-DIALOG-EN-2850, the texts of SIGN-OUT-WAIT-2850 and the two of SEND-ONCE-2850 (**not approved** on 28.12.2026)
 - [ ] `scripts/gate/lint_spec_lane.py --new-since <base>` finds nothing on the last head. On 28.12.2026, after the merges, with `442c16bc07` as the base: nothing
 - [ ] the budget of the entry chunk is measured again on the last head: at `b5c85d1969` it is 694,571 B of 699,000 (gzip), 4,429 B are left
@@ -200,4 +212,26 @@ none failed. The row 38 came after them. NOT_RUN on the merged tree: the screen 
 
 The base 2.83.1, on a copy of the tree with the rows 1 to 38 and `2dcb6ef5d0` (the head that the full gate of 2.83.1 checked; the published head adds only documents and the register): 234 cases of the
 screen specs of the alarm, 33 of two server files, the types, ESLint, the unused exports and all the static checks - passed. The copy and the merged tree differ only in documents and the register.
-The results on the merged tree itself are written here after they ran.
+
+On `b96f90cf7e`, on the test server: 428 lines in two lists and the whole set of unit specs. 18 fell; every one was looked into. All were in the tests (the rows 41 and 43 and the two pictures), but for the keys that
+turn the pages, which are the row 44.
+
+The last round, 29.12.2026, after the rows 41 to 45. The code of the product is the same from `7b25b63a63` on; after it came only two pictures and two waits of specs.
+
+| Head | Ran | Result |
+|---|---|---|
+| `7b25b63a63` | Workstation: the types of the app and of the tests, ESLint, the unused exports, the design ratchet | passed |
+| `457e81f771` | Workstation: the other static checks | passed |
+| `457e81f771` | Test server: the whole set of unit specs | 8,993 passed, 36 skipped, none failed |
+| `457e81f771` | Test server: `layout-electricity`, `customer-strip-one-frame-2820`, `evidence-review-2600c-fixes`, `evidence-device-activity`, `pager-touch-2850`, `bills-list-guess-2850`, and 41 server files | passed |
+| `7b25b63a63` | Test server: the editors of a schedule, an automation and a scene, six files | five passed, one case of the sixth fell on a wait (below) |
+| `7b25b63a63` | Test server: the browser specs that run on request (`fixture_job.py --nightly`), in six groups | five groups passed; the group of the page access: one case of nine fell under the load, the first screen was not up in 30 seconds. On `f1807b3ebb` the file ran alone twice, nine of nine both times. A run under the load on purpose: NOT_RUN yet |
+| `7b25b63a63` | Test server: `evidence-devices`, `evidence-home-screen`, `evidence-camera-card`, with their own server | many fell: the fake bridge gave up after a minute, before the backend was up. It waits five minutes now (`e2087182df`). On that head `evidence-home-screen` passed; `evidence-devices` was cut off at its limit of time with four cases that fell, not explained yet |
+| `7b25b63a63`, `f1807b3ebb` | Test server: the 66 pixel files | two pictures changed, by the row 44 (taken again and looked at), and two more on the tablet in `visual-matrix` (`05db56a757`); the files that fell under the load ran again alone, 130 passed |
+| `f1807b3ebb` | Test server: the two waits for the schedules page, with eight side by side | 120 of 120; with 5 seconds 9 of 120 fell. When the page is never drawn both specs still fall, at that line |
+
+- the lint of the server code (ruff) has findings in test files only, as before: a fixture that is imported by name
+- `test_fix_cd5_2573.py`, the mail cases, fell once on another branch. **Not explained.** It did not come back in 8 runs here, up to a load of 62
+
+NOT_RUN: the full gate; the whole server suite; the browser specs that neither list names (both are running now, in parts: what ran is written here at the end); `evidence-notify-live`, `evidence-video` and `evidence-bubble-screens`, which no job runs; the unit specs on the last head itself; a real
+phone, and any site.

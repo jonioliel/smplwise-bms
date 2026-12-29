@@ -1935,7 +1935,7 @@ def _serve_control() -> None:
 
 
 def _pair() -> None:
-    for _ in range(120):
+    for _ in range(600):  # five minutes: on a busy machine the backend needs more than one
         try:
             if ping(MODEL.bridge_version) == 200:
                 print(f"media_fake_ha: bridge paired (version {MODEL.bridge_version})", flush=True)
