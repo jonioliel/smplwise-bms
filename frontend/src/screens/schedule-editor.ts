@@ -563,7 +563,7 @@ export class ScheduleEditor extends LitElement {
       gap: 6px;
     }
     .idle {
-      margin: 6px 0 0;
+      margin: var(--sw-s-1h) 0 0;
       color: var(--sw-text-2);
       font-size: var(--sw-fs-sm);
     }

@@ -6,11 +6,11 @@ export interface Place {
   id: string;
   name: string;
 }
-export interface RoomGroup<T> {
+interface RoomGroup<T> {
   room: Place | null;
   items: T[];
 }
-export interface FloorGroup<T> {
+interface FloorGroup<T> {
   floor: Place | null;
   rooms: RoomGroup<T>[];
 }

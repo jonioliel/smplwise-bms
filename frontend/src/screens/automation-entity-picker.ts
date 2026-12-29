@@ -131,7 +131,7 @@ export class AutomationEntityPicker extends LitElement {
       }
       /* the heading as a row of the menu: its box stands in the column of the devices' own */
       .prow.whole {
-        min-block-size: 44px;
+        min-block-size: var(--sw-check-touch);
         font: inherit;
         color: inherit;
       }
@@ -149,7 +149,7 @@ export class AutomationEntityPicker extends LitElement {
       .left,
       .note {
         margin: 0;
-        padding-inline: 10px;
+        padding-inline: calc(var(--sw-s-1) + var(--sw-s-1h));
         font-size: var(--sw-fs-xs);
         color: var(--dv-text-2);
       }

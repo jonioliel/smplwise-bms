@@ -153,12 +153,12 @@ export class ScheduleEntityPicker extends LitElement {
     label.whole {
       flex: 1;
       display: grid;
-      grid-template-columns: 22px 1fr auto;
+      grid-template-columns: calc(var(--sw-s-4) + var(--sw-s-1h)) 1fr auto;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       min-inline-size: 0;
-      min-block-size: 36px;
-      padding-inline: 4px;
+      min-block-size: calc(var(--sw-s-8) + var(--sw-s-1));
+      padding-inline: var(--sw-s-1);
       border-radius: var(--sw-r-sm);
       cursor: pointer;
     }
@@ -167,21 +167,21 @@ export class ScheduleEntityPicker extends LitElement {
       overflow-wrap: anywhere;
     }
     h4:has(label.whole) {
-      margin-block: 10px 0;
+      margin-block: calc(var(--sw-s-1) + var(--sw-s-1h)) 0;
     }
     h4.floor {
-      margin-block-start: 18px;
+      margin-block-start: var(--sw-s-4h);
       font-size: var(--sw-fs-base);
       font-weight: var(--sw-fw-bold);
     }
     .left {
-      margin: 0 0 4px;
-      padding-inline-start: 34px;
+      margin: 0 0 var(--sw-s-1);
+      padding-inline-start: calc(var(--sw-s-4) + var(--sw-s-4h));
       color: var(--sw-text-3);
       font-size: var(--sw-fs-xs);
     }
     .note {
-      margin: 0 0 8px;
+      margin: 0 0 var(--sw-s-2);
       color: var(--sw-text-2);
       font-size: var(--sw-fs-sm);
     }
@@ -201,9 +201,9 @@ export class ScheduleEntityPicker extends LitElement {
         background: var(--sw-surface-2);
       }
     }
-    @media (max-width: 768px), (pointer: coarse) {
+    @media (max-width: 48em), (pointer: coarse) {
       label.whole {
-        min-block-size: 44px;
+        min-block-size: var(--sw-check-touch);
       }
       .foot {
         flex-basis: 100%;
