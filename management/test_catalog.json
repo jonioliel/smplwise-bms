@@ -41406,12 +41406,14 @@
       "bash scripts/gate/release_gate2.sh pilot/TRAIN-2831 --full"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-BACKUP-KEEPS-RULES-2850-1",
@@ -41430,12 +41432,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-EMERGENCY-NEVER-WAITS-2850-1",
@@ -41454,12 +41458,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-emergency-never-waits-2850.spec.ts tests/unit-physical-press-2830.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-HA-CONNECT-HANG-2850-1",
@@ -41478,12 +41484,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_ha_connect_hang_2850.py smplwise_vms/backend/tests/test_followups_2406.py smplwise_vms/backend/tests/test_ha_restart_status.py smplwise_vms/backend/tests/test_ha_sync_1000.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-UPGRADE-NOTICE-2850-1",
@@ -41502,12 +41510,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_upgrade_notice_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-DISARM-NOT-CURRENT-2850-1",
@@ -41526,12 +41536,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_disarm_not_current_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   },
   {
     "id": "AT-TESTS-SILENT-STALE-2850-1",
@@ -41550,11 +41562,13 @@
       "python -m pytest smplwise_vms/backend/tests/test_midnight_wait_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.83.1."
+    "status": "PASS",
+    "commit": "2dcb6ef5d",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2831-TRAIN.md section 8; tag v2.83.1"
+    ],
+    "executed_at": "2026-12-29",
+    "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
   }
 ]

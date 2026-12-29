@@ -61177,7 +61177,7 @@
     "test_ids": [
       "AT-RELEASE-2831-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -61190,10 +61190,11 @@
       "docs/changes/RELEASE-2831-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/TRAIN-2831. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/TRAIN-2831. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61228,10 +61229,11 @@
       "docs/changes/BACKUP-KEEPS-RULES-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/BACKUP-KEEPS-RULES-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/BACKUP-KEEPS-RULES-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61266,10 +61268,11 @@
       "docs/changes/EMERGENCY-NEVER-WAITS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/EMERGENCY-NEVER-WAITS-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/EMERGENCY-NEVER-WAITS-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61304,10 +61307,11 @@
       "docs/changes/HA-CONNECT-HANG-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/HA-CONNECT-HANG-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/HA-CONNECT-HANG-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61342,10 +61346,11 @@
       "docs/changes/UPGRADE-NOTICE-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/UPGRADE-NOTICE-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/UPGRADE-NOTICE-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61380,10 +61385,11 @@
       "docs/changes/RELEASE-2831-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/DISARM-NOT-CURRENT-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/DISARM-NOT-CURRENT-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   },
   {
@@ -61418,10 +61424,11 @@
       "docs/changes/RELEASE-2831-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.83.1; developed on pilot/TESTS-SILENT-STALE-2850. Nothing of it is in 2.83.0"
+      "2026-12-29: Registered for 2.83.1; developed on pilot/TESTS-SILENT-STALE-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2dcb6ef5d",
     "actual_cost_usd": null
   }
 ]

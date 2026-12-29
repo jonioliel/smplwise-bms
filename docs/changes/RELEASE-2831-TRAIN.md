@@ -40,3 +40,16 @@ An open line stops the publish (`rel2831.py rows`).
 ## 7. Checks so far
 
 The documents of the rows say what ran on the workstation. The short checks and the full gate run on the test server after this commit; their results are section 8.
+
+## 8. The release gate and the publish (2026-12-29)
+
+## 8. The release gate and the publish (2026-12-29)
+
+* **Run 1, full (`tr2831r1`):** at `2dcb6ef5d0`, 28.12 23:12 to 29.12 03:41 UTC, 268 min: **PASS**.
+  Server 63,482 passed, none failed, 41 skipped. Screens on the build 39,885 passed, on the development server 1,823, on the fixture server 324; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page, the release check and the build of the add-on. No failure.
+  One browser test timed out once (60 seconds) in the full run and passed when it ran again alone: `evidence-tenants-payments-2690`, "a notice that comes and goes over the lists", on a desktop.
+* **Before the gate** the short checks found one source scan that had to know a new count. It is a line in a test, `2dcb6ef5d0`; the screens were built before it and it does not touch them.
+* **No migration.** The structure of the database is that of 2.83.0.
+* **NOT_RUN:** `evidence-backup`, `evidence-home-screen`, `evidence-wiskey-embed` and `evidence-media-live`, which need a live system or a backend of their own.
+* **Not measured:** no real site, no real alarm panel, loudspeaker or door; they were simulated.
+* Nothing was installed at a site.

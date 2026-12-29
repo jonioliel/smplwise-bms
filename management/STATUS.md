@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-28T22:30:27.718956+00:00
+Generated: 2026-12-29T03:45:31.963357+00:00
 
 Tasks: 1467 | Requirements: 1583 | Tests: 1600 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 39
 - BLOCKED: 27
-- DONE: 567
+- DONE: 568
 - IN_PROGRESS: 3
-- REVIEW: 831
+- REVIEW: 830
 
 ## Release scope counts
 - BETA: 20
@@ -1515,7 +1515,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [LIVE-SPECS-2830](tasks/LIVE-SPECS-2830.md) | V2 | REVIEW | Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only) | — |
 | [RESIDENT-VIEW-SUMS-2830](tasks/RESIDENT-VIEW-SUMS-2830.md) | V2 | REVIEW | The customer's card shows the sum of a bill as the residents' app shows it | — |
 | [STICKER-BACKUP-NAMED-2830](tasks/STICKER-BACKUP-NAMED-2830.md) | V2 | REVIEW | The tables of the stickers in what a backup holds | — |
-| [RELEASE-2831-TRAIN](tasks/RELEASE-2831-TRAIN.md) | V2 | REVIEW | Release 2.83.1: the train, its full gate and its publish | RELEASE-2830-TRAIN |
+| [RELEASE-2831-TRAIN](tasks/RELEASE-2831-TRAIN.md) | V2 | DONE | Release 2.83.1: the train, its full gate and its publish | RELEASE-2830-TRAIN |
 | [BACKUP-KEEPS-RULES-2850](tasks/BACKUP-KEEPS-RULES-2850.md) | V2 | REVIEW | Four choices of an installation are part of its backup | — |
 | [EMERGENCY-NEVER-WAITS-2850](tasks/EMERGENCY-NEVER-WAITS-2850.md) | V2 | REVIEW | An emergency and disarming wait for nothing | — |
 | [HA-CONNECT-HANG-2850](tasks/HA-CONNECT-HANG-2850.md) | V2 | REVIEW | A connection that is taken and never answered | — |
