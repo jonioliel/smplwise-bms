@@ -156,6 +156,7 @@ export interface AutomationsCatalogEntity {
   missing: boolean;
   triggers: string[];
   actions: string[];
+  hvac_modes?: string[];
 }
 
 export interface AutomationsCatalogNotifyTarget {

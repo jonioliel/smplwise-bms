@@ -112,6 +112,7 @@ class AutomationsCatalogEntity(ExactModel):
     missing: bool
     triggers: list[str]
     actions: list[str]
+    hvac_modes: list[str] = None
 
 
 class AutomationsCatalogNotifyTarget(ExactModel):

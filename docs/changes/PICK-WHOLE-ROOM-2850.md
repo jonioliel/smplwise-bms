@@ -24,6 +24,7 @@ were one group. A choice that does not fit in one schedule was refused after the
     unless the schedule started from a template about them: its kind counts as one that the slot holds.
   With several slots a press takes only what every one of them takes. What it leaves is counted in the same line, and a choice of one device is unchanged.
 - The same rule in an automation's action (its action says whether it turns off) and in a scene. A scene keeps the state that each device is in, so it counts as one that sets a value.
+  What is marked counts at once there, also while the picker is open. While an empty scene gets its first rooms, a room with switches only does not keep the lights of the next one out.
 - The catalogues also leave out what no group action starts from: a setting of a device, a hidden or disabled entity, a switch of the scheduler, what an approved media device is operated by, and
   a player that is not an approved screen (`SwitchPolicy.reached`).
 - With a search on, the box and its count are about what is shown only.
