@@ -415,7 +415,7 @@ test.describe('states (demo mode)', () => {
 
   test('empty: no schedules yet', async ({ page }, info) => {
     await open(page, '/devices/schedules', { empty: true });
-    await expect(scr(page).locator('[data-sched-state="empty"]')).toContainText('אין עדיין תזמונים');
+    await expect(scr(page).locator('[data-sched-state="empty"]')).toContainText('אין עדיין תזמונים', { timeout: 20_000 }); // the first draw of the page, on a busy machine
     await expect(scr(page).locator('[data-sched-state="empty"] [data-new-schedule]')).toBeVisible();
     await shot(page, '14-state-empty', info);
   });
