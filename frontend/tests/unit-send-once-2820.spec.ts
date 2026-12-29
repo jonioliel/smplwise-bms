@@ -5,6 +5,7 @@ import { messagesApi } from '../src/api/tickets-messages';
 import { ticketsRfqApi } from '../src/api/tickets-rfq';
 import { draftOf, inputOf, newDraft } from '../src/notices/model';
 import { resendNotice, type Notice } from '../src/api/notices';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // SEND-ONCE-2820: the answer of a send was lost and the person pressed again. The second press carries the first one's id, so the server
 // (smplwise_vms/backend/tests/test_send_once_2820.py) answers with the message that left instead of sending another. Each test runs
@@ -115,3 +116,5 @@ test('a new notice has one id for as long as its dialog is open, another dialog 
   const stored = { id: 'n1', title: 'א', body: '', severity: 'info', pinned: false, starts_at: '2026-12-25T08:00:00Z', ends_at: null, boards: [], audience: { everyone: true }, status: 'draft' } as unknown as Notice;
   expect('client_request_id' in inputOf(draftOf(stored))).toBe(false);
 });
+
+leavesNoGlobals();

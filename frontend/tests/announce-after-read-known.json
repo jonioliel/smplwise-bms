@@ -1,5 +1,6 @@
 {
  "after": {
+  "components/sw-second-factor.ts SwSecondFactor.submit": "the message and the state of the switch are the answer of the action itself; what is read beside it is the recovery codes and the note about the local network",
   "components/media-player-panel.ts MediaPlayerPanel.confirmCmd": "reads the player itself until it shows the asked state, and says \"not confirmed\" when it does not",
   "customer-card/new-number.ts NewNumberBills.answer": "says no \"done\": the event tells the card around the row to read again. It is sent only where the row does not read by itself, with the server's answer of the write, and a card that could not read says so with a key to try again",
   "generator/gen-alerts-page.ts GenAlertsPage.mute": "the message is built from the answer of the action itself (until when the alerts are muted), not from the list",
@@ -37,9 +38,7 @@
   "components/sw-offbox-backup.ts SwOffboxBackup.doRestore",
   "components/sw-offbox-backup.ts SwOffboxBackup.test",
   "components/sw-partner-api-card.ts SwPartnerApiCard.run",
-  "components/sw-remote-sessions.ts SwRemoteSessions.revoke",
-  "components/sw-remote-sessions.ts SwRemoteSessions.revokeAll",
-  "components/sw-second-factor.ts SwSecondFactor.submit",
+  "components/sw-remote-sessions.ts SwRemoteSessions.end",
   "components/sw-user-factors.ts SwUserFactors.reset",
   "door-windows/holidays.ts DoorHolidays.confirm",
   "elevators/elevator-settings.ts ElevatorSettings.run",
@@ -114,7 +113,7 @@
   "tenants/tenants-residents.ts TenantsResidents.onSaved",
   "tenants/tenants-residents.ts TenantsResidents.removeResident",
   "tenants/tenants-residents.ts TenantsResidents.removeUnit",
-  "tickets/intake-queue.ts TicketsIntakeChip.run",
+  "tickets/intake-queue.ts TicketsIntakeChip.decided",
   "tickets/vendor-accounts.ts TicketsVendorAccounts.confirmPaid"
  ]
 }

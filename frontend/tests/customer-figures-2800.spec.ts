@@ -39,14 +39,15 @@ for (const [width, height] of [[360, 740], [768, 1024], [1024, 768], [1366, 768]
       await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
       const strip = page.locator('customer-unit-strip');
       await expect(strip).toContainText('1,595,222.95');
-      await expect(strip).toContainText(today ? 'נובמבר 2026' : 'נובמבר');
-      const cut = await strip.evaluate(async (host) => {
+      const { cut, text } = await strip.evaluate(async (host) => {
         const el = host as HTMLElement & { tight: boolean; updateComplete: Promise<unknown> };
         el.tight = false; // with all the figures, before it measures its room again
         await el.updateComplete;
-        return [...(el.shadowRoot?.querySelectorAll<HTMLElement>('dd') ?? [])].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.textContent?.trim()} (${e.scrollWidth} in ${e.clientWidth})`);
+        const long = [...(el.shadowRoot?.querySelectorAll<HTMLElement>('dd') ?? [])].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.textContent?.trim()} (${e.scrollWidth} in ${e.clientWidth})`);
+        return { cut: long, text: el.shadowRoot?.textContent ?? '' };
       });
       expect(cut).toEqual([]);
+      expect(text, 'the month as this day writes it').toContain(today ? 'נובמבר 2026' : 'נובמבר');
     });
   }
 }

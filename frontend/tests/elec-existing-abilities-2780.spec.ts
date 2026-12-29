@@ -788,8 +788,15 @@ test('electricity: the list of the bills', async ({ page, led }) => {
   await led.can('EB-01', async () => {
     await led.open(`${EL}/bills`);
     await led.ready('bills');
-    await expect(rows()).toHaveCount(12);
     const sent = led.see('[data-bill-row="b102"]');
+    await expect(sent).toBeVisible();
+    const onPage = await rows().count(); // a page holds what the window has room for, and the pager has the rest
+    if (onPage < 12) {
+      await led.see('[data-bill-pager] [data-pager-next]').click();
+      await expect(rows()).toHaveCount(12 - onPage);
+      await led.see('[data-bill-pager] [data-pager-prev]').click();
+    }
+    await expect(rows()).toHaveCount(onPage);
     await expect(sent).toContainText(/2026-\d\d-\d{4}/);
     await expect(sent).toContainText(/\d\d\.\d\d\.2026/);
     await expect(sent).toContainText('נשלח');
