@@ -53,6 +53,20 @@ note it here when done. `evidence-local-user-create-2438` (group `arx`, desktop,
 (CR-LOCAL-USER-CREATE-2438: the Arx-users create form and the administrator-set password on the real backend). `evidence-custom-roles` uses group `devices_floor`, which runs `seed_floor_plan.py` (a site / floor with a
 published plan and two cameras through the backend's own routes) because that spec was written against the developer database.
 
+## The nightly set: specs that run only on request (NIGHTLY-SPECS-2850)
+`python scripts/fixture_job.py --nightly [--no-build]` runs the specs with `"nightly": true` and nothing else: 16 files that skip themselves in every
+gate because nobody sets their variable. A spec is either `gate` or `nightly`, never both; no gate reads the flag, so a gate's list and length stay as
+they are. One size per spec. Groups: `nightly_pictures` (no backend), `nightly_dev` (pages that are not in the build), `nightly_people`
+(`devices_fake_ha.py` + `seed_nightly_people.py`: a floor, more people, more than four cameras, events of today), `nightly_alarm`, `nightly_pages`
+(`tests/support/page_access_server.py`).
+
+Keys of this job alone, which a group with a gate spec may not use (a test says so): `"server": "dev"` (the Vite dev server through
+`frontend/scripts/dev-server.mjs`, with a dependency cache of its own), `script_args`, and the placeholder `{data}` (the group's data folder).
+Every `FIXTURE_RESULT` line ends with `secs=`.
+
+A new spec file that runs only on request and is in no group fails `npm run lint:tests` (rule `arx/on-request-spec`,
+`frontend/scripts/on-request-rule.mjs`). The files that existed before the rule are in `frontend/tests/on-request-known.json`; that list only gets shorter.
+
 ## Runner files (private/runner, gitignored; backups beside them, suffix `.bak-fixture-20261006`)
 `run_remote.sh` (new `fixture` mode, shared lock for visual and fixture), `run_smart.py` (`JOB_MODE["fixture"] = "fixture"`, usage text),
 `run_smart_README_HE.md`, `tests/test_run_smart.py` (one new test). Install `run_remote.sh` as `~/run_remote.sh` on the runner.

@@ -1,6 +1,7 @@
 {
   "_comment": "Single source for the Playwright specs that need a live fixture backend. Read by scripts/gate/release_gate.py (only specs with gate=true: FIXTURE_SPECS) and by scripts/fixture_job.py (the `fixture` job of private/runner/run_smart.py). Do not change a gate flag without noting it in docs/operations/RUNNER_FIXTURE_JOB.md.",
   "_schema": "GATE-FIXTURE-LANE-2530. A group = one throwaway backend (or none) + one vite preview of frontend/dist. script: the fixture backend (null = no backend: mocked specs that only need their env; the preview proxies to a dead port). seed: run after the backend is up. backend_env: extra env of the backend. pw_env: env of Playwright. extra_ports: free ports right above the API port (default 1). then: follow-up stages on the SAME data dir - the backend restarts on the same port with the stage's backend_env and the group's specs run again with the stage's pw_env merged in. specs: {name: {gate, projects}}; a spec may sit in more than one group (other env). Placeholders in backend_env / pw_env values: {port} (the API port), {port+N}, {out} (a fresh output folder of the group under the run's logs). A spec with gate=true runs in every tier-L release gate (the fixture lane, docs/testing/GATE_LANES.md section 5) and in a GATE_LANE=fixture run (scripts/gate/fixture_lane.sh).",
+  "_nightly": "NIGHTLY-SPECS-2850. nightly=true: specs that skip themselves in every gate because nobody asks for them; `scripts/fixture_job.py --nightly` runs exactly these, one size each. No gate reads the flag, and a spec never carries both. Keys and a placeholder of the job alone (so never in a group with a gate spec): server = dev (the Vite dev server, for pages that are not in the build), script_args (arguments of the backend script), {data} (the group's data folder).",
   "_hud_layout":"the layout guard of the HUD over the floor map reads every skin at 390 / 768 / 1440 px (~18 min on the runner): two specs / groups (evidence-hud-layout-live.spec.ts: classic, domus, tesla; -b: bubble, crystal) keep each under the fixture job's 20-minute group limit; SW_HUD_SHOTS=1 also writes the pictures into docs/design/evidence/hud-layout/ (untracked on the runner; copy them back, look at them, commit the ones that are evidence)",
   "groups": {
     "devices": {
@@ -131,6 +132,55 @@
       "pw_env": {"SW_SHOTS": "1", "SW_SHOTS_PHASE": "gate", "SW_SHOTS_DIR": "{out}"},
       "specs": {
         "hand-switch-home-edit-2500-shots.spec.ts": {"gate": true, "projects": ["desktop"]}
+      }
+    },
+    "nightly_pictures": {
+      "script": null,
+      "pw_env": {"SW_EVIDENCE": "1", "SW_SHOTS": "{out}"},
+      "specs": {
+        "evidence-page-access-2770.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-customers-2790.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-customer-turnover-2780.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-customer-resident-view-2810.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-customer-card-mockup-2780.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]}
+      }
+    },
+    "nightly_dev": {
+      "script": null,
+      "server": "dev",
+      "pw_env": {"SW_EVIDENCE": "1", "SW_STICKERS": "1", "SW_SHOTS": "{out}"},
+      "specs": {
+        "evidence-bill-one-word-2810.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "report-sticker-2820.spec.ts": {"gate": false, "nightly": true, "projects": ["mobile"]}
+      }
+    },
+    "nightly_people": {
+      "script": "frontend/tests/fixtures/devices_fake_ha.py",
+      "seed": "frontend/tests/fixtures/seed_nightly_people.py",
+      "pw_env": {"SW_LIVE": "1", "SW_DEVICES_FIXTURE": "1", "SW_DB_PATH": "{data}/smplwise.db"},
+      "specs": {
+        "evidence-custom-roles.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-groups-delegation.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-kiosk-principal.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-access.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-camera-scope.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-kiosk.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]},
+        "evidence-review-fixes.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]}
+      }
+    },
+    "nightly_alarm": {
+      "script": "frontend/tests/fixtures/devices_fake_ha.py",
+      "pw_env": {"SW_LIVE": "1", "SW_ALARM_FIXTURE": "1", "SW_SHOTS": "{out}"},
+      "specs": {
+        "evidence-alarm.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]}
+      }
+    },
+    "nightly_pages": {
+      "script": "frontend/tests/support/page_access_server.py",
+      "script_args": ["{port}", "{data}/new"],
+      "pw_env": {"SW_PAGE_SERVER": "1"},
+      "specs": {
+        "page-access-server-2770.spec.ts": {"gate": false, "nightly": true, "projects": ["desktop"]}
       }
     }
   }
