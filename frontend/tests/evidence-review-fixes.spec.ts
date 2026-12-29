@@ -96,6 +96,6 @@ test.describe('live review fixes (SW A)', () => {
     expect(rows.length).toBeGreaterThan(0);
     await page.goto('/?design=a#/investigate/reviews');
     const ev = page.locator('investigate-events');
-    await expect(ev.locator('[data-mode-windows]')).toHaveAttribute('selected', '', { timeout: 30000 });
+    await expect(ev.locator('[data-mode-windows]')).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
   });
 });
