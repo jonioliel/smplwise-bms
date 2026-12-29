@@ -50,7 +50,7 @@ The numbers above the electricity meters are of the sub-area that is chosen (`GE
   without a scroll; opening several of them at once may scroll.
 - A chosen sub-area shows its rooms only, in the card, in the tiles and in the list of the lights. Its counts are of those rooms. Nothing there acts on all of it at once: the group actions reach
   a room, a floor or the building, and the floor's own action would act on the whole floor.
-- The tiles keep the order that was set for the floor, inside each sub-area. A tile that was hidden there is not counted in the row of its sub-area, and a sub-area whose tiles are all hidden has no row. The layout editor works on the whole floor, as before.
+- The tiles keep the order that was set for the floor, inside each sub-area. A tile that was hidden there is not counted in the row of its sub-area, and a sub-area whose tiles are all hidden has no row. The layout editor works on the whole floor, as before, also on a divided floor that was never arranged. A chosen sub-area whose tiles are all hidden is empty, with no words about it, as a floor is.
 - The room's picker is grouped, and its caption names the sub-area. The list for moving a device to another room names it beside the room.
 - With several buildings, a sub-area shows the rooms of the building that is open; one with no room there is left out.
 
@@ -58,4 +58,4 @@ The numbers above the electricity meters are of the sub-area that is chosen (`GE
 Permissions by sub-area, turning a whole sub-area on or off, a schedule on a sub-area, reports and the map.
 
 ## Checks
-`tests/test_floor_sub_areas_2850.py`, `tests/test_floor_sub_areas_rows_2850.py`, `tests/test_floor_sub_areas_review_2850.py`, and of the screens `unit-floor-sub-areas-home-2850`, `unit-floor-sub-areas-logic-2850`, `unit-floor-sub-areas-filters-2850`, `unit-floor-sub-areas-screens-2850` and `unit-floor-sub-areas-trees-2850`. The checks that ran are in the notes of the train.
+`tests/test_floor_sub_areas_2850.py`, `tests/test_floor_sub_areas_rows_2850.py`, `tests/test_floor_sub_areas_review_2850.py`, and of the screens `unit-floor-sub-areas-home-2850`, `unit-floor-sub-areas-logic-2850`, `unit-floor-sub-areas-layout-2850`, `unit-floor-sub-areas-filters-2850`, `unit-floor-sub-areas-screens-2850` and `unit-floor-sub-areas-trees-2850`. The checks that ran are in the notes of the train.
