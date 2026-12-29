@@ -240,15 +240,22 @@ export class SwPasskeys extends LitElement {
       const opts = await registrationOptions();
       const credential = await createPasskey(opts.publicKey);
       await registerPasskey(credential, this.label.trim() || undefined);
+      this.changed();
       this.label = '';
       this.message = lit('passkeyAdded');
       this.data = await ownPasskeys();
     });
   }
 
+  /** STEP-UP-LOCAL-METHOD-2850: the overview and the authenticator card read again, as after a change of a phone key. */
+  private changed() {
+    this.dispatchEvent(new CustomEvent('factors-changed', { bubbles: true, composed: true }));
+  }
+
   private removeOne(id: string) {
     void this.run(async () => {
       await removePasskey(id);
+      this.changed();
       this.armed = '';
       this.message = lit('passkeyRemoved');
       this.data = await ownPasskeys();

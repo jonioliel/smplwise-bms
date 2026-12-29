@@ -25,7 +25,7 @@ LOCAL_PURGE_WORD = confirm_words.he("privacy_local_purge")  # REL2140 M-1: typed
 LOCAL_ONLY_IDENTITY_KEYS = ("security.local_public_url", "security.local_passkey_first", "security.local_passkey_android")
 LOCAL_ONLY_HE = "שינוי ההגדרה הזו אפשרי רק בגישה מקומית: פתחו את המערכת מתוך Home Assistant או ברשת המקומית."
 
-STEP_UP_LOCAL_HE = "כדי לבקש אישור גם ברשת המקומית צריך קודם קוד מאפליקציית אימות: מפעילים אותו ב״החשבון שלי״. מפתח טלפון ומפתח גישה לא תמיד עובדים מהדפדפן ברשת המקומית. עד אז משאירים את ״גם ברשת המקומית״ כבוי."
+STEP_UP_LOCAL_HE = "כדי לבקש אישור גם ברשת המקומית צריך קוד מאפליקציית אימות. מוסיפים אותו ב״החשבון שלי״. עד אז ״גם ברשת המקומית״ נשאר כבוי, כי מפתח טלפון ומפתח גישה לא תמיד עובדים שם."
 
 def _local_only_identity_key(conn: sqlite3.Connection, request: Request, principal: Principal, key: str) -> None:
     """USR2 review RELEASE_264 F4 (and the P2B/P3 review's F9): the settings that shape WHO can sign in to an Arx-only identity - the

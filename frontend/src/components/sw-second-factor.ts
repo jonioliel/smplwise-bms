@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import './sw-button';
 import { loadFailed } from './load-state';
 import { ApiError, describeError } from '../api/client';
-import { confirmEnrolment, disableSecondFactor, factorOverrides, factorResetCheck, factorUsers, isRecoveryCode, recoveryStatus, regenerateRecoveryCodes, resetFactor, secondFactorStatus, setFactorOverride, startEnrolment, type Enrolment, type FactorOverride, type FactorOverrides, type FactorResetCheck, type RecoveryStatus, type SecondFactorStatus } from '../api/second-factor';
+import { confirmEnrolment, disableSecondFactor, factorOverrides, factorResetCheck, factorUsers, isRecoveryCode, recoveryStatus, regenerateRecoveryCodes, resetFactor, secondFactorStatus, setFactorOverride, startEnrolment, stepUpStatus, type Enrolment, type FactorOverride, type FactorOverrides, type FactorResetCheck, type RecoveryStatus, type SecondFactorStatus } from '../api/second-factor';
 import { refused, renderResetConfirm, resetConfirmStyles, resetErrorText, typedMatches } from './factor-reset-confirm';
 import { t, tf } from '../i18n/he';
 import { dayText } from '../api/day-format';
@@ -132,6 +132,17 @@ const SHARED = css`
     font-size: var(--sw-fs-xs);
     color: var(--sw-warning-text);
   }
+  .left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sw-s-2);
+    margin-block: var(--sw-s-1);
+  }
+  .left .warn {
+    flex: 1 1 14em;
+    margin: 0;
+  }
   .codes {
     display: grid;
     grid-template-columns: repeat(2, max-content);
@@ -170,6 +181,16 @@ const SHARED = css`
     outline-offset: var(--sw-focus-offset);
   }
 `;
+
+/** STEP-UP-LOCAL-METHOD-2850: the code was removed on this page, and nobody closed the message or added a code since. Kept outside the card, so the
+ * message is there again when the account is opened again. */
+let removedHere = false;
+
+/** Asked on the local network too, by a person who has a method but not the authenticator code. A person with no method at all is not asked. */
+async function localNeedsCode(): Promise<boolean> {
+  const s = await stepUpStatus();
+  return s.enabled && s.local_channel && s.methods.length > 0 && !s.methods.includes('totp');
+}
 
 /** A typed code is ready to send: six digits from the app, or (where allowed) a recovery code. */
 function codeReady(raw: string, recovery: boolean): boolean {
@@ -213,16 +234,20 @@ export class SwSecondFactor extends LitElement {
   @state() private regenerating = false;
   /** Removing the factor with a recovery code instead of the app's code (the lost-phone path). */
   @state() private useRecovery = false;
+  /** STEP-UP-LOCAL-METHOD-2850: the code was removed and the local network still asks; stays until a code is added or it is closed. */
+  @state() private localNote = false;
 
   static styles = SHARED;
 
   connectedCallback() {
     super.connectedCallback();
+    window.addEventListener('factors-changed', this.onFactors);
     void this.load();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener('factors-changed', this.onFactors);
     this.freshCodes = []; // a closed section forgets the codes it showed
   }
 
@@ -232,7 +257,29 @@ export class SwSecondFactor extends LitElement {
     } catch (err) {
       this.error = describeError(err);
     }
-    await this.loadRecovery();
+    await Promise.all([this.loadRecovery(), this.readLocalNote()]);
+  }
+
+  private onFactors = () => void this.readLocalNote();
+
+  /** Not read = the message stays as it was; it is read again when the card is opened. */
+  private async readLocalNote(): Promise<void> {
+    if (!removedHere) return;
+    if (this.status?.enabled) {
+      this.closeLocalNote();
+      return;
+    }
+    try {
+      const needed = await localNeedsCode();
+      this.localNote = removedHere && needed;
+    } catch {
+      /* above */
+    }
+  }
+
+  private closeLocalNote() {
+    removedHere = false;
+    this.localNote = false;
   }
 
   private async loadRecovery() {
@@ -289,10 +336,13 @@ export class SwSecondFactor extends LitElement {
         this.message = t('secondFactor.disabledDone');
         this.freshCodes = [];
         this.recovery = null;
+        removedHere = true;
+        void this.readLocalNote();
       } else {
         const r = await confirmEnrolment(code);
         this.status = { enabled: r.enabled, enabled_at: r.enabled_at, last_used_at: r.last_used_at };
         this.message = t('secondFactor.enabledDone');
+        this.closeLocalNote();
         this.freshCodes = r.recovery_codes ?? [];
         await this.loadRecovery();
       }
@@ -367,8 +417,17 @@ export class SwSecondFactor extends LitElement {
           ? nothing
           : s.enabled
           ? html`<sw-button size="sm" variant="secondary" data-sf-disable @click=${() => { this.disabling = true; this.useRecovery = false; this.message = ''; }}>${t('secondFactor.disable')}</sw-button>`
+          : this.localNote
+          ? nothing // the message below has the button
           : html`<sw-button size="sm" variant="primary" data-sf-enable ?disabled=${this.busy} @click=${() => this.start()}>${t('secondFactor.enable')}</sw-button>`}
       </div>
+      ${this.localNote
+        ? html`<div class="left" data-sf-local-note>
+            <div class="warn" role="status">${t('secondFactor.localStillAsks')}</div>
+            ${this.enrolment ? nothing : html`<sw-button size="sm" variant="primary" data-sf-local-add ?disabled=${this.busy} @click=${() => this.start()}>${t('secondFactor.addCode')}</sw-button>`}
+            <sw-button size="sm" variant="ghost" iconOnly icon="close" label=${t('secondFactor.closeNote')} data-sf-local-close @click=${() => this.closeLocalNote()}></sw-button>
+          </div>`
+        : nothing}
       ${this.enrolment
         ? html`<div class="box" data-sf-enrolment>
             <div class="lbl">${t('secondFactor.scan')}</div>
