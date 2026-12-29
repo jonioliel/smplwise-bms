@@ -16,12 +16,23 @@ decisions below. Amends `CR-USR2-ARX-ONLY-IDENTITY.md` section 1a (items 1 and 3
 5. **A restore.** Who is a system administrator is decided here, never by an archive. Everybody who was one before the restore stays one, of both kinds.
    An Arx user whom the archive makes one waits for an answer; when an Arx user restores, so does a person of the home system and a group. An administrator
    who may appoint says yes or no on the Arx users tab (`POST` / `DELETE /identity/held-admins/{id}`), and the managers are told how many wait. A restore that
-   would leave no active administrator of the home system is not done, and everything stays as it was.
+   would leave no active administrator of the home system is not done, and everything stays as it was. When an Arx user restores, everything the
+   installation keeps about a person who is an administrator now stays exactly as it was (`services/admin_rows.py`; a test fails when a new table about
+   people is in neither of its lists).
 6. **Not in this version:** opening doors, running automations, managing the users of the home system. Doors also depend on the extended mode of the service
    user, which this product does not permit yet; whoever permits it decides about this role first (`tests/test_inside_only_rest_2860.py`).
-7. **Another system administrator** is changed from inside only, by anybody and of either kind: the role, disabling, deletion, links and sign-in methods.
-   Changing a password that exists stays open from outside (`PASSWORD-CHANGE-2860.md`); the second factor is still asked at the sign-in.
+7. **Another system administrator** is changed from inside only, by anybody and of either kind: the role, blocks, disabling, deletion, details, links,
+   sign-in methods and their rules, outside access, the interface, a wall screen, and the alarm code and rule. A password is the one thing that stays open
+   from outside (`PASSWORD-CHANGE-2860.md`), and only while the person has a sign-in method connected.
+   What a person changes about himself is not limited by this rule.
 8. **A first password for an administrator** is told to the user and to the managers, like a change of one that exists.
+9. **Blocks.** An administrator of the home system who works from inside always sees the blocks on himself and ends them: My account, Security. A block
+   that came through a group ends for the whole group, and the screen says so.
+
+## For the release notes
+A change of behaviour for administrators of the home system: whoever works from outside the building no longer changes another system administrator (role,
+blocks, disabling, deletion, details, links, sign-in methods, outside access). It is done from inside the building's network. Everybody else is managed from
+outside as before.
 
 ## From outside
 An Arx user always works from outside. `smplwise/inside_only.py` is the one list of the actions that were done from inside only, and says for each whether an
@@ -42,5 +53,6 @@ A music server's address is changed together with its access token, as a recorde
 
 ## Tests
 See the last section of the hand-over. `tests/test_arx_system_admin_2860.py`, `tests/test_inside_only_2860.py` (every action, open and closed),
-`tests/test_inside_only_targets_2860.py`, `tests/test_inside_only_rest_2860.py`, `tests/test_arx_admin_app_2860.py`, `tests/test_arx_admin_restore_2860.py`,
-`frontend/tests/unit-arx-system-admin-2860.spec.ts`. A real system: NOT_RUN.
+`tests/test_inside_only_targets_2860.py`, `tests/test_arx_admin_password_2860.py`, `tests/test_arx_admin_rows_2860.py`,
+`tests/test_arx_admin_blocks_2860.py`, `tests/test_arx_admin_every_way_2860.py`, `tests/test_inside_only_rest_2860.py`, `tests/test_arx_admin_app_2860.py`, `tests/test_arx_admin_restore_2860.py`,
+`frontend/tests/unit-arx-system-admin-2860.spec.ts`, `frontend/tests/unit-own-blocks-2860.spec.ts`. A real system: NOT_RUN.

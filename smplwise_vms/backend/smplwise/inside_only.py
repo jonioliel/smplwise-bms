@@ -37,7 +37,7 @@ CLOSED = (
     Action("calendar_document", False, "an address without a signed-in person; it has its own switch, feed by feed", ("/calendar/feed",)),
     Action("door_test", False, "opens a real door; doors come in their own version, after a test on a real one"),
     Action("factor_reset_from_anywhere", False, "the administrator's own choice that sign-in methods are reset from inside only"),
-    Action("system_admin_target", False, "who is a system administrator, and a system administrator's links, sign-in methods, role, disabling and removal"),
+    Action("system_admin_target", False, "who is a system administrator, and a system administrator's links, sign-in methods, role, blocks, details, disabling and removal"),
 )
 OPEN = (
     Action("recorder_connection", True, "the address and password of a recorder (the password is written, never shown)", ("/nvr/connection", "/nvr/vendors", "/recorders")),
@@ -107,17 +107,31 @@ def target_key(conn: sqlite3.Connection, user_id: str | None, role_id: str | Non
 
 
 def is_system(conn: sqlite3.Connection, user_id: str) -> bool:
-    """Is this person a system administrator now, an Arx-only user or a person of the home system."""
+    """Is this person a system administrator now, an Arx-only user or a person of the home system. A block on him changes nothing here: he is
+    one again when it ends."""
     from .rbac import is_system_admin
     from .services import arx_admins
 
-    return is_system_admin(conn, user_id) or arx_admins.appointed_binding(conn, user_id) is not None
+    return is_system_admin(conn, user_id) or arx_admins.appointed_binding(conn, user_id) is not None or has_the_role(conn, user_id)
 
 
 def refuses_about(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
     """What is done to a person's sign-in or account (disable, delete, links, sign-in methods), when that person is a system administrator:
     from outside nobody does it, whoever asks. Changing a password that exists is `refuses_password`."""
     return is_system(conn, user_id) and refuses(request, conn, principal, "system_admin_target")
+
+
+def refuse_about(conn: sqlite3.Connection, principal: Any, request: Any, user_id: str | None, action: str) -> None:
+    """`refuses_about`, audited and answered with the reason. What a person changes about himself is not here."""
+    from .audit import audit
+    from .errors import ApiError
+    from .i18n import t
+    from .services import rbac_admin_text  # noqa: F401 - registers `rbac.*`
+
+    if not user_id or user_id == principal.user_id or not refuses_about(request, conn, principal, user_id):
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="user", resource_id=user_id, reason="system_admin_inside_only")
+    raise ApiError(403, "system_admin_inside_only", t("rbac.system_admin_inside_only"))
 
 
 def refuses_password(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
@@ -154,6 +168,31 @@ def refuse_change(conn: sqlite3.Connection, principal: Any, request: Any, *, sub
         return
     audit(conn, actor=principal, action=action, decision="denied", resource_type=resource_type, resource_id=resource_id, reason="local_admin_target_remote",
           details={"role_id": role_id})
+    raise ApiError(404, "not_found", "Not found")
+
+
+def has_the_role(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Is this person a system administrator, or would be one without the blocks on him."""
+    from .rbac import INSTALLATION, _active_bindings
+    from .services import arx_admins
+    from .services import local_identity as li
+
+    return any(b["role_id"] == arx_admins.ROLE and b["effect"] == "allow" and (b["scope_type"], b["scope_id"]) == INSTALLATION for b in _active_bindings(conn, li._internal(user_id)))
+
+
+def refuse_block(conn: sqlite3.Connection, principal: Any, request: Any, *, kind: str, subject: str, role_id: str, action: str, resource_type: str, resource_id: str) -> None:
+    """A block (a `deny` entry) of any role, at any place, on a system administrator or on a group he is in: set, ended, or changed with its
+    role. It decides what he can still do, so it is `system_admin_target`: from inside only. Refused as in `refuse_change`."""
+    from .audit import audit
+    from .errors import ApiError
+
+    if request is not None and not refuses(request, conn, principal, "system_admin_target"):
+        return
+    people = [subject] if kind == "user" else [r[0] for r in conn.execute("SELECT user_id FROM group_members WHERE group_id = ?", (subject,)).fetchall()]
+    if not any(is_system(conn, uid) for uid in people):
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type=resource_type, resource_id=resource_id, reason="local_admin_target_remote",
+          details={"role_id": role_id, "effect": "deny"})
     raise ApiError(404, "not_found", "Not found")
 
 

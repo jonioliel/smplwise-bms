@@ -1207,6 +1207,7 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
     rest of the restore goes on. A `case_items.file_path` or `sites` / `buildings` `image_path` of a shape the product never
     writes (services/safe_paths) is set to NULL instead and counted as `"<table>.<column>"`. Returns {table: rows skipped}."""
     from ..db import ID_RE
+    from ..rbac import LOCAL_ID_PREFIX
     from .skins import store as skins_store
 
     skipped: dict[str, int] = {}
@@ -1226,6 +1227,9 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
             if not unsafe and ((table in FOLDER_ID_TABLES and not plain(r.get("id")))
                                or any(isinstance(r.get(ref), str) and r[ref] in bad for ref, bad in bad_refs.items())):
                 unsafe = True
+            if not unsafe and ((table == "users" and r.get("source") == "local" and not str(r.get("id")).startswith(LOCAL_ID_PREFIX))
+                               or (table == sens.HASH_TABLE and not str(r.get("user_id")).startswith(LOCAL_ID_PREFIX))):
+                unsafe = True  # ARX-SYSTEM-ADMIN-2860: only an Arx-only user signs in with a password of Arx
             if not unsafe and table in FILE_COLUMNS:  # review F1: a file column outside the restorable set could steer a later read
                 for c in FILE_COLUMNS[table]:
                     v = r.get(c)

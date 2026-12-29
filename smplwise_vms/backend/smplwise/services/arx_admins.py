@@ -5,7 +5,8 @@ The role is an ordinary `system_admin` binding, and it counts only together with
 inside. So a binding that came some other way (an archive, a hand edit, a version before this one) grants nothing.
 
 A restore replaces the users and their roles. `today` is asked before it and `after_restore` right after the rows are in: who is an administrator
-here stays one, and whom the archive would make one waits (`held`) for an administrator's decision."""
+here stays one - exactly as he was, when an Arx-only user restores (services/admin_rows.py) - and whom the archive would make one waits (`held`)
+for an administrator's decision."""
 from __future__ import annotations
 
 import sqlite3
@@ -17,6 +18,7 @@ from ..db import now_iso
 from ..errors import ApiError
 from ..i18n import t
 from ..rbac import INSTALLATION, LOCAL_ID_PREFIX, Principal
+from . import admin_rows
 
 ROLE = "system_admin"
 
@@ -121,6 +123,7 @@ class Today:
     people: dict[str, dict[str, Any]]
     groups: frozenset[str]
     count: int  # rbac.admin_count: the administrators of the home system
+    kept: admin_rows.Kept = admin_rows.Kept()  # every row about the people
 
 
 NOBODY = Today({}, frozenset(), 0)
@@ -145,7 +148,7 @@ def today(conn: sqlite3.Connection) -> Today:
         password = conn.execute("SELECT * FROM auth_local_credentials WHERE user_id = ?", (uid,)).fetchone()
         people[uid] = {"user": dict(user) if user is not None else None, "password": dict(password) if password is not None else None,
                        "binding": next((b for b in own if appointed is None or b["id"] == appointed), None)}
-    return Today(people, groups, admin_count(conn))
+    return Today(people, groups, admin_count(conn), admin_rows.read(conn, list(people)))
 
 
 def keep_people(rows: dict[str, list[dict[str, Any]]], now: Today) -> None:
@@ -158,15 +161,19 @@ def keep_people(rows: dict[str, list[dict[str, Any]]], now: Today) -> None:
 def after_restore(conn: sqlite3.Connection, before: Today, actor: Any = None) -> int:
     """Right after the rows are in, before the reach of anybody is asked. Returns how many wait for a decision now.
 
-    - Who is a system administrator here stays one, whatever the archive says: this is decided here, never by an archive.
+    - Who is a system administrator here stays one, whatever the archive says: this is decided here, never by an archive. When an Arx-only user
+      restores, nothing about them changes at all.
     - An Arx-only user whom the archive makes one waits. When an Arx-only user restores, so does a person of the home system and a group:
       he appoints nobody, and an archive is not a way around that."""
     from ..rbac import is_system_admin
 
     waiting = [(r["id"], r["kind"]) for r in held_rows(conn)]
-    conn.execute("DELETE FROM arx_system_admins")
     now = now_iso()
     by_arx = actor is not None and is_arx(actor)
+    if by_arx:
+        admin_rows.put_back(conn, before.kept)
+    appointed = [dict(r) for r in conn.execute("SELECT * FROM arx_system_admins WHERE state = 'appointed'").fetchall()] if by_arx else []
+    conn.execute("DELETE FROM arx_system_admins")
     held: dict[str, str] = {}
     for b in conn.execute(_GIVEN + " ORDER BY created_at DESC, id").fetchall():
         kind, sid = b["subject_kind"], b["subject_id"]
@@ -177,13 +184,17 @@ def after_restore(conn: sqlite3.Connection, before: Today, actor: Any = None) ->
                     conn.execute("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", (sid, uid))
                     held[uid] = "user"
             continue
-        if not arx and (not by_arx or sid in before.people):
+        if sid in before.people if by_arx else not arx:
             continue
         conn.execute("UPDATE bindings SET revoked_at = ? WHERE id = ?", (now, b["id"]))
         if sid not in before.people and (arx or (b["scope_type"], b["scope_id"]) == INSTALLATION):
             held[sid] = kind
+    for a in appointed:
+        if a["user_id"] in before.people:
+            conn.execute(f"INSERT INTO arx_system_admins({', '.join(a)}) VALUES ({', '.join('?' * len(a))})", tuple(a.values()))
     for uid, rows in before.people.items():
-        _stays(conn, uid, rows, now)
+        if not by_arx:
+            _stays(conn, uid, rows, now)
     for sid, kind in {**{s: k for s, k in waiting if s not in before.people}, **held}.items():  # who waited before the restore waits still
         if (kind == "user" and is_system_admin(conn, sid)) or not _still_waits(conn, sid, kind, sid in held):
             continue

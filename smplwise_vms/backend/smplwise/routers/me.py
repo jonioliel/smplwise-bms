@@ -19,7 +19,7 @@ from ..db import Database, get_setting, now_iso, permission_revision
 from ..errors import forbidden, validation
 from ..i18n import localize_for
 from ..mode import installation_mode
-from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint
+from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint, role_name, scope_name
 from ..services import brand_assets, health_for_reader, page_access, page_sources, revocation
 from ..services import me_store as store
 from ..services import user_events, user_prefs
@@ -113,6 +113,11 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
             "passkeys": len(local_passkeys.usable_rows(conn, principal.user_id)),
             "factor_enrolled": local_passkeys.has_factor(conn, principal.user_id),
         }
+    from ..services import rbac_admin
+
+    if blocks := rbac_admin.own_blocks(conn, principal, request):  # ARX-SYSTEM-ADMIN-2860
+        extra["own_blocks"] = localize_for(conn, principal, [{"id": b["id"], "role_name": role_name(conn, b["role_id"]), "scope_name": scope_name(conn, b["scope_type"], b["scope_id"]),
+                                                              "group": rbac_admin._subject_name(conn, "group", b["subject_id"]) if b["subject_kind"] == "group" else None} for b in blocks])
     from ..services import support_windows
 
     extra.update(support_windows.me_block(conn, principal, installation_permissions))  # SUPPORT-WINDOW-2670

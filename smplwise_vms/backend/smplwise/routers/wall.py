@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import Database, get_setting, now_iso, set_setting
@@ -292,6 +293,7 @@ def create_profile(body: ProfileCreate, request: Request, principal: Principal =
     require(conn, principal, "rbac.assign", INSTALLATION)
     if not user_known(conn, body.user_id):
         raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית המשתמשים.")
+    inside_only.refuse_about(conn, principal, request, body.user_id, "wall.profile.create")
     if wall.profile_row(conn, body.user_id) is not None:
         raise ApiError(409, "wall_profile_exists", "למשתמש הזה כבר יש מסך קיר.")
     count = store.profile_count(conn)
@@ -353,6 +355,7 @@ def patch_profile(user_id: str, body: ProfilePatch, request: Request, principal:
     row = wall.profile_row(conn, user_id)
     if row is None:
         raise not_found("מסך הקיר לא נמצא.")
+    inside_only.refuse_about(conn, principal, request, user_id, "wall.profile.update")
     if body.version is not None and body.version != int(row["version"]):
         audit(conn, actor=principal, action="wall.profile.update", decision="denied", resource_type="wall_profile", resource_id=user_id, request_id=_rid(request),
               reason="stale_version", details={"sent_version": body.version, "current_version": int(row["version"])})
@@ -417,6 +420,7 @@ def remove_profile(user_id: str, request: Request, principal: Principal = Depend
     row = wall.profile_row(conn, user_id)
     if row is None:
         raise not_found("מסך הקיר לא נמצא.")
+    inside_only.refuse_about(conn, principal, request, user_id, "wall.profile.remove")
     store.savepoint(conn, "wall_remove")
     try:
         for b in _kiosk_bindings(conn, user_id):

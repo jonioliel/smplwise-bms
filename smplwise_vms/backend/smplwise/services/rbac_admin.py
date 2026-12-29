@@ -22,7 +22,7 @@ from ..audit import audit
 from ..db import bump_permission_revision, get_setting, new_id, now_iso, permission_revision, unlocked
 from ..errors import ApiError
 from ..i18n import CATALOGUE, t, text
-from ..rbac import Evaluator, INSTALLATION, LEGACY_PERMISSIONS, LOCAL_ID_PREFIX, Principal, ROLES, STATION, STATION_PERMISSIONS, all_roles, authorize, camera_floors, effective_permissions, entry_names, expand_legacy, permissions_anywhere, admin_count as rbac_admin_count, require, role_name, role_permissions, scope_name
+from ..rbac import Evaluator, INSTALLATION, LEGACY_PERMISSIONS, LOCAL_ID_PREFIX, Principal, ROLES, STATION, STATION_PERMISSIONS, _active_bindings, all_roles, authorize, camera_floors, effective_permissions, entry_names, expand_legacy, permissions_anywhere, admin_count as rbac_admin_count, require, role_name, role_permissions, scope_name
 from ..remote_channel import is_remote
 from . import arx_admins, customer_rights, playback as pb, revocation
 from .timeutil import parse_utc
@@ -1037,9 +1037,11 @@ def validate_binding(conn: sqlite3.Connection, principal: Principal, body: Bindi
             raise ApiError(422, "service_account", service_identity.SERVICE_ACCOUNT_HE)
     if body.role_id == "system_admin" and body.effect == "allow":
         arx_admins.refuse_appointment(conn, principal, body.subject_kind, body.subject_id, remote=True if request is None else is_remote(request))
-    elif body.role_id == "system_admin" and scope == INSTALLATION:  # a block of the role at the whole installation ends it
-        inside_only.refuse_change(conn, principal, request, subject=body.subject_id, role_id=body.role_id, action="rbac.bind", resource_type=body.subject_kind,
-                                  resource_id=body.subject_id)
+    elif body.effect == "deny":
+        if body.role_id == "system_admin" and scope == INSTALLATION:  # a block of the role at the whole installation ends it
+            inside_only.refuse_change(conn, principal, request, subject=body.subject_id, role_id=body.role_id, action="rbac.bind", resource_type=body.subject_kind,
+                                      resource_id=body.subject_id)
+        _refuse_block(conn, principal, request, "rbac.bind", body.subject_kind, body.subject_id, body.role_id)
     if body.subject_kind == "user" and body.subject_id.startswith(LOCAL_ID_PREFIX):
         # USR2-FIX F1: without a request the channel is unknown - fail closed (treated as remote)
         # ARX-SYSTEM-ADMIN-2860: `admin_target` of inside_only.py - an Arx system administrator gives a managing role from outside too
@@ -1051,6 +1053,10 @@ def validate_binding(conn: sqlite3.Connection, principal: Principal, body: Bindi
     ).fetchone()
     if dup:
         raise ApiError(409, "binding_exists", t("rbac.binding_exists"), details={"binding_id": dup["id"]})
+
+
+def _refuse_block(conn: sqlite3.Connection, principal: Principal, request: Any, action: str, kind: str, subject: str, role_id: str) -> None:
+    inside_only.refuse_block(conn, principal, request, kind=kind, subject=subject, role_id=role_id, action=action, resource_type=kind, resource_id=subject)
 
 
 LOCAL_ONE_BINDING_HE = t("rbac.local_one_binding")  # I18N-BACKEND-2490: `Msg`s - their string value is the Hebrew, as before
@@ -1112,6 +1118,8 @@ def insert_binding(conn: sqlite3.Connection, principal: Principal, request: Requ
             from . import step_up
 
             step_up.require_once_when_on(conn, request, principal, step_up.ONCE_ADMIN_ROLE)
+    if body.effect == "deny":  # every write of an entry passes here, so the rule is asked here again
+        _refuse_block(conn, principal, request, "rbac.bind", body.subject_kind, body.subject_id, body.role_id)
     with keep_an_admin(conn):
         if body.subject_kind == "user":
             _ensure_user_row(conn, body.subject_id)
@@ -1168,11 +1176,17 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
         raise _refuse(conn, principal, "rbac.unbind", scope, "self_target", t("rbac.self_target"), {"role_id": b["role_id"]}, status=409)
     from . import local_identity
 
+    if b["effect"] == "deny":
+        _refuse_block(conn, principal, request, "rbac.unbind", b["subject_kind"], b["subject_id"], b["role_id"])
     if b["role_id"] == "system_admin" and b["effect"] == "deny" and scope == INSTALLATION:  # without the block the role counts again
         arx_admins.refuse_appointment(conn, principal, b["subject_kind"], b["subject_id"], remote=is_remote(request))
     if b["effect"] == "allow" and local_identity.role_is_admin(conn, b["role_id"]):
         inside_only.refuse_change(conn, principal, request, subject=b["subject_id"], role_id=b["role_id"], action="rbac.unbind", resource_type=b["subject_kind"],
                                   resource_id=b["subject_id"])
+    return _end_binding(conn, principal, request, b)
+
+
+def _end_binding(conn: sqlite3.Connection, principal: Principal, request: Request, b: sqlite3.Row, reason: str | None = None) -> int:
     with keep_an_admin(conn):
         before = _binding_summary(conn, b["subject_kind"], b["subject_id"])
         rev = bump_permission_revision(conn)
@@ -1183,14 +1197,38 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
                                    "after": _binding_summary(conn, b["subject_kind"], b["subject_id"]), "revision": rev}
         if b["subject_kind"] == "group":
             details["group_revision"] = touch_group(conn, b["subject_id"], principal)
-        audit(conn, actor=principal, action="rbac.unbind", decision="allowed", resource_type=b["subject_kind"], resource_id=b["subject_id"], request_id=_rid(request), details=details)
+        audit(conn, actor=principal, action="rbac.unbind", decision="allowed", resource_type=b["subject_kind"], resource_id=b["subject_id"], reason=reason,
+              request_id=_rid(request), details=details)
     return rev
 
 
+def own_blocks(conn: sqlite3.Connection, principal: Principal, request: Request) -> list[sqlite3.Row]:
+    """ARX-SYSTEM-ADMIN-2860: the blocks on an administrator of the home system who works from inside, his own and his groups'. He always sees
+    them and may end them, whatever they take away, so nobody locks him out of his own system. The role itself he must have; for anybody else,
+    and from outside: none."""
+    from .active_users import is_disabled
+
+    if arx_admins.is_arx(principal) or is_remote(request) or is_disabled(conn, principal.user_id) or not inside_only.has_the_role(conn, principal.user_id):
+        return []
+    return [b for b in _active_bindings(conn, principal) if b["effect"] == "deny"]
+
+
+def end_own_block(conn: sqlite3.Connection, principal: Principal, request: Request, b: sqlite3.Row) -> int:
+    """One of `own_blocks` ends; for a group, for everybody in it."""
+    from . import step_up
+
+    step_up.on_grant(conn, principal, "rbac.assign")
+    return _end_binding(conn, principal, request, b, "own_block")
+
+
 def refuse_role_edit(conn: sqlite3.Connection, principal: Principal, request: Any, role_id: str, after: set[str]) -> None:
-    """ARX-SYSTEM-ADMIN-2860: an edit of a custom role that an Arx user holds, when the role is a managing one before it or after it."""
+    """ARX-SYSTEM-ADMIN-2860: an edit of a custom role that an Arx user holds, when the role is a managing one before it or after it; and of one
+    that blocks a system administrator."""
     from .local_identity import LOCAL_ADMIN_PERMISSIONS
 
+    for b in conn.execute(_active_bindings_sql("AND role_id = ? AND effect = 'deny'"), (now_iso(), role_id)).fetchall():
+        inside_only.refuse_block(conn, principal, request, kind=b["subject_kind"], subject=b["subject_id"], role_id=role_id, action="rbac.role.update", resource_type="role",
+                                 resource_id=role_id)
     if not (set(role_permissions(conn, role_id)) | set(expand_legacy(sorted(after)))) & LOCAL_ADMIN_PERMISSIONS:
         return
     for b in conn.execute(_active_bindings_sql("AND role_id = ? AND subject_kind = 'user' AND effect = 'allow' AND substr(subject_id, 1, 2) = 'l_'"),

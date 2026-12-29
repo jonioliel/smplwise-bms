@@ -247,7 +247,7 @@ def test_another_system_administrator_stays_inside(lx):
         for r in (c.post(f"{at}/link", json={"purpose": "reset"}), c.patch(at, json={"active": False}), c.delete(at), c.put(f"{at}/passkey-only", json={"on": False}),
                   c.patch(at, json={"passkey_first": False}), c.put(f"{at}/ha-link", json={"ha_user_id": "u-owner"}), c.delete(f"{at}/ha-link"),
                   c.put(f"{at}/role", json={"role_id": "viewer", "scope_type": "installation", "scope_id": "*"}), c.delete(f"{ARX}/access/bindings/{b['id']}")):
-            assert r.status_code == 404, r.text
+            assert (r.status_code, r.json()["code"]) in ((404, "not_found"), (403, "system_admin_inside_only")), r.text
         r = c.request("DELETE", f"{ARX}/auth/second-factor/users/{uid}", json={"confirm": "rina"})
         assert r.status_code == 403 and r.json()["code"] == "system_admin_inside_only", r.text
     assert lx.admin.delete(f"{USERS}/{uid}").status_code == 200

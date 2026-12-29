@@ -476,6 +476,7 @@ def approve_key_reset(device_id: str, body: KeyResetIn, request: Request, caller
     with _db(request).connection(label="app_refresh.key_reset") as conn:
         touch_user(conn, caller.principal)
         _require_admin(conn, caller, request, "auth.app_refresh.key_reset_approved")
+        inside_only.refuse_about(conn, caller.principal, request, _device_owner(conn, device_id), "auth.app_refresh.key_reset_approved")
         if not svc.take("app_refresh.settings", "*", svc.RATE_SETTINGS):
             raise ApiError(429, "rate_limited", svc.RATE_HE, retryable=True)
         return svc.approve_key_reset(conn, caller.principal, device_id[:64], body.reason, channel="remote" if remote else "local", request_id=_rid(request))

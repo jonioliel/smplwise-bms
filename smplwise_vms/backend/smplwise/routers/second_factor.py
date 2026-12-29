@@ -40,6 +40,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, field_error
@@ -216,6 +217,8 @@ def set_override(kind: str, subject_id: str, body: OverrideBody, request: Reques
         raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית המערכת.")
     if kind == "role" and subject_id not in all_roles(conn):
         raise ApiError(404, "not_found", "התפקיד לא נמצא.")
+    if kind == "user":
+        inside_only.refuse_about(conn, principal, request, subject_id, "auth.second_factor.policy_override")
     _limit(principal)
     before = sf.set_override(conn, kind, subject_id, body.policy, principal.user_id)
     affected = [subject_id] if kind == "user" else sf.users_of_role(conn, subject_id)

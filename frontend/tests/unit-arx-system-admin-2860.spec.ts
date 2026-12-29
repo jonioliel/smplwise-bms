@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { systemAdminOf } from '../src/api/system-admin';
 
 // ARX-SYSTEM-ADMIN-2860: the system administrator role on the Arx users tab. The real component, bundled as it is, on a mocked page: who is offered
 // the role, the question before it is given, the roles that wait after a restore, and what is hidden from outside.
@@ -84,6 +85,14 @@ test('the role is explained and asked once, by name, before it is given', async 
   await expect.poll(() => calls.length).toBe(1);
   expect(calls[0]).toMatchObject({ method: 'PUT', path: `${API}/${NOA.id}/role` });
   expect(JSON.parse(calls[0]!.body)).toEqual({ role_id: 'system_admin', scope_type: 'installation', scope_id: '*' });
+});
+
+test('the screens know an Arx user who is a system administrator', () => {
+  const role = (role_id: string, effect: string) => ({ id: 'b', subject_kind: 'user', role_id, role_name: '', scope_type: 'installation', scope_id: '*', scope_name: '', effect });
+  const me = (...bindings: ReturnType<typeof role>[]) => ({ user: { id: DANA.id }, bindings }) as unknown as Parameters<typeof systemAdminOf>[0];
+  expect(systemAdminOf(me(role('system_admin', 'allow')))).toBe(true);
+  expect(systemAdminOf(me(role('viewer', 'allow')))).toBe(false);
+  expect(systemAdminOf(me(role('system_admin', 'allow'), role('system_admin', 'deny')))).toBe(false);
 });
 
 test('whoever may not appoint is not offered the role', async ({ page }) => {
