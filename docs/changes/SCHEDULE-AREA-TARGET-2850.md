@@ -32,7 +32,16 @@ out by hand.
   `device_bulk.sort_entities`, in the only call there is. Any other read in that module, or of what it keeps in another module, still fails, and the test shows that it does.
 - The place is sent in parts of 40 devices (`services/schedule_target_send.py`). Every part is an ordinary group action that holds its own devices only, and the next
   one starts when the calls of the one before were made, without waiting for their confirmations. The group action that a person starts is as it was, with its 30 seconds.
-- A person comes before a schedule: a device that somebody operated through Arx since the run started is left alone and written down as such.
+- A person comes before a schedule: a device that somebody operated through Arx since the hour of the slot is left alone and written down as such, also when the
+  run itself comes later than its hour.
+- A later start comes before an earlier one (`services/schedule_target_order.py`). A run leaves alone every device that something which started after it acts for:
+  another slot, another schedule on a place, "run now", or an ordinary schedule of the device itself. It is asked for each device, when the run begins and before each
+  part, so it holds for a room inside a floor and for two runs of more than 40 devices at once. When nothing is left the run is `later`; no notice, since the later one
+  is what was asked for. Missed starts are made up for one after another, by their hours.
+- A fixed hour is the same start only to the second, so an hour that was moved by a few minutes after it ran runs again. A sun time is computed again every time and is
+  the same start within 15 minutes, while the schedule still says the same sun time.
+- A run that breaks (a database that is locked, for example) is over, its key is free, and what was not sent is `error`, with the notice. When even that cannot be
+  written, the next pass of the janitor writes it. A part that is refused in the middle is `refused` and is counted in the notice.
 - A part whose devices another action holds is sent after the others, and is given up after 60 seconds. The whole run has 120 seconds. What was not sent is written
   down with its reason, and the managers get one notice with the number. A run that was not confirmed in part is said once, not for every part.
 - One row for each planned start. A second message about the same start does nothing. After a restart in the middle nothing is sent again; what was left is written down
@@ -40,7 +49,16 @@ out by hand.
 - An hour that Arx was off for: the connection already writes from when to when it did not listen (`ha_state_history_gaps`). Back within ten minutes of the hour it
   still acts. Later the run is `late`, with a notice that says the hours it was disconnected. The same without such a gap, when the mirrored switch of the schedule says
   that the component did start the slot. Conditions that do not hold: nothing is done or said.
-- The runs of all the schedules say why one was not done: `detail.not_done` and `last_run.not_done` (`late`, `gone`, `refused`, `too_many`, `busy`, `no_bridge`).
+- A schedule that runs once has the same rule. The component deletes it (`single`) or turns it off (`pause`) a minute after its slot, so Arx keeps what it was in the
+  target (`left_json`). The sign that the component did it itself: Arx was connected when it went, at the end of the slot; or its switch is off since the end of the
+  slot. Then it is made up for within the ten minutes. It went while Arx was not connected, and there is no sign: it is `unsure`, not done, with a notice. Deleted or
+  turned off by a person through Arx, or off before its hour: nothing is said.
+- A schedule whose target Arx does not have (an older backup was restored, or it was copied or changed outside Arx) does nothing when its hour comes. The managers get
+  one notice, and the list and the review list have the warning `place_unknown`.
+- The component starts a slot in its middle when a schedule is saved. More than ten minutes after the start, and the start was before the save: the run is `before_save`,
+  nothing is sent and nothing is said.
+- The runs of all the schedules say why one was not done: `detail.not_done` and `last_run.not_done` (`late`, `gone`, `refused`, `too_many`, `busy`, `no_bridge`, `later`,
+  `before_save`, `unsure`). In a run, `detail.by_later` is the number of devices that were left to a later start.
 - "Run now" is sent by Arx directly, for the person who pressed: the devices of the target that this person may operate too.
 - Copy: a target of its own, of whoever copied. Split and restore from the trash: a target of their own, still of whoever chose the place.
 - A bridge older than 0.11.0 refuses the save with `bridge_too_old_for_action`. Ordinary schedules are not affected.
@@ -56,7 +74,10 @@ out by hand.
 - A disconnection of more than a day: the hours of yesterday and today are written down. The notice says from when to when Arx was disconnected.
 - A disconnection of less than a minute is not recorded, so a message that was lost in it is known only by the sign of the component.
 - A schedule on `workday` or `weekend` (made outside, Arx does not write one): only the component knows those days, so without its sign nothing is written down.
-- A run-once schedule that the component deleted a minute after its hour is not made up for.
+- A schedule that runs once and was deleted while Arx was not connected: the component does not say when it was deleted or by whom, so it is not done, only said. The
+  same for one that was turned off, when the home platform restarted since (the switch then has a new time).
+- A person who deletes such a schedule in the component's own screen exactly a minute after its slot, while the message of that slot was lost, looks like the component.
+- An ordinary schedule of a device that runs once and is gone already is not known as a later start.
 - A wall switch, or the home platform itself, is not "somebody operated it through Arx": the schedule goes on with such a device.
 - A player or speaker without a power control is listed as one that cannot be turned off. A receiver with several zones is turned off at its main power control.
 - `sub_area` is refused when saving until the sub-areas are in the version (FLOOR-SUBAREAS-2850).
