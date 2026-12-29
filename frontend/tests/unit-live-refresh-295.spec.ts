@@ -273,7 +273,7 @@ test('the home screen uses the controller instead of bare intervals, keeps the f
   expect(b).toContain("setWidgetFailed('generators'");
   expect(b).toContain('data-home-stale');
   // CR-SOCKETS-2439: /ha/ws runs on the shared reconnecting socket with its own HOMELIVE timings; the resume listeners live there
-  const ha = src('api/ha.ts');
+  const ha = src('api/ha-entry.ts');
   expect(ha).toContain('openReconnectingSocket({');
   expect(ha).toContain('silentMs: SILENT_MS');
   const rs = src('api/reconnecting-socket.ts');

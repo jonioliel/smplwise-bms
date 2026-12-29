@@ -16,7 +16,7 @@ const DIST = process.env.SW_DIST || path.join(HERE, '..', 'dist');
 /** The row's modules (MASTER_PLAN 3.2, CR-MOCKS-LAZY-2436). */
 const ROW = [
   'api/tickets.ts', 'api/tickets-conversation.ts', 'api/tickets-delete.ts', 'api/tickets-quotes.ts', 'api/tickets-rfq.ts', 'api/tickets-s4.ts',
-  'api/media-players.ts', 'api/media-admin.ts', 'api/media-screens.ts', 'api/schedules.ts', 'api/device-activity.ts', 'api/mapping.ts',
+  'api/media-players.ts', 'api/media-players-entry.ts', 'api/media-admin.ts', 'api/media-screens.ts', 'api/media-screens-entry.ts', 'api/schedules.ts', 'api/device-activity.ts', 'api/mapping.ts',
   'api/electricity-meters.ts', 'tickets/rfq-board.ts', 'tickets/rfq-new.ts',
 ];
 /** A demo store or its fixtures. */
