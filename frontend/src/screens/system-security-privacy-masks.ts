@@ -7,7 +7,7 @@ import '../components/sw-dialog';
 import '../components/sw-state-panel';
 import { ApiError } from '../api/client';
 import { Latest } from '../api/latest';
-import { can, isApi, onRemote } from '../api/session';
+import { can, isApi, insideOnly } from '../api/session';
 import { getSettings, patchSettings, snapshotUrl } from '../api/media';
 import { nvrSettings, type NvrCamera } from '../api/nvr-settings';
 import { privacyMaskApi, type ApplyResult, type MaskChange, type MaskView, type PreviewResult, type PreviewRow } from '../api/nvr-privacy-mask';
@@ -1000,7 +1000,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
 
   /** The switch row is for `system.configure` (installation scope); anyone else never sees it and the page follows the server's own `write_enabled`. */
   private async loadSwitch() {
-    if (!isApi() || onRemote() || !can('system.configure')) return;
+    if (!isApi() || insideOnly('privacy_masks') || !can('system.configure')) return;
     try {
       const r = await getSettings();
       this.switchOn = r.can_edit === false ? null : r.settings['nvr.privacy_mask_write'] === 'true';
@@ -1131,7 +1131,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
   private get lock(): PmKey | '' {
     const l = this.cur;
     if (!l) return '';
-    if (onRemote()) return 'off_remote';
+    if (insideOnly('privacy_masks')) return 'off_remote';
     if (!l.view.can_write) return 'off_perm';
     if (l.view.nvr_writes_enabled === false) return 'off_nvr_writes'; // CR-NVR-GUARD-2438: the recorder's own settings switch
     if (!(this.switchOn ?? l.view.write_enabled)) return 'off_switch';

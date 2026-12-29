@@ -15,7 +15,7 @@ import {
 import { describeError } from '../api/client';
 import { listCameras } from '../api/maps';
 import type { Camera } from '../api/types';
-import { LOCAL_ONLY_GENERIC, can, canAnywhere, isApi, onRemote } from '../api/session';
+import { LOCAL_ONLY_GENERIC, can, canAnywhere, isApi, insideOnly } from '../api/session';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { mediaAdminRowCss } from './media-admin-form-css';
@@ -246,7 +246,7 @@ export class SystemCast extends LitElement {
       this.phase = 'ready';
       return;
     }
-    if (onRemote()) {
+    if (insideOnly('cast_settings')) {
       this.phase = 'local';
       return;
     }

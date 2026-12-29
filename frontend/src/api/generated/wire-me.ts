@@ -107,6 +107,7 @@ export interface MeLocalIdentity {
   reset_mode: string;
   passkeys: number;
   factor_enrolled: boolean;
+  outside_actions: string[];
 }
 
 /** CR-038 section 6: the optional modules' switches and the tickets module's display name per language (tickets/naming). */

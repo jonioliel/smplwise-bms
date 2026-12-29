@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import './sw-button';
 import './sw-toggle';
 import './sw-badge';
-import { onRemote, LOCAL_ONLY_GENERIC } from '../api/session';
+import { insideOnly, LOCAL_ONLY_GENERIC } from '../api/session';
 import { describeError } from '../api/client';
 import { dayText } from '../api/day-format';
 import { MA_STATE_LABEL, players, type MaConnection, type MaState, type MaTest } from '../api/media-players';
@@ -87,7 +87,7 @@ export class MediaMaConnection extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    if (!onRemote()) void this.load();
+    if (!insideOnly('music_server')) void this.load();
   }
 
   private async load() {
@@ -140,7 +140,7 @@ export class MediaMaConnection extends LitElement {
 
   protected render(): TemplateResult | typeof nothing {
     const c = this.conn;
-    if (onRemote()) return html`<div class="row"><span class="lbl">${tr('חיבור ישיר ל־Music Assistant')}<span class="muted" data-mc-local-only>${LOCAL_ONLY_GENERIC}</span></span></div>`;
+    if (insideOnly('music_server')) return html`<div class="row"><span class="lbl">${tr('חיבור ישיר ל־Music Assistant')}<span class="muted" data-mc-local-only>${LOCAL_ONLY_GENERIC}</span></span></div>`;
     if (!c) return this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
     const t = this.test ?? c.last_test;
     const since = c.token_set_at ? dayText(c.token_set_at) : null;

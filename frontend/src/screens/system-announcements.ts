@@ -14,7 +14,7 @@ import {
   type AnnounceArea, type AnnounceConfigAnswer, type AnnounceConfigPatch, type AnnounceQuietMode, type AnnounceSpeaker,
 } from '../api/announcements';
 import { describeError } from '../api/client';
-import { can, isApi, onRemote } from '../api/session';
+import { can, isApi, insideOnly } from '../api/session';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { announceLang, announceText, announceUiLang } from '../i18n/announce';
@@ -113,7 +113,8 @@ export class SystemAnnouncements extends LitElement {
       this.phase = 'ready';
       return;
     }
-    if (onRemote()) {
+    // the server has no such rule for announcements: the screen keeps to the inside, with the settings of the screens (backend inside_only.py)
+    if (insideOnly('cast_settings')) {
       this.phase = 'local';
       return;
     }

@@ -3,6 +3,14 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+/** ARX-SYSTEM-ADMIN-2860: a user a restore brought back as a system administrator; the role waits for a decision. */
+export interface LocalHeldAdmin {
+  id: string;
+  username: string;
+  display_name: string;
+  at: string;
+}
+
 /**
  * A link shown to the administrator: `path` (the token is in its fragment), `url` only on the remote channel (null when the request
  * named no host).
@@ -145,6 +153,8 @@ export interface LocalUserList {
   passkey_first_allowed: boolean;
   password_min: number;
   can_switch: boolean;
+  can_appoint: boolean;
+  held_admins: LocalHeldAdmin[];
 }
 
 /** `PUT .../password` (set by the administrator): the user plus what ended. */
@@ -248,6 +258,7 @@ export interface LocalIdentityRoutes {
   "PATCH /api/v1/identity/local-users/{user_id}": LocalUserPatched;
   "DELETE /api/v1/identity/local-users/{user_id}": LocalUserDeleted;
   "PUT /api/v1/identity/local-users/{user_id}/role": LocalUser;
+  "DELETE /api/v1/identity/local-users/{user_id}/held-admin": LocalUser;
   "POST /api/v1/identity/local-users/{user_id}/link": LocalUserLink;
   "POST /api/v1/identity/local-users/{user_id}/unlock": LocalUser;
   "POST /api/v1/identity/local-users/{user_id}/sessions/revoke": LocalUserSessionsRevoked;
