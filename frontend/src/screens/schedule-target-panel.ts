@@ -223,7 +223,7 @@ export class ScheduleTargetPanel extends LitElement {
     const name = this.names.find((x) => x.kind === p.kind && x.id === p.id)?.name ?? p.id;
     return html`<div class="dev" data-missing=${emptied ? nothing : p.id} data-emptied=${emptied ? p.id : nothing}>
       ${emptied
-        ? html`<span>${name} <small>${tr('אין בו כרגע חדרים. חדר שיתווסף אליו ייכלל בתזמון.')}</small></span>`
+        ? html`<span>${name} <small>${tr('אין בו כרגע חדרים שאפשר לבחור. חדר שיתווסף אליו ייכלל בתזמון.')}</small></span>`
         : html`<span class="lost"><sw-icon name="warning" size="14"></sw-icon> ${tr('{name}: המקום לא נמצא.', { name })}</span>`}
       <sw-button size="sm" description=${name} @click=${() => this.change({ places: this.value.places.filter((x) => x !== p) })}>${tr('הסרה')}</sw-button></div>`;
   }

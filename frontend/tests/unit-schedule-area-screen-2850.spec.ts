@@ -447,7 +447,7 @@ test('a saved sub-area: named with its floor in the list, found by its room, and
   await ed.locator('[data-open-picker]').click();
   const p = ed.locator('schedule-entity-picker');
   await expect(p.locator('[data-emptied="west"]')).toContainText('אגף מערב');
-  await expect(p.locator('[data-emptied="west"]')).toContainText('אין בו כרגע חדרים. חדר שיתווסף אליו ייכלל בתזמון.');
+  await expect(p.locator('[data-emptied="west"]')).toContainText('אין בו כרגע חדרים שאפשר לבחור. חדר שיתווסף אליו ייכלל בתזמון.');
   await expect(p.locator('[data-missing]')).toHaveCount(0);
   await expect(p.locator('[data-picker-ok]').getByRole('button')).toBeEnabled();
   await shot(page, 'sub-area-empty', DESKTOP);
