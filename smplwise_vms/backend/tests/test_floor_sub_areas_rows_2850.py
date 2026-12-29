@@ -160,9 +160,11 @@ def test_the_electricity_meters_stay_closed_to_a_person_of_one_floor(w):
 
 
 @pytest.mark.parametrize("name", ["cameras", "water", "doors", "waste", "tree", "room"])
-def test_a_marked_thing_of_a_closed_room_keeps_its_row_without_the_sub_area(two, monkeypatch, name):  # noqa: F811
-    """The lobby belongs to a building that is denied to these four, and its things are marked on a floor they may use: the rows stay, and the sub-area of
-    the lobby is not named. The office is theirs: its sub-area is named. Who is denied nothing is told both."""
+@pytest.mark.parametrize("people", [PEOPLE, ("free",)], ids=["denied", "outside"])
+def test_a_marked_thing_of_a_closed_room_keeps_its_row_without_the_sub_area(two, monkeypatch, name, people):  # noqa: F811
+    """The things of the lobby are marked on a floor these people may use, and the lobby itself is closed to them: its building is denied to four of them,
+    and `free` holds that one floor only, with nothing denied. The rows stay, and the sub-area of the lobby is not named. The office is theirs: its
+    sub-area is named. Who holds the whole installation is told both."""
     from smplwise.routers import insights as ir
 
     monkeypatch.setattr(ir, "now_ts", lambda: NOW)
@@ -173,10 +175,10 @@ def test_a_marked_thing_of_a_closed_room_keeps_its_row_without_the_sub_area(two,
         assert c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "camera", "resource_id": cid, "x": 0.3, "y": 0.3}).status_code == 201
     urls = [f"{API}/devices/areas/lobby", f"{API}/devices/areas/office"] if name == "room" else [{**LISTS, "tree": f"{API}/devices/tree"}[name]]
     said = lambda user: "".join(_get(c, u, user).text for u in urls)  # noqa: E731
-    for user in PEOPLE:
+    for user in people:
         assert "לובי" in said(user) and "משרד" in said(user), f"{user}: both rows are given today"
     ids = _divide(c, ((CLOSED, "ground", "lobby"), (OPEN, "second", "office")))
-    for user in PEOPLE:
+    for user in people:
         text = said(user)
         assert "לובי" in text and "משרד" in text, f"{user}: no row is lost"
         assert ids["office"] in text and OPEN in text, f"{user}: the room is open to him"
