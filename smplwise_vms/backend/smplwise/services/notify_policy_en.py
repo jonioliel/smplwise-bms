@@ -135,10 +135,10 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
                                      'An Arx user got the system administrator role, with access to everything. If this was not agreed with you, check the '
                                      'Arx users screen. Details are in the audit log.', 'Ended'),
     'security.arx_admin_held': ('A system administrator role waits for a decision',
-                                'A restored backup brought back Arx users who were system administrators. They did not get the role: {number}. To decide: Arx users.',
+                                'The restored backup has system administrators who were not administrators here. They did not get the role: {number}. To decide: Arx users.',
                                 'Ended'),
     'security.second_factor_reset_by_admin': ('Sign-in methods reset', "An administrator reset a user's sign-in methods ({channel}). All of the user's sessions were signed out. Details are in the audit log.", 'Ended'),
-    'security.password_changed_by_admin': ("An administrator's password was changed", "An administrator changed another administrator's password ({channel}). All of that administrator's sessions were signed out. Details are in the audit log.", 'Ended'),
+    'security.password_changed_by_admin': ("A new password for an administrator", "An administrator set a new password for another administrator ({channel}). All of that administrator's sessions were signed out. Details are in the audit log.", 'Ended'),
     'security.second_factor_added': ('A sign-in method was added to your account', 'A sign-in method was added to your account: {name}. If you did not add it, remove it in “My account” and contact the system administrator.', 'Ended'),
     'security.push_approval_requested': ('Approval request on your phone', 'A request to approve an action is waiting for you. Open the app to approve or deny it. If you did not ask for it, deny it.', 'Ended'),  # MFA-T095-REST-2530
     'security.device_key_added': ('A phone key was added to your account', 'A phone verification key was added to your account. If you did not add it, remove it in “My account” and contact the system administrator.', 'Ended'),
@@ -224,6 +224,7 @@ PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
             'נוצרו לחשבון שלך קודי שחזור חדשים, והקודים הקודמים כבר לא עובדים': 'New recovery codes were made for your account, and the previous codes no longer work',
             'בוצעה כניסה לחשבון שלך עם קוד שחזור': 'Someone signed in to your account with a recovery code',
             'מנהל המערכת החליף את הסיסמה שלך': 'The system administrator changed your password',
+            'מנהל המערכת קבע סיסמה לחשבון שלך': 'The system administrator set a password for your account',
         },
     },
 }

@@ -313,4 +313,5 @@ def test_n6_the_source_is_in_the_catalogue_for_the_user_on_every_device():
     from smplwise.services.notify_policy_text import LABELS
 
     assert LABELS[SOURCE][0] == src.label and LABELS[SOURCE][1]
-    assert set(notify_sources.FACTOR_CHANGES_HE) == {"removed:totp", "removed:passkey", "removed:device_key", "recovery_batch", "recovery_sign_in", "password_by_admin"}
+    assert set(notify_sources.FACTOR_CHANGES_HE) == {"removed:totp", "removed:passkey", "removed:device_key", "recovery_batch", "recovery_sign_in", "password_by_admin",
+                                                     "first_password_by_admin"}

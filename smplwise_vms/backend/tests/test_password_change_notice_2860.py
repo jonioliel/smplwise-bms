@@ -139,18 +139,24 @@ def test_the_managers_hear_of_a_change_of_an_administrators_password(lx, fake_pu
     change(lx, remote, boss, base=f"/arx{URL}")
     deliver(lx)
     got = fake_push.to(manager)
-    assert len(got) == 1 and manager.decrypt(got[0].content)["title"] == "הוחלפה סיסמה של מנהל"
+    assert len(got) == 1 and manager.decrypt(got[0].content)["title"] == "נקבעה סיסמה חדשה למנהל"
     rows = lx.rows("SELECT n.* FROM notifications n WHERE n.source = ?", (MANAGERS,))
     assert len(rows) == 1 and "מרחוק" in rows[0]["body"]
     text = json.dumps(rows, ensure_ascii=False)
     assert "boss" not in text and boss not in text and ADMIN_PW not in text
 
 
-def test_a_first_password_of_an_administrator_tells_nobody(lx, fake_push):
+def test_a_first_password_of_an_administrator_is_told_as_well(lx, fake_push):
+    """ARX-SYSTEM-ADMIN-2860: to the user and to the managers, from inside and from outside; an ordinary user's first password tells nobody."""
     lx.enable()
     boss = lx.create("newboss", "site_admin")["user"]["id"]
-    change(lx, lx.admin, boss)
+    change(lx, lx.admin, lx.create("newbie")["user"]["id"])
     assert lx.rows("SELECT id FROM notifications WHERE source IN (?, 'security.second_factor_changed')", (MANAGERS,)) == []
+    change(lx, lx.admin, boss)
+    [own] = lx.rows("SELECT n.body, r.user_id FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = 'security.second_factor_changed'")
+    assert own["user_id"] == boss and "מנהל המערכת קבע סיסמה לחשבון שלך" in own["body"]
+    [managers] = lx.rows("SELECT body FROM notifications WHERE source = ?", (MANAGERS,))
+    assert "סיסמה חדשה" in managers["body"] and "newboss" not in managers["body"]
 
 
 def _mail_on(lx: Lx, smtp, port: int | None = None) -> None:

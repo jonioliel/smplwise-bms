@@ -21,6 +21,7 @@ decisions below. Amends `CR-USR2-ARX-ONLY-IDENTITY.md` section 1a (items 1 and 3
    user, which this product does not permit yet; whoever permits it decides about this role first (`tests/test_inside_only_rest_2860.py`).
 7. **Another system administrator** is changed from inside only, by anybody and of either kind: the role, disabling, deletion, links and sign-in methods.
    Changing a password that exists stays open from outside (`PASSWORD-CHANGE-2860.md`); the second factor is still asked at the sign-in.
+8. **A first password for an administrator** is told to the user and to the managers, like a change of one that exists.
 
 ## From outside
 An Arx user always works from outside. `smplwise/inside_only.py` is the one list of the actions that were done from inside only, and says for each whether an

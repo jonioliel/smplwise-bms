@@ -742,8 +742,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
                                              "sessions_ended": ended, "links_invalidated": links,
                                              **({"ip": hua.masked_client(request)} if channel == "remote" else {})})
     revocation.changed([user_id])
-    if row["has_password"]:  # PASSWORD-CHANGE-2860: a first password is not a change
-        notify_sources.second_factor_changed(conn, user_id, "password_by_admin", by_other=True, parting=parting)
+    if row["has_password"] or admin:  # PASSWORD-CHANGE-2860: an ordinary user's first password is not a change; ARX-SYSTEM-ADMIN-2860: an administrator's is told
+        notify_sources.second_factor_changed(conn, user_id, "password_by_admin" if row["has_password"] else "first_password_by_admin", by_other=True, parting=parting)
         if admin:
             notify_sources.password_changed_by_admin(conn, remote=channel == "remote")
     if ended:
