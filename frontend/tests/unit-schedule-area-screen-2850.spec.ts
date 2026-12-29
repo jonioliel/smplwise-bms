@@ -187,6 +187,20 @@ for (const size of SIZES) {
 
 const DESKTOP = SIZES[2];
 
+for (const size of SIZES)
+  test(`${size.name}: a schedule that does nothing now is not called valid above the words that say so`, async ({ page }) => {
+    await boot(page, size);
+    const id = await save(page, draft({ ...FLOOR, places: [{ kind: 'sub_area', id: 'west' }] }, [time('22:00:00')]));
+    const ed = await edit(page, id);
+    await tab(ed, size, 'settings');
+    await expect(ed.locator('[data-target-gone="west"]')).toBeVisible();
+    await expect(ed.locator('[data-target]'), 'perhaps only its floor was deleted, so it is not called a sub-area').toContainText('המקום נמחק, ולכן התזמון לא מפעיל בו דבר.');
+    await expect(ed.locator('[data-validation-status]')).toBeHidden();
+    await ed.locator('[data-editor-name]').fill('שם אחר');
+    await ed.locator('[data-editor-save]').click();
+    await expect.poll(() => sent(page), 'a new name can still be saved').toHaveLength(1);
+  });
+
 test('the general list of runs says why one was not done, when the list of the place cannot be read', async ({ page }) => {
   await boot(page, DESKTOP);
   const id = await save(page, draft(FLOOR, [time('22:00:00')]));

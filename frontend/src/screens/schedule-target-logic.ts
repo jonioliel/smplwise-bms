@@ -193,6 +193,10 @@ export const devicesWord = (n: number): string => (n === 0 ? tr('אין התקנ
 /** "34 התקנים נכללים עכשיו". */
 export const countNow = (n: number): string => (n === 1 ? tr('התקן אחד נכלל עכשיו') : tr('{n} התקנים נכללים עכשיו', { n }));
 
+/** "2 מהם דולקים", said after `countNow`. */
+export const onNow = (on: number, all: number): string =>
+  all === 1 ? (on ? tr('הוא דולק') : tr('הוא לא דולק')) : on === 0 ? tr('אף אחד מהם לא דולק') : on === 1 ? tr('אחד מהם דולק') : tr('{n} מהם דולקים', { n: on });
+
 /** Why the target holds nobody, or cannot be read; '' while it is ready. */
 export function stateText(now: TargetNow): string {
   switch (now.state) {
@@ -214,6 +218,9 @@ export function leftOutText(list: readonly TargetLeftOut[]): string {
 }
 
 export const joinedText = (n: number): string => (n === 0 ? '' : n === 1 ? tr('התקן אחד הצטרף מאז השמירה.') : tr('{n} התקנים הצטרפו מאז השמירה.', { n }));
+
+/** The schedule on a place does nothing now, and the place itself says why (deleted, no right, too many, not read). */
+export const standsStill = (now: TargetNow | null): boolean => !!now && now.state !== 'ready' && now.state !== 'empty';
 
 /** What each slot would do if it acted now, once for each action. */
 export function effectLines(now: TargetNow): string[] {

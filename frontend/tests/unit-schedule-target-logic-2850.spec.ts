@@ -3,7 +3,7 @@ import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type T
 import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
 import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
 import {
-  askedOf, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
+  askedOf, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
   targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
@@ -184,6 +184,10 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   expect(run('sent', { sent: 9, not_sent: 2, by_person: 1 })).toBe('נשלח ל־9 התקנים. לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן. 2 התקנים לא קיבלו פקודה.');
   expect(run('sent', { sent: 9, not_sent: 40, by_person: 0, open: true }), 'the rest is still on its way').toBe('נשלח ל־9 התקנים. השליחה נמשכת.');
   expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');
+});
+
+test('how many are on, also for one device and for none', () => {
+  expect([[1, 0], [1, 1], [5, 0], [5, 1], [5, 2]].map(([all, on]) => onNow(on, all))).toEqual(['הוא לא דולק', 'הוא דולק', 'אף אחד מהם לא דולק', 'אחד מהם דולק', '2 מהם דולקים']);
 });
 
 test('a schedule whose place is not in the system says so, and never the name of the action behind it', () => {

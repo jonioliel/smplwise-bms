@@ -140,7 +140,7 @@ import {
   targetProblems,
   turnOf,
   turnWord,
-  withTurns,
+  withTurns, standsStill,
 } from './schedule-target-logic';
 import { tr } from '../i18n/msg/automation';
 import { tr as tt } from '../i18n/msg/schedule-targets';
@@ -2019,10 +2019,11 @@ export class ScheduleEditor extends LitElement {
     const sensor = this.status?.settings.shabbat_sensor ?? null;
     const condWarn = v.warnings.filter((w) => w.path.startsWith('conditions'));
     const lost = this.lostPlace;
+    const still = !!d.target && !this.whoFailed && standsStill(this.who); // no "all is well" above the words that it does nothing
     const summaryFor = (u: { slot_index: number; summary?: string }) => this.runSummary(u);
     return html`<aside class="card side" data-side>
       ${this.renderKavConflicts()}
-      <div class="status ${v.errors.length && this.showErrors ? 'bad' : v.errors.length ? '' : 'ok'}" data-validation-status style=${lost || (v.errors.length && !this.showErrors) ? 'display:none' : ''}>
+      <div class="status ${v.errors.length && this.showErrors ? 'bad' : v.errors.length ? '' : 'ok'}" data-validation-status style=${lost || (still && !v.errors.length) || (v.errors.length && !this.showErrors) ? 'display:none' : ''}>
         <sw-icon name=${v.errors.length ? 'warning' : 'check'} size="16"></sw-icon>
         ${v.errors.length
           ? html`<ul>${v.errors.map((e) => html`<li><button type="button" @click=${() => this.jumpTo(e)}>${e.message}</button></li>`)}</ul>`

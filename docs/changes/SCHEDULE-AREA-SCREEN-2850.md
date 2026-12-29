@@ -71,4 +71,19 @@ changed files passed; the two unit files of this change passed (12 and 20). The 
 Workstation, over the train 0ddc4f8fb7 with the sub-areas: types, word forms and lint of the changed files passed; 13 unit files one by one passed (24 and 14 in the two files of this
 change); `evidence-notifications.spec.ts` on desktop and phone: 64 passed, 4 skipped. The entry file of the build: 699,583 B gzip, 29 B more than the train (the row of the new alert).
 
-NOT_RUN: the screen against a real server; the other page tests over this train; pixel baselines. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.
+Workstation, on the joint branch with the server part (d6d6d2eb9f) over 2.85 (45bda15f65):
+
+- types, word forms, lint of the changed files and the build passed; the entry file is 699,597 B gzip (the budget is 707,000), and the schedule screens are not in it;
+- the hour's panel and the drag, on the phone, tablet and computer projects, 5 times each: 90 of 90;
+- the page files of the schedules (editor, list, unknown, parity) in three projects: 270 passed, 11 skipped and 1 failed. The one was the new test itself: on a touch screen the search row
+  floated over the point it tapped. It is corrected and is in the 90 above; the four files were not run again as a whole;
+- 14 unit files one by one passed; `unit-schedules-off-hint-2790.spec.ts` needs a running page and was not run;
+- the files of the schedule target, the sub-areas and the schedules of the server: 312 passed;
+- the screens against the server itself over HTTP, with the test home of the schedules (its component and its devices are stand-ins): 8 of 8. A schedule on a sub-area made and saved in
+  three sizes, its hour, its runs in the details, its rooms taken out, the sub-area deleted, a person of one floor, and an old connection component.
+
+Two things that the pictures of that run showed were corrected after it, each with its test, and the types, lint, build, the unit files of the change and the 8 of the real server were run
+again: how many are on is said also for one device and for none, and the green "valid and ready to save" is not shown above a place that was deleted or that the schedule does nothing in.
+
+NOT_RUN: a full round on the runner; a real connection component and the lab; pixel baselines. `evidence-notify-live.spec.ts` expects 28 kinds of alerts since November; the server here shows
+40 rows, so that number was old before this change and is left as it is. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.

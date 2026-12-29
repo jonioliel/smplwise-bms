@@ -15,7 +15,7 @@ import { tr } from '../i18n/msg/automation';
 import { tr as tt } from '../i18n/msg/schedule-targets';
 import { notIncludedText } from './schedule-edit-logic';
 import './schedule-target-panel';
-import { askedOf, countNow, membersIn, missingPlaces, playersText, stateText, type KnownPlace } from './schedule-target-logic';
+import { askedOf, countNow, membersIn, missingPlaces, onNow, playersText, stateText, type KnownPlace } from './schedule-target-logic';
 import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
@@ -572,7 +572,7 @@ export class ScheduleEntityPicker extends LitElement {
     if (!this.now) return tt('בודקים מי נכלל…');
     const list = membersIn(this.now);
     const on = list.filter((m) => m.on).length;
-    return stateText(this.now) || html`<b>${countNow(list.length)}</b> · ${on === 1 ? tt('אחד מהם דולק') : tt('{n} מהם דולקים', { n: on })}`;
+    return stateText(this.now) || html`<b>${countNow(list.length)}</b> · ${onNow(on, list.length)}`;
   }
 
   private confirmArea() {

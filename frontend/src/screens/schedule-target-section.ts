@@ -85,7 +85,7 @@ export class ScheduleTargetSection extends LitElement {
     return html`${held.length ? html`<div class="place" data-target-line><sw-icon name="layers" size="16"></sw-icon>${targetLine(held, this.kinds)}</div>` : nothing}
       ${!held.length && gone.length ? nothing : this.now ? this.counts(this.now) : this.failed ? html`<p data-target-failed>${tr('לא הצלחנו לבדוק מי נכלל עכשיו.')}</p>` : html`<p aria-busy="true">${tr('בודקים מי נכלל…')}</p>`}
       ${gone.map((p) => html`<div class="place gone" data-target-gone=${p.id}><sw-icon name="warning" size="16"></sw-icon>${p.name}</div>
-        <p>${p.kind === 'floor' ? tr('הקומה נמחקה, ולכן התזמון לא מפעיל בה דבר.') : p.kind === 'sub_area' ? tr('תת האזור נמחק, ולכן התזמון לא מפעיל בו דבר.') : tr('החדר נמחק, ולכן התזמון לא מפעיל בו דבר.')}
+        <p>${p.kind === 'floor' ? tr('הקומה נמחקה, ולכן התזמון לא מפעיל בה דבר.') : p.kind === 'sub_area' ? tr('המקום נמחק, ולכן התזמון לא מפעיל בו דבר.') : tr('החדר נמחק, ולכן התזמון לא מפעיל בו דבר.')}
           ${held.length ? tr('שאר המקומות ממשיכים כרגיל.') : nothing}</p>`)}
       <div class="btns">
         ${this.readOnly ? nothing : html`<sw-button size="sm" icon="edit" data-open-picker @click=${() => this.fire('edit')}>${tr('שינוי')}</sw-button>`}
