@@ -18,7 +18,7 @@ export const shiftNeedsTeam = (): boolean => !!current?.show && !current.teams &
 
 function publish(a: ShiftAccess | null) {
   current = a;
-  applyShiftAccess(a ? { tabs: a.show ? a.tabs : [], waiting: a.open_alerts > 0 ? 'alert' : a.waiting_swaps > 0 || a.whatsapp_waiting ? 'warn' : '' } : null);
+  applyShiftAccess(a ? { enabled: a.enabled, tabs: a.show ? a.tabs : [], waiting: a.open_alerts > 0 ? 'alert' : a.waiting_swaps > 0 || a.whatsapp_waiting ? 'warn' : '' } : null);
 }
 /** Read it now: after a team was made, a swap was answered or an alert was taken. */
 export async function refreshShiftAccess(): Promise<void> {
