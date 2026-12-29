@@ -93,8 +93,8 @@ export type How = 'now' | 'held' | 'never' | 'lost' | { status: number; code: st
 export interface World { sent: Sent; go: () => void; how: (h: How) => void }
 export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] } }
 
-/** The page with one screen on it, its clock standing still. */
-export async function openScreen(page: Page, m: Mount, first: string, how: How = 'now', state: 'visible' | 'attached' = 'visible'): Promise<World> {
+/** The page with one screen on it, its clock standing still. `panels`: more alarm panels, each like `panel` but for what it names. */
+export async function openScreen(page: Page, m: Mount & { panels?: Record<string, unknown>[] }, first: string, how: How = 'now', state: 'visible' | 'attached' = 'visible'): Promise<World> {
   const parts = await bundle();
   const sent: Sent = [];
   let mode = how;
@@ -151,7 +151,8 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
     await S.loadSession();
     return JSON.parse(JSON.stringify(DEMO_ALARM)) as { panels: Record<string, unknown>[] };
   });
-  alarm = { ...demo, sync: { connected: true }, panels: [{ ...demo.panels[0], state: 'disarmed', available: true, can: { arm: true, disarm: true, bypass: true }, code: { arm: 'none', disarm: 'none', bypass: 'none' }, ...m.panel }] };
+  const panel = { ...demo.panels[0], state: 'disarmed', available: true, can: { arm: true, disarm: true, bypass: true }, code: { arm: 'none', disarm: 'none', bypass: 'none' }, ...m.panel };
+  alarm = { ...demo, sync: { connected: true }, panels: [panel, ...(m.panels ?? []).map((x) => ({ ...panel, ...x }))] };
   await page.evaluate(([tag, props]) => document.body.append(Object.assign(document.createElement(tag as string), props)), [m.tag, m.props ?? {}] as const);
   await page.locator(first).first().waitFor({ state, timeout: 30_000 });
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);

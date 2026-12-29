@@ -1169,9 +1169,9 @@ export class SecurityAlarm extends LitElement {
     return action === 'disarm' ? p.state === 'disarmed' && !this.busy : p.state === action.replace('arm_', 'armed_');
   }
 
-  /** A command that has to wait for another one: disarming only for a disarming that is on its way. */
-  private held(action: Pending['action']): boolean {
-    return this.off.busy('disarm') || (this.busy && action !== 'disarm');
+  /** A command that has to wait for another one: disarming only for a disarming of the same panel that is on its way. `id`: that panel, else the one on the screen. */
+  private held(action: Pending['action'], id = this.panel?.entity_id): boolean {
+    return this.off.busy(`${id} disarm`) || (this.busy && action !== 'disarm');
   }
 
   private start(p: Pending) {
@@ -1209,7 +1209,7 @@ export class SecurityAlarm extends LitElement {
   }
 
   private async send(p: Pending, code: string) {
-    if (this.held(p.action)) return; // BUTTON-DISABLED-2830: whatever pressed it (a button, or Enter in the keypad)
+    if (this.held(p.action, p.panel.entity_id)) return; // BUTTON-DISABLED-2830: whatever pressed it (a button, or Enter in the keypad)
     if (!isApi()) {
       // the static preview: the dialogs are there for review, nothing is sent
       this.closeDialog();
@@ -1221,9 +1221,12 @@ export class SecurityAlarm extends LitElement {
     const n = ++this.sends;
     // another command's dialog may be open by the time this one is answered: only its own is closed or written to
     const mine = () => this.pending === p;
+    const say = (text: string) => this.flash((this.data?.panels.length ?? 0) > 1 ? `${p.panel.name} · ${text}` : text); // another panel may be on the screen by now
+    let told = false;
     const unknown = () => {
+      told = true;
       if (mine()) this.closeDialog();
-      this.flash(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
+      say(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
       void this.load(true);
     };
     if (!disarm) this.busy = true;
@@ -1233,7 +1236,7 @@ export class SecurityAlarm extends LitElement {
         p.kind === 'panel'
           ? panelAction(p.panel.entity_id, p.action as AlarmAction, { confirmed: disarm, code: code || undefined })
           : zoneBypass(p.zone!.entity_id, p.action === 'bypass_on', { confirmed: true, code: code || undefined });
-      const rec = disarm ? await this.off.run('disarm', ask, { answerMs: DISARM_ANSWER_MS, late: unknown }) : await ask();
+      const rec = disarm ? await this.off.run(`${p.panel.entity_id} disarm`, ask, { answerMs: DISARM_ANSWER_MS, late: unknown }) : await ask();
       if (mine()) this.closeDialog();
       if (n !== this.sends) return void this.load(true); // a newer command was sent meanwhile: the line is about that one
       const label = p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקיפת {name}', { name: p.zone!.name }) : tr('החזרת {name} להגנה', { name: p.zone!.name });
@@ -1262,9 +1265,9 @@ export class SecurityAlarm extends LitElement {
         if (mine()) this.closeDialog();
         // FIX-FE4-2572 (FE4-07): a lost answer (no answer, a proxy's 5xx page) may hide a command the panel carried out - say so; the
         // panel's own state (the read below, the push, the 15 s poll) shows what happened. Nothing is sent again.
-        if (answerLost(err) && n !== this.sends) void this.load(true); // a newer command was sent meanwhile: the line is about that one
+        if (answerLost(err) && n !== this.sends && (!disarm || told)) void this.load(true); // a newer command was sent meanwhile: the line is about that one, but a lost disarming is always told
         else if (answerLost(err)) unknown();
-        else this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
+        else say(CODE_ERROR_LABEL[code] ?? describeError(err));
       }
     } finally {
       if (!disarm) this.busy = false;
@@ -1534,7 +1537,7 @@ export class SecurityAlarm extends LitElement {
           ? html`<div class="err" role="alert"><sw-icon name="warning" size=${14}></sw-icon>${this.codeError}</div>`
           : nothing}
       <sw-button slot="footer" variant="ghost" @click=${() => this.closeDialog()}>${tr('ביטול')}</sw-button>
-      <sw-button slot="footer" variant=${p.action === 'disarm' || p.action === 'bypass_on' ? 'danger' : 'primary'} data-alarm-confirm ?disabled=${this.held(p.action)} @click=${() => this.submitCode()}>${p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקוף') : tr('החזר להגנה')}</sw-button>
+      <sw-button slot="footer" variant=${p.action === 'disarm' || p.action === 'bypass_on' ? 'danger' : 'primary'} data-alarm-confirm ?disabled=${this.held(p.action, p.panel.entity_id)} @click=${() => this.submitCode()}>${p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקוף') : tr('החזר להגנה')}</sw-button>
     </sw-dialog>`;
   }
 
