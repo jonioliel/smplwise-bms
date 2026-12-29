@@ -219,6 +219,7 @@ class Ctx:
         self._owners: dict[str, "Ctx"] = {}  # the review's owner contexts, one per user per request (review L6)
         self._marks: dict[str, Any] | None = None  # `schedules.script_marks`, read once per request
         self._media_access: Any = None
+        self._opener: Any = None  # SCHEDULE-AREA-TARGET-2850: the places of the schedules (services/schedule_target_view.py)
         self._actx: Any = None  # the automations context (services/automation_scope.Ctx): what a script / scene drives and who may run it
 
     @property
@@ -549,6 +550,9 @@ def is_visible(ctx: Ctx, core: dict[str, Any]) -> bool:
     a = ctx.access
     eids = item_entities(core)
     if not eids:
+        target = core.get("target")  # SCHEDULE-AREA-TARGET-2850: a place that is empty or gone stays with whoever chose it
+        if target is not None and ctx.principal is not None and target.saved_by == ctx.principal.user_id:
+            return a.anywhere(VIEW) or a.anywhere(MANAGE)
         return a.whole(VIEW) or a.whole(MANAGE)
     for e in eids:
         if not (a.allowed(VIEW, e) or a.allowed(MANAGE, e)):

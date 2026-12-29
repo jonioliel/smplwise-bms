@@ -42,7 +42,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..audit import audit
 from ..config import Settings
@@ -94,6 +94,9 @@ KIND_LABELS = {
     "group_leave": "הוצאת רמקולים מקבוצה",
     "group_volume": "עוצמה לקבוצה",
     "players_pause": "עצירת מוזיקה",
+    # SCHEDULE-AREA-TARGET-2850: a schedule on a place - every kind it names, in one run
+    "schedule_off": "כיבוי לפי תזמון",
+    "schedule_on": "הדלקה לפי תזמון",
 }
 SCOPE_LABELS = {"building": "המבנה", "floor": "קומה", "area": "אזור"}
 
@@ -160,7 +163,7 @@ def _kind_reaches(kind: str, e: dict[str, Any], switches: str = "typed") -> bool
 # the kinds that reach only one of the two climate groups (air conditioning / heating); every other kind that names climate takes both
 CLIMATE_SPLIT_KINDS = frozenset({"climate_off", "heating_off"})
 # kinds that turn something ON: an entity is sent when it is off (the reverse of _needs' "off" rule)
-ON_KINDS = frozenset({"switches_on", "lights_on", "screens_on"})
+ON_KINDS = frozenset({"switches_on", "lights_on", "screens_on", "schedule_on"})
 # SEC246 L2 (owner 2026-10-11): the kinds that leave out a switch the administrator typed as a valve / water heater (and did not include)
 SENSITIVE_ON_KINDS = frozenset({"switches_on"})
 # kinds whose targets carry a request argument (validated the same way as the single-entity action, ha_bridge.ACTIONS)
@@ -374,11 +377,8 @@ def _media_managed(conn: Any) -> set[str]:
     return {e for e in _ms.managed_entities(conn) if not e.startswith("media_player.")}
 
 
-def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None) -> tuple[bool, Any, Any]:
-    """(installation-wide, in_scope, permitted) for devices.control_bulk: `in_scope(entity_id)` - the entity lies
-    within the caller's grant (installation-wide, or placed on one of their floors); `permitted(entity_id)` - it
-    does AND its domain is one a bulk action may ever reach. `managed`: the request's alarm-managed set when already read."""
-    wide, in_scope = _held_scope(conn, principal)
+def reachable(conn: Any, managed: set[str] | None = None) -> Any:
+    """`reachable(entity_id)`: the entity's domain is one a bulk action may ever reach and nothing else owns it, whoever asks. Not the caller's scope."""
     from . import alarm as alarm_svc
 
     if managed is None:
@@ -387,7 +387,7 @@ def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None)
     # CR-014: the Scheduler component's switches are not devices - never reached by a bulk action, whatever a request names
     schedulers = {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE " + dsvc.IS_SCHEDULER_SQL).fetchall()}
 
-    def permitted(entity_id: str) -> bool:
+    def ok(entity_id: str) -> bool:
         # domain only here (not ha_scope.devices_control_reaches's door-class/door-layer refusal, added for the
         # single-entity route in the slice-4 review): a bulk request's own SwitchPolicy.excluded_reason already
         # excludes those, honestly, with a reason the dialog states - a second, silent exclusion here would hide them
@@ -395,7 +395,20 @@ def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None)
         # CR-010 review B1: what the alarm section owns (a zone's bypass switch) is never reached from here either
         if entity_id in schedulers or dsvc.is_scheduler_entity(entity_id, None):
             return False
-        return entity_id.split(".", 1)[0] in ha_scope.DEVICES_CONTROL_DOMAINS and entity_id not in managed and entity_id not in media_managed and in_scope(entity_id)
+        return entity_id.split(".", 1)[0] in ha_scope.DEVICES_CONTROL_DOMAINS and entity_id not in managed and entity_id not in media_managed
+
+    return ok
+
+
+def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None) -> tuple[bool, Any, Any]:
+    """(installation-wide, in_scope, permitted) for devices.control_bulk: `in_scope(entity_id)` - the entity lies
+    within the caller's grant (installation-wide, or placed on one of their floors); `permitted(entity_id)` - it
+    does AND its domain is one a bulk action may ever reach. `managed`: the request's alarm-managed set when already read."""
+    wide, in_scope = _held_scope(conn, principal)
+    may = reachable(conn, managed)
+
+    def permitted(entity_id: str) -> bool:
+        return may(entity_id) and in_scope(entity_id)
 
     return wide, in_scope, permitted
 
@@ -484,14 +497,63 @@ def resolve(conn: Any, principal: Principal, scope: str, scope_id: str, kind: st
         raise ApiError(403, "forbidden", "פעולה מרוכזת על המבנה כולו דורשת הרשאה לכל ההתקנה; ההרשאה שלך מוגבלת לקומות.", details={"permission": PERMISSION})
     if not wide and not any(held(e["entity_id"]) for e in in_scope):
         raise ApiError(403, "forbidden", "אין לך הרשאה לפעולות מרוכזות בהיקף הזה: אף התקן בו אינו מוצב בקומות שבהרשאתך.", details={"permission": PERMISSION})
-    actions = dict(KINDS[kind])
     policy = SwitchPolicy(conn)
     mv = _media_verdicts(conn, kind) if kind in MEDIA_KINDS else None  # CR-015 decision 8a: a screens kind reaches approved screens only
+    done = sort_entities(kind, in_scope, held, permitted, policy, mv, position, switches)
+    targets, excluded, never = done.targets, done.excluded, done.never
+    order = {d: i for i, (d, _a) in enumerate(KINDS[kind])}
+    targets.sort(key=lambda t: (order[t["domain"]], t["area_name"] or "", t["name"], t["entity_id"]))
+    by_domain: dict[str, int] = {}
+    for t in targets:
+        by_domain[t["domain"]] = by_domain.get(t["domain"], 0) + 1
+    return {
+        "scope": scope,
+        "id": scope_id,
+        "name": name,
+        "floor_name": floor_name,
+        "kind": kind,
+        "kind_label": KIND_LABELS[kind],
+        "count": len(targets),
+        "targets": targets,
+        "by_domain": by_domain,
+        "domain_labels": {d: ("חימום" if (d == "climate" and kind == "heating_off") else DOMAIN_LABELS.get(d, d)) for d in set(by_domain) | set(never)},
+        "skipped": {"already": len(done.already), "unavailable": len(done.unavailable), **({"not_confirmed": len(done.not_confirmed)} if done.not_confirmed else {}),
+                    **({"sensitive_type": done.sensitive_type} if done.sensitive_type else {})},
+        "excluded": excluded,
+        "never_included": never,
+        "digest": digest([t["entity_id"] for t in targets], kind, position),
+        "narrowed": only is not None,
+        **({"building_id": building} if building is not None else {}),
+        "server_time_ms": int(time.time() * 1000),  # the client computes expires_at on the server's time line
+        "position": position,  # covers_position only - echoed back so the confirmation dialog can restate it
+        "note": "מנעולים, מערכת האזעקה, צופרים, סקריפטים, סצנות, כפתורים ושחרור דלתות אינם נכללים לעולם בפעולה מרוכזת.",
+    }
+
+
+class Sorted(NamedTuple):
+    """What one kind does with a list of entities: the calls to send, what is left out with its reason, and who needs no call now."""
+    targets: list[dict[str, Any]]
+    excluded: list[dict[str, Any]]
+    never: dict[str, int]
+    already: list[str]
+    unavailable: list[str]
+    not_confirmed: list[str]
+    sensitive_type: int
+
+
+def sort_entities(kind: str, entities: list[dict[str, Any]], held: Any, permitted: Any, policy: SwitchPolicy, mv: dict[str, str] | None,
+                  position: int | None = None, switches: str = "typed") -> Sorted:
+    """The one place that says what a group action does with each entity. The rights are the caller's: `held(entity_id)` and `permitted(entity_id)`
+    are `bulk_scope`'s for a group action, and the schedule's own for a schedule on a place (services/schedule_targets.py)."""
+    actions = dict(KINDS[kind])
     targets: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
     never: dict[str, int] = {}
-    already = unavailable = not_confirmed = sensitive_type = 0
-    for e in in_scope:
+    already: list[str] = []
+    unavailable: list[str] = []
+    not_confirmed: list[str] = []
+    sensitive_type = 0
+    for e in entities:
         domain = e["domain"]
         if not held(e["entity_id"]):
             continue  # outside the caller's floors: not sent, and not described either
@@ -522,11 +584,11 @@ def resolve(conn: Any, principal: Principal, scope: str, scope_id: str, kind: st
                 excluded.append({"entity_id": e["entity_id"], "name": _name(e), "domain": domain, "reason": why, "reason_label": excluded_label(why, kind)})
                 continue
             if verdict == "unavailable":
-                unavailable += 1
+                unavailable.append(e["entity_id"])
             elif verdict == "already":
-                already += 1
+                already.append(e["entity_id"])
             elif verdict == "not_confirmed":
-                not_confirmed += 1
+                not_confirmed.append(e["entity_id"])
             else:
                 targets.append({"entity_id": e["entity_id"], "name": _name(e), "domain": domain, "action_id": actions[domain], "state": e.get("state"), "area_id": e.get("area_id"), "area_name": e.get("area_name"), "args": {}})
             continue
@@ -539,7 +601,7 @@ def resolve(conn: Any, principal: Principal, scope: str, scope_id: str, kind: st
             continue
         state = e.get("state")
         if state in UNAVAILABLE_STATES or not e.get("available"):
-            unavailable += 1
+            unavailable.append(e["entity_id"])
             continue
         args: dict[str, Any] = {}
         if kind in KINDS_WITH_POSITION:
@@ -550,53 +612,27 @@ def resolve(conn: Any, principal: Principal, scope: str, scope_id: str, kind: st
             if cur is None and not supports_position:
                 excluded.append({"entity_id": e["entity_id"], "name": _name(e), "domain": domain, "reason": "no_position", "reason_label": EXCLUDED_LABELS["no_position"]})
                 continue
-            if cur is not None and abs(cur - position) < 1:  # already at (near enough) the requested position
-                already += 1
+            if cur is not None and position is not None and abs(cur - position) < 1:  # already at (near enough) the requested position
+                already.append(e["entity_id"])
                 continue
             args = {"position": position}
         elif not _needs(kind, domain, state):
-            already += 1
+            already.append(e["entity_id"])
             continue
         targets.append({"entity_id": e["entity_id"], "name": _name(e), "domain": domain, "action_id": actions[domain], "state": state, "area_id": e.get("area_id"), "area_name": e.get("area_name"), "args": args})
-    order = {d: i for i, (d, _a) in enumerate(KINDS[kind])}
-    targets.sort(key=lambda t: (order[t["domain"]], t["area_name"] or "", t["name"], t["entity_id"]))
-    by_domain: dict[str, int] = {}
-    for t in targets:
-        by_domain[t["domain"]] = by_domain.get(t["domain"], 0) + 1
-    return {
-        "scope": scope,
-        "id": scope_id,
-        "name": name,
-        "floor_name": floor_name,
-        "kind": kind,
-        "kind_label": KIND_LABELS[kind],
-        "count": len(targets),
-        "targets": targets,
-        "by_domain": by_domain,
-        "domain_labels": {d: ("חימום" if (d == "climate" and kind == "heating_off") else DOMAIN_LABELS.get(d, d)) for d in set(by_domain) | set(never)},
-        "skipped": {"already": already, "unavailable": unavailable, **({"not_confirmed": not_confirmed} if not_confirmed else {}),
-                    **({"sensitive_type": sensitive_type} if sensitive_type else {})},
-        "excluded": excluded,
-        "never_included": never,
-        "digest": digest([t["entity_id"] for t in targets], kind, position),
-        "narrowed": only is not None,
-        **({"building_id": building} if building is not None else {}),
-        "server_time_ms": int(time.time() * 1000),  # the client computes expires_at on the server's time line
-        "position": position,  # covers_position only - echoed back so the confirmation dialog can restate it
-        "note": "מנעולים, מערכת האזעקה, צופרים, סקריפטים, סצנות, כפתורים ושחרור דלתות אינם נכללים לעולם בפעולה מרוכזת.",
-    }
+    return Sorted(targets, excluded, never, already, unavailable, not_confirmed, sensitive_type)
 
 
 def _name(e: dict[str, Any]) -> str:
     return e.get("name") or e.get("original_name") or e["entity_id"]
 
 
-def _media_verdicts(conn: Any, kind: str) -> dict[str, str]:
+def _media_verdicts(conn: Any, kind: str, kinds: frozenset[str] = frozenset({"screen"})) -> dict[str, str]:
     """CR-015 decision 8a: how the devices area's screens kinds treat every media_player endpoint. Only the POWER endpoint of an APPROVED
     screen is ever sent to, and only a screen CONFIRMED on (or in art mode) for an "off" kind, one that is off for `screens_on`:
     target | already | unavailable | not_confirmed | no_power (a screen that cannot be switched) | unapproved (a detected screen not
     approved yet) | unclassified (not a media device we know as a screen) | skip (a receiver / speaker, or another endpoint of a screen).
-    A receiver may feed other rooms and is never included."""
+    A receiver may feed other rooms and is never included. `kinds`: the device kinds that are switched - a schedule on a place adds the players."""
     from . import media_store as ms
 
     cat = ms.load_catalog(conn, approved_only=False, kind=None)
@@ -606,7 +642,7 @@ def _media_verdicts(conn: Any, kind: str) -> dict[str, str]:
         for ep in item.model.endpoints:
             if ep.domain != "media_player":
                 continue
-            if item.row["kind"] != "screen":
+            if item.row["kind"] not in kinds:
                 out[ep.ref] = "skip" if item.row["kind"] in ("receiver", "speaker") else "unclassified"
             elif ep.ref != item.view.prim.get("power"):
                 out[ep.ref] = "skip"  # another endpoint of the same screen: never reached, never described

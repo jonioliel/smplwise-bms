@@ -76,6 +76,21 @@ class DraftConditionsModel(BaseModel):
     track: bool = False
 
 
+class DraftPlaceModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["floor", "sub_area", "area"]
+    id: StrictStr = Field(min_length=1, max_length=120)
+
+
+class DraftTargetModel(BaseModel):
+    """SCHEDULE-AREA-TARGET-2850: a whole floor, sub-area or room instead of devices; `slots`: what each slot of the draft does."""
+    model_config = ConfigDict(extra="forbid")
+    places: list[DraftPlaceModel] = Field(default_factory=list, max_length=200)
+    kinds: list[StrictStr] = Field(default_factory=list, max_length=40)
+    excluded: list[StrictStr] = Field(default_factory=list, max_length=2000)
+    slots: list[StrictStr] = Field(default_factory=list, max_length=200)
+
+
 class ScheduleDraftModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: StrictStr | None = None
@@ -275,6 +290,21 @@ def writable_slot(raw: dict[str, Any]) -> dict[str, Any]:
         return component_slot(raw)
     form = _core_slot_form(s)
     return component_slot({**form, "conditions": s["conditions"], "condition_type": s["condition_type"], "track_conditions": s["track"]})
+
+
+RUN_TARGET = "smplwise_bridge.run_target"  # SCHEDULE-AREA-TARGET-2850: the one action of a slot of a schedule on a place
+
+
+def target_id(core: dict[str, Any]) -> str | None:
+    """The id of the place's target when every slot holds only the action that runs it, and the same one; else None."""
+    found: set[Any] = set()
+    for slot in core["slots"]:
+        acts = slot["actions"]
+        if len(acts) != 1 or acts[0]["service"] != RUN_TARGET or acts[0]["entity_id"] or set(acts[0]["data"]) != {"target_id"} or acts[0]["unknown_keys"]:
+            return None
+        found.add(acts[0]["data"]["target_id"])
+    only = found.pop() if len(found) == 1 else None
+    return only if isinstance(only, str) else None
 
 
 def action_entities(core: dict[str, Any]) -> list[str]:

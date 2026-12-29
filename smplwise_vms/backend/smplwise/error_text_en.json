@@ -2619,5 +2619,19 @@
 "אין הרשאה למדבקות.": "No permission for the stickers.",
 "המדבקה לא נמצאה.": "The sticker was not found.",
 "מדבקות לדיווח כבויות בהגדרות.": "Report stickers are turned off in the settings.",
-"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers."
+"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers.",
+"האזור של התזמון לא נמצא.": "The schedule's place was not found.",
+"מקום לא מוכר.": "Unknown place.",
+"יש לבחור מקום אחד לפחות.": "Choose at least one place.",
+"נבחרו יותר מדי מקומות.": "Too many places were chosen.",
+"יש לבחור סוג אחד לפחות.": "Choose at least one type.",
+"סוג התקן שלא מופעל דרך אזור.": "This type of device is not controlled through a place.",
+"לכל משבצת יש לבחור הדלקה או כיבוי.": "Choose on or off for every time slot.",
+"הסוגים שנבחרו רק נכבים דרך אזור. שנו את ההדלקה לכיבוי, או בחרו סוג נוסף.": "The chosen types are only turned off through a place. Change the slot to off, or choose another type.",
+"אחד הסוגים שנבחרו סגור לתזמונים בהגדרות המערכת.": "One of the chosen types is closed for schedules in the system settings.",
+"הוחרגו יותר מדי התקנים.": "Too many devices were taken out.",
+"רשימת החדרים עוד לא נקראה. נסו שוב בעוד רגע.": "The list of rooms was not read yet. Try again in a moment.",
+"אחד המקומות שנבחרו לא נמצא.": "One of the chosen places was not found.",
+"אין לך הרשאה לתזמן את ההתקנים במקום הזה.": "You do not have permission to schedule the devices in this place.",
+"התזמון הזה בנוי מהתקנים, לא ממקום.": "This schedule is built from devices, not from a place."
 }

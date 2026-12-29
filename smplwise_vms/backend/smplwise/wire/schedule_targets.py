@@ -1,0 +1,115 @@
+"""Response models of routers/schedule_targets.py (SCHEDULE-AREA-TARGET-2850: a schedule on a whole floor, sub-area or room)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import ExactModel
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset()
+# JSON routes without a model yet (scripts/wire_ratchet.py): none
+UNMODELLED: frozenset[str] = frozenset()
+
+PlaceKind = Literal["floor", "sub_area", "area"]
+Kind = Literal["lighting", "climate", "heating", "outlets", "switches", "screens"]
+Action = Literal["on", "off"]
+State = Literal["ready", "empty", "gone", "refused", "unread", "too_many"]
+PlaceState = Literal["ready", "empty", "gone", "unread"]
+
+
+class ScheduleTargetKind(ExactModel):
+    """`off_only`: through a place this kind is only turned off."""
+    value: Kind
+    label: str
+    off_only: bool
+
+
+class ScheduleTargetMember(ExactModel):
+    """`on`: null when the device does not answer. `joined_at`: when it joined by itself; null when it was there from the start.
+    `excluded`: taken out by hand (it is listed so that it can be put back)."""
+    entity_id: str
+    registry_id: str
+    name: str
+    kind: Kind
+    area_id: str | None
+    area_name: str | None
+    on: bool | None
+    joined_at: str | None
+    excluded: bool
+
+
+class ScheduleTargetLeftOut(ExactModel):
+    """A device of the place that no schedule on a place drives, and why."""
+    entity_id: str
+    name: str
+    area_name: str | None
+    reason: str
+    reason_label: str
+
+
+class ScheduleTargetPlace(ExactModel):
+    kind: PlaceKind
+    id: str
+    name: str | None
+    state: PlaceState
+
+
+class ScheduleTargetSlot(ExactModel):
+    """`count`: the devices the slot acts for. `send`: those not in the asked state now."""
+    action: Action
+    count: int
+    send: int
+
+
+class ScheduleTargetPreview(ExactModel):
+    state: State
+    members: list[ScheduleTargetMember]
+    left_out: list[ScheduleTargetLeftOut]
+    places: list[ScheduleTargetPlace]
+    slots: list[ScheduleTargetSlot]
+
+
+class ScheduleTargetExcluded(ExactModel):
+    registry_id: str
+    name: str | None
+
+
+class ScheduleTargetRunDetail(ExactModel):
+    members: int = 0
+    sent: int = 0
+    left_out: int = 0
+    lost: int = 0
+    gone: list[str] = []
+    code: str = ""
+
+
+class ScheduleTargetRun(ExactModel):
+    """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late, missed."""
+    started_at: str
+    slot: int
+    result: str
+    detail: ScheduleTargetRunDetail
+
+
+class ScheduleTargetSaved(ScheduleTargetPreview):
+    """`others`: the place also has devices that whoever chose it may not operate."""
+    kinds: list[ScheduleTargetKind]
+    excluded: list[ScheduleTargetExcluded]
+    others: bool
+    saved_by: str | None
+    saved_at: str
+    runs: list[ScheduleTargetRun]
+
+
+class ScheduleTargetChoice(ExactModel):
+    """A place to choose. `parent_id`: the floor of a room. `counts`: of a room, the devices of each kind that would join."""
+    kind: PlaceKind
+    id: str
+    name: str
+    parent_id: str | None
+    counts: dict[str, int]
+
+
+class ScheduleTargetPlaces(ExactModel):
+    places: list[ScheduleTargetChoice]
+    kinds: list[ScheduleTargetKind]

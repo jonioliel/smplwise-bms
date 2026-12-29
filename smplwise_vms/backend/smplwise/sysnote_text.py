@@ -277,6 +277,8 @@ NOTES: dict[str, tuple[str, str]] = {
     "bell.bulk.group_leave": ("הוצאת רמקולים מקבוצה", "Remove speakers from a group"),
     "bell.bulk.group_volume": ("עוצמה לקבוצה", "Group volume"),
     "bell.bulk.players_pause": ("עצירת מוזיקה", "Stop the music"),
+    "bell.bulk.schedule_off": ("כיבוי לפי תזמון", "Turn off by schedule"),
+    "bell.bulk.schedule_on": ("הדלקה לפי תזמון", "Turn on by schedule"),
     # security: a code lockout (security.lockout), a sign-in from a device the browser does not name (security.new_signin)
     "bell.alarm_code": ("קוד אזעקה", "Alarm code"),
     "bell.alarm": ("אזעקה", "Alarm"),
