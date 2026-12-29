@@ -338,3 +338,54 @@ test('the list names the place in its row, finds it by its floor, and names it i
   }, id);
   await expect(page.locator('devices-schedules [data-trash-item]').filter({ hasText: 'כיבוי קומה' })).toContainText('קומה 1 · תאורה');
 });
+
+for (const size of SIZES) {
+  test(`${size.name}: a schedule whose place is not in the system is marked in the list, the details, the review list and the editor`, async ({ page }) => {
+    await boot(page, size);
+    const id = await save(page, draft(FLOOR, [time('22:00:00')], 'כיבוי ישן'));
+    const words = 'המקום של התזמון לא נמצא במערכת, ולכן הוא לא מפעיל כלום. מחקו אותו וצרו תזמון חדש.';
+    await page.evaluate(({ id, words }) => {
+      type Row = { id: string; can: object };
+      const { store } = window as unknown as { store: { get: (id: string) => Promise<Row>; list: (...a: unknown[]) => Promise<{ items: Row[] }>; review: () => Promise<unknown> } };
+      const lost = (s: Row) => (s.id !== id ? s : { ...s, target: null, entities: [], can: { ...s.can, edit: false, run: false, copy: false }, warnings: [{ path: 'target', code: 'place_unknown', message: words }],
+        slots: [{ index: 0, start: { kind: 'fixed', time: '22:00', raw: '22:00:00' }, stop: null, conditions: null, supported: false, unsupported: [{ path: 'slots[0]', code: 'service_unknown', message: 'פעולה לא מוכרת' }],
+          actions: [{ service: 'smplwise_bridge.run_target', entity_id: null, data: { target_id: 't1' }, class: 'other', sensitive: false, lowering: false, invalid: null, blocked: null }] }] });
+      const get = store.get.bind(store), list = store.list.bind(store);
+      store.get = async (x) => lost(await get(x));
+      store.list = async (...a) => { const r = await list(...a); return { ...r, items: r.items.map(lost) }; };
+      store.review = async () => ({ items: [{ schedule: await store.get(id), issues: ['place_unknown'] }] });
+      document.body.append(document.createElement('devices-schedules'));
+    }, { id, words });
+    const list = page.locator('devices-schedules');
+    const row = list.locator(`[data-schedule="${id}"]`);
+    if (size.name === 'phone') await list.locator('[data-filter="q"]').fill('כיבוי ישן'); // one row on a page of this height
+    await expect(row).toContainText('המקום לא נמצא במערכת');
+    const mark = row.locator('[data-place-unknown]');
+    await expect(mark).toHaveText('המקום לא נמצא');
+    expect(await mark.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'the mark is not cut').toBe(true);
+    expect(await fits(page)).toBe(true);
+    await shot(page, 'unknown-list', size);
+    await page.evaluate(() => (document.querySelector('devices-schedules') as unknown as { go: (sub: string) => void }).go('review'));
+    await expect(list.locator('[data-issue="place_unknown"]')).toHaveText('המקום של התזמון לא נמצא במערכת');
+    await list.evaluate((el) => el.remove());
+
+    await page.evaluate(async (id) => {
+      const { store } = window as unknown as { store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown> } };
+      document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true }));
+    }, id);
+    const d = page.locator('schedule-drawer');
+    await expect(d.locator('[data-drawer-warning]')).toHaveText(words);
+    await expect(d.locator('[data-slot-row]')).not.toContainText('פעולה לא מוכרת');
+    await expect(d).not.toContainText('smplwise_bridge');
+    await expect(d).not.toContainText('ללא התקן');
+    await shot(page, 'unknown-details', size);
+    await d.evaluate((el) => el.remove());
+
+    const ed = await edit(page, id);
+    await tab(ed, size, 'settings');
+    await expect(ed.locator('[data-devices]')).toContainText(words);
+    await expect(ed.locator('[data-validation-status]')).not.toContainText('תקין');
+    await expect(ed).not.toContainText('smplwise_bridge');
+    await shot(page, 'unknown-editor', size);
+  });
+}

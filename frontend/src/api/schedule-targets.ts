@@ -116,6 +116,8 @@ export interface TargetRun {
     open?: boolean;
     /** Got no command. `by_person` (not counted in it): skipped, because somebody operated them at that time. */
     not_sent?: number; by_person?: number;
+    /** Left to a later start that acts for them; not counted in `not_sent`. */
+    by_later?: number;
     /** The time without a connection, when the run was skipped because of it. */
     code?: string;
     away_from?: string | null; away_to?: string | null } | null;

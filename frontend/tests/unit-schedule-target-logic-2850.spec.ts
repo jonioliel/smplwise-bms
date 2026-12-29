@@ -152,6 +152,11 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   expect(run('sent', { sent: 12 })).toBe('נשלח ל־12 התקנים');
   expect(run('sent', { sent: 12, lost: 0 }), 'the viewer may see none of those that were skipped').toBe('נשלח ל־12 התקנים');
   for (const d of [{}, { sent: 0 }]) expect(run('sent', d), 'the viewer may see none of them').toBe('נשלח');
+  expect(run('later'), 'as it should be, so not "not done"').toBe('לא נדרש: תזמון מאוחר יותר כבר פועל על ההתקנים');
+  expect(run('before_save')).toBe('לא נדרש: השעה הייתה לפני השמירה');
+  expect(run('unsure')).toBe('לא בוצע: התזמון החד־פעמי נמחק או כובה כשהמערכת הייתה מנותקת');
+  expect(run('sent', { sent: 4, by_later: 1 })).toBe('נשלח ל־4 התקנים. התקן אחד הושאר לתזמון מאוחר יותר.');
+  expect(run('sent', { sent: 4, by_later: 3, not_sent: 2 })).toBe('נשלח ל־4 התקנים. 3 התקנים הושארו לתזמון מאוחר יותר. 2 התקנים לא קיבלו פקודה.');
   expect(run('sent', { sent: 1, lost: 2, gone: ['אגף מערב'] })).toBe('נשלח להתקן אחד. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם. נמחק: אגף מערב.');
   expect(run('late')).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
   expect(run('refused', { code: 'bridge_not_paired' })).toBe('לא בוצע: רכיב החיבור אינו מחובר');
@@ -161,4 +166,13 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   expect(run('sent', { sent: 9, not_sent: 2, by_person: 1 })).toBe('נשלח ל־9 התקנים. לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן. 2 התקנים לא קיבלו פקודה.');
   expect(run('sent', { sent: 9, not_sent: 40, by_person: 0, open: true }), 'the rest is still on its way').toBe('נשלח ל־9 התקנים. השליחה נמשכת.');
   expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');
+});
+
+test('a schedule whose place is not in the system says so, and never the name of the action behind it', () => {
+  const action = { service: 'smplwise_bridge.run_target', entity_id: null, data: { target_id: 't1' }, lowering: false };
+  const s = { entities: [], target: null, warnings: [{ path: 'target', code: 'place_unknown', message: '' }], slots: [] } as never;
+  const slot = { index: 0, start: { kind: 'fixed', time: '22:00', raw: '22:00:00' }, stop: null, actions: [action] } as never;
+  expect(devicesLine(s)).toBe('המקום לא נמצא במערכת');
+  expect(slotChips(slot, s)).toMatchObject([{ label: 'אזור שלם', devices: ['המקום לא נמצא במערכת'] }]);
+  expect(slotSegments([slot])[0].title).toBe('22:00 · אזור שלם · המקום לא נמצא במערכת');
 });

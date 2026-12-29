@@ -42,7 +42,7 @@ import {
 } from './schedules-logic';
 import { getScheduleTarget, type SavedTargetNow } from '../api/schedule-targets';
 import './schedule-target-section';
-import { notDoneText, runText } from './schedule-target-logic';
+import { notDoneText, placeUnknown, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -613,7 +613,7 @@ export class ScheduleDrawer extends LitElement {
               <span class="w">${windowText(sl)}</span>
               <span class="acts">${slotChips(sl, s).map(
                 (c) => html`<span class="act"><i style=${`--c:${toneColor(c.tone)}`}></i><span>${c.label}<small>${c.devices.join(', ')}</small></span></span>`,
-              )}${sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
+              )}${placeUnknown(s) ? nothing : sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
             </div>`,
           )}
         </div>

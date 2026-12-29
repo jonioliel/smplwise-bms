@@ -386,6 +386,8 @@ export const en = {
   'רק בשבת ובחג': 'Only on Shabbat and holidays',
   'לא בשבת ובחג': 'Not on Shabbat and holidays',
   'מקום של התזמון נמחק': 'A place of the schedule was deleted',
+  'המקום של התזמון לא נמצא במערכת': 'The place of the schedule is not in the system',
+  'אזור שלם': 'A whole area',
   'מי שיצר או ערך אחרון כבר אינו מורשה לכל ההתקנים': 'Whoever created or last edited it is no longer allowed on all the devices',
   'מי שיצר או ערך אחרון אינו פעיל': 'Whoever created or last edited it is not active',
   'תזמון רגיש שנוצר מחוץ למערכת': 'A sensitive schedule created outside the system',

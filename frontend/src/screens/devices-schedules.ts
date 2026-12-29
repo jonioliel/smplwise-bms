@@ -63,7 +63,7 @@ import {
   type ScheduleStatus,
   type TrashItem,
 } from '../api/schedules';
-import { targetFloor } from './schedule-target-logic';
+import { placeUnknown, placeUnknownMark, targetFloor } from './schedule-target-logic';
 import {
   NO_FILTERS,
   STATE_SEGMENTS,
@@ -925,6 +925,7 @@ export class DevicesSchedules extends LitElement {
         <sw-schedule-markers .sensitive=${s.sensitive} .lowering=${s.lowering}></sw-schedule-markers>
         ${s.slots.some((sl) => sl.actions.some((a) => a.invalid)) ? html`<span class="chip warn" data-invalid title=${s.slots.flatMap((sl) => sl.actions).find((a) => a.invalid)?.invalid?.message ?? ''}>${aIcon('warning')}${tr('פעולה לא תקפה')}</span>` : nothing}
         ${s.slots.some((sl) => sl.actions.some((a) => a.blocked)) ? html`<span class="chip warn" data-script-blocked title=${s.slots.flatMap((sl) => sl.actions).find((a) => a.blocked)?.blocked?.message ?? ''}>${aIcon('lock')}${tr('סקריפט לא מאושר')}</span>` : nothing}
+        ${placeUnknown(s) ? html`<span class="chip warn" data-place-unknown title=${placeUnknown(s)!.message}>${aIcon('warning')}${placeUnknownMark()}</span>` : nothing}
         ${this.stateChip(s)}
       </div>
       <footer>
@@ -961,6 +962,7 @@ export class DevicesSchedules extends LitElement {
 
   /** Why a row's next run is amber: a device that is not there, an action no longer valid, a script not approved. */
   private rowIssue(s: Schedule): string {
+    if (placeUnknown(s)) return placeUnknownMark();
     if (s.enabled && s.state === 'unavailable') return STATE_LABEL.unavailable;
     if (s.slots.some((sl) => sl.actions.some((a) => a.invalid))) return tr('פעולה לא תקפה');
     if (s.slots.some((sl) => sl.actions.some((a) => a.blocked))) return tr('סקריפט לא מאושר');
@@ -981,7 +983,7 @@ export class DevicesSchedules extends LitElement {
       <span class="lname" role="cell"><a class="name" href=${this.href(s.id)} data-row-open>${bidi(s.display_name)}</a><span class="sub">${floor ? html`<b>${bidi(floor)}</b> · ` : nothing}${bidi(devicesLine(s))}${this.alsoTag(s)}</span></span>
       <span class="ldays" role="cell"><sw-day-chips .days=${s.days} compact></sw-day-chips></span>
       <span class="lbar" role="cell"><sw-schedule-bar compact .slots=${s.slots} .target=${s.target ?? null} .sun=${sun}></sw-schedule-bar></span>
-      <span class=${`lnext${issue ? ' warn' : ''}`} role="cell" data-row-next title=${issue}>${issue ? html`${aIcon('warning')}${issue}` : html`<i class=${`dot ${s.enabled && s.next_run ? 'ok' : ''}`}></i><b data-next-run>${nextRunText(s)}</b>`}</span>
+      <span class=${`lnext${issue ? ' warn' : ''}`} role="cell" data-row-next ?data-place-unknown=${!!placeUnknown(s)} title=${placeUnknown(s)?.message ?? issue}>${issue ? html`${aIcon('warning')}${issue}` : html`<i class=${`dot ${s.enabled && s.next_run ? 'ok' : ''}`}></i><b data-next-run>${nextRunText(s)}</b>`}</span>
       <span class="lops" role="cell">${hasMenu ? html`<button type="button" class="more-btn" aria-haspopup="menu" aria-expanded=${String(open)} aria-label=${`${tr('עוד')} · ${s.display_name}`} data-card-menu @click=${() => (this.menuFor = open ? '' : s.id)}>${aIcon('dots')}</button>` : nothing}${open ? this.menu(s) : nothing}</span>
     </div>`;
   }

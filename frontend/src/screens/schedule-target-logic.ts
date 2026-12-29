@@ -148,6 +148,15 @@ export function targetLine(places: readonly { name: string }[], kinds: readonly 
 
 export const scheduleTargetLine = (t: ScheduleTarget): string => targetLine(t.places, t.kinds);
 
+/** The one action of a slot of a schedule on a place, as the component holds it. It is seen here only when the place itself is not in the system. */
+export const isPlaceAction = (a: { service: string }): boolean => a.service === 'smplwise_bridge.run_target';
+
+/** The component holds a place that is not in the system (an older backup was restored): the schedule does nothing. Such a schedule comes without a target. */
+export const placeUnknown = (s: { target?: ScheduleTarget | null; warnings?: readonly Problem[] }): Problem | undefined => (s.target ? undefined : s.warnings?.find((w) => w.code === 'place_unknown'));
+/** The short mark of a row or a card; the line under the name says it in full. */
+export const placeUnknownMark = (): string => tr('המקום לא נמצא');
+export const placeUnknownText = (): string => tr('המקום לא נמצא במערכת');
+
 /** The names of the places alone, for a slot of the list. */
 export const targetPlaceNames = (t: Pick<ScheduleTarget, 'places'>): string => placeWords(t.places.map((p) => p.name));
 
@@ -202,7 +211,7 @@ export function effectLines(now: TargetNow): string[] {
   });
 }
 
-/** Why a run was not done; a word that is not known here is still "not done". */
+/** Why a run was not done; a word that is not known here is still "not done". `later` and `before_save` are as they should be, so they are not called that. */
 export function notDoneText(why: string): string {
   switch (why) {
     case 'gone': return tr('לא בוצע: המקום נמחק');
@@ -211,6 +220,9 @@ export function notDoneText(why: string): string {
     case 'busy': return tr('לא בוצע: פעולה אחרת עוד רצה');
     case 'late': return tr('לא בוצע: עברו יותר מ־10 דקות מהשעה');
     case 'no_bridge': return tr('לא בוצע: רכיב החיבור אינו מחובר');
+    case 'unsure': return tr('לא בוצע: התזמון החד־פעמי נמחק או כובה כשהמערכת הייתה מנותקת');
+    case 'later': return tr('לא נדרש: תזמון מאוחר יותר כבר פועל על ההתקנים');
+    case 'before_save': return tr('לא נדרש: השעה הייתה לפני השמירה');
     default: return tr('לא בוצע');
   }
 }
@@ -227,6 +239,7 @@ export function runText(r: TargetRun): string {
   if (d.open) more.push(tr('השליחה נמשכת.'));
   if (d.lost) more.push(d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost }));
   if (d.by_person) more.push(d.by_person === 1 ? tr('לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן.') : tr('לא נשלח ל־{n} התקנים: מישהו הפעיל אותם באותו זמן.', { n: d.by_person }));
+  if (d.by_later) more.push(d.by_later === 1 ? tr('התקן אחד הושאר לתזמון מאוחר יותר.') : tr('{n} התקנים הושארו לתזמון מאוחר יותר.', { n: d.by_later }));
   if (d.not_sent && !d.open) more.push(d.not_sent === 1 ? tr('התקן אחד לא קיבל פקודה.') : tr('{n} התקנים לא קיבלו פקודה.', { n: d.not_sent }));
   const names = d.gone?.filter(Boolean).join(', ');
   if (names) more.push(tr('נמחק: {names}.', { names }));

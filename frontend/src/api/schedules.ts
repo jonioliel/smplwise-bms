@@ -512,7 +512,8 @@ export type ReviewIssue =
   | 'requested_disabled'
   | 'action_invalid'
   | 'needs_admin_approval'
-  | 'place_gone';
+  | 'place_gone'
+  | 'place_unknown';
 
 /** The two warnings a system administrator may acknowledge ("fine from our side"), bound to the schedule's content. */
 export type AckableIssue = 'no_owner_sensitive' | 'unsupported_content';
@@ -537,6 +538,7 @@ export const REVIEW_LABEL: Record<ReviewIssue, string> = {
   action_invalid: tr('פעולה שאינה תקפה עוד (התקן חסר או שאינו תומך בה)'),
   needs_admin_approval: tr('פעיל, ומפעיל סקריפט שמנטרל או פותח בלי אישור מנהל מערכת'),
   place_gone: tr('מקום של התזמון נמחק'),
+  place_unknown: tr('המקום של התזמון לא נמצא במערכת'),
 };
 
 export interface ReviewItem {
@@ -940,6 +942,7 @@ export function daysLabel(tokens: DayToken[]): string {
 // ------------------------------------------------------------------------------------------------ action helpers
 
 const SERVICE_LABEL: Record<string, string> = {
+  'smplwise_bridge.run_target': tr('אזור שלם'), // SCHEDULE-AREA-SCREEN-2850: seen only when the place itself is not in the system
   'light.turn_on': tr('הדלקה'),
   'light.turn_off': tr('כיבוי'),
   'switch.turn_on': tr('הדלקה'),

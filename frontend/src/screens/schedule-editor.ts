@@ -130,6 +130,8 @@ import {
   offAtEnd,
   onlyOff,
   pairedOffTurn,
+  placeUnknown,
+  placeUnknownText,
   placeWords,
   slotsForDevices,
   slotsForPlace,
@@ -1467,6 +1469,11 @@ export class ScheduleEditor extends LitElement {
     }
   }
 
+  /** The place of the saved schedule is not in the system: why it does nothing and what to do. */
+  private get lostPlace(): Problem | undefined {
+    return this.schedule && !this.draft.target ? placeUnknown(this.schedule) : undefined;
+  }
+
   private renderTarget(t: TargetSpec) {
     const { places, kinds } = this.targetWords(t);
     return html`<div class="sec" data-devices data-target>
@@ -2010,10 +2017,11 @@ export class ScheduleEditor extends LitElement {
     const cond = d.conditions.items.length > 0;
     const sensor = this.status?.settings.shabbat_sensor ?? null;
     const condWarn = v.warnings.filter((w) => w.path.startsWith('conditions'));
+    const lost = this.lostPlace;
     const summaryFor = (u: { slot_index: number; summary?: string }) => this.runSummary(u);
     return html`<aside class="card side" data-side>
       ${this.renderKavConflicts()}
-      <div class="status ${v.errors.length && this.showErrors ? 'bad' : v.errors.length ? '' : 'ok'}" data-validation-status style=${v.errors.length && !this.showErrors ? 'display:none' : ''}>
+      <div class="status ${v.errors.length && this.showErrors ? 'bad' : v.errors.length ? '' : 'ok'}" data-validation-status style=${lost || (v.errors.length && !this.showErrors) ? 'display:none' : ''}>
         <sw-icon name=${v.errors.length ? 'warning' : 'check'} size="16"></sw-icon>
         ${v.errors.length
           ? html`<ul>${v.errors.map((e) => html`<li><button type="button" @click=${() => this.jumpTo(e)}>${e.message}</button></li>`)}</ul>`
@@ -2025,7 +2033,7 @@ export class ScheduleEditor extends LitElement {
         ${this.creating && !ro ? html`<div class="field"><sw-toggle .checked=${this.enabledNew} label=${tr('התזמון פעיל')} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.enabledNew = e.detail.checked)}></sw-toggle></div>` : nothing}
         ${d.tags.length || this.status?.capabilities.tags ? html`<div class="tags" data-tags>${d.tags.map((t) => html`<span class="chip">${t}</span>`)}</div>` : nothing}
       </div>
-      ${d.target ? this.renderTarget(d.target) : html`<div class="sec" data-devices>
+      ${d.target ? this.renderTarget(d.target) : lost ? html`<div class="sec" data-devices><h4>${tr('התקנים')}</h4><p class="idle" role="status" data-place-unknown>${lost.message}</p></div>` : html`<div class="sec" data-devices>
         <h4>${tr('התקנים')} <small>(${ids.length})</small></h4>
         <div class="tags">${ids.map((id) => html`<span class="ent">${this.meta.get(id)?.name ?? id}${ro ? nothing : html`<button type="button" aria-label=${tr('הסרת {name}', { name: this.meta.get(id)?.name ?? id })} @click=${() => this.removeEntity(id)}><sw-icon name="close" size="12"></sw-icon></button>`}</span>`)}</div>
         ${idle.length ? html`<p class="idle" role="status" data-not-included>${notIncludedText(idle.map((id) => this.meta.get(id)!))}</p>` : nothing}
@@ -2113,6 +2121,7 @@ export class ScheduleEditor extends LitElement {
     if (!s) return '';
     if (this.draft.target) return `${turnWord(turnOf(s))} · ${this.placeName()}`;
     const g = groupActions(s.actions)[0];
+    if (g && this.lostPlace) return `${actionLabel({ service: g.service })} · ${placeUnknownText()}`;
     return g ? `${actionLabel({ service: g.service, data: g.data })} · ${g.entities.map((e) => (e ? this.meta.get(e)?.name ?? e : '')).join(', ')}` : '';
   }
 

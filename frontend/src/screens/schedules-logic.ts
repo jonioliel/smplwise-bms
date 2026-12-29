@@ -23,7 +23,7 @@ import {
   type SunTimes,
 } from '../api/schedules';
 import type { ScheduleTarget } from '../api/schedule-targets';
-import { scheduleTargetLine, targetPlaceNames, targetTouches, turnWord } from './schedule-target-logic';
+import { isPlaceAction, placeUnknown, placeUnknownText, scheduleTargetLine, targetPlaceNames, targetTouches, turnWord } from './schedule-target-logic';
 import { tr } from '../i18n/msg/automation';
 
 // ------------------------------------------------------------------------------------------------ filters (§3.2, §10.2)
@@ -330,7 +330,7 @@ export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities' | 'ta
     const label = actionLabel(a);
     const key = `${label}|${actionTone(a)}`;
     const chip = map.get(key) ?? { label, tone: actionTone(a), devices: [], lowering: false };
-    chip.devices.push(entityNameOf(s, a.entity_id));
+    chip.devices.push(isPlaceAction(a) ? placeUnknownText() : entityNameOf(s, a.entity_id));
     chip.lowering = chip.lowering || a.lowering;
     map.set(key, chip);
   }
@@ -343,7 +343,7 @@ function slotActionText(slot: ScheduleSlot, nameOf: (id: string | null) => strin
   if (!slot.actions.length) return '';
   const first = slot.actions[0];
   const more = slot.actions.length - 1;
-  return `${actionLabel(first)} · ${nameOf(first.entity_id)}${more > 0 ? ` ${tr('ועוד {n}', { n: more })}` : ''}`;
+  return `${actionLabel(first)} · ${isPlaceAction(first) ? placeUnknownText() : nameOf(first.entity_id)}${more > 0 ? ` ${tr('ועוד {n}', { n: more })}` : ''}`;
 }
 
 // ------------------------------------------------------------------------------------------------ days
@@ -523,8 +523,9 @@ export function nextRunText(s: Pick<Schedule, 'enabled' | 'state' | 'next_run'>,
 }
 
 /** "מזגן סלון · סלון", "3 התקנים · כמה אזורים": the devices line under a card's title. */
-export function devicesLine(s: Pick<Schedule, 'entities' | 'target'>): string {
+export function devicesLine(s: Pick<Schedule, 'entities' | 'target'> & Partial<Pick<Schedule, 'warnings'>>): string {
   if (s.target) return scheduleTargetLine(s.target);
+  if (placeUnknown(s)) return placeUnknownText();
   const names = s.entities.map((e) => e.name);
   const areas = [...new Set(s.entities.map((e) => e.area_name).filter((x): x is string => !!x))];
   const head = names.length <= 2 ? names.join(' · ') : tr('{names} ועוד {n}', { names: names[0], n: names.length - 1 });
