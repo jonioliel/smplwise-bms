@@ -108,6 +108,7 @@ async function shot(page: Page, name: string) {
 
 for (const skin of SELECTABLE_SKIN_IDS) {
   test(`${skin}: nothing shows through the system banner, red and orange, light and dark`, async ({ page }) => {
+    test.setTimeout(120_000); // four whole loads of the app
     let level: Level = 'error';
     await serve(page, () => level);
     const through: string[] = [];
