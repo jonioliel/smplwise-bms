@@ -20,7 +20,7 @@ import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
 import { counted, oneOr } from '../i18n/core';
-import { cancelUpload, currentUpload, onUploadChange, runUpload } from '../api/backup-upload';
+import { cancelUpload, currentUpload, onUploadChange, runUpload, takeUploadEnd } from '../api/backup-upload';
 
 /** CR-023: "include the meter readings in the backup" (energy.include_history_in_backup) - saved at once, like the other switches. */
 async function toggleMeterBackup(h: SystemDiagnostics, on: boolean) {
@@ -169,28 +169,42 @@ async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
   if (!file) return;
   h.backupMsg = '';
   h.setError('backup', '');
-  const tooBig = (max: number) => (h.uploadTooBig = { name: file.name, bytes: file.size, max });
   h.uploadTooBig = null;
   if (h.backupMax !== null && file.size > h.backupMax) {
-    tooBig(h.backupMax); // BACKUP-SIZE-2820: said before anything is sent
+    h.uploadTooBig = { name: file.name, bytes: file.size, max: h.backupMax }; // BACKUP-SIZE-2820: said before anything is sent
     return;
   }
-  const parts = h.backupParts; // such a file may take long: the rest of the page stays usable, and what it is busy with is left alone
-  if (!parts) h.backupBusy = true;
-  try {
-    const e = parts ? await runUpload(file) : await uploadBackup(file);
-    if (!e) return;
-    h.backupMsg = tr('הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו', { name: e.name });
-    await h.loadBackups();
-  } catch (err) {
-    const max = err instanceof ApiError && (err.code === 'backup_too_large' || err.code === 'payload_too_large') ? err.body.details?.max_bytes : null;
-    if (err instanceof ApiError && err.code === 'backup_upload_gone') await h.loadBackups(); // the message sends the reader to the list
-    if (typeof max === 'number') tooBig(max);
-    // stopped for want of a connection: the row says it all; for another reason (a confirmation that was not given) the reason is told too
-    else h.setError('backup', currentUpload() && !(err instanceof ApiError) ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
-  } finally {
-    if (!parts) h.backupBusy = false;
+  if (h.backupParts) { // such a file may take long: the rest of the page stays usable, and what it is busy with is left alone
+    await runUpload(file).catch(() => null); // how it ended is told by `tellUploadEnd`, on the screen that is open by then
+    return;
   }
+  h.backupBusy = true;
+  try {
+    await tellUploaded(h, await uploadBackup(file));
+  } catch (err) {
+    await tellNotUploaded(h, file, err);
+  } finally {
+    h.backupBusy = false;
+  }
+}
+
+async function tellUploaded(h: SystemDiagnostics, e: BackupEntry) {
+  h.backupMsg = tr('הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו', { name: e.name });
+  await h.loadBackups();
+}
+
+async function tellNotUploaded(h: SystemDiagnostics, file: File, err: unknown) {
+  const max = err instanceof ApiError && (err.code === 'backup_too_large' || err.code === 'payload_too_large') ? err.body.details?.max_bytes : null;
+  if (err instanceof ApiError && err.code === 'backup_upload_gone') await h.loadBackups(); // the message sends the reader to the list
+  if (typeof max === 'number') h.uploadTooBig = { name: file.name, bytes: file.size, max };
+  // stopped for want of a connection: the row says it all; for another reason (a confirmation that was not given) the reason is told too
+  else h.setError('backup', currentUpload() && !(err instanceof ApiError) ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
+}
+
+/** REVIEW-FIXES-UI-2850: a screen that was closed meanwhile leaves the end of the upload to the next one. */
+function tellUploadEnd(h: SystemDiagnostics) {
+  const end = h.isConnected ? takeUploadEnd() : null;
+  if (end) void (end.entry ? tellUploaded(h, end.entry) : tellNotUploaded(h, end.file, end.error));
 }
 
 /** SET-polish: a destructive action asks in the product's own dialog (the native confirm box named no file size and could not be styled). */
@@ -336,7 +350,11 @@ function renderSizeHelp(h: SystemDiagnostics, name: string) {
 
 /** The upload row: what is up so far and "cancel", or - after the connection was lost - "continue" from the same place. */
 function renderUploadRow(h: SystemDiagnostics) {
-  onUploadChange(() => h.requestUpdate());
+  onUploadChange(() => {
+    h.requestUpdate();
+    tellUploadEnd(h);
+  });
+  queueMicrotask(() => tellUploadEnd(h)); // one that ended while no such screen was open
   const up = currentUpload();
   if (up) {
     const pct = Math.floor((up.received / Math.max(1, up.file.size)) * 100);
