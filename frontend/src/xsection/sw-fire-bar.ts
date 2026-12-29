@@ -1,6 +1,6 @@
 import { LitElement, adoptStyles, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { xt } from '../i18n/xsection-entry';
+import { xt } from '../i18n/xsection';
 import { xi } from './xs-icons';
 import { acknowledgeFire, fireAck, fireReport, floorName, onFire } from './fire-store';
 import { ACK_HOLD_MS, alarmFloors, mayAcknowledge, xsFromParams, xsOptions, onXsOptions, type XsOptions } from './xs-model';

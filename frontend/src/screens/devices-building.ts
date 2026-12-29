@@ -88,7 +88,7 @@ import { tr as trs } from '../i18n/msg/sub-areas-home';
 import { MINI_SITE_LEVEL, miniBuilding, miniModel, type MiniFloor, type MiniModel } from '../xsection/xs-mini-model'; // XS-MINI-WIDGET-2351
 import { floorLightsTarget, onXsOptions, xsOptions, type FloorSignal } from '../xsection/xs-model';
 import { demoSignals } from '../xsection/xs-data';
-import { xt } from '../i18n/xsection-entry';
+import { xt } from '../i18n/xsection';
 import { fireReport } from '../xsection/fire-store';
 import { navigate } from '../router';
 import { multiBuildingOn } from '../api/mapping';

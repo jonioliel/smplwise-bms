@@ -3,19 +3,19 @@
  * the SMPLWISE bridge integration, pairing status and the push socket.
  */
 import { COMMAND_MS, STATION_DOOR_MS, get, post } from './client';
-import { ltrIsolate } from '../i18n/bidi';
 import { commandId } from './request-id';
 import type { StateKind } from '../components/sw-badge';
 import type { BuildingFilterMeta } from '../components/building-filter-logic';
 import type { MarkerKind } from '../map/sw-plan-canvas';
 import type { MediaLive } from './media-screens';
 import type { PlayerLive } from './media-players';
-import { dayTimeText, isoZ } from './day-format';
+import { isoZ } from './day-format';
 import { serverNow } from './server-clock'; // FIX-SERVER-CLOCK-2560 (FE-04): every entity action's expiry on the server's clock
 import { tr } from '../i18n/msg/api-devices';
 import type * as HaWire from './generated/wire-ha';
 import { entityPushListeners, lastEntityPush } from './ha-entry';
 export { haPushLive, PUSH_PAGES, subscribeHa, SILENT_MS } from './ha-entry';
+export { bridgePairing, fmtTime, haStatus, installBridge, regenHint, regenMessage, type BridgePairing } from './ha-bridge';
 
 export interface HaActionArgSpec {
   name: string;
@@ -195,25 +195,7 @@ export function listEntities(opts: { domain?: string; q?: string; area?: string;
 }
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by the HA bridge entity sync (0.1.x).
 export const getEntity = (entityId: string) => get<HaEntity>(`ha/entities/${encodeURIComponent(entityId)}`);
-export const haStatus = () => get<HaStatus>('ha/status');
-/** BRIDGE-STALE-DISCOVERY-2383: `announced` = a regenerated code was sent to the existing bridge through Arx's own discovery message;
- *  `announce_path` = a new code reaches the bridge by itself here (absent on an older server). */
-export interface BridgePairing { pairing_code: string | null; key_set?: boolean; addon_host: string; addon_url: string; paired_at: string | null; announced?: boolean; announce_path?: boolean }
-export const bridgePairing = (regenerate = false) => get<BridgePairing>(`ha/bridge/pairing${regenerate ? '?regenerate=true' : ''}`);
-/** BRIDGE-STALE-DISCOVERY-2383: the regenerate row and its result tell the truth for each case. */
-export function regenHint(announcePath: boolean | undefined): string {
-  if (announcePath === true) return tr('מבטל את הצימוד הקיים; הקוד החדש נשלח לגשר הקיים אוטומטית, והגשר מחליף אותו רק אחרי ש־Arx מאשר אותו');
-  if (announcePath === false) return tr('מבטל את הצימוד הקיים; בהתקנה הזו הקוד לא נשלח אוטומטית - מזינים אותו בגשר בתשתית המערכת');
-  return tr('מבטל את הצימוד הקיים; יש להגדיר מחדש את האינטגרציה');
-}
-
-export function regenMessage(announced: boolean | undefined): string {
-  return announced
-    ? tr('נוצר קוד צימוד חדש והוא נשלח לגשר הקיים. בתוך דקה הצימוד אמור לחזור ל"מצומד".')
-    : tr('נוצר קוד צימוד חדש. הוא לא נשלח לגשר אוטומטית: בתשתית המערכת מחקו את SMPLWISE Bridge והוסיפו אותה שוב עם הכתובת והקוד שמוצגים כאן.');
-}
 export const getAction = (id: string) => get<HaActionRecord>(`ha/actions/${id}`);
-export const installBridge = () => post<HaIntegrationStatus>('ha/bridge/install');
 
 /** Entity-action request (contracts/entity-action.request.schema.json): one client id per click, short expiry. `stationDoor`: the server asks a
  * station to open it, which takes longer to answer. */
@@ -423,13 +405,6 @@ export function domainLabel(domain: string): string {
     sun: tr('שמש'),
   };
   return m[domain] ?? domain;
-}
-
-export function fmtTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return ltrIsolate(dayTimeText(d, { seconds: true }));
 }
 
 /** `structure_changed` (CR-007 HA refresh): a registry refresh moved floors / areas / entities (an entity moved to

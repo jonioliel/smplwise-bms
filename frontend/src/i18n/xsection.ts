@@ -7,10 +7,8 @@
 import { docLang, fill, registerCatalogue } from './core';
 import { NAV_XS } from './nav-labels'; // CR-NAV-LABELS-2436: the shell's label lives there
 import { packTable, withEntries } from './lang-packs';
-import { HE_ENTRY } from './xsection-entry';
 
 const he = {
-  ...HE_ENTRY,
   // section
   sectionTitle: 'חתך הבניין',
   sectionAria: 'חתך הבניין: קומה לפי קומה',
@@ -83,6 +81,18 @@ const he = {
   fireAlarm: 'אזעקת אש',
   fireFault: 'תקלה',
   fireFaultNote: 'תקלה בגלאי',
+  fireBarTitle: 'אזעקת אש',
+  fireBarDemo: 'נתוני דמה',
+  fireBarWhere: '{zone} · {device} · {time}',
+  fireAck: 'החזק לאישור קבלה',
+  fireAckHolding: 'ממשיכים להחזיק…',
+  fireAckConfirm: 'אישור קבלה',
+  fireAckYes: 'כן, קיבלתי',
+  fireAckNo: 'ביטול',
+  fireAckOne: 'אישור קבלה',
+  fireAcked: 'אזעקת אש פעילה · נקלטה ע״י {who} · איפוס רק מלוח הבקרה',
+  fireAckNoRight: 'אין לך הרשאה לאשר קבלת אזעקה',
+  fireOpenFloor: 'פתח קומה',
   fireCameras: 'מצלמות באזור',
   fireAckedBy: 'נקלטה ע״י {who} ב־{at}',
   // settings card
@@ -127,6 +137,7 @@ const he = {
   optSynCustomNone: 'לא נבחרה אף עמודה: הלוח יציג רק את שמות הקומות.',
   optSynHideEmpty: 'הסתרת עמודות בלי נתונים',
   optSynHideEmptyHint: 'עמודה שאין לה מקור באף קומה של המבנה (למשל אין חיישני טמפרטורה) לא תוצג. ערך 0 אמיתי נשאר.',
+  floorLightsTitle: 'תאורה · {name}',
   floorLightsOpen: 'תאורה ב{name}: הצגה, הדלקה וכיבוי',
   floorLightsBtn: 'תאורה בקומה',
   optSynSwitches: 'מפסקים בעמודת התאורה',

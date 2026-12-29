@@ -191,7 +191,6 @@ const NOT_IN_ENTRY = [
   'api/devices.ts',
   'i18n/temperature.ts',
   'i18n/notices.ts',
-  'i18n/xsection.ts',
   'fixtures/demo.ts',
 ];
 for (const m of NOT_IN_ENTRY) {
