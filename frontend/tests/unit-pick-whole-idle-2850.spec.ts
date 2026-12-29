@@ -155,6 +155,8 @@ for (const size of SIZES) {
       await expect(left(p, 4)).toBeVisible();
       await hall(p).click();
       expect(await marked(p)).toEqual(['light.hall_0']);
+      await expect(hall(p).getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+      if (SHOTS) await page.waitForTimeout(400); // the box fades in
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `kinds-value-${size.name}.png`) });
     });
 
