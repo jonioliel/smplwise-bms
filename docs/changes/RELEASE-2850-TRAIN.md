@@ -3,7 +3,9 @@
 Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on the published 2.83.1, `e8ab9be4fa` (merged at `353fa50337`; before it the base was `442c16bc07`, the candidate of 2.83). 2.84 is not
 published yet: its published head is merged into this tree before 2.85 is cut. Plain merges only. Nothing here was pushed.
 
-No new migration, no new setting. Five new routes, all of the upload of a backup in parts, behind the permission of the backups.
+One new migration, 0283, of the sub-areas of a floor; no new setting. Five new routes of the upload of a backup in parts, behind the permission of the backups, and the routes of the sub-areas (FLOOR-SUBAREAS-2850.md).
+
+This is the branch `local/TRAIN-2850-DRAFT-WITH`: the draft and the row 46. The draft without that row is `local/TRAIN-2850-DRAFT`.
 
 ## 0. In the train
 
@@ -55,6 +57,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 43 | NIGHTLY-SPECS-2850, with TESTS-SILENT-STALE-2850 (`7a248120f6`) | `fca0128fc6` | `7fc00214c6` |
 | 44 | PAGER-TOUCH-2850 | `cd78006763` | `01ac9f9be5` |
 | 45 | PICK-WHOLE-ROOM-2850, with its corrections | `07a28c9034` | `457e81f771`, and `7b25b63a63` for its sizes and two exports |
+| 46 | FLOOR-SUBAREAS-2850 | `4ae2b96596` | `918f5ccfa6` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -116,7 +119,7 @@ The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the bran
 
 ## 2. Migrations
 
-None.
+`0283_floor_sub_areas.sql`: two new tables, of the sub-areas of a floor and of the rooms in them.
 
 ## 3. What was born in the merges
 
