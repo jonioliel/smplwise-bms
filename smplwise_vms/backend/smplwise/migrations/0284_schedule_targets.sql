@@ -10,7 +10,8 @@ CREATE TABLE schedule_targets (
   slots_json         TEXT NOT NULL,             -- what each slot does, in order: "on" | "off"
   saved_by           TEXT NOT NULL,
   saved_by_username  TEXT,
-  saved_at           TEXT NOT NULL
+  saved_at           TEXT NOT NULL,
+  left_json          TEXT                       -- a schedule that runs once and was deleted or turned off: {"item", "at", "listed"}, to know whether its hour was missed
 );
 CREATE INDEX idx_schedule_targets_schedule ON schedule_targets (schedule_id);
 
@@ -55,7 +56,7 @@ CREATE TABLE schedule_target_runs (
   started_at   TEXT NOT NULL,                   -- the planned start of the slot, not the time of the message
   schedule_id  TEXT,
   bulk_id      TEXT,
-  result       TEXT NOT NULL,                   -- sent | nothing | gone | refused | too_many | busy | late | later | before_save
+  result       TEXT NOT NULL,                   -- sent | nothing | gone | refused | too_many | busy | late | later | before_save | unsure
   detail_json  TEXT,
   created_at   TEXT NOT NULL,
   PRIMARY KEY (target_id, slot, started_at)

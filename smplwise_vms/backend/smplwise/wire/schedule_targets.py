@@ -96,7 +96,7 @@ class ScheduleTargetRunDetail(ExactModel):
 
 class ScheduleTargetRun(ExactModel):
     """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late (more than ten minutes), later (a later start acts for
-    all of its devices), before_save (its hour was before the schedule was saved)."""
+    all of its devices), before_save (its hour was before the schedule was saved), unsure (a schedule that runs once was deleted or turned off while Arx was not connected)."""
     started_at: str
     slot: int
     result: str

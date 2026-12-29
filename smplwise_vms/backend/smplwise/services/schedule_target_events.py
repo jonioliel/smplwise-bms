@@ -8,13 +8,14 @@ for every device, and sends.
 `janitor` looks for the slots whose message never came. Either Arx did not listen at the hour (a gap that ha_sync wrote when it connected again), or
 the mirrored switch of the schedule says that the component did start the slot; without one of them nothing is assumed. Back up to LATE_S after the
 hour it still acts, later it says that it did not. What was missed is made up for by the order of the hours, one after another, and never for a device
-that a later start acts for (services/schedule_target_order.py).
+that a later start acts for (services/schedule_target_order.py). A schedule that runs once and is not there any more is judged by what it was.
 
 The key of a run is the planned start of its slot: a second message about the same start - the component starts a slot again when the home
 platform restarts in the middle of it - is not a second run."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import sqlite3
 import threading
@@ -213,11 +214,11 @@ class Missed(NamedTuple):
     away: tuple[str, str] | None
 
 
-def _missed(conn: sqlite3.Connection, ctx: view.Ctx, t: targets.Target, item: dict[str, Any], core: dict[str, Any], now: dt.datetime) -> list[Missed]:
-    """The starts of one schedule that have no run."""
+def _missed(conn: sqlite3.Connection, ctx: view.Ctx, t: targets.Target, item: dict[str, Any], core: dict[str, Any], now: dt.datetime, left: dict[str, Any] | None = None) -> list[Missed]:
+    """The starts of one schedule that have no run. `left`: it runs once and is gone or was turned off."""
     known = model.resolve_days(core["weekdays"]) is not None
     r = conn.execute("SELECT updated_at FROM schedule_meta WHERE schedule_id = ?", (core["id"],)).fetchone()
-    edited = parse_utc(r["updated_at"]) if r is not None and r["updated_at"] else None
+    edited = parse_utc(r["updated_at"]) if left is None and r is not None and r["updated_at"] else None
     out = []
     for due in order.starts(ctx, core, now):
         if not (due.start <= now < max(due.end, due.start + dt.timedelta(seconds=60)) + dt.timedelta(hours=24)) or store._iso(due.start) < t.saved_at or order.ran(conn, t.id, due):
@@ -228,10 +229,11 @@ def _missed(conn: sqlite3.Connection, ctx: view.Ctx, t: targets.Target, item: di
         # it was saved again after a pass had the time to see this start, so the hour is a new one and not a missed one
         if edited is not None and edited > max(back or due.start, due.start + dt.timedelta(seconds=GRACE_S)) + dt.timedelta(seconds=2 * SETTLE_S):
             continue
-        if not (soon or back is not None or order.started(conn, core, due)) or store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
+        how = order.once(conn, core, left, due, away) if left is not None else "started" if soon or back is not None or order.started(conn, core, due) else None
+        if how is None or store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
             continue
         late = ((back or now) - due.start).total_seconds() > LATE_S or (now - due.start).total_seconds() > LATE_S + 2 * SETTLE_S
-        out.append(Missed(t.id, core["id"], due, None if soon else "late" if late else "", away))
+        out.append(Missed(t.id, core["id"], due, None if soon else "late" if late else "unsure" if how == "unsure" else "", away))
     return out
 
 
@@ -252,6 +254,12 @@ def janitor(db: Database, settings: Any) -> int:
             t = targets.held_by(conn, core)
             if t is not None and t.schedule_id is not None:
                 found += _missed(conn, ctx, t, item, core, now)
+        for r in conn.execute("SELECT id, left_json FROM schedule_targets WHERE left_json IS NOT NULL").fetchall():
+            left = json.loads(r["left_json"])
+            core = model.normalize(left["item"])
+            t = targets.held_by(conn, core)
+            if t is not None and t.id == r["id"]:
+                found += _missed(conn, ctx, t, left["item"], core, now, left)
     found.sort(key=lambda m: m.due.start)
     taken = [m for m in found if m.result is not None]
     with _LOCK:

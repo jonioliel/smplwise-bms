@@ -268,6 +268,109 @@ def test_a_person_after_the_hour_comes_before_a_late_run(world, home):  # noqa: 
     assert info(c, sid)["runs"][0]["detail"]["by_person"] == 1
 
 
+# ---------------------------------------------------------------- a schedule that runs once
+
+def switch_as_reported(app, fake, sid: str, changed: str) -> None:
+    st = fake.states[sid]
+    with app.state.db.connection() as conn:
+        ha_sync.upsert_state(conn, {"entity_id": st["entity_id"], "state": st["state"], "attributes": dict(st["attributes"]), "last_changed": changed, "last_updated": changed})
+
+
+def once(c, repeat: str, **kw: Any) -> str:
+    return made(c, on_place("Once", aim(LIVING, kinds=L), ("13:05:00",), repeat=repeat, **kw))["id"]
+
+
+def test_once_turned_off_by_the_component_at_its_minute_is_made_up_for(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, "pause")
+    away(app, fake, 480)
+    fake.tick(1)
+    assert fake.items[sid]["enabled"] is False
+    switch_as_reported(app, fake, sid, "2026-09-30T10:06:00+00:00")
+    fake.tick(61)
+    late(app, s)
+    assert light(app) == "off" and ran(app) == [(HOUR, "sent")] and notices(app, "schedule.not_confirmed") == []
+
+
+@pytest.mark.parametrize("minutes,result", [(3, "unsure"), (11, "late")])
+def test_once_that_is_gone_when_arx_is_back_is_not_done_but_said(world, home, minutes, result):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, "single")
+    away(app, fake, 300 + minutes * 60, 180)
+    fake.tick(1)
+    with app.state.db.connection() as conn:
+        schedules.MIRROR.apply_items(conn, [dict(i) for i in fake.items.values()], full=True)
+    assert sid not in fake.items
+    fake.tick(61)
+    late(app, s)
+    late(app, s)
+    assert home == [] and light(app) == "on" and ran(app) == [(HOUR, result)]
+    said = notices(app, "schedule.not_confirmed")
+    assert len(said) == 1 and "Once" in said[0]["body"]
+
+
+@pytest.mark.parametrize("minutes,result", [(3, "unsure"), (11, "late")])
+def test_once_that_was_turned_off_at_another_time_is_not_done_but_said(world, home, minutes, result):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, "pause")
+    away(app, fake, 300 + minutes * 60)
+    fake.tick(1)
+    with app.state.db.connection() as conn:
+        schedules.MIRROR.apply_items(conn, [dict(i) for i in fake.items.values()], full=True)
+    switch_as_reported(app, fake, sid, fake.now().isoformat())
+    fake.tick(61)
+    late(app, s)
+    assert home == [] and ran(app) == [(HOUR, result)] and len(notices(app, "schedule.not_confirmed")) == 1
+
+
+def test_once_whose_message_was_lost_is_made_up_for_after_it_removed_itself(world, home):  # noqa: F811
+    """Arx was connected: it saw the slot start, and the schedule go a minute later."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, "single")
+    fake.on_target = None
+    fake.tick(301)
+    mirror_switch(app, fake, sid)
+    fake.tick(60)
+    assert sid not in fake.items
+    schedules.MIRROR.on_component_event({"event": {"event": "scheduler_item_removed", "schedule_id": sid}})
+    fake.tick(90)
+    late(app, s)
+    assert light(app) == "off" and ran(app) == [(HOUR, "sent")]
+
+
+@pytest.mark.parametrize("repeat", ["single", "pause"])
+@pytest.mark.parametrize("how", ["delete", "disable"])
+def test_once_that_a_person_stopped_through_arx_says_nothing(world, home, repeat, how):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    schedule = made(c, on_place("Once", aim(LIVING, kinds=L), ("13:05:00",), repeat=repeat))
+    fake.tick(120)
+    body = {"client_request_id": rid(), **({"base_revision": one(c, schedule["id"])["revision"], "confirm": True} if how == "delete" else {})}
+    r = post_json(c, f"/schedules/{schedule['id']}/{how}", body)
+    assert r.status_code == 200, r.text
+    away(app, fake, 420, 180 - 120)
+    fake.tick(61)
+    late(app, s)
+    assert home == [] and ran(app) == [] and notices(app, "schedule.not_confirmed") == []
+
+
+def test_once_that_ran_is_not_looked_for_again(world, home):  # noqa: F811
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, "single")
+    fake.tick(301)
+    sent()
+    fake.tick(61)
+    schedules.MIRROR.on_component_event({"event": {"event": "scheduler_item_removed", "schedule_id": sid}})
+    fake.tick(300)
+    late(app, s)
+    assert ran(app) == [(HOUR, "sent")] and notices(app, "schedule.not_confirmed") == []
+
+
 # ---------------------------------------------------------------- a message about an hour from before the save
 
 @pytest.mark.parametrize("how", ["new", "moved"])

@@ -402,6 +402,25 @@ def bind(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any]) -> No
         conn.execute("UPDATE schedule_targets SET schedule_id = ? WHERE id = ? AND schedule_id IS NULL", (schedule_id, tid))
 
 
+def note_left(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any], now: str, *, listed: bool) -> None:
+    """A schedule that runs once was deleted or turned off, by the component after its slot or by a person: what it was, and when Arx learned of it. `listed`: from
+    the whole list, so it may have happened earlier."""
+    core = model.normalize(item)
+    tid = model.target_id(core) if core["repeat"] in ("single", "pause") else None
+    if tid:
+        conn.execute("UPDATE schedule_targets SET left_json = ? WHERE id = ? AND schedule_id = ?", (json.dumps({"item": item, "at": now, "listed": listed}, ensure_ascii=False), tid, schedule_id))
+
+
+def note_back(conn: sqlite3.Connection, schedule_id: str) -> None:
+    conn.execute("UPDATE schedule_targets SET left_json = NULL WHERE schedule_id = ? AND left_json IS NOT NULL", (schedule_id,))
+
+
+def left(conn: sqlite3.Connection, schedule_id: str) -> dict[str, Any] | None:
+    """What `note_left` wrote of a schedule that is not there or is off."""
+    r = conn.execute("SELECT left_json FROM schedule_targets WHERE schedule_id = ? AND left_json IS NOT NULL ORDER BY rowid DESC LIMIT 1", (schedule_id,)).fetchone()
+    return json.loads(r["left_json"]) if r is not None else None
+
+
 def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any], opener: Opener | None = None) -> str:
     """Write a new target, always a new row: what the component holds decides which one is in use. Returns its id."""
     spec, opened = preview(conn, principal, spec, opener)
@@ -440,7 +459,8 @@ def _write_run(conn: sqlite3.Connection, t: Target, slot: int, started_at: str, 
 
 def name_of(conn: sqlite3.Connection, schedule_id: str) -> str:
     row = store.cache_row(conn, schedule_id)
-    return "" if row is None else str(model.normalize(store.item_of(row)).get("name") or "")
+    item = store.item_of(row) if row is not None else (left(conn, schedule_id) or {}).get("item")
+    return "" if item is None else str(model.normalize(item).get("name") or "")
 
 
 def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str, away: tuple[str, str] | None = None, sun: str = "") -> bool:

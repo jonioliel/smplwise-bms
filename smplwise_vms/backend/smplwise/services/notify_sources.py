@@ -795,7 +795,7 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_confirmed"}))
 
 
-PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late"}
+PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late", "unsure": "bell.place_unsure"}
 
 
 def _place_not_done(conn: sqlite3.Connection, result: str, detail: dict[str, Any]) -> Any:

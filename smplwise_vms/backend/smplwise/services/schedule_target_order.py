@@ -20,6 +20,7 @@ from .timeutil import UTC, parse_utc, zone
 SUN_SOON_S = 300        # a sun time is computed from the next sunrise / sunset, so today's is off by a minute or two
 SAME_START_S = 900      # two computations of one sun start are this close at most; a fixed hour is the same to the second
 NEAR_S = 60             # how far the sign of a start may be from it
+GONE_S = 120            # the list is read again this long, at most, after the connection is back
 SAID_WITHIN_S = 3600    # a gap is acted on this long after it ended: a schedule that was enabled later has no missed hours
 
 
@@ -114,6 +115,33 @@ def started(conn: sqlite3.Connection, core: dict[str, Any], due: Due) -> bool:
     if now[0] == "triggered":
         return abs(now[1] - due.start) <= due.near
     return now[0] == ("off" if core["repeat"] == "pause" else "on") and abs(now[1] - due.end) <= due.near
+
+
+# ---------------------------------------------------------------- a schedule that runs once and is not there any more
+
+def once(conn: sqlite3.Connection, core: dict[str, Any], left: dict[str, Any], due: Due, gap: tuple[str, str] | None) -> str | None:
+    """A schedule that runs once was deleted (`single`) or turned off (`pause`), and its slot has no run. "started": the component did it after the slot, so the
+    slot did start. "unsure": it happened while Arx did not listen, and a person who did it cannot be told from the component. None: nothing was missed, or a
+    person stopped it through Arx."""
+    at = parse_utc(left["at"])
+    last = conn.execute("SELECT op FROM schedule_ops WHERE schedule_id = ? AND op IN ('delete', 'disable', 'keep_disabled', 'enable') AND status != 'failed' ORDER BY requested_at DESC, rowid DESC LIMIT 1",
+                        (core["id"],)).fetchone()
+    if last is not None and last["op"] != "enable":
+        return None
+    result = seen(conn, core["id"], due)
+    if result is not None or started(conn, core, due):
+        return None if result == "skipped" else "started"
+    # read from the whole list right after the connection was back: when it happened is not known
+    blind = left["listed"] and bool(ha_history.gaps(conn, store._iso(at - dt.timedelta(seconds=GONE_S)), left["at"]))
+    if not blind:
+        if at < due.start:
+            return None
+        if abs(at - due.end) <= due.near:
+            return "started"
+    now = switch(conn, core["entity_id"]) if core["repeat"] == "pause" else None
+    if now is not None and now[0] == "off" and now[1] < due.start:
+        return None  # it was off before its hour
+    return "unsure" if gap else None
 
 
 # ---------------------------------------------------------------- what a later start took over

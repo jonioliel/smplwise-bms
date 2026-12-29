@@ -387,6 +387,7 @@ class Mirror:
             if row is None or row["revision"] != rev:
                 self._bind_target(conn, sid, item)
             if row is None:
+                self._once(conn, sid, None, now, full)
                 conn.execute("INSERT INTO schedule_cache(schedule_id, entity_id, revision, item_json, enabled, seen_at, changed_at) VALUES (?,?,?,?,?,?,?)", (sid, eid, rev, blob, enabled, now, now))
                 changed = True
                 if sid not in meta:
@@ -397,6 +398,8 @@ class Mirror:
                 else:
                     conn.execute("UPDATE schedule_meta SET last_seen_at = ?, gone_at = NULL WHERE schedule_id = ?", (now, sid))
             else:
+                if row["enabled"] != enabled:
+                    self._once(conn, sid, None if enabled else item_of(row), now, full)
                 if row["revision"] != rev or row["enabled"] != enabled or row["entity_id"] != eid or row["item_json"] != blob:
                     conn.execute("UPDATE schedule_cache SET entity_id = ?, revision = ?, item_json = ?, enabled = ?, seen_at = ?, changed_at = ? WHERE schedule_id = ?", (eid, rev, blob, enabled, now, now, sid))
                     changed = True
@@ -408,14 +411,17 @@ class Mirror:
         if full:
             for sid in list(existing):
                 if sid not in seen:
-                    changed = self.drop(conn, sid, now) or changed
+                    changed = self.drop(conn, sid, now, listed=True) or changed
             self._adopt_seen(conn, now)
         return changed
 
-    def drop(self, conn: sqlite3.Connection, schedule_id: str, now: str | None = None) -> bool:
+    def drop(self, conn: sqlite3.Connection, schedule_id: str, now: str | None = None, *, listed: bool = False) -> bool:
         """The component no longer has this schedule: out of the cache, `gone_at` on its meta (the meta and the trash are
         never deleted by absence)."""
         now = now or _iso(self.now())
+        row = cache_row(conn, schedule_id)
+        if row is not None and row["enabled"]:
+            self._once(conn, schedule_id, item_of(row), now, listed)
         cur = conn.execute("DELETE FROM schedule_cache WHERE schedule_id = ?", (schedule_id,))
         conn.execute("UPDATE schedule_meta SET gone_at = COALESCE(gone_at, ?) WHERE schedule_id = ?", (now, schedule_id))
         return cur.rowcount > 0
@@ -425,6 +431,15 @@ class Mirror:
         from . import schedule_targets
 
         schedule_targets.bind(conn, sid, item)
+
+    def _once(self, conn: sqlite3.Connection, sid: str, was: dict[str, Any] | None, now: str, listed: bool) -> None:
+        """SCHEDULE-AREA-TARGET-2850: a schedule on a place that runs once is gone or was turned off (`was`: as it was), or is there again (None)."""
+        from . import schedule_targets
+
+        if was is None:
+            schedule_targets.note_back(conn, sid)
+        else:
+            schedule_targets.note_left(conn, sid, was, now, listed=listed)
 
     def _new_meta(self, conn: sqlite3.Connection, sid: str, now: str) -> None:
         conn.execute("INSERT OR IGNORE INTO schedule_meta(schedule_id, created_via, first_seen_at, last_seen_at) VALUES (?, 'external', ?, ?)", (sid, now, now))
@@ -828,7 +843,12 @@ NOT_MEANT = ("later", "before_save")  # not acted on, as it should be: a later s
 
 
 def _on_place(conn: sqlite3.Connection, schedule_id: str, row: sqlite3.Row | None) -> bool:
-    return row is not None and model.target_id(model.normalize(item_of(row))) is not None
+    """Whether it is a schedule on a place, also one that ran once and is not there any more."""
+    from . import schedule_targets
+
+    if row is None:
+        return schedule_targets.left(conn, schedule_id) is not None
+    return model.target_id(model.normalize(item_of(row))) is not None
 
 
 def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> tuple[str, list[dict[str, Any]], str | None]:
