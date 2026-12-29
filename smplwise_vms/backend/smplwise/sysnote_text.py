@@ -259,6 +259,8 @@ NOTES: dict[str, tuple[str, str]] = {
                         "The system was disconnected from {since} to {until}, so it was skipped. Other schedules may not have run in that time either"),
     "bell.place_unsure": ("התזמון החד־פעמי נמחק או כובה בזמן שהמערכת הייתה מנותקת, ולכן הוא לא בוצע",
                           "The schedule that runs once was deleted or turned off while the system was disconnected, so it was not done"),
+    "bell.place_unknown": ("המקום של התזמון לא נמצא במערכת, ולכן הוא לא מפעיל כלום. מחקו אותו וצרו תזמון חדש",
+                           "The place of the schedule is not in the system, so it does nothing. Delete it and create a new schedule"),
     "bell.place_not_sent": ("{bad} מתוך {total} התקנים לא קיבלו את הפקודה", "{bad} of {total} devices did not get the command"),
     "bell.place_part": ("מי שבחר את המקום כבר לא יכול להפעיל חלק מההתקנים בו. התזמון ממשיך על השאר", "Whoever chose the place can no longer operate some of its devices. The schedule goes on with the rest"),
     # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)

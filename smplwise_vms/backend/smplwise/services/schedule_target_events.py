@@ -237,8 +237,19 @@ def _missed(conn: sqlite3.Connection, ctx: view.Ctx, t: targets.Target, item: di
     return out
 
 
+def _unknown(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """The enabled schedules that hold a target which is not theirs here, and nobody was told: (schedule, name, target id)."""
+    out = []
+    for row in conn.execute("SELECT * FROM schedule_cache WHERE enabled = 1 AND item_json LIKE '%target_id%'").fetchall():
+        core = model.normalize(store.item_of(row))
+        tid = model.target_id(core)
+        if tid and targets.held_by(conn, core) is None and not conn.execute("SELECT 1 FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND schedule_id = ?", (tid, targets.TOLD, core["id"])).fetchone():
+            out.append((core["id"], str(core.get("name") or ""), tid))
+    return out
+
+
 def janitor(db: Database, settings: Any) -> int:
-    """Every pass of the janitor: the slots that started and have no run. Returns how many were taken up."""
+    """Every pass of the janitor: the slots that started and have no run, and the schedules whose place is not known. Returns how many were taken up."""
     if store.MIRROR.db is None:
         return 0
     schedule_target_send.close_interrupted(db)
@@ -248,6 +259,7 @@ def janitor(db: Database, settings: Any) -> int:
         if not store.feature_on(conn):
             return 0
         ctx = view.Ctx(conn, None)
+        unknown = _unknown(conn)
         for row in conn.execute("SELECT * FROM schedule_cache WHERE enabled = 1 AND schedule_id IN (SELECT schedule_id FROM schedule_targets WHERE schedule_id IS NOT NULL)").fetchall():
             item = store.item_of(row)
             core = model.normalize(item)
@@ -260,6 +272,10 @@ def janitor(db: Database, settings: Any) -> int:
             t = targets.held_by(conn, core)
             if t is not None and t.id == r["id"]:
                 found += _missed(conn, ctx, t, left["item"], core, now, left)
+    for sid, name, tid in unknown:
+        with db.connection(label="schedule target unknown") as conn:
+            if targets.note_told(conn, tid, sid, store._iso(now)):
+                notify_sources.on_schedule_place_unknown(conn, sid, name, tid)
     found.sort(key=lambda m: m.due.start)
     taken = [m for m in found if m.result is not None]
     with _LOCK:

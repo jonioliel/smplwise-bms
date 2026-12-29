@@ -181,7 +181,7 @@ def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
         kinds=_kinds(t.kinds), excluded=[{"registry_id": r, "name": names.get(r) or t.excluded[r]} for r in seen_exclusions(ctx, t)],
         saved_by=t.saved_by_username or None, saved_at=t.saved_at,
         runs=[_run(ctx, r) for r in ctx.conn.execute(
-            "SELECT started_at, slot, result, detail_json FROM schedule_target_runs WHERE schedule_id = ? ORDER BY started_at DESC LIMIT ?", (schedule_id, RUNS_SHOWN)).fetchall()])
+            "SELECT started_at, slot, result, detail_json FROM schedule_target_runs WHERE schedule_id = ? AND slot >= 0 ORDER BY started_at DESC LIMIT ?", (schedule_id, RUNS_SHOWN)).fetchall()])
     return out
 
 

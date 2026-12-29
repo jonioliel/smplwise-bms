@@ -40,6 +40,7 @@ PLACE_KINDS = ("floor", "sub_area", "area")
 ACTIONS = ("on", "off")
 BRIDGE_NEEDED = "0.11.0"  # the first one with the service the component calls
 KEEP_DAYS = 30
+TOLD = -1  # the slot of the row that says "the managers were told that the place of this schedule is not known"; not a run
 MAX_PLACES = 50
 MAX_DEVICES = 500  # for now: the number is settled by a measurement of what is sent within schedule_target_send.RUN_S
 BUSY_WAIT_S = 60.0  # another group action holds some of the devices: wait for it this long, then "not done"
@@ -402,6 +403,13 @@ def bind(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any]) -> No
         conn.execute("UPDATE schedule_targets SET schedule_id = ? WHERE id = ? AND schedule_id IS NULL", (schedule_id, tid))
 
 
+def note_told(conn: sqlite3.Connection, target_id: str, schedule_id: str, now: str) -> bool:
+    """Write down that the managers were told of a schedule whose place is not known. False: they were."""
+    return conn.execute("INSERT OR IGNORE INTO schedule_target_runs(target_id, slot, started_at, schedule_id, result, detail_json, created_at) SELECT ?, ?, ?, ?, 'unknown', '{}', ? "
+                        "WHERE NOT EXISTS (SELECT 1 FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND schedule_id = ?)",
+                        (target_id, TOLD, now, schedule_id, now, target_id, TOLD, schedule_id)).rowcount > 0
+
+
 def note_left(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any], now: str, *, listed: bool) -> None:
     """A schedule that runs once was deleted or turned off, by the component after its slot or by a person: what it was, and when Arx learned of it. `listed`: from
     the whole list, so it may have happened earlier."""
@@ -473,7 +481,8 @@ def note_not_done(db: Database, target_id: str, slot: int, started_at: str, resu
 def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
     """Runs past their retention, and the targets nobody can come back to: replaced by a later one, of a schedule that is gone, or never taken by the
     component - for KEEP_DAYS, and not while a deleted schedule in the trash holds them."""
-    conn.execute("DELETE FROM schedule_target_runs WHERE started_at < ?", (store._iso(now - dt.timedelta(days=runs_days)),))
+    conn.execute("DELETE FROM schedule_target_runs WHERE slot >= 0 AND started_at < ?", (store._iso(now - dt.timedelta(days=runs_days)),))
+    conn.execute("DELETE FROM schedule_target_runs WHERE slot < 0 AND schedule_id NOT IN (SELECT schedule_id FROM schedule_cache)")
     old = store._iso(now - dt.timedelta(days=KEEP_DAYS))
     rows = conn.execute("SELECT t.id, c.schedule_id AS cached FROM schedule_targets t LEFT JOIN schedule_cache c ON c.schedule_id = t.schedule_id LEFT JOIN schedule_meta m ON m.schedule_id = t.schedule_id "
                         "WHERE t.saved_at < ? AND (t.schedule_id IS NULL OR c.schedule_id IS NOT NULL OR m.gone_at < ?)", (old, old)).fetchall()

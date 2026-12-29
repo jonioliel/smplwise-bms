@@ -831,6 +831,13 @@ def on_schedule_place_over(conn: sqlite3.Connection, schedule_id: str, name: str
 
 
 @safe
+def on_schedule_place_unknown(conn: sqlite3.Connection, schedule_id: str, name: str, target_id: str) -> None:
+    """SCHEDULE-AREA-TARGET-2850: an enabled schedule holds a place that Arx does not know (an older backup was restored), so it does nothing."""
+    notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or sysnote("bell.schedule"), "place": name or "", "detail": sysnote("bell.place_unknown")},
+                                         origin={"run_id": f"{target_id}:unknown"}))
+
+
+@safe
 def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
     """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
     not confirmed. Done without the devices whoever chose the place may not operate any more: said once to the managers, until a run is whole again."""

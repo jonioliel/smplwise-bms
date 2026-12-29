@@ -849,6 +849,8 @@ def _warnings(ctx: Ctx, core: dict[str, Any], cls: dict[str, Any], cond_views: l
                     out.append({"path": f"slots[{si}].actions[{ai}]", "code": "alarm_may_need_code", "message": _t("sched.alarm_may_need_code")})
     for p in (cls.get("invalid") or []) + (cls.get("blocked") or []):
         out.append({"path": p["path"], "code": p["code"], "message": p["message"]})
+    if not core.get("target") and model.target_id(core):  # SCHEDULE-AREA-TARGET-2850: the component holds a place that Arx does not know
+        out.append({"path": "target", "code": "place_unknown", "message": _t("sched.place_unknown")})
     if core["repeat"] == "single":
         out.append({"path": "repeat", "code": "single_deletes", "message": _t("sched.single_deletes")})
     return out
@@ -1108,6 +1110,8 @@ def _issues(ctx: Ctx, r: Row, cls: dict[str, Any]) -> list[str]:
         # administrator's mark - listed for review, never disabled silently (its run-now and any change are refused until the mark is given)
         issues.append("needs_admin_approval")
     target = core.get("target")
+    if target is None and model.target_id(core):
+        return [*(i for i in issues if i != "unsupported_content"), "place_unknown"]
     if target is not None:  # SCHEDULE-AREA-TARGET-2850: it acts with the rights of whoever chose the place, not of the last editor
         from . import schedule_target_view
         from .active_users import is_disabled

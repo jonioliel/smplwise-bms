@@ -85,6 +85,8 @@ SCHEDULE: dict[str, tuple[str, str]] = {
     "sensitive_condition_unavailable": ("תזמון של פעולה רגישה תלוי בחיישן שאינו זמין כעת.", "A schedule of a sensitive action depends on a sensor that is not available now."),
     "alarm_may_need_code": ("לוח האזעקה עשוי לדרוש קוד לפעולה זו.", "The alarm panel may need a code for this action."),
     "single_deletes": ("תזמון חד־פעמי נמחק מהרכיב לאחר ההרצה.", "A one-time schedule is deleted from the component after it runs."),
+    "place_unknown": ("המקום של התזמון לא נמצא במערכת, ולכן הוא לא מפעיל כלום. מחקו אותו וצרו תזמון חדש.",
+                      "The place of the schedule is not in the system, so it does nothing. Delete it and create a new schedule."),
     # why the catalogue offers no action for a device
     "bridge_too_old_for_action": ("נדרש עדכון של רכיב החיבור כדי לתזמן פעולה זו.", "The connection component must be updated to schedule this action."),
     "alarm_code_needed": ("לוח האזעקה דורש קוד לפעולה זו. תזמון אינו שומר קודים, ולכן אי אפשר לתזמן אותה.",

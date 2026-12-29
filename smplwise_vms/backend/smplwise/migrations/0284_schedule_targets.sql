@@ -52,7 +52,7 @@ CREATE TABLE schedule_target_members (
 -- one row per run, written in the transaction that queues its calls, so the same start is never sent twice - also after a restart
 CREATE TABLE schedule_target_runs (
   target_id    TEXT NOT NULL,
-  slot         INTEGER NOT NULL,
+  slot         INTEGER NOT NULL,                -- -1: not a run, the managers were told that the place of the schedule is not known
   started_at   TEXT NOT NULL,                   -- the planned start of the slot, not the time of the message
   schedule_id  TEXT,
   bulk_id      TEXT,

@@ -371,6 +371,30 @@ def test_once_that_ran_is_not_looked_for_again(world, home):  # noqa: F811
     assert ran(app) == [(HOUR, "sent")] and notices(app, "schedule.not_confirmed") == []
 
 
+# ---------------------------------------------------------------- a place that Arx does not know
+
+def test_a_schedule_whose_place_is_not_known_is_said_once_and_marked(world, home):  # noqa: F811
+    """What the restore of a backup from before the last change of the place leaves: the component holds an id that Arx does not have."""
+    app, s, c, fake, _tr = world
+    sid = made(c, on_place("Off", aim(LIVING, kinds=L), ("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        conn.execute("DELETE FROM schedule_targets")
+    late(app, s)
+    fake.tick(301)
+    late(app, s)
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE notifications SET last_at = '2026-01-01T00:00:00Z', first_at = '2026-01-01T00:00:00Z'")
+    fake.tick(86400)
+    late(app, s)
+    said = notices(app, "schedule.not_confirmed")
+    assert len(said) == 1 and "Off" in said[0]["body"] and home == []
+    assert "place_unknown" in [w["code"] for w in one(c, sid)["warnings"]]
+    listed = next(x for x in c.get("/api/v1/schedules", params={"limit": 500}).json()["items"] if x["id"] == sid)
+    assert "place_unknown" in [w["code"] for w in listed["warnings"]] and listed["can"]["delete"] and listed["can"]["toggle"]
+    review = c.get("/api/v1/schedules/review").json()
+    assert "place_unknown" in json.dumps(review)
+
+
 # ---------------------------------------------------------------- a message about an hour from before the save
 
 @pytest.mark.parametrize("how", ["new", "moved"])
