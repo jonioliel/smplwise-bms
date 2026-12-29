@@ -55,6 +55,21 @@ test.describe('a floor whose tiles were arranged', () => {
   });
 });
 
+test.describe('a sub-area that is gone while it is chosen', () => {
+  test.use(PC);
+  test('the whole floor is shown again, never an empty screen', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('sw.devices.layout', 'cards'));
+    const w = await open(page, '/devices/building');
+    await page.locator('[data-devices-tree] [data-tree-select="s1"]').click();
+    const rows = page.locator('[data-floor-card="f2"] [data-area-row]');
+    await expect(rows).toHaveCount(2);
+    w.division = null;
+    await page.locator('devices-building').evaluate((el) => (el as unknown as { load(): Promise<void> }).load());
+    await expect(rows).toHaveCount(7);
+    await expect(page.locator('[data-tree-select="f2"]')).toHaveAttribute('aria-current', 'true');
+  });
+});
+
 test.describe('a floor of forty rooms, the sub-areas closed', () => {
   const rooms = Array.from({ length: 40 }, (_, i) => ({ id: `r${201 + i}`, name: i < 38 ? `חדר ${201 + i}` : ['מזכירות', 'מרפסת'][i - 38]! }));
   const big = () => {
