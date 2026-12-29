@@ -50,6 +50,6 @@ The documents of the rows say what ran on the workstation. The short checks and 
   One browser test timed out once (60 seconds) in the full run and passed when it ran again alone: `evidence-tenants-payments-2690`, "a notice that comes and goes over the lists", on a desktop.
 * **Before the gate** the short checks found one source scan that had to know a new count. It is a line in a test, `2dcb6ef5d0`; the screens were built before it and it does not touch them.
 * **No migration.** The structure of the database is that of 2.83.0.
-* **NOT_RUN:** `evidence-backup`, `evidence-home-screen`, `evidence-wiskey-embed` and `evidence-media-live`, which need a live system or a backend of their own.
+* **NOT_RUN:** `evidence-backup`, `evidence-wiskey-embed` and `evidence-media-live` were skipped as a whole: they need a live system or a backend of their own. Of `evidence-home-screen` 26 passed on the fixture server and 24 were skipped.
 * **Not measured:** no real site, no real alarm panel, loudspeaker or door; they were simulated.
 * Nothing was installed at a site.
