@@ -146,11 +146,25 @@ interface RunningUpload {
 }
 
 let running: RunningUpload | null = null;
+/** How an upload ended, or why it stopped. */
+interface UploadEnd {
+  file: File;
+  entry?: BackupEntry;
+  error?: unknown;
+}
+/** Kept here until a screen has told it: the one that started the upload may be closed by then. */
+let ended: UploadEnd | null = null;
 let changed: () => void = () => undefined;
 
 export const currentUpload = (): Readonly<RunningUpload> | null => running;
 /** The screen that draws the upload now. */
 export const onUploadChange = (fn: () => void): void => void (changed = fn);
+/** For the screen that is open now, once: the next one that asks gets null. */
+export function takeUploadEnd(): UploadEnd | null {
+  const end = ended;
+  ended = null;
+  return end;
+}
 
 /** Send `file` (or go on with the stopped one). null: cancelled. A failure that "continue" can mend keeps the upload, and is thrown too. */
 export async function runUpload(file: File): Promise<BackupEntry | null> {
@@ -164,11 +178,13 @@ export async function runUpload(file: File): Promise<BackupEntry | null> {
       changed();
     } });
     running = null;
+    ended = { file, entry };
     return entry;
   } catch (err) {
     if (r.ctl.signal.aborted) return null;
     r.going = false;
     if (!(passing(err) || unconfirmed(err)) || r.id === null) running = null;
+    ended = { file, error: err };
     throw err;
   } finally {
     changed();
