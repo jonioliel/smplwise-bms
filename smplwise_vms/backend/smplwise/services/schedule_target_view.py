@@ -96,9 +96,9 @@ def summary(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any] | None:
     for p in t.places:
         now = states.get((p["kind"], p["id"]), {**p, "state": "unread"})
         rooms = op.there.rooms(p["kind"], p["id"]) or []
-        floor_id = p["id"] if p["kind"] == "floor" else next((op.there.areas[r].get("floor_id") for r in rooms), None)
+        floor_id = op.there.floor_of(p["kind"], p["id"])
         floor = op.there.floors.get(floor_id or "")
-        places.append({"kind": p["kind"], "id": p["id"], "name": now["name"], "state": now["state"], "floor_id": floor_id if floor else None, "floor_name": floor["name"] if floor else None,
+        places.append({"kind": p["kind"], "id": p["id"], "name": now["name"], "state": now["state"], "floor_id": floor_id, "floor_name": floor["name"] if floor else None,
                        "area_ids": [r for r in rooms if _wide(ctx) or any(_reads(ctx, e["entity_id"]) for e in op.by_room.get(r, ()))]})
     return {"places": places, "kinds": _kinds(t.kinds), "slots": t.slots, "excluded": seen_exclusions(ctx, t), "member_count": len(shown(ctx, {e for o in core["opened"].values() for e in o.members}))}
 

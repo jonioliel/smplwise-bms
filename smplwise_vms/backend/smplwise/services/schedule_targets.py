@@ -133,29 +133,38 @@ class Structure:
         self.floors = {f["floor_id"]: f for f in floors}
         self.areas = {a["area_id"]: a for a in areas}
         self._inside: dict[str, list[str] | None] = {}  # of a sub-area
-        self._sub_names: dict[str, str] | None = None
+        self._subs: dict[str, tuple[str, str]] | None = None  # sub-area id -> its name and floor, also of one whose floor is gone
 
     @property
     def read(self) -> bool:
         return bool(self.floors or self.areas)
 
     def rooms(self, kind: str, place_id: str) -> list[str] | None:
-        """The rooms of a place, or None when the place is not there any more."""
+        """The rooms of a place, or None when the place is not there any more: a sub-area goes with its floor."""
         if kind == "floor":
             return [a for a, r in self.areas.items() if r.get("floor_id") == place_id] if place_id in self.floors else None
         if kind == "area":
             return [place_id] if place_id in self.areas else None
         if place_id not in self._inside:
-            self._inside[place_id] = floor_sub_areas.areas_of_sub_area(self.conn, place_id)
+            floor = self._sub(place_id)[1]
+            self._inside[place_id] = None if floor and floor not in self.floors else floor_sub_areas.areas_of_sub_area(self.conn, place_id)
         rooms = self._inside[place_id]
         return None if rooms is None else [a for a in rooms if a in self.areas]
 
+    def _sub(self, place_id: str) -> tuple[str | None, str | None]:
+        if self._subs is None:
+            all_ = floor_sub_areas.overview(self.conn)
+            self._subs = {s["sub_area_id"]: (s["name"], f["floor_id"]) for f in (*all_["floors"], *all_["lost_floors"]) for s in f["sub_areas"]}
+        return self._subs.get(place_id, (None, None))
+
+    def floor_of(self, kind: str, place_id: str) -> str | None:
+        """The floor a place is on, with or without rooms, or None when it is on none that is there."""
+        floor = place_id if kind == "floor" else self._sub(place_id)[1] if kind == "sub_area" else (self.areas.get(place_id) or {}).get("floor_id")
+        return floor if floor in self.floors else None
+
     def name(self, kind: str, place_id: str) -> str | None:
         if kind == "sub_area":
-            if self._sub_names is None:
-                all_ = floor_sub_areas.overview(self.conn)
-                self._sub_names = {s["sub_area_id"]: s["name"] for f in (*all_["floors"], *all_["lost_floors"]) for s in f["sub_areas"]}
-            return self._sub_names.get(place_id)
+            return self._sub(place_id)[0]
         row = (self.floors if kind == "floor" else self.areas).get(place_id)
         return row["name"] if row else None
 
