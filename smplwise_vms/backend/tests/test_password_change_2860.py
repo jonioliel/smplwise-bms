@@ -153,3 +153,20 @@ def test_the_extra_confirmation_of_the_installation_still_applies(lx, monkeypatc
     r = remote.put(f"/arx{URL}/{boss}/password", json={"password": ADMIN_PW})
     assert r.status_code == 403 and r.json()["code"].startswith("step_up"), r.text
     assert _cred(lx, boss) == before and _told(lx, boss) == []
+
+
+def test_an_administrator_changes_a_few_passwords_a_minute(lx):
+    """The same limits as one's own change, each administrator on their own count; a refused change writes nothing."""
+    lx.enable()
+    uid = lx.ready("maria")[0]["user"]["id"]
+    remote = _remote_admin(lx)
+    for i in range(5):
+        assert lx.admin.put(f"{URL}/{uid}/password", json={"password": f"{ADMIN_PW} {i}"}).status_code == 200
+    before, told, audits = _cred(lx, uid), len(_told(lx, uid)), len(_audits(lx, ACTION))
+    r = lx.admin.put(f"{URL}/{uid}/password", json={"password": "another long one 77"})
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited" and r.json()["retryable"] is True, r.text
+    assert _cred(lx, uid) == before and len(_told(lx, uid)) == told
+    rows = _audits(lx, ACTION)
+    assert len(rows) == audits + 1 and (rows[-1]["decision"], rows[-1]["reason"]) == ("denied", "rate_limited")
+    assert remote.put(f"/arx{URL}/{uid}/password", json={"password": "another long one 77"}).status_code == 200  # another administrator
+    assert router.PW_LIMITS == [(60.0, 5), (3600.0, 30)]

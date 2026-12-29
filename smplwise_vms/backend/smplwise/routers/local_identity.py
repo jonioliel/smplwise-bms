@@ -699,6 +699,9 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     if not row["active"]:
         refused("user_disabled")
         raise ApiError(409, "user_disabled", "המשתמש מושבת. הפעל אותו לפני קביעת סיסמה.")
+    if not hua.LIMITER.hit(f"lpwadmin:{principal.user_id}", PW_LIMITS):  # as one's own change, on a count of its own
+        refused("rate_limited")
+        raise ApiError(429, "rate_limited", li.RATE_LIMITED_HE, retryable=True)
     try:
         phc, version = _checked_password(conn, request, body.password, row["username"], row["display_name"])
     except ApiError as exc:
