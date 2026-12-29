@@ -299,11 +299,13 @@ export async function pass(page: Page, ms: number, step = 1000): Promise<void> {
   }
 }
 
-/** Time passes until `done`, at most `max` of it; the answer is how long it took. */
-export async function until(page: Page, max: number, done: () => Promise<boolean>, step = 1000): Promise<number> {
+/** Time passes until `done`, at most `max` of it; the answer is how long it took. `real`: how long each step takes on the real
+ * clock too, ms: a picture starts on the real clock, and without this the waits of the page can end before it. */
+export async function until(page: Page, max: number, done: () => Promise<boolean>, step = 1000, real = 0): Promise<number> {
   for (let t = 0; t <= max; t += step) {
     if (await done()) return t;
     await pass(page, step);
+    if (real) await new Promise((go) => { setTimeout(go, real); });
   }
   throw new Error(`not reached in ${max / 1000} s of the page's time`);
 }

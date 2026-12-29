@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EMERGENCY, INCIDENT_LOCK, deviceRow, openScreen, runItem, type How, type Mount, type Sent, type World } from './helpers/operate-once';
 
 // OPERATE-ONCE-2850 (docs/changes/OPERATE-ONCE-2850.md): the proof for the full interface - how many requests one press of a door, the alarm, an emergency, a scene or a
@@ -52,6 +52,15 @@ const CASES: Case[] = [
   { id: 'open a blind, list', mount: list('covers', deviceRow('cover.big', 'תריס גדול', 'closed', { position: 0, tilt: null, moving: false })), before: ['devices-tiles-panel [data-control="open"]'], press: 'devices-tiles-panel [data-control="open"]', want: 'cover.big cover.open_cover' },
 ];
 
+/** A window slides in from outside the screen: its button is measured where it stands, and not on its way. */
+const still = (el: Locator) => el.evaluate(async (node) => {
+  const moving: Animation[] = [];
+  for (let e: Element | null = node; e; e = e.assignedSlot ?? e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
+    moving.push(...e.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity));
+  }
+  await Promise.all(moving.map((a) => a.finished.catch(() => undefined)));
+});
+
 const said = (id: string, when: string, sent: Sent) => {
   const s = `${id} | ${when} | ${sent.length} requests, ${new Set(sent.map((x) => x.rid)).size} keys`;
   console.log(s);
@@ -65,6 +74,7 @@ for (const size of SIZES) {
     const spot = async (page: Page, sel: string) => {
       const el = page.locator(sel).first();
       await expect(el).toBeVisible();
+      await still(el);
       await el.scrollIntoViewIfNeeded();
       const b = (await el.boundingBox())!;
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };

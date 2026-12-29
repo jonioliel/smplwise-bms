@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { ApiError } from '../src/api/client';
 import { cancelUpload, currentUpload, runUpload, sendInParts } from '../src/api/backup-upload';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // BACKUP-SIZE-2820: a backup goes up in parts - what the server keeps after a cut connection, and where the upload goes on from.
 // A server double that really keeps the bytes; no browser page.
@@ -220,3 +221,5 @@ test('cancel stops the upload, tells the server, and is not an error', async () 
     expect(d.calls.some((c) => c.endsWith('/finish'))).toBe(false);
   });
 });
+
+leavesNoGlobals();

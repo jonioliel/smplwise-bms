@@ -45,7 +45,7 @@ const cutAmounts = (page: Page, root: string, tight?: boolean) => page.locator(r
     }
   };
   walk(host);
-  return { seen, bad };
+  return { seen, bad, text: host.shadowRoot?.textContent ?? '' };
 }, tight);
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'desktop', 'every size is set here'); });
@@ -61,11 +61,11 @@ for (const [width, height] of SIZES) {
       await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
       const strip = page.locator('customer-unit-strip');
       await expect(strip).toContainText('1,595,222.95');
-      await expect(strip).toContainText(today ? 'נובמבר 2026' : 'נובמבר');
       for (const tight of [false, true]) {
         const got = await cutAmounts(page, 'customer-unit-strip', tight);
         expect(got.seen, 'the amount is there').toBeGreaterThan(0);
         expect(got.bad, tight ? 'in one line' : 'with all the figures').toEqual([]);
+        if (!tight) expect(got.text, 'the month as this day writes it').toContain(today ? 'נובמבר 2026' : 'נובמבר'); // in one line there is no month
       }
     });
   }
