@@ -48,6 +48,7 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 35 | BILLS-LIST-GUESS-2850 | `a0045013c3` | `d250bca650` |
 | 36 | RESIDENT-CARD-LOW-PHONE-2850 | `5ff03f13ac` | `beaff6bb73` |
 | 37 | REVIEW-FIXES-2850 | `980754f21d` | `434ee7c52e` |
+| 38 | ALERT-TYPES-ROWS-2850 | `3d9760bf0b` | `cc2ca511b1` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -92,8 +93,9 @@ its own side is taken, and the other lists of the file stay as in the train.
 - BILLS-LIST-GUESS-2850: the first page of the electricity bills fits the window of a computer
 - RESIDENT-CARD-LOW-PHONE-2850: the card of a resident is whole on a low phone; at 360x620 it is still cut
 - REVIEW-FIXES-2850: four small corrections of the server after the review of the draft (`REVIEW-FIXES-2850.md`)
+- ALERT-TYPES-ROWS-2850: every alert that can go to a shift has its row on the page of the notifications; with a team the page is longer, up to 60 rows
 
-The head of the train before the rows 33 to 37 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
+The head of the train before the rows 33 to 38 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
 The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
 
 ## 2. Migrations
@@ -187,4 +189,5 @@ the design ratchet and the strictness of the requests - passed. The unused expor
 
 NOT_RUN on the merged tree of today: the test server (one list is ready), the whole set of unit specs, the browser specs, the full gate. Nothing was installed at a site.
 
-After the rows 33 to 37 nothing ran on the merged tree yet: NOT_RUN. BILLS-LIST-GUESS-2850, RESIDENT-CARD-LOW-PHONE-2850 and REVIEW-FIXES-2850 have their own checks in their documents; the tests of all five are in the list of the test server.
+After the rows 33 to 37, on the workstation, on `625252fe2e`: `test_report_page_places_2850` 21, `test_review_fixes_2850` 7, `test_customer_new_resident_line_2850` 10 and `test_backup_uploads_2820` 14 - 52 passed,
+none failed. The row 38 came after them. NOT_RUN on the merged tree: the screen specs of the rows 35, 36 and 38, which ran on their branches (their documents), and everything else in the list of the test server.
