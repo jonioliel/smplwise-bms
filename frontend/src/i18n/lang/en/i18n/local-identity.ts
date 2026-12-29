@@ -117,7 +117,7 @@ export const en = {
   issueFirst: 'First sign-in link',
   issueReset: 'Reset link',
   temporary: 'Temporary password (must be changed at sign-in)',
-  localOnly: 'Available on the local channel only',
+  localOnly: 'Links are available on the local channel only',
   disable: 'Disable',
   enable: 'Enable',
   remove: 'Delete',

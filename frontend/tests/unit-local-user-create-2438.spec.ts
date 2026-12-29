@@ -282,11 +282,12 @@ test('set password: the server\'s refusal is shown in the panel', async ({ page 
   await expect(page.locator(`${TAB} [data-local-pw-form]`)).toBeVisible();
 });
 
-test('an administrative user on the remote channel gets no set-password action (local channel only); on the local channel it does', async ({ page }) => {
+test('an administrative user on the remote channel: no links, and the password is changed (PASSWORD-CHANGE-2860, owner 29.12)', async ({ page }) => {
   await open(page, {}, { channel: 'remote' });
   await page.locator(TAB).getByText('אבי לוי').first().click();
   await expect(page.locator(`${TAB} [data-local-only]`)).toBeVisible();
-  await expect(page.locator(`${TAB} [data-local-pw-set]`)).toHaveCount(0);
+  await expect(page.locator(`${TAB} [data-local-issue]`)).toHaveCount(0);
+  await expect(page.locator(`${TAB} [data-local-pw-set]`)).toHaveText('החלפת סיסמה');
   await page.locator(TAB).getByText('נועה').first().click();
   await expect(page.locator(`${TAB} [data-local-pw-set]`)).toBeVisible();
 });

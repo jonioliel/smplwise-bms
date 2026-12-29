@@ -25,7 +25,7 @@ Administration (`identity.directory.read` to read, `identity.local.manage` - sys
                                             (CR-LOCAL-USER-CREATE-2438).
 `PUT    identity/local-users/{id}/password` {password, must_change=true}: the administrator sets ANOTHER user's password (same policy as the
                                             set-password page; the user's sessions, open links and reset codes end; an
-                                            administrative target: local channel only). Audit `identity.local.password.set_by_admin`.
+                                            administrative target without a password yet: local channel only). Audit `identity.local.password.set_by_admin`.
 `GET    identity/local-users/export`        CSV (no secrets)
 `GET    identity/local-users/{id}`
 `PATCH  identity/local-users/{id}`          display_name, email, notes, active, reset_mode
@@ -677,8 +677,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
                        conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """CR-LOCAL-USER-CREATE-2438 (owner 18.11): the administrator sets the password of an existing Arx user. Like a link that was
     used: the user's sessions, open links, reset codes and phone credentials end, the failure counters clear. `must_change` (default
-    on) sends the user to choose their own password at the next sign-in. An administrative target: local channel only (owner
-    answer Q3 - the same rule as its links)."""
+    on) sends the user to choose their own password at the next sign-in. An administrative target from the remote channel
+    (PASSWORD-CHANGE-2860, owner 29.12): a password that exists may be changed; a first one, like the links, stays on the local channel."""
     _manage(conn, principal)
     _feature_on(conn)
     row = _user_row(conn, user_id)
@@ -693,9 +693,9 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     if user_id == principal.user_id:
         refused("self_target")
         raise ApiError(409, "self_target", SELF_PASSWORD_HE)
-    if admin and is_remote(request):
+    if admin and is_remote(request) and not row["has_password"]:
         refused("admin_target_remote")
-        _admin_target_local_only(request, admin)
+        raise ApiError(404, "not_found", "Not found")
     if not row["active"]:
         refused("user_disabled")
         raise ApiError(409, "user_disabled", "המשתמש מושבת. הפעל אותו לפני קביעת סיסמה.")
@@ -714,7 +714,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     li._end_phone_credentials(conn, user_id, "password_changed", actor=principal, request_id=_rid(request))
     audit(conn, actor=principal, action="identity.local.password.set_by_admin", decision="allowed", resource_type="user", resource_id=user_id,
           request_id=_rid(request), details={"at": "existing", "must_change": bool(body.must_change), "channel": channel, "admin_target": admin,
-                                             "sessions_ended": ended, "links_invalidated": links})
+                                             "sessions_ended": ended, "links_invalidated": links,
+                                             **({"ip": hua.masked_client(request)} if channel == "remote" else {})})
     revocation.changed([user_id])
     if row["has_password"]:  # PASSWORD-CHANGE-2860: a first password is not a change
         notify_sources.second_factor_changed(conn, user_id, "password_by_admin")

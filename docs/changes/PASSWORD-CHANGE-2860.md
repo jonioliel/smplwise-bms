@@ -14,14 +14,17 @@ where possible, for a user of the home system.
 3. **An administrator's own password** is changed in My account. The password and the link routes for users answer `409 self_target` for one's own user, with an
    audit row, and the list shows a note instead of the buttons.
 
-The rule about where a user with administration rights can be changed from is not touched.
+4. **Another administrator, from outside** (owner decision 29.12, for this action only). The existing password of an Arx user with administration rights is
+   changed from outside the building as well, with no further confirmation of its own; an installation that turned on `security.step_up` keeps it. The user is
+   told, as in 2, and the audit row says who, when, the channel and, from outside, the masked address. First passwords, links, giving such a role, switching
+   off and deleting stay as they were.
 
-## Not built (waits for the owner's answers)
-Users of the home system: changing one's own password from Arx, and the owner of the home system changing another user's.
-`CR-USR1-HA-USERS-FROM-ARX.md` section 3.1 item 5 leaves the passwords of these users out; it is amended only if the owner approves.
+## Not in this change
+Users of the home system: approved by the owner on 29.12, released after a lab check, with their own change request that amends
+`CR-USR1-HA-USERS-FROM-ARX.md` section 3.1 item 5.
 
 ## Tests
-- `tests/test_password_change_2860.py` (backend): 4 passed, 29.12, workstation; three of them failed before the change. Also passed: `test_local_identity` 41,
+- `tests/test_password_change_2860.py` (backend): 8 passed, 29.12, workstation; the new ones failed before the change. Also passed: `test_local_identity` 41,
   `test_mfa_factor_harden_2520` 17, `test_local_user_create_2438` 11, `test_notify_factor_changed_en_2520` 6, `test_local_identity_guards_2520` 5.
 - `frontend/tests/unit-password-change-2860.spec.ts`: 7 passed, 29.12, workstation. The window needs no scrolling at 1280x720, 390x844 and 375x667.
 - Pictures of the real components, desktop and phone, Hebrew, on mocked answers: reviewed by eye. Dark and English: no pictures.

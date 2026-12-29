@@ -124,7 +124,7 @@ const he = {
   issueFirst: 'קישור כניסה ראשונה',
   issueReset: 'קישור איפוס',
   temporary: 'סיסמה זמנית (חובה להחליף בכניסה)',
-  localOnly: 'זמין רק בכניסה מקומית',
+  localOnly: 'קישורים זמינים רק בכניסה מקומית',
   disable: 'השבתה',
   enable: 'הפעלה',
   remove: 'מחיקה',

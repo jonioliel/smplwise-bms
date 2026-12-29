@@ -34,7 +34,7 @@ const row = (id: string, username: string, display_name: string, over: Record<st
   created_at: '2026-12-01T08:00:00Z', last_sign_in_at: null, last_sign_in_from: null, role_id: 'viewer', role_name: 'צופה', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', admin: false,
   second_factor: false, reset_mode: 'manager_only', must_change_password: false, sessions: 0, ha_user_id: null, passkeys: 0, ...over });
 
-async function open(page: Page, tag: string, o: { source?: string; answers?: Answer[]; lang?: 'he' | 'en' } = {}) {
+async function open(page: Page, tag: string, o: { source?: string; answers?: Answer[]; lang?: 'he' | 'en'; channel?: 'local' | 'remote' } = {}) {
   const sent: Record<string, unknown>[] = [];
   const answers = [...(o.answers ?? [])];
   await page.route(`${ORIGIN}/**`, async (route) => {
@@ -50,7 +50,7 @@ async function open(page: Page, tag: string, o: { source?: string; answers?: Ans
       return json(answers.shift() ?? { status: 200, body: { other_sessions_ended: 0 } });
     }
     if (p === `${V1}/identity/local-users`) {
-      return json({ status: 200, body: { enabled: true, can_manage: true, channel: 'local', password_min: 12, users: [row(ME, 'noa', 'נועה'), row('l_2', 'dana', 'דנה כהן'), row('l_3', 'new.one', 'רון שגב', { status: 'pending_first_login' })] } });
+      return json({ status: 200, body: { enabled: true, can_manage: true, channel: o.channel ?? 'local', password_min: 12, users: [row(ME, 'noa', 'נועה'), row('l_2', 'dana', 'דנה כהן'), row('l_3', 'new.one', 'רון שגב', { status: 'pending_first_login' }), row('l_4', 'boss', 'אבי לוי', { admin: true }), row('l_5', 'new.boss', 'יעל אדר', { admin: true, status: 'pending_first_login' })] } });
     }
     return json(refusal(404, 'not_found', ''));
   });
@@ -179,4 +179,19 @@ test("the administrator's list: change for another user, set for a new one, neit
   await expect(page.locator('system-local-users [data-local-self-note]')).toContainText('את הסיסמה שלך מחליפים בחשבון שלי');
   await expect(button).toHaveCount(0);
   await expect(page.locator('system-local-users [data-local-issue]')).toHaveCount(0);
+});
+
+test("from outside: another administrator's password is changed, a first password and the links are not offered", async ({ page }) => {
+  await open(page, 'system-local-users', { source: 'local', channel: 'remote' });
+  const pick = async (name: string) => page.locator('system-local-users sw-table').getByText(name, { exact: true }).first().click();
+  const button = page.locator('system-local-users [data-local-pw-set]');
+  await pick('אבי לוי');
+  await expect(button).toHaveText('החלפת סיסמה');
+  await button.click();
+  await expect(page.locator('system-local-users [data-local-pw-form]')).toBeVisible();
+  await expect(page.locator('system-local-users [data-local-issue]')).toHaveCount(0);
+  await expect(page.locator('system-local-users [data-local-only]')).toHaveText('קישורים זמינים רק בכניסה מקומית');
+  await pick('יעל אדר');
+  await expect(button).toHaveCount(0);
+  await expect(page.locator('system-local-users [data-local-pw-form]')).toHaveCount(0);
 });
