@@ -189,6 +189,8 @@ export interface LastRun {
   at: string;
   slot_index: number | null;
   result: RunResult;
+  /** SCHEDULE-AREA-SCREEN-2850: why a run on a place was not done (`runs[].result` of api/schedule-targets.ts); null for any other run. */
+  not_done?: string | null;
 }
 
 interface ScheduleCan {
@@ -495,7 +497,7 @@ export interface RunItem {
   result: RunResult;
   via: 'component' | 'run_now';
   sensitive: boolean;
-  detail: { entities: { entity_id: string; expected: string | null; observed: string | null; result: RunResult }[] };
+  detail: { not_done?: string | null; entities: { entity_id: string; expected: string | null; observed: string | null; result: RunResult; not_sent?: string | null }[] };
 }
 
 export type ReviewIssue =

@@ -111,7 +111,14 @@ export interface TargetRun {
   slot: number;
   result: string;
   /** Only of the devices that the viewer may see, so 0 says that there is nothing to tell. `lost`: those that the person who saved may not operate any more. */
-  detail: { members?: number; sent?: number; left_out?: number; lost?: number; gone?: string[]; manual?: boolean } | null;
+  detail: { members?: number; sent?: number; left_out?: number; lost?: number; gone?: string[]; manual?: boolean;
+    /** Still being sent: a large place goes out in parts. */
+    open?: boolean;
+    /** Got no command. `by_person` (not counted in it): skipped, because somebody operated them at that time. */
+    not_sent?: number; by_person?: number;
+    /** The time without a connection, when the run was skipped because of it. */
+    code?: string;
+    away_from?: string | null; away_to?: string | null } | null;
 }
 
 /** The same for a saved schedule, with what happened in its last runs. */

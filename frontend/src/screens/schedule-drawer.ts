@@ -42,7 +42,7 @@ import {
 } from './schedules-logic';
 import { getScheduleTarget, type SavedTargetNow } from '../api/schedule-targets';
 import './schedule-target-section';
-import { runText } from './schedule-target-logic';
+import { notDoneText, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -347,6 +347,7 @@ export class ScheduleDrawer extends LitElement {
   @state() private targetNow: SavedTargetNow | null = null;
   @state() private targetFailed = false;
   private targetFor = '';
+  private targetTimer = 0;
   private runsFor = '';
 
 
@@ -499,17 +500,20 @@ export class ScheduleDrawer extends LitElement {
   }
 
   /** SCHEDULE-AREA-SCREEN-2850: who is in the place now, read again for each version of the schedule. */
-  private async loadTarget() {
+  private async loadTarget(again = false) {
     const s = this.schedule;
     const key = s?.target ? `${s.id}|${s.revision}` : '';
     if (key === this.targetFor) return;
     this.targetFor = key;
-    this.targetNow = null;
+    window.clearTimeout(this.targetTimer);
+    if (!again) this.targetNow = null;
     this.targetFailed = false;
     if (!s?.target) return;
     try {
       const now = await getScheduleTarget(s.id);
-      if (this.targetFor === key) this.targetNow = now;
+      if (this.targetFor !== key) return;
+      this.targetNow = now;
+      if (now.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetFor === key && this.isConnected && this.open) { this.targetFor = ''; void this.loadTarget(true); } }, 10_000); // a large place goes out in parts
     } catch {
       if (this.targetFor === key) this.targetFailed = true;
     }
@@ -632,7 +636,7 @@ export class ScheduleDrawer extends LitElement {
           ${s.target && this.targetNow ? this.targetRuns(this.targetNow) : this.runs === null
             ? html`<div class="li"><span class="muted">${tr('טוען…')}</span></div>`
             : this.runs.length
-              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span>${RESULT_LABEL[r.result]}</span></div>`)
+              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${r.detail.not_done ? notDoneText(r.detail.not_done) : RESULT_LABEL[r.result]}</span></div>`)
               : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`}
         </div>
       </section>

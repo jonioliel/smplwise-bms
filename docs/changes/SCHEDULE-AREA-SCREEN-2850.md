@@ -12,6 +12,8 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 - Each slot turns on or off. A kind that the server marks as turned off only (air conditioners, heating, televisions and players) is not turned on by a slot; when only such kinds
   are chosen, a slot that turns on is an error.
 - The editor says before the save how many devices the schedule applies to and what it would do now. A place that was deleted is shown with a button that removes it.
+- The details say of each run what was sent and, when it was not done, why (deleted place, no permission, too late, another action, no connection). The numbers are only of devices that
+  the viewer may see.
 - The list, the week, the table and the details show the name of the place. A schedule on a floor is found also when the list is filtered by a room of that floor.
 - When the connection component cannot do it yet (`capabilities.area_target` is not true), the switch stays on devices and the reason is written beside it.
 

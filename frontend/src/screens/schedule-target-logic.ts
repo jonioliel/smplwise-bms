@@ -202,22 +202,40 @@ export function effectLines(now: TargetNow): string[] {
   });
 }
 
-/** What happened in a run; a word that is not known is "not done", never "done". */
-export function runText(r: TargetRun): string {
-  const d = r.detail ?? {};
-  const lost = d.lost ? ` ${d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost })}` : '';
-  const names = d.gone?.filter(Boolean).join(', ');
-  const gone = names ? ` ${tr('נמחק: {names}.', { names })}` : '';
-  switch (r.result) {
-    case 'sent': return `${!d.sent ? tr('נשלח') : d.sent === 1 ? tr('נשלח להתקן אחד') : tr('נשלח ל־{n} התקנים', { n: d.sent })}${lost || gone ? '.' : ''}${lost}${gone}`;
-    case 'nothing': return tr('לא היה מה לשנות');
+/** Why a run was not done; a word that is not known here is still "not done". */
+export function notDoneText(why: string): string {
+  switch (why) {
     case 'gone': return tr('לא בוצע: המקום נמחק');
     case 'refused': return tr('לא בוצע: למי ששמר אין הרשאה');
     case 'too_many': return tr('לא בוצע: יותר מדי התקנים');
     case 'busy': return tr('לא בוצע: פעולה אחרת עוד רצה');
     case 'late': return tr('לא בוצע: עברו יותר מ־10 דקות מהשעה');
+    case 'no_bridge': return tr('לא בוצע: רכיב החיבור אינו מחובר');
     default: return tr('לא בוצע');
   }
+}
+
+const clock = (iso: string | null | undefined): string => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+};
+
+/** One run in words: what was sent, and what was not and why. */
+export function runText(r: TargetRun): string {
+  const d = r.detail ?? {};
+  const more: string[] = [];
+  if (d.open) more.push(tr('השליחה נמשכת.'));
+  if (d.lost) more.push(d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost }));
+  if (d.by_person) more.push(d.by_person === 1 ? tr('לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן.') : tr('לא נשלח ל־{n} התקנים: מישהו הפעיל אותם באותו זמן.', { n: d.by_person }));
+  if (d.not_sent && !d.open) more.push(d.not_sent === 1 ? tr('התקן אחד לא קיבל פקודה.') : tr('{n} התקנים לא קיבלו פקודה.', { n: d.not_sent }));
+  const names = d.gone?.filter(Boolean).join(', ');
+  if (names) more.push(tr('נמחק: {names}.', { names }));
+  const from = clock(d.away_from), to = clock(d.away_to);
+  if (from && to) more.push(tr('לא היה חיבור בין {from} ל־{to}.', { from, to }));
+  const head = r.result === 'sent' ? (!d.sent ? tr('נשלח') : d.sent === 1 ? tr('נשלח להתקן אחד') : tr('נשלח ל־{n} התקנים', { n: d.sent })) : r.result === 'nothing' ? tr('לא היה מה לשנות') : notDoneText(d.code === 'bridge_not_paired' ? 'no_bridge' : r.result);
+  // the names of the deleted places say nothing new beside "the place was deleted"
+  const rest = r.result === 'gone' ? [] : more;
+  return rest.length ? `${head}. ${rest.join(' ')}` : head;
 }
 
 /** Televisions, amplifiers, speakers and players: a person who turns off "an area" may not think of them, so they are named before the save. */

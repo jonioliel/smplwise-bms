@@ -154,5 +154,11 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   for (const d of [{}, { sent: 0 }]) expect(run('sent', d), 'the viewer may see none of them').toBe('נשלח');
   expect(run('sent', { sent: 1, lost: 2, gone: ['אגף מערב'] })).toBe('נשלח להתקן אחד. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם. נמחק: אגף מערב.');
   expect(run('late')).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
+  expect(run('refused', { code: 'bridge_not_paired' })).toBe('לא בוצע: רכיב החיבור אינו מחובר');
+  expect(run('late', { away_from: '2026-12-28T22:00:00', away_to: '2026-12-28T22:25:00' })).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה. לא היה חיבור בין 22:00 ל־22:25.');
+  expect(run('late', { away_from: null, away_to: null })).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
+  expect(run('gone', { gone: ['אגף מערב'] })).toBe('לא בוצע: המקום נמחק');
+  expect(run('sent', { sent: 9, not_sent: 2, by_person: 1 })).toBe('נשלח ל־9 התקנים. לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן. 2 התקנים לא קיבלו פקודה.');
+  expect(run('sent', { sent: 9, not_sent: 40, by_person: 0, open: true }), 'the rest is still on its way').toBe('נשלח ל־9 התקנים. השליחה נמשכת.');
   expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');
 });
