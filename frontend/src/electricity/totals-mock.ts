@@ -68,7 +68,7 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
 }
 
 /** What a place is called in the address of the meters page: a floor, a unit, the shared meters of a floor, an area; and in the control page one kind of a floor. */
-function inArea(m: Meter, area: string, board: boolean): boolean {
+export function inArea(m: Meter, area: string, board: boolean): boolean {
   if (!area.startsWith('floor:')) return (spotOf(m).id ?? '_none') === area;
   const [floor, kind] = area.slice(6).split('|');
   const mine = board || m.main ? 'board' : m.place?.unit_id ? (m.place.unit_kind ?? '') : 'shared';
