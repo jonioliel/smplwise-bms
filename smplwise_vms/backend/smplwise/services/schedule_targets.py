@@ -53,6 +53,9 @@ register("sched_target", {
     "outlets": ("שקעים", "Outlets"),
     "switches": ("מתגים", "Switches"),
     "screens": ("טלוויזיות ונגנים", "TVs and players"),
+    "not_a_screen": ("לא מוגדר במולטימדיה, או מוסתר שם", "Not set up in multimedia, or hidden there"),
+    "screen_not_approved": ("עוד לא אושר בהגדרות המולטימדיה", "Not approved yet in the multimedia settings"),
+    "no_power": ("אי אפשר לכבות אותו מהמערכת", "It cannot be turned off from the system"),
 })
 
 
@@ -72,8 +75,12 @@ KINDS: dict[str, Kind] = {
     "switches": Kind(_t("sched_target.switches"), "switch", "switches_off", "switches_on"),
     "screens": Kind(_t("sched_target.screens"), "media", "screens_off", None),
 }
-# a receiver and a speaker may serve other rooms: they stay out, as in the group action
-MEDIA_KINDS = frozenset({"screen", "player"})
+# owner 29.12: a schedule that turns a place off turns these off too, also a public screen and an amplifier; whoever saves it may take one out.
+# Only a device that is approved in the multimedia settings and can be switched off. "Turn everything off" of the devices area is unchanged.
+MEDIA_KINDS = frozenset({"screen", "speaker", "player", "receiver"})
+MEDIA_OUT = ("unclassified", "unapproved", "no_power")
+# the group action's words for a player speak of screens only
+REASON_LABELS = {r: _t(f"sched_target.{r}") for r in ("not_a_screen", "screen_not_approved", "no_power")}
 
 
 @dataclass
@@ -227,10 +234,15 @@ class Opener:
         calls = dict(device_bulk.KINDS[bulk_kind])
         ok = {e["entity_id"] for e in rows if _may_operate(ctx, e["entity_id"], calls[e["domain"]])}
 
-        def permitted(eid: str) -> bool:
-            return self.may(eid) and (ctx.entity(eid) or {}).get("class") is not None
-
-        return device_bulk.sort_entities(bulk_kind, rows, ok.__contains__, permitted, self.policy, self._verdicts.get(bulk_kind)), ok
+        known = {e["entity_id"] for e in rows if (ctx.entity(e["entity_id"]) or {}).get("class") is not None}
+        verdicts = self._verdicts.get(bulk_kind)
+        if verdicts is not None:  # a player no schedule may name is still said, with its reason
+            verdicts = {eid: v if eid in known or v in ("skip", *MEDIA_OUT) else "unclassified" for eid, v in verdicts.items()}
+            known |= {e["entity_id"] for e in rows if verdicts.get(e["entity_id"], "unclassified") in MEDIA_OUT}
+        done = device_bulk.sort_entities(bulk_kind, rows, ok.__contains__, lambda eid: eid in known and self.may(eid), self.policy, verdicts)
+        if kind == "screens":
+            done.excluded[:] = [{**x, "reason_label": REASON_LABELS.get(x["reason"], x["reason_label"])} for x in done.excluded]
+        return done, ok
 
     def open(self, saver: Principal | None, places: list[dict[str, Any]], kinds: list[str], excluded: set[str], action: str) -> Opened:
         if not self.there.read:

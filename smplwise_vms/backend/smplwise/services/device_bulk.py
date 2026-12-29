@@ -632,7 +632,8 @@ def _media_verdicts(conn: Any, kind: str, kinds: frozenset[str] = frozenset({"sc
     screen is ever sent to, and only a screen CONFIRMED on (or in art mode) for an "off" kind, one that is off for `screens_on`:
     target | already | unavailable | not_confirmed | no_power (a screen that cannot be switched) | unapproved (a detected screen not
     approved yet) | unclassified (not a media device we know as a screen) | skip (a receiver / speaker, or another endpoint of a screen).
-    A receiver may feed other rooms and is never included. `kinds`: the device kinds that are switched - a schedule on a place adds the players."""
+    A receiver may feed other rooms and is never included. `kinds`: the device kinds that are switched. A schedule on a place names every approved
+    kind (owner 29.12: it turns a public screen and an amplifier off too); a device of those that has no power control is then `no_power`."""
     from . import media_store as ms
 
     cat = ms.load_catalog(conn, approved_only=False, kind=None)
@@ -645,7 +646,8 @@ def _media_verdicts(conn: Any, kind: str, kinds: frozenset[str] = frozenset({"sc
             if item.row["kind"] not in kinds:
                 out[ep.ref] = "skip" if item.row["kind"] in ("receiver", "speaker") else "unclassified"
             elif ep.ref != item.view.prim.get("power"):
-                out[ep.ref] = "skip"  # another endpoint of the same screen: never reached, never described
+                # another endpoint of the same screen: never reached, never described
+                out[ep.ref] = "no_power" if len(kinds) > 1 and not item.view.prim.get("power") and ep.ref == item.row["anchor_entity_id"] else "skip"
             elif not item.row["approved"]:
                 out[ep.ref] = "unapproved"
             else:
