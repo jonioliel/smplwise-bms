@@ -11,9 +11,8 @@ export type SubAreaRef = Wire.SubAreaRef;
 /** A sub-area of a floor with the rooms of it that the reader sees, in the order they are shown. */
 export type FloorSubArea = Wire.SubArea;
 export type DividedFloor = Wire.SubAreasFloor;
-/** A room that was divided and is not there now: it moved to another floor of the home system (`other_floor`), or is gone from it (`gone`). */
-export type DetachedRoom = Wire.SubAreaDetached;
-/** `lost_floors`: the sub-areas of floors that are gone. */
+/** `detached`: the rooms that were divided and are not there now: moved to another floor of the home system (`other_floor`), or gone from it (`gone`).
+ * `lost_floors`: the sub-areas of floors that are gone. */
 export type SubAreasAdmin = Wire.SubAreas;
 
 export const getSubAreas = () => get<SubAreasAdmin>('sub-areas');
@@ -30,7 +29,7 @@ export const byRoomNumber = (a: { name: string }, b: { name: string }): number =
 /** The sub-areas of one floor, in the order the manager gave them, else by the number in the name. */
 export const bySubAreaOrder = (a: SubAreaRef, b: SubAreaRef): number => (a.position ?? Infinity) - (b.position ?? Infinity) || byRoomNumber(a, b);
 
-export interface RoomGroups<A> {
+interface RoomGroups<A> {
   subs: { sub: FloorSubArea; areas: A[] }[];
   /** The rooms in no sub-area: always after the sub-areas. */
   loose: A[];

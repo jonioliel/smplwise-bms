@@ -433,13 +433,14 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   private renderHead() {
     const t = this.texts();
     const tree = this.areaTree();
+    const at = this.areaFilter;
     return html`<div class="row head">
       <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-meters-search placeholder=${t.search} aria-label=${t.search} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       <div class="seg desk-only" role="group" aria-label=${t.view}><button type="button" aria-pressed=${this.view === 'cards' ? 'true' : 'false'} data-view="cards" @click=${() => this.setView('cards')}>${t.cards}</button><button type="button" aria-pressed=${this.view === 'table' ? 'true' : 'false'} data-view="table" @click=${() => this.setView('table')}>${t.table}</button></div>
       <span class="sp"></span>
       <label class="inp phone-only"><select data-area-select aria-label=${t.area} @change=${(e: Event) => this.setParams({ area: (e.target as HTMLSelectElement).value || null })}>
-        <option value="" .selected=${live(!this.areaFilter)}>${t.allAreas}</option>
-        ${this.morePlaces().map((p) => html`<option value=${p.id} .selected=${live(p.id === this.areaFilter)}>${p.name}</option>`)}${tree.flatMap((f) => withSubAreas(roomRows(f), 'open').map((r) => html`<option value=${r.id} .selected=${live(r.id === this.areaFilter)}>${r.depth > 1 ? '\u2003' : ''}${r.name}</option>`))}</select></label>
+        <option value="" .selected=${live(!at)}>${t.allAreas}</option>
+        ${this.morePlaces().map((p) => html`<option value=${p.id} .selected=${live(p.id === at)}>${p.name}</option>`)}${tree.flatMap((f) => withSubAreas(roomRows(f), 'open').map((r) => html`<option value=${r.id} .selected=${live(r.id === at)}>${r.depth > 1 ? '\u2003' : ''}${r.name}</option>`))}</select></label>
       ${this.addButton()}
     </div>`;
   }

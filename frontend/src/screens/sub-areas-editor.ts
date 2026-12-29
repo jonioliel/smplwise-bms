@@ -74,14 +74,14 @@ export class SubAreasEditor extends LitElement {
     .list { display: grid; gap: calc(var(--sw-s-1) / 2); }
     .ent { border-radius: var(--sw-r-sm); }
     .ent.on { background: var(--sw-accent-soft); }
-    .go { inline-size: 100%; min-block-size: 2.75rem; display: flex; align-items: center; gap: var(--sw-s-2); padding-inline: var(--sw-s-3); border: 0; border-radius: inherit; background: none; color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); text-align: start; cursor: pointer; }
+    .go { inline-size: 100%; min-block-size: var(--sw-check-touch); display: flex; align-items: center; gap: var(--sw-s-2); padding-inline: var(--sw-s-3); border: 0; border-radius: inherit; background: none; color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); text-align: start; cursor: pointer; }
     .on > .go { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
     .go:focus-visible, .rm:focus-within, .dest button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(var(--sw-focus-w) * -1); }
     @media (hover: hover) { .ent:not(.on) > .go:hover { background: var(--sw-hover-wash); } .rm:not(.on):hover { background: var(--sw-surface-3); } }
     .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .n { flex: none; font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .on .n { color: inherit; }
-    .sep { block-size: 1px; background: var(--sw-border); margin-block: var(--sw-s-2); }
+    .sep { border-block-start: thin solid var(--sw-border); margin-block: var(--sw-s-2); }
     .tools { display: flex; justify-content: flex-end; gap: calc(var(--sw-s-1) / 2); padding: 0 var(--sw-s-2) var(--sw-s-2); }
     form { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); align-items: center; margin-block-start: var(--sw-s-3); }
     form.ren { margin: 0; padding: var(--sw-s-2); }
@@ -89,11 +89,11 @@ export class SubAreasEditor extends LitElement {
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-4); margin-block-end: var(--sw-s-3); }
     .bar sw-field { flex: 0 1 18rem; min-inline-size: 11rem; }
     .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: var(--sw-s-2); }
-    .rm { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: 2.75rem; padding-inline: var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); cursor: pointer; user-select: none; -webkit-user-select: none; }
+    .rm { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-check-touch); padding-inline: var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); cursor: pointer; user-select: none; -webkit-user-select: none; }
     .rm.on { background: var(--sw-accent-soft); }
     .two { flex: 1; min-inline-size: 0; display: grid; padding-block: var(--sw-s-1); line-height: 1.3; }
     .in { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
-    .act { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2); margin-block-start: var(--sw-s-3); padding-block: var(--sw-s-3); min-block-size: 2.5rem; border-block-start: 1px solid var(--sw-border); background: var(--sw-surface-solid, var(--sw-surface)); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .act { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2); margin-block-start: var(--sw-s-3); padding-block: var(--sw-s-3); min-block-size: 2.5rem; border-block-start: thin solid var(--sw-border); background: var(--sw-surface-solid, var(--sw-surface)); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .act b { color: var(--sw-heading); font-variant-numeric: tabular-nums; }
     .act .sp { flex: 1; }
     .act .done { flex: 1; color: var(--sw-text); }
@@ -244,7 +244,7 @@ export class SubAreasEditor extends LitElement {
     this.renderRoot.querySelector<HTMLInputElement>('[data-rename-name]')?.select();
   }
 
-  private async remove(id: string, name: string) {
+  private async removeSub(id: string, name: string) {
     const ok = await confirmDialog({ heading: tr('למחוק את {name}?', { name }), body: tr('החדרים שבו לא נמחקים. הם חוזרים ל"בלי תת אזור".'), confirmLabel: tr('מחיקה'), danger: true });
     if (!ok) return;
     this.undo = null; // its rooms may have come from the one that is deleted
@@ -261,18 +261,18 @@ export class SubAreasEditor extends LitElement {
         : html`<div class="tools"><sw-button size="sm" variant="ghost" icon="edit" data-rename ?disabled=${this.busy} @click=${() => void this.startRename(id)}>${tr('שינוי שם')}</sw-button>
             <sw-button size="sm" variant="ghost" icon="arrowUp" iconOnly data-up label=${tr('להזיז למעלה')} ?disabled=${this.busy || i === 0} @click=${() => void this.run(() => changeSubArea(id, { position: i - 1 }))}></sw-button>
             <sw-button size="sm" variant="ghost" icon="arrowDown" iconOnly data-down label=${tr('להזיז למטה')} ?disabled=${this.busy || i === this.subs.length - 1} @click=${() => void this.run(() => changeSubArea(id, { position: i + 1 }))}></sw-button>
-            <sw-button size="sm" variant="ghost" icon="trash" iconOnly data-delete label=${tr('למחוק את תת האזור')} ?disabled=${this.busy} @click=${() => void this.remove(id, name)}></sw-button></div>`}</div>`;
+            <sw-button size="sm" variant="ghost" icon="trash" iconOnly data-delete label=${tr('למחוק את תת האזור')} ?disabled=${this.busy} @click=${() => void this.removeSub(id, name)}></sw-button></div>`}</div>`;
   }
 
   private renderFloors() {
     const floors = this.data!.floors;
     if (floors.length < 2) return nothing;
     if (floors.length <= FLOOR_KEYS) return html`<sw-segmented data-floors label=${tr('קומה')} .value=${this.floorId} .options=${floors.map((f) => ({ value: f.floor_id, label: f.name }))} @change=${(e: CustomEvent<{ value: string }>) => this.chooseFloor(e.detail.value)}></sw-segmented>`;
-    return html`<sw-field data-floors label=${tr('קומה')}>${this.floorSelect(this.floorId, (id) => this.chooseFloor(id))}</sw-field>`;
+    return this.floorSelect(this.floorId, (id) => this.chooseFloor(id), tr('קומה'));
   }
 
-  private floorSelect(value: string, set: (id: string) => void) {
-    return html`<select aria-label=${tr('קומה')} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${this.data!.floors.map((f) => html`<option value=${f.floor_id} .selected=${live(f.floor_id === value)}>${f.name}</option>`)}</select>`;
+  private floorSelect(value: string, set: (id: string) => void, label = '') {
+    return html`<sw-field ?data-floors=${!!label} .label=${label}><select aria-label=${tr('קומה')} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${this.data!.floors.map((f) => html`<option value=${f.floor_id} .selected=${live(f.floor_id === value)}>${f.name}</option>`)}</select></sw-field>`;
   }
 
   /** What the home system changed under the division: rooms that left their floor, sub-areas whose floor is gone. */
@@ -285,8 +285,8 @@ export class SubAreasEditor extends LitElement {
       : nothing}${(lost_floors ?? []).flatMap((l) => l.sub_areas).map((s) => {
         const to = this.lostTo[s.sub_area_id] ?? this.floorId;
         return html`<div class="note" data-lost=${s.sub_area_id}><span>${tr('הקומה של {name} כבר לא קיימת במערכת הבית. אפשר להעביר אותו לקומה אחרת או למחוק אותו.', { name: s.name })}</span>
-          ${floors.length ? html`<sw-field>${this.floorSelect(to, (id) => (this.lostTo = { ...this.lostTo, [s.sub_area_id]: id }))}</sw-field><sw-button size="sm" data-lost-move ?disabled=${this.busy} @click=${() => void this.run(() => changeSubArea(s.sub_area_id, { floor_id: to }))}>${tr('העברה')}</sw-button>` : nothing}
-          <sw-button size="sm" variant="ghost" data-lost-delete ?disabled=${this.busy} @click=${() => void this.remove(s.sub_area_id, s.name)}>${tr('מחיקה')}</sw-button></div>`;
+          ${floors.length ? html`${this.floorSelect(to, (id) => (this.lostTo = { ...this.lostTo, [s.sub_area_id]: id }))}<sw-button size="sm" data-lost-move ?disabled=${this.busy} @click=${() => void this.run(() => changeSubArea(s.sub_area_id, { floor_id: to }))}>${tr('העברה')}</sw-button>` : nothing}
+          <sw-button size="sm" variant="ghost" data-lost-delete ?disabled=${this.busy} @click=${() => void this.removeSub(s.sub_area_id, s.name)}>${tr('מחיקה')}</sw-button></div>`;
       })}`;
   }
 

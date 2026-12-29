@@ -14,7 +14,7 @@ export interface RoomRow {
 type Turned = ReadonlySet<string> | readonly string[] | 'open';
 
 export const SUB_PREFIX = 'sub:';
-export const subRowId = (sub: SubAreaRef): string => SUB_PREFIX + sub.sub_area_id;
+const subRowId = (sub: SubAreaRef): string => SUB_PREFIX + sub.sub_area_id;
 
 const isOpen = (turned: Turned, id: string): boolean => turned === 'open' || [...turned].includes(id);
 /** The dot of a group from the dots of its rooms: all the same, else some. */

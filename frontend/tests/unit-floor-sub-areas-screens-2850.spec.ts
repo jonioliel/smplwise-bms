@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NOW, PC, PHONE, install, json, open, refuse, tree, divided, type Extra, type World } from './floor-sub-areas-2850-mocks';
 import { ORIGIN, serveApp } from './helpers/whole-app';
+import { settle } from './helpers/settle';
 
 // FLOOR-SUBAREAS-2850: the settings screen of a large floor on a computer, a tablet and a phone; what is done to a sub-area itself; what the home system
 // changed under the division; and the sub-areas in the two long lists of the settings. The contract is in floor-sub-areas-2850-mocks.ts.
@@ -135,6 +136,7 @@ for (const [name, size] of Object.entries(SIZES))
       await editor(page).locator('[data-room="r1"] .nm').click();
       await expect(editor(page).locator('[data-room]')).toHaveCount(40);
       await expect(editor(page).locator('[data-act]')).toBeInViewport();
+      await settle(page);
       expect(await wide(page)).toBeLessThanOrEqual(0);
       const small = await editor(page).locator('[data-room]:visible').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).length);
       expect(small, 'every room can be pressed with a finger').toBe(0);
