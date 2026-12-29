@@ -26359,5 +26359,805 @@
     "test_ids": [
       "AT-TESTS-SILENT-STALE-2850-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2850-TRAIN-1",
+    "title": "Release 2.85.0: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2850-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2850-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-SINCE-NOW-2850-1",
+    "title": "The alarm screen says since when, with a time",
+    "statement": "Without an answer of the server the alarm screen says since what time",
+    "task_ids": [
+      "ALARM-SINCE-NOW-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-SINCE-NOW-2850-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-USER-CLEAN-2850-1",
+    "title": "The alarm card of a user opens clean",
+    "statement": "The alarm card of a user opens clean",
+    "task_ids": [
+      "ALARM-USER-CLEAN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-USER-CLEAN-2850-1"
+    ]
+  },
+  {
+    "id": "R-ALERT-TYPES-ROWS-2850-1",
+    "title": "Every alert that can go to a shift has its row on the page of the notifications",
+    "statement": "Every alert that can go to a shift has its row on the page of the notifications",
+    "task_ids": [
+      "ALERT-TYPES-ROWS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALERT-TYPES-ROWS-2850-1"
+    ]
+  },
+  {
+    "id": "R-AUTOMATIONS-WRITE-UNKNOWN-2850-1",
+    "title": "A change of an automation whose answer was lost is not recorded as failed",
+    "statement": "When the answer to a write of an automation is lost, the server reads whether it was done",
+    "task_ids": [
+      "AUTOMATIONS-WRITE-UNKNOWN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AUTOMATIONS-WRITE-UNKNOWN-2850-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-SIGNIN-CHOICES-2850-1",
+    "title": "The narrower choices about signing in come back on a new computer",
+    "statement": "The stricter choices about signing in are part of a backup and come back on a new computer",
+    "task_ids": [
+      "BACKUP-SIGNIN-CHOICES-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-SIGNIN-CHOICES-2850-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-UPLOAD-NAME-2850-1",
+    "title": "Two backup files uploaded in the same second are both kept",
+    "statement": "Two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take",
+    "task_ids": [
+      "BACKUP-UPLOAD-NAME-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-NAME-2850-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-UPLOAD-PARTS-2850-1",
+    "title": "A backup of any size is uploaded in parts",
+    "statement": "A backup file of any size goes up in parts, with the progress on the page, and goes on after a cut",
+    "task_ids": [
+      "BACKUP-UPLOAD-PARTS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-PARTS-2850-1"
+    ]
+  },
+  {
+    "id": "R-BILLS-LIST-GUESS-2850-1",
+    "title": "The first page of the electricity bills fits the window of a computer",
+    "statement": "The first page of the electricity bills fits the window of a computer",
+    "task_ids": [
+      "BILLS-LIST-GUESS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILLS-LIST-GUESS-2850-1"
+    ]
+  },
+  {
+    "id": "R-CALENDAR-REST-2850-1",
+    "title": "What the calendar rooms work of 2.83 left for later",
+    "statement": "\"this and following\" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds",
+    "task_ids": [
+      "CALENDAR-REST-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALENDAR-REST-2850-1"
+    ]
+  },
+  {
+    "id": "R-CAMERA-BIG-CSP-2850-1",
+    "title": "The enlarged picture of a camera card keeps its look under the strict policy",
+    "statement": "The enlarged picture of a camera card keeps its look under the strict policy",
+    "task_ids": [
+      "CAMERA-BIG-CSP-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMERA-BIG-CSP-2850-1"
+    ]
+  },
+  {
+    "id": "R-CAMERAS-OFF-ZERO-2850-1",
+    "title": "The tile of the disconnected cameras is red only while there is one",
+    "statement": "The tile of the disconnected cameras is red only while there is one",
+    "task_ids": [
+      "CAMERAS-OFF-ZERO-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMERAS-OFF-ZERO-2850-1"
+    ]
+  },
+  {
+    "id": "R-CONTACT-COMPANY-2850-1",
+    "title": "The company of a person, in the list and for the manager of a department",
+    "statement": "The list of the contacts names the company of a person, and the manager of a department chooses one of the companies that he reads",
+    "task_ids": [
+      "CONTACT-COMPANY-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CONTACT-COMPANY-2850-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-NEW-SPEC-2850-1",
+    "title": "The pictures of a new resident answer like the server",
+    "statement": "The pictures of a new resident answer like the server. Tests only",
+    "task_ids": [
+      "CUSTOMER-NEW-SPEC-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-NEW-SPEC-2850-1"
+    ]
+  },
+  {
+    "id": "R-FIRE-BAR-ON-TOP-2850-1",
+    "title": "The red bar of a fire alarm over every open window",
+    "statement": "The bar of a fire alarm stays above an open window, drawer, editor and player. It is drawn in the labelled demo only for now",
+    "task_ids": [
+      "FIRE-BAR-ON-TOP-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIRE-BAR-ON-TOP-2850-1"
+    ]
+  },
+  {
+    "id": "R-FLOOR-LISTS-2850-1",
+    "title": "The lists of the plan editor show the selected item as it is saved",
+    "statement": "The lists of the plan editor show the selected item as it is saved",
+    "task_ids": [
+      "FLOOR-LISTS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLOOR-LISTS-2850-1"
+    ]
+  },
+  {
+    "id": "R-FLOOR-MAP-UNIT-NUMBERS-2850-1",
+    "title": "Every unit's number in the building's picture is read",
+    "statement": "The number of every unit is read in the picture of the residents",
+    "task_ids": [
+      "FLOOR-MAP-UNIT-NUMBERS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLOOR-MAP-UNIT-NUMBERS-2850-1"
+    ]
+  },
+  {
+    "id": "R-FLOOR-MAP-UNITS-REST-2850-1",
+    "title": "The payments' picture reads every unit's number too",
+    "statement": "The number of every unit is read in the picture of the payments too",
+    "task_ids": [
+      "FLOOR-MAP-UNITS-REST-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLOOR-MAP-UNITS-REST-2850-1"
+    ]
+  },
+  {
+    "id": "R-FLOOR-SUBAREAS-2850-1",
+    "title": "A level between a floor and its rooms",
+    "statement": "A floor with many rooms is divided into sub-areas in the settings, and they are seen on the home screen, in the choice of a room and in the filters of the lists; migration 0283",
+    "task_ids": [
+      "FLOOR-SUBAREAS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLOOR-SUBAREAS-2850-1"
+    ]
+  },
+  {
+    "id": "R-FORM-LISTS-2850-1",
+    "title": "More lists of forms show the value of the form",
+    "statement": "The lists of a request, of a new department member, of a maintenance task and of the name mapping rules show what will be saved",
+    "task_ids": [
+      "FORM-LISTS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FORM-LISTS-2850-1"
+    ]
+  },
+  {
+    "id": "R-HOME-BILL-PERIOD-2850-1",
+    "title": "The electricity bill of the home app names a month only when the period is all of it",
+    "statement": "An electricity bill of a part of a month is named by its days in the home app",
+    "task_ids": [
+      "HOME-BILL-PERIOD-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOME-BILL-PERIOD-2850-1"
+    ]
+  },
+  {
+    "id": "R-HOME-ONCE-2850-1",
+    "title": "One press in the home interface sends a physical action once",
+    "statement": "One press in the home interface sends a physical action once",
+    "task_ids": [
+      "HOME-ONCE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOME-ONCE-2850-1"
+    ]
+  },
+  {
+    "id": "R-INTAKE-LIST-2850-1",
+    "title": "A waiting request shows the category that is saved on it",
+    "statement": "A request that waits for approval shows the category that is saved on it",
+    "task_ids": [
+      "INTAKE-LIST-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INTAKE-LIST-2850-1"
+    ]
+  },
+  {
+    "id": "R-INTAKE-SAVE-LIMIT-2850-1",
+    "title": "A save in the approval queue ends, and says what is known",
+    "statement": "A save in the queue of requests ends after 20 seconds without an answer, and the screen reads what happened",
+    "task_ids": [
+      "INTAKE-SAVE-LIMIT-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INTAKE-SAVE-LIMIT-2850-1"
+    ]
+  },
+  {
+    "id": "R-LIST-RATCHET-2850-1",
+    "title": "No new list in the writing that can show another value",
+    "statement": "A check: the number of the lists in the old writing may not grow. No product code",
+    "task_ids": [
+      "LIST-RATCHET-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LIST-RATCHET-2850-1"
+    ]
+  },
+  {
+    "id": "R-MAP-STATION-DOOR-2850-1",
+    "title": "A station's door on the floor map waits as long as everywhere else",
+    "statement": "A station's door on the floor map waits 36 seconds for its answer, as on the other screens",
+    "task_ids": [
+      "MAP-STATION-DOOR-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MAP-STATION-DOOR-2850-1"
+    ]
+  },
+  {
+    "id": "R-NIGHTLY-SPECS-2850-1",
+    "title": "The browser specs that run only on request get a place to run",
+    "statement": "The browser specs that run on request get a place in the nightly check. Tests and tooling only",
+    "task_ids": [
+      "NIGHTLY-SPECS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NIGHTLY-SPECS-2850-1"
+    ]
+  },
+  {
+    "id": "R-OPERATE-ONCE-2850-1",
+    "title": "One press in the full interface sends a physical action once",
+    "statement": "One press in the full interface sends a physical action once; a command without an answer ends after 20 seconds, the door of a station after 36, and the screen says that it is not known",
+    "task_ids": [
+      "OPERATE-ONCE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OPERATE-ONCE-2850-1"
+    ]
+  },
+  {
+    "id": "R-PAGER-TOUCH-2850-1",
+    "title": "The keys that turn the pages of a list have the size a finger needs",
+    "statement": "The keys that turn the pages of a list are large enough for a finger",
+    "task_ids": [
+      "PAGER-TOUCH-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGER-TOUCH-2850-1"
+    ]
+  },
+  {
+    "id": "R-PICK-WHOLE-ROOM-2850-1",
+    "title": "A whole room or floor is marked with one press, in a schedule and in an automation",
+    "statement": "One press marks a whole room or floor in the pickers of a schedule, an automation and a scene",
+    "task_ids": [
+      "PICK-WHOLE-ROOM-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PICK-WHOLE-ROOM-2850-1"
+    ]
+  },
+  {
+    "id": "R-PRESENCE-COUNT-2850-1",
+    "title": "\"who is in the building\": the people in a place that is closed to the viewer are counted",
+    "statement": "The people in a place that is closed to the viewer are counted, without names and without the floor",
+    "task_ids": [
+      "PRESENCE-COUNT-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PRESENCE-COUNT-2850-1"
+    ]
+  },
+  {
+    "id": "R-RED-SPECS-2850-1",
+    "title": "The specs that fell in the round of the draft of 2.85",
+    "statement": "The specs that fell in the round of the train. Tests only",
+    "task_ids": [
+      "RED-SPECS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RED-SPECS-2850-1"
+    ]
+  },
+  {
+    "id": "R-REPORT-PAGE-PLACES-2850-1",
+    "title": "The public report page keeps its places free",
+    "statement": "The public report page reads the words of a report before its photo, a report of danger is taken also when every place is full, and a photo of a second try joins the report",
+    "task_ids": [
+      "REPORT-PAGE-PLACES-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REPORT-PAGE-PLACES-2850-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-CARD-LOW-PHONE-2850-1",
+    "title": "The card of a resident is whole on a low phone",
+    "statement": "The card of a resident is whole on a low phone; at 360x620 it is still cut",
+    "task_ids": [
+      "RESIDENT-CARD-LOW-PHONE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-CARD-LOW-PHONE-2850-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-FIXES-2850-1",
+    "title": "Four small corrections after the review of the draft of 2.85",
+    "statement": "Four small corrections of the server after the review of the train",
+    "task_ids": [
+      "REVIEW-FIXES-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-FIXES-2850-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-FIXES-UI-2850-1",
+    "title": "Three findings of the review of the 2.85 screens",
+    "statement": "The end of a backup upload, the save of two multimedia devices together, and disarming with several panels",
+    "task_ids": [
+      "REVIEW-FIXES-UI-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-FIXES-UI-2850-1"
+    ]
+  },
+  {
+    "id": "R-ROLE-LISTS-2850-1",
+    "title": "A list whose options change shows the value of the form",
+    "statement": "A list whose options change shows the value of the form: who handles a shift event, and the place in the user forms",
+    "task_ids": [
+      "ROLE-LISTS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROLE-LISTS-2850-1"
+    ]
+  },
+  {
+    "id": "R-SELECT-REFUSED-2850-1",
+    "title": "A list that saves at once shows the value that is saved",
+    "statement": "The lists that save at once go back to the saved value when the save was not accepted",
+    "task_ids": [
+      "SELECT-REFUSED-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SELECT-REFUSED-2850-1"
+    ]
+  },
+  {
+    "id": "R-SELECT-SAVED-REST-2850-1",
+    "title": "Three more lists show the value that is saved",
+    "statement": "The special days of the electricity, the presence places and the contact card show the value that is saved, also after a save that was refused",
+    "task_ids": [
+      "SELECT-SAVED-REST-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SELECT-SAVED-REST-2850-1"
+    ]
+  },
+  {
+    "id": "R-SELECT-SELECTED-2850-1",
+    "title": "A list shows the value that is saved",
+    "statement": "The lists of 19 more files show the value that is saved, also after a save that was refused",
+    "task_ids": [
+      "SELECT-SELECTED-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SELECT-SELECTED-2850-1"
+    ]
+  },
+  {
+    "id": "R-SEND-ONCE-2820-1",
+    "title": "A send pressed again after a lost answer leaves once",
+    "statement": "A notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer",
+    "task_ids": [
+      "SEND-ONCE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SEND-ONCE-2820-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-AREA-SWITCH-2850-1",
+    "title": "The page access screen reads the switch of the shift area",
+    "statement": "The page access screen reads the switch of the shift area",
+    "task_ids": [
+      "SHIFT-AREA-SWITCH-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-AREA-SWITCH-2850-1"
+    ]
+  },
+  {
+    "id": "R-SIGN-OUT-WAIT-2850-1",
+    "title": "What the user sees while a sign-out waits for the server",
+    "statement": "The page says \"signing out\" from the press, the wait is bounded, and the sign-in page says when the server did not confirm",
+    "task_ids": [
+      "SIGN-OUT-WAIT-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SIGN-OUT-WAIT-2850-1"
+    ]
+  },
+  {
+    "id": "R-SPEC-LANE-CHECK-2850-1",
+    "title": "What the full gate of 2.83 said after four hours, said in seconds",
+    "statement": "A check that says in seconds which spec the gate would run on the wrong server or on a desktop only. No product code",
+    "task_ids": [
+      "SPEC-LANE-CHECK-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SPEC-LANE-CHECK-2850-1"
+    ]
+  },
+  {
+    "id": "R-STEP-UP-LOCAL-METHOD-2850-1",
+    "title": "Asking on the local network also needs an authenticator code",
+    "statement": "Asking on the local network also needs an authenticator code, and \"My account\" says so after the code was removed",
+    "task_ids": [
+      "STEP-UP-LOCAL-METHOD-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STEP-UP-LOCAL-METHOD-2850-1"
+    ]
+  },
+  {
+    "id": "R-UPDATE-SWITCH-RESTORE-2850-1",
+    "title": "\"install updates from Arx\" that was off is off on a new computer",
+    "statement": "\"install updates from Arx\" that was off is off on a new computer that is restored from a backup",
+    "task_ids": [
+      "UPDATE-SWITCH-RESTORE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UPDATE-SWITCH-RESTORE-2850-1"
+    ]
+  },
+  {
+    "id": "R-UPGRADE-REHEARSAL-2850-1",
+    "title": "The upgrade rehearsal knows a backup that holds the shift teams",
+    "statement": "A document only: what the rehearsal of an upgrade still has to expect of a full restore. The work itself moves to a later version",
+    "task_ids": [
+      "UPGRADE-REHEARSAL-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UPGRADE-REHEARSAL-2850-1"
+    ]
+  },
+  {
+    "id": "R-ISSUE-DIALOG-EN-2850-1",
+    "title": "The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`)",
+    "statement": "The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`)",
+    "task_ids": [
+      "ISSUE-DIALOG-EN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ISSUE-DIALOG-EN-2850-1"
+    ]
+  },
+  {
+    "id": "R-RESTORE-ONE-MESSAGE-2850-1",
+    "title": "A restore that failed or was refused is told in one message on the page of the backups and not in two",
+    "statement": "A restore that failed or was refused is told in one message on the page of the backups and not in two",
+    "task_ids": [
+      "RESTORE-ONE-MESSAGE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESTORE-ONE-MESSAGE-2850-1"
+    ]
+  },
+  {
+    "id": "R-TESTS-YEAR-TURN-2850-1",
+    "title": "The customer specs have a clock of their own, so the turn of the year does not change them. Tests only",
+    "statement": "The customer specs have a clock of their own, so the turn of the year does not change them. Tests only",
+    "task_ids": [
+      "TESTS-YEAR-TURN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TESTS-YEAR-TURN-2850-1"
+    ]
   }
 ]

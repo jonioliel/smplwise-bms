@@ -61430,5 +61430,1907 @@
     "owner": null,
     "commit": "2dcb6ef5d",
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2850-TRAIN",
+    "title": "Release 2.85.0: the train, its full gate and its publish",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [
+      "RELEASE-2831-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2850-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2850-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2850-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ALARM-SINCE-NOW-2850",
+    "title": "The alarm screen says since when, with a time",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Without an answer of the server the alarm screen says since what time"
+    ],
+    "requirement_ids": [
+      "R-ALARM-SINCE-NOW-2850-1"
+    ],
+    "test_ids": [
+      "AT-ALARM-SINCE-NOW-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ALARM-SINCE-NOW-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ALARM-USER-CLEAN-2850",
+    "title": "The alarm card of a user opens clean",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The alarm card of a user opens clean"
+    ],
+    "requirement_ids": [
+      "R-ALARM-USER-CLEAN-2850-1"
+    ],
+    "test_ids": [
+      "AT-ALARM-USER-CLEAN-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ALARM-USER-CLEAN-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ALERT-TYPES-ROWS-2850",
+    "title": "Every alert that can go to a shift has its row on the page of the notifications",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every alert that can go to a shift has its row on the page of the notifications"
+    ],
+    "requirement_ids": [
+      "R-ALERT-TYPES-ROWS-2850-1"
+    ],
+    "test_ids": [
+      "AT-ALERT-TYPES-ROWS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ALERT-TYPES-ROWS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AUTOMATIONS-WRITE-UNKNOWN-2850",
+    "title": "A change of an automation whose answer was lost is not recorded as failed",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the answer to a write of an automation is lost, the server reads whether it was done"
+    ],
+    "requirement_ids": [
+      "R-AUTOMATIONS-WRITE-UNKNOWN-2850-1"
+    ],
+    "test_ids": [
+      "AT-AUTOMATIONS-WRITE-UNKNOWN-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/AUTOMATIONS-WRITE-UNKNOWN-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-SIGNIN-CHOICES-2850",
+    "title": "The narrower choices about signing in come back on a new computer",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The stricter choices about signing in are part of a backup and come back on a new computer"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-SIGNIN-CHOICES-2850-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-SIGNIN-CHOICES-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BACKUP-SIGNIN-CHOICES-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-UPLOAD-NAME-2850",
+    "title": "Two backup files uploaded in the same second are both kept",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Two backup files that are uploaded in the same second are both kept, and an upload counts the space that a backup beside it has still to take"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-NAME-2850-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-NAME-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BACKUP-UPLOAD-NAME-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-UPLOAD-PARTS-2850",
+    "title": "A backup of any size is uploaded in parts",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A backup file of any size goes up in parts, with the progress on the page, and goes on after a cut"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-PARTS-2850-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-PARTS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BACKUP-UPLOAD-PARTS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILLS-LIST-GUESS-2850",
+    "title": "The first page of the electricity bills fits the window of a computer",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The first page of the electricity bills fits the window of a computer"
+    ],
+    "requirement_ids": [
+      "R-BILLS-LIST-GUESS-2850-1"
+    ],
+    "test_ids": [
+      "AT-BILLS-LIST-GUESS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILLS-LIST-GUESS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CALENDAR-REST-2850",
+    "title": "What the calendar rooms work of 2.83 left for later",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "\"this and following\" keeps the dates that were taken out of a series, the screens name the whole series when it is cancelled, and a series is compared on the dates that it holds"
+    ],
+    "requirement_ids": [
+      "R-CALENDAR-REST-2850-1"
+    ],
+    "test_ids": [
+      "AT-CALENDAR-REST-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CALENDAR-REST-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERA-BIG-CSP-2850",
+    "title": "The enlarged picture of a camera card keeps its look under the strict policy",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The enlarged picture of a camera card keeps its look under the strict policy"
+    ],
+    "requirement_ids": [
+      "R-CAMERA-BIG-CSP-2850-1"
+    ],
+    "test_ids": [
+      "AT-CAMERA-BIG-CSP-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CAMERA-BIG-CSP-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERAS-OFF-ZERO-2850",
+    "title": "The tile of the disconnected cameras is red only while there is one",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The tile of the disconnected cameras is red only while there is one"
+    ],
+    "requirement_ids": [
+      "R-CAMERAS-OFF-ZERO-2850-1"
+    ],
+    "test_ids": [
+      "AT-CAMERAS-OFF-ZERO-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CAMERAS-OFF-ZERO-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CONTACT-COMPANY-2850",
+    "title": "The company of a person, in the list and for the manager of a department",
+    "epic": "TICKETS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The list of the contacts names the company of a person, and the manager of a department chooses one of the companies that he reads"
+    ],
+    "requirement_ids": [
+      "R-CONTACT-COMPANY-2850-1"
+    ],
+    "test_ids": [
+      "AT-CONTACT-COMPANY-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CONTACT-COMPANY-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-NEW-SPEC-2850",
+    "title": "The pictures of a new resident answer like the server",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The pictures of a new resident answer like the server. Tests only"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-NEW-SPEC-2850-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-NEW-SPEC-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CUSTOMER-NEW-SPEC-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIRE-BAR-ON-TOP-2850",
+    "title": "The red bar of a fire alarm over every open window",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The bar of a fire alarm stays above an open window, drawer, editor and player. It is drawn in the labelled demo only for now"
+    ],
+    "requirement_ids": [
+      "R-FIRE-BAR-ON-TOP-2850-1"
+    ],
+    "test_ids": [
+      "AT-FIRE-BAR-ON-TOP-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FIRE-BAR-ON-TOP-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLOOR-LISTS-2850",
+    "title": "The lists of the plan editor show the selected item as it is saved",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The lists of the plan editor show the selected item as it is saved"
+    ],
+    "requirement_ids": [
+      "R-FLOOR-LISTS-2850-1"
+    ],
+    "test_ids": [
+      "AT-FLOOR-LISTS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLOOR-LISTS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLOOR-MAP-UNIT-NUMBERS-2850",
+    "title": "Every unit's number in the building's picture is read",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The number of every unit is read in the picture of the residents"
+    ],
+    "requirement_ids": [
+      "R-FLOOR-MAP-UNIT-NUMBERS-2850-1"
+    ],
+    "test_ids": [
+      "AT-FLOOR-MAP-UNIT-NUMBERS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLOOR-MAP-UNIT-NUMBERS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLOOR-MAP-UNITS-REST-2850",
+    "title": "The payments' picture reads every unit's number too",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The number of every unit is read in the picture of the payments too"
+    ],
+    "requirement_ids": [
+      "R-FLOOR-MAP-UNITS-REST-2850-1"
+    ],
+    "test_ids": [
+      "AT-FLOOR-MAP-UNITS-REST-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLOOR-MAP-UNITS-REST-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLOOR-SUBAREAS-2850",
+    "title": "A level between a floor and its rooms",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A floor with many rooms is divided into sub-areas in the settings, and they are seen on the home screen, in the choice of a room and in the filters of the lists; migration 0283"
+    ],
+    "requirement_ids": [
+      "R-FLOOR-SUBAREAS-2850-1"
+    ],
+    "test_ids": [
+      "AT-FLOOR-SUBAREAS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLOOR-SUBAREAS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FORM-LISTS-2850",
+    "title": "More lists of forms show the value of the form",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The lists of a request, of a new department member, of a maintenance task and of the name mapping rules show what will be saved"
+    ],
+    "requirement_ids": [
+      "R-FORM-LISTS-2850-1"
+    ],
+    "test_ids": [
+      "AT-FORM-LISTS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FORM-LISTS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HOME-BILL-PERIOD-2850",
+    "title": "The electricity bill of the home app names a month only when the period is all of it",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An electricity bill of a part of a month is named by its days in the home app"
+    ],
+    "requirement_ids": [
+      "R-HOME-BILL-PERIOD-2850-1"
+    ],
+    "test_ids": [
+      "AT-HOME-BILL-PERIOD-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/HOME-BILL-PERIOD-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HOME-ONCE-2850",
+    "title": "One press in the home interface sends a physical action once",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One press in the home interface sends a physical action once"
+    ],
+    "requirement_ids": [
+      "R-HOME-ONCE-2850-1"
+    ],
+    "test_ids": [
+      "AT-HOME-ONCE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/HOME-ONCE-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "INTAKE-LIST-2850",
+    "title": "A waiting request shows the category that is saved on it",
+    "epic": "TICKETS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A request that waits for approval shows the category that is saved on it"
+    ],
+    "requirement_ids": [
+      "R-INTAKE-LIST-2850-1"
+    ],
+    "test_ids": [
+      "AT-INTAKE-LIST-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/INTAKE-LIST-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "INTAKE-SAVE-LIMIT-2850",
+    "title": "A save in the approval queue ends, and says what is known",
+    "epic": "TICKETS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A save in the queue of requests ends after 20 seconds without an answer, and the screen reads what happened"
+    ],
+    "requirement_ids": [
+      "R-INTAKE-SAVE-LIMIT-2850-1"
+    ],
+    "test_ids": [
+      "AT-INTAKE-SAVE-LIMIT-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/INTAKE-SAVE-LIMIT-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "LIST-RATCHET-2850",
+    "title": "No new list in the writing that can show another value",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A check: the number of the lists in the old writing may not grow. No product code"
+    ],
+    "requirement_ids": [
+      "R-LIST-RATCHET-2850-1"
+    ],
+    "test_ids": [
+      "AT-LIST-RATCHET-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/LIST-RATCHET-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MAP-STATION-DOOR-2850",
+    "title": "A station's door on the floor map waits as long as everywhere else",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A station's door on the floor map waits 36 seconds for its answer, as on the other screens"
+    ],
+    "requirement_ids": [
+      "R-MAP-STATION-DOOR-2850-1"
+    ],
+    "test_ids": [
+      "AT-MAP-STATION-DOOR-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/MAP-STATION-DOOR-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "NIGHTLY-SPECS-2850",
+    "title": "The browser specs that run only on request get a place to run",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The browser specs that run on request get a place in the nightly check. Tests and tooling only"
+    ],
+    "requirement_ids": [
+      "R-NIGHTLY-SPECS-2850-1"
+    ],
+    "test_ids": [
+      "AT-NIGHTLY-SPECS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/NIGHTLY-SPECS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "OPERATE-ONCE-2850",
+    "title": "One press in the full interface sends a physical action once",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One press in the full interface sends a physical action once; a command without an answer ends after 20 seconds, the door of a station after 36, and the screen says that it is not known"
+    ],
+    "requirement_ids": [
+      "R-OPERATE-ONCE-2850-1"
+    ],
+    "test_ids": [
+      "AT-OPERATE-ONCE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/OPERATE-ONCE-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAGER-TOUCH-2850",
+    "title": "The keys that turn the pages of a list have the size a finger needs",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The keys that turn the pages of a list are large enough for a finger"
+    ],
+    "requirement_ids": [
+      "R-PAGER-TOUCH-2850-1"
+    ],
+    "test_ids": [
+      "AT-PAGER-TOUCH-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/PAGER-TOUCH-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PICK-WHOLE-ROOM-2850",
+    "title": "A whole room or floor is marked with one press, in a schedule and in an automation",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One press marks a whole room or floor in the pickers of a schedule, an automation and a scene"
+    ],
+    "requirement_ids": [
+      "R-PICK-WHOLE-ROOM-2850-1"
+    ],
+    "test_ids": [
+      "AT-PICK-WHOLE-ROOM-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/PICK-WHOLE-ROOM-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PRESENCE-COUNT-2850",
+    "title": "\"who is in the building\": the people in a place that is closed to the viewer are counted",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The people in a place that is closed to the viewer are counted, without names and without the floor"
+    ],
+    "requirement_ids": [
+      "R-PRESENCE-COUNT-2850-1"
+    ],
+    "test_ids": [
+      "AT-PRESENCE-COUNT-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/PRESENCE-COUNT-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RED-SPECS-2850",
+    "title": "The specs that fell in the round of the draft of 2.85",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The specs that fell in the round of the train. Tests only"
+    ],
+    "requirement_ids": [
+      "R-RED-SPECS-2850-1"
+    ],
+    "test_ids": [
+      "AT-RED-SPECS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RED-SPECS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REPORT-PAGE-PLACES-2850",
+    "title": "The public report page keeps its places free",
+    "epic": "TICKETS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The public report page reads the words of a report before its photo, a report of danger is taken also when every place is full, and a photo of a second try joins the report"
+    ],
+    "requirement_ids": [
+      "R-REPORT-PAGE-PLACES-2850-1"
+    ],
+    "test_ids": [
+      "AT-REPORT-PAGE-PLACES-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/REPORT-PAGE-PLACES-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-CARD-LOW-PHONE-2850",
+    "title": "The card of a resident is whole on a low phone",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The card of a resident is whole on a low phone; at 360x620 it is still cut"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2850-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-CARD-LOW-PHONE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RESIDENT-CARD-LOW-PHONE-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIXES-2850",
+    "title": "Four small corrections after the review of the draft of 2.85",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Four small corrections of the server after the review of the train"
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2850-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIXES-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/REVIEW-FIXES-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIXES-UI-2850",
+    "title": "Three findings of the review of the 2.85 screens",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The end of a backup upload, the save of two multimedia devices together, and disarming with several panels"
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIXES-UI-2850-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIXES-UI-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/REVIEW-FIXES-UI-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ROLE-LISTS-2850",
+    "title": "A list whose options change shows the value of the form",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A list whose options change shows the value of the form: who handles a shift event, and the place in the user forms"
+    ],
+    "requirement_ids": [
+      "R-ROLE-LISTS-2850-1"
+    ],
+    "test_ids": [
+      "AT-ROLE-LISTS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ROLE-LISTS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SELECT-REFUSED-2850",
+    "title": "A list that saves at once shows the value that is saved",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The lists that save at once go back to the saved value when the save was not accepted"
+    ],
+    "requirement_ids": [
+      "R-SELECT-REFUSED-2850-1"
+    ],
+    "test_ids": [
+      "AT-SELECT-REFUSED-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SELECT-REFUSED-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SELECT-SAVED-REST-2850",
+    "title": "Three more lists show the value that is saved",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The special days of the electricity, the presence places and the contact card show the value that is saved, also after a save that was refused"
+    ],
+    "requirement_ids": [
+      "R-SELECT-SAVED-REST-2850-1"
+    ],
+    "test_ids": [
+      "AT-SELECT-SAVED-REST-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SELECT-SAVED-REST-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SELECT-SELECTED-2850",
+    "title": "A list shows the value that is saved",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The lists of 19 more files show the value that is saved, also after a save that was refused"
+    ],
+    "requirement_ids": [
+      "R-SELECT-SELECTED-2850-1"
+    ],
+    "test_ids": [
+      "AT-SELECT-SELECTED-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SELECT-SELECTED-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SEND-ONCE-2820",
+    "title": "A send pressed again after a lost answer leaves once",
+    "epic": "TICKETS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A notice, a message to a vendor, a note that is forwarded, an update or a link of a ticket and a message of a price request leave once when the same press comes again after a lost answer"
+    ],
+    "requirement_ids": [
+      "R-SEND-ONCE-2820-1"
+    ],
+    "test_ids": [
+      "AT-SEND-ONCE-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SEND-ONCE-2820.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-AREA-SWITCH-2850",
+    "title": "The page access screen reads the switch of the shift area",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page access screen reads the switch of the shift area"
+    ],
+    "requirement_ids": [
+      "R-SHIFT-AREA-SWITCH-2850-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-AREA-SWITCH-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SHIFT-AREA-SWITCH-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SIGN-OUT-WAIT-2850",
+    "title": "What the user sees while a sign-out waits for the server",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page says \"signing out\" from the press, the wait is bounded, and the sign-in page says when the server did not confirm"
+    ],
+    "requirement_ids": [
+      "R-SIGN-OUT-WAIT-2850-1"
+    ],
+    "test_ids": [
+      "AT-SIGN-OUT-WAIT-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SIGN-OUT-WAIT-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SPEC-LANE-CHECK-2850",
+    "title": "What the full gate of 2.83 said after four hours, said in seconds",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A check that says in seconds which spec the gate would run on the wrong server or on a desktop only. No product code"
+    ],
+    "requirement_ids": [
+      "R-SPEC-LANE-CHECK-2850-1"
+    ],
+    "test_ids": [
+      "AT-SPEC-LANE-CHECK-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SPEC-LANE-CHECK-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STEP-UP-LOCAL-METHOD-2850",
+    "title": "Asking on the local network also needs an authenticator code",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Asking on the local network also needs an authenticator code, and \"My account\" says so after the code was removed"
+    ],
+    "requirement_ids": [
+      "R-STEP-UP-LOCAL-METHOD-2850-1"
+    ],
+    "test_ids": [
+      "AT-STEP-UP-LOCAL-METHOD-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/STEP-UP-LOCAL-METHOD-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UPDATE-SWITCH-RESTORE-2850",
+    "title": "\"install updates from Arx\" that was off is off on a new computer",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "\"install updates from Arx\" that was off is off on a new computer that is restored from a backup"
+    ],
+    "requirement_ids": [
+      "R-UPDATE-SWITCH-RESTORE-2850-1"
+    ],
+    "test_ids": [
+      "AT-UPDATE-SWITCH-RESTORE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/UPDATE-SWITCH-RESTORE-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UPGRADE-REHEARSAL-2850",
+    "title": "The upgrade rehearsal knows a backup that holds the shift teams",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A document only: what the rehearsal of an upgrade still has to expect of a full restore. The work itself moves to a later version"
+    ],
+    "requirement_ids": [
+      "R-UPGRADE-REHEARSAL-2850-1"
+    ],
+    "test_ids": [
+      "AT-UPGRADE-REHEARSAL-2850-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/UPGRADE-REHEARSAL-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; a document only, the work is open. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ISSUE-DIALOG-EN-2850",
+    "title": "The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`)",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`)"
+    ],
+    "requirement_ids": [
+      "R-ISSUE-DIALOG-EN-2850-1"
+    ],
+    "test_ids": [
+      "AT-ISSUE-DIALOG-EN-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2850-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESTORE-ONE-MESSAGE-2850",
+    "title": "A restore that failed or was refused is told in one message on the page of the backups and not in two",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A restore that failed or was refused is told in one message on the page of the backups and not in two"
+    ],
+    "requirement_ids": [
+      "R-RESTORE-ONE-MESSAGE-2850-1"
+    ],
+    "test_ids": [
+      "AT-RESTORE-ONE-MESSAGE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2850-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TESTS-YEAR-TURN-2850",
+    "title": "The customer specs have a clock of their own, so the turn of the year does not change them. Tests only",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The customer specs have a clock of their own, so the turn of the year does not change them. Tests only"
+    ],
+    "requirement_ids": [
+      "R-TESTS-YEAR-TURN-2850-1"
+    ],
+    "test_ids": [
+      "AT-TESTS-YEAR-TURN-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2850-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
