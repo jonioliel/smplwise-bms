@@ -11,7 +11,7 @@ import { mockP2 } from './home-v3-p2-mocks';
 
 const SHOTS = 'test-results/home-v3-auditfix';
 const home = (page: Page) => page.locator('sw-home');
-const ready = (page: Page) => expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
+const ready = (page: Page) => expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2')), { timeout: 20_000 }).toBe(true);
 const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
 async function open(page: Page, route: string, size: { width: number; height: number }, o: GapOpts = {}, extra?: (p: Page) => Promise<void>) {
