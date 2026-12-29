@@ -250,3 +250,40 @@ the first draw of the page, before the restore, and that wait is longer now.
 
 NOT_RUN: the full gate; `evidence-notify-live`, `evidence-video` and `evidence-bubble-screens`, which no job runs; the unit specs on the last head itself; a real
 phone, and any site.
+
+### Sub-areas inside a floor (row 46): checks and what did not run
+
+Head of its branch: `4ae2b96596`.
+
+Passed on that head:
+
+- Unit specs, all ten parts: 9,082 passed, 36 skipped, none failed.
+- The six specs of the sub-areas: 89 of 89, on the test server and on the workstation.
+- The accessibility of the meters, the virtual meters and the restore of a backup (page specs): 201 of 201. The totals of the electricity: 9 of 9.
+- Eight server files (sub-areas, migrations, page routes, and three files that came with the draft).
+- Types, ESLint and the static checks: nothing found.
+
+Passed on earlier heads of the branch only:
+
+- 137 server files near it, on `c1a5706115`: 3,834 passed, 1 skipped, 1 failed. The product code of the server did not change after it. The one is `test_release_check`: the packaged UI was not built from these sources. It needs `npm run build:addon` when the version is closed, then a rerun.
+- The page specs of the home screen, on `b4b2b83b69`: 903 passed. The comparison of pictures on the same head: 129 passed, 2 failed (multimedia, tablet); those two were taken again in the draft.
+- The page specs of the live wall and of the stations, on `b8f296e1bf`.
+
+Known limits:
+
+- One case of `evidence-electricity-meters` ran out of its 60 seconds on the busy server; the whole file passed with a limit of 3 minutes. Six runs in turn took 170 s on the draft and 164 s on this head, so no slowdown was seen. Two runs a side do not show a difference of a few percent.
+- Of the 15 new cases of the layout editor, only two were seen failing before the fix.
+- A development database that ran an early form of migration 0283 has to be built again.
+
+On the branch with the draft (`9f5221d1e2`):
+
+- the types of the app and of the tests, ESLint, the unused exports and the static checks: 15 of 15
+- 632 server files, the ones that read the sources of the code among them: 18,269 passed, 24 skipped, none failed
+- 311 browser files, the screens of the home, the devices, the meters, the cameras and the insights first: 5,302 passed, 4 fell. Two were waits of the home screen, longer now; two looked for the build in a folder that the run did not have. All four passed alone
+- the 77 pixel files: 964 passed, 2 fell. One passed when it ran again. The other is the board of the tickets on the tablet, changed by the row 44 and taken again; it fell without this row too, and not on 2.83.1
+- `evidence-devices` and `evidence-camera-card` with their own server: 133 passed. `evidence-home-screen`: 26 passed
+- `evidence-banner-opaque-2660` with eight side by side at a load of 25: 48 of 48. It fell in the Crystal look at a load of 67, five of 48, waiting for the banner to appear; **not explained**, and not seen again
+
+On `fccff8ba7d`, which differs in tests and documents only: `test_provision_vendor_guard` 11 and `test_report_page_places_2850` 21 passed, and the two home specs with the longer waits, twice.
+
+NOT_RUN on this tree: the full gate, a real phone, any site. The whole set of unit specs ran on the head of the branch of the sub-areas, not here.
