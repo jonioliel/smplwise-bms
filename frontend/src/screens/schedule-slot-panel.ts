@@ -22,6 +22,10 @@ import {
   type MetaMap,
   type TimeKind,
 } from './schedule-edit-logic';
+import type { TargetKind } from '../api/schedule-targets';
+import '../components/sw-segmented';
+import type { SegmentedChange } from '../components/sw-segmented';
+import { leftOnText, onlyOff, turnOf, turnWord } from './schedule-target-logic';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/automation';
 
@@ -64,6 +68,9 @@ export class ScheduleSlotPanel extends LitElement {
   @property({ attribute: false }) meta: MetaMap = new Map();
   /** Every device of the schedule (to add one to this slot's actions). */
   @property({ attribute: false }) entityIds: string[] = [];
+  /** SCHEDULE-AREA-SCREEN-2850: the names of the places of a schedule on a place, and its kinds; '' for one on devices. */
+  @property() onPlace = '';
+  @property({ attribute: false }) kinds: TargetKind[] = [];
   @property({ type: Boolean }) allowNegativeSun = false;
   @property({ type: Boolean }) readOnly = false;
   /** Why this slot's content cannot be edited here (round-tripped untouched). */
@@ -596,6 +603,17 @@ export class ScheduleSlotPanel extends LitElement {
     </div>`;
   }
 
+  /** On a place a slot turns on or off, and nothing else. */
+  private renderTurn(s: EditSlot) {
+    const chosen = this.kinds.map((k) => k.value);
+    const now = turnOf(s);
+    const off = leftOnText(chosen, this.kinds);
+    return html`<div data-slot-turn><sw-segmented label=${tr('פעולה')} value=${now} ?disabled=${this.readOnly}
+        .options=${(['on', 'off'] as const).map((t) => ({ value: t, label: turnWord(t), disabled: t === 'on' && now !== 'on' && onlyOff(chosen, this.kinds), attrs: { 'data-turn': t } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => this.change({ ...s, turn: e.detail.value === 'on' ? 'on' : 'off' })}></sw-segmented>
+      ${off ? html`<div class="unit" data-turn-note>${off}</div>` : nothing}</div>`;
+  }
+
   render() {
     const s = this.slotData;
     if (!s) return nothing;
@@ -612,7 +630,7 @@ export class ScheduleSlotPanel extends LitElement {
       <header>
         <div class="ttl">
           <span class="top"><h3>${tr('משבצת {n} מתוך {count}', { n: this.index + 1, count: this.count })}</h3><sw-schedule-markers .sensitive=${sensitive} .lowering=${lowering}></sw-schedule-markers></span>
-          <span class="sum">${slotSummary(s, this.meta)}</span>
+          <span class="sum">${this.onPlace ? `${turnWord(turnOf(s))} · ${this.onPlace}` : slotSummary(s, this.meta)}</span>
         </div>
         <div class="tools">
           ${this.readOnly
@@ -631,7 +649,7 @@ export class ScheduleSlotPanel extends LitElement {
             <div class="fields">
               ${this.timeField('start')} ${this.timeField('stop')}
               <div class="groups">
-                ${groups.length ? groups.map((g, i) => this.renderGroup(g, i)) : html`<div class="empty" data-slot-empty><sw-icon name="info" size="16"></sw-icon>${tr('בחרו פעולה: הוסיפו התקנים לתזמון בכפתור "בחירת התקנים".')}</div>`}
+                ${this.onPlace ? this.renderTurn(s) : groups.length ? groups.map((g, i) => this.renderGroup(g, i)) : html`<div class="empty" data-slot-empty><sw-icon name="info" size="16"></sw-icon>${tr('בחרו פעולה: הוסיפו התקנים לתזמון בכפתור "בחירת התקנים".')}</div>`}
                 ${!this.readOnly && addable.length
                   ? html`<select class="add-ent" aria-label=${tr('הוספת התקן לפעולה')} data-add-entity @change=${(e: Event) => {
                       const el = e.target as HTMLSelectElement;

@@ -20,6 +20,7 @@ import { commandId } from './request-id';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { isApi } from './session';
 import { lazy } from './demo-load';
+import type { ScheduleTarget, TargetSpec } from './schedule-targets';
 import type { ScheduleUnknown } from './schedule-unknown';
 import { CONFIRM_WORDS } from '../i18n/confirm-words';
 import { tr } from '../i18n/msg/api-automation';
@@ -237,6 +238,8 @@ export interface Schedule {
   slots: ScheduleSlot[];
   conditions: ScheduleConditions;
   entities: ScheduleEntity[];
+  /** SCHEDULE-AREA-SCREEN-2850: the place that the schedule acts on; its slots have no actions and `entities` is empty. */
+  target?: ScheduleTarget | null;
   tags: string[];
   folder_id: string | null;
   order: number | null;
@@ -298,6 +301,8 @@ export interface ScheduleDraft {
   tags: string[];
   conditions: DraftConditions;
   slots: DraftSlot[];
+  /** SCHEDULE-AREA-SCREEN-2850: a place instead of devices; the slots then have no actions. Not sent for a schedule on devices. */
+  target?: TargetSpec | null;
 }
 
 // ------------------------------------------------------------------------------------------------ status (§3.1)
@@ -328,7 +333,8 @@ export interface ScheduleStatus {
   last_sync_at: string | null;
   writable: boolean;
   write_block: WriteBlock | null;
-  capabilities: { tags: boolean; negative_sun_offset: boolean };
+  /** `area_target`: the bridge can run a schedule on a place (false also while it is not paired). */
+  capabilities: { tags: boolean; negative_sun_offset: boolean; area_target?: boolean };
   can: { view: boolean; manage: boolean; sensitive: boolean; configure: boolean; acknowledge?: boolean };
   counts: { visible: number; enabled: number; attention: number; hidden: number | null };
   settings: ScheduleSettingsView;
@@ -1108,6 +1114,7 @@ export function draftFromSchedule(s: Schedule): ScheduleDraft {
       track: s.conditions.track,
     },
     slots: s.slots.map((sl) => ({ start: sl.start.raw, stop: sl.stop ? sl.stop.raw : null, actions: sl.actions.map((a) => ({ service: a.service, entity_id: a.entity_id, data: { ...a.data } })) })),
+    ...(s.target ? { target: { places: s.target.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: s.target.kinds.map((k) => k.value), excluded: [...s.target.excluded], slots: [...s.target.slots] } } : {}),
   };
 }
 

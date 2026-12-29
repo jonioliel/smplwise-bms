@@ -63,6 +63,7 @@ import {
   type ScheduleStatus,
   type TrashItem,
 } from '../api/schedules';
+import { targetFloor } from './schedule-target-logic';
 import {
   NO_FILTERS,
   STATE_SEGMENTS,
@@ -130,6 +131,7 @@ const NO_LAYOUT_STATE: ReadonlySet<string> = new Set(['menuFor', 'note', 'busy']
 
 /** The floor of a schedule's devices when they share one ("קומת קרקע"), else '' (the card's bold "where" word). */
 function floorOf(s: Schedule): string {
+  if (s.target) return targetFloor(s.target);
   const floors = [...new Set(s.entities.map((e) => e.floor_name).filter((x): x is string => !!x))];
   return floors.length === 1 ? floors[0] : '';
 }
@@ -915,7 +917,7 @@ export class DevicesSchedules extends LitElement {
         </div>
         ${open ? this.menu(s) : nothing}
       </header>
-      <div class="bar"><sw-schedule-bar .slots=${s.slots} .sun=${sun}></sw-schedule-bar></div>
+      <div class="bar"><sw-schedule-bar .slots=${s.slots} .target=${s.target ?? null} .sun=${sun}></sw-schedule-bar></div>
       <div class="meta">
         <sw-day-chips .days=${s.days} compact></sw-day-chips>
         ${period ? html`<span class="chip info" data-period>${aIcon('calendar')}${period}</span>` : nothing}
@@ -978,7 +980,7 @@ export class DevicesSchedules extends LitElement {
       <span class="ltog" role="cell">${this.switchOf(s)}</span>
       <span class="lname" role="cell"><a class="name" href=${this.href(s.id)} data-row-open>${bidi(s.display_name)}</a><span class="sub">${floor ? html`<b>${bidi(floor)}</b> · ` : nothing}${bidi(devicesLine(s))}${this.alsoTag(s)}</span></span>
       <span class="ldays" role="cell"><sw-day-chips .days=${s.days} compact></sw-day-chips></span>
-      <span class="lbar" role="cell"><sw-schedule-bar compact .slots=${s.slots} .sun=${sun}></sw-schedule-bar></span>
+      <span class="lbar" role="cell"><sw-schedule-bar compact .slots=${s.slots} .target=${s.target ?? null} .sun=${sun}></sw-schedule-bar></span>
       <span class=${`lnext${issue ? ' warn' : ''}`} role="cell" data-row-next title=${issue}>${issue ? html`${aIcon('warning')}${issue}` : html`<i class=${`dot ${s.enabled && s.next_run ? 'ok' : ''}`}></i><b data-next-run>${nextRunText(s)}</b>`}</span>
       <span class="lops" role="cell">${hasMenu ? html`<button type="button" class="more-btn" aria-haspopup="menu" aria-expanded=${String(open)} aria-label=${`${tr('עוד')} · ${s.display_name}`} data-card-menu @click=${() => (this.menuFor = open ? '' : s.id)}>${aIcon('dots')}</button>` : nothing}${open ? this.menu(s) : nothing}</span>
     </div>`;

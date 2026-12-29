@@ -11,6 +11,7 @@ import {
   type EditSlot,
   type MetaMap,
 } from './schedule-edit-logic';
+import { turnOf, turnWord } from './schedule-target-logic';
 import { applyTableEdit, tableRows, timeInputText, type TableField } from './schedule-grid-logic';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -48,6 +49,9 @@ export class ScheduleTableView extends LitElement {
   /** uid → the text of its next run ("היום 18:00 · בתנאי"). */
   @property({ attribute: false }) nextByUid: Record<string, string> = {};
   /** The slot index this slot's "כיבוי בסיום" companion has, or null. */
+  /** SCHEDULE-AREA-SCREEN-2850: the names of the places of a schedule on a place ('' for one on devices), and whether nothing there may be turned on. */
+  @property() onPlace = '';
+  @property({ type: Boolean }) offOnly = false;
   @property({ attribute: false }) pairOf: (index: number) => number | null = () => null;
   @state() private cellError: { uid: string; field: TableField; message: string } | null = null;
 
@@ -299,6 +303,14 @@ export class ScheduleTableView extends LitElement {
     this.fire('slot-change', { slot: { ...slot, actions: setGroupAction(slot.actions, g, service, defaultDataFor(specs, meta)) } });
   }
 
+  private renderTurn(slot: EditSlot, ro: boolean, display: number) {
+    const now = turnOf(slot);
+    return html`<select ?disabled=${ro} data-cell="turn" aria-label=${tr('פעולה, משבצת {n}', { n: display })} @click=${(e: Event) => e.stopPropagation()}
+      @change=${(e: Event) => this.fire('slot-change', { slot: { ...slot, turn: (e.target as HTMLSelectElement).value === 'on' ? 'on' : 'off' } })}>
+      ${(['on', 'off'] as const).map((t) => html`<option value=${t} ?selected=${t === now} ?disabled=${t === 'on' && this.offOnly}>${turnWord(t)}</option>`)}
+    </select>`;
+  }
+
   private setArg(slot: EditSlot, name: string, value: unknown) {
     const g = groupActions(slot.actions)[0];
     if (!g) return;
@@ -365,6 +377,7 @@ export class ScheduleTableView extends LitElement {
       <td class="act-cell" data-label=${tr('פעולה')}>
         ${locked
           ? html`<span class="chip lock"><sw-icon name="lock" size="12"></sw-icon>${g ? actionLabel({ service: g.service, data: g.data }) : tr('לא נתמך')}</span>`
+          : this.onPlace ? this.renderTurn(slot, ro, display)
           : !g
             ? html`<span class="unit">${tr('בחרו פעולה')}</span>`
             : groups.length > 1
@@ -377,7 +390,7 @@ export class ScheduleTableView extends LitElement {
         ${pair !== null ? html`<span class="chip" title=${tr('משבצת כיבוי בסיום')}>${tr('כיבוי בסיום')}</span>` : nothing}
       </td>
       <td class="val-cell" data-label=${tr('ערך')} @click=${(e: Event) => e.stopPropagation()}>${groups.length === 1 && !locked ? this.renderValue(slot, ro) : html`<span class="unit">—</span>`}</td>
-      <td class="who ents" data-label=${tr('התקנים')}>${names.join(', ') || '—'}</td>
+      <td class="who ents" data-label=${tr('התקנים')}>${this.onPlace || names.join(', ') || '—'}</td>
       <td class="next" data-label=${tr('הרצה הבאה')}>${this.nextByUid[slot.uid] ?? '—'}</td>
       <td class="acts">
         ${this.readOnly

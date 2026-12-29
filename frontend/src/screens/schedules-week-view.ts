@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { DAY_LONG, DAY_ORDER, SUN_FALLBACK, actionLabel, timeMinutes, type DayId, type Schedule, type SunTimes } from '../api/schedules';
 import { CATEGORY_LABEL, clock, minutesToPercent, slotCategory, type SlotCategory } from './schedule-grid-logic';
+import { slotChips } from './schedules-logic';
 import { tr } from '../i18n/msg/automation';
 
 /**
@@ -252,8 +253,9 @@ export class SchedulesWeekView extends LitElement {
       const classOf = (id: string | null) => s.entities.find((e) => e.entity_id === id)?.class ?? null;
       s.slots.forEach((sl, i) => {
         const at = timeMinutes(sl.start, sun);
-        const cat = slotCategory({ start: sl.start.raw, stop: sl.stop?.raw ?? null, actions: sl.actions.map((a) => ({ service: a.service, entity_id: a.entity_id, data: a.data })) }, classOf);
-        const what = sl.actions[0] ? actionLabel(sl.actions[0]) : '';
+        const cat = s.target ? s.target.slots[i] ?? 'off' : slotCategory({ start: sl.start.raw, stop: sl.stop?.raw ?? null, actions: sl.actions.map((a) => ({ service: a.service, entity_id: a.entity_id, data: a.data })) }, classOf);
+        const chips = s.target ? slotChips(sl, s) : [];
+        const what = chips.length ? `${chips[0].label} · ${chips[0].devices[0]}` : sl.actions[0] ? actionLabel(sl.actions[0]) : '';
         raw.push({ id: s.id, key: `${s.id}:${i}`, at, text: s.display_name, title: `${clock(at)} · ${s.display_name}${what ? ` · ${what}` : ''} (${CATEGORY_LABEL[cat]})${s.conditions.items.length ? ` · ${tr('בתנאי')}` : ''}`, cat, cond: s.conditions.items.length > 0 });
       });
     }

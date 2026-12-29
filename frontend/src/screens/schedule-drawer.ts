@@ -40,6 +40,9 @@ import {
   type LoweringSummary,
   scheduleErrorText,
 } from './schedules-logic';
+import { getScheduleTarget, type SavedTargetNow } from '../api/schedule-targets';
+import './schedule-target-section';
+import { runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -341,6 +344,9 @@ export class ScheduleDrawer extends LitElement {
   @state() private runs: RunItem[] | null = null;
   @state() private note: ActionResult | null = null;
   @state() private conflict = false;
+  @state() private targetNow: SavedTargetNow | null = null;
+  @state() private targetFailed = false;
+  private targetFor = '';
   private runsFor = '';
 
 
@@ -476,10 +482,33 @@ export class ScheduleDrawer extends LitElement {
       this.conflict = false;
       if (this.runsFor) void this.loadRuns(this.runsFor);
     }
+    if (changed.has('schedule')) void this.loadTarget();
     if (changed.has('open') && !this.open) {
       this.note = null;
       this.conflict = false;
     }
+  }
+
+  /** SCHEDULE-AREA-SCREEN-2850: who is in the place now, read again for each version of the schedule. */
+  private async loadTarget() {
+    const s = this.schedule;
+    const key = s?.target ? `${s.id}|${s.revision}` : '';
+    if (key === this.targetFor) return;
+    this.targetFor = key;
+    this.targetNow = null;
+    this.targetFailed = false;
+    if (!s?.target) return;
+    try {
+      const now = await getScheduleTarget(s.id);
+      if (this.targetFor === key) this.targetNow = now;
+    } catch {
+      if (this.targetFor === key) this.targetFailed = true;
+    }
+  }
+
+  /** The last runs of a schedule on a place say what was sent and why one was not. */
+  private targetRuns(now: SavedTargetNow) {
+    return now.runs.length ? now.runs.slice(0, 10).map((r) => html`<div class="li" data-target-run><span>${whenLabel(r.started_at)}</span><span>${runText(r)}</span></div>`) : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`;
   }
 
   private async loadRuns(id: string) {
@@ -551,7 +580,7 @@ export class ScheduleDrawer extends LitElement {
         : html`<span class=${`chip ${s.enabled ? 'ok' : ''}`} data-drawer-toggle-state title=${this.disabledWhy(s, 'toggle')}>${s.enabled ? tr('פעיל') : tr('מושבת')}</span>`}</div>
       <section class="sect" data-section="when">
         <h4>${aIcon('clock')}${tr('מתי')}</h4>
-        <sw-schedule-bar .slots=${s.slots} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
+        <sw-schedule-bar .slots=${s.slots} .target=${s.target ?? null} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
         <div class="chips">
           <sw-day-chips .days=${s.days}></sw-day-chips>
           ${period ? html`<span class="chip info" data-period>${aIcon('calendar')}${period}</span>` : nothing}
@@ -559,6 +588,10 @@ export class ScheduleDrawer extends LitElement {
           <sw-schedule-markers .sensitive=${s.sensitive} .lowering=${s.lowering}></sw-schedule-markers>
         </div>
       </section>
+      ${s.target
+        ? html`<section class="sect" data-section="target"><h4>${aIcon('layers')}${tr('התקנים')}</h4>
+            <schedule-target-section readonly .places=${s.target.places} .kinds=${s.target.kinds} .now=${this.targetNow} ?failed=${this.targetFailed}></schedule-target-section></section>`
+        : nothing}
       <section class="sect" data-section="slots">
         <h4>${aIcon('play')}${tr('משבצות')} <span class="num">${s.slots.length}</span></h4>
         <div class="stack" style="gap:8px" data-drawer-slots>
@@ -587,7 +620,7 @@ export class ScheduleDrawer extends LitElement {
       <section class="sect" data-section="runs">
         <h4>${aIcon('history')}${tr('הרצות אחרונות')}</h4>
         <div class="stack" style="gap:6px" data-drawer-runs>
-          ${this.runs === null
+          ${s.target && this.targetNow ? this.targetRuns(this.targetNow) : this.runs === null
             ? html`<div class="li"><span class="muted">${tr('טוען…')}</span></div>`
             : this.runs.length
               ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span>${RESULT_LABEL[r.result]}</span></div>`)

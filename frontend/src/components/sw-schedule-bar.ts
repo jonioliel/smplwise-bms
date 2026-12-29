@@ -45,6 +45,8 @@ export function toneColor(t: Tone): string {
 export class SwScheduleBar extends LitElement {
   @property({ attribute: false }) slots: ScheduleSlot[] = [];
   @property({ attribute: false }) sun: SunTimes | null = null;
+  /** SCHEDULE-AREA-SCREEN-2850: the place that the slots act on; they have no actions then. */
+  @property({ attribute: false }) target: Schedule['target'] = null;
   /** Draw the "now" line (today's local time). */
   @property({ type: Boolean }) now = true;
   /** Minutes from midnight for the "now" line; null = the clock. */
@@ -121,7 +123,7 @@ export class SwScheduleBar extends LitElement {
   }
 
   render() {
-    const segs = slotSegments(this.slots, this.sun);
+    const segs = slotSegments(this.slots, this.sun, this.target ?? null);
     const now = this.minutesNow();
     return html`
       <div class="track" role="img" aria-label=${segs.map((s) => s.title).join('; ') || tr('ללא משבצות')}>

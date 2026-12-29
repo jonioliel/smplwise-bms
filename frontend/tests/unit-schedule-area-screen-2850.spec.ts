@@ -1,0 +1,273 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { build } from 'esbuild';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// SCHEDULE-AREA-SCREEN-2850 (docs/changes/SCHEDULE-AREA-SCREEN-2850.md): a schedule on a whole floor or room, on the real editor, picker, list and details drawer with the
+// demo data. What the server alone can say (who joined, a place that was deleted, the runs) is put into the demo store by the test. Every name is invented.
+test.use({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem', actionTimeout: 10_000 });
+test.setTimeout(90_000);
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src');
+const ORIGIN = 'http://arx.test';
+const SHOTS = process.env.SW_SHOTS || '';
+const SIZES = [{ name: 'phone', width: 390, height: 844 }, { name: 'tablet', width: 820, height: 1180 }, { name: 'desktop', width: 1440, height: 900 }];
+type Size = (typeof SIZES)[number];
+
+let code: Promise<string> | null = null;
+const bundle = () => (code ??= build({
+  stdin: { contents: "import './design/boot'; import { DEMO_ENTITIES, demoStore } from './api/schedules-mock'; import './screens/schedule-editor'; import './screens/devices-schedules'; import './screens/schedule-drawer'; Object.assign(window, { DEMO_ENTITIES, store: demoStore() });", resolveDir: SRC, loader: 'ts', sourcefile: 'app.ts' },
+  bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(SRC, '../tsconfig.json'), logLevel: 'error',
+  loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
+  define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
+}).then((r) => r.outputFiles[0].text));
+
+/** The page with the demo store in `window.store`, and in `window.sent` every draft that was saved. */
+async function boot(page: Page, size: Size) {
+  const js = await bundle();
+  await page.setViewportSize(size);
+  await page.route(`${ORIGIN}/**`, async (r) => {
+    const p = new URL(r.request().url()).pathname.replace(/^\/app\//, '');
+    if (!p) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><script type="module" src="app.js"></script></head><body></body></html>' });
+    if (p === 'app.js') return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: js });
+    return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+  });
+  await page.goto(`${ORIGIN}/app/`);
+  await page.waitForFunction(() => 'store' in window, undefined, { timeout: 45_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { store: Record<string, (...a: unknown[]) => unknown>; sent: unknown[]; DEMO_ENTITIES: unknown[] };
+    const at = { area_id: 'hall', area_name: 'אולם', floor_id: 'f1', floor_name: 'קומה 1' };
+    w.DEMO_ENTITIES.push(...[1, 2, 3, 4].map((i) => ({ entity_id: `light.hall_${i}`, name: `מנורה ${i}`, domain: 'light', class: 'light', ...at })), { entity_id: 'media_player.hall', name: 'טלוויזיה', domain: 'media_player', class: 'media', ...at });
+    w.sent = [];
+    for (const [name, i] of [['create', 0], ['update', 1]] as const) {
+      const was = w.store[name].bind(w.store);
+      w.store[name] = (...a: unknown[]) => { w.sent.push(JSON.parse(JSON.stringify(a[i]))); return was(...a); };
+    }
+  });
+}
+
+const draft = (target: object | null, slots: object[], name = 'כיבוי ערב') => ({ name, weekdays: ['daily'], start_date: null, end_date: null, repeat: 'repeat', tags: [], conditions: { items: [], type: null, track: false }, slots, ...(target ? { target } : {}) });
+const time = (start: string, ...actions: object[]) => ({ start, stop: null, actions });
+const FLOOR = { places: [{ kind: 'floor', id: 'f1' }], kinds: ['lighting'], excluded: [], slots: ['off'] };
+
+/** A saved schedule in the demo store; `patch` changes what the server answers about its place. */
+async function save(page: Page, d: object, patch = ''): Promise<string> {
+  return page.evaluate(async ({ d, patch }) => {
+    const { store, sent } = window as unknown as { store: { create: (d: unknown, on: boolean, c: boolean) => Promise<{ schedule: { id: string } }>; targetNow: (id: string) => Promise<unknown> }; sent: unknown[] };
+    const { schedule } = await store.create(d, true, false);
+    sent.length = 0;
+    if (patch) {
+      const was = store.targetNow.bind(store);
+      store.targetNow = async (id) => new Function('now', `${patch}; return now;`)(await was(id));
+    }
+    return schedule.id;
+  }, { d, patch });
+}
+async function edit(page: Page, id = ''): Promise<Locator> {
+  await page.evaluate((id) => document.body.append(Object.assign(document.createElement('schedule-editor'), id ? { scheduleId: id } : { template: 'blank' })), id);
+  const ed = page.locator('schedule-editor');
+  await expect(ed.locator('[data-devices]')).toBeAttached();
+  return ed;
+}
+const tab = async (ed: Locator, size: Size, id: 'board' | 'settings') => { if (size.name === 'phone') await ed.locator(`[data-phone-tab="${id}"]`).click(); };
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const shot = async (page: Page, name: string, size: Size) => { if (SHOTS) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(SHOTS, `area-${name}-${size.name}.png`) }); } };
+const box = (p: Locator, key: string) => p.locator(`[data-place="${key}"]`).getByRole('checkbox');
+const heard = (p: Locator, key: string) => box(p, key).getAttribute('aria-checked');
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: { target?: unknown; slots: { actions: unknown[] }[]; name: string }[] }).sent);
+async function area(ed: Locator): Promise<Locator> {
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker');
+  await p.locator('[data-mode="area"]').click();
+  await expect(p.locator('[data-place="floor:f1"]')).toBeVisible();
+  return p;
+}
+
+for (const size of SIZES) {
+  test.describe(size.name, () => {
+    test('a whole floor: chosen, one device left out, and saved as a place and not as a list', async ({ page }) => {
+      await boot(page, size);
+      const ed = await edit(page);
+      await ed.locator('[data-add-slot]').click();
+      await tab(ed, size, 'settings');
+      await ed.locator('[data-editor-name]').fill('ערב');
+      const p = await area(ed);
+      await expect(p.locator('[data-kind="lighting"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(p.locator('[data-joins-note]')).toContainText('התקן חדש מהסוג הזה (תאורה) שיתווסף למקום שנבחר יצטרף לתזמון לבד.');
+      await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
+      await expect(p.locator('[data-picker-ok]').getByRole('button')).toBeDisabled();
+      await p.locator('[data-place="floor:f1"] .x').click();
+      await box(p, 'area:hall').click();
+      expect(await heard(p, 'floor:f1')).toBe('mixed');
+      await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
+      await p.locator('[data-place="floor:f1"] .t').click();
+      expect([await heard(p, 'floor:f1'), await heard(p, 'area:hall')]).toEqual(['true', 'true']);
+      await expect(box(p, 'area:hall'), 'a room of a chosen floor cannot be taken out by itself').toHaveAttribute('aria-disabled', 'true');
+      await expect(p.locator('[data-area-line]')).toContainText('5 התקנים נכללים עכשיו · 2 מהם דולקים');
+      expect(await fits(page)).toBe(true);
+      await shot(page, 'places', size);
+      await p.locator('[data-area-members]').click();
+      await expect(p.locator('[data-group="אולם"] [data-member]')).toHaveCount(4);
+      await p.locator('[data-member="light.hall_2"] [data-leave-out]').click();
+      await expect(p.locator('[data-member="light.hall_2"]')).toHaveClass(/out/);
+      await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
+      await shot(page, 'members', size);
+      await p.locator('[data-members-back]').click();
+      await p.locator('[data-picker-ok]').click();
+      const side = ed.locator('[data-target]');
+      await expect(side.locator('[data-target-line]')).toHaveText(/קומה 1 · תאורה/);
+      await expect(side.locator('[data-target-now]')).toContainText('4 התקנים נכללים עכשיו.');
+      await expect(ed.locator('[data-target-effect]')).toContainText('חל על 4 התקנים. אילו פעל עכשיו:');
+      expect(await fits(page)).toBe(true);
+      await shot(page, 'editor', size);
+      await tab(ed, size, 'board');
+      await ed.locator('schedule-slot-panel [data-turn="off"]').click();
+      await expect(ed.locator('schedule-slot-panel .sum')).toHaveText('כיבוי · קומה 1');
+      await expect(ed.locator('schedule-slot-panel [data-add-entity]')).toHaveCount(0);
+      await ed.locator('[data-view-btn="table"]').click();
+      await expect(ed.locator('schedule-table-view .who')).toHaveText('קומה 1');
+      await expect(ed.locator('schedule-table-view [data-cell="turn"]')).toHaveValue('off');
+      await ed.locator('[data-editor-save]').click();
+      await expect.poll(() => sent(page)).toHaveLength(1);
+      const [d] = await sent(page);
+      expect(d.target).toEqual({ places: [{ kind: 'floor', id: 'f1' }], kinds: ['lighting'], excluded: ['reg_light.hall_2'], slots: ['off'] });
+      expect(d.slots.map((s) => s.actions)).toEqual([[]]);
+    });
+
+    test('a saved one: who joined, a place that was deleted, and a new name that leaves the place as it was', async ({ page }) => {
+      await boot(page, size);
+      const id = await save(page, draft({ ...FLOOR, places: [...FLOOR.places, { kind: 'area', id: 'west' }], excluded: ['reg_light.hall_3'] }, [time('22:00:00')]),
+        "now.members[0].joined_at = '2026-12-28T10:00:00+02:00'; now.members[2].joined_at = '2026-12-28T11:00:00+02:00'; now.left_out = [{ entity_id: 'light.exit', name: 'שלט יציאה', area_name: 'אולם', reason: 'protected', reason_label: 'מוגן בידי מנהל' }]");
+      const ed = await edit(page, id);
+      await tab(ed, size, 'settings');
+      const side = ed.locator('[data-target]');
+      await expect(side.locator('[data-target-now]')).toContainText('אחד לא נכלל, כי מנהל סימן אותו כמוגן.');
+      await expect(side.locator('[data-target-joined]')).toHaveText('2 התקנים הצטרפו מאז השמירה.');
+      await expect(side.locator('[data-target-gone="west"]')).toBeVisible();
+      await expect(side).toContainText('החדר נמחק, ולכן התזמון לא מפעיל בו דבר. שאר המקומות ממשיכים כרגיל.');
+      await shot(page, 'saved', size);
+      await expect(ed.locator('[data-editor-save]').getByRole('button'), 'nothing was changed yet').toBeDisabled();
+      await ed.locator('[data-editor-name]').fill('שם אחר');
+      await ed.locator('[data-editor-save]').click();
+      await expect.poll(() => sent(page)).toHaveLength(1);
+      expect((await sent(page))[0].target).toEqual({ places: [{ kind: 'floor', id: 'f1' }, { kind: 'area', id: 'west' }], kinds: ['lighting'], excluded: ['reg_light.hall_3'], slots: ['off'] });
+      await side.locator('[data-remove-place="west"]').click();
+      await expect(side.locator('[data-target-gone]')).toHaveCount(0);
+      await ed.locator('[data-editor-save]').click();
+      await expect.poll(() => sent(page)).toHaveLength(2);
+      expect((await sent(page))[1].target).toMatchObject({ places: [{ kind: 'floor', id: 'f1' }], excluded: ['reg_light.hall_3'] });
+    });
+
+    test('the details: the place, who is in, others that are not shown, and why a run was not done', async ({ page }) => {
+      await boot(page, size);
+      const id = await save(page, draft(FLOOR, [time('22:00:00')]),
+        "now.others = true; now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'late', detail: null }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 12 } }]");
+      await page.evaluate(async (id) => {
+        const { store } = window as unknown as { store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown> } };
+        document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true }));
+      }, id);
+      const d = page.locator('schedule-drawer');
+      await expect(d.locator('[data-section="target"] [data-target-line]')).toHaveText(/קומה 1 · תאורה/);
+      await expect(d.locator('[data-target-now]')).toContainText('ועוד התקנים שאינם ברשותכם.');
+      await expect(d.locator('[data-target-run]')).toHaveText([/לא בוצע: עברו יותר מ־10 דקות מהשעה/, /נשלח ל־12 התקנים/]);
+      await expect(d.locator('[data-slot-row]')).toContainText('קומה 1');
+      await expect(d.locator('[data-slot-row]')).not.toContainText('ללא התקן');
+      await expect(d.locator('[data-open-picker]'), 'the details change nothing').toHaveCount(0);
+      await d.locator('[data-open-members]').click();
+      await expect(d.locator('[data-member]')).toHaveCount(5);
+      await expect(d.locator('[data-leave-out]')).toHaveCount(0);
+      expect(await fits(page)).toBe(true);
+      await shot(page, 'details', size);
+    });
+  });
+}
+
+const DESKTOP = SIZES[2];
+
+test('a bridge that cannot do it yet: the key waits and the reason is written', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.evaluate(() => { const { store } = window as unknown as { store: { status: () => Promise<{ capabilities: object }> } }; const was = store.status.bind(store); store.status = async () => { const s = await was(); return { ...s, capabilities: { ...s.capabilities, area_target: false } }; }; });
+  const ed = await edit(page);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker');
+  await expect(p.locator('[data-mode="area"]')).toBeDisabled();
+  await expect(p.locator('[data-area-why]')).toHaveText('נדרש עדכון של רכיב החיבור כדי לתזמן אזור שלם. עד אז בוחרים התקנים.');
+  await shot(page, 'old-bridge', DESKTOP);
+});
+
+test('only what may be turned off: a slot that turns on is an error, and cannot be chosen again', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const ed = await edit(page);
+  await ed.locator('[data-add-slot]').click();
+  await ed.locator('[data-editor-name]').fill('מיזוג');
+  const p = await area(ed);
+  await p.locator('[data-kind="lighting"]').click();
+  await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
+  await p.locator('[data-kind="climate"]').click();
+  await expect(p.locator('[data-off-only]')).toHaveText('בבחירה של אזור שלם אפשר רק לכבות: מיזוג.');
+  await box(p, 'floor:f1').click();
+  await expect(p.locator('[data-area-line]')).toContainText('3 התקנים נכללים עכשיו');
+  await p.locator('[data-picker-ok]').click();
+  await ed.locator('[data-editor-save]').click();
+  await expect(ed.locator('[data-validation-status]')).toContainText('בבחירה של אזור שלם אפשר רק לכבות: מיזוג.');
+  expect(await sent(page)).toHaveLength(0);
+  await ed.locator('schedule-slot-panel [data-turn="off"]').click();
+  await expect(ed.locator('schedule-slot-panel [data-turn="on"]')).toBeDisabled();
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+});
+
+test('from devices to a floor and back: each slot keeps turning on or off', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const act = (service: string) => ({ service, entity_id: 'light.yard', data: {} });
+  const id = await save(page, draft(null, [time('08:00:00', act('light.turn_on')), time('22:00:00', act('light.turn_off'))]));
+  const ed = await edit(page, id);
+  let p = await area(ed);
+  await box(p, 'floor:f1').click();
+  await p.locator('[data-picker-ok]').click();
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0]).toMatchObject({ target: { slots: ['on', 'off'] }, slots: [{ actions: [] }, { actions: [] }] });
+  await expect(ed.locator('[data-editor-save]').getByRole('button')).toBeDisabled();
+  await ed.locator('[data-open-picker]').click();
+  p = ed.locator('schedule-entity-picker');
+  await p.locator('[data-mode="devices"]').click();
+  await expect(p.locator('[data-picker-ok]').getByRole('button'), 'no device: the floor is not dropped by mistake').toBeDisabled();
+  await p.locator('[data-picker-item="light.lobby"] input').check();
+  await p.locator('[data-picker-ok]').click();
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  const d = (await sent(page))[1];
+  expect('target' in d).toBe(false);
+  expect(d.slots.map((s) => s.actions)).toEqual([[{ service: 'light.turn_on', entity_id: 'light.lobby', data: {} }], [{ service: 'light.turn_off', entity_id: 'light.lobby', data: {} }]]);
+});
+
+test('a refusal of the server stops the confirmation, and a place that is not there any more is taken off first', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft({ ...FLOOR, places: [...FLOOR.places, { kind: 'area', id: 'west' }] }, [time('22:00:00')]));
+  const ed = await edit(page, id);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker'), ok = p.locator('[data-picker-ok]').getByRole('button');
+  await expect(p.locator('[data-missing="west"]')).toBeVisible();
+  await expect(ok).toBeDisabled();
+  await p.locator('[data-missing="west"]').getByRole('button').click();
+  await expect(p.locator('[data-area-line]')).toContainText('5 התקנים נכללים עכשיו');
+  await expect(ok).toBeEnabled();
+  await page.evaluate(() => { const { store } = window as unknown as { store: { targetPreview: () => Promise<never>; get: (id: string) => Promise<unknown> } }; store.targetPreview = async () => { let e: unknown; await store.get('no-such').catch((x: unknown) => (e = x)); throw Object.assign(e as object, { status: 422 }); }; });
+  await box(p, 'floor:f0').click();
+  await expect(p.locator('[data-area-error]')).toBeVisible();
+  await expect(ok).toBeDisabled();
+});
+
+test('the list names the place in its row and card, and finds it by its floor', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')], 'כיבוי קומה'));
+  await page.evaluate(() => document.body.append(document.createElement('devices-schedules')));
+  const row = page.locator(`devices-schedules [data-schedule="${id}"]`);
+  await expect(row).toContainText('קומה 1 · תאורה');
+  await expect(row).not.toContainText('ללא התקן');
+  await page.locator('devices-schedules [data-floor="f1"]').click();
+  await expect(row).toBeVisible();
+  await page.locator('devices-schedules [data-floor="f0"]').click();
+  await expect(row).toHaveCount(0);
+});
