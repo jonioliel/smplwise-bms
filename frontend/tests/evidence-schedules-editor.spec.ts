@@ -379,6 +379,71 @@ test.describe('day view, the slot panel, phone', () => {
   });
 });
 
+/** Whether an element is wholly inside the page's scroll area, in the real shell (its top bar and bottom bar stand outside that area). */
+async function inside(page: Page, sel: string): Promise<{ top: boolean; bottom: boolean; reach: boolean }> {
+  return editor(page).evaluate((ed, s) => {
+    let el: Element | null = ed.shadowRoot!.querySelector('[data-panel-card]');
+    if (s && el) el = el.querySelector('schedule-slot-panel')!.shadowRoot!.querySelector(s);
+    if (!el) return { top: false, bottom: false, reach: false };
+    let area: Element = document.scrollingElement!;
+    for (let n: Node | null = ed; n; n = n instanceof ShadowRoot ? n.host : ((n as Element).assignedSlot ?? n.parentNode)) if (n instanceof Element && n.localName === 'main') area = n;
+    const r = el.getBoundingClientRect(), a = area.getBoundingClientRect();
+    let hit: Element | null = null;
+    for (let root: DocumentOrShadowRoot | null = document; root; ) {
+      const h: Element | null = root.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+      if (!h || h === hit) break;
+      hit = h;
+      root = h.shadowRoot;
+    }
+    let reach = false;
+    for (let n: Node | null = hit; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) reach ||= n === el;
+    return { top: r.top >= a.top - 1, bottom: r.bottom <= Math.min(a.bottom, innerHeight) + 1, reach };
+  }, sel);
+}
+
+/** The editor in the app itself, at its own address; the empty hour at 02:00 is tapped. */
+async function tapInApp(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto('about:blank');
+  await page.goto('/?design=a#/devices/schedules/4d6e0a/edit');
+  await ready(page);
+  const tr = editor(page).locator('sw-schedule-grid .track').first();
+  const vertical = (await editor(page).locator('sw-schedule-grid').getAttribute('orientation')) === 'vertical';
+  // a row stands in the middle: at the top of the page the search row floats over it on a touch screen
+  await tr.evaluate((e, block) => e.scrollIntoView({ block }), vertical ? ('start' as const) : ('center' as const));
+  const tb = await box(tr);
+  const at = vertical ? { x: tb.x + tb.width / 2, y: tb.y + 1 + ((tb.height - 2) * 122) / 1440 } : { x: xAt(tb, 122), y: tb.y + tb.height / 2 };
+  const before = await scrolledBy(page);
+  await page.mouse.click(at.x, at.y);
+  await expect(editor(page).locator('schedule-slot-panel')).toBeVisible();
+  return before;
+}
+
+const scrolledBy = (page: Page) => editor(page).evaluate((ed) => Math.round(ed.getBoundingClientRect().top));
+
+test.describe('the panel of a tapped hour is in view', () => {
+  for (const [name, width, height] of [['phone', 390, 844], ['tall phone', 412, 915]] as const)
+    test(`${name} (${width}×${height}): all of it, without scrolling by hand`, async ({ page }) => {
+      await tapInApp(page, width, height);
+      await expect.poll(() => inside(page, ''), { timeout: 6000 }).toEqual({ top: true, bottom: true, reach: true });
+      await shot(page, `editor-panel-in-view-${width}`);
+    });
+
+  test('small phone (360×640), the panel is taller than the screen: its head and its buttons are in view', async ({ page }) => {
+    await tapInApp(page, 360, 640);
+    await expect.poll(async () => (await inside(page, '')).top && (await inside(page, '[data-slot-delete]')).reach, { timeout: 6000 }).toBe(true);
+    for (const b of ['[data-slot-duplicate]', '[data-slot-delete]', 'header h3']) expect(await inside(page, b), b).toEqual({ top: true, bottom: true, reach: true });
+    await shot(page, 'editor-panel-in-view-360');
+  });
+
+  for (const [name, width, height] of [['tablet', 820, 1100], ['desktop', 1440, 900]] as const)
+    test(`${name} (${width}): the page does not move under the pointer`, async ({ page }) => {
+      const before = await tapInApp(page, width, height);
+      await page.waitForTimeout(1200);
+      expect(await scrolledBy(page)).toBe(before);
+    });
+});
+
 test.describe('conditions', () => {
   test('presets, a sensor condition with a number, "all of them", tracking; the state shown live', async ({ page }) => {
     await mount(page, '4d6e0a');

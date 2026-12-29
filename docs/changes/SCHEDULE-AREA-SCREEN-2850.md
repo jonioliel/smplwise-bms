@@ -29,7 +29,7 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
   it was received, so the server does not count it as a new save of the target.
 - A slot of the editor has `turn` ("on" / "off"). Moving from devices to a place and back keeps it.
 - Sub-areas (FLOOR-SUBAREAS-2850): they stand between the floor and its rooms, in the order that the server gives. On a divided floor the rooms stand by their numbers, those in no
-  sub-area last, as in the other trees. The server does not offer a sub-area without rooms; one that a schedule already has stays chosen, and the picker says that it has no rooms now.
+  sub-area last, as in the other trees. The server does not offer a sub-area without rooms; one that a schedule already has stays chosen, and the picker says that it has no rooms to choose now.
 - The home screen's schedules run scenes only and are not touched. The quick create is not changed in this version.
 
 ## The drag on a phone (`evidence-schedules-editor.spec.ts`)
@@ -41,7 +41,13 @@ A first correction (fa14d00b09) waited until the whole panel was on the screen. 
 below the screen. It had passed only in a copy where the scroll was made late, which hides that. It was taken back from the 2.85 train.
 
 The file as it is now, phone, tablet and desktop, 5 times each: no delay, a page 6 times slower, and a scroll late by 750, 900 and 2000 ms; on this branch and on the train without it.
-150 of 150 passed. The screen is not changed; the 93 px are there on the train too.
+150 of 150 passed.
+
+## The panel of a tapped hour on a phone (`schedule-editor.ts`)
+
+The same 93 px were a flaw of the screen, on the train too: after a tap the end of the panel stayed below the screen. The scroll was aimed before the keys inside the panel were drawn; it is
+now aimed one frame later. On a phone where the panel is taller than the screen its head, with the keys to copy, delete and close, is in view. On a tablet and a computer the page still does
+not move under the pointer. Seen red first at 390 and 412 px; the tests open the editor in the app itself, with its bars.
 
 ## Checks
 

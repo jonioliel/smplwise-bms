@@ -1187,7 +1187,8 @@ export class ScheduleEditor extends LitElement {
    * and the page must not move under a pointer that is still working on the grid. */
   private reveal() {
     if (!this.phone) return;
-    void this.updateComplete.then(() => this.renderRoot.querySelector('[data-panel-card]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    // a frame later: the keys inside the panel draw after it, and until then it is about 90 px shorter than it will be. A panel that is taller than the screen shows its head.
+    void this.updateComplete.then(() => requestAnimationFrame(() => this.renderRoot.querySelector('[data-panel-card]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })));
   }
 
   private onGrid(name: string, d: Record<string, unknown>) {
