@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import Num, WireModel
+from .floor_sub_areas import SubArea, SubAreaRef
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -109,6 +110,8 @@ class DeviceTreeFloor(WireModel):
     areas: list[DeviceTreeArea]
     counts: DeviceCounts
     climate: list[DeviceClimateSummary]
+    sub_areas: list[SubArea] = None
+    """FLOOR-SUBAREAS-2850: absent on a floor that is not divided, or when no room of a sub-area is open to the person."""
     can_bulk: bool = None
 
 
@@ -261,6 +264,7 @@ class DeviceAreaHeader(WireModel):
     level: int | None
     map: DeviceAreaMap | None = None
     """Absent for the "ללא שיוך" bucket."""
+    sub_area: SubAreaRef = None
 
 
 class DeviceAreaSibling(WireModel):
@@ -268,6 +272,7 @@ class DeviceAreaSibling(WireModel):
     name: str
     icon: str | None
     counts: DeviceCounts
+    sub_area: SubAreaRef = None
 
 
 class DeviceArea(WireModel):

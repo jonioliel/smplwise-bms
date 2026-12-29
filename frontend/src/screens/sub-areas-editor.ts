@@ -256,7 +256,7 @@ export class SubAreasEditor extends LitElement {
     const tools = on && i >= 0;
     return html`<div class=${classMap({ ent: true, on })}><button type="button" class="go" data-show=${id} aria-current=${String(on)} @click=${() => this.choose(id)}><span class="nm" title=${name}>${bidi(name)}</span><span class="n">${this.roomsText(this.roomsIn(id).length)}</span></button>
       ${!tools ? nothing : this.renaming === id
-        ? html`<form class="ren" @submit=${(e: Event) => void this.rename(e, id)}><sw-field><input data-rename-name maxlength="80" aria-label=${tr('השם החדש')} .value=${name} @keydown=${(e: KeyboardEvent) => { if (e.key === 'Escape') this.renaming = null; }} /></sw-field>
+        ? html`<form class="ren" @submit=${(e: Event) => void this.rename(e, id)}><sw-field><input data-rename-name maxlength="60" aria-label=${tr('השם החדש')} .value=${name} @keydown=${(e: KeyboardEvent) => { if (e.key === 'Escape') this.renaming = null; }} /></sw-field>
             <sw-button size="sm" variant="primary" data-rename-save ?disabled=${this.busy} @click=${(e: Event) => void this.rename(e, id)}>${tr('שמירה')}</sw-button><sw-button size="sm" variant="ghost" @click=${() => (this.renaming = null)}>${tr('ביטול')}</sw-button></form>`
         : html`<div class="tools"><sw-button size="sm" variant="ghost" icon="edit" data-rename ?disabled=${this.busy} @click=${() => void this.startRename(id)}>${tr('שינוי שם')}</sw-button>
             <sw-button size="sm" variant="ghost" icon="arrowUp" iconOnly data-up label=${tr('להזיז למעלה')} ?disabled=${this.busy || i === 0} @click=${() => void this.run(() => changeSubArea(id, { position: i - 1 }))}></sw-button>
@@ -347,7 +347,7 @@ export class SubAreasEditor extends LitElement {
           <div class="list">${this.entry('all', tr('כל החדרים'))}${subs.length ? html`<div class="sep"></div>` : nothing}
             ${repeat(subs, (s) => s.sub_area_id, (s, i) => this.entry(s.sub_area_id, s.name, i))}
             ${subs.length ? html`<div class="sep"></div>${this.entry('none', tr('בלי תת אזור'))}` : html`<div class="empty">${tr('הקומה עוד לא מחולקת.')}<br />${tr('הוסיפו תת אזור ראשון, למשל "אגף צפון".')}</div>`}</div>
-          <form @submit=${(e: Event) => void this.add(e)}><sw-field><input data-new-name maxlength="80" placeholder=${tr('שם של תת אזור חדש')} aria-label=${tr('שם של תת אזור חדש')} .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)} /></sw-field>
+          <form @submit=${(e: Event) => void this.add(e)}><sw-field><input data-new-name maxlength="60" placeholder=${tr('שם של תת אזור חדש')} aria-label=${tr('שם של תת אזור חדש')} .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)} /></sw-field>
             <sw-button icon="plus" data-add ?disabled=${this.busy || !this.name.trim()} @click=${(e: Event) => void this.add(e)}>${tr('הוספה')}</sw-button></form>
         </sw-card>
         ${this.renderRooms()}

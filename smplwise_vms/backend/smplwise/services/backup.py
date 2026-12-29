@@ -90,6 +90,9 @@ PROJECT_TABLES = PROJECT_TABLES + ["home_notify_quiet"]
 # WALL-ROOMS-2630 (migration 0232): the rooms of cameras chosen by hand (the automatic room is never stored). Travels with `cameras`;
 # an archive written before the table keeps the current choices (KEEP_WHEN_ABSENT below) - a row of a camera the archive lacks is ignored.
 PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
+# FLOOR-SUBAREAS-2850 (migration 0283): the sub-areas of the floors and the rooms in them, kept by the ids of the home platform. In another
+# installation those ids may be others: the assignments are then shown as detached, with the names, and never given to another room.
+PROJECT_TABLES = PROJECT_TABLES + ["floor_sub_areas", "area_sub_areas"]
 # SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
 # like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
 PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
@@ -199,6 +202,7 @@ KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "devi
 KEPT_AS_THEY_ARE = frozenset({"report_stickers"})
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"bill_payments"}  # BILL-PAID-AMOUNT-2830: an older archive does not say what was paid, so it does not empty it
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"floor_sub_areas", "area_sub_areas"}  # FLOOR-SUBAREAS-2850: an older archive does not forget the division
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
