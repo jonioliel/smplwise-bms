@@ -55,6 +55,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
@@ -312,7 +313,7 @@ def admin_only(user_id: str, body: OnlyBody, request: Request, principal: Princi
     row = _user_row(conn, user_id)
     if not li.enabled(conn):
         raise ApiError(409, "local_identity_off", li.OFF_HE)
-    if li.holds_admin(conn, user_id) and is_remote(request):
+    if li.holds_admin(conn, user_id) and inside_only.refuses(request, conn, principal, inside_only.target_key(conn, user_id)):
         raise ApiError(404, "not_found", "Not found")
     if not hua.LIMITER.hit(f"factor:{principal.user_id}", SELF_LIMITS):
         raise ApiError(429, "rate_limited", hua.RATE_LIMITED_HE, retryable=True)

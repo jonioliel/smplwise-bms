@@ -30,6 +30,7 @@ class MeLocalIdentity(WireModel):
     reset_mode: str
     passkeys: int
     factor_enrolled: bool
+    outside_actions: list[str]  # ARX-SYSTEM-ADMIN-2860: the open actions of inside_only.py, for an Arx system administrator; else empty
 
 
 class MeDemo(WireModel):

@@ -292,8 +292,9 @@ def set_members(group_id: str, request: Request, principal: Principal = Depends(
     if not added and not removed:
         return _group_dict(conn, g, principal)
     if added and any(b["role_id"] == "system_admin" and b["effect"] == "allow" for b in _group_bindings(conn, group_id)):
-        from ..services import step_up
+        from ..services import arx_admins, step_up
 
+        arx_admins.refuse_appointment(conn, principal, "user", added[0], remote=False)  # joining is an appointment (Arx-only users never join: above)
         # MFA-RESET-HARDENING-2510: joining a group that holds the system administrator role makes the person one - the conditional
         # once-action of a role change to system administrator (a once-proof while step-up applies; nothing with step-up off)
         step_up.require_once_when_on(conn, request, principal, step_up.ONCE_ADMIN_ROLE)

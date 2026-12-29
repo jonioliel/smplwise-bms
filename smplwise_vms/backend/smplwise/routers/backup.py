@@ -371,6 +371,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
+                   **({"held_admins": result["held_admins"]} if result["held_admins"] else {}),  # ARX-SYSTEM-ADMIN-2860
                    **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830

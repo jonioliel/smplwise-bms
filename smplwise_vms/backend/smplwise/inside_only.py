@@ -1,0 +1,123 @@
+"""ARX-SYSTEM-ADMIN-2860 (owner, 2026-12-29): the ONE list of what is done from inside the building only, and what of it an Arx system
+administrator may do from outside.
+
+An Arx-only user has no other way in than the remote channel, so an action that is refused there is one he can never do. The owner opened
+most of them for a system administrator among these users; the system's own keys stay closed. Moving an action is changing its `open`
+here, in one line: the remote channel (`prefixes`, a whole route) and the routes that refuse by themselves (`refuses`) read this list.
+
+Nobody else changes: a person of the home system who works from outside is refused as before (he can come from inside), and so is every
+other Arx user, and a session that did not show the second factor. tests/test_inside_only_2860.py tries every action, both ways."""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from typing import Any
+
+API = "/api/v1"
+
+
+@dataclass(frozen=True)
+class Action:
+    key: str
+    open: bool  # may an Arx system administrator do it from outside
+    why: str
+    prefixes: tuple[str, ...] = ()  # the routes the remote channel refuses before anybody is identified; () = the route asks `refuses`
+
+
+CLOSED = (
+    Action("home_bridge", False, "calls of a machine on the internal network, with no person behind them", ("/ha/bridge/ping", "/ha/bridge/directory")),
+    Action("stored_secrets", False, "the passwords and keys kept in the system", ("/system/secrets",)),
+    Action("service_identity", False, "the user of the home system that acts for Arx users", ("/identity/service-identity",)),
+    Action("service_identity_extended", False, "what the service user may do for Arx users"),
+    Action("bridge_key", False, "the key between Arx and the home system", ("/system/bridge-key",)),
+    Action("wiskey_pairing", False, "its answer carries the key between Arx and WisKey", ("/system/wiskey-pairing",)),
+    Action("backup_key", False, "the key that opens every backup copy: export and import"),
+    Action("calendar_document", False, "an address without a signed-in person; it has its own switch, feed by feed", ("/calendar/feed",)),
+    Action("door_test", False, "opens a real door; doors come in their own version, after a test on a real one"),
+    Action("factor_reset_from_anywhere", False, "the administrator's own choice that sign-in methods are reset from inside only"),
+    Action("system_admin_target", False, "who is a system administrator, and a system administrator's links, role and removal"),
+)
+OPEN = (
+    Action("recorder_connection", True, "the address and password of a recorder (the password is written, never shown)", ("/nvr/connection", "/nvr/vendors", "/recorders")),
+    Action("encoding_batches", True, "an encoding change of many cameras, and its undo", ("/nvr/encoding-batches",)),
+    Action("privacy_masks", True, "privacy masks", ("/nvr/privacy-masks",)),
+    Action("restart", True, "restarting the system", ("/system/restart",)),
+    Action("video_services", True, "which video service is used", ("/system/video-services",)),
+    Action("music_server", True, "the music server's connection (the token is written, never shown)", ("/multimedia/admin/ma-connection",)),
+    Action("cast_settings", True, "the screens that show cameras", ("/multimedia/cast/config", "/multimedia/cast/origin", "/multimedia/cast/screens", "/multimedia/cast/test")),
+    Action("tickets_address_test", True, "the test of the handlers' page address", ("/tickets/address/probe",)),
+    Action("tickets_address", True, "the public address of the handlers' page"),
+    Action("tickets_links_reset", True, "ends every live link of the tickets", ("/tickets/key/rotate",)),
+    Action("whatsapp_test", True, "a test message to a typed number", ("/messaging/whatsapp/test",)),
+    Action("arx_sign_in_settings", True, "the public address of Arx, and its passkeys"),
+    Action("arx_users_purge", True, "deleting the details of old Arx users by itself"),
+    Action("backup_targets", True, "where the backup copies go: add, change, test, another account"),
+    Action("app_sign_in", True, "the saved sign-in of the phone app"),
+    Action("partner_api", True, "the interface for partners"),
+    Action("calendar_document_switch", True, "whether a calendar's address answers from outside"),
+    Action("admin_target", True, "Arx users with a managing role that is not system administrator: create, role, link, removal"),
+)
+ACTIONS: dict[str, Action] = {a.key: a for a in (*CLOSED, *OPEN)}
+PREFIXES: dict[str, Action] = {API + p: a for a in ACTIONS.values() for p in a.prefixes}
+
+
+def of_route(rest: str) -> Action | None:
+    """The action whose routes `rest` (a path without the remote prefix) belongs to."""
+    return next((a for p, a in PREFIXES.items() if rest == p or rest.startswith(p + "/")), None)
+
+
+def is_arx_admin(conn: sqlite3.Connection, principal: Any) -> bool:
+    """A system administrator among the Arx-only users, in a session that showed the second factor."""
+    from .rbac import is_system_admin
+
+    return principal.source == "local" and bool(principal.factor_ok) and is_system_admin(conn, principal.user_id)
+
+
+def refuses(request: Any, conn: sqlite3.Connection, principal: Any, key: str) -> bool:
+    """Does this request come from outside, by somebody who may not do the action from there. The caller audits and answers in its own words."""
+    from .remote_channel import is_remote
+
+    return is_remote(request) and not (ACTIONS[key].open and is_arx_admin(conn, principal))
+
+
+def outside_actions(conn: sqlite3.Connection, principal: Any) -> list[str]:
+    return [a.key for a in OPEN] if is_arx_admin(conn, principal) else []
+
+
+def target_key(conn: sqlite3.Connection, user_id: str | None, role_id: str | None = None) -> str:
+    """Which of the two user actions it is: about a system administrator (the user now, or the role he is given), or about another manager."""
+    from .services import arx_admins
+
+    return "system_admin_target" if role_id == arx_admins.ROLE or (user_id and arx_admins.appointed_binding(conn, user_id)) else "admin_target"
+
+
+def admits(settings: Any, scope: dict[str, Any], rest: str) -> bool:
+    """The remote channel, for a route it refuses before anybody is identified: an open action, and the browser's own live session is an Arx
+    system administrator's. Only the product's session cookie counts. Any doubt is a refusal, with the answer of a route that does not exist."""
+    action = of_route(rest)
+    if action is None or not action.open or scope.get("type") != "http":
+        return False
+    from starlette.requests import HTTPConnection
+
+    from .services import app_session
+    from .services import ha_user_auth as hua
+    from .services import local_identity as li
+
+    db = getattr(getattr(scope.get("app"), "state", None), "db", None)
+    if db is None:
+        return False
+    conn_like = HTTPConnection(scope)
+    cookie = hua.session_id_of(settings, conn_like) or ""
+    try:
+        if cookie.startswith(li.COOKIE_PREFIX):
+            s = li.resolve(db, settings, conn_like, cookie, rotate=False)
+        elif cookie.startswith(app_session.COOKIE_PREFIX):
+            s = app_session.resolve(db, conn_like, cookie)
+        else:
+            return False
+        if s is None or s.gate or getattr(s, "support", False):
+            return False
+        with db.connection(mode="read", label="inside only") as conn:
+            return is_arx_admin(conn, s.principal)
+    except Exception:  # noqa: BLE001 - fail closed
+        return False

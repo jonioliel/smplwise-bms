@@ -209,8 +209,9 @@ def flag_changed() -> None:
 # ---------------------------------------------------------------- roles and the administrative rule
 
 def role_refusal(conn, role_id: str) -> str | None:
-    """Why a role can never be bound to a local identity (owner answer Q3: any role except system_admin - and so no role
-    carrying a system permission, which only system_admin holds, or identity.local.manage); None when it may be."""
+    """Why a role can never be bound to a local identity: a custom role that carries a system permission or identity.local.manage. None
+    when it may be. ARX-SYSTEM-ADMIN-2860 (owner, 2026-12-29, instead of answer Q3): system_admin itself may - who gives it, and from
+    where, is services/arx_admins.refuse_appointment."""
     from ..rbac import all_roles
     from .rbac_admin import SYSTEM_PERMISSIONS
 
@@ -218,7 +219,7 @@ def role_refusal(conn, role_id: str) -> str | None:
     if role_id not in roles:
         return "role_unknown"
     if role_id == "system_admin":
-        return "system_admin_not_allowed"
+        return None
     if set(roles[role_id]) & (set(SYSTEM_PERMISSIONS) | {"identity.local.manage"}):
         return "system_permission_not_allowed"
     return None
@@ -423,9 +424,16 @@ def _principal_of_row(row, factor_ok: bool) -> Principal:
                      source="local", via="cookie", factor_ok=factor_ok)
 
 
-def _gate_for(conn, user_id: str, must_change: bool) -> str:
+def _gate_for(conn, user_id: str, must_change: bool, factor_shown: bool) -> str:
+    """What this sign-in may do: "" everything the person holds, "change" only choose a password, "enrol" only set up the second factor.
+    ARX-SYSTEM-ADMIN-2860: a system administrator gets in only with the factor shown in this very sign-in, whatever the policy says."""
     if must_change:
         return "change"
+    if not factor_shown:
+        from ..rbac import is_system_admin
+
+        if is_system_admin(conn, user_id):
+            return "enrol"
     if not has_factor(conn, user_id) and factor_policy_required(conn, user_id):
         return "enrol"
     return ""
@@ -439,7 +447,7 @@ def _session_from_row(conn, row) -> LocalSession:
     return LocalSession(sid_hash=row["sid_hash"], principal=_principal_of_row(row, bool(row["factor_at"])), user_id=row["user_id"],
                         chain_id=row["chain_id"], kind=row["kind"], expires_at=epoch(row["expires_at"]), idle_expires_at=epoch(row["idle_expires_at"]),
                         created_at=epoch(row["created_at"]), chain_started_at=epoch(row["chain_started_at"]), last_used_at=epoch(row["last_used_at"]),
-                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"])), loaded_at=time.time(),
+                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"]), bool(row["factor_at"])), loaded_at=time.time(),
                         support=support_windows.is_support_user(conn, row["user_id"]))
 
 

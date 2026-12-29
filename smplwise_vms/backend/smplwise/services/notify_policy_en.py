@@ -131,6 +131,12 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'notify.whatsapp_number': ('Your WhatsApp number changed', 'WhatsApp notifications are paused until you confirm the number in Settings › Notifications. If you did not request this change, contact the system administrator.', 'Ended'),
     'security.lockout': ('Code lockout', 'Incorrect codes were entered and a temporary lockout remains.', 'Ended'),
     'security.second_factor_reset': ("Your account's two-step verification was reset", 'An administrator reset your two-step verification. If you did not ask, contact them. Removed: authenticator app, passkeys, phone keys, recovery codes. Turn on in “My account”.', 'Ended'),
+    'security.arx_admin_appointed': ('A system administrator was appointed',
+                                     'An Arx user got the system administrator role, with access to everything. If this was not agreed with you, check the '
+                                     'Arx users screen. Details are in the audit log.', 'Ended'),
+    'security.arx_admin_held': ('A system administrator role waits for a decision',
+                                'A restored backup brought back Arx users who were system administrators. They did not get the role: {number}. To decide: Arx users.',
+                                'Ended'),
     'security.second_factor_reset_by_admin': ('Sign-in methods reset', "An administrator reset a user's sign-in methods ({channel}). All of the user's sessions were signed out. Details are in the audit log.", 'Ended'),
     'security.password_changed_by_admin': ("An administrator's password was changed", "An administrator changed another administrator's password ({channel}). All of that administrator's sessions were signed out. Details are in the audit log.", 'Ended'),
     'security.second_factor_added': ('A sign-in method was added to your account', 'A sign-in method was added to your account: {name}. If you did not add it, remove it in “My account” and contact the system administrator.', 'Ended'),

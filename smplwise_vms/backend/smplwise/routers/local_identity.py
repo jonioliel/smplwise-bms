@@ -58,12 +58,12 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from .. import guarded_route
+from .. import guarded_route, inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import bump_permission_revision, now_iso
 from ..errors import ApiError, field_error
-from ..i18n import localize_for
+from ..i18n import localize_for, t
 from ..rbac import INSTALLATION, Principal, authorize, entry_names, is_system_admin, require, role_name, scope_name
 from ..remote_channel import csrf_reason, is_remote
 from ..services import ha_user_auth as hua
@@ -71,10 +71,10 @@ from ..services import local_identity as li
 from ..services import local_identity_store as store
 from ..services import local_passwords as lp
 from ..services import local_reset as lr
-from ..services import notify_mail_people, notify_parting, notify_sources, presence, revocation, support_windows
+from ..services import arx_admins, notify_mail_people, notify_parting, notify_sources, presence, revocation, support_windows
 from ..services import second_factor as sf
 from ..services.local_identity_end import end_access as _end_access
-from ..services.rbac_admin import keep_an_admin
+from ..services.rbac_admin import LOCAL_ROLE_HE, keep_an_admin
 from ._common import rid as _rid
 from ..wire import local_identity as W
 from ..wire import wire
@@ -449,10 +449,17 @@ def _user_dict(conn: sqlite3.Connection, row: sqlite3.Row, live: dict[str, int] 
     return entry_names(conn, reader)([out])[0] if out["scope_type"] == "camera" else out  # CAMERA-DENY-REST-2790
 
 
-def _admin_target_local_only(request: Request, admin: bool) -> None:
+def _target_refused(request: Request, conn: sqlite3.Connection, principal: Principal, user_id: str | None, role_id: str | None = None) -> bool:
+    """ARX-SYSTEM-ADMIN-2860: an administrative target from outside - `admin_target` or `system_admin_target` of inside_only.py."""
+    return inside_only.refuses(request, conn, principal, inside_only.target_key(conn, user_id, role_id))
+
+
+def _admin_target_local_only(request: Request, admin: bool, conn: sqlite3.Connection | None = None, principal: Principal | None = None, user_id: str | None = None,
+                             role_id: str | None = None) -> None:
     """Owner answer Q3: everything that mints a secret for (or creates) an administrative target is local-channel only; the
-    refusal looks like a route that does not exist on the remote channel (BLOCKED_ON_REMOTE style)."""
-    if admin and is_remote(request):
+    refusal looks like a route that does not exist on the remote channel (BLOCKED_ON_REMOTE style). Who else may: _target_refused (nobody, when the caller does not
+    say who asks)."""
+    if admin and (is_remote(request) if conn is None or principal is None else _target_refused(request, conn, principal, user_id, role_id)):
         raise ApiError(404, "not_found", "Not found")
 
 
@@ -485,7 +492,7 @@ def _guard_removal(conn: sqlite3.Connection, principal: Principal, request: Requ
         last = admin and _last_admin(conn, user_id)
     except Exception:  # noqa: BLE001 - fail closed: an undecidable administrator check never lets the removal through
         raise refuse(409, "last_admin", last_he, "admin_check_failed") from None
-    if admin and is_remote(request):
+    if admin and _target_refused(request, conn, principal, user_id):
         audit(conn, actor=principal, action=action, decision="denied", resource_type="user", resource_id=user_id, reason="local_admin_target_remote",
               request_id=_rid(request))
         raise ApiError(404, "not_found", "Not found")
@@ -522,7 +529,9 @@ def list_local_users(request: Request, include_deleted: bool = Query(False), pri
             "password_min": li.password_min(conn),
             # CR-LOCAL-ID-SWITCH-2442: may THIS person turn the feature on / off (PATCH /settings `security.local_identity` asks the same
             # question and is the authority; this only tells the tab whether to offer the switch)
-            "can_switch": is_system_admin(conn, principal.user_id)}
+            "can_switch": not arx_admins.is_arx(principal) and is_system_admin(conn, principal.user_id),
+            "can_appoint": not arx_admins.is_arx(principal) and not is_remote(request) and is_system_admin(conn, principal.user_id),
+            "held_admins": arx_admins.held_rows(conn)}
 
 
 def _passkey_first_allowed(conn: sqlite3.Connection) -> bool:
@@ -551,7 +560,7 @@ def _username_taken(conn: sqlite3.Connection, key: str) -> bool:
     return any(li.username_key(r[0]) == key for r in store.directory_usernames(conn))
 
 
-def _check_role(conn: sqlite3.Connection, principal: Principal, role_id: str, scope: tuple[str, str]) -> None:
+def _check_role(conn: sqlite3.Connection, principal: Principal, request: Request, user_id: str, role_id: str, scope: tuple[str, str]) -> None:
     from .access import _scope_exists, check_delegation
 
     reason = li.role_refusal(conn, role_id)
@@ -559,11 +568,13 @@ def _check_role(conn: sqlite3.Connection, principal: Principal, role_id: str, sc
         raise ApiError(422, "role_unknown", "תפקיד לא מוכר.")
     if reason:
         audit(conn, actor=principal, action="identity.local.user.role_refused", decision="denied", resource_type="role", resource_id=role_id, reason=reason)
-        raise ApiError(422, "role_not_allowed_for_local_user", "התפקיד הזה אינו ניתן למשתמש Arx (מנהל מערכת והרשאות מערכת שמורים למשתמשי תשתית המערכת).",
+        raise ApiError(422, "role_not_allowed_for_local_user", LOCAL_ROLE_HE,
                        details={"role_id": role_id, "reason": reason})
     if not _scope_exists(conn, *scope):
         raise ApiError(422, "scope_unknown", "ההיקף (אתר / מבנה / קומה / מצלמה) לא נמצא.")
     check_delegation(conn, principal, role_id, scope, "user", None, op="bind", effect="allow")
+    if role_id == arx_admins.ROLE:  # ARX-SYSTEM-ADMIN-2860: before anything is written, with its own words (not the shape of a missing route)
+        arx_admins.refuse_appointment(conn, principal, "user", user_id, remote=is_remote(request))
 
 
 def _bind(conn: sqlite3.Connection, principal: Principal, request: Request, user_id: str, role_id: str, scope: tuple[str, str]) -> str:
@@ -625,10 +636,10 @@ def _create_local_user(body: LocalUserCreate, request: Request, principal: Princ
     email = _validate_email(body.email)
     notes = _clean_text(body.notes, "notes")
     scope = (body.scope_type, body.scope_id)
-    _check_role(conn, principal, body.role_id, scope)
+    _check_role(conn, principal, request, "l_", body.role_id, scope)  # the user has no id yet
     admin = li.role_is_admin(conn, body.role_id)
     try:
-        _admin_target_local_only(request, admin)
+        _admin_target_local_only(request, admin, conn, principal, None, body.role_id)
     except ApiError as exc:
         _create_refused(conn, principal, request, exc, "admin_target_remote")
         exc.create_refusal_audited = True  # type: ignore[attr-defined]
@@ -816,6 +827,8 @@ def patch_local_user(user_id: str, body: LocalUserPatch, request: Request, princ
                 bump_permission_revision(conn)
             action = "identity.local.user.disabled"
         else:
+            if arx_admins.appointed_binding(conn, user_id) is not None:  # ARX-SYSTEM-ADMIN-2860: it gives the role back, so the same rule
+                arx_admins.refuse_appointment(conn, principal, "user", user_id, remote=is_remote(request))
             store.enable_user(conn, user_id)
             revocation.changed([user_id])
             action = "identity.local.user.enabled"
@@ -864,9 +877,14 @@ def change_local_role(user_id: str, body: RoleBody, request: Request, principal:
     _manage(conn, principal)
     row = _user_row(conn, user_id)
     scope = (body.scope_type, body.scope_id)
-    _check_role(conn, principal, body.role_id, scope)
+    if user_id == principal.user_id:  # ARX-SYSTEM-ADMIN-2860: nobody but an administrator of the home system could give it back
+        audit(conn, actor=principal, action="identity.local.user.role_changed", decision="denied", resource_type="user", resource_id=user_id, reason="self_target",
+              request_id=_rid(request))
+        raise ApiError(409, "self_target", t("rbac.self_target"))
+    _check_role(conn, principal, request, user_id, body.role_id, scope)
+    held = arx_admins.is_held(conn, user_id)  # any role that is given now is the decision
     admin = li.role_is_admin(conn, body.role_id)
-    _admin_target_local_only(request, admin)
+    _admin_target_local_only(request, admin, conn, principal, user_id, body.role_id)
     before = _binding(conn, user_id)
     store.savepoint(conn, "usr2_role")
     try:
@@ -885,9 +903,25 @@ def change_local_role(user_id: str, body: RoleBody, request: Request, principal:
     audit(conn, actor=principal, action="identity.local.user.role_changed", decision="allowed", resource_type="user", resource_id=user_id, request_id=_rid(request),
           details={"before": {"role_id": before["role_id"], "scope": f"{before['scope_type']}:{before['scope_id']}"} if before is not None else None,
                    "after": {"role_id": body.role_id, "scope": f"{scope[0]}:{scope[1]}", "binding_id": bid}, "admin": admin,
-                   **({"reset_mode_switched": "manager_only"} if reset_switched else {})})
+                   **({"reset_mode_switched": "manager_only"} if reset_switched else {}), **({"held_ended": True} if held else {})})
     revocation.mark([user_id])
+    if body.role_id == arx_admins.ROLE:
+        li.close_sockets_from_thread()  # insert_binding ended the sessions: the next sign-in shows the second factor
     return localize_for(conn, principal, _user_dict(conn, _user_row(conn, user_id), reader=principal))  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
+
+
+@router.delete("/identity/local-users/{user_id}/held-admin", **wire(W.LocalUser))
+def decline_held_admin(user_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """ARX-SYSTEM-ADMIN-2860: the role a restore brought back is not given. (Giving it is `PUT .../role`, as for anybody.) The user stays
+    without a role until one is chosen."""
+    _manage(conn, principal)
+    row = _user_row(conn, user_id)
+    if not arx_admins.is_held(conn, user_id):
+        raise ApiError(404, "not_held", "אין תפקיד שמחכה להחלטה למשתמש הזה.")
+    arx_admins.refuse_appointment(conn, principal, "user", user_id, remote=is_remote(request))  # who may give the role is who may say no
+    arx_admins.clear(conn, user_id)
+    audit(conn, actor=principal, action="identity.local.admin_held", decision="denied", resource_type="user", resource_id=user_id, reason="declined", request_id=_rid(request))
+    return localize_for(conn, principal, _user_dict(conn, row, reader=principal))
 
 
 @router.post("/identity/local-users/{user_id}/link", **wire(W.LocalUserLink))
@@ -900,7 +934,7 @@ def issue_local_link(user_id: str, body: LinkBody, request: Request, principal: 
     b = _binding(conn, user_id)
     admin = admin or bool(b and li.role_is_admin(conn, b["role_id"]))
     if user_id != principal.user_id:
-        _admin_target_local_only(request, admin)
+        _admin_target_local_only(request, admin, conn, principal, user_id)
     channel = "remote" if is_remote(request) else "local"
 
     def refuse(status: int, code: str, message: str, reason: str) -> ApiError:

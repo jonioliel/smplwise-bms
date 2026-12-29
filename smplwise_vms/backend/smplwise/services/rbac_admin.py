@@ -17,14 +17,14 @@ from typing import Any, Iterator
 from fastapi import Request
 from pydantic import BaseModel, Field
 
-from .. import correlation_id
+from .. import correlation_id, inside_only
 from ..audit import audit
 from ..db import bump_permission_revision, get_setting, new_id, now_iso, permission_revision, unlocked
 from ..errors import ApiError
 from ..i18n import CATALOGUE, t, text
 from ..rbac import Evaluator, INSTALLATION, LEGACY_PERMISSIONS, LOCAL_ID_PREFIX, Principal, ROLES, STATION, STATION_PERMISSIONS, all_roles, authorize, camera_floors, effective_permissions, entry_names, expand_legacy, permissions_anywhere, admin_count as rbac_admin_count, require, role_name, role_permissions, scope_name
 from ..remote_channel import is_remote
-from . import customer_rights, playback as pb, revocation
+from . import arx_admins, customer_rights, playback as pb, revocation
 from .timeutil import parse_utc
 
 
@@ -1035,9 +1035,13 @@ def validate_binding(conn: sqlite3.Connection, principal: Principal, body: Bindi
             audit(conn, actor=principal, action="rbac.bind", decision="denied", resource_type="user", resource_id=body.subject_id, reason="service_account",
                   details={"role_id": body.role_id})
             raise ApiError(422, "service_account", service_identity.SERVICE_ACCOUNT_HE)
+    if body.role_id == "system_admin" and body.effect == "allow":
+        arx_admins.refuse_appointment(conn, principal, body.subject_kind, body.subject_id, remote=True if request is None else is_remote(request))
     if body.subject_kind == "user" and body.subject_id.startswith(LOCAL_ID_PREFIX):
         # USR2-FIX F1: without a request the channel is unknown - fail closed (treated as remote)
-        local_binding_check(conn, principal, body.subject_id, body.role_id, body.effect, remote=True if request is None else is_remote(request))
+        # ARX-SYSTEM-ADMIN-2860: `admin_target` of inside_only.py - an Arx system administrator gives a managing role from outside too
+        local_binding_check(conn, principal, body.subject_id, body.role_id, body.effect,
+                            remote=True if request is None else inside_only.refuses(request, conn, principal, "admin_target"))
     dup =conn.execute(
         _active_bindings_sql("AND subject_kind = ? AND subject_id = ? AND role_id = ? AND scope_type = ? AND scope_id = ? AND effect = ?"),
         (now_iso(), body.subject_kind, body.subject_id, body.role_id, body.scope_type, body.scope_id, body.effect),
@@ -1052,8 +1056,9 @@ LOCAL_DENY_HE = t("rbac.local_deny")
 
 
 def local_binding_check(conn: sqlite3.Connection, principal: Principal, user_id: str, role_id: str, effect: str, *, remote: bool = True) -> None:
-    """USR2 section 12.1 (owner answer Q3): an Arx-only identity holds exactly ONE allow binding - any role except system_admin
-    (and no role with a system permission) - never a deny, never a second binding. Every refusal is audited.
+    """USR2 section 12.1 (owner answer Q3): an Arx-only identity holds exactly ONE allow binding - never a custom role with a system
+    permission, never a deny, never a second binding. Every refusal is audited. ARX-SYSTEM-ADMIN-2860: system_admin too, after
+    arx_admins.refuse_appointment (validate_binding).
     USR2-FIX F1 (CR-USR2 §1a.3): a role carrying an administrative permission is given to a local identity only from the local
     (Ingress) channel - on the remote channel (or when the caller's channel is unknown: `remote` defaults to True, fail closed)
     the refusal looks exactly like the dedicated routes' (404 `not_found`, as if the route did not exist), audited
@@ -1096,11 +1101,14 @@ def insert_binding(conn: sqlite3.Connection, principal: Principal, request: Requ
     """Write one already-validated binding: bump the permission revision, audit (ids only) with the subject's
     before/after binding summary. Returns (binding id, permission revision). The caller terminates sessions.
     MFA-RESET-HARDENING-2510: a binding that makes someone a system administrator (`system_admin`, allow) is a conditional once-action -
-    while step-up applies to the caller it needs a once-proof (services/step_up.require_once_when_on; nothing with step-up off)."""
-    if body.role_id == "system_admin" and body.effect == "allow" and request is not None:
-        from . import step_up
+    while step-up applies to the caller it needs a once-proof (services/step_up.require_once_when_on; nothing with step-up off).
+    ARX-SYSTEM-ADMIN-2860: the one place that appoints an Arx-only user (arx_admins.record) - the rule is asked here again."""
+    if body.role_id == "system_admin" and body.effect == "allow":
+        arx_admins.refuse_appointment(conn, principal, body.subject_kind, body.subject_id, remote=True if request is None else is_remote(request))
+        if request is not None:
+            from . import step_up
 
-        step_up.require_once_when_on(conn, request, principal, step_up.ONCE_ADMIN_ROLE)
+            step_up.require_once_when_on(conn, request, principal, step_up.ONCE_ADMIN_ROLE)
     with keep_an_admin(conn):
         if body.subject_kind == "user":
             _ensure_user_row(conn, body.subject_id)
@@ -1118,6 +1126,11 @@ def insert_binding(conn: sqlite3.Connection, principal: Principal, request: Requ
         audit(conn, actor=principal, action="rbac.bind", decision="allowed", resource_type=body.subject_kind, resource_id=body.subject_id, request_id=_rid(request), details=details)
         if body.subject_kind == "user" and body.subject_id.startswith(LOCAL_ID_PREFIX) and body.effect == "allow":
             _invalidate_links_on_admin_role(conn, principal, request, body.subject_id, body.role_id)
+            if body.role_id != "emergency_open" and arx_admins.record(conn, body.subject_id, body.role_id, bid, principal.user_id):
+                from . import local_identity, notify_sources
+
+                local_identity.revoke_user_sessions(conn, body.subject_id, "admin")  # the next sign-in shows the second factor, or sets it up
+                notify_sources.arx_admin_appointed(conn)
     return bid, rev
 
 
@@ -1145,10 +1158,15 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
     only allow-listed roles inside their reach, never their own) and the last-administrator guard."""
     scope = (b["scope_type"], b["scope_id"])
     check_delegation(conn, principal, b["role_id"], scope, b["subject_kind"], b["subject_id"], op="unbind", effect=b["effect"])
+    if arx_admins.is_arx(principal) and b["subject_kind"] == "user" and b["subject_id"] == principal.user_id:
+        # ARX-SYSTEM-ADMIN-2860: nobody but an administrator of the home system could give it back
+        raise _refuse(conn, principal, "rbac.unbind", scope, "self_target", t("rbac.self_target"), {"role_id": b["role_id"]}, status=409)
     with keep_an_admin(conn):
         before = _binding_summary(conn, b["subject_kind"], b["subject_id"])
         rev = bump_permission_revision(conn)
         conn.execute("UPDATE bindings SET revoked_at = ? WHERE id = ?", (now_iso(), b["id"]))
+        if b["role_id"] == "system_admin" and b["subject_kind"] == "user" and b["subject_id"].startswith(LOCAL_ID_PREFIX):
+            arx_admins.clear(conn, b["subject_id"])
         details: dict[str, Any] = {"binding_id": b["id"], "role_id": b["role_id"], "scope": f"{b['scope_type']}:{b['scope_id']}", "before": before,
                                    "after": _binding_summary(conn, b["subject_kind"], b["subject_id"]), "revision": rev}
         if b["subject_kind"] == "group":

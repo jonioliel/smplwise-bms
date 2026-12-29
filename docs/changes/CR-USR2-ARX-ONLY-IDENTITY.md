@@ -19,6 +19,8 @@ agents' operating contract); the lead / owner updates its wording, and until the
 
 ## 1. The amendment (normative text)
 
+Amended by `ARX-SYSTEM-ADMIN-2860.md` (owner, 29.12.2026): a local identity may hold `system_admin`, and items 1a, 1a.1 and 1a.3 below are read with it.
+
 > **§1a (USR2).** Two identity sources exist: **Home Assistant** (unchanged, the default, and the only source that can hold
 > `system_admin`) and the **Arx local store** (`users.source = 'local'`, ids `l_` + 26 characters), for people who must never hold a
 > Home Assistant account. The feature is behind the setting `security.local_identity` (`off` by default; only a VMS system

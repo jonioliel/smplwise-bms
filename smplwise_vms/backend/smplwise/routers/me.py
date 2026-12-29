@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, Request, WebSocket
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
-from .. import __version__
+from .. import __version__, inside_only
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..capabilities import may_see_recorders, resolve as resolve_capabilities
 from ..db import Database, get_setting, now_iso, permission_revision
@@ -107,6 +107,8 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
             "gate": getattr(s, "gate", "") or None,
             "must_change_password": bool(cred and cred["must_change"]),
             "reset_mode": cred["reset_mode"] if cred else "manager_only",
+            # ARX-SYSTEM-ADMIN-2860: what of inside_only.py this session may do from outside; the screens show these actions
+            "outside_actions": inside_only.outside_actions(conn, principal),
             # USR2 phase 4: a usable passkey is a factor too (Q3); the shell offers the passkey section from these
             "passkeys": len(local_passkeys.usable_rows(conn, principal.user_id)),
             "factor_enrolled": local_passkeys.has_factor(conn, principal.user_id),

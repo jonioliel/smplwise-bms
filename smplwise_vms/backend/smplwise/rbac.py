@@ -147,8 +147,8 @@ class Principal:
 
 # USR2 (owner answer Q3, docs/changes/CR-USR2-ARX-ONLY-IDENTITY.md): the administrative permissions. A local (Arx-only) principal
 # can use one of them only in a session whose sign-in presented a TOTP code; until then authorize() refuses it with the reason
-# `second_factor_required` (fail closed). The system permissions themselves never reach a local identity (only system_admin
-# holds them and system_admin is never bound to one); they are listed so the rule stays true if a role ever changes.
+# `second_factor_required` (fail closed). The system permissions reach a local identity only through system_admin, which an administrator
+# of the home system gives from inside (ARX-SYSTEM-ADMIN-2860, services/arx_admins.py).
 LOCAL_ADMIN_PERMISSIONS = frozenset({
     "rbac.assign", "identity.directory.read", "system.configure", "identity.local.manage",
     "rbac.roles.manage", "sources.configure", "audit.read", "backup.manage", "nvr.configure", "system.update",
@@ -319,9 +319,12 @@ def _active_bindings(conn: sqlite3.Connection, principal: Principal) -> list[sql
             raise
         rows = conn.execute(_BINDINGS_SQL.format(limits="0"), args).fetchall()  # a database from before migration 0260: nobody is limited
     if str(principal.user_id or "").startswith(LOCAL_ID_PREFIX):
-        # USR2 defence in depth: a local identity never holds system_admin, and never anything through a group (the routes refuse
-        # both; a row written behind their back - a restored archive, a hand edit - still grants nothing)
-        rows = [b for b in rows if b["role_id"] != "system_admin" and b["subject_kind"] == "user"]
+        # USR2 defence in depth: a local identity never holds anything through a group (the routes refuse it). ARX-SYSTEM-ADMIN-2860: and
+        # system_admin only by the binding an administrator of the home system gave here - a row written behind the routes' back (a
+        # restored archive, a hand edit) still grants nothing
+        from .services import arx_admins
+
+        rows = arx_admins.counts(conn, str(principal.user_id), rows)
     # SUPPORT-WINDOW-2670: the user of a support window holds its own internal role while the window is open and nothing else, ever; on
     # anybody else that role grants nothing
     from .services import support_windows
@@ -655,10 +658,9 @@ def is_system_admin(conn: sqlite3.Connection, user_id: str) -> bool:
     deny of that role. It answers "is THIS user a system administrator" (the administrator-only routes, require_system_admin;
     the directory sync). It is NOT the installation's administrator COUNT: that is admin_count below (lead decision L5), which the
     last-administrator guard and the setup wizard use. A Home Assistant admin flag alone never makes anyone one (it is information
-    only). Callers check the active flag themselves (require_system_admin does, through require()). USR2: never true for a local
-    (Arx-only) identity."""
-    if str(user_id or "").startswith(LOCAL_ID_PREFIX):
-        return False
+    only). Callers check the active flag themselves (require_system_admin does, through require()). ARX-SYSTEM-ADMIN-2860: true for an
+    Arx-only identity that was appointed here (services/arx_admins). It knows a user, not a sign-in: that the session showed the second
+    factor is checked when the session is opened (services/local_identity._gate_for)."""
     admin = False
     for b in _active_bindings(conn, Principal(user_id=user_id, username="", display_name="", source="internal")):
         if b["role_id"] != "system_admin" or (b["scope_type"], b["scope_id"]) != INSTALLATION:
@@ -743,7 +745,7 @@ def admin_count(conn: sqlite3.Connection) -> int:
         uid = u["id"]
         if uid in ha_off:
             continue
-        if u["source"] == "local":  # USR2: never without the second factor, and a count has no session (local_factor_gate)
+        if u["source"] == "local":  # USR2: a count has no session (local_factor_gate). ARX-SYSTEM-ADMIN-2860: one of the home system always stays
             continue
         local = str(uid or "").startswith(LOCAL_ID_PREFIX)
         groups = members.get(uid, set())

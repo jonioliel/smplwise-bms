@@ -35,7 +35,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .. import guarded_route
+from .. import guarded_route, inside_only
 from ..audit import audit
 from ..auth import settings_of, touch_user
 from ..errors import ApiError
@@ -524,24 +524,25 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...), caller: Cal
     with _db(request).connection(label="app_refresh.settings.update") as conn:
         touch_user(conn, caller.principal)
         _require_admin(conn, caller, request, "auth.app_refresh.settings")
+        shut = inside_only.refuses(request, conn, caller.principal, "app_sign_in")
         if not svc.take("app_refresh.settings", "*", svc.RATE_SETTINGS):
             raise ApiError(429, "rate_limited", svc.RATE_HE, retryable=True)
-        if remote and body.get(svc.FEATURE_KEY) == "on" and not svc.enabled(conn):
+        if shut and body.get(svc.FEATURE_KEY) == "on" and not svc.enabled(conn):
             audit(conn, actor=caller.principal, action="auth.app_refresh.feature_enabled", decision="denied", resource_type="installation",
                   resource_id="app_refresh", reason="local_channel_only", request_id=_rid(request))
             raise ApiError(403, "local_channel_only", "את הכניסה השמורה באפליקציה מפעילים רק מתוך הרשת המקומית.")
-        if remote and body.get(xs.FEATURE_KEY) == "on" and xs.mode(conn) != "on":
+        if shut and body.get(xs.FEATURE_KEY) == "on" and xs.mode(conn) != "on":
             # SESSIONEXCH2: switching the WebView session exchange on is a local-channel act (like the saved sign-in itself); off works anywhere
             audit(conn, actor=caller.principal, action="auth.app_session.feature_enabled", decision="denied", resource_type="installation",
                   resource_id="app_session", reason="local_channel_only", request_id=_rid(request))
             raise ApiError(403, "local_channel_only", "את חיבור מסך האפליקציה מפעילים רק מתוך הרשת המקומית.")
         wanted = body.get(svc.DEVICE_KEY_KEY)
-        if remote and _attestation_weakened(conn, body):
+        if shut and _attestation_weakened(conn, body):
             # ATTEST232: lowering the attestation mode or minimum level, or replacing the trust roots, is a local-channel act
             audit(conn, actor=caller.principal, action="auth.app_refresh.settings", decision="denied", resource_type="installation",
                   resource_id="app_refresh", reason="local_channel_only", request_id=_rid(request), details={"attestation": True})
             raise ApiError(403, "local_channel_only", "את דרישת אימות החומרה מחלישים או משנים רק מתוך הרשת המקומית.")
-        if remote and wanted in svc.DEVICE_KEY_MODES and svc.mode_rank(wanted) < svc.mode_rank(svc.device_key_mode(conn)):
+        if shut and wanted in svc.DEVICE_KEY_MODES and svc.mode_rank(wanted) < svc.mode_rank(svc.device_key_mode(conn)):
             # APPREFRESH2: weakening the device-key mode is a local-channel act (like switching the feature on); raising it works anywhere
             audit(conn, actor=caller.principal, action="auth.app_refresh.settings", decision="denied", resource_type="installation",
                   resource_id="app_refresh", reason="local_channel_only", request_id=_rid(request), details={svc.DEVICE_KEY_KEY: wanted})

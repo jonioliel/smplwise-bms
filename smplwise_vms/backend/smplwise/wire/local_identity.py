@@ -126,6 +126,14 @@ class LocalUserPasswordSet(LocalUser):
     links_invalidated: int
 
 
+class LocalHeldAdmin(WireModel):
+    """ARX-SYSTEM-ADMIN-2860: a user a restore brought back as a system administrator; the role waits for a decision."""
+    id: str
+    username: str
+    display_name: str
+    at: str
+
+
 class LocalUserList(WireModel):
     """`GET /identity/local-users`: the users and what the tab offers."""
     enabled: bool
@@ -137,6 +145,8 @@ class LocalUserList(WireModel):
     passkey_first_allowed: bool
     password_min: int
     can_switch: bool
+    can_appoint: bool  # ARX-SYSTEM-ADMIN-2860: may this person, from here, make an Arx user a system administrator
+    held_admins: list[LocalHeldAdmin]
 
 
 class LocalLink(WireModel):

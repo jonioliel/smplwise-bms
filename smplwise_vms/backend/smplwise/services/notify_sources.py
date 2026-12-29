@@ -920,6 +920,20 @@ def password_changed_by_admin(conn: sqlite3.Connection, *, remote: bool) -> None
                                          link="#/system/notifications", origin={"kind": "password"}))
 
 
+@safe
+def arx_admin_appointed(conn: sqlite3.Connection) -> None:
+    """ARX-SYSTEM-ADMIN-2860: the managers hear of every appointment, never who (services/rbac_admin.insert_binding, inside its transaction)."""
+    notify.emit_full(conn, notify.Signal("security.arx_admin_appointed", "system", "installation", dedupe_key=f"security.arx_admin_appointed:{notify.new_id()}",
+                                         params={}, link="#/system/access?tab=local", origin={"kind": "arx_admin"}))
+
+
+@safe
+def arx_admin_held(conn: sqlite3.Connection, number: int) -> None:
+    """ARX-SYSTEM-ADMIN-2860: a restore left `number` people without the role until somebody decides (services/backup.restore)."""
+    notify.emit_full(conn, notify.Signal("security.arx_admin_held", "system", "installation", dedupe_key=f"security.arx_admin_held:{notify.new_id()}",
+                                         params={"number": number}, link="#/system/access?tab=local", origin={"kind": "arx_admin"}))
+
+
 FACTOR_NAMES_HE = {"totp": sysnote("bell.factor.totp"), "passkey": sysnote("bell.factor.passkey")}  # I18N-FOLLOWUP-2632: notes
 
 

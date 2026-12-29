@@ -315,6 +315,14 @@ SOURCES: tuple[Source, ...] = (
     _s("security.password_changed_by_admin", "מנהל החליף סיסמה של מנהל אחר", "security", "alert", "הוחלפה סיסמה של מנהל",
        "מנהל החליף את הסיסמה של מנהל אחר ({channel}). כל הכניסות של אותו מנהל נותקו. פרטים באודיט.", window_s=3600, who="managers",
        subject="system", resolves=False, app=True),
+    # ARX-SYSTEM-ADMIN-2860: an Arx user was made a system administrator, or a restore brought the role back and it waits for a decision.
+    # Content-free like the notice above: the audit log names who and whom
+    _s("security.arx_admin_appointed", "משתמש Arx מונה למנהל מערכת", "security", "alert", "מונה מנהל מערכת",
+       "משתמש Arx קיבל את התפקיד מנהל מערכת, עם גישה לכול. אם זה לא תואם איתך, בדוק במסך משתמשי Arx. פרטים באודיט.", window_s=3600, who="managers",
+       subject="system", resolves=False),
+    _s("security.arx_admin_held", "תפקיד מנהל מערכת מחכה להחלטה אחרי שחזור", "security", "alert", "תפקיד מנהל מערכת מחכה להחלטה",
+       "שחזור גיבוי החזיר משתמשי Arx שהיו מנהלי מערכת. הם לא קיבלו את התפקיד: {number}. להחלטה: משתמשי Arx.", window_s=3600, who="managers",
+       subject="system", resolves=False),
     # MFA-DEVICEKEY-2490 (design 8.3): a phone key was added to the account - the account's own user is told on every device (never the key,
     # never the label they typed)
     # MFA-SECFIX-2500 SR-3: an authenticator app or a passkey was added to the account - the account's own user is told on every device
