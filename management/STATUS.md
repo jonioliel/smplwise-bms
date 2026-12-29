@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-28T10:46:10.814941+00:00
+Generated: 2026-12-29T03:45:31.963357+00:00
 
-Tasks: 1460 | Requirements: 1576 | Tests: 1593 | Screens: 32
+Tasks: 1467 | Requirements: 1583 | Tests: 1600 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -11,16 +11,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 39
 - BLOCKED: 27
-- DONE: 566
+- DONE: 568
 - IN_PROGRESS: 3
-- REVIEW: 825
+- REVIEW: 830
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 491
+- V2: 498
 - V3: 3
 
 ## Blockers
@@ -1437,7 +1437,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SHIFT-RING-WHATSAPP-2820](tasks/SHIFT-RING-WHATSAPP-2820.md) | V2 | REVIEW | Every ring of a shift is one WhatsApp message to each person | — |
 | [CALL-ON-WALL-KIOSK-2830](tasks/CALL-ON-WALL-KIOSK-2830.md) | V2 | REVIEW | A call from a door station on a wall display and on the kiosk page, a setting of each screen | TALK-OUT-THEN-RING-2820 |
 | [REQUIRED-FIELD-SEEN-2830](tasks/REQUIRED-FIELD-SEEN-2830.md) | V2 | REVIEW | A form that is not saved because of a field goes to that field | FORM-ERROR-SEEN-2820 |
-| [RELEASE-2830-TRAIN](tasks/RELEASE-2830-TRAIN.md) | V2 | REVIEW | Release 2.83.0: the train, its full gate and its publish | RELEASE-2820-TRAIN |
+| [RELEASE-2830-TRAIN](tasks/RELEASE-2830-TRAIN.md) | V2 | DONE | Release 2.83.0: the train, its full gate and its publish | RELEASE-2820-TRAIN |
 | [ALARM-PAGES-2830](tasks/ALARM-PAGES-2830.md) | V2 | REVIEW | Closing the alarm pages takes the alarm off every screen | — |
 | [AREA-RULE-2830](tasks/AREA-RULE-2830.md) | V2 | REVIEW | The mark or the area decides | — |
 | [AREA-RULE-DOORS-2830](tasks/AREA-RULE-DOORS-2830.md) | V2 | REVIEW | Opening a door has its own setting | — |
@@ -1515,3 +1515,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [LIVE-SPECS-2830](tasks/LIVE-SPECS-2830.md) | V2 | REVIEW | Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only) | — |
 | [RESIDENT-VIEW-SUMS-2830](tasks/RESIDENT-VIEW-SUMS-2830.md) | V2 | REVIEW | The customer's card shows the sum of a bill as the residents' app shows it | — |
 | [STICKER-BACKUP-NAMED-2830](tasks/STICKER-BACKUP-NAMED-2830.md) | V2 | REVIEW | The tables of the stickers in what a backup holds | — |
+| [RELEASE-2831-TRAIN](tasks/RELEASE-2831-TRAIN.md) | V2 | DONE | Release 2.83.1: the train, its full gate and its publish | RELEASE-2830-TRAIN |
+| [BACKUP-KEEPS-RULES-2850](tasks/BACKUP-KEEPS-RULES-2850.md) | V2 | REVIEW | Four choices of an installation are part of its backup | — |
+| [EMERGENCY-NEVER-WAITS-2850](tasks/EMERGENCY-NEVER-WAITS-2850.md) | V2 | REVIEW | An emergency and disarming wait for nothing | — |
+| [HA-CONNECT-HANG-2850](tasks/HA-CONNECT-HANG-2850.md) | V2 | REVIEW | A connection that is taken and never answered | — |
+| [UPGRADE-NOTICE-2850](tasks/UPGRADE-NOTICE-2850.md) | V2 | REVIEW | The notices after an upgrade count from the right release | — |
+| [DISARM-NOT-CURRENT-2850](tasks/DISARM-NOT-CURRENT-2850.md) | V2 | REVIEW | Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md) | — |
+| [TESTS-SILENT-STALE-2850](tasks/TESTS-SILENT-STALE-2850.md) | V2 | REVIEW | Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day | — |
