@@ -51,14 +51,15 @@ export const myCalendar = (from: string, to: string) => get<{ occurrences: Occur
 /** FIX-MH5-2573 (MH5-11): `client_request_id` - the same id again answers the first event instead of adding a second one. */
 export const createEvent = (body: { calendar_id: string; kind: 'event' | 'booking'; title: string; start: string; end: string; client_request_id?: string }) =>
   post<{ event: { id: string }; state: string }>('calendar/events', body);
-export const cancelEvent = (id: string, state: string, revision?: string | number, occurrenceStart?: string | null) =>
-  post<unknown>(`calendar/events/${encodeURIComponent(id)}/${state === 'pending' ? 'withdraw' : 'cancel'}`, cancelBody(state, revision, occurrenceStart));
+export const cancelEvent = (id: string, state: string, revision?: string | number, occurrenceStart?: string | null, series = false) =>
+  post<unknown>(`calendar/events/${encodeURIComponent(id)}/${state === 'pending' ? 'withdraw' : 'cancel'}`, cancelBody(state, revision, occurrenceStart, series));
 
-/** SCR-04: the cancel body - one date of a series names its local key (scope "occurrence", as the full interface sends it); without a
- * key the server's default is the whole series, so only an explicit "the whole series" choice may send none. A withdrawal is the request. */
-export function cancelBody(state: string, revision?: string | number, occurrenceStart?: string | null): Record<string, unknown> {
+/** SCR-04: the cancel body - one date of a series names its local key (scope "occurrence", as the full interface sends it); the whole
+ * series is named too (CALENDAR-REST-2850: a date that was moved has an entry of its own). A withdrawal is the request. */
+export function cancelBody(state: string, revision?: string | number, occurrenceStart?: string | null, series = false): Record<string, unknown> {
   const body: Record<string, unknown> = revision !== undefined && revision !== null && revision !== '' ? { revision } : {};
   if (state !== 'pending' && occurrenceStart) Object.assign(body, { scope: 'occurrence', occurrence_start: occurrenceStart });
+  else if (state !== 'pending' && series) body.scope = 'series';
   return body;
 }
 

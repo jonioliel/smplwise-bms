@@ -23,6 +23,11 @@ Metrics (string scans of frontend/src/**/*.ts|css after the comments are removed
                      reviewed allow-list (scripts/design_ratchet_scroll_allow.json, SCROLL-AUDIT-2480: dialogs, pickers, sideways
                      strips, viewers, the shell, the long-lists `scroll` fallback, settings / editors, side panels, phone-only rules)
                      is not counted: the metric is the real debt, a list on a control screen that scrolls
+  option-old-mark    an <option> marked with ?selected=${...} (LIST-RATCHET-2850). An option that somebody picked by hand no longer
+                     follows that attribute, so the list can show another value than the one that is saved. Counted per option, also
+                     in an html`` part built away from its <select>
+  option-half-marked a <select> with some options marked (?selected / .selected) and some not: when the value is none of the marked
+                     ones nothing says so, and the list keeps or picks another option
 
 Usage:
   python scripts/design_ratchet.py                 check (exit 0 = no count above the baseline, 1 = a count went up, 2 = usage)
@@ -68,6 +73,11 @@ _SWITCH = re.compile(r"role\s*=\s*[\"']switch[\"']|type\s*=\s*[\"']checkbox[\"']
 # not counted - the home screen's own `<button class="hsw" role="switch">` (Domus home) and the settings ROW switch
 # `<button class="sw" role="switch">` (messaging/policy-switch.ts: the whole row - title, text and track - is one button).
 _SWITCH_ALLOWED = re.compile(r"<button\b[^>]*?\bclass\s*=\s*\"(?:hsw|sw)\"[^>]*?\brole\s*=\s*\"switch\"")
+_OPTION = re.compile(r"<option\b")
+_SELECT_END = re.compile(r"</select\s*>")
+_OLD_MARK = re.compile(r"(?<![\w-])\?selected\s*=")
+_ANY_MARK = re.compile(r"(?<![\w-])[?.]?selected(?![\w-])")
+_QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 _SCROLL = re.compile(r"overflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b")
 _VAR_NOFALLBACK = re.compile(r"var\(\s*(--sw-[\w-]+)\s*\)")
 _DEFINED_TOKEN = re.compile(r"(--sw-[\w-]+)\s*:")
@@ -93,7 +103,14 @@ METRICS: dict[str, tuple[re.Pattern[str] | None, Callable[[str], bool], str]] = 
     "native-table": (_TABLE, lambda rel: rel != "components/sw-table.ts", "<table> outside sw-table"),
     "hand-switch": (_SWITCH, lambda rel: rel != "components/sw-toggle.ts", "hand-built switch / checkbox outside sw-toggle"),
     "scroll-container": (_SCROLL, lambda rel: True, "overflow: auto | scroll (control screens use pages)"),
+    "option-old-mark": (None, lambda rel: True, "<option ?selected=...> (use .selected=${live(...)})"),
+    "option-half-marked": (None, lambda rel: True, "<select> where only some options are marked (mark every option)"),
 }
+
+_LIVE_EXAMPLE = ("<option value=\"\" .selected=${live(!this.x)}>...</option> and <option value=${o.id} .selected=${live(o.id === this.x)}>"
+                 "...</option>, with import { live } from 'lit/directives/live.js'")
+# how to write it right: said when the metric goes up
+HINTS: dict[str, str] = {"option-old-mark": _LIVE_EXAMPLE, "option-half-marked": _LIVE_EXAMPLE}
 
 
 def _blank(m: re.Match[str]) -> str:
@@ -191,6 +208,39 @@ def count_bare_selects(text: str) -> int:
     return n
 
 
+def option_tags(text: str) -> list[tuple[int, str]]:
+    """(position, attributes) of every <option ...> start tag. A `>` inside a ${...} does not end the tag; what the ${...} holds and the
+    quoted values are left out of the attributes."""
+    out: list[tuple[int, str]] = []
+    for m in _OPTION.finditer(text):
+        i, depth = m.end(), 0
+        attrs: list[str] = []
+        while i < len(text):
+            c = text[i]
+            if depth == 0 and c == ">":
+                break
+            if c == "{" and (depth or text[i - 1] == "$"):
+                depth += 1
+            elif c == "}" and depth:
+                depth -= 1
+            elif not depth:
+                attrs.append(c)
+            i += 1
+        out.append((m.start(), _QUOTED.sub("", "".join(attrs))))
+    return out
+
+
+def count_half_marked(text: str) -> int:
+    """LIST-RATCHET-2850: the <select>s that hold a marked option and one without any mark (a constant `selected` is a mark)."""
+    tags = option_tags(text)
+    n = 0
+    for m in _SELECT.finditer(text):
+        end = _SELECT_END.search(text, m.end())
+        inside = [bool(_ANY_MARK.search(a)) for p, a in tags if m.end() <= p < (end.start() if end else len(text))]
+        n += any(inside) and not all(inside)
+    return n
+
+
 def count_text(rel: str, text: str, tokens: set[str], allow: AllowList | None = None) -> dict[str, int]:
     """The metric counts of one source file (text already without comments); rel is the path below frontend/src. allow: the reviewed
     scroll allow-list (a rule on it is not scroll-container debt)."""
@@ -202,6 +252,10 @@ def count_text(rel: str, text: str, tokens: set[str], allow: AllowList | None = 
             n = len(_HEX.findall(text)) + len(_FUNC_COLOR.findall(text))
         elif name == "native-select":
             n = count_bare_selects(text)
+        elif name == "option-old-mark":
+            n = sum(1 for _, attrs in option_tags(text) if _OLD_MARK.search(attrs))
+        elif name == "option-half-marked":
+            n = count_half_marked(text)
         elif name == "undefined-token":
             n = sum(1 for t in _VAR_NOFALLBACK.findall(text) if t not in tokens)
         elif name == "scroll-container":
@@ -319,6 +373,7 @@ def check(root: Path, base: str | None = "origin/main") -> dict[str, Any]:
     down = [r["metric"] for r in rows if r["state"] == "down"]
     if up:
         detail = "UP: " + ", ".join(f"{r['metric']} {r['baseline']}->{r['now']}" for r in rows if r["metric"] in up)
+        detail += "".join(f"; write it as {h}" for h in dict.fromkeys(HINTS[m] for m in up if m in HINTS))
     else:
         detail = "no count above the baseline (" + ", ".join(f"{r['metric']} {r['now']}" for r in rows) + ")"
         if down:

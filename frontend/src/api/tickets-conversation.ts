@@ -15,6 +15,7 @@
  * Without a server (the demo) the in-memory store answers.
  */
 import { post } from './client';
+import { sendOnce } from './request-memo';
 import { isApi } from './session';
 import { ticketsApi, ticketsMock, type TicketDetail } from './tickets';
 
@@ -39,11 +40,15 @@ interface ConversationBackend {
   teamNote(id: string, text: string): Promise<TicketDetail>;
 }
 
+/** SEND-ONCE-2820: every message to the handler, from whichever dialog, leaves once per press even when its answer was lost. */
+const write = (route: string, body: Record<string, unknown>) =>
+  sendOnce(route, body, (client_request_id) => post<VendorMessageAnswer>(route, { ...body, client_request_id }));
+
 const rest: ConversationBackend = {
   vendorMessage: (id, text, opts = {}) =>
-    post<VendorMessageAnswer>(`tickets/${enc(id)}/vendor-message`, { text, notify: opts.notify ?? true, ...(opts.source ? { source: opts.source } : {}) }),
+    write(`tickets/${enc(id)}/vendor-message`, { text, notify: opts.notify ?? true, ...(opts.source ? { source: opts.source } : {}) }),
   forwardNote: (id, eventId, text, opts = {}) =>
-    post<VendorMessageAnswer>(`tickets/${enc(id)}/notes/${enc(eventId)}/forward`, { text, notify: opts.notify ?? true }),
+    write(`tickets/${enc(id)}/notes/${enc(eventId)}/forward`, { text, notify: opts.notify ?? true }),
   teamNote: (id, text) => ticketsApi().note(id, text, false),
 };
 

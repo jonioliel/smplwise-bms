@@ -20,6 +20,7 @@ import type { BulkKind } from '../api/device-bulk';
 import { activateScene, automations, mapAutomationError, type Item } from '../api/automations';
 import { runConfirmed } from '../api/run-confirm';
 import { physicalOutcome } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { askRun } from './run-confirm-ask';
 import { HOME_SCREEN_DEFAULT, loadHomeScreen, type HomeScreenOptions, type PopupAlert } from '../api/home-screen';
 import { EMPTY_LAYOUT, POPUP_ITEM_SECTIONS, isVersionConflict, savePopupLayout, type PopupLayout } from '../api/popup-layout';
@@ -113,6 +114,7 @@ export class AreaQuickSheet extends LitElement {
   @state() private schedules: Schedule[] = [];
   @state() private events: VmsEvent[] = [];
   @state() private sceneBusy = '';
+  private readonly taps = new TapOnce();
   /** FIX-FE2-2570 (FE2-01): the answer to the last scene press (null = none yet). */
   @state() private sceneNote: { text: string; bad: boolean; warn?: boolean } | null = null;
   /** AREA-PRESENCE-LINE-2351 (owner 02.11, round 14): the area's presence line, as on the area screen (null = not read / not permitted). */
@@ -590,12 +592,13 @@ export class AreaQuickSheet extends LitElement {
   /** FIX-FE2-2570 (review FE2-01, outside-area note): a sensitive scene asks first (the shared confirmation, as the scenes panel and the
    * launcher); a refusal is SHOWN under the chips (it was swallowed, so the press did nothing at all); a sent request says "sent". */
   private async runScene(it: Item) {
-    if (this.sceneBusy) return;
+    if (this.sceneBusy || this.taps.again(it.id)) return;
     this.sceneBusy = it.id;
     this.sceneNote = null;
     try {
       const r = await runConfirmed(it, (o) => activateScene(it.id, o), askRun);
       if (r.sent) this.sceneNote = { text: hs('qcSceneSent'), bad: false };
+      else this.taps.forget(it.id);
     } catch (err) {
       // VD2-05: no answer / a time-out = the scene may have run - amber "unknown, check on site", never "failed"
       this.sceneNote = physicalOutcome(err) === 'unknown' ? { text: hs('qcSceneUnknown'), bad: false, warn: true } : { text: mapAutomationError(err).message, bad: true };

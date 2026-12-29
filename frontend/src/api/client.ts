@@ -88,6 +88,11 @@ export class ApiUnreachable extends TypeError {
  * after the page gave up would be reported as failed, and a large export may take long. A call opts out (or sets its own) with
  * `timeoutMs` (0 = none). */
 export const GET_DEADLINE_MS = 60_000;
+/** OPERATE-ONCE-2850: the deadline of a physical command (a door, the alarm, a scene, a device): longer than the server waits for a device
+ * (15 s, services/ha_client.py). Past it the screen says that it is not known and takes the next press; nothing is sent again. */
+export const COMMAND_MS = 20_000;
+/** The door of a station: the server itself waits up to 35 seconds for the station (services/intercom_sync.py ACTION_TIMEOUT_S), so its real answer is not given up on. */
+export const STATION_DOOR_MS = 36_000;
 /** METERS-LIST-SLOW-2820: what completes a page that is already on screen is given up sooner than the page itself (components/late-read.ts). */
 export const LATE_MS = 30_000;
 let getDeadlineMs = GET_DEADLINE_MS;
@@ -427,14 +432,14 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: n
 /** CR-API-BLOB-2436 (07:F16): an optional abort signal for the helpers. A GET with a signal is never shared with another caller. */
 export interface CallOptions {
   signal?: AbortSignal;
-  /** CLIENT-RESILIENCE-2540 (FC-05): the own deadline of this read or PUT in ms (0 = none; a read has GET_DEADLINE_MS by default, a PUT none). */
+  /** CLIENT-RESILIENCE-2540 (FC-05): the own deadline of this read, PUT or POST in ms (0 = none; a read has GET_DEADLINE_MS by default, a write none). */
   timeoutMs?: number;
 }
 const withSignal = (init: RequestInit, opts?: CallOptions): RequestInit => (opts?.signal ? { ...init, signal: opts.signal } : init);
 
 export const get = <T>(path: string, opts?: CallOptions) => api<T>(path, withSignal({}, opts), opts?.timeoutMs);
 export const post = <T>(path: string, body?: unknown, opts?: CallOptions) =>
-  api<T>(path, withSignal({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, opts));
+  api<T>(path, withSignal({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, opts), opts?.timeoutMs);
 export const patch = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PATCH', body: JSON.stringify(body) }, opts));
 export const put = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PUT', body: JSON.stringify(body) }, opts), opts?.timeoutMs);
 export const del = (path: string, opts?: CallOptions) => api<void>(path, withSignal({ method: 'DELETE' }, opts));

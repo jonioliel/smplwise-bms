@@ -1,5 +1,43 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.83.1 (pilot) - 2026-12-29 - Emergencies and disarming wait for nothing, a home system that does not answer, and four choices in the backup
+
+תקציר: כריזת חירום, חירום הדלתות ונטרול האזעקה כבר לא מחכים לפקודה אחרת או לתשובה שלא הגיעה. אפשר לנטרל גם כשהמצב שעל המסך אינו עדכני. תוקן חיבור למערכת הבית שלא עונה. ארבע בחירות נוספו לגיבוי.
+
+Summary: The emergency announcement, the emergency of the doors and disarming no longer wait for another command or for an answer that did not come. The alarm can be disarmed also while the state on the screen is not current. A connection to a home system that does not answer is corrected. Four choices were added to the backup.
+
+### תוקן ושופר - Fixed and improved
+- כריזת חירום יוצאת מיד: היא כבר לא מחכה לכריזה אחרת או לתרגום שעוד לא קיבלו תשובה. לחיצה כפולה מהירה על אותו כפתור עדיין נשלחת פעם אחת. - An emergency announcement leaves at once: it no longer waits for another announcement or a translation that has no answer yet. A quick double tap on the same button is still sent once.
+- חירום הדלתות: כשאין תשובה 5 שניות, הכפתורים חוזרים, וכתוב שלא ידוע אם הפקודה בוצעה. אפשר ללחוץ שוב. - Emergency of the doors: after 5 seconds without an answer the buttons are back, and the screen says that it is not known whether the command was carried out. It can be pressed again.
+- נטרול האזעקה: הוא כבר לא מחכה לפקודה אחרת, גם כשדריכה עדיין בדרך. כשאין תשובה 5 שניות, המסך אומר שלא ידוע אם הפקודה בוצעה, ואפשר לשלוח שוב. תשובה לפקודה אחרת לא סוגרת את הקוד באמצע ההקלדה. - Disarming the alarm: it no longer waits for another command, also while an arming is on its way. After 5 seconds without an answer the screen says that it is not known whether the command was carried out, and it can be sent again. An answer to another command does not close the code while it is being typed.
+- נטרול כשהמצב שעל המסך אינו עדכני: במסך האזעקה המלא אפשר לנטרל גם אז, למי שמורשה וכשלוח האזעקה זמין. דריכה ועקיפה מושבתות עד שהקשר יחזור. - Disarming while the state on the screen is not current: on the full alarm screen the alarm can be disarmed then too, by whoever may disarm it and while the alarm panel is available. Arming and bypassing are disabled until the connection returns.
+- חיבור למערכת הבית שלא עונה: כשמערכת הבית מקבלת את החיבור ולא עונה, המערכת מפסיקה לחכות אחרי חצי דקה ומנסה שוב. סיכום הבריאות אומר שאין חיבור. - A home system that does not answer: when the home system takes the connection and does not answer, the system stops waiting after half a minute and tries again. The health summary says that there is no connection.
+- ההודעות החד־פעמיות למנהלים אחרי שדרוג: הן מגיעות גם כשההפעלה הראשונה אחרי העדכון נקטעה, וגם אחרי שחזור של גיבוי מגרסה קודמת עם המשתמשים. הודעה שכבר הגיעה לא מגיעה שוב. בספירה נכללות גם דלתות של עמדות האינטרקום. - The one-time notices to administrators after an upgrade: they also come when the first start after the update was cut, and after restoring a backup of an earlier version together with the users. A notice that already came does not come again. The doors of the intercom stations are part of the count.
+- ארבע בחירות נוספו לגיבוי: אם הסימון במפה או האזור קובע, הכלל לגבי הדלתות, הבחירה לגבי עמודי האזעקה, ועד היכן מגיעה הרשאה על בניין. שחזור במחשב חדש שמחליף את הנתונים ואת המשתמשים מביא גם אותן. - Four choices were added to the backup: whether the mark on the map or the area decides, the rule about doors, the choice about the alarm pages, and how far a permission on a building reaches. A restore on a new computer that replaces the data and the users brings them too.
+
+### מה משתנה לבד אחרי השדרוג - What changes by itself after the upgrade
+- הבחירות וההרשאות שלכם לא משתנות. - Your choices and permissions do not change.
+- מי שמשדרג ישירות מגרסה שלפני 2.83.0 מקבל את ההודעות החד־פעמיות למנהלים, אם יש על מה להודיע. - Whoever upgrades straight from a version before 2.83.0 gets the one-time notices to administrators, when there is something to tell.
+
+### מגבלות ידועות - Known limits
+- גיבוי שנוצר ב־2.83.0 או לפניה לא כולל את ארבע הבחירות. אחרי שחזור שלו במחשב חדש בוחרים אותן שוב. כדאי ליצור גיבוי חדש אחרי השדרוג. - A backup made in 2.83.0 or earlier does not have the four choices. After restoring it on a new computer choose them again. It is worth making a new backup after the upgrade.
+- הבחירות חוזרות רק בשחזור שמחליף גם את המשתמשים, ורק אם עוד לא נבחר דבר במחשב הזה. - The choices come back only in a restore that replaces the users too, and only where nothing was chosen yet on that computer.
+- מי שכבר עובד עם 2.83.0 לא יקבל את ההודעות החד־פעמיות שוב בגלל העדכון הזה, גם אם הספירה הייתה יוצאת עכשיו אחרת. - An installation that already works with 2.83.0 does not get the one-time notices again because of this update, even if the count would be different now.
+- הפעלת חירום של דלתות מוגבלת כמו קודם: אותו אדם מחכה 10 שניות בין שתי הפעלות, ויש תקרה לשעה. - Starting an emergency of the doors is limited as before: the same person waits 10 seconds between two starts, and there is a limit for an hour.
+- "לא ידוע אם הפקודה בוצעה" אינו כישלון. בודקים את מצב הדלתות או האזעקה. - "It is not known whether the command was carried out" is not a failure. Check the state of the doors or of the alarm.
+- בממשק הבית, כשהמצב אינו עדכני, נטרול מוצע רק אם המצב האחרון שנקרא לא היה "מנוטרלת". במסך האזעקה המלא אין תנאי כזה. - In the home interface, while the state is not current, disarming is offered only when the last state that was read was not "disarmed". The full alarm screen has no such condition.
+- הנוסח בערבית וברוסית של המשפטים החדשים עוד לא נבדק על ידי דובר השפה. - The Arabic and Russian wording of the new sentences has not been checked by a speaker of the language yet.
+- שאר המגבלות של 2.83.0 נשארו. - The other limits of 2.83.0 remain.
+- הבדיקות לפני הפרסום נעשות על נתונים מומצאים, ולא באתר אמיתי. - The tests before the release are made on invented data, and not at a real site.
+
+### התקנה - Install
+- המערכת מגבה את עצמה לפני העדכון. לפני העדכון מורידים גם גיבוי ידני ובודקים שיש מקום פנוי. - The system makes a backup before the update. Before the update also download a manual backup and check that there is free space.
+- מי שכבר ב־2.83.0: אין שינוי במבנה הנתונים, אין עדכון גשר, ולא צריך להפעיל מחדש את מערכת הבית. - From 2.83.0: the structure of the data does not change, there is no bridge update, and the home system does not need a restart.
+- מי שמשדרג מגרסה קודמת מקבל גם את כל מה שב־2.83.0. קוראים קודם את ההודעות שלה, ובמיוחד את "מה משתנה לבד". - Whoever upgrades from an earlier version also gets everything in 2.83.0. First read its notes, and especially "What changes by itself".
+- מרעננים כל דף של המערכת שנשאר פתוח, גם במסכים קבועים ובטלפונים. דף ישן ממשיך להתנהג כמו קודם עד שמרעננים אותו. - Refresh every page of the system that was left open, also on fixed screens and phones. An old page behaves as before until it is refreshed.
+- יוצרים גיבוי חדש ומורידים אותו. - Make a new backup and download it.
+- אחרי שדרוג מגרסה שלפני 2.83.0, מנהלי המערכת בודקים במרכז ההתראות אם הגיעה הודעה. - After an upgrade from a version before 2.83.0 the system administrators check in the notification centre whether a notice came.
+
 ## 2.83.0 (pilot) - 2026-12-28 - Payments with an amount, and credits that come off the next bill; a room is not booked twice; what the resident sees; fault-report stickers and calls on wall displays, both off at first; and fixes
 
 תקציר: תשלום על חשבון נרשם עם סכום, ואפשר לבטל אותו. תשלום עודף יורד מהחשבון הבא. תוקנה תקלה שבה חדר יכול היה להיות מוזמן פעמיים. מדבקה לדיווח תקלה, ושיחה מהכניסה על מסך קיר, כבויות בהתחלה.

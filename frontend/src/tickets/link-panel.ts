@@ -112,7 +112,7 @@ export class LinkPanel implements ReactiveController {
   /** Slice 5b: the current link again through the message channel - a new message; the link's sliding expiry moves (10.2). */
   private async resend(t: TicketDetail): Promise<void> {
     this.copied = null;
-    await this.lend.run(() => messagesApi().resendLink(t.id), mtt('queuedNow'));
+    await this.lend.run(() => messagesApi().resendLink(t.id, t.revision), mtt('queuedNow'));
   }
 
   private stateLine(l: LinkBlock): string {

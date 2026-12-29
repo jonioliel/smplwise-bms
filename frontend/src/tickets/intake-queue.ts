@@ -1,11 +1,13 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-dialog';
 import '../components/sw-button';
 import { settingsStyles } from '../styles/settings';
 import { ticketSettingsCss } from './settings-styles';
 import { describeError, ApiError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { PollController } from '../components/poll-controller';
 import { ticketsApi, type Meta } from '../api/tickets';
 import { intakeApi, type IntakeDraft, type IntakeDraftRow, type IntakeEditKey, type IntakeSummary, type RejectReason } from '../api/tickets-intake';
@@ -126,22 +128,33 @@ export class TicketsIntakeChip extends LitElement {
     }
   }
 
-  private async run(action: () => Promise<string>): Promise<void> {
+  private async run(state: IntakeDraft['state'], done: string, action: () => Promise<string>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     this.error = '';
+    const d = this.draft;
     try {
-      this.ok = await action();
-      this.draft = null;
-      this.rejectOpen = false;
-      await Promise.all([this.loadPage(), this.refreshSummary()]);
-      this.dispatchEvent(new CustomEvent('ticket-changed', { bubbles: true, composed: true }));
+      await this.decided(await action());
     } catch (e) {
-      this.error = e instanceof ApiError && e.status === 409 ? itx('changed') : describeError(e);
-      if (e instanceof ApiError && e.status === 409) await this.reread();
+      const lost = answerLost(e);
+      // INTAKE-SAVE-LIMIT-2850: no answer came: the request itself says whether the decision was taken. Nothing is sent again
+      const now = lost && d ? await intakeApi.readBack(d.id) : null;
+      if (now?.state === state) await this.decided(done);
+      else if ((now && now.state !== 'open') || (e instanceof ApiError && e.status === 409)) {
+        this.error = itx('changed');
+        await this.reread();
+      } else this.error = lost ? itx('saveUnknown') : describeError(e);
     } finally {
       this.busy = false;
     }
+  }
+
+  private async decided(text: string): Promise<void> {
+    this.ok = text;
+    this.draft = null;
+    this.rejectOpen = false;
+    await Promise.all([this.loadPage(), this.refreshSummary()]);
+    this.dispatchEvent(new CustomEvent('ticket-changed', { bubbles: true, composed: true }));
   }
 
   /** The request changed under the decision: it is read again and stays open, unless somebody decided it. STICKER-RING-CAP-2830: a report of danger that
@@ -184,10 +197,12 @@ export class TicketsIntakeChip extends LitElement {
           try {
             this.draft = await intakeApi.edit(now, values);
           } catch (again) {
-            this.error = describeError(again);
+            if (answerLost(again)) await this.afterLost(now, key, value);
+            else this.error = describeError(again);
           }
         }
-      } else {
+      } else if (answerLost(e)) await this.afterLost(d, key, value);
+      else {
         await this.openDraft(d.id);
         this.error = describeError(e);
       }
@@ -195,6 +210,16 @@ export class TicketsIntakeChip extends LitElement {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** INTAKE-SAVE-LIMIT-2850: no answer came to an edit. The request is read once: it has the new value, or it is not known whether it was saved. Nothing is
+   * sent again, and a request that he has left meanwhile stays closed. */
+  private async afterLost(d: IntakeDraft, key: IntakeEditKey, value: string): Promise<void> {
+    const now = await intakeApi.readBack(d.id);
+    const here = this.draft?.id === d.id;
+    if (now && now.state !== 'open') return here ? this.reread() : undefined;
+    if (now && here) this.draft = now;
+    if (!now || fieldValue(now, key).trim() !== value.trim()) this.error = itx('saveUnknown');
   }
 
   /** The fields show what the server has, because that is what an approval opens. A value that did not change between two renders is not written again, so what
@@ -261,13 +286,13 @@ export class TicketsIntakeChip extends LitElement {
       ${this.text(d)}
       <div class="grid">
         <label class="f">${itx('department')}<select data-intake-field="department_id" .value=${dept} @change=${(e: Event) => void this.saveEdit('department_id', (e.target as HTMLSelectElement).value)}>
-          <option value="">${itx('pickDept')}</option>${this.deptOptions().map((x) => html`<option value=${x.id} ?selected=${x.id === dept}>${x.name}</option>`)}</select></label>
+          <option value="">${itx('pickDept')}</option>${this.deptOptions().map((x) => html`<option value=${x.id} .selected=${x.id === dept}>${x.name}</option>`)}</select></label>
         <label class="f">${itx('category')}<small>${itx(`conf_${d.suggestion.category.confidence}` as IntakeKey)}</small>
           <select data-intake-field="category_id" @change=${(e: Event) => void this.saveEdit('category_id', (e.target as HTMLSelectElement).value)}>
-          <option value="">${itx('none')}</option>${cats.map((c) => html`<option value=${c.id} ?selected=${c.id === fieldValue(d, 'category_id')}>${c.name}</option>`)}</select></label>
+          <option value="" .selected=${live(!fieldValue(d, 'category_id'))}>${itx('none')}</option>${cats.map((c) => html`<option value=${c.id} .selected=${live(c.id === fieldValue(d, 'category_id'))}>${c.name}</option>`)}</select></label>
         <label class="f">${itx('urgency')}<small>${itx(`conf_${d.suggestion.urgency.confidence}` as IntakeKey)}</small>
           <select data-intake-field="priority_key" @change=${(e: Event) => void this.saveEdit('priority_key', (e.target as HTMLSelectElement).value)}>
-          ${PRIORITIES.map((k) => html`<option value=${k} ?selected=${k === fieldValue(d, 'priority_key')}>${this.urgencyLabel(k)}</option>`)}</select></label>
+          ${PRIORITIES.map((k) => html`<option value=${k} .selected=${k === fieldValue(d, 'priority_key')}>${this.urgencyLabel(k)}</option>`)}</select></label>
         <label class="f">${itx('place')}<small>${itx(`conf_${d.suggestion.place.confidence}` as IntakeKey)}</small>
           <input data-intake-field="place_other" maxlength="200" dir="auto" .value=${fieldValue(d, 'place_other')} @change=${(e: Event) => void this.saveEdit('place_other', (e.target as HTMLInputElement).value)} /></label>
         <label class="f" style="grid-column: 1 / -1">${itx('titleField')}<input data-intake-field="title" maxlength="120" dir="auto" .value=${fieldValue(d, 'title')}
@@ -275,11 +300,11 @@ export class TicketsIntakeChip extends LitElement {
       </div>
       ${this.rejectOpen ? html`<div class="bar" data-intake-reject-bar>
         ${REASONS.map((r) => html`<sw-button size="sm" ?disabled=${this.busy} data-intake-reason=${r}
-          @click=${() => void this.run(async () => { await intakeApi.reject(d, r, this.block); return itx('rejected'); })}>${itx(`reason_${r}` as IntakeKey)}</sw-button>`)}
+          @click=${() => void this.run('rejected', itx('rejected'), async () => { await intakeApi.reject(d, r, this.block); return itx('rejected'); })}>${itx(`reason_${r}` as IntakeKey)}</sw-button>`)}
         ${d.sticker ? nothing : html`<label class="bar"><sw-toggle size="sm" labelHidden in-label label=${itx('block')} data-intake-block .checked=${this.block} @change=${(e: Event) => (this.block = toggled(e))}></sw-toggle>${itx('block')}</label>`}</div>` : nothing}
       <div class="bar">
         <sw-button variant="primary" ?disabled=${this.busy || !dept} data-intake-approve
-          @click=${() => void this.run(async () => { const r = await intakeApi.approve(d); return `${itx('approved')} #${r.number}`; })}>${itx('approve')}</sw-button>
+          @click=${() => void this.run('approved', itx('approved'), async () => { const r = await intakeApi.approve(d); return `${itx('approved')} #${r.number}`; })}>${itx('approve')}</sw-button>
         <input data-intake-merge-number inputmode="numeric" maxlength="7" size="7" placeholder=${itx('mergeNumber')} .value=${this.mergeNumber}
           @input=${(e: Event) => (this.mergeNumber = (e.target as HTMLInputElement).value.replace(/\D/g, ''))} />
         <sw-button ?disabled=${this.busy || !this.mergeNumber} data-intake-merge @click=${() => void this.merge(d)}>${itx('merge')}</sw-button>
@@ -291,7 +316,7 @@ export class TicketsIntakeChip extends LitElement {
 
   private async merge(d: IntakeDraft): Promise<void> {
     const number = Number(this.mergeNumber);
-    await this.run(async () => {
+    await this.run('merged', itx('merged'), async () => {
       await intakeApi.merge(d, number); // the server resolves the number among the requests the caller may see
       return itx('merged');
     });

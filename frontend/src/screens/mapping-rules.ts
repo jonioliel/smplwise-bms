@@ -6,6 +6,7 @@
  * Registers itself on <mapping-assistant>.
  */
 import { html, nothing } from 'lit';
+import { live } from 'lit/directives/live.js';
 import { moveRule, ruleCounts, type Rule, type RuleKind } from '../api/mapping-engine';
 import { MappingAssistant, POS_TEXT, RULE_LABEL } from './mapping-assistant';
 import { tr } from '../i18n/msg/media';
@@ -17,9 +18,9 @@ export function renderRules(h: MappingAssistant) {
   const rules = st.rules;
   const upd = (i: number, p: Partial<Rule>) => h.setState({ ...st, rules: rules.map((r, j) => (j === i ? { ...r, ...p } : r)) }, true);
   const move = (from: number, to: number) => h.setState({ ...st, rules: moveRule(rules, from, to) }, true);
-  const toOpts = (r: Rule) => html`${r.kind === 'regex' ? html`<option value="" ?selected=${!r.to}>${tr('הקבוצה הראשונה, לפי הטבלה')}</option>` : r.to ? nothing : html`<option value="" selected>${tr('בחרו בניין')}</option>`}
-    ${h.data.buildings.map((b) => html`<option value=${`b:${b.id}`} ?selected=${r.to?.t === 'b' && r.to.id === b.id}>${b.name}</option>`)}
-    <option value="none" ?selected=${r.to?.t === 'none'}>${tr('לא משויך')}</option>`;
+  const toOpts = (r: Rule) => html`${r.kind === 'regex' ? html`<option value="" .selected=${live(!r.to)}>${tr('הקבוצה הראשונה, לפי הטבלה')}</option>` : r.to ? nothing : html`<option value="" selected>${tr('בחרו בניין')}</option>`}
+    ${h.data.buildings.map((b) => html`<option value=${`b:${b.id}`} .selected=${live(r.to?.t === 'b' && r.to.id === b.id)}>${b.name}</option>`)}
+    <option value="none" .selected=${live(r.to?.t === 'none')}>${tr('לא משויך')}</option>`;
   const unresolved = m.sum.unassigned;
   return html`<div class="panel" style="flex:1 1 auto" data-ma-rules><h3><sw-icon name="filter" size=${16}></sw-icon>${tr('מתקדם · הכללים, במשפטים')}<span class="sp"></span><span class="ct">${tr('גרירה = מה נבדק קודם · אפשר לערבב סוגים')}</span></h3>
     <div class="scroll rules">
@@ -29,7 +30,7 @@ export function renderRules(h: MappingAssistant) {
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); move(i, i - 1); } if (e.key === 'ArrowDown' && i < rules.length - 1) { e.preventDefault(); move(i, i + 1); } }}><sw-icon name="grip" size=${16}></sw-icon></button>
         <span class="n">${i + 1}</span>
         <span class="sent">
-          <select aria-label=${tr('סוג הכלל')} data-ma-rule-kind @change=${(e: Event) => upd(i, { kind: (e.target as HTMLSelectElement).value as RuleKind })}>${(Object.keys(RULE_LABEL) as RuleKind[]).map((k) => html`<option value=${k} ?selected=${r.kind === k}>${RULE_LABEL[k]}</option>`)}</select>
+          <select aria-label=${tr('סוג הכלל')} data-ma-rule-kind @change=${(e: Event) => upd(i, { kind: (e.target as HTMLSelectElement).value as RuleKind })}>${(Object.keys(RULE_LABEL) as RuleKind[]).map((k) => html`<option value=${k} .selected=${live(r.kind === k)}>${RULE_LABEL[k]}</option>`)}</select>
           ${r.kind === 'table'
             ? html`<span class="k">${tr('{title}, {length} סימונים', { title: POS_TEXT[st.spec.position].title, length: m.rows.length })}</span>`
             : html`<input class="tx" data-ma-rule-value aria-label=${tr('הערך')} maxlength="80" .value=${r.value} placeholder=${r.kind === 'regex' ? '^B(\\d)-' : tr('למשל חניון')} @input=${(e: Event) => upd(i, { value: (e.target as HTMLInputElement).value })} />`}

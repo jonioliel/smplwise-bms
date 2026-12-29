@@ -40,10 +40,11 @@ export interface RevokeResult {
 }
 
 export const listRemoteSessions = (scope: 'own' | 'all' = 'own') => get<RemoteSessionsList>(`auth/sessions?scope=${scope}`);
-export const revokeRemoteSession = (id: string) => api<RevokeResult>(`auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** `timeoutMs` (SIGN-OUT-WAIT-2850): without an answer by then the call fails with ApiUnreachable('timeout'); 0 = it waits. */
+export const revokeRemoteSession = (id: string, timeoutMs = 0) => api<RevokeResult>(`auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }, timeoutMs);
 /** Own: "sign out everywhere". With a user id (system administrators): every sign-in of that user. */
-export const revokeAllRemoteSessions = (userId?: string) =>
-  api<RevokeResult>(`auth/sessions${userId ? `?user_id=${encodeURIComponent(userId)}` : ''}`, { method: 'DELETE' });
+export const revokeAllRemoteSessions = (userId?: string, timeoutMs = 0) =>
+  api<RevokeResult>(`auth/sessions${userId ? `?user_id=${encodeURIComponent(userId)}` : ''}`, { method: 'DELETE' }, timeoutMs);
 
 const COUNTRY = new Intl.DisplayNames([uiLocale()], { type: 'region' });
 

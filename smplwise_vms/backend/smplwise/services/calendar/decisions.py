@@ -339,7 +339,7 @@ def reopen(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     stamp = model.iso(now)
     _set_half(conn, ev, holder["id"], "pending", p.user_id, stamp)
     _log(conn, eid, "reopen", p.user_id, "", None if holder["id"] == ev["calendar_id"] else holder["id"], stamp)
-    if holder["id"] == ev["calendar_id"]:
+    if holder["id"] == ev["calendar_id"] or ev["kind"] == "maintenance" and ev["state"] in occ.TERMINAL:  # one of its rooms opens it again: the others come back too
         _rooms_again(conn, settings, ev, p.user_id, stamp, now)
     occ.rebuild(conn, eid, settings, now)
     return {"event": _out(ctx, eid, holder)}

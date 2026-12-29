@@ -417,7 +417,7 @@ async function alarmSetup(page: Page, answer: { body: () => unknown; down: boole
 const demoAlarm = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { T: { DEMO_ALARM: unknown } }).T.DEMO_ALARM)) as Record<string, unknown>);
 
 test.describe('CU3-08: the alarm screen never shows the last read as current', () => {
-  test('the platform link is down: "not current" on the hero and arm / disarm disabled', async ({ page }) => {
+  test('the platform link is down: "not current" on the hero and arming disabled; disarming stays (DISARM-NOT-CURRENT-FIX)', async ({ page }) => {
     const a = { body: () => ({}), down: false };
     await alarmSetup(page, a);
     const demo = await demoAlarm(page);
@@ -425,7 +425,8 @@ test.describe('CU3-08: the alarm screen never shows the last read as current', (
     await mount(page, 'security-alarm');
     await expect(page.locator('security-alarm [data-alarm-stale-note="link"]')).toBeVisible();
     await expect(page.locator('security-alarm .hero')).toHaveAttribute('data-alarm-stale', 'link');
-    for (const b of await page.locator('security-alarm [data-arm], security-alarm [data-disarm]').all()) await expect(b).toHaveAttribute('disabled', '');
+    for (const b of await page.locator('security-alarm [data-arm]').all()) await expect(b).toHaveAttribute('disabled', '');
+    await expect(page.locator('security-alarm [data-disarm]')).not.toHaveAttribute('disabled', '');
   });
 
   test('two failed reads in a row: "not current" (server); a good read clears it', async ({ page }) => {
@@ -441,6 +442,7 @@ test.describe('CU3-08: the alarm screen never shows the last read as current', (
     await expect(page.locator('security-alarm [data-alarm-stale-note]')).toHaveCount(0); // one miss is not yet "not current"
     await call(page, 'security-alarm', 'load', true);
     await expect(page.locator('security-alarm [data-alarm-stale-note="server"]')).toBeVisible();
+    await expect(page.locator('security-alarm [data-alarm-stale-note="server"]')).toContainText(/אין קשר לשרת מאז \d{2}:\d{2}\./); // ALARM-SINCE-NOW-2850: a time, not "now"
     a.down = false;
     await call(page, 'security-alarm', 'load', true);
     await expect(page.locator('security-alarm [data-alarm-stale-note]')).toHaveCount(0);

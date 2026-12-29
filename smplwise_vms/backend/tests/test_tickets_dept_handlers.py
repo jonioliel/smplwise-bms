@@ -281,6 +281,32 @@ def test_create_a_vendor_shared_and_an_employee_attached_recording_creator_and_d
     assert "0051" not in raw and "גנרטורים" not in raw and "g@gen" not in raw, "ids, flags and counts only"
 
 
+def test_the_company_of_a_person_is_one_of_those_he_reads(s4):
+    """CONTACT-COMPANY-2850: he chooses among the companies his own list has, for a new person and for one he created; any other is unknown to him."""
+    grant(s4)
+    own = mk(s4, display_name="company own").json()["id"]
+    shared = s4.vendor["id"]  # created by joni, shared with every department
+    other = s4.add_contact(kind="vendor", display_name="company other", departments=[s4.w.cleaning]).json()["id"]
+    page = s4.c.get(f"{API}/tickets/contacts", params={"kind": "vendor"}, headers=s4.h("mona")).json()
+    offered = {c["id"] for c in page["contacts"]}
+    assert page["can_edit"] is False and page["handler_departments"] == [MAINT] and {own, shared} <= offered and other not in offered
+    pid = mk(s4, kind="person", display_name="person", phone=None, vendor_id=own).json()["id"]
+
+    def listed() -> dict:
+        rows = s4.c.get(f"{API}/tickets/contacts", params={"kind": "person"}, headers=s4.h("mona")).json()["contacts"]
+        return next(c for c in rows if c["id"] == pid)
+
+    assert (listed()["vendor_id"], listed()["vendor_name"]) == (own, "company own")
+    r = s4.c.patch(f"{H}/{MAINT}/contacts/{pid}", json={"vendor_id": shared, "revision": rev(s4, pid)}, headers=s4.h("mona"))
+    assert r.status_code == 200, r.text
+    assert (listed()["vendor_id"], listed()["vendor_name"]) == (shared, s4.vendor["display_name"])
+    r = s4.c.patch(f"{H}/{MAINT}/contacts/{pid}", json={"vendor_id": other, "revision": rev(s4, pid)}, headers=s4.h("mona"))
+    assert r.status_code == 422 and listed()["vendor_id"] == shared
+    # a company outside his list is not named by the list
+    assert s4.c.patch(f"{API}/tickets/contacts/{pid}", json={"vendor_id": other, "revision": rev(s4, pid)}).status_code == 200
+    assert listed()["vendor_name"] is None and "company other" not in json.dumps(listed(), ensure_ascii=False)
+
+
 def test_edit_and_erase_his_own_unused_row(s4):
     grant(s4)
     cid = mk(s4, kind="employee", display_name="משה").json()["id"]

@@ -99,6 +99,7 @@ const he = {
   emergency: 'חירום',
   sentQueued: 'ההכרזה תושמע בסיום שעות השקט',
   emergencySent: 'הכרזת החירום נשלחה',
+  sending: 'שולח…',
   off: 'ההכרזות כבויות',
   noTargets: 'אין רמקול מורשה להכרזה',
   emergencyFree: 'הכרזת חירום בטקסט חופשי',

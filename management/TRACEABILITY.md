@@ -1580,3 +1580,10 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-LIVE-SPECS-2830-1 | V2 | LIVE-SPECS-2830 | AT-LIVE-SPECS-2830-1 | Two specs that need a live backend: a fresh page for the next tab, and an address that names its rows (tests only) |
 | R-RESIDENT-VIEW-SUMS-2830-1 | V2 | RESIDENT-VIEW-SUMS-2830 | AT-RESIDENT-VIEW-SUMS-2830-1 | The customer's card shows the sum of a bill as the residents' app shows it |
 | R-STICKER-BACKUP-NAMED-2830-1 | V2 | STICKER-BACKUP-NAMED-2830 | AT-STICKER-BACKUP-NAMED-2830-1 | The tables of the stickers in what a backup holds |
+| R-RELEASE-2831-TRAIN-1 | V2 | RELEASE-2831-TRAIN | AT-RELEASE-2831-TRAIN-1 | The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English |
+| R-BACKUP-KEEPS-RULES-2850-1 | V2 | BACKUP-KEEPS-RULES-2850 | AT-BACKUP-KEEPS-RULES-2850-1 | Four choices of an installation are part of its backup |
+| R-EMERGENCY-NEVER-WAITS-2850-1 | V2 | EMERGENCY-NEVER-WAITS-2850 | AT-EMERGENCY-NEVER-WAITS-2850-1 | An emergency announcement, an emergency of the doors and disarming wait for nothing |
+| R-HA-CONNECT-HANG-2850-1 | V2 | HA-CONNECT-HANG-2850 | AT-HA-CONNECT-HANG-2850-1 | A connection to the platform that is taken and never answered has a limit |
+| R-UPGRADE-NOTICE-2850-1 | V2 | UPGRADE-NOTICE-2850 | AT-UPGRADE-NOTICE-2850-1 | The notices after an upgrade count from the right release |
+| R-DISARM-NOT-CURRENT-2850-1 | V2 | DISARM-NOT-CURRENT-2850 | AT-DISARM-NOT-CURRENT-2850-1 | Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md) |
+| R-TESTS-SILENT-STALE-2850-1 | V2 | TESTS-SILENT-STALE-2850 | AT-TESTS-SILENT-STALE-2850-1 | Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day |

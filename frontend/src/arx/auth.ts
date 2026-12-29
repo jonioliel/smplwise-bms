@@ -18,19 +18,24 @@ import { clientId, redirectUri } from './channel';
 import { clearHassTokens, readHassTokens, rotatedSeed, seedHassTokens } from './hass-tokens';
 import { tr } from '../i18n/msg/misc';
 import { holdNativeSession, releaseNativeSession, type NativeSignOutReason } from './native-app';
+import { hideSigningOut, showSigningOut, signingOut } from './signing-out';
 import { createPasskey, getPasskey, type CreationOptionsJSON, type RequestOptionsJSON } from './webauthn';
 
 const TOKENS_KEY = 'arx.auth.v1';
 
 /** Why the Arx sign-in ended (the sign-in page says so once). CR-008 P2: `everywhere` = the user's "sign out everywhere",
- * `revoked` = this sign-in was ended from the sessions list (by the user elsewhere or by an administrator). */
-type SignOutReason = 'expired' | 'idle' | 'logout' | 'everywhere' | 'revoked';
+ * `revoked` = this sign-in was ended from the sessions list (by the user elsewhere or by an administrator). SIGN-OUT-WAIT-2850:
+ * `logout_unconfirmed` = this device let go of its sign-in and the server did not confirm that it ended; `everywhere_unknown` = the same
+ * press as `everywhere`, but no answer came, so nobody knows about the other devices. */
+type SignOutReason = 'expired' | 'idle' | 'logout' | 'logout_unconfirmed' | 'everywhere' | 'everywhere_unknown' | 'revoked';
 
-/** SX-09: the native shell's closed reason for a page sign-out reason (`logout` / `everywhere` are the user's own). */
+/** SX-09: the native shell's closed reason for a page sign-out reason (`logout` / `everywhere` are the user's own, also without an answer). */
 export function nativeReasonOf(reason: SignOutReason): NativeSignOutReason {
   switch (reason) {
     case 'logout':
+    case 'logout_unconfirmed':
     case 'everywhere':
+    case 'everywhere_unknown':
       return 'user';
     case 'expired':
       return 'expired';
@@ -747,7 +752,7 @@ async function runRefresh(asked: ArxTokens | null, again: boolean): Promise<Refr
         // entry is the one this browser already had verified and stays as it was.
         pendingFactor = fresh;
         noteOffer(e);
-        onSignedOut?.('expired');
+        if (!signingOut()) onSignedOut?.('expired');
         return 'ended';
       }
       // HA-TOKEN-ROTATION-2631: the server could not be reached after the sign-in service rotated the token - the new token is the
@@ -792,7 +797,7 @@ function schedule(): void {
   const wait = Math.max(10_000, t.expires - Date.now() - REFRESH_BEFORE_MS);
   refreshTimer = window.setTimeout(() => {
     void refreshNow().then((ok) => {
-      if (!ok && !currentTokens()) onSignedOut?.('expired');
+      if (!ok && !currentTokens() && !signingOut()) onSignedOut?.('expired');
     });
   }, wait);
 }
@@ -884,21 +889,85 @@ function startIdleWatch(): void {
 
 // ---------------------------------------------------------------- sign-out
 
-async function revoke(refreshToken: string): Promise<void> {
+/**
+ * SIGN-OUT-WAIT-2850: how long a sign-out waits for its answers, from the press. The server gives the deletions of a "sign out everywhere"
+ * 8 s together (services/ha_user_auth.py HA_DELETE_TIMEOUT_S) and then answers whatever came of them, so a server that works answers within
+ * it; after that no answer is expected and the user goes on to the sign-in page. SIGN_OUT_STEP_MS: the least that one request of this
+ * device's own sign-out gets, also when the time is up.
+ */
+export const SIGN_OUT_WAIT_MS = 10_000;
+const SIGN_OUT_STEP_MS = 3_000;
+let signOutUntil = 0;
+
+/** A sign-out was pressed: the page says "signing out…" from now on, until it is replaced or `cancelSignOut` (the server refused). */
+export function beginSignOut(): void {
+  if (signingOut()) return;
+  signOutUntil = Date.now() + SIGN_OUT_WAIT_MS;
+  showSigningOut();
+}
+
+export const cancelSignOut = hideSigningOut;
+
+/** A request of the sign-out: its answer, or null when none came within `ms`. It is given up then - an answer that came later could take
+ * the cookie of a new sign-in with it. */
+async function askWithin(ms: number, path: string, init: RequestInit): Promise<Response | null> {
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), ms);
   try {
-    await fetch('/auth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ action: 'revoke', token: refreshToken }).toString(),
-      credentials: 'same-origin',
-    });
+    return await fetch(path, { ...init, credentials: 'same-origin', signal: ctl.signal });
   } catch {
-    /* HA unreachable: the token still dies with its 90 days, and the user can delete it in the HA profile */
+    return null;
+  } finally {
+    window.clearTimeout(timer);
   }
+}
+
+/** HA unreachable (null): the token still dies with its 90 days, and the user can delete it in the HA profile. */
+async function revoke(refreshToken: string): Promise<void> {
+  await askWithin(SIGN_OUT_STEP_MS, '/auth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ action: 'revoke', token: refreshToken }).toString(),
+  });
+}
+
+/** Set while the server has not confirmed that this browser's session ended. The session cookie is out of the page's reach, so the next
+ * start asks again and shows the sign-in page either way (boot.ts); a new sign-in clears it. */
+const UNCONFIRMED_KEY = 'arx.signout.unconfirmed';
+
+export function signOutUnconfirmed(): boolean {
+  try {
+    return window.localStorage.getItem(UNCONFIRMED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function noteUnconfirmed(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(UNCONFIRMED_KEY, '1');
+    else window.localStorage.removeItem(UNCONFIRMED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** End this browser's session at the server. True = the server confirmed it (or said there was none). */
+export async function endSession(ms = SIGN_OUT_STEP_MS): Promise<boolean> {
+  const res = await askWithin(ms, 'api/v1/auth/session', { method: 'DELETE' });
+  const ended = !!res && (res.ok || res.status === 401);
+  noteUnconfirmed(!ended);
+  return ended;
+}
+
+/** The sessions list ended this very sign-in (`remote-signed-out` of sw-remote-sessions): sign this page out too, with what is known. */
+export function logoutAfterRevoke(ended: { everywhere?: boolean; unanswered?: boolean } | undefined): Promise<void> {
+  return logout(!ended?.everywhere ? 'logout' : ended.unanswered ? 'everywhere_unknown' : 'everywhere');
 }
 
 /** Revoke the refresh token at HA, end the Arx session, clear both storages (ours and HA's seed when it is ours). */
 export async function logout(reason: SignOutReason = 'logout', native: NativeSignOutReason = nativeReasonOf(reason)): Promise<void> {
+  beginSignOut();
   // MOBILE214 + SX-09: the native app is told once the outcome is known - `user` only after the server ended the session (2xx or
   // 401); until then no other hint (a background 401) may reach it first
   holdNativeSession();
@@ -915,12 +984,7 @@ export async function logout(reason: SignOutReason = 'logout', native: NativeSig
     await import('../pwa/push-signout').then((m) => m.dropOnSignOut()).catch(() => false);
     if (t) await revoke(t.refresh_token);
     if (held && t && held.refresh_token !== t.refresh_token) await revoke(held.refresh_token);
-    try {
-      const res = await fetch('api/v1/auth/session', { method: 'DELETE', credentials: 'same-origin' });
-      ended = res.ok || res.status === 401;
-    } catch {
-      /* the cookie ends with its access token anyway */
-    }
+    ended = await endSession(Math.max(SIGN_OUT_STEP_MS, signOutUntil - Date.now()));
   } finally {
     releaseNativeSession(native === 'user' && !ended ? 'unknown' : native);
   }
@@ -928,11 +992,12 @@ export async function logout(reason: SignOutReason = 'logout', native: NativeSig
   clearHassTokens(clientId(), t?.refresh_token);
   try {
     window.localStorage.removeItem(ACTIVITY_KEY);
-    window.sessionStorage.setItem('arx.signout', reason);
+    window.sessionStorage.setItem('arx.signout', reason === 'logout' && !ended ? 'logout_unconfirmed' : reason);
   } catch {
     /* ignore */
   }
-  onSignedOut?.(reason);
+  if (onSignedOut) onSignedOut(reason); // the page is loaded again: "signing out…" stays until then
+  else hideSigningOut();
 }
 
 /** The reason of the last sign-out (shown once on the sign-in page). */

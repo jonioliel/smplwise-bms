@@ -273,10 +273,11 @@ export class SwDrawer extends LitElement {
       padding: 0;
       max-inline-size: none;
       max-block-size: none;
-      inset-block: 0;
+      /* FIRE-BAR-ON-TOP-2850: while the red fire bar is over this window, the window stands below it (0 with no bar) */
+      inset-block: var(--sw-fire-room) 0;
       inset-inline-start: 0;
       inset-inline-end: auto;
-      block-size: 100dvh;
+      block-size: calc(100dvh - var(--sw-fire-room));
       inline-size: min(var(--sw-drawer-modal-w, 480px), 100vw);
       overflow: hidden;
       overscroll-behavior: contain;
@@ -309,7 +310,7 @@ export class SwDrawer extends LitElement {
         inline-size: 100%;
         /* the full screen (Q-DES-8B); TKUI1: a host may still ask for a shorter sheet through the two vars */
         block-size: var(--sw-drawer-sheet-h, 100dvh);
-        max-block-size: min(var(--sw-drawer-sheet-max-h, 100dvh), calc(100dvh - var(--sw-call-room)));
+        max-block-size: min(var(--sw-drawer-sheet-max-h, 100dvh), calc(100dvh - var(--sw-call-room) - var(--sw-fire-room)));
         border-inline-end: 0;
       }
       dialog.panel header {

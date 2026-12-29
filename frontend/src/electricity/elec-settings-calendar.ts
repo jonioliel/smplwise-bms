@@ -9,7 +9,7 @@ import '../components/sw-button';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, state } from 'lit/decorators.js';
-import { elec, elecErrorText, elecForbidden, elecToday, type CalendarDay, type CalendarYear } from '../api/electricity-billing';
+import { elec, elecErrorCode, elecErrorText, elecForbidden, elecToday, type CalendarDay, type CalendarYear } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import { fmtDate, isIsoDate } from './elec-format';
@@ -19,6 +19,7 @@ import { tr } from '../i18n/msg/electricity';
 import '../components/sw-field';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
+import { savedValue } from '../components/saved-value';
 
 const KINDS: { id: CalendarDay['kind']; label: string }[] = [
   { id: 'holiday', label: tr('חג (כמו שבת)') },
@@ -68,6 +69,9 @@ export class ElecSettingsCalendar extends ElecBase {
       this.note = k ? (k === 1 ? tr('טיוטה אחת מושפעת מהשינוי. השינוי יופיע אחרי "חישוב מחדש".') : tr('{n} טיוטות מושפעות מהשינוי. השינוי יופיע אחרי "חישוב מחדש".', { n: k })) : '';
     } catch (e) {
       this.error = elecErrorText(e);
+      // SELECT-SAVED-REST-2850: somebody else saved meanwhile: the days as they are now, and the next choice is made on them
+      const now = elecErrorCode(e) === 'revision_conflict' ? await elec().getCalendar(this.year).catch(() => null) : null;
+      if (now && now.year === this.year) this.data = now;
     } finally {
       this.busy = false;
     }
@@ -163,7 +167,7 @@ export class ElecSettingsCalendar extends ElecBase {
   /** what the day counts as: a manager's select sits in the shared field (sw-field), a viewer reads it */
   private kindCell(x: CalendarDay, edit: boolean) {
     if (!edit) return html`<span>${x.kind_he}</span>`;
-    return html`<sw-field part="field"><select aria-label=${tr('סוג היום {date}', { date: fmtDate(x.date) })} data-kind-select=${x.date} ?disabled=${this.busy} @change=${(e: Event) => this.setKind(x, (e.target as HTMLSelectElement).value as CalendarDay['kind'])}>${KINDS.map((k) => html`<option value=${k.id} .selected=${k.id === x.kind}>${k.label}</option>`)}</select></sw-field>`;
+    return html`<sw-field part="field"><select aria-label=${tr('סוג היום {date}', { date: fmtDate(x.date) })} data-kind-select=${x.date} ?disabled=${this.busy} @change=${(e: Event) => this.setKind(x, (e.target as HTMLSelectElement).value as CalendarDay['kind'])}>${KINDS.map((k) => html`<option value=${k.id} .selected=${savedValue(this.busy, k.id === x.kind, x.date)}>${k.label}</option>`)}</select></sw-field>`;
   }
 }
 

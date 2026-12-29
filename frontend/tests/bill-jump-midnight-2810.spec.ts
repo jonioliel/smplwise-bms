@@ -5,6 +5,7 @@ import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // BILL-JUMP-MIDNIGHT-2810: a jump over the midnight between two issued bills. Whoever corrects one of them is told of the other one before the issue, and after it a key
 // opens its correction; the page of either bill says it until the two agree. Electricity on the mock layer, water on the mocked backend.

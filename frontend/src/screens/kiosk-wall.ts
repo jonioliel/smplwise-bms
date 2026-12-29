@@ -969,6 +969,7 @@ export class KioskWall extends LitElement {
     this.pageIds = real.map((c) => c.id);
     const demo = demoWall.filter((c) => c.state !== 'forbidden').slice(0, 9);
     const online = api ? real.filter((c) => c.status === 'online').length : 7;
+    const off = api ? real.filter((c) => c.status === 'offline').length : 3; // CAMERAS-OFF-ZERO-2850: red only while there is one
     const streams = (c: Camera) => !this.disconnected && c.status !== 'offline' && c.live_kind !== 'still';
     // CAMWALL-SCALE-2590: the same budget as the wall - on the remote channel also the sign-in's remote.max_live_streams
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
@@ -1000,7 +1001,7 @@ export class KioskWall extends LitElement {
           <button type="button" data-kiosk-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${20}></sw-icon></button>
         </span>` : nothing}
         ${api ? html`<select class="layout" data-kiosk-layout aria-label=${tr('פריסה')} @change=${(e: Event) => this.setLayout((e.target as HTMLSelectElement).value)}>
-          ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
+          ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} .selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
         </select>` : nothing}
         <div class="end">
           ${api && this.health ? this.renderHealth(this.health) : nothing}
@@ -1019,7 +1020,7 @@ export class KioskWall extends LitElement {
       </div>
       <div class="stats">
         <div class="stat"><div class="ic"><sw-icon name="camera" size=${16}></sw-icon></div><div><b>${api ? `${online}/${real.length}` : '7/9'}</b><span>${tr('מצלמות מחוברות')}</span></div></div>
-        <div class="stat"><div class="ic red"><sw-icon name="warning" size=${16}></sw-icon></div><div><b>${api ? real.filter((c) => c.status === 'offline').length : 3}</b><span>${api ? tr('מצלמות מנותקות') : tr('התראות פתוחות')}</span></div></div>
+        <div class="stat"><div class=${`ic ${off ? 'red' : ''}`}><sw-icon name="warning" size=${16}></sw-icon></div><div><b>${off}</b><span>${api ? tr('מצלמות מנותקות') : tr('התראות פתוחות')}</span></div></div>
         <div class="stat"><div class="ic"><sw-icon name="building" size=${16}></sw-icon></div><div><b data-kiosk-live-count>${api ? running ?? Math.min(real.length, cap) : 2}</b><span>${api ? tr('זרמים חיים במקביל') : tr('מבנים')}</span></div></div>
         ${api ? this.renderSystemTile() : html`<div class="stat"><div class="ic green"><sw-icon name="check" size=${16}></sw-icon></div><div><b data-word>${tr('חלקי')}</b><span>${tr('מצב מערכת · גשר לא רענן')}</span></div></div>`}
       </div>

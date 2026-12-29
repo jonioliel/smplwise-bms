@@ -288,6 +288,8 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       // WINDOW-OVER-CALL-2820: the height of the card of a call inside an open dialog or drawer on a phone; sw-incoming-call writes it on
       // that window's own box while the card is there
       '--sw-call-room': same('0px'),
+      // FIRE-BAR-ON-TOP-2850: the height of the red fire bar over an open window; sw-fire-bar writes it on that window's own box
+      '--sw-fire-room': same('0px'),
       '--sw-drawer-w': same('360px'),
       '--sw-touch': same('36px'),
       '--sw-content-max': same('none'),

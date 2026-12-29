@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 // the preview showed, RTL, no horizontal overflow, the English strings when the document is English.
 //   npx vite --port 4870 & SW_BASE_URL=http://127.0.0.1:4870/ npx playwright test tests/evidence-plan-package.spec.ts --project=desktop --project=mobile
 //
+// spec-lane: ok - the fixture part skips itself on a build, so the gate does not run it (SPEC-LANE-CHECK-2850)
+//
 // Live part (SW_LIVE=1, a running backend): builds its own site / building / floor with a published structure, opens the
 // editor's structure tool, downloads the DXF and the package from the export row, changes the draft, imports the package
 // through the dialog (replace) and checks the draft is back on the exported hash; removes its data at the end.

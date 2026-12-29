@@ -290,7 +290,7 @@ registerScreen((h: HomeHost) => ({
       const key = series ? null : occurrenceKey(m);
       if (!series && !key) return; // never the whole series by default
       h.ovl = null;
-      void cancelEvent(m.event_id, m.state, m.revision, key)
+      void cancelEvent(m.event_id, m.state, m.revision, key, series)
         .then(() => { h.toast(series ? tr('הסדרה בוטלה') : tr('המועד בוטל')); load(h, true); })
         .catch((e) => h.toast(errText(e)));
     },

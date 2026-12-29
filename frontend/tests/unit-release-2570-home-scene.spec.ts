@@ -67,3 +67,8 @@ test('the home screen wires it: home-actions uses runHomeScene, the screen says 
   expect(home).toContain("tr('הבקשה להפעלת {name} נשלחה'");
   expect(home).toMatch(/tr\('לא ידוע אם הסצנה הופעלה · בדקו במקום'\), null, 'warn'\)/);
 });
+
+test('a scene that the server ran a moment ago is told as that, not as a failure', async () => {
+  const send = async () => { throw apiErr(429, 'run_too_soon'); };
+  expect(await runHomeScene(scene({}), send, async () => true, describe)).toEqual({ ok: false, sent: true, unknown: false, note: 'msg:run_too_soon', ranNow: true });
+});

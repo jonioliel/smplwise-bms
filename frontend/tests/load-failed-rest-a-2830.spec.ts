@@ -11,6 +11,7 @@ import { installMfaMock, openPolicyTab, openSecurity } from './mfa-screens-mocks
 // user's own WhatsApp row that disappears. Each says "not loaded" with a key to try again. Mocked servers, invented data. Needs the dev
 // server (two elements are opened by themselves through their source file).
 //   SW_BASE_URL=http://127.0.0.1:5262/ npx playwright test tests/load-failed-rest-a-2830.spec.ts --workers=1
+//   --project=desktop --project=tablet --project=mobile
 // SW_BILLS_OUT=<dir> also writes pictures there.
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });

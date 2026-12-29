@@ -50,6 +50,7 @@ export const homeP3Styles = css`
   .bill-fc { display: grid; gap: 2px; margin-block-start: 10px; padding-block-start: 14px; border-block-start: 1px solid var(--hs-border); }
   .blr { grid-template-columns: minmax(0, 1fr) auto; }
   .blr .at { display: grid; gap: 4px; min-inline-size: 0; }
+  .blr .at > .clamp1 { unicode-bidi: isolate; text-align: start; } /* a period in digits has no letter to take a direction from: the one of the page */
   /* HOME-V3-FOLLOWUP-A-2431: "הצג חשבון" (the latest bill in the card, an icon per previous bill) */
   .blr:has(.bill-open) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
   .bill-now .bill-open { align-self: flex-start; margin-block-start: 4px; }

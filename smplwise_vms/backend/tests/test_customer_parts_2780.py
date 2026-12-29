@@ -13,13 +13,12 @@ from conftest import as_user
 from tenants_gate_world import set_switch
 from test_customers_2780 import ask, create, energy_customer, floor, g, unit  # noqa: F401 - `g` is the fixture
 
-TODAY = dt.datetime.now(ZoneInfo("Asia/Jerusalem")).date()  # the day of the site, as the product counts it: the runner's own clock is UTC
 NOW = "2026-01-01T08:00:00Z"
 
 
 def day(n: int) -> str:
-    """n days from today."""
-    return (TODAY + dt.timedelta(days=n)).isoformat()
+    """n days from today: the day of the site, as the product counts it (the runner's own clock is UTC), when the test asks - the import can be a day before it."""
+    return (dt.datetime.now(ZoneInfo("Asia/Jerusalem")).date() + dt.timedelta(days=n)).isoformat()
 
 
 def put(g, table: str, **row) -> None:  # noqa: F811

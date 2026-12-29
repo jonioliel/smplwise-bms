@@ -139,7 +139,7 @@ test.describe('TKUI2 conversation / history evidence', () => {
     await vend.press('Enter');
     expect(last(mock, /vendor-message$/)).toBeUndefined();
     await vend.press('Control+Enter');
-    await expect.poll(() => last(mock, /vendor-message$/)?.body).toEqual({ text: 'מחר ב-09:00 החדר פנוי', notify: true });
+    await expect.poll(() => last(mock, /vendor-message$/)?.body).toEqual({ text: 'מחר ב-09:00 החדר פנוי', notify: true, client_request_id: expect.any(String) });
     await expect(c.locator('[data-dir="out"]').last()).toContainText('מחר ב-09:00 החדר פנוי');
   });
 
@@ -149,7 +149,7 @@ test.describe('TKUI2 conversation / history evidence', () => {
     await expect(c.locator('[data-composer="vendor"]')).toBeVisible(); // can.note_external + an outside handler now
     await c.locator('[data-composer-text]').fill('עדכון דרך השרת הישן');
     await c.locator('[data-composer-send="vendor"]').click();
-    await expect.poll(() => last(mock, /vendor-message$/)?.body).toEqual({ text: 'עדכון דרך השרת הישן', notify: true });
+    await expect.poll(() => last(mock, /vendor-message$/)?.body).toEqual({ text: 'עדכון דרך השרת הישן', notify: true, client_request_id: expect.any(String) });
     await page.waitForTimeout(300);
     expect(last(mock, /\/notes$/), 'no fallback to POST /notes').toBeUndefined();
   });

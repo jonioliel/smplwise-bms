@@ -57,6 +57,7 @@ class Draft:
     guests: list[dict[str, str]]
     automation_hold: bool
     occs: list[Any] = field(default_factory=list)
+    out: list[str] = field(default_factory=list)  # the dates of the rule that the series will not hold: taken out, or with a row of their own
 
 
 def _times(body: dict[str, Any], tz: str, all_day: bool) -> tuple[dt.datetime, dt.datetime, dt.datetime, dt.datetime]:
@@ -186,6 +187,8 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
             d.occs = occ.event_occurrences(conn, ev_like, settings, now, window=(d.starts, d.starts + dt.timedelta(days=settings["series_horizon_days"])))  # type: ignore[arg-type]
     except RuleError as exc:
         raise _422(exc.code, "הסדרה ארוכה מדי." if exc.code == "series_too_large" else "חוק החזרתיות אינו נתמך.") from None
+    held = [o for o in d.occs if o.key not in d.out]  # what is asked of the calendars; `d.occs` stays every date of the rule
+    ev_like["exdates_json"] = json.dumps(d.out)
     if not d.occs:
         raise _422("no_occurrences", "החוק לא יוצר אף מועד בחלון הקרוב.")
     findings: dict[str, Any] = {"outside_hours": False, "holiday_hits": [], "capacity_ok": True}
@@ -208,7 +211,7 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
         zone = ZoneInfo(cal["tz"])
         outside = False
         if not d.all_day:
-            for o in d.occs:
+            for o in held:
                 ls, le = o.start_utc.astimezone(zone).replace(tzinfo=None), o.end_utc.astimezone(zone).replace(tzinfo=None)
                 if not occ.within_hours(cal, settings, ls, le):
                     outside = True
@@ -217,9 +220,9 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
             findings["outside_hours"] = True
             if cal["approval_mode"] != "outside_hours" and not strong:
                 raise _422("outside_hours", "ההזמנה מחוץ לשעות הפתיחה של היומן.", calendar_id=cal["id"])
-        if cal["holiday_rule"] != "ignore":
-            hol = occ.holidays_between(conn, settings, d.occs[0].local_start.date() - dt.timedelta(days=1), d.occs[-1].local_start.date() + dt.timedelta(days=1))
-            hits = sorted({o.local_start.date().isoformat() for o in d.occs if o.local_start.date() in hol})
+        if cal["holiday_rule"] != "ignore" and held:
+            hol = occ.holidays_between(conn, settings, held[0].local_start.date() - dt.timedelta(days=1), held[-1].local_start.date() + dt.timedelta(days=1))
+            hits = sorted({o.local_start.date().isoformat() for o in held if o.local_start.date() in hol})
             if hits:
                 findings["holiday_hits"] = sorted(set(findings["holiday_hits"]) | set(hits))
                 if cal["holiday_rule"] == "closed" and not strong:
@@ -228,7 +231,7 @@ def evaluate(ctx: Ctx, settings: dict[str, Any], d: Draft, now: dt.datetime, *, 
             findings["capacity_ok"] = False
             raise _422("capacity_exceeded", "מספר המשתתפים גדול מקיבולת החדר.", calendar_id=cal["id"], capacity=cal["capacity"])
         try:
-            spans = [(o.start_utc, o.end_utc) for o in d.occs] + occ.spans_past_window(conn, cal, ev_like, settings, now)  # D-04: past the window too
+            spans = [(o.start_utc, o.end_utc) for o in held] + occ.spans_past_window(conn, cal, ev_like, settings, now)  # D-04: past the window too
             plan.conflicts = name_conflicts(ctx, occ.blockers(conn, cal, spans, settings, exclude=exclude, now=now, strict=True))
         except occ.CheckIncomplete as exc:  # CU-04: the check past the cache is too large to finish - refused, never "no conflict"
             raise _422("series_check_failed", "לא ניתן להשלים את בדיקת ההתנגשויות של הסדרה (היא ארוכה מדי). קצרו את הסדרה או הגבילו אותה.", calendar_id=cal["id"]) from exc
@@ -485,6 +488,10 @@ def cancel(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
     _guard_edit(ctx, ev, cal, role)
     _check_rev(ev, body)
     scope, ostart = _scope(body, ev)
+    if ev["override_of"] and body.get("scope") == "series":  # named: the whole series, from a date with an entry of its own; without a scope that date alone
+        ev, cal, role = get_row(ctx, ev["override_of"])
+        _guard_edit(ctx, ev, cal, role)
+        eid = ev["id"]
     stamp = model.iso(now)
     if ev["state"] not in ("pending", "confirmed", "displaced"):
         raise ApiError(409, "bad_state", "אי אפשר לבטל אירוע במצב הזה.", details={"state": ev["state"]})
@@ -625,6 +632,12 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             raise ApiError(404, "not_found", "המועד לא נמצא בסדרה.")
         merged = _from_date(ev, body, merged, str(ostart))
     d = draft_from(ctx, settings, {**merged, "calendar_id": target_cal["id"]}, target_cal, target_role or "view")
+    out = json.loads(ev["exdates_json"] or "[]")
+    if split:  # a date that was taken out stays out, also at the new hours
+        by = d.local_start - dt.datetime.strptime(str(ostart), LOCAL_FMT)
+        out = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in out if x >= str(ostart))
+    if d.rrule:  # as `occ.event_occurrences` will read the row: a series that stops repeating, or a date, leaves nothing out
+        d.out = out + [r[0] for r in conn.execute("SELECT override_start FROM cal_events WHERE override_of = ? AND override_start >= ?", (eid, str(ostart) if split else "")).fetchall()]
     held = occ.held_of(ev)
     if held and ev["state"] == "pending" and scope == "series" and not ev["rrule"] and _on_slot(d, target_cal, held):
         # the change is taken back (the grid's undo, or the organizer moved it home): the approved booking returns at once
@@ -649,7 +662,8 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
             d.local_start, d.local_end = ls, ls + dur
             d.starts, d.ends = _parse_start_utc(ev, ostart), _local_instant((ls + dur).date(), (ls + dur).time(), ZoneInfo(ev["tz"]))
         d.rrule = None
-    changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]))
+    changed_time = moving_cal or (time_change and (scope != "series" or d.local_start.strftime(LOCAL_FMT) != ev["local_start"] or d.local_end.strftime(LOCAL_FMT) != ev["local_end"] or d.rrule != ev["rrule"]
+                                                         or ev["rrule"] and (d.tz != ev["tz"] or ev["holiday_skip"] and not d.holiday_skip)))  # other dates, or another time
     exclude = occ.family(conn, eid)
     rooms = _rooms_held(conn, ev) if changed_time else {}
     was = _parse_start_utc(ev, ostart) if scope == "occurrence" and ev["rrule"] else model.parse_utc(ev["starts_at"], "s")
@@ -714,8 +728,6 @@ def update(ctx: Ctx, settings: dict[str, Any], eid: str, body: dict[str, Any], n
         if split:
             target = new_id("evt")
             _cut_before(conn, ev, ostart, p.user_id, stamp)
-            by = d.local_start - dt.datetime.strptime(ostart, LOCAL_FMT)  # a date that was taken out stays out, also at the new hours
-            out = sorted((dt.datetime.strptime(x, LOCAL_FMT) + by).strftime(LOCAL_FMT) for x in json.loads(ev["exdates_json"] or "[]") if x >= ostart)
             cols = _cols(d, new_state, p.user_id, stamp)  # the series that was compared
             sup = series_end(parse_rule(cols["rrule"]), d.local_start, d.local_end, d.tz, 400) if cols["rrule"] else None
             cols["series_until"] = model.iso(sup) if sup else None

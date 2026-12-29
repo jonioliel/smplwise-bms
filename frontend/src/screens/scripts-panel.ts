@@ -9,6 +9,7 @@ import { cardChips, confirmLine, floorLine, areaLine, runLine } from './automati
 import { mapAutomationError, runNeedsConfirm, runScriptNow, stopScriptNow, type AutomationsStatus, type Item } from '../api/automations';
 import type { DrawerResult } from './automation-drawer';
 import { physicalOutcome } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/automation';
@@ -32,6 +33,7 @@ export class ScriptsPanel extends LitElement {
   @property({ attribute: false }) hrefOf: (id: string) => string = () => '#';
   @property({ type: Boolean }) sensitiveWarning = true;
   @state() private busy = new Set<string>();
+  private readonly taps = new TapOnce();
   @state() private confirm: Item | null = null;
 
   static styles = [bubbleChrome, ...automationsStyles, css`
@@ -194,6 +196,7 @@ export class ScriptsPanel extends LitElement {
     if (this.busy.has(i.id)) return;
     if (this.withFields.has(i.id)) return void this.fire('open-script', { id: i.id });
     if (!confirmed && runNeedsConfirm(i)) { this.confirm = i; return; }
+    if (!confirmed && this.taps.again(i.id)) return;
     this.confirm = null;
     this.busy = new Set([...this.busy, i.id]);
     try {

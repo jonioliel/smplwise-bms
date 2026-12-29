@@ -80,6 +80,19 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
     finally:
         _db_pools.close_all()
 
+# TESTS-SILENT-STALE-2850: a test that writes "due today" before midnight and is answered after it fails without a fault. No test starts in
+# the last seconds of a day - of the site or of UTC, the machine's own day on the runner: it waits for the new one. At most twice a night.
+from support.midnight import seconds_to_wait as _seconds_to_wait  # noqa: E402
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    import time
+
+    if wait := _seconds_to_wait(time.time()):
+        time.sleep(wait)
+
+
 # BACKEND-SUITE-COST-2560: fastapi's per-application route analysis runs once per route and include context per process, not once
 # per test app (tests/support/route_cache.py; proof in tests/test_route_cache.py). SW_TEST_ROUTE_CACHE=0 restores the per-app path.
 from support import route_cache as _route_cache  # noqa: E402

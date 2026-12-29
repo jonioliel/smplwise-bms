@@ -59,6 +59,9 @@ export type UrgentType = UrgentTypes['types'][number];
 
 const T = 'tickets/intake';
 const enc = encodeURIComponent;
+/** INTAKE-SAVE-LIMIT-2850: how long an edit or a decision waits for its answer, and the read that then says what became of it. */
+const SAVE = { timeoutMs: 20_000 };
+const READ_BACK = { timeoutMs: 10_000 };
 const EMPTY_SUMMARY: IntakeSummary = { open: 0, can: false, enabled: false };
 
 export const intakeApi = {
@@ -66,14 +69,16 @@ export const intakeApi = {
   drafts: (offset = 0, limit = 5): Promise<{ drafts: IntakeDraftRow[]; total: number; enabled: boolean }> =>
     (isApi() ? get(`${T}/drafts?state=open&limit=${limit}&offset=${offset}`) : Promise.resolve({ drafts: [], total: 0, enabled: false })),
   draft: (id: string): Promise<IntakeDraft> => get(`${T}/drafts/${enc(id)}`),
+  /** null: it could not be read */
+  readBack: (id: string): Promise<IntakeDraft | null> => get<IntakeDraft>(`${T}/drafts/${enc(id)}`, READ_BACK).catch(() => null),
   edit: (d: { id: string; revision: number }, values: Partial<Record<IntakeEditKey, string | null>>): Promise<IntakeDraft> =>
-    put(`${T}/drafts/${enc(d.id)}`, { revision: d.revision, values }),
+    put(`${T}/drafts/${enc(d.id)}`, { revision: d.revision, values }, SAVE),
   approve: (d: { id: string; revision: number }): Promise<{ ticket_id: string; number: number; reply_queued: boolean }> =>
-    post(`${T}/drafts/${enc(d.id)}/approve`, { revision: d.revision }),
+    post(`${T}/drafts/${enc(d.id)}/approve`, { revision: d.revision }, SAVE),
   merge: (d: { id: string; revision: number }, number: number): Promise<{ ticket_id: string }> =>
-    post(`${T}/drafts/${enc(d.id)}/merge`, { revision: d.revision, number }),
+    post(`${T}/drafts/${enc(d.id)}/merge`, { revision: d.revision, number }, SAVE),
   reject: (d: { id: string; revision: number }, reason: RejectReason, block: boolean): Promise<{ ok: boolean; blocked: boolean }> =>
-    post(`${T}/drafts/${enc(d.id)}/reject`, { revision: d.revision, reason, block }),
+    post(`${T}/drafts/${enc(d.id)}/reject`, { revision: d.revision, reason, block }, SAVE),
   /** The photo of a report, as an image of the page's own (never an address in the page). */
   photo: async (draftId: string, reportId: string): Promise<Blob> => (await apiBlob(`${T}/drafts/${enc(draftId)}/photos/${enc(reportId)}`)).blob,
   known: (): Promise<{ known: KnownNumber[] }> => (isApi() ? get(`${T}/known`) : Promise.resolve({ known: [] })),

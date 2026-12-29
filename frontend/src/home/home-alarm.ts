@@ -10,12 +10,11 @@ import { hi } from './home-icons';
 import { paged } from './home-logic';
 import { registerMoreTile } from './more-registry';
 import { ApiError, describeError } from '../api/client';
-import { answerLost } from '../api/physical-outcome';
-import { CODE_ERROR_LABEL, alarmMe, panelAction, setMyPin, zoneState, type AlarmAction, type AlarmPanel } from '../api/alarm';
+import { CODE_ERROR_LABEL, alarmMe, setMyPin, zoneState, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { ARM_WORD, alarmLook, alarmWord } from './home-v3-words';
 import { tr } from '../i18n/msg/home';
-import { followAlarmAction } from './home-alarm-follow';
+import { alarmOnItsWay, sendAlarm } from './home-alarm-follow';
 import { homeZone } from './home-zone';
 
 type PinMode = 'cur' | 'panel' | 'new1' | 'new2';
@@ -33,21 +32,6 @@ const PIN_TEXT: Record<PinMode, [string, string]> = {
   new1: [tr('קוד אישי חדש'), tr('בחרו קוד של 4 עד 8 ספרות')],
   new2: [tr('שוב, לאישור'), tr('הקישו את הקוד החדש פעם נוספת')],
 };
-
-function send(h: HomeHost, p: AlarmPanel, action: AlarmAction, code?: string) {
-  h.ovl = null;
-  void panelAction(p.entity_id, action, { confirmed: true, code })
-    .then((rec) => followAlarmAction(h, rec, action)) // SCR-06: "sent" until the panel confirms; confirmed / failed / unknown honestly
-    .catch((err) => {
-      // FIX-FE4-2572 (FE4-07): a lost answer may hide a command the panel carried out - "not known", and the panels are read again
-      if (answerLost(err)) {
-        h.toast(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
-        void h.loadPanels();
-        return;
-      }
-      h.toast(err instanceof ApiError && CODE_ERROR_LABEL[err.code] ? CODE_ERROR_LABEL[err.code] : describeError(err));
-    });
-}
 
 registerMoreTile({
   id: 'alarm',
@@ -84,22 +68,22 @@ registerScreen((h: HomeHost) => {
       almArm(el) {
         const p = panelOf(h);
         const action = (el.dataset.v ?? 'arm_away') as AlarmAction;
-        if (!p) return;
+        if (!p || alarmOnItsWay(h, p, action)) return;
         const prompt = p.code.arm;
         if (prompt === 'unverifiable' || prompt === 'pin_missing') return h.toast(prompt === 'pin_missing' ? tr('צריך קוד אישי לאזעקה. בחרו "הקוד האישי שלי".') : tr('אי אפשר לאמת קוד לפעולה הזו מכאן.'));
-        if (prompt === 'pin' || prompt === 'panel') { h.ovl = { type: 'code', title: ARM_WORD[action] ?? tr('דריכה'), code: '', error: '', run: (c: string) => send(h, p, action, c) }; return; }
+        if (prompt === 'pin' || prompt === 'panel') { h.ovl = { type: 'code', title: ARM_WORD[action] ?? tr('דריכה'), code: '', error: '', run: (c: string) => sendAlarm(h, p, action, c) }; return; }
         const open = p.ready.open.length;
         h.ovl = { type: 'ask', title: action === 'arm_home' ? tr('לדרוך למצב "בבית"?') : action === 'arm_night' ? tr('לדרוך ללילה?') : tr('לדרוך את האזעקה?'),
           text: open ? tr('{v1}. הם לא יהיו מוגנים.', { v1: open === 1 ? tr('פתח אחד עדיין פתוח') : open + tr(' פתחים עדיין פתוחים') }) : action === 'arm_away' ? tr('יש לכם זמן לצאת מהבית.') : tr('הגלאים בתוך הבית לא יופעלו.'),
-          yes: tr('כן, דרוך'), run: () => send(h, p, action) };
+          yes: tr('כן, דרוך'), run: () => sendAlarm(h, p, action) };
       },
       almDisarm() {
         const p = panelOf(h);
-        if (!p) return;
+        if (!p || alarmOnItsWay(h, p, 'disarm')) return;
         const prompt = p.code.disarm;
         if (prompt === 'unverifiable' || prompt === 'pin_missing') return h.toast(prompt === 'pin_missing' ? tr('צריך קוד אישי לאזעקה. בחרו "הקוד האישי שלי".') : tr('אי אפשר לאמת קוד לפעולה הזו מכאן.'));
-        if (prompt === 'pin' || prompt === 'panel') { h.ovl = { type: 'code', title: tr('נטרול האזעקה'), code: '', error: '', run: (c: string) => send(h, p, 'disarm', c) }; return; }
-        h.ovl = { type: 'ask', title: tr('לנטרל את האזעקה?'), text: p.name, yes: tr('כן, נטרל'), run: () => send(h, p, 'disarm') };
+        if (prompt === 'pin' || prompt === 'panel') { h.ovl = { type: 'code', title: tr('נטרול האזעקה'), code: '', error: '', run: (c: string) => sendAlarm(h, p, 'disarm', c) }; return; }
+        h.ovl = { type: 'ask', title: tr('לנטרל את האזעקה?'), text: p.name, yes: tr('כן, נטרל'), run: () => sendAlarm(h, p, 'disarm') };
       },
       almPin() {
         h.ovl = pinOvl(st.pin.set ? 'cur' : 'panel');

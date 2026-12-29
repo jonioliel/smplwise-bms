@@ -28,7 +28,9 @@ const REASON_TEXT: Record<string, string> = {
   idle: tr('ננעלת לאחר חוסר פעילות. יש להיכנס שוב.'),
   expired: tr('הכניסה פגה. יש להיכנס שוב.'),
   logout: tr('יצאת מ־SmplWise Arx.'),
+  logout_unconfirmed: tr('יצאת מ־SmplWise Arx במכשיר הזה. השרת לא אישר את היציאה.'), // SIGN-OUT-WAIT-2850: no answer in time
   everywhere: tr('יצאת מ־SmplWise Arx בכל המכשירים.'),
+  everywhere_unknown: tr('יצאת מ־SmplWise Arx במכשיר הזה. לא ידוע אם שאר המכשירים נותקו. אחרי כניסה אפשר לבדוק ב"הכניסות שלי".'),
   revoked: tr('הכניסה במכשיר הזה נותקה מרשימת הכניסות מרחוק. יש להיכנס שוב.'),
   // HA-TOKEN-ROTATION-2631: the last refresh could not be written to this browser's storage (auth.ts saveTokens)
   unsaved: tr('הדפדפן לא הצליח לשמור את הכניסה (ייתכן שהאחסון שלו מלא או חסום). יש להיכנס שוב.'),

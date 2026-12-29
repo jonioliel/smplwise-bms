@@ -6,6 +6,7 @@ import { english, inLang } from './helpers/page-lang';
 import { noOverflow } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // WATER-PART-MEASURED-HOLD-2830: an automatic water bill with a meter that was measured for only a part of the period waits for a person, unless the settings say otherwise.
 const DIR = process.env.SW_SHOTS ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'WATER-PART-MEASURED-HOLD-2830');

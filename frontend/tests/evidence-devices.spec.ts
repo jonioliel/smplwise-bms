@@ -850,6 +850,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await row.locator('sw-button[data-control="open"]').click();
     await expect(row.locator('sw-button[data-control="open"]')).toHaveText('לאשר פתיחה?');
     expect(bodies).toEqual([]); // the first tap only arms
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await row.locator('sw-button[data-control="open"]').click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toMatchObject({ allowed_action_id: 'cover.open_cover', confirmation_grant: 'confirmed' });
@@ -1354,6 +1355,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     // state (tilt, not position) - honestly "sent", never "confirmed"
     await row.locator('sw-button[data-control="open-tilt"]').click();
     await expect(row.locator('sw-button[data-control="open-tilt"]')).toHaveText('לאשר פתיחת הטיה?');
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await row.locator('sw-button[data-control="open-tilt"]').click();
     await expect(row.locator('[data-cmd-status="sent"]')).toContainText('נשלח', { timeout: 8000 });
     // the top position is untouched by any of this

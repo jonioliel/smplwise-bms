@@ -100,8 +100,9 @@ before 2.4.4). It answers the open question of section 5.
 - **Who.** Changing it needs `system.configure` at installation scope (like every product setting); every effective change writes its
   own audit row `system.update.apply_enabled` (`details.to`) next to the usual `settings.update` row. Using the update still needs
   `system.update` (system administrators only, unchanged).
-- **Backup.** The value is a row of `settings`, so a project backup carries it and a restore brings back the value of the archive (an
-  archive written before 2.4.4 has no row: the switch reads ON, today's behaviour).
+- **Backup.** A restore never switches it on: a row of an archive is not taken, and a choice that was made in this installation stays.
+  Off is in the manifest of a backup with the users (`access_rules`), and a new installation that is restored with them is off too
+  (`docs/changes/UPDATE-SWITCH-RESTORE-2850.md`).
 - **Tests.** `smplwise_vms/backend/tests/test_self_update_switch.py` (default, refusal before any call, the rest of the page unaffected,
   turning it back on, the worker re-check, replay, RBAC and audit); `frontend/tests/evidence-system-update-apply.spec.ts` ("the
   self-update switch").

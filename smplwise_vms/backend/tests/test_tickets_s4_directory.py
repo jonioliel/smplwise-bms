@@ -122,9 +122,22 @@ def test_a_vendor_and_its_person(s4):
     assert person["vendor_id"] == s4.vendor["id"] and person["vendor_name"] == "קליימה-טק מיזוג אוויר"
     v = s4.c.get(f"{API}/tickets/contacts/{s4.vendor['id']}").json()
     assert [p["id"] for p in v["persons"]] == [person["id"]]
+    # SELECT-SAVED-REST-2850: a save of another field leaves the company
+    r = s4.c.patch(f"{API}/tickets/contacts/{person['id']}", json={"display_name": "אלון ב", "revision": person["revision"]})
+    assert r.status_code == 200 and r.json()["vendor_id"] == s4.vendor["id"], r.text
     r = s4.add_contact(kind="vendor", display_name="ספק משנה", vendor_id=s4.vendor["id"])
     assert r.status_code == 422, "a vendor never belongs to a vendor"
     assert s4.c.post(f"{API}/tickets/contacts/{s4.vendor['id']}/erase", json={"confirm": True}).status_code == 409, "persons first"
+
+
+def test_the_list_of_the_persons_names_their_company(s4):
+    """CONTACT-COMPANY-2850: also when the companies are not part of the answer (persons only, a search that finds the person)."""
+    vid, name = s4.vendor["id"], s4.vendor["display_name"]
+    pid = s4.add_contact(display_name="אלון", vendor_id=vid).json()["id"]
+    for q in ({}, {"kind": "person"}, {"q": "אלון"}, {"kind": "person", "q": "אלון"}):
+        row = next(c for c in listing(s4, "joni", **q).json()["contacts"] if c["id"] == pid)
+        assert (row["vendor_id"], row["vendor_name"]) == (vid, name), q
+    assert {c["vendor_name"] for c in listing(s4, "joni", kind="person").json()["contacts"] if not c["vendor_id"]} <= {None}
 
 
 def test_a_stale_revision_is_409(s4):

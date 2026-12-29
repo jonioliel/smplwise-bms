@@ -63,6 +63,8 @@ SCHEDULER_PLATFORM = "scheduler"
 SCHEDULER_SWITCH_PREFIX = "switch.schedule_"
 IS_SCHEDULER_SQL = "(COALESCE(platform, '') = 'scheduler' OR (platform IS NULL AND entity_id LIKE 'switch.schedule\\_%' ESCAPE '\\'))"
 NOT_SCHEDULER_SQL = f"NOT {IS_SCHEDULER_SQL}"  # both terms are never NULL, so NOT is safe in a WHERE clause
+# what the devices area shows, and so what a group action starts from (load_entities)
+LISTED_SQL = "removed_at IS NULL AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND " + NOT_SCHEDULER_SQL
 UNASSIGNED = "unassigned"  # the pseudo area id of "ללא שיוך"
 NO_FLOOR = "none"  # the pseudo floor id of "ללא קומה"
 UNASSIGNED_NAME = "ללא שיוך"
@@ -336,7 +338,7 @@ def count_into(counts: dict[str, Any], e: dict[str, Any]) -> None:
 def load_entities(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every entity this area can show, in a stable order (domain, name)."""
     rows = conn.execute(
-        "SELECT * FROM ha_entities WHERE removed_at IS NULL AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND " + NOT_SCHEDULER_SQL + " ORDER BY domain, name, entity_id"
+        "SELECT * FROM ha_entities WHERE " + LISTED_SQL + " ORDER BY domain, name, entity_id"
     ).fetchall()
     overrides = climate_kind_overrides(conn)
     types = device_types.overrides(conn)  # DEVTYPE: an administrator's fixed type of a switch-wired device

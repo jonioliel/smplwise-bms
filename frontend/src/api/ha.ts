@@ -2,7 +2,7 @@
  * Home Assistant entities (chapters 8 and 22): the synced catalogue, entity state on the map, safe actions through
  * the SMPLWISE bridge integration, pairing status and the push socket.
  */
-import { get, post } from './client';
+import { COMMAND_MS, STATION_DOOR_MS, get, post } from './client';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { ltrIsolate } from '../i18n/bidi';
 import { commandId } from './request-id';
@@ -95,6 +95,8 @@ export interface HaEntity {
   unlock_reason?: string;
   /** CR-010 review B1: owned by the alarm section (the panel, a zone's bypass control) - operated only from אבטחה › אזעקה. */
   alarm_managed?: boolean;
+  /** On the lock of a door station's door: opening it may take longer to be answered (absent on every other entity). */
+  wiskey_door?: boolean;
 }
 
 type HaActionStatus = 'pending' | 'confirmed' | 'unknown' | 'failed' | 'denied';
@@ -213,10 +215,11 @@ export function regenMessage(announced: boolean | undefined): string {
 export const getAction = (id: string) => get<HaActionRecord>(`ha/actions/${id}`);
 export const installBridge = () => post<HaIntegrationStatus>('ha/bridge/install');
 
-/** Entity-action request (contracts/entity-action.request.schema.json): one client id per click, short expiry. */
-export function runAction(entityId: string, actionId: string, args: Record<string, unknown> = {}, confirmed = false, building = '') {
+/** Entity-action request (contracts/entity-action.request.schema.json): one client id per click, short expiry. `stationDoor`: the server asks a
+ * station to open it, which takes longer to answer. */
+export function runAction(entityId: string, actionId: string, args: Record<string, unknown> = {}, confirmed = false, building = '', stationDoor = false) {
   const body = actionBody(actionId, args, confirmed, commandId(), isoZ(serverNow() + 60_000), building);
-  return post<HaActionRecord>(`ha/entities/${encodeURIComponent(entityId)}/actions`, body);
+  return post<HaActionRecord>(`ha/entities/${encodeURIComponent(entityId)}/actions`, body, { timeoutMs: stationDoor ? STATION_DOOR_MS : COMMAND_MS });
 }
 
 /** The entity-action body. BUILDING-SCOPE-CONTROL-2351: `building` (a control pressed inside one building of a multi-building site) is

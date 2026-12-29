@@ -8,7 +8,8 @@ import { at, installPageAccessMock, type Person } from './page-access-mock';
 
 // PAGE-ACCESS-2770: the pictures of the evidence folder (invented people, recorders and views only). Off unless asked for:
 //   SW_EVIDENCE=1 npx playwright test tests/evidence-page-access-2770.spec.ts --workers=1
-const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'PAGE-ACCESS-2770');
+// SW_SHOTS: another folder.
+const OUT = process.env.SW_SHOTS || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'PAGE-ACCESS-2770');
 test.skip(process.env.SW_EVIDENCE !== '1', 'pictures only on request');
 
 const screen = (page: Page) => page.locator('page-access-screen');

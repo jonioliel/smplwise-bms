@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, adoptStyles, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { xt } from '../i18n/xsection';
 import { xi } from './xs-icons';
@@ -7,6 +7,9 @@ import { ACK_HOLD_MS, alarmFloors, mayAcknowledge, xsFromParams, xsOptions, onXs
 import { can, isApi, session } from '../api/session';
 import { navigate, parseRoute } from '../router';
 import { canOpen } from '../shell/can-open';
+import { callSpot, onCallSpot } from '../components/call-cover';
+import { IN_WINDOW, deepActive } from '../components/modal-stack';
+import { liftToTopLayer, liftedHostReset, raiseLifted, setTopLayer } from '../components/top-layer';
 
 /**
  * The acknowledge control of a fire alarm (owner decision 9 and 10): a long press of 1.2 seconds (default; a press then "Yes, received" and a single
@@ -81,14 +84,22 @@ export function mayAck(o: Pick<XsOptions, 'ack_who'> = xsOptions()): boolean {
 /**
  * The red alarm bar on every screen (owner decision 11, option A; sound is to be specified later and is NOT here). Drawn only while the off-by-default
  * option `fire_ui` is on AND a fire report holds an alarm - today that is the labelled demo only, since no fire-detection integration exists.
+ *
+ * FIRE-BAR-ON-TOP-2850: it is seen and pressed over every open window too. It is drawn in a box of its own that stands in the browser's top layer;
+ * while a window covers the page the box moves into it, like the card of a call (components/call-cover.ts), since a modal window makes everything
+ * outside it inert. That window learns how high the bar is (--sw-fire-room) and stands below it, so its title and close button stay in reach.
  */
 @customElement('sw-fire-bar')
 export class SwFireBar extends LitElement {
   /** `home` = the screen is Home or the synoptic map (the option "only there" still shows the bar). */
   @property({ type: Boolean }) home = true;
   private stop: Array<() => void> = [];
+  private box: HTMLElement | null = null;
+  private roomIn: HTMLElement | null = null;
+  private measured: Element | null = null;
+  private height: ResizeObserver | null = null;
 
-  static styles = css`
+  static styles = [liftedHostReset, css`
     :host { display: contents; }
     :host { --fbb-white: #fff; --fbb-red: #be123c; } /* COLOR-LITERAL-B-2480: the bar's white ink and its danger fallback, one literal each */
     .bar { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 2147483000; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px calc(8px) 14px; padding-block-start: max(8px, env(safe-area-inset-top)); background: var(--sw-danger, var(--fbb-red)); color: var(--fbb-white); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); font-size: 14px; }
@@ -106,18 +117,81 @@ button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
     :focus-visible { outline: 2px solid var(--fbb-white); outline-offset: 2px; }
     @media (prefers-reduced-motion: no-preference) { .ico { animation: pulse 1.6s ease-in-out infinite; } }
     @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5); } 50% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); } }
-  `;
+  `];
+
+  protected createRenderRoot(): ShadowRoot {
+    const own = super.createRenderRoot() as ShadowRoot;
+    const box = (this.box = document.createElement('div'));
+    const root = box.attachShadow({ mode: 'open' });
+    // every sheet of the element's own root (the skin, the focus ring), not only the styles above
+    if (own.adoptedStyleSheets?.length) root.adoptedStyleSheets = [...own.adoptedStyleSheets];
+    else {
+      adoptStyles(root, (this.constructor as typeof LitElement).elementStyles);
+      this.renderOptions.renderBefore = root.firstChild;
+    }
+    // a key pressed on the bar is the bar's: Escape never closes the window it is over, with its form (Tab stays with that window's ring)
+    box.addEventListener('keydown', (e) => {
+      if (!box.hasAttribute(IN_WINDOW) || e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Escape') e.preventDefault();
+    });
+    own.append(box);
+    return root;
+  }
+
+  protected updated() {
+    this.place();
+  }
+
+  /** The bar goes into the window that covers it, and comes back when that window closes. */
+  private place() {
+    const { box, shadowRoot: own } = this;
+    if (!box || !own) return;
+    const bar = this.isConnected ? box.shadowRoot!.querySelector('.bar') : null;
+    const spot = bar ? callSpot() : null;
+    const [parent, before] = spot ?? [own, null];
+    if (box.parentNode !== parent) {
+      const held = box.shadowRoot!.activeElement ? deepActive() : null;
+      parent.insertBefore(box, before);
+      box.toggleAttribute(IN_WINDOW, !!spot);
+      if (bar) liftToTopLayer(box);
+      held?.focus({ preventScroll: true });
+    }
+    if (bar) liftToTopLayer(box);
+    else setTopLayer(box, false);
+    if (bar !== this.measured) {
+      this.height?.disconnect();
+      this.measured = bar;
+      if (bar) (this.height ??= new ResizeObserver(() => this.room())).observe(bar);
+    }
+    this.room();
+  }
+
+  /** The window the bar is over learns how high the bar is; every other window has no such value. */
+  private room() {
+    const to = this.box?.hasAttribute(IN_WINDOW) && this.measured ? this.box.parentElement : null;
+    if (this.roomIn !== to) this.roomIn?.style.removeProperty('--sw-fire-room');
+    this.roomIn = to;
+    const px = `${(this.measured as HTMLElement | null)?.offsetHeight ?? 0}px`;
+    if (to && to.style.getPropertyValue('--sw-fire-room') !== px) to.style.setProperty('--sw-fire-room', px);
+  }
+
+  /** A picture that goes to full screen is put above everything shown before it: the bar is shown again. */
+  private readonly full = () => raiseLifted();
 
   connectedCallback() {
     super.connectedCallback();
+    document.addEventListener('fullscreenchange', this.full);
     const again = () => this.requestUpdate();
     window.addEventListener('hashchange', again);
-    this.stop.push(onFire(again), onXsOptions(again), () => window.removeEventListener('hashchange', again));
+    this.stop.push(onFire(again), onXsOptions(again), onCallSpot(() => this.place()), () => window.removeEventListener('hashchange', again));
   }
   disconnectedCallback() {
     this.stop.forEach((s) => s());
     this.stop = [];
+    document.removeEventListener('fullscreenchange', this.full);
     super.disconnectedCallback();
+    this.place(); // the bar never stays behind in a window
   }
 
   render() {

@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-page';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
+import { savedValue } from '../components/saved-value';
 import '../components/sw-card';
 import '../components/sw-button';
 import { toggled } from '../components/sw-toggle';
@@ -77,6 +78,7 @@ export class SystemMultimedia extends LitElement {
   @state() private error = '';
   @state() private note = '';
   @state() private saved = '';
+  @state() private saving: ReadonlySet<string> = new Set();
   @state() private open = new Set<string>();
   @state() private editing = new Set<string>();
   @state() private view: ListView = { ...DEFAULT_VIEW };
@@ -237,6 +239,16 @@ export class SystemMultimedia extends LitElement {
     }
   }
 
+  /** Chosen in a list: until the answer it stays chosen, and the lists of the device are disabled (SELECT-REFUSED-2850). */
+  private async pick(d: AdminDevice, p: AdminDevicePatch) {
+    this.saving = new Set(this.saving).add(d.key);
+    try {
+      await this.updateDevice(d, p);
+    } finally {
+      this.saving = new Set([...this.saving].filter((key) => key !== d.key));
+    }
+  }
+
   private async updateDevice(d: AdminDevice, p: AdminDevicePatch) {
     this.error = '';
     try {
@@ -245,8 +257,8 @@ export class SystemMultimedia extends LitElement {
       this.saved = d.key;
       void flash().then(() => (this.saved = this.saved === d.key ? '' : this.saved));
     } catch (err) {
-      this.error = describeError(err);
       await this.load();
+      if (this.phase === 'ready') this.error = describeError(err); // the reading clears the message
     }
   }
 
@@ -366,8 +378,8 @@ export class SystemMultimedia extends LitElement {
           <input type="text" .value=${d.name} maxlength="60" data-mm-name=${d.key} @change=${(e: Event) => void this.updateDevice(d, { display_name: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="f">${tr('סוג')}
-          <sw-field><select data-mm-kind=${d.key} @change=${(e: Event) => void this.updateDevice(d, { kind: (e.target as HTMLSelectElement).value as AdminDevice['kind'] })}>
-            ${(Object.keys(KIND_LABEL) as MediaKind[]).map((k) => html`<option value=${k} ?selected=${d.kind === k}>${KIND_LABEL[k]}</option>`)}
+          <sw-field><select data-mm-kind=${d.key} ?disabled=${this.saving.has(d.key)} @change=${(e: Event) => void this.pick(d, { kind: (e.target as HTMLSelectElement).value as AdminDevice['kind'] })}>
+            ${(Object.keys(KIND_LABEL) as MediaKind[]).map((k) => html`<option value=${k} .selected=${savedValue(this.saving.has(d.key), d.kind === k, d.key)}>${KIND_LABEL[k]}</option>`)}
           </select></sw-field>
         </label>
         <span class="f">${tr('זיהוי')}<sw-badge kind=${d.confidence === 'weak' ? 'stale' : 'neutral'} label=${CONFIDENCE_LABEL[d.confidence]}></sw-badge></span>
@@ -377,15 +389,15 @@ export class SystemMultimedia extends LitElement {
       <div class="line">
         <label class="f inline">${tr('מסך ציבורי')}<sw-toggle controlled label=${`${tr('מסך ציבורי')}: ${d.name}`} labelHidden .checked=${d.public} ?disabled=${d.kind !== 'screen'} data-mm-public=${d.key} @change=${(e: CustomEvent<{ checked: boolean }>) => void this.updateDevice(d, { public: e.detail.checked })}></sw-toggle></label>
         <label class="f">${tr('פרופיל')}
-          <sw-field><select data-mm-profile=${d.key} ?disabled=${d.kind !== 'screen'} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.updateDevice(d, { profile: v === '' ? null : (v as ProfileId) }); }}>
-            <option value="" ?selected=${d.profile_source === 'auto'}>${tr('זיהוי אוטומטי')} · ${PROFILE_LABEL[d.profile]}</option>
-            ${PROFILES.map((p) => html`<option value=${p} ?selected=${d.profile_source === 'manual' && d.profile === p}>${PROFILE_LABEL[p]}</option>`)}
+          <sw-field><select data-mm-profile=${d.key} ?disabled=${d.kind !== 'screen' || this.saving.has(d.key)} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.pick(d, { profile: v === '' ? null : (v as ProfileId) }); }}>
+            <option value="" .selected=${savedValue(this.saving.has(d.key), d.profile_source === 'auto', d.key)}>${tr('זיהוי אוטומטי')} · ${PROFILE_LABEL[d.profile]}</option>
+            ${PROFILES.map((p) => html`<option value=${p} .selected=${savedValue(this.saving.has(d.key), d.profile_source === 'manual' && d.profile === p, d.key)}>${PROFILE_LABEL[p]}</option>`)}
           </select></sw-field>
         </label>
         <label class="f">${tr('מגבר מקושר')}
-          <sw-field><select data-mm-link=${d.key} ?disabled=${d.kind !== 'screen'} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.updateDevice(d, { audio_link_key: v || null, ...(v ? {} : { audio_default: 'screen' as const }) }); }}>
-            <option value="" ?selected=${!d.audio_link_key}>${tr('ללא')}</option>
-            ${receivers.map((r) => html`<option value=${r.key} ?selected=${d.audio_link_key === r.key}>${r.name}</option>`)}
+          <sw-field><select data-mm-link=${d.key} ?disabled=${d.kind !== 'screen' || this.saving.has(d.key)} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.pick(d, { audio_link_key: v || null, ...(v ? {} : { audio_default: 'screen' as const }) }); }}>
+            <option value="" .selected=${savedValue(this.saving.has(d.key), !d.audio_link_key, d.key)}>${tr('ללא')}</option>
+            ${receivers.map((r) => html`<option value=${r.key} .selected=${savedValue(this.saving.has(d.key), d.audio_link_key === r.key, d.key)}>${r.name}</option>`)}
           </select></sw-field>
         </label>
         <span class="f">${tr('שמע ברירת מחדל')}

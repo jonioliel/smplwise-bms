@@ -176,6 +176,25 @@ def test_holidays_remove_the_peak_and_a_manual_override_is_recalculated(w):
     assert stale.status_code == 409 and stale.json()["code"] == "revision_conflict"
 
 
+def test_a_refused_special_day_leaves_the_bill_on_the_saved_one(w):
+    """SELECT-SAVED-REST-2850: the bill reads what is saved. Two managers: the second one's change was refused, and nothing of it reaches the bill."""
+    hourly(w, "m1", loc(2026, 4, 1), loc(2026, 5, 2))
+    s = setup_tou(w)
+    url = f"{API}/calendar/days/2026-04-22"
+    was = w.c.get(f"{API}/calendar", params={"year": 2026}).json()["revision"]
+    assert w.c.put(url, json={"kind": "holiday_eve", "base_revision": was}).status_code == 200
+    refused = w.c.put(url, json={"kind": "regular", "base_revision": was})
+    assert refused.status_code == 409 and refused.json()["code"] == "revision_conflict"
+    b = bill(w, s["account"]["id"], "2026-04-01", "2026-04-30")
+    day = next(d for d in b["snapshot"]["tou"]["daily"] if d["date"] == "2026-04-22")
+    assert day["special"]["kind"] == "holiday_eve" and day["day_type"] == "friday"
+    assert band_kwh(b) == {"offpeak": "640.00", "peak": "80.00"}  # a regular day would add 5 peak hours
+    # the same choice on what is saved now is taken, and the bill follows it
+    assert w.c.put(url, json={"kind": "regular", "base_revision": was + 1}).status_code == 200
+    again = w.c.post(f"{API}/bills/{b['id']}/recalculate", json={"row_version": b["row_version"]})
+    assert again.status_code == 200 and band_kwh(again.json()) == {"offpeak": "635.00", "peak": "85.00"}
+
+
 def test_winter_peak_applies_on_every_day_type(w):
     hourly(w, "m1", loc(2026, 12, 1), loc(2027, 1, 2))
     s = setup_tou(w)
