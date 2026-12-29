@@ -1,0 +1,597 @@
+[
+ {
+  "key": "sensor.leak",
+  "label": "דליפת מים",
+  "category": "safety",
+  "severity": "critical",
+  "kind": "leaks"
+ },
+ {
+  "key": "sensor.smoke",
+  "label": "עשן",
+  "category": "safety",
+  "severity": "critical",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "sensor.gas",
+  "label": "גז",
+  "category": "safety",
+  "severity": "critical",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "sensor.co",
+  "label": "פחמן חד־חמצני",
+  "category": "safety",
+  "severity": "critical",
+  "kind": "smoke_gas"
+ },
+ {
+  "key": "alarm.triggered",
+  "label": "אזעקה הופעלה",
+  "category": "safety",
+  "severity": "critical",
+  "kind": "break_in"
+ },
+ {
+  "key": "sensor.offline",
+  "label": "גלאי בטיחות לא מדווח",
+  "category": "safety",
+  "severity": "alert",
+  "kind": "devices"
+ },
+ {
+  "key": "sensor.offline_many",
+  "label": "כמה גלאי בטיחות לא מדווחים",
+  "category": "safety",
+  "severity": "alert",
+  "kind": "devices"
+ },
+ {
+  "key": "alarm.offline",
+  "label": "לוח האזעקה לא מדווח",
+  "category": "safety",
+  "severity": "alert",
+  "kind": "break_in"
+ },
+ {
+  "key": "alarm.arm_failed",
+  "label": "דריכת האזעקה נכשלה",
+  "category": "safety",
+  "severity": "alert",
+  "kind": "break_in"
+ },
+ {
+  "key": "alarm.state",
+  "label": "דריכה וניטרול של האזעקה",
+  "category": "doors",
+  "severity": "info",
+  "kind": "break_in"
+ },
+ {
+  "key": "camera.offline",
+  "label": "מצלמה לא זמינה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "nvr.offline",
+  "label": "מקליט לא זמין",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "recorders"
+ },
+ {
+  "key": "nvr.storage",
+  "label": "אחסון המקליט",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.unreachable",
+  "label": "מקליט לא עונה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.slow",
+  "label": "מקליט איטי",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.disk",
+  "label": "דיסק במקליט",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.disk_space",
+  "label": "דיסק המקליט מתמלא",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.recording",
+  "label": "מצלמה לא מקליטה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.clock",
+  "label": "שעון המקליט",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "recorders"
+ },
+ {
+  "key": "recorder.certificate",
+  "label": "תעודת המקליט",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "recorders"
+ },
+ {
+  "key": "camera.image",
+  "label": "תמונת מצלמה לא תקינה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "recording.proof",
+  "label": "הוכחת הקלטה: חור או מתחת ליעד",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "camera.self_heal",
+  "label": "מצלמה לא חזרה אחרי אתחול אוטומטי",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "camera.self_heal_mass",
+  "label": "כמה מצלמות במקליט לא מחוברות",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "camera.source",
+  "label": "מקור וידאו ידני לא עובד",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "cameras"
+ },
+ {
+  "key": "device.unavailable",
+  "label": "התקן לא זמין",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "elevator.fire_service",
+  "label": "מעלית: פיקוד כבאים",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "elevators"
+ },
+ {
+  "key": "elevator.fault",
+  "label": "מעלית: תקלה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "elevators"
+ },
+ {
+  "key": "elevator.out_of_service",
+  "label": "מעלית: השבתה",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "elevators"
+ },
+ {
+  "key": "temperature.alarm",
+  "label": "טמפרטורה: אזעקה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "temperature"
+ },
+ {
+  "key": "temperature.warning",
+  "label": "טמפרטורה: חריגה מהטווח",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "temperature"
+ },
+ {
+  "key": "temperature.offline",
+  "label": "טמפרטורה: חיישן לא מדווח",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "temperature"
+ },
+ {
+  "key": "temperature.health",
+  "label": "טמפרטורה: תקינות חיישן ויחידה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "temperature"
+ },
+ {
+  "key": "temperature.escalation",
+  "label": "טמפרטורה: הסלמת אזעקה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "temperature"
+ },
+ {
+  "key": "water.leak",
+  "label": "מים: דליפה חשודה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "leaks"
+ },
+ {
+  "key": "water.abnormal",
+  "label": "מים: צריכה חריגה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "leaks"
+ },
+ {
+  "key": "water.offline",
+  "label": "מים: מונה לא מדווח",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "devices"
+ },
+ {
+  "key": "device.battery_low",
+  "label": "סוללה חלשה",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "opening.left_open",
+  "label": "דלת / חלון נשארו פתוחים",
+  "category": "doors",
+  "severity": "alert",
+  "kind": "doors"
+ },
+ {
+  "key": "door.relock_unconfirmed",
+  "label": "חלון פתיחה: חזרה למצב רגיל לא אושרה",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.window_not_started",
+  "label": "חלון פתיחה לא התחיל",
+  "category": "doors",
+  "severity": "alert",
+  "kind": "doors"
+ },
+ {
+  "key": "door.window_overridden",
+  "label": "חלון פתיחה הופסק ידנית",
+  "category": "doors",
+  "severity": "info",
+  "kind": "doors"
+ },
+ {
+  "key": "door.windows.storm",
+  "label": "יותר מדי הפעלות של חלונות לפי אירוע",
+  "category": "doors",
+  "severity": "alert",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.started",
+  "label": "מצב חירום בדלתות",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.partial",
+  "label": "חירום: לא כל הדלתות אישרו",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.verify",
+  "label": "חירום: יש לאמת מול מערכת הכניסה",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.link_lost",
+  "label": "חירום: אין קשר עם מערכת הכניסה",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.release_failed",
+  "label": "חירום: השחרור נכשל",
+  "category": "doors",
+  "severity": "critical",
+  "kind": "doors"
+ },
+ {
+  "key": "door.emergency.released",
+  "label": "מצב חירום הסתיים",
+  "category": "doors",
+  "severity": "alert",
+  "kind": "doors"
+ },
+ {
+  "key": "incident.opened",
+  "label": "אירוע חי נפתח",
+  "category": "security",
+  "severity": "critical",
+  "kind": "break_in"
+ },
+ {
+  "key": "meters.silent",
+  "label": "חשמל: מונה לא מדווח",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "devices"
+ },
+ {
+  "key": "meters.voltage",
+  "label": "חשמל: מתח חריג",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "devices"
+ },
+ {
+  "key": "meters.spread",
+  "label": "חשמל: הפרש בין פאזות",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "meters.pf",
+  "label": "חשמל: מקדם הספק נמוך",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "meters.gap",
+  "label": "חשמל: הפרש בין מונים",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "meters.never",
+  "label": "חשמל: מונה שלא ספר",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "devices"
+ },
+ {
+  "key": "camera.motion",
+  "label": "תנועה (רק דרך חוקים)",
+  "category": "alerts",
+  "severity": "info",
+  "kind": "cameras"
+ },
+ {
+  "key": "camera.person",
+  "label": "אדם (רק דרך חוקים)",
+  "category": "alerts",
+  "severity": "info",
+  "kind": "cameras"
+ },
+ {
+  "key": "camera.vehicle",
+  "label": "רכב (רק דרך חוקים)",
+  "category": "alerts",
+  "severity": "info",
+  "kind": "cameras"
+ },
+ {
+  "key": "generator.fail_to_start",
+  "label": "גנרטור: כשל התנעה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.low_oil_pressure",
+  "label": "גנרטור: לחץ שמן נמוך",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.high_coolant_temp",
+  "label": "גנרטור: טמפרטורת נוזל קירור גבוהה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.overspeed",
+  "label": "גנרטור: מהירות יתר",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.emergency_stop",
+  "label": "גנרטור: עצירת חירום",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.unexpected_stop",
+  "label": "גנרטור: עצירה לא מתוכננת",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.low_fuel",
+  "label": "גנרטור: מפלס דלק נמוך",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.fuel_shutdown",
+  "label": "גנרטור: דלק אזל - השבתה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.overload",
+  "label": "גנרטור: עומס יתר",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.gen_voltage",
+  "label": "גנרטור: מתח גנרטור חריג",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.gen_frequency",
+  "label": "גנרטור: תדר חריג",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.battery_low",
+  "label": "גנרטור: מתח מצבר נמוך",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.charger_fail",
+  "label": "גנרטור: כשל מטען מצבר",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.mains_lost",
+  "label": "גנרטור: אובדן רשת חשמל",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.mains_restored",
+  "label": "גנרטור: רשת החשמל חזרה",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.ats_to_gen",
+  "label": "גנרטור: מעבר עומס לגנרטור",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.ats_fail",
+  "label": "גנרטור: כשל מתג העברה",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_warning",
+  "label": "גנרטור: אזהרה בבקר הגנרטור",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_shutdown",
+  "label": "גנרטור: השבתה בבקר הגנרטור",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_trip",
+  "label": "גנרטור: הפלה חשמלית",
+  "category": "device_faults",
+  "severity": "critical",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.generator_started",
+  "label": "גנרטור: הגנרטור הותנע",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.service_due",
+  "label": "גנרטור: טיפול תקופתי",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.test_done",
+  "label": "גנרטור: ריצת מבחן הושלמה",
+  "category": "device_faults",
+  "severity": "info",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.test_failed",
+  "label": "גנרטור: ריצת מבחן נכשלה",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.controller_offline",
+  "label": "גנרטור: אין תקשורת עם הבקר",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ },
+ {
+  "key": "generator.not_auto",
+  "label": "גנרטור: הבקר אינו במצב אוטומטי",
+  "category": "device_faults",
+  "severity": "alert",
+  "kind": "generator"
+ }
+]
