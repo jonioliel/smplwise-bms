@@ -58,6 +58,7 @@ This is the branch `local/TRAIN-2850-DRAFT-WITH`: the draft and the row 46. The 
 | 44 | PAGER-TOUCH-2850 | `cd78006763` | `01ac9f9be5` |
 | 45 | PICK-WHOLE-ROOM-2850, with its corrections | `07a28c9034` | `457e81f771`, and `7b25b63a63` for its sizes and two exports |
 | 46 | FLOOR-SUBAREAS-2850 | `4ae2b96596` | `918f5ccfa6` |
+| 47 | RESTORE-ONE-MESSAGE-2850 | in the train | `6bc5f2ae39`, `59b9b8a663` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -280,7 +281,7 @@ On the branch with the draft (`9f5221d1e2`):
 - the types of the app and of the tests, ESLint, the unused exports and the static checks: 15 of 15
 - 632 server files, the ones that read the sources of the code among them: 18,269 passed, 24 skipped, none failed
 - 311 browser files, the screens of the home, the devices, the meters, the cameras and the insights first: 5,302 passed, 4 fell. Two were waits of the home screen, longer now; two looked for the build in a folder that the run did not have. All four passed alone
-- the 77 pixel files: 964 passed, 2 fell. One passed when it ran again. The other is the board of the tickets on the tablet, changed by the row 44 and taken again; it fell without this row too, and not on 2.83.1
+- the 77 pixel files: 964 passed, 2 fell. One passed when it ran again. The other is the board of the tickets on the tablet, changed by the row 44 and taken again; it fell on the draft without the sub-areas too, and not on 2.83.1
 - `evidence-devices` and `evidence-camera-card` with their own server: 133 passed. `evidence-home-screen`: 26 passed
 - `evidence-banner-opaque-2660` with eight side by side at a load of 25: 48 of 48. It fell in the Crystal look at a load of 67, five of 48, waiting for the banner to appear; **not explained**, and not seen again
 
