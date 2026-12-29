@@ -182,6 +182,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "AccessStationPermissions": ("wire-access-station-permissions.ts", ("access_station_permissions",)),
     "AccessWiskeyVisits": ("wire-access-wiskey-visits.ts", ("access_wiskey_visits",)),
     "Automations": ("wire-automations.ts", ("automations",)),
+    "ScheduleTargets": ("wire-schedule-targets.ts", ("schedule_targets",)),  # SCHEDULE-AREA-TARGET-2850
     "Backup": ("wire-backup.ts", ("backup", "backup_uploads")),
     "Brand": ("wire-brand.ts", ("brand",)),
     "BridgeKey": ("wire-bridge-key.ts", ("bridge_key",)),

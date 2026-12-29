@@ -104,6 +104,7 @@ EAGER: tuple[str, ...] = (
     "push",
     "recordings",
     "rules",
+    "schedule_targets",
     "schedules",
     "search",
     "settings",
@@ -188,6 +189,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("device_cameras", "devices"),
     Mount("multimedia", "multimedia"),  # CR-015: מולטימדיה - מסכים ושלט (/api/v1/multimedia; /api/v1/media is the camera video router)
     Mount("schedules", "schedules"),  # CR-014: תזמונים
+    Mount("schedule_targets", "schedules"),  # SCHEDULE-AREA-TARGET-2850: a schedule on a whole floor, sub-area or room
     Mount("automations", "automations"),  # CR-017: אוטומציות · סצנות · סקריפטים
     Mount("automation_blueprints", "automations"),  # CR-BLUEPRINT80: ready-made automation templates (its own line)
     Mount("automation_ext", "automations"),  # KAV079-295: the editors' extension (wall buttons, pre-save checks, on-device test)

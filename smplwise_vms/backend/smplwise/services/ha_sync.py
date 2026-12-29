@@ -129,6 +129,9 @@ def inbound_wanted(db: Any) -> bool:
 # DOORWIN2-295 (CR-039 9.1 / 9.5): the ONE custom event an Home Assistant automation fires to start an event-triggered door window
 # ({rule_id, token}); handed to services/door_window_triggers.on_door_window_event (shape-checked, judged on a worker thread, never logged or stored).
 DOOR_WINDOW_EVENTS = ("smplwise_arx_door_window",)
+# SCHEDULE-AREA-TARGET-2850: the bridge's `run_target` service was called: a slot of a schedule on a place acts ({target_id}); handed to
+# services/schedule_target_events.on_event
+SCHEDULE_TARGET_EVENTS = ("smplwise_arx_schedule_target",)
 MEDIA_LIST_KEYS = {"source_list": 80, "activity_list": 200, "sound_mode_list": 80}  # attribute -> the longest item kept; 100 items at most (MAX_MEDIA_LIST)
 HELPER_GROUP_MEMBERS_MAX = 120  # a `group` helper player's `entity_id` attribute (its member list): kept for media_player entities only
 MAX_MEDIA_LIST = 100
@@ -1397,6 +1400,14 @@ class HaSync:
                 except Exception:  # noqa: BLE001 - never the event in a log line
                     log.warning("door window event hand-off failed")
                 return
+            if isinstance(event, dict) and event.get("event_type") in SCHEDULE_TARGET_EVENTS:
+                from . import schedule_target_events
+
+                try:
+                    schedule_target_events.on_event(db, settings, msg)
+                except Exception:  # noqa: BLE001 - never the event in a log line
+                    log.warning("schedule target event hand-off failed")
+                return
             if isinstance(event, dict) and event.get("event_type") in AUTOMATION_EVENTS:
                 from . import automations as automations_svc  # CR-017: reloads, automation runs, script starts
 
@@ -1752,8 +1763,8 @@ class HaSync:
     # ------------------------------------------------------------------ DOORWIN2-295: the event that starts an event-triggered door window
 
     async def _subscribe_door_window_events(self, call) -> None:
-        """One allow-listed event type, subscribed at every connect (a refusal is logged; the feature needs it only when an event rule exists)."""
-        for et in DOOR_WINDOW_EVENTS:
+        """One allow-listed event type, subscribed at every connect (a refusal is logged; the feature needs it only when an event rule exists). SCHEDULE-AREA-TARGET-2850: and the one of a schedule on a place."""
+        for et in (*DOOR_WINDOW_EVENTS, *SCHEDULE_TARGET_EVENTS):
             try:
                 reply = await call("subscribe_events", event_type=et)
                 if not (isinstance(reply, dict) and reply.get("success")):

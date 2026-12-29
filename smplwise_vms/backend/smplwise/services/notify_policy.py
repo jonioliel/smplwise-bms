@@ -260,6 +260,8 @@ SOURCES: tuple[Source, ...] = (
        app=True),
     # ---- automations
     _s("schedule.not_confirmed", "תזמון לא בוצע", "automations", "alert", "תזמון לא בוצע", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule", resolve_text="הריצה הבאה אושרה"),
+    _s("schedule.partial", "תזמון ממשיך על חלק מהמקום", "automations", "alert", "תזמון ממשיך על חלק מהמקום", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule",
+       resolve_text="התזמון שוב מפעיל את כל המקום"),
     _s("automation.failed", "אוטומציה נכשלה", "automations", "alert", "אוטומציה נכשלה", "{name}: {detail}.", window_s=600, who="managers", subject="automation", resolves=False),
     # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
     _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות משעות השקט", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=1,
@@ -513,6 +515,7 @@ NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
     # I18N-FOLLOWUP-2632: the bell's own words (services/notify_sources.py) and the work-mobile notices (services/tickets)
     "bulk.partial": {"name": ("bell",), "detail": ("bell",)},
     "schedule.not_confirmed": {"name": ("bell",), "detail": ("bell",)},
+    "schedule.partial": {"name": ("bell",), "detail": ("bell",)},
     "automation.failed": {"name": ("bell",), "place": ("bell",), "detail": ("bell",)},
     "automation.notify": {"name": ("bell",), "place": ("bell",)},
     "security.lockout": {"name": ("bell",), "place": ("bell",)},

@@ -51,7 +51,7 @@
  * keep-alive period, never in a loop. Once the view was open, a failure is told in plain words without its reason.
  */
 (function () {
-  const VERSION = '0.10.13';
+  const VERSION = '0.11.0';
   const VIEWS = ['camera', 'map', 'events', 'health', 'wall'];
   const MIN_HEIGHT = 100;
   const KEEP_ALIVE_MS = 4 * 60 * 1000;

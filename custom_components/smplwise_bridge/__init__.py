@@ -92,10 +92,10 @@ from homeassistant.helpers.storage import Store
 
 from .cast_service import async_handle_cast_stream, note_origin
 from .config_service import async_handle_config_item
-from .const import (CONF_ADDON_URL, CONF_DELEGATED_AUTHORING, CONF_DELEGATED_CHANGED_AT, CONF_LOCAL_IDENTITY_EXTENDED, CONF_LOCAL_IDENTITY_RUNNABLE, CONF_PAIRING_CODE, CONF_SERVICE_USER_ID, CONF_WISKEY_AUTO_INSTALL, ADDON_POST_TIMEOUT_S, DIRECTORY_INTERVAL_S, DOMAIN, SERVICE_CAST_STREAM,
-                    SERVICE_CONFIG_ITEM, SERVICE_EXECUTE, SERVICE_LEASE_EVENT, SERVICE_LEASE_REQUEST, SERVICE_MEDIA_QUERY, SERVICE_ROTATE, SERVICE_SCHEDULE, SERVICE_SET_AREA, SERVICE_STREAM_SOURCE, SERVICE_SYNC, VERSION)
+from .const import (CONF_ADDON_URL, CONF_DELEGATED_AUTHORING, CONF_DELEGATED_CHANGED_AT, CONF_LOCAL_IDENTITY_EXTENDED, CONF_LOCAL_IDENTITY_RUNNABLE, CONF_PAIRING_CODE, CONF_SERVICE_USER_ID, CONF_WISKEY_AUTO_INSTALL, ADDON_POST_TIMEOUT_S, DIRECTORY_INTERVAL_S, DOMAIN, EVENT_SCHEDULE_TARGET, SERVICE_CAST_STREAM,
+                    SERVICE_CONFIG_ITEM, SERVICE_EXECUTE, SERVICE_LEASE_EVENT, SERVICE_LEASE_REQUEST, SERVICE_MEDIA_QUERY, SERVICE_ROTATE, SERVICE_RUN_TARGET, SERVICE_SCHEDULE, SERVICE_SET_AREA, SERVICE_STREAM_SOURCE, SERVICE_SYNC, VERSION)
 
-from . import lease_service
+from . import lease_service, schedule_policy
 # WKA-295: the documented public port of the capture lease for the WisKey consumer (docs/changes/WKA-295-LEASE-PORT.md), re-exported
 # from the package root. These are lease_service's / lease_contract's own objects (no wrapper, no second registry); the submodule path
 # `custom_components.smplwise_bridge.lease_service` stays valid and is the one that works on every bridge 0.9.6+.
@@ -171,6 +171,9 @@ SET_AREA_SCHEMA = vol.Schema(
 # 0.3.0 (CR-014): the schedule service. NO defaults here: Home Assistant would add the defaulted keys to call.data after
 # the add-on signed it, and the signature (over every key but ts / nonce / sig) would no longer match. Optional keys
 # are absent or null exactly as signed; schedule_policy.py checks every value and refuses unknown keys.
+# 0.11.0: what the Scheduler component calls; anything it adds beside the id is dropped
+RUN_TARGET_SCHEMA = vol.Schema({vol.Required("target_id"): vol.All(cv.string, vol.Match(schedule_policy.TARGET_ID_RE))}, extra=vol.REMOVE_EXTRA)
+
 SCHEDULE_SCHEMA = vol.Schema(
     {
         vol.Required("user_id"): cv.string,
@@ -555,6 +558,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_SCHEDULE, schedule, schema=SCHEDULE_SCHEMA, supports_response=SupportsResponse.ONLY)
 
+    async def run_target(call: ServiceCall) -> None:
+        """0.11.0 (SCHEDULE-AREA-TARGET-2850): a slot of a schedule on a place is due. Only the id goes on; Arx decides whether anything is done."""
+        hass.bus.async_fire(EVENT_SCHEDULE_TARGET, {"target_id": call.data["target_id"]}, context=call.context)
+
+    hass.services.async_register(DOMAIN, SERVICE_RUN_TARGET, run_target, schema=RUN_TARGET_SCHEMA)
+
     async def stream_source(call: ServiceCall) -> ServiceResponse:
         """0.3.1: a signed READ-ONLY answer - the stream source Home Assistant reports for one camera entity (see
         stream_source_service.py). The URL leaves only in this response; it is never logged."""
@@ -790,6 +799,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_remove(DOMAIN, SERVICE_EXECUTE)
     hass.services.async_remove(DOMAIN, SERVICE_SET_AREA)
     hass.services.async_remove(DOMAIN, SERVICE_SCHEDULE)
+    hass.services.async_remove(DOMAIN, SERVICE_RUN_TARGET)
     hass.services.async_remove(DOMAIN, SERVICE_STREAM_SOURCE)
     hass.services.async_remove(DOMAIN, SERVICE_MEDIA_QUERY)
     hass.services.async_remove(DOMAIN, SERVICE_CONFIG_ITEM)
