@@ -33,7 +33,8 @@
     "visual:test": "node --test scripts/visual.test.mjs",
     "a11y:test": "node --test scripts/a11y-report.test.mjs",
     "sourcemaps:test": "node --test scripts/sourcemaps-archive.test.mjs",
-    "build-stamp:test": "node --test scripts/build-stamp.test.mjs"
+    "build-stamp:test": "node --test scripts/build-stamp.test.mjs",
+    "on-request:test": "node --test scripts/on-request-rule.test.mjs"
   },
   "dependencies": {
     "lit": "^3.3.3",

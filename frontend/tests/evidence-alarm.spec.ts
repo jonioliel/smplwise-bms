@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 //      SW_PORT=8356 SW_DATA_DIR=<empty dir> SW_DEV_USER=joni SW_BOOTSTRAP_ADMIN=joni <venv>/python frontend/tests/fixtures/devices_fake_ha.py
 //      SW_LIVE=1 SW_ALARM_FIXTURE=1 SW_API_PORT=8356 SW_BASE_URL=http://127.0.0.1:4196/ npx playwright test tests/evidence-alarm.spec.ts --workers=1
 //    The fake panel's code (1234) and the test PIN are fixture values; nothing is armed or disarmed anywhere real.
+// SW_SHOTS: another folder for the pictures.
 
-const EVIDENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/CR010');
+const EVIDENCE = process.env.SW_SHOTS || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/CR010');
 const RAIL = 'sw-app nav.rail';
 const BOTTOM = 'sw-app nav.bottom';
 // UI round 1: the sections are a segmented control at the head of the page (wide) or the phone's sticky row
