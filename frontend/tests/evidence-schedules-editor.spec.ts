@@ -123,17 +123,15 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   if (mods.alt) await page.keyboard.up('Alt');
 }
 
-/** On a phone a tap on the timeline scrolls smoothly to the hour's panel. The end of that is waited for, not a guess of how long it takes: the whole panel is on
- * the screen, and it stands where it stood a moment before. */
-async function panelInView(page: Page) {
-  const panel = editor(page).locator('[data-panel-card]');
-  let was = Number.NaN;
-  await expect.poll(async () => {
-    const b = await box(panel);
-    const still = b.y === was;
-    was = b.y;
-    return still && b.y + b.height <= page.viewportSize()!.height + 1;
-  }, { message: 'the panel is on the screen and the page is still', intervals: [100] }).toBe(true);
+/** On a phone a tap on the timeline scrolls smoothly to the hour's panel. Called before the tap; the answer waits for the end of that scroll as the browser tells it,
+ * not for a guess of how long it takes. (Where the panel stops is no sign: it grows a little after the scroll was aimed.) */
+async function scrollEnd(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { scrollEnded?: boolean };
+    w.scrollEnded = false;
+    window.addEventListener('scrollend', () => (w.scrollEnded = true), { capture: true, once: true });
+  });
+  return () => page.waitForFunction(() => (window as unknown as { scrollEnded?: boolean }).scrollEnded === true, undefined, { timeout: 10_000 });
 }
 
 /** x of a minute inside a row's track. */
@@ -358,11 +356,12 @@ test.describe('day view, the slot panel, phone', () => {
     const yAt = (min: number) => tb.y + 1 + ((tb.height - 2) * min) / 1440;
     const x = tb.x + tb.width / 2;
     const before = await editor(page).locator('sw-schedule-grid .slot').count();
+    const scrolled = await scrollEnd(page);
     await page.mouse.click(x, yAt(122)); // 02:02 → an hour from 02:00
     await expect(editor(page).locator('sw-schedule-grid .slot')).toHaveCount(before + 1);
     const created = editor(page).locator('sw-schedule-grid .slot').filter({ hasText: '02:00–03:00' });
     await expect(created).toHaveCount(1);
-    await panelInView(page); // the page scrolled to the panel: measure again
+    await scrolled(); // the page went to the panel: measure again
     tb = await box(tr);
     // pull its bottom edge to 04:00
     const cb = await box(created);

@@ -35,8 +35,13 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 ## The drag on a phone (`evidence-schedules-editor.spec.ts`)
 
 A tap on the timeline scrolls smoothly to the panel of the hour, about 550 px. The test waited 900 ms, measured and dragged. When the scroll starts late (750 or 900 ms, made on purpose) it
-fails in the same way as on the server, also on the train without this change. The test now waits until the panel is on the screen and still; it passed with a scroll late by 0, 600, 750,
-900 and 1500 ms. The screen itself is not changed.
+fails in the same way as on the server, also on the train without this change. The test now waits for the browser's `scrollend`.
+
+A first correction (fa14d00b09) waited until the whole panel was on the screen. It failed 5 of 5 in the real file: the panel grows by about 93 px after the scroll was aimed, so its end stays
+below the screen. It had passed only in a copy where the scroll was made late, which hides that. It was taken back from the 2.85 train.
+
+The file as it is now, phone, tablet and desktop, 5 times each: no delay, a page 6 times slower, and a scroll late by 750, 900 and 2000 ms; on this branch and on the train without it.
+150 of 150 passed. The screen is not changed; the 93 px are there on the train too.
 
 ## Checks
 
@@ -57,5 +62,7 @@ Runner, commit d0c5b95de8:
 Workstation, after the answers of the server at 0d185c2c83 were taken in (`later`, `before_save`, `unsure`, `by_later`, `place_unknown`): types, the word forms check and the lint of the
 changed files passed; the two unit files of this change passed (12 and 20). The other unit files and the page tests were not run again on it.
 
-NOT_RUN: `evidence-notifications.spec.ts` after its counts changed; the screen against a real server; the sub-area level;
-pixel baselines. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.
+Workstation, over the train 0ddc4f8fb7 with the sub-areas: types, word forms and lint of the changed files passed; 13 unit files one by one passed (24 and 14 in the two files of this
+change); `evidence-notifications.spec.ts` on desktop and phone: 64 passed, 4 skipped. The entry file of the build: 699,583 B gzip, 29 B more than the train (the row of the new alert).
+
+NOT_RUN: the screen against a real server; the other page tests over this train; pixel baselines. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.
