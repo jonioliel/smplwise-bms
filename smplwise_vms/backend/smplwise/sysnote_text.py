@@ -263,6 +263,7 @@ NOTES: dict[str, tuple[str, str]] = {
                            "The place of the schedule is not in the system, so it does nothing. Delete it and create a new schedule"),
     "bell.place_not_sent": ("{bad} מתוך {total} התקנים לא קיבלו את הפקודה", "{bad} of {total} devices did not get the command"),
     "bell.place_part": ("מי שבחר את המקום כבר לא יכול להפעיל חלק מההתקנים בו. התזמון ממשיך על השאר", "Whoever chose the place can no longer operate some of its devices. The schedule goes on with the rest"),
+    "bell.place_part_gone": ("המקום {gone} נמחק. התזמון ממשיך בשאר המקומות", "The place {gone} was deleted. The schedule goes on with the other places"),
     # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)
     "bell.self_heal_attempts": ("{n} הפעלות מחדש אוטומטיות לא החזירו אותה", "{n} automatic restarts did not bring it back"),
     "bell.self_heal_daily_cap": ("נפלה שוב אחרי {n} הפעלות מחדש אוטומטיות ב־24 שעות", "went down again after {n} automatic restarts in 24 hours"),

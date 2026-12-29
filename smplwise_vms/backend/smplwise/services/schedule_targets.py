@@ -105,7 +105,7 @@ class Opened:
     members: list[str] = field(default_factory=list)
     targets: list[dict[str, Any]] = field(default_factory=list)  # the calls to send, as device_bulk.record takes them
     left_out: list[dict[str, Any]] = field(default_factory=list)
-    lost: list[str] = field(default_factory=list)  # in the place and of the kind, but not (any more) the saver's to operate
+    lost: list[str] = field(default_factory=list)  # in the place and of the kind, but not the saver's to operate; of a saved target: not any more
     taken: dict[str, dict[str, Any]] = field(default_factory=dict)  # taken out by hand: they would be members otherwise
 
     @property
@@ -217,6 +217,7 @@ class Opener:
         self.entities = dsvc.load_entities(conn)
         self.there = Structure(conn, self.entities)
         self.kind = {e["entity_id"]: kind_of(e) for e in self.entities}
+        self.key = {e["entity_id"]: registry_key(e) for e in self.entities}
         self.by_room: dict[str, list[dict[str, Any]]] = {}
         for e in self.entities:
             if e.get("area_id"):
@@ -296,7 +297,12 @@ class Opener:
     def slot(self, t: Target, slot: int) -> Opened:
         if not 0 <= slot < len(t.slots):
             return Opened("refused")
-        return self.open(principal_of(self.conn, t.saved_by), t.places, t.kinds, set(t.excluded), t.slots[slot])
+        o = self.open(principal_of(self.conn, t.saved_by), t.places, t.kinds, set(t.excluded), t.slots[slot])
+        if o.lost:  # one that never was in the target is not a loss
+            had = {r[0] for r in self.conn.execute("SELECT registry_id FROM schedule_target_members WHERE target_id = ?", (t.id,)).fetchall()}
+            o.lost = [eid for eid in o.lost if self.key[eid] in had]
+        return o
+
 
 
 def load(conn: sqlite3.Connection, target_id: str) -> Target | None:
@@ -504,7 +510,9 @@ def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
 
 def _detail(o: Opened, actor: Principal | None = None) -> dict[str, Any]:
     """What the run knew, by device: whoever reads it is told only about theirs (services/schedule_target_view.py)."""
-    return {"manual": actor is not None, "members": o.members, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost, "gone": [p["name"] or "" for p in o.places if p["state"] == "gone"]}
+    gone = [p for p in o.places if p["state"] == "gone"]
+    return {"manual": actor is not None, "members": o.members, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost,
+            "gone": [p["name"] or "" for p in gone], "gone_ids": [f"{p['kind']}:{p['id']}" for p in gone]}
 
 
 def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> Opened:
