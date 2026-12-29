@@ -151,7 +151,7 @@ test('the lines: what it would do now, who is not in, and what happened in a run
   const run = (result: string, detail: object | null = null) => runText({ started_at: '', slot: 0, result, detail });
   expect(run('sent', { sent: 12 })).toBe('נשלח ל־12 התקנים');
   expect(run('sent', { sent: 12, lost: 0 }), 'the viewer may see none of those that were skipped').toBe('נשלח ל־12 התקנים');
-  expect(run('sent', {}), 'no number is given').toBe('נשלח');
+  for (const d of [{}, { sent: 0 }]) expect(run('sent', d), 'the viewer may see none of them').toBe('נשלח');
   expect(run('sent', { sent: 1, lost: 2, gone: ['אגף מערב'] })).toBe('נשלח להתקן אחד. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם. נמחק: אגף מערב.');
   expect(run('late')).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
   expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');

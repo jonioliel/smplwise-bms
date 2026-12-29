@@ -454,6 +454,15 @@ export class ScheduleDrawer extends LitElement {
       font-variant-numeric: tabular-nums;
       flex: none;
     }
+    /* a run of a schedule on a place says why in a sentence */
+    .li .when {
+      flex: none;
+    }
+    .li span.what:last-child {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
     .muted {
       color: var(--dv-text-3);
     }
@@ -508,7 +517,7 @@ export class ScheduleDrawer extends LitElement {
 
   /** The last runs of a schedule on a place say what was sent and why one was not. */
   private targetRuns(now: SavedTargetNow) {
-    return now.runs.length ? now.runs.slice(0, 10).map((r) => html`<div class="li" data-target-run><span>${whenLabel(r.started_at)}</span><span>${runText(r)}</span></div>`) : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`;
+    return now.runs.length ? now.runs.slice(0, 10).map((r) => html`<div class="li" data-target-run><span class="when">${whenLabel(r.started_at)}${r.detail?.manual ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${runText(r)}</span></div>`) : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`;
   }
 
   private async loadRuns(id: string) {

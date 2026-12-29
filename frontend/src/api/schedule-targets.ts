@@ -110,8 +110,8 @@ export interface TargetRun {
   started_at: string;
   slot: number;
   result: string;
-  /** Only of the devices that the viewer may see. `lost`: those that the person who saved may not operate any more. */
-  detail: { members?: number; sent?: number; left_out?: number; lost?: number; gone?: string[] } | null;
+  /** Only of the devices that the viewer may see, so 0 says that there is nothing to tell. `lost`: those that the person who saved may not operate any more. */
+  detail: { members?: number; sent?: number; left_out?: number; lost?: number; gone?: string[]; manual?: boolean } | null;
 }
 
 /** The same for a saved schedule, with what happened in its last runs. */

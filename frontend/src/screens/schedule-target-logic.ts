@@ -208,7 +208,7 @@ export function runText(r: TargetRun): string {
   const lost = d.lost ? ` ${d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost })}` : '';
   const gone = d.gone?.length ? ` ${tr('נמחק: {names}.', { names: d.gone.join(', ') })}` : '';
   switch (r.result) {
-    case 'sent': return `${d.sent === undefined ? tr('נשלח') : d.sent === 1 ? tr('נשלח להתקן אחד') : tr('נשלח ל־{n} התקנים', { n: d.sent })}${lost || gone ? '.' : ''}${lost}${gone}`;
+    case 'sent': return `${!d.sent ? tr('נשלח') : d.sent === 1 ? tr('נשלח להתקן אחד') : tr('נשלח ל־{n} התקנים', { n: d.sent })}${lost || gone ? '.' : ''}${lost}${gone}`;
     case 'nothing': return tr('לא היה מה לשנות');
     case 'gone': return tr('לא בוצע: המקום נמחק');
     case 'refused': return tr('לא בוצע: למי ששמר אין הרשאה');

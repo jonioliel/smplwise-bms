@@ -163,7 +163,7 @@ for (const size of SIZES) {
     test('the details: the place, who is in, no hint of devices that the viewer may not see, and why a run was not done', async ({ page }) => {
       await boot(page, size);
       const id = await save(page, draft(FLOOR, [time('22:00:00')]),
-        "now.others = true; now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'late', detail: null }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 12, lost: 0 } }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 3, lost: 2 } }]");
+        "now.others = true; now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'late', detail: null }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 12, lost: 0 } }, { started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: { sent: 3, lost: 2, manual: true } }]");
       await page.evaluate(async (id) => {
         const { store } = window as unknown as { store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown> } };
         document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true }));
@@ -171,7 +171,8 @@ for (const size of SIZES) {
       const d = page.locator('schedule-drawer');
       await expect(d.locator('[data-section="target"] [data-target-line]')).toHaveText(/קומה 1 · תאורה/);
       await expect(d.locator('[data-target-now]'), 'the same words with and without more devices there').toHaveText(/^\s*5 התקנים נכללים עכשיו\.\s+התקן חדש מהסוג הזה \(תאורה\) יצטרף לבד\.\s*$/);
-      await expect(d.locator('[data-target-run]')).toHaveText([/לא בוצע: עברו יותר מ־10 דקות מהשעה/, /נשלח ל־12 התקנים$/, /נשלח ל־3 התקנים\. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם\.$/]);
+      await expect(d.locator('[data-target-run]')).toHaveText([/לא בוצע: עברו יותר מ־10 דקות מהשעה/, /נשלח ל־12 התקנים$/, /הרצה ידנית\s*נשלח ל־3 התקנים\. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם\.$/]);
+      expect(await d.locator('[data-target-run] .what').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().left < 0).length), 'a long line is not cut').toBe(0);
       await expect(d.locator('[data-slot-row]')).toContainText('קומה 1');
       await expect(d.locator('[data-slot-row]')).not.toContainText('ללא התקן');
       await expect(d.locator('[data-open-picker]'), 'the details change nothing').toHaveCount(0);

@@ -509,7 +509,8 @@ export type ReviewIssue =
   | 'alarm_may_need_code'
   | 'requested_disabled'
   | 'action_invalid'
-  | 'needs_admin_approval';
+  | 'needs_admin_approval'
+  | 'place_gone';
 
 /** The two warnings a system administrator may acknowledge ("fine from our side"), bound to the schedule's content. */
 export type AckableIssue = 'no_owner_sensitive' | 'unsupported_content';
@@ -533,6 +534,7 @@ export const REVIEW_LABEL: Record<ReviewIssue, string> = {
   requested_disabled: tr('התזמון התבקש כבוי אך לא נכבה - יש לכבות אותו ידנית'),
   action_invalid: tr('פעולה שאינה תקפה עוד (התקן חסר או שאינו תומך בה)'),
   needs_admin_approval: tr('פעיל, ומפעיל סקריפט שמנטרל או פותח בלי אישור מנהל מערכת'),
+  place_gone: tr('מקום של התזמון נמחק'),
 };
 
 export interface ReviewItem {
