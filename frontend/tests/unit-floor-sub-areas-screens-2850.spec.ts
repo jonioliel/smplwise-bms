@@ -132,6 +132,8 @@ for (const [name, size] of Object.entries(SIZES))
     test('nothing is wider than the page, and the bar of the marked rooms stays in sight', async ({ page }) => {
       const { extra } = server({ rooms: 40, subs: ['אגף צפון', 'אגף מזרח', 'אגף דרום ליד המעליות המזרחיות והמדרגות', 'שטחים משותפים'].map((n, i) => ({ sub_area_id: `s${i + 1}`, name: n, area_ids: [`r${i + 1}`] })) });
       await open(page, SETTINGS, {}, extra);
+      const cut = await editor(page).locator('[data-show]').evaluateAll((els) => els.filter((e) => { const card = e.closest('sw-card')!.getBoundingClientRect(); const row = e.getBoundingClientRect(); return row.left < card.left || row.right > card.right; }).length);
+      expect(cut, 'a long name does not push the row out of its card').toBe(0);
       if (name === 'phone') await editor(page).locator('.phone sw-segmented button').nth(1).click();
       await editor(page).locator('[data-room="r1"] .nm').click();
       await expect(editor(page).locator('[data-room]')).toHaveCount(40);

@@ -71,7 +71,7 @@ export class SubAreasEditor extends LitElement {
     h2 { margin: 0 0 var(--sw-s-1); font-size: var(--sw-fs-xl); color: var(--sw-heading); line-height: 1.2; }
     p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); max-inline-size: 70ch; }
     .cols { display: grid; grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr); gap: var(--sw-s-4); align-items: start; }
-    .list { display: grid; gap: calc(var(--sw-s-1) / 2); }
+    .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--sw-s-1) / 2); }
     .ent { border-radius: var(--sw-r-sm); }
     .ent.on { background: var(--sw-accent-soft); }
     .go { inline-size: 100%; min-block-size: var(--sw-check-touch); display: flex; align-items: center; gap: var(--sw-s-2); padding-inline: var(--sw-s-3); border: 0; border-radius: inherit; background: none; color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); text-align: start; cursor: pointer; }
@@ -102,7 +102,7 @@ export class SubAreasEditor extends LitElement {
     .note > span { flex: 1 1 14rem; min-inline-size: 0; }
     .err { color: var(--sw-danger-text); }
     .phone { display: none; }
-    .dest { display: grid; gap: var(--sw-s-2); }
+    .dest { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-2); }
     .dest button { display: flex; align-items: center; gap: var(--sw-s-3); min-block-size: 3.25rem; padding-inline: var(--sw-s-4); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-2); color: var(--sw-text); font: inherit; font-size: var(--sw-fs-md); text-align: start; cursor: pointer; }
     .dest button:disabled { opacity: 0.55; cursor: default; }
     @media (max-width: 47.5em) {
