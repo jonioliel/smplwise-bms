@@ -491,6 +491,7 @@ def _guard_removal(conn: sqlite3.Connection, principal: Principal, request: Requ
     try:
         admin = li.holds_admin(conn, user_id)
         last = admin and _last_admin(conn, user_id)
+        admin = admin or inside_only.is_manager(conn, user_id)
     except Exception:  # noqa: BLE001 - fail closed: an undecidable administrator check never lets the removal through
         raise refuse(409, "last_admin", last_he, "admin_check_failed") from None
     if admin and _target_refused(request, conn, principal, user_id):
@@ -885,7 +886,10 @@ def change_local_role(user_id: str, body: RoleBody, request: Request, principal:
     _check_role(conn, principal, request, user_id, body.role_id, scope)
     held = arx_admins.is_held(conn, user_id)  # any role that is given now is the decision
     admin = li.role_is_admin(conn, body.role_id)
-    _admin_target_local_only(request, admin, conn, principal, user_id, body.role_id)
+    if (admin or inside_only.is_manager(conn, user_id)) and _target_refused(request, conn, principal, user_id, body.role_id):  # what he is now counts as well
+        audit(conn, actor=principal, action="identity.local.user.role_changed", decision="denied", resource_type="user", resource_id=user_id,
+              reason="local_admin_target_remote", request_id=_rid(request), details={"role_id": body.role_id})
+        raise ApiError(404, "not_found", "Not found")
     before = _binding(conn, user_id)
     store.savepoint(conn, "usr2_role")
     try:

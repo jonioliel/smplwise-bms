@@ -291,7 +291,12 @@ def set_members(group_id: str, request: Request, principal: Principal = Depends(
             raise _item_refusal(ApiError(422, "local_user_no_groups", "משתמש Arx אינו מצורף לקבוצות: יש לו תפקיד אחד בהיקף אחד."), i, uid, "user")
     if not added and not removed:
         return _group_dict(conn, g, principal)
-    if added and any(b["role_id"] == "system_admin" and b["effect"] == "allow" for b in _group_bindings(conn, group_id)):
+    system = any(b["role_id"] == "system_admin" and b["effect"] == "allow" for b in _group_bindings(conn, group_id))
+    if removed and system:
+        from .. import inside_only
+
+        inside_only.refuse_change(conn, principal, request, subject=removed[0], role_id="system_admin", action="rbac.group_members", resource_type="group", resource_id=group_id)
+    if added and system:
         from ..services import arx_admins, step_up
 
         arx_admins.refuse_appointment(conn, principal, "user", added[0], remote=False)  # joining is an appointment (Arx-only users never join: above)

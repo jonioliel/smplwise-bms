@@ -91,6 +91,35 @@ def target_key(conn: sqlite3.Connection, user_id: str | None, role_id: str | Non
     return "system_admin_target" if role_id == arx_admins.ROLE or (user_id and arx_admins.appointed_binding(conn, user_id)) else "admin_target"
 
 
+def is_manager(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Does this Arx user have a managing role now, by the role itself: a choice of pages or an end date to come takes nothing away here."""
+    from .rbac import _active_bindings
+    from .services import local_identity as li
+
+    return any(b["effect"] == "allow" and li.role_is_admin(conn, b["role_id"]) for b in _active_bindings(conn, li._internal(user_id)))
+
+
+def refuse_change(conn: sqlite3.Connection, principal: Any, request: Any, *, subject: str, role_id: str, action: str, resource_type: str, resource_id: str) -> None:
+    """A change that begins or ends a managing role - of an Arx user (`subject`), or the system administrator role of anybody when an Arx user
+    asks. From outside it is `admin_target` / `system_admin_target`; the refusal is audited and looks like a route that does not exist."""
+    from .audit import audit
+    from .errors import ApiError
+    from .rbac import LOCAL_ID_PREFIX
+    from .services import arx_admins
+
+    if subject.startswith(LOCAL_ID_PREFIX):
+        key = target_key(conn, subject, role_id)
+    elif role_id == arx_admins.ROLE and arx_admins.is_arx(principal):
+        key = "system_admin_target"
+    else:
+        return
+    if request is not None and not refuses(request, conn, principal, key):
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type=resource_type, resource_id=resource_id, reason="local_admin_target_remote",
+          details={"role_id": role_id})
+    raise ApiError(404, "not_found", "Not found")
+
+
 def admits(settings: Any, scope: dict[str, Any], rest: str) -> bool:
     """The remote channel, for a route it refuses before anybody is identified: an open action, and the browser's own live session is an Arx
     system administrator's. Only the product's session cookie counts. Any doubt is a refusal, with the answer of a route that does not exist."""

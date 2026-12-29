@@ -1037,6 +1037,9 @@ def validate_binding(conn: sqlite3.Connection, principal: Principal, body: Bindi
             raise ApiError(422, "service_account", service_identity.SERVICE_ACCOUNT_HE)
     if body.role_id == "system_admin" and body.effect == "allow":
         arx_admins.refuse_appointment(conn, principal, body.subject_kind, body.subject_id, remote=True if request is None else is_remote(request))
+    elif body.role_id == "system_admin" and scope == INSTALLATION:  # a block of the role at the whole installation ends it
+        inside_only.refuse_change(conn, principal, request, subject=body.subject_id, role_id=body.role_id, action="rbac.bind", resource_type=body.subject_kind,
+                                  resource_id=body.subject_id)
     if body.subject_kind == "user" and body.subject_id.startswith(LOCAL_ID_PREFIX):
         # USR2-FIX F1: without a request the channel is unknown - fail closed (treated as remote)
         # ARX-SYSTEM-ADMIN-2860: `admin_target` of inside_only.py - an Arx system administrator gives a managing role from outside too
@@ -1161,6 +1164,11 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
     if arx_admins.is_arx(principal) and b["subject_kind"] == "user" and b["subject_id"] == principal.user_id:
         # ARX-SYSTEM-ADMIN-2860: nobody but an administrator of the home system could give it back
         raise _refuse(conn, principal, "rbac.unbind", scope, "self_target", t("rbac.self_target"), {"role_id": b["role_id"]}, status=409)
+    from . import local_identity
+
+    if b["effect"] == "allow" and local_identity.role_is_admin(conn, b["role_id"]):
+        inside_only.refuse_change(conn, principal, request, subject=b["subject_id"], role_id=b["role_id"], action="rbac.unbind", resource_type=b["subject_kind"],
+                                  resource_id=b["subject_id"])
     with keep_an_admin(conn):
         before = _binding_summary(conn, b["subject_kind"], b["subject_id"])
         rev = bump_permission_revision(conn)
@@ -1173,6 +1181,17 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
             details["group_revision"] = touch_group(conn, b["subject_id"], principal)
         audit(conn, actor=principal, action="rbac.unbind", decision="allowed", resource_type=b["subject_kind"], resource_id=b["subject_id"], request_id=_rid(request), details=details)
     return rev
+
+
+def refuse_role_edit(conn: sqlite3.Connection, principal: Principal, request: Any, role_id: str, after: set[str]) -> None:
+    """ARX-SYSTEM-ADMIN-2860: an edit of a custom role that an Arx user holds, when the role is a managing one before it or after it."""
+    from .local_identity import LOCAL_ADMIN_PERMISSIONS
+
+    if not (set(role_permissions(conn, role_id)) | set(expand_legacy(sorted(after)))) & LOCAL_ADMIN_PERMISSIONS:
+        return
+    for b in conn.execute(_active_bindings_sql("AND role_id = ? AND subject_kind = 'user' AND effect = 'allow' AND substr(subject_id, 1, 2) = 'l_'"),
+                          (now_iso(), role_id)).fetchall():
+        inside_only.refuse_change(conn, principal, request, subject=b["subject_id"], role_id=role_id, action="rbac.role.update", resource_type="role", resource_id=role_id)
 
 
 def _custom_role_dict(conn: sqlite3.Connection, r: sqlite3.Row) -> dict[str, Any]:

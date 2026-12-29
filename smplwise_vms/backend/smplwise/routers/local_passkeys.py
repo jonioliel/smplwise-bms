@@ -313,7 +313,7 @@ def admin_only(user_id: str, body: OnlyBody, request: Request, principal: Princi
     row = _user_row(conn, user_id)
     if not li.enabled(conn):
         raise ApiError(409, "local_identity_off", li.OFF_HE)
-    if li.holds_admin(conn, user_id) and inside_only.refuses(request, conn, principal, inside_only.target_key(conn, user_id)):
+    if (li.holds_admin(conn, user_id) or inside_only.is_manager(conn, user_id)) and inside_only.refuses(request, conn, principal, inside_only.target_key(conn, user_id)):
         raise ApiError(404, "not_found", "Not found")
     if not hua.LIMITER.hit(f"factor:{principal.user_id}", SELF_LIMITS):
         raise ApiError(429, "rate_limited", hua.RATE_LIMITED_HE, retryable=True)
