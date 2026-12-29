@@ -24,7 +24,7 @@ type Where = [string, string | null];
 const FLOOR_KEYS = 4;
 
 /** A search text, or a range of numbers ("12-16"): the rooms whose number is in it. */
-export function roomMatches(name: string, q: string): boolean {
+function roomMatches(name: string, q: string): boolean {
   const t = q.trim();
   const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(t);
   if (!range) return !t || name.toLocaleLowerCase().includes(t.toLocaleLowerCase());
@@ -34,7 +34,7 @@ export function roomMatches(name: string, q: string): boolean {
 }
 
 /** The floor the editor opens on: one that is divided already, else the one with the most rooms. */
-export function firstFloor(floors: readonly DividedFloor[]): string {
+function firstFloor(floors: readonly DividedFloor[]): string {
   return (floors.find((f) => f.sub_areas.length) ?? [...floors].sort((a, b) => b.rooms.length - a.rooms.length)[0])?.floor_id ?? '';
 }
 

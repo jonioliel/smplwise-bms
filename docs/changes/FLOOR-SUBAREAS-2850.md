@@ -29,8 +29,19 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 `GET /devices/tree` carries `sub_areas` in a divided floor, and `GET /devices/areas/{id}` carries `sub_area` for the room and for its neighbours. All reads go through
 `services/floor_sub_areas.py`: `Names(...).beside(area_id)` for a row of any list, and `areas_of_sub_area` for a target (None for a deleted one, never the whole floor).
 
+## The settings screen and the filter trees
+- "בניינים ומיפוי" in the settings holds `<sub-areas-editor>`, on a site of one building and of several. The rooms of a floor are marked (one by one, a run with Shift, or a range of numbers in the search such as 12-16) and moved together in one request, with an undo that puts each room back where it was. On a phone the sub-areas and the rooms are two tabs, and the destination is a sheet.
+- The answer of a refused change is said in the server's words, and the screen shows what is saved. A room that left its floor and a sub-area whose floor is gone are told there.
+- The shared places tree has a row for a sub-area between a floor and its rooms, folded at first: the stations, the live wall, the doors, the waste, the electricity and the water meters. The number beside it is what the list holds once it is chosen. `components/sub-area-rows.ts` builds the rows for all of them.
+- A picker (a phone, the area list of the live wall, the two long lists of the devices tab) lists every sub-area and every room, also what is folded in the tree.
+- On the live wall the rooms stand on our floors and a sub-area on a floor of the home system, so its rooms may fall on two of ours: the key of the row names the floor too (`sub:<floor>:<sub-area>`). An address of the kiosk with such a key works.
+- A meter with a place of its own (a unit, the shared meters of a floor) is in no sub-area. The meter control, the maintenance, the tenants and the customer card list no rooms and are as they were.
+- A filter on a sub-area that was deleted falls back to the whole list, never to an empty one.
+
+`GET /energy/meters`, `GET /infra/water/meters`, the `rooms` of `GET /cameras`, `GET /insights/doors` and `GET /insights/waste` carry `sub_area` beside the room of a row.
+
 ## Not in this stage
 Permissions by sub-area, turning a whole sub-area on or off, a schedule on a sub-area, reports and the map.
 
 ## Checks
-`tests/test_floor_sub_areas_2850.py`. The checks that ran are in the notes of the train.
+`tests/test_floor_sub_areas_2850.py`, `tests/test_floor_sub_areas_rows_2850.py`, and of the screens `unit-floor-sub-areas-filters-2850`, `unit-floor-sub-areas-screens-2850` and `unit-floor-sub-areas-trees-2850`. The checks that ran are in the notes of the train.
