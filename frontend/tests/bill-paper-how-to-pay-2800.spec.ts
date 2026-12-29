@@ -6,6 +6,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-PAPER-HOW-TO-PAY-2800: the bill itself says how to pay, as it was on the day it was issued, unless the setting says it does not.
 // Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented names and numbers only. SW_BILLS_OUT=<folder> keeps a picture.
+//   --project=desktop --project=tablet --project=mobile
 const at = '/system/infra/business';
 const PAY = { payee: 'נכסי הדוגמה בע״מ', bank: 'בנק הדוגמה', branch: '000', account: '12-0000000', phone: '03-0000000', link: 'https://pay.example.org/ela?building=7', text: 'אפשר גם בצ׳ק בתיבת ההנהלה בלובי.' };
 const box = '[data-paper-pay]';

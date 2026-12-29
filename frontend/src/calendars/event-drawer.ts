@@ -487,7 +487,7 @@ export class CalEventDrawer extends LitElement {
     try {
       const api = (this.ctx as CalCtx).api;
       if (withdraw) await api.withdrawEvent(ev.id, ev.revision);
-      else await api.cancelEvent(ev.id, ev.revision, occ?.key);
+      else await api.cancelEvent(ev.id, ev.revision, occ?.key, ev.recurring && !occ);
       emit(this, CAL_EVENTS.changed);
       emit(this, CAL_EVENTS.toast, withdraw && ev.held ? tr('בקשת השינוי נמשכה · ההזמנה חזרה למועד הקודם') : withdraw ? tr('הבקשה נמשכה') : occ ? tr('המועד {date} בוטל', { date: occ.label }) : ev.recurring ? tr('הסדרה בוטלה') : tr('ההזמנה בוטלה'));
       this.close();

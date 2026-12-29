@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { keptScope, scopesFor } from '../api/role-scope';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-card';
 import '../components/sw-button';
@@ -318,7 +319,7 @@ export class SwHaUsers extends LitElement {
           ${v.roles.map((r) => html`<option value=${r.id} ?selected=${r.id === this.draft.role_id}>${r.name}</option>`)}</select></sw-field>${err('role_id')}</label>
         ${v.scopes.length > 1 ? html`<label>${ht('fScope')}<sw-field><select class="in" data-f-scope .value=${this.draft.scope} @change=${(e: Event) => this.field('scope', (e.target as HTMLSelectElement).value)}>
           ${this.draft.scope ? nothing : html`<option value="" disabled selected>${ht('e_scope')}</option>`}
-          ${scopesFor(this.customers(this.draft.role_id), v.scopes).map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === this.draft.scope}>${s.name}</option>`)}</select></sw-field>${err('scope')}</label>` : nothing}
+          ${scopesFor(this.customers(this.draft.role_id), v.scopes).map((s) => html`<option value=${`${s.type}:${s.id}`} .selected=${live(`${s.type}:${s.id}` === this.draft.scope)}>${s.name}</option>`)}</select></sw-field>${err('scope')}</label>` : nothing}
         <label class="check"><sw-toggle data-f-person .checked=${this.draft.create_person} @change=${(e: Event) => (this.draft = { ...this.draft, create_person: (e.target as HTMLInputElement).checked })}></sw-toggle>${ht('fPerson')}</label>
         ${this.formError ? html`<span class="msg err" role="alert" data-form-error><sw-icon name="warning" size=${13}></sw-icon>${this.formError}</span>` : nothing}
       </form>

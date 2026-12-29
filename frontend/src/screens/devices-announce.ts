@@ -5,12 +5,18 @@ import '../components/sw-button';
 import '../components/sw-state-panel';
 import { ANNOUNCE_LANGS, announceAreas, announceEmergency, announceSpeak, announceTranslate, type AnnounceForm, type AnnounceLang } from '../api/announcements';
 import { describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { can, isApi } from '../api/session';
 import {
   ALL_ROOMS, applyTemplate, applyTranslation, canSend, canTranslate, channelFlags, editedMachine, emergencyTemplates, hasChannel, partsWithMachine, routineTemplates,
   spokenLangOf, templateName, toggleLang, type Texts,
 } from '../announce/model';
+import { FRONT_SETTLE_MS } from '../components/incoming-call-logic';
 import { announceText, announceUiLang } from '../i18n/announce';
+import { dwt } from '../i18n/door-windows';
+
+/** OPERATE-ONCE-2850: an announcement whose answer was lost may have been heard - "no connection" alone would say that it was not. */
+const saidOf = (err: unknown) => (answerLost(err) ? dwt('emUnknown') : describeError(err));
 
 const flash = (ms = 3500) => new Promise((r) => setTimeout(r, ms));
 
@@ -173,27 +179,36 @@ export class DevicesAnnounce extends LitElement {
       this.clearDraft();
       this.tpl = '';
     } catch (err) {
-      this.err = describeError(err);
+      this.err = saidOf(err);
     } finally {
       this.busy = '';
     }
   }
 
+  /** EMERGENCY-NEVER-WAITS-2850: when each emergency button was last pressed, on a clock that is never set back. */
+  private readonly pressed = new Map<string, number>();
+  /** Emergency announcements that are on their way. Said on the screen; nothing waits for them. */
+  @state() private going = 0;
+
   // ONE click, no confirmation step (owner decision): the permission and the audit row are the whole safeguard
   private async emergency(id: string, free = false) {
-    if (this.busy) return; // BUTTON-DISABLED-2830: the same as the button - one press, one announcement
-    this.busy = `e:${id}`;
+    // only the second tap of a double tap is not a press: no announcement, translation or missing answer holds an emergency back
+    const now = performance.now();
+    if (now - (this.pressed.get(id) ?? -Infinity) < FRONT_SETTLE_MS) return;
+    this.pressed.set(id, now);
+    const texts = this.texts;
+    this.going += 1;
     this.err = '';
     try {
       if (free) {
         await announceEmergency({ texts: partsWithMachine(this.texts, this.langs, this.machine) });
-        this.clearDraft();
+        if (this.texts === texts) this.clearDraft();
       } else await announceEmergency({ template_id: id });
       this.say(announceText().emergencySent);
     } catch (err) {
-      this.err = describeError(err);
+      this.err = saidOf(err);
     } finally {
-      this.busy = '';
+      this.going -= 1;
     }
   }
 
@@ -239,8 +254,9 @@ export class DevicesAnnounce extends LitElement {
           ${this.err ? html`<div class="err" role="alert">${this.err}</div>` : nothing}
         </div>
         ${emergency.length || canSend(this.room, this.texts, this.langs) ? html`<div class="panel em" data-announce-emergency>
-          ${canSend(ALL_ROOMS, this.texts, this.langs) ? html`<sw-button variant="danger" data-announce-emergency-free ?disabled=${this.busy !== ''} @click=${() => void this.emergency('free', true)}>${t.emergencyFree}</sw-button>` : nothing}
-          ${emergency.map((x) => html`<sw-button variant="danger" data-announce-emergency-button=${x.id} ?disabled=${this.busy !== ''} @click=${() => void this.emergency(x.id)}>${templateName(x, ui)}</sw-button>`)}
+          ${canSend(ALL_ROOMS, this.texts, this.langs) ? html`<sw-button variant="danger" data-announce-emergency-free @click=${() => void this.emergency('free', true)}>${t.emergencyFree}</sw-button>` : nothing}
+          ${emergency.map((x) => html`<sw-button variant="danger" data-announce-emergency-button=${x.id} @click=${() => void this.emergency(x.id)}>${templateName(x, ui)}</sw-button>`)}
+          ${this.going ? html`<span class="lbl" role="status" data-announce-emergency-going>${t.sending}</span>` : nothing}
         </div>` : nothing}
       </div>
     </sw-page>`;

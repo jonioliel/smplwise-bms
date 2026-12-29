@@ -1343,6 +1343,8 @@ export const en = {
   'נשלחה בקשה לכבות {n} אורות': 'A request to turn off {n} lights was sent',
   // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
   'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
+  // HOME-ONCE-2850: a door lock whose answer does not say what happened (the words of the stations screen)
+  'לא ידוע אם הפקודה בוצעה · בדקו במקום לפני שליחה חוזרת': 'It is not known whether the command was carried out · check on site before sending again',
   // SHADES-HOME-2590: the shades screen (card, panel, favourite positions)
   'מיקום': 'Position',
   'הטיית שלבים': 'Slat tilt',

@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-drawer';
 import '../components/sw-dialog';
 import { automationsStyles } from '../styles/automations-glass';
@@ -329,8 +330,8 @@ export class TicketCreate extends LitElement {
           <select class="inp" data-create-department @change=${(e: Event) => this.pickDepartment((e.target as HTMLSelectElement).value)}>${depts.map((x) => html`<option value=${x.id} ?selected=${x.id === this.dept}>${x.name}</option>`)}</select></label>
         <label class="fld"><span>${tt('fCategory')}</span>
           <select class="inp" data-create-category @change=${(e: Event) => this.pickCategory((e.target as HTMLSelectElement).value)}>
-            <option value="" ?selected=${!this.category}>${tt('fNoCategory')}</option>
-            ${(d?.categories ?? []).map((c) => html`<option value=${c.id} ?selected=${c.id === this.category}>${c.name}</option>`)}
+            <option value="" .selected=${live(!this.category)}>${tt('fNoCategory')}</option>
+            ${(d?.categories ?? []).map((c) => html`<option value=${c.id} .selected=${live(c.id === this.category)}>${c.name}</option>`)}
           </select></label>
       </div>
       ${d?.templates?.length ? html`<label class="fld"><span>${tt('tplCard')}</span>

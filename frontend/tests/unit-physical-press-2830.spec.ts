@@ -168,20 +168,18 @@ test.describe('arming on a phone', () => {
 for (const [size, use, touch] of [['phone', PHONE, true], ['desk', DESK, false]] as const) {
   test.describe(`the emergency announcement, ${size}`, () => {
     test.use(use);
-    for (const way of ['beside', 'label', 'function'] as const) {
-      test(`one press says it once, also when it is pressed again while it is sent (${way})`, async ({ page }) => {
-        const { sent, release } = await open(page, 'devices-announce');
-        const first = page.locator('devices-announce [data-announce-emergency-button="t1"]');
-        await press(page, first, 'label', touch);
-        await expect(first).toHaveAttribute('disabled');
-        if (way === 'function') await page.evaluate(() => (document.querySelector('devices-announce') as unknown as { emergency(id: string): Promise<void> }).emergency('t1'));
-        else await press(page, first, way, touch);
-        await settled(page);
-        expect(sent).toEqual(['announcements/emergency "t1"']);
-        release();
-        await expect(first).not.toHaveAttribute('disabled'); // the next one leaves as usual
-        await press(page, page.locator('devices-announce [data-announce-emergency-button="t2"]'), 'label', touch);
-        await expect.poll(() => sent).toEqual(['announcements/emergency "t1"', 'announcements/emergency "t2"']);
+    // EMERGENCY-NEVER-WAITS-2850: until then a second emergency waited for the answer to the first; now only the second tap of a double tap is not a press
+    for (const way of ['label', 'function'] as const) {
+      test(`it never waits for the one before (${way})`, async ({ page }) => {
+        const { sent } = await open(page, 'devices-announce');
+        const button = (id: string) => page.locator(`devices-announce [data-announce-emergency-button="${id}"]`);
+        const say = (id: string) => (way === 'function' ? page.evaluate((x) => void (document.querySelector('devices-announce') as unknown as { emergency(id: string): Promise<void> }).emergency(x), id) : press(page, button(id), way, touch));
+        await say('t1');
+        await expect(button('t1')).not.toHaveAttribute('disabled');
+        await say('t2');
+        await page.waitForTimeout(900);
+        await say('t1');
+        await expect.poll(() => sent).toEqual(['t1', 't2', 't1'].map((x) => `announcements/emergency "${x}"`));
       });
     }
   });

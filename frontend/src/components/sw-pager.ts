@@ -34,11 +34,14 @@ export class SwPager extends LitElement {
       unicode-bidi: isolate;
       direction: ltr;
     }
+    /* PAGER-TOUCH-2850: a key is never smaller than a pointer needs (32), nor than a finger needs (44) where a finger is likely */
     button {
+      --key: max(var(--sw-s-8), var(--sw-ctl-h-md));
       display: grid;
       place-items: center;
-      inline-size: var(--sw-ctl-h-md);
-      block-size: var(--sw-ctl-h-md);
+      flex: none;
+      inline-size: var(--key);
+      block-size: var(--key);
       padding: 0;
       border: 1px solid var(--sw-border);
       border-radius: var(--sw-r-sm);
@@ -64,10 +67,9 @@ export class SwPager extends LitElement {
         color: var(--sw-text);
       }
     }
-    @media (pointer: coarse) {
+    @media (pointer: coarse), (max-width: 68.75em) {
       button {
-        inline-size: var(--sw-ctl-h-lg);
-        block-size: var(--sw-ctl-h-lg);
+        --key: max(var(--sw-check-touch), var(--sw-ctl-h-lg));
       }
     }
     @media (prefers-reduced-motion: reduce) {

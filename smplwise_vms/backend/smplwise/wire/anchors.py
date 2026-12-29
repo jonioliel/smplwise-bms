@@ -72,7 +72,8 @@ class MapAnchor(Anchor):
     `shared` for a member of a room another floor shares (its position in this plan's coordinates)."""
     camera: MapCamera | None
     entity: dict[str, Any] | None
-    """The catalogue entity row (services/ha_sync.entity_row) with `alarm_managed`, `actions` and, at an instant, `state_at`."""
+    """The catalogue entity row (services/ha_sync.entity_row) with `alarm_managed`, `actions`, `wiskey_door` on a door of a station
+    (absent otherwise) and, at an instant, `state_at`."""
     room_candidate: str = None
     shared_member: str = None
     shared: ZoneSharedMark = None

@@ -523,6 +523,11 @@ def _monotonic() -> float:
     return time.monotonic()
 
 
+# HA-CONNECT-HANG-2850: how long the platform may take for its first word, and again for its answer to the sign-in. A peer that takes the connection
+# and answers the pings without saying either held the session forever: no error, no other attempt. A platform that is starting is slow, hence half a minute.
+HANDSHAKE_WAIT_S = 30.0
+
+
 async def ws_session(
     settings: Settings,
     on_ready: Callable[[Callable[[str, dict[str, Any]], Any]], Any],
@@ -559,11 +564,11 @@ async def ws_session(
         ctx.verify_mode = ssl.CERT_NONE
         kw["ssl"] = ctx
     async with websockets.connect(target, max_size=None, open_timeout=15, ping_interval=25, **kw) as ws:
-        hello = json.loads(await ws.recv())
+        hello = json.loads(await asyncio.wait_for(ws.recv(), HANDSHAKE_WAIT_S))
         if hello.get("type") != "auth_required":
             raise RuntimeError("unexpected hello")
         await ws.send(json.dumps({"type": "auth", "access_token": auth_token}))
-        auth = json.loads(await ws.recv())
+        auth = json.loads(await asyncio.wait_for(ws.recv(), HANDSHAKE_WAIT_S))
         if auth.get("type") != "auth_ok":
             if auth.get("type") == "auth_invalid":  # a refusal (anything else is a broken handshake, not counted)
                 note_refused(auth_token)

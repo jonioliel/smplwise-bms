@@ -23,6 +23,8 @@ import { unitName } from '../i18n/unit-name';
 const DEVICES_PER_PAGE = 2;
 /** LOW-SCREEN-CUTS-2810: how tight the card may get before its lines are paged - 0 as designed, 1 and 2 lower lines (`data-fit` in the styles). */
 const TIGHTEST = 2;
+/** RESIDENT-CARD-LOW-PHONE-2850: in pages, and one line with the keys of the pages is still higher than the card: the air of the card and of the unit's panel around it goes. */
+const NO_AIR = 3;
 /** What may change without a change in the height of a line: the paging itself and the keys that are busy. */
 const SAME_LINES = new Set<PropertyKey>(['split', 'linePage', 'linePages', 'busyDevice', 'revealing', 'resuming', 'joinBusy', 'sameBusy', 'resumeBusy']);
 
@@ -141,10 +143,12 @@ export class TenantsResidentCard extends LitElement {
     .devs { flex: none; }
     :host([data-long-lists='scroll']) .devs { flex: 0 1 auto; min-block-size: calc(var(--sw-ctl-h-lg) * 1.25); }
     :host([data-fit='1']) .rcard, :host([data-fit='2']) .rcard { gap: 0; padding-block: var(--sw-s-2); }
+    :host([data-fit='3']) .rcard { gap: 0; padding-block: calc(var(--sw-s-1) / 2); } /* PAGER-TOUCH-2850: the keys of the pages are higher on a phone, and one line still fits over them */
+    :host([data-fit='3']) h3 { margin: 0; }
     :host([data-fit='1']) .kv { min-block-size: var(--sw-ctl-h-md); }
-    :host([data-fit='2']) .kv { min-block-size: var(--sw-ctl-h-sm); }
-    :host([data-fit='2']) .kv .v.note { -webkit-line-clamp: 1; }
-    :host([data-fit='2']) .dev { padding-block: calc(var(--sw-s-1) / 2); line-height: 1.25; }
+    :host([data-fit='2']) .kv, :host([data-fit='3']) .kv { min-block-size: var(--sw-ctl-h-sm); }
+    :host([data-fit='2']) .kv .v.note, :host([data-fit='3']) .kv .v.note { -webkit-line-clamp: 1; }
+    :host([data-fit='2']) .dev, :host([data-fit='3']) .dev { padding-block: calc(var(--sw-s-1) / 2); line-height: 1.25; }
     .split .devs { display: contents; }
     [data-off] { display: none !important; }
     .lpager { margin-block-start: auto; min-block-size: var(--sw-ctl-h-md); }
@@ -228,14 +232,22 @@ export class TenantsResidentCard extends LitElement {
     // UNIT-STRIP-ONE-FRAME-2820: the keys of the pager are drawn just after the card, and until then it is lower than it will be
     const keys = pager.querySelector<LitElement>('sw-pager');
     if (keys && keys.hasUpdated === false) return void keys.updateComplete.then(() => this.split && this.fit());
-    const end = card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0);
-    const room = end - first.getBoundingClientRect().top - pager.offsetHeight;
+    const roomNow = () => card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0) - first.getBoundingClientRect().top - pager.offsetHeight;
+    const groups: HTMLElement[][] = [];
+    for (const l of lines) {
+      if (l.matches('.err') && groups.length) groups[groups.length - 1].push(l);
+      else groups.push([l]);
+    }
+    const heightOf = (group: HTMLElement[]) => group.reduce((sum, l) => sum + l.getBoundingClientRect().height, 0);
+    let room = roomNow();
+    if (groups.some((group) => heightOf(group) > room + 0.5)) {
+      this.dataset.fit = String(NO_AIR);
+      room = roomNow();
+    }
     const pages: HTMLElement[][] = [[]];
     let used = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const group = [lines[i]];
-      while (lines[i + 1]?.matches('.err')) group.push(lines[++i]);
-      const height = group.reduce((sum, l) => sum + l.getBoundingClientRect().height, 0);
+    for (const group of groups) {
+      const height = heightOf(group);
       if (used && used + height > room + 0.5) {
         pages.push([]);
         used = 0;

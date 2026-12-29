@@ -609,7 +609,7 @@ test.describe('automation builder: scoped editors, delegation, grants, no view-o
     await expect(picker.locator('[data-picker-item="light.entry"]')).toHaveCount(0);
     await expect(picker.locator('[data-picker-item="light.salon"]')).toHaveCount(0);
     await expect(picker.locator('.tag.acc')).toContainText('קומה 1');
-    await expect(picker.locator('h5.floor')).toHaveCount(0); // one floor: no floor heading
+    await expect(picker.locator('h5.floor [data-whole]')).toHaveCount(1); // PICK-WHOLE-ROOM-2850: one floor with several rooms is marked at once too
     await shot(page, '12-builder-household-picker-1440-light');
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();

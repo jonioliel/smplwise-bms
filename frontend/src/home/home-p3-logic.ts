@@ -100,7 +100,9 @@ const HE_MONTH = new Intl.DateTimeFormat(uiLocale(), { month: 'long', year: 'num
 export function periodName(from: string, to: string): string {
   const a = new Date(from + 'T00:00:00Z');
   const b = new Date(to + 'T00:00:00Z');
-  if (a.getUTCDate() === 1 && a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return HE_MONTH.format(a);
+  const next = new Date(b.getTime() + 86_400_000); // the day after its last one: the first of a month, when the month is all in it
+  const month = a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear();
+  if (month && a.getUTCDate() === 1 && next.getUTCDate() === 1) return HE_MONTH.format(a);
   return `${a.getUTCDate()}.${a.getUTCMonth() + 1} - ${b.getUTCDate()}.${b.getUTCMonth() + 1}`;
 }
 

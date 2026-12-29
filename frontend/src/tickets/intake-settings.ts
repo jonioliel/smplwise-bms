@@ -227,7 +227,7 @@ export class TicketsIntakeSettings extends LitElement {
       <div class="row"><span class="lbl">${itx('defaultDept')}</span>
         <select class="in" data-intake="default_department" aria-label=${itx('defaultDept')} ?disabled=${this.busy || off}
           @change=${(e: Event) => void this.save({ default_department: (e.target as HTMLSelectElement).value })}>
-          <option value="">${itx('pickDept')}</option>${depts.map((d) => html`<option value=${d.id} ?selected=${d.id === s.default_department}>${d.name}</option>`)}</select></div>
+          <option value="">${itx('pickDept')}</option>${depts.map((d) => html`<option value=${d.id} .selected=${live(d.id === s.default_department)}>${d.name}</option>`)}</select></div>
       ${this.toggle('approvalReply', 'approval_reply', s.approval_reply, off)}
       ${this.toggle('unlistedReply', 'unlisted_reply', s.unlisted_reply, off)}
       <div class="row"><span class="lbl">${itx('classifier')}</span>

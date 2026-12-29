@@ -251,7 +251,7 @@ test('FE3-08: the launcher\'s "unknown - check on site" note does not vanish aft
       get launchNote() { return w.note; },
       setLaunchNote: (v: string) => { w.note = v; },
     };
-    const st = { busy: new Set<string>(), done: new Set<string>() };
+    const st = { busy: new Set<string>(), done: new Set<string>(), taps: { again: () => false, forget: () => undefined } };
     const box = document.createElement('div');
     document.body.append(box);
     const draw = (): void => T.render(T.renderLauncher(h, { id: 'launcher', avail: 'ok', size: 'm', title: 'הפעלה' }, st, new Map(), draw), box);

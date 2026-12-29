@@ -5,6 +5,8 @@ import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-sheet';
 import { ApiError, describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
+import { SendOnce } from '../home/home-once';
 import { PollController } from '../components/poll-controller';
 import {
   getIncident, prepareRelease, prepareStart, releaseIncident, retryOpenDoor, startIncident,
@@ -19,6 +21,8 @@ import { uiLocale } from '../i18n/locale';
 
 /** While doors are still being sent, the incident is read again this often. */
 const FOLLOW_MS = 1500;
+/** An emergency that was sent and not answered: the way to start it comes back after this. */
+const ANSWER_MS = 5_000;
 
 /**
  * CR-039 8 / DOORWIN-295: the emergency door controls.
@@ -68,6 +72,10 @@ export class DoorHoldButton extends LitElement {
   disconnectedCallback(): void {
     this.cancel();
     super.disconnectedCallback();
+  }
+
+  get holding(): boolean {
+    return this.started !== null;
   }
 
   private begin(): void {
@@ -148,12 +156,16 @@ export class DoorEmergencySheet extends LitElement {
   @state() private reason = '';
   private idle = 0;
   private tick = 0;
+  /** EMERGENCY-NEVER-WAITS-2850: the newest hold or opening of the sheet; an answer to an older one never takes its place. */
+  private turn = 0;
+  private readonly once = new SendOnce(() => this.requestUpdate());
   /** CR-POLL-FEATURES-2439 (08:F06): the incident follow-up read every 1.5 s - one read at a time (a slow answer is never overtaken by
    * a second read, so an older answer cannot overwrite a newer state), paused while the tab is hidden, caught up on resume. */
   private poll = new PollController(this);
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('open') && this.open) {
+      this.turn += 1;
       this.step = 'choose';
       this.prepared = null;
       this.incident = null;
@@ -214,8 +226,11 @@ export class DoorEmergencySheet extends LitElement {
     // SCR-01: a new hold never keeps an older token - only this hold's fresh prepare can reach the confirm step
     this.prepared = null;
     clearInterval(this.tick);
+    const turn = ++this.turn;
     try {
-      this.prepared = await prepareStart(kind, { scope_type: sc.scope_type, scope_id: sc.scope_id }, this.drill || !this.data?.enabled);
+      const prepared = await prepareStart(kind, { scope_type: sc.scope_type, scope_id: sc.scope_id }, this.drill || !this.data?.enabled);
+      if (turn !== this.turn) return;
+      this.prepared = prepared;
       this.step = nextStep(this.step, 'held');
       this.armIdle();
       clearInterval(this.tick);
@@ -232,28 +247,38 @@ export class DoorEmergencySheet extends LitElement {
         }
       }, 500);
     } catch (err) {
+      if (turn !== this.turn) return;
       this.prepared = null;
       this.error = errorText(err);
       this.step = nextStep(this.step, 'failed');
     }
   }
 
+  /** An emergency never waits: with no answer after 5 seconds the way to start it is back, and the request that is on its way stays. */
   private async confirm(): Promise<void> {
-    if (!this.prepared) return;
+    const token = this.prepared?.confirm_token;
+    if (!token) return;
+    this.prepared = null;
+    const turn = this.turn;
+    const back = (error: string) => {
+      this.error = error;
+      this.step = nextStep(this.step, 'failed');
+    };
     this.step = nextStep(this.step, 'confirm');
     clearTimeout(this.idle);
     clearInterval(this.tick);
     try {
-      const r = await startIncident(this.prepared.confirm_token, this.reason);
-      this.incident = r.incident;
-      this.step = nextStep(this.step, 'sent');
+      const r = await this.once.run(`start ${turn}`, () => startIncident(token, this.reason), { answerMs: ANSWER_MS, late: () => back(dwt('emUnknown')) });
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
+      // a new press is never taken away by the answer to an older one
+      if (!this.open || turn !== this.turn || [...this.renderRoot.querySelectorAll('door-hold-button')].some((b) => b.holding)) return;
+      this.error = '';
+      this.incident = r.incident;
+      this.step = 'result';
+      clearTimeout(this.idle);
       this.follow();
     } catch (err) {
-      this.error = errorText(err);
-      this.step = nextStep(this.step, 'failed');
-    } finally {
-      this.prepared = null;
+      if (turn === this.turn) back(answerLost(err) ? dwt('emUnknown') : errorText(err));
     }
   }
 
@@ -379,7 +404,7 @@ export class DoorEmergencyStrip extends LitElement {
       this.typed = '';
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
     } catch (err) {
-      this.error = errorText(err);
+      this.error = answerLost(err) ? dwt('emUnknown') : errorText(err);
     } finally {
       this.busy = false;
     }
@@ -402,7 +427,7 @@ export class DoorEmergencyStrip extends LitElement {
       await releaseIncident(this.incident.id, this.prepared.confirm_token);
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
     } catch (err) {
-      this.error = errorText(err);
+      this.error = answerLost(err) ? dwt('emUnknown') : errorText(err);
     } finally {
       this.prepared = null;
       this.busy = false;

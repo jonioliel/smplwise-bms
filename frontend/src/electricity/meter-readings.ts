@@ -437,7 +437,7 @@ export class ElecReadingDialogs extends LitElement {
         <div class="fld"><label for="rv">${tr('קריאת המונה')}</label>
           <div class="inp ${this.fieldErrors.value ? 'err' : ''}"><input id="rv" data-reading-value inputmode="decimal" autocomplete="off" dir="ltr" .value=${this.value} @input=${(e: Event) => set('value', (e.target as HTMLInputElement).value)} />
             <select data-reading-unit aria-label=${tr('יחידה')} @change=${(e: Event) => { this.unit = (e.target as HTMLSelectElement).value as ReadingUnit; this.schedule(); }}>
-              ${UNITS.map((u) => html`<option value=${u.id} ?selected=${u.id === this.unit}>${u.label}</option>`)}</select></div>
+              ${UNITS.map((u) => html`<option value=${u.id} .selected=${u.id === this.unit}>${u.label}</option>`)}</select></div>
           ${this.ratio === 1 ? nothing : html`<div class="hint" data-reading-face>${tr('כמו שכתוב על המונה')}</div>`}
           ${this.fieldMsg('value')}</div>
         <div class="fld wide"><label for="rn">${tr('הערה (לא חובה)')}</label><div class="inp"><input id="rn" data-reading-note maxlength="500" .value=${this.note} @input=${(e: Event) => set('note', (e.target as HTMLInputElement).value)} /></div></div>
@@ -473,7 +473,7 @@ export class ElecReadingDialogs extends LitElement {
         ${this.mode === 'anchor'
           ? html`<div class="fld wide"><label for="ca">${tr('קריאה')}</label>
               <div class="inp ${this.fieldErrors.anchor ? 'err' : ''}"><select id="ca" data-cal-anchor @change=${(e: Event) => set('anchor', (e.target as HTMLSelectElement).value)}>
-                ${anchors.map((r) => html`<option value=${r.id!} ?selected=${r.id === this.anchor}>${fmtDateTime(r.read_at)} · ${fmtReading(r.value_kwh)} ${tr('קוט״ש')}</option>`)}</select></div>
+                ${anchors.map((r) => html`<option value=${r.id!} .selected=${r.id === this.anchor}>${fmtDateTime(r.read_at)} · ${fmtReading(r.value_kwh)} ${tr('קוט״ש')}</option>`)}</select></div>
               ${this.fieldMsg('anchor')}</div>`
           : html`<div class="fld wide"><label for="co">${tr('הפרש (קוט״ש)')}</label>
               <div class="inp ${this.fieldErrors.offset ? 'err' : ''}"><input id="co" data-cal-offset inputmode="decimal" dir="ltr" .value=${this.offset} @input=${(e: Event) => set('offset', (e.target as HTMLInputElement).value)} /></div>

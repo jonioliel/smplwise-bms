@@ -6,6 +6,7 @@ import { english, inLang } from './helpers/page-lang';
 import { noOverflow } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server. Every project: desktop, tablet, mobile.
+//   --project=desktop --project=tablet --project=mobile
 
 // WATER-CLIMB-WARN-2810: the meter climbed at once below its limit, and also fell beside the bill. The issue dialog warns, and nothing has to be approved.
 const DIR = process.env.SW_SHOTS ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'WATER-CLIMB-WARN-2810');

@@ -21,6 +21,8 @@ export const STEP_UP_VERIFIED = 'sw-step-up-verified';
  */
 type Answer = { ok: boolean; singleUse: boolean };
 const open = new Map<string, Promise<Answer>>();
+/** HOME-ONCE-2850: a person is being asked to confirm who they are, so the request that asked for it is not waiting for the server. */
+export const stepUpOpen = (): boolean => open.size > 0;
 let queue: Promise<unknown> = Promise.resolve();
 let onceSeq = 0;
 

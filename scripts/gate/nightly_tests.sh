@@ -37,6 +37,11 @@
 # 20 minutes left. Its shards: SW_NIGHTLY_COVERAGE_SHARDS (default 2). The summary gets one line: the report path, TIMEOUT or
 # NOT_RUN with the reason. Expected: the backend in 2 shards with the stdlib recorder, about 40-60 min next to a ~160 min engine run.
 #
+# On-request specs (NIGHTLY-SPECS-2850): on main, after the engine and before the coverage lane, `scripts/fixture_job.py --nightly` of the tree
+# under test: the browser specs that every gate skips because nobody sets their variable. Report only, never the verdict and never the exit
+# code: one line in the summary (PASS, FAIL and the groups that failed, TIMEOUT, or NOT_RUN with the reason), the output in on_request.log.
+# At most 45 minutes or what is left before the end mark, and not at all with less than 25 minutes left. Measured: about 20 minutes.
+#
 # arm64 Dockerfile check (FIX-GATE-2570, deep review CD2-08): on main, after the coverage lane, a STATIC check of the add-on
 # Dockerfile for the aarch64 image - `docker buildx build --check --platform linux/arm64` in smplwise_vms/ with NO build args, the way
 # a Supervisor that passes no BUILD_FROM reads it (nothing is built or pushed; BuildKit only evaluates the Dockerfile and its build
@@ -328,6 +333,17 @@ P
   fi
   # FIX-CORE-DATA-2570 (deep review TR-08): the report-only coverage lane, bounded (see the header); one line in the summary
   if [ "$BR" = "main" ] && [ "$FO" -eq 0 ]; then
+    # NIGHTLY-SPECS-2850: the browser specs that run only on request, before the coverage lane (which takes what is left). Report only.
+    LEFT=$(( RUN_END - $(date +%s) )); NCAP=2700; [ "$NCAP" -gt "$LEFT" ] && NCAP=$LEFT
+    if ! grep -q '"nightly": true' "$DIR/frontend/tests/fixtures/fixture_specs.json" 2>/dev/null; then echo "- on-request specs: NOT_RUN (no nightly group at $SHA)" >> "$OUT"
+    elif [ "$NCAP" -lt 1500 ]; then echo "- on-request specs: NOT_RUN (only $(( LEFT / 60 )) min left of the ${MAX_MIN} min limit)" >> "$OUT"
+    else
+      N0=$(date +%s); mkdir -p "$LOGD/on_request"
+      ( cd "$DIR" && TMPDIR="$LOGD/on_request" FIXTURE_TOTAL_SECS=$(( NCAP - 240 )) timeout -k 30 "$NCAP" "$DIR/.venv/bin/python" scripts/fixture_job.py --nightly ) > "$LOGD/on_request.log" 2>&1; NRC=$?
+      echo "- on-request specs (report only, never the verdict): $(case "$NRC" in 0) echo PASS;; 124|137) echo TIMEOUT;; *) echo "FAIL rc=$NRC";; esac) ($(( ($(date +%s) - N0) / 60 )) min); $LOGD/on_request.log" >> "$OUT"
+      grep -E '^FIXTURE_RESULT .*: FAIL' "$LOGD/on_request.log" | cut -c1-300 | sed 's/^/  - /' >> "$OUT"
+      [ "$NRC" -eq 0 ] && rm -rf "$LOGD/on_request"   # about 100 MB of pictures and data folders; kept when something failed
+    fi
     COV="$(coverage_today)"; COVSH="$DIR/scripts/gate/coverage_lane.sh"
     LEFT=$(( RUN_END - $(date +%s) )); CAP=$(( COV_MAX_MIN * 60 )); [ "$CAP" -gt "$LEFT" ] && CAP=$LEFT
     if [ "$COV" != "run" ]; then echo "- coverage lane: NOT_RUN (${COV#skip: })" >> "$OUT"

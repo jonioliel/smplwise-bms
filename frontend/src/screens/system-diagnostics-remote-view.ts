@@ -7,7 +7,7 @@
 import { t } from '../i18n/he';
 import { html, nothing } from 'lit';
 import { toggled } from '../components/sw-toggle';
-import { logout as arxLogout } from '../arx/auth';
+import { logoutAfterRevoke } from '../arx/auth';
 import { can, isApi } from '../api/session';
 import type { AndroidDownloadStatus } from '../api/media';
 import { navigate } from '../router';
@@ -89,7 +89,7 @@ function renderRemote(h: SystemDiagnostics) {
     </sw-card>
     ${api
       ? html`<sw-card heading=${tr('כניסות פעילות מרחוק')} subheading=${h.canEdit ? tr('כל הכניסות הפעילות של כל המשתמשים: דפדפן או אפליקציה, מאיפה (מדינה או כתובת מוסתרת), מתי. ניתוק סוגר מיד את חיבורי הווידאו והעדכונים שלה, והכניסה הזו לא תוכל לחזור בלי כניסה מחדש.') : tr('הכניסות הפעילות שלך מרחוק.')} data-card="remote.sessions" data-remote-sessions-card>
-          <sw-remote-sessions scope=${h.canEdit ? 'all' : 'own'} @remote-signed-out=${() => void arxLogout('logout')}></sw-remote-sessions>
+          <sw-remote-sessions scope=${h.canEdit ? 'all' : 'own'} @remote-signed-out=${(e: CustomEvent<{ everywhere?: boolean; unanswered?: boolean }>) => void logoutAfterRevoke(e.detail)}></sw-remote-sessions>
         </sw-card>`
       : nothing}
     ${api && can('system.configure') ? html`<system-app-signin></system-app-signin>` : nothing}

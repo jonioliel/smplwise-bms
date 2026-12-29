@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { FLOORS, BUILDING, peopleOf, reachOf } from '../src/customer-card/fixtures';
+import { FLOORS, BUILDING, TODAY, peopleOf, reachOf } from '../src/customer-card/fixtures';
 import { previewWire, rowsWire, unitWire } from './customer-card-wire';
 import { installGeneratorMock } from './generator-mocks';
 import { english } from './helpers/page-lang';
@@ -16,6 +16,8 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
 /** `more`: what the person may do beside the residents. `only`: exactly what he may do, without changing the residents (CUSTOMER-ROLE-2800). `now`: what else is on a card at the moment it is read. */
 export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], only?: readonly string[], now: () => Record<string, unknown> = () => ({})) {
   const keeps = !only || only.includes('tenants.manage');
+  // the invented customers live at the end of 2026, and the strip writes a month of this year without its year: on the real clock its labels grow on 1 January
+  await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+02:00`));
   await installGeneratorMock(page, { perms: only ? [...only] : ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
   if (lang === 'en') await english(page);
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));

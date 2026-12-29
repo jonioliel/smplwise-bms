@@ -100,12 +100,13 @@ test('the call banner: only what changed is sent, and a field that both changed 
 
 const CAN = { view: true, manage: true, manage_all: true, push: true, delete: true, boards: true, configure: true };
 /** One notice, and its form open. `elsewhere` is what somebody else saves; `calls` is what this form sent; `fail` answers the next write with a failure. */
-async function openNotice(page: Page, start: Record<string, unknown> = {}) {
+async function openNotice(page: Page, start: Record<string, unknown> = {}, form = true) {
   await installGeneratorMock(page, { perms: ['devices.read', 'notices.view', 'notices.manage', 'notices.push'], count: 0, modules: { tickets: false, notices: true } as { tickets: boolean } });
   let rev = 1;
   let n: Record<string, unknown> = { id: 'n1', title: 'הפסקת מים', body: 'מחר', severity: 'info', starts_at: '2026-10-01T05:30:00Z', ends_at: null, pinned: false, state: 'active', dwell_s: null, when_text: null, published_at: '2026-10-01T05:40:00Z', updated_at: '2026-10-01T05:40:00Z',
     boards: [], read: false, audience: { everyone: true }, status: 'published', created_at: '2026-10-01T05:00:00Z', push_requested: true, pushed_at: '2026-10-01T05:40:00Z', push_generation: 0, reads: 1, ...start };
   let fail = false;
+  let lost = false;
   const now = () => ({ ...n, revision: `r${rev}` });
   const calls: { what: string; body: Record<string, unknown> }[] = [];
   await page.route('**/api/v1/notices**', async (route) => {
@@ -121,6 +122,7 @@ async function openNotice(page: Page, start: Record<string, unknown> = {}) {
       if (method === 'GET') return json(route, { notice: now() });
       const { revision, ...rest } = body ?? {};
       calls.push({ what: `${method} ${p}`, body: rest });
+      if (lost) return route.abort();
       if (fail) return json(route, { code: 'internal', user_message: 'השמירה נכשלה.', retryable: true, correlation_id: '', details: {} }, 500);
       if (revision !== `r${rev}`) return conflict(route, 'changed_meanwhile');
       if (method === 'PATCH') {
@@ -133,8 +135,8 @@ async function openNotice(page: Page, start: Record<string, unknown> = {}) {
   });
   await page.goto(url('/devices/notices'));
   const root = page.locator('sw-app devices-notices');
-  await root.getByRole('button', { name: /עריכה/ }).first().click();
-  return { dlg: root.locator('[data-compose-dialog]'), calls, saved: () => n, failing: (on: boolean) => { fail = on; }, elsewhere: (change: Record<string, unknown>) => { n = { ...n, ...change }; rev += 1; } };
+  if (form) await root.getByRole('button', { name: /עריכה/ }).first().click();
+  return { root, losing: (on: boolean) => { lost = on; }, dlg: root.locator('[data-compose-dialog]'), calls, saved: () => n, failing: (on: boolean) => { fail = on; }, elsewhere: (change: Record<string, unknown>) => { n = { ...n, ...change }; rev += 1; } };
 }
 
 test('a notice: a corrected text is saved over a narrowed audience, and sending again asks once more', async ({ page }) => {
@@ -162,6 +164,38 @@ test('a notice: a corrected text is saved over a narrowed audience, and sending 
   await expect.poll(() => calls.at(-1)?.what).toBe('POST notices/n1/resend');
   expect(calls.at(-2)?.body).toEqual({ title: 'הפסקת מים ביום ב׳', body: 'מחר בשמונה' });
   expect(saved().audience).toEqual({ floors: ['f1'] });
+});
+
+test('a notice sent again from the list: after a lost answer the same request, after an edit a new one, and a refusal brings the list of now', async ({ page }) => {
+  test.skip(test.info().project.name === 'mobile', 'the row action is of the table');
+  const { root, dlg, calls, losing, elsewhere } = await openNotice(page, {}, false);
+  const row = root.locator('tr[data-notice="n1"]');
+  const ask = root.locator('[data-resend-confirm]');
+  const again = async (sent: number) => {
+    await row.locator('[data-resend]').click();
+    await expect(ask).toHaveAttribute('open', '');
+    await ask.locator('[data-resend-go]').click();
+    await expect.poll(() => calls.filter((c) => c.what.endsWith('/resend')).length).toBe(sent);
+    await expect(ask).not.toHaveAttribute('open', '');
+  };
+  const id = (i: number) => calls.filter((c) => c.what.endsWith('/resend')).at(i)?.body.client_request_id;
+  losing(true);
+  await again(1);
+  await again(2);
+  expect(id(1)).toBe(id(0));
+  losing(false);
+  await row.click();
+  await dlg.locator('#nt-title').fill('הפסקת מים ביום ב׳');
+  await dlg.locator('[data-publish]').click();
+  await expect(row).toContainText('הפסקת מים ביום ב׳');
+  await again(3);
+  expect(id(2)).not.toBe(id(0));
+  await expect(root.locator('.toast')).toContainText('ההודעה נשלחה שוב ל־12 נמענים');
+  elsewhere({ title: 'הפסקת מים ביום ג׳' });
+  await again(4); // refused: the list was old
+  await expect(row).toContainText('הפסקת מים ביום ג׳');
+  await again(5);
+  await expect(root.locator('.toast')).toContainText('ההודעה נשלחה שוב ל־12 נמענים');
 });
 
 test('a notice: a second press after a refusal is saved, also when the draft was published meanwhile', async ({ page }) => {

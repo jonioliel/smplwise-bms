@@ -4,6 +4,8 @@ import '../components/sw-button';
 import '../components/sw-dialog';
 import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
+import { doorUnknownText } from '../api/door-result';
+import { answerLost } from '../api/physical-outcome';
 import { describeError } from '../api/client';
 import { openFor, type DoorRow } from '../api/door-windows';
 import { dwt } from '../i18n/door-windows';
@@ -66,7 +68,7 @@ export class DoorOpenFor extends LitElement {
       this.close();
     } catch (err) {
       const reason = refusalReason(err);
-      this.error = reason ? dweDynamic(reasonKey(reason), 'reason_other') : describeError(err);
+      this.error = reason ? dweDynamic(reasonKey(reason), 'reason_other') : answerLost(err) ? doorUnknownText() : describeError(err);
       this.step = 'choose';
     } finally {
       this.busy = false;

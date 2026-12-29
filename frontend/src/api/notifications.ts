@@ -20,7 +20,7 @@
  */
 import { rnt } from '../i18n/rfq-notify'; // TKRFQ5
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-DATES-2442: the relative-time and weekday words
-import { ApiError, api, apiUrl, describeError, get, post, put, type ApiErrorBody } from './client';
+import { ApiError, STATION_DOOR_MS, api, apiUrl, describeError, get, post, put, type ApiErrorBody } from './client';
 import { commandId } from './request-id';
 import { isApi } from './session';
 import type { PushSupport } from '../pwa/push';
@@ -1274,7 +1274,7 @@ export const httpNotify: NotifyAdapter = {
   deliveries: (id) => call('user', async () => rows<Delivery>(await get<unknown>(`notifications/deliveries${qs({ notification_id: id })}`), 'deliveries')),
   action: (t, a) => call('action', async () => { await post('notifications/action', { t, a }); }),
   // the existing WisKey release route (routers/access_control.py): `confirmed` is sent only after the in-app confirmation; `origin` names the notification
-  openDoor: (notificationId, doorId) => call('user', () => post<unknown>(`intercom/stations/${enc(doorId)}/release`, { confirmed: true, origin: `notification:${notificationId}`, ...commandEnvelope() })), // DOOR-RESULT-2630: the answer words the result
+  openDoor: (notificationId, doorId) => call('user', () => post<unknown>(`intercom/stations/${enc(doorId)}/release`, { confirmed: true, origin: `notification:${notificationId}`, ...commandEnvelope() }, { timeoutMs: STATION_DOOR_MS })), // DOOR-RESULT-2630: the answer words the result
   settings: () => call('settings', () => get<NotifySettings>('notify/settings')),
   saveSettings: (body, base) => call('settings', () => api<NotifySettings>('notify/settings', { method: 'PUT', body: JSON.stringify({ ...body, base_revision: base }), headers: { 'If-Match': String(base) } })),
   policies: () => call('policy', async () => rows<NotifyPolicy>(await get<unknown>('notify/policies'), 'policies')),

@@ -934,6 +934,10 @@ export const he = {
     cancel: 'ביטול',
     enabledDone: 'האימות הדו־שלבי הופעל',
     disabledDone: 'האימות הדו־שלבי כובה',
+    /** STEP-UP-LOCAL-METHOD-2850: the code was removed while the local network still asks */
+    localStillAsks: 'ברשת המקומית עדיין צריך אישור. כדי לאשר משם מוסיפים כאן קוד חדש מאפליקציית אימות.',
+    addCode: 'הוספת קוד',
+    closeNote: 'סגירת ההודעה',
     adminLabel: 'אימות דו־שלבי',
     adminReset: 'איפוס',
     adminResetDone: 'האימות הדו־שלבי אופס: הוסרו אפליקציית האימות, מפתחות הגישה, מפתחות הטלפון וקודי השחזור',

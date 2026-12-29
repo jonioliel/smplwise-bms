@@ -26,6 +26,7 @@ import {
 } from '../api/alarm';
 import { ApiError, describeError } from '../api/client';
 import { answerLost } from '../api/physical-outcome';
+import { TapOnce } from '../components/tap-once';
 import { awaitAction, subscribeHa, type HaActionRecord } from '../api/ha';
 import { Latest } from '../api/latest';
 import { PollController } from '../components/poll-controller';
@@ -35,15 +36,17 @@ import { navigate, parseRoute } from '../router';
 import { DEMO_ALARM } from '../fixtures/alarm-demo';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
-import { dayTimeText } from '../api/day-format';
+import { dayText, dayTimeText, timeText } from '../api/day-format';
 import { incidentsModuleOn } from '../shell/nav'; // CR-LIVEEVENT100 (T1 manual): "פתח אירוע חי" only while the module is on
 import { mayOpenHere, openIncident } from '../api/incidents';
+import { dwt } from '../i18n/door-windows';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/media';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
 import { ToastController } from '../components/toast-controller';
+import { DISARM_ANSWER_MS, SendOnce } from '../home/home-once';
 
 type Filter = 'all' | 'open' | 'bypassed' | 'faults';
 /** SEC polish: the zones as cards (the default) or as one dense list per area; kept per browser. */
@@ -85,6 +88,9 @@ function when(iso: string | null): string {
   return dayTimeText(d);
 }
 
+/** A time to put after "since": the hour, and the day too when it is not today - never "now" or "3 min ago". */
+const sinceTime = (iso: string): string => (dayText(iso) === dayText(new Date()) ? timeText(iso) : dayTimeText(iso));
+
 /**
  * הגדרות › אבטחה › אזעקה (CR-010, moved from אבטחה › אזעקה 2026-09-30): the intrusion alarm - per panel a state card with the arm modes it supports and disarm, a
  * "ready to arm" summary, and its zones grouped by area with live state and the bypass switch of each. Codes are typed
@@ -118,6 +124,10 @@ export class SecurityAlarm extends LitElement {
   @state() private code = '';
   @state() private codeError = '';
   @state() private busy = false;
+  /** EMERGENCY-NEVER-WAITS-2850: disarming has a lock of its own - no other command holds it up, and an answer that does not come ends it after 5 seconds. */
+  private readonly off = new SendOnce(() => this.requestUpdate());
+  private sends = 0;
+  private readonly taps = new TapOnce();
   @state() private sent: { label: string; record: HaActionRecord | null; entity: string } | null = null;
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
   private readonly toaster = new ToastController(this, { ms: 4000 });
@@ -290,7 +300,7 @@ export class SecurityAlarm extends LitElement {
     .hero.changed .state-label {
       animation: state-in var(--sw-t-med) var(--sw-ease) both;
     }
-    /* FIX-UTIL3-2571 (CU3-08): the last read is not current - said on the hero, the actions disabled */
+    /* FIX-UTIL3-2571 (CU3-08): the last read is not current - said on the hero; arming and bypassing are off, disarming is not */
     .stale-note {
       grid-column: 1 / -1;
       display: flex;
@@ -1155,7 +1165,16 @@ export class SecurityAlarm extends LitElement {
 
   /** BUTTON-DISABLED-2830: when the arm / disarm button of this mode is off - the button is drawn by it and the press itself asks again. */
   private modeOff(p: AlarmPanel, action: AlarmAction): boolean {
-    return this.busy || !p.available || !!this.stale || p.state === (action === 'disarm' ? 'disarmed' : action.replace('arm_', 'armed_'));
+    if (this.held(action) || !p.available) return true;
+    // a panel that is being armed still reads "disarmed" until it reports: disarming is offered from the press.
+    // DISARM-NOT-CURRENT-FIX: also while the state shown is not current - the panel may be armed, or ringing, whatever the last read says
+    if (action === 'disarm') return p.state === 'disarmed' && !this.busy && !this.stale;
+    return !!this.stale || p.state === action.replace('arm_', 'armed_');
+  }
+
+  /** A command that has to wait for another one: disarming only for a disarming of the same panel that is on its way. `id`: that panel, else the one on the screen. */
+  private held(action: Pending['action'], id = this.panel?.entity_id): boolean {
+    return this.off.busy(`${id} disarm`) || (this.busy && action !== 'disarm');
   }
 
   private start(p: Pending) {
@@ -1193,21 +1212,36 @@ export class SecurityAlarm extends LitElement {
   }
 
   private async send(p: Pending, code: string) {
-    if (this.busy) return; // BUTTON-DISABLED-2830: one command at a time, whatever pressed it (a button, or Enter in the keypad)
+    if (this.held(p.action, p.panel.entity_id)) return; // BUTTON-DISABLED-2830: whatever pressed it (a button, or Enter in the keypad)
     if (!isApi()) {
       // the static preview: the dialogs are there for review, nothing is sent
       this.closeDialog();
       this.flash(tr('נתוני הדגמה: לא נשלחה פקודה.'));
       return;
     }
-    this.busy = true;
+    const disarm = p.action === 'disarm';
+    if (p.kind === 'panel' && !disarm && !code && this.taps.again(`${p.panel.entity_id} ${p.action}`)) return;
+    const n = ++this.sends;
+    // another command's dialog may be open by the time this one is answered: only its own is closed or written to
+    const mine = () => this.pending === p;
+    const say = (text: string) => this.flash((this.data?.panels.length ?? 0) > 1 ? `${p.panel.name} · ${text}` : text); // another panel may be on the screen by now
+    let told = false;
+    const unknown = () => {
+      told = true;
+      if (mine()) this.closeDialog();
+      say(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
+      void this.load(true);
+    };
+    if (!disarm) this.busy = true;
     this.codeError = '';
     try {
-      const rec =
+      const ask = () =>
         p.kind === 'panel'
-          ? await panelAction(p.panel.entity_id, p.action as AlarmAction, { confirmed: p.action === 'disarm', code: code || undefined })
-          : await zoneBypass(p.zone!.entity_id, p.action === 'bypass_on', { confirmed: true, code: code || undefined });
-      this.closeDialog();
+          ? panelAction(p.panel.entity_id, p.action as AlarmAction, { confirmed: disarm, code: code || undefined })
+          : zoneBypass(p.zone!.entity_id, p.action === 'bypass_on', { confirmed: true, code: code || undefined });
+      const rec = disarm ? await this.off.run(`${p.panel.entity_id} disarm`, ask, { answerMs: DISARM_ANSWER_MS, late: unknown }) : await ask();
+      if (mine()) this.closeDialog();
+      if (n !== this.sends) return void this.load(true); // a newer command was sent meanwhile: the line is about that one
       const label = p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקיפת {name}', { name: p.zone!.name }) : tr('החזרת {name} להגנה', { name: p.zone!.name });
       this.sent = { label, record: rec as unknown as HaActionRecord, entity: rec.entity_id };
       if (this.actionSignal) this.actionSignal.stopped = true; // 06:ALARM-1: the previous command's follow-up stops here
@@ -1223,24 +1257,23 @@ export class SecurityAlarm extends LitElement {
       void this.load(true);
     } catch (err) {
       const code = err instanceof ApiError ? err.body.code : '';
-      if (err instanceof ApiError && code === 'code_required') {
+      if (err instanceof ApiError && code === 'code_required' && (!this.pending || mine())) {
         // the server asks for a code after all (settings changed meanwhile): open the keypad
         this.pending = { ...p, prompt: ((err.body.details?.prompt as CodePrompt) ?? 'panel') };
         this.codeError = '';
-      } else if (err instanceof ApiError && this.pending && ['wrong_code', 'code_locked', 'rate_limited', 'code_rejected'].includes(code)) {
+      } else if (err instanceof ApiError && mine() && ['wrong_code', 'code_locked', 'rate_limited', 'code_rejected'].includes(code)) {
         this.clearCode();
         this.codeError = CODE_ERROR_LABEL[code] ?? describeError(err);
       } else {
-        this.closeDialog();
+        if (mine()) this.closeDialog();
         // FIX-FE4-2572 (FE4-07): a lost answer (no answer, a proxy's 5xx page) may hide a command the panel carried out - say so; the
         // panel's own state (the read below, the push, the 15 s poll) shows what happened. Nothing is sent again.
-        if (answerLost(err)) {
-          this.flash(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
-          void this.load(true);
-        } else this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
+        if (answerLost(err) && n !== this.sends && (!disarm || told)) void this.load(true); // a newer command was sent meanwhile: the line is about that one, but a lost disarming is always told
+        else if (answerLost(err)) unknown();
+        else say(CODE_ERROR_LABEL[code] ?? describeError(err));
       }
     } finally {
-      this.busy = false;
+      if (!disarm) this.busy = false;
     }
   }
 
@@ -1325,6 +1358,15 @@ export class SecurityAlarm extends LitElement {
     ${this.renderKeypad()} ${this.renderPin()} ${this.toast ? html`<div class="toast" role="status" aria-live="polite" ${liftRef() /* DIALOG-TOPLAYER-2381: above an open sw-dialog */}>${this.toast}</div>` : nothing}`;
   }
 
+  /** Why the state is not current, and what still works: a person who may not disarm, or a panel that is not available, has no action left. */
+  private staleText(p: AlarmPanel, stale: 'link' | 'server'): string {
+    const t = this.lastOkAt ? sinceTime(this.lastOkAt) : '';
+    if (p.can.disarm && p.available) return stale === 'link' ? dwt('almLinkDown') : dwt('almServerDown', { since: t && dwt('almSince', { t }) });
+    return stale === 'link'
+      ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
+      : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: t && tr(' מאז {t}', { t }) });
+  }
+
   private renderHero(p: AlarmPanel) {
     const st = panelState(p.state, p.available);
     const disarmed = p.state === 'disarmed';
@@ -1351,9 +1393,7 @@ export class SecurityAlarm extends LitElement {
           : nothing}
       </div>
       ${stale
-        ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${stale === 'link'
-            ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
-            : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: this.lastOkAt ? tr(' מאז {t}', { t: when(this.lastOkAt) }) : '' })}</span></div>`
+        ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${this.staleText(p, stale)}</span></div>`
         : nothing}
       ${disarmed
         ? html`<div class="ready ${p.ready.ready ? '' : 'no'}" data-alarm-ready=${p.ready.ready ? 'yes' : 'no'}>
@@ -1507,7 +1547,7 @@ export class SecurityAlarm extends LitElement {
           ? html`<div class="err" role="alert"><sw-icon name="warning" size=${14}></sw-icon>${this.codeError}</div>`
           : nothing}
       <sw-button slot="footer" variant="ghost" @click=${() => this.closeDialog()}>${tr('ביטול')}</sw-button>
-      <sw-button slot="footer" variant=${p.action === 'disarm' || p.action === 'bypass_on' ? 'danger' : 'primary'} data-alarm-confirm ?disabled=${this.busy} @click=${() => this.submitCode()}>${p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקוף') : tr('החזר להגנה')}</sw-button>
+      <sw-button slot="footer" variant=${p.action === 'disarm' || p.action === 'bypass_on' ? 'danger' : 'primary'} data-alarm-confirm ?disabled=${this.held(p.action, p.panel.entity_id)} @click=${() => this.submitCode()}>${p.kind === 'panel' ? ARM_LABEL[p.action as AlarmAction] : p.action === 'bypass_on' ? tr('עקוף') : tr('החזר להגנה')}</sw-button>
     </sw-dialog>`;
   }
 

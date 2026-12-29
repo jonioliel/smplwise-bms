@@ -1983,7 +1983,7 @@ export class LiveWall extends LitElement {
               <button data-wall-move-down=${row.id} ?disabled=${!canMove(rows, i, 1)} @click=${() => this.moveRow(i, 1)} aria-label=${tr('הזז למטה')}>↓</button>
             </div>
             <div class="settings-name">${row.name}</div>
-            <sw-field label=${tr('רוחב')}><select data-wall-span=${row.id} .value=${String(row.span)} @change=${(ev: Event) => this.setSpan(i, Number((ev.target as HTMLSelectElement).value))}>${spanOptions.map((o) => html`<option value=${o.v} ?selected=${o.v === row.span}>${o.label}</option>`)}</select></sw-field>
+            <sw-field label=${tr('רוחב')}><select data-wall-span=${row.id} .value=${String(row.span)} @change=${(ev: Event) => this.setSpan(i, Number((ev.target as HTMLSelectElement).value))}>${spanOptions.map((o) => html`<option value=${o.v} .selected=${o.v === row.span}>${o.label}</option>`)}</select></sw-field>
           </div>`,
         )}
       </div>
@@ -2473,8 +2473,8 @@ export class LiveWall extends LitElement {
     // the groups in the list's own order: the floors, (WALL-ROOMS-2630) the rooms of each floor, the recorders
     const groups = [...new Set(items.map((i) => i.group).filter((g): g is string => !!g))];
     return html`<select aria-label=${tr('אזור')} data-wall-area title=${title} @change=${(e: Event) => this.pickArea((e.target as HTMLSelectElement).value)}>
-      <option value="all" ?selected=${v === 'all'}>${tr('כל הבניין')}</option>
-      ${groups.map((g) => html`<optgroup label=${g}>${items.filter((i) => i.group === g).map((i) => html`<option value=${i.id} ?selected=${i.id === v}>${i.label}</option>`)}</optgroup>`)}
+      <option value="all" .selected=${v === 'all'}>${tr('כל הבניין')}</option>
+      ${groups.map((g) => html`<optgroup label=${g}>${items.filter((i) => i.group === g).map((i) => html`<option value=${i.id} .selected=${i.id === v}>${i.label}</option>`)}</optgroup>`)}
     </select>`;
   }
 
@@ -2530,7 +2530,7 @@ export class LiveWall extends LitElement {
     const id = this.densityValue(total);
     return html`<select aria-label=${tr('מספר מצלמות')} data-wall-count-select title=${title} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; this.pickCount(v === 'all' ? COUNT_ALL : Number(v)); }}>
       ${id ? nothing : html`<option value="" selected disabled>${tr('{n} מצלמות', { n: this.perPage })}</option>`}
-      ${keys.map((k) => html`<option value=${k.id} ?selected=${k.id === id}>${k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: k.n })}</option>`)}
+      ${keys.map((k) => html`<option value=${k.id} .selected=${k.id === id}>${k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: k.n })}</option>`)}
     </select>`;
   }
 
@@ -2775,7 +2775,7 @@ export class LiveWall extends LitElement {
             <div class="mrow"><span><sw-icon name="aperture" size=${16}></sw-icon>${tr('איכות')}</span><sw-segmented size="sm" label=${tr('איכות')} data-wall-quality .options=${quality} .value=${this.stream} @change=${(e: CustomEvent<SegmentedChange>) => this.setQuality(e.detail.value)}></sw-segmented></div>
             ${api && !this.listView && this.mode === 'grid'
               ? html`<div class="mrow"><span><sw-icon name="grid" size=${16}></sw-icon>${tr('עמודות')}</span><sw-field><select data-wall-cols-select aria-label=${tr('עמודות בקיר')} @change=${(e: Event) => this.setCols(Number((e.target as HTMLSelectElement).value) || 0)}>
-                  ${COLUMN_CHOICES.map((n) => html`<option value=${n} ?selected=${n === this.colsOverride}>${n === 0 ? tr('עמודות אוטו') : n === 1 ? tr('עמודה אחת') : tr('{n} עמודות', { n })}</option>`)}
+                  ${COLUMN_CHOICES.map((n) => html`<option value=${n} .selected=${n === this.colsOverride}>${n === 0 ? tr('עמודות אוטו') : n === 1 ? tr('עמודה אחת') : tr('{n} עמודות', { n })}</option>`)}
                 </select></sw-field></div>`
               : nothing}
             <div class="mrow"><span><sw-icon name="fit" size=${16}></sw-icon>${tr('מילוי האריח')}</span><sw-toggle size="sm" labelHidden label=${tr('מילוי האריח')} data-wall-fill-toggle .checked=${this.fillOn} @change=${(e: Event) => this.setFill(toggled(e))}></sw-toggle></div>
@@ -2813,7 +2813,7 @@ export class LiveWall extends LitElement {
 
   /** the demo wall's views (no installation behind it) */
   private demoViewSelect(title: string) {
-    return html`<select aria-label=${tr('תצוגה')} data-wall-demo-view title=${title || nothing} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select>`;
+    return html`<select aria-label=${tr('תצוגה')} data-wall-demo-view title=${title || nothing} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} .selected=${v.id === this.view}>${v.label}</option>`)}</select>`;
   }
 
   /** DROPDOWNFIT-295: the toolbar's native selects wear the capsule dropdown's look whenever the dropdown style is the capsule. */

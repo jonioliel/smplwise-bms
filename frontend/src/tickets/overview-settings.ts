@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { savedValue } from '../components/saved-value';
 import { ApiError, describeError } from '../api/client';
 import { boardApi, type BoardSettingsDoc } from '../api/tickets-board';
 import { ticketsApi } from '../api/tickets';
@@ -91,7 +92,7 @@ export class TicketOverviewSettings extends LitElement {
     return html`<div class="row"><span class="lbl">${ot('setDigestHour')}<span class="muted">${ot('setDigestHourSub')}</span></span>
         <select class="num-in" style="inline-size:auto;min-inline-size:104px;text-align:start" aria-label=${ot('setDigestHour')} data-digest-hour ?disabled=${this.disabled || this.busy}
           @change=${(e: Event) => void this.save({ dash_digest_hour: Number((e.target as HTMLSelectElement).value) })}>
-          ${Array.from({ length: 24 }, (_, h) => html`<option value=${h} ?selected=${h === s.digestHour}>${hh(h)}</option>`)}
+          ${Array.from({ length: 24 }, (_, h) => html`<option value=${h} .selected=${savedValue(this.busy, h === s.digestHour)}>${hh(h)}</option>`)}
         </select></div>
       <div class="row"><span class="lbl">${ot('setDeptStuck')}<span class="muted">${ot('setDeptStuckSub')}</span></span>
         <input type="text" inputmode="numeric" maxlength="3" size="4" class="num-in" .value=${String(s.deptStuck)} aria-label=${ot('setDeptStuck')}

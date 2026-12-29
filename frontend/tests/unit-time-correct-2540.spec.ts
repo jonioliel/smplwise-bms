@@ -73,9 +73,9 @@ test('SCR-38: the drawer opened on one date of a weekly entry carries that date\
     .toEqual({ eventId: 'e1', occurrenceKey: '2026-12-03T18:00', occurrenceStart: '2026-12-03T16:00:00Z' });
   expect(drawerDetail({ event_id: 'e2', recurring: false, local_start: '2026-12-03T18:00', start: '2026-12-03T16:00:00Z' })).toEqual({ eventId: 'e2' });
   expect(drawerDetail({ event_id: 'e3', recurring: true, local_start: '2026-12-03T16:00:00Z', start: '2026-12-03T16:00:00Z' }), 'a UTC instant is no key').toEqual({ eventId: 'e3' });
-  // the drawer sends the key only for "only this date", and names the series otherwise (never a silent series cancel)
+  // the drawer sends the key only for "only this date", and names the series otherwise, to the server too (never a silent series cancel)
   const d = read('calendars/event-drawer.ts');
-  expect(d).toContain('await api.cancelEvent(ev.id, ev.revision, occ?.key)');
+  expect(d).toContain('await api.cancelEvent(ev.id, ev.revision, occ?.key, ev.recurring && !occ)');
   expect(d).toContain("tr('ביטול הסדרה')");
   expect(d).toContain("tr('ביטול המועד')");
   expect(d).toContain('data-cal-cancel-scope');

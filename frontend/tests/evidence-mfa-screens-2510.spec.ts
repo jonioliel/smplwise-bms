@@ -264,8 +264,9 @@ async function saveWithStepUp(page: Page, methods: string[]) {
   await tab.locator('[data-fp-mode-option="enforce"]').click();
   await tab.locator('[data-fp-save]').click();
   const dialog = page.locator('sw-step-up-dialog');
-  // the open dialog's content is drawn in the top layer and the <sw-dialog> host has no box of its own: its footer button is the visible sign
-  await expect(dialog.locator('[data-step-up-cancel]')).toBeVisible();
+  // the open dialog's content is drawn in the top layer and the <sw-dialog> host has no box of its own: its footer button is the visible sign.
+  // its file is read at the first press, and a busy machine can take longer than 5 s over it
+  await expect(dialog.locator('[data-step-up-cancel]')).toBeVisible({ timeout: 20_000 });
   return { mock, tab, dialog };
 }
 

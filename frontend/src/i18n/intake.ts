@@ -44,6 +44,7 @@ const he = {
   rejected: 'הפנייה נדחתה',
   saved: 'נשמר',
   changed: 'הפנייה השתנתה. נטען מחדש.',
+  saveUnknown: 'לא ידוע אם נשמר',
   notFound: 'לא נמצאה',
   multi: 'ייתכנו כמה נושאים',
   safety: 'בטיחות',

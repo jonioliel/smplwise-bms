@@ -1244,9 +1244,10 @@ const SHIFT_TABS: TabItem[] = [SHIFT_TAB, { id: 'board', label: navSh('board'), 
 export const SHIFT_NOW_VIEWS: TabItem[] = [{ id: 'mine', label: tr('המשמרת שלי') }, { id: 'events', label: tr('האירועים') }, { id: 'summary', label: tr('סיכום') }];
 export const SHIFT_BOARD_VIEWS: TabItem[] = [{ id: 'week', label: tr('השבוע') }, { id: 'changes', label: tr('חסרים וחילופים') }];
 export const SHIFT_TEAM_VIEWS: TabItem[] = [{ id: 'hours', label: tr('שעות') }, { id: 'about', label: tr('הצוות') }, { id: 'alerts', label: tr('מי מקבל התראות') }];
-/** SHIFT-SCREENS-2820: what GET /shift/access says to this person (shift/area-store.ts): his tabs, and whether something waits. null = the
- * server has no shift area: the page of the summary alone, by its switch and its permission, as before 2.82. */
-interface ShiftAccessState { tabs: readonly string[]; waiting: 'alert' | 'warn' | '' }
+/** SHIFT-SCREENS-2820: what GET /shift/access says (shift/area-store.ts): `enabled` = the area is on in this installation, `tabs` = the tabs of
+ * this person, and whether something waits. null = the server has no shift area: the page of the summary alone, by its switch and its permission,
+ * as before 2.82. */
+interface ShiftAccessState { enabled: boolean; tabs: readonly string[]; waiting: 'alert' | 'warn' | '' }
 let SHIFT_ACCESS: ShiftAccessState | null = null;
 export function applyShiftAccess(a: ShiftAccessState | null): void {
   if (JSON.stringify(a) === JSON.stringify(SHIFT_ACCESS)) return;
@@ -1259,6 +1260,11 @@ export const shiftWaiting = (): ShiftAccessState['waiting'] => SHIFT_ACCESS?.wai
 function shiftPageOffered(href: string): boolean | null {
   const id = SHIFT_TABS.find((t) => t.href === href)?.id;
   return id ? (SHIFT_ACCESS ? SHIFT_ACCESS.tabs.includes(id) : href === SHIFT_HREF ? null : false) : null;
+}
+/** SHIFT-AREA-SWITCH-2850: the switches of the installation for a page of the area, for every reader alike; null = not a page of the area. */
+function shiftPageOn(href: string): boolean | null {
+  if (!SHIFT_TABS.some((t) => t.href === href)) return null;
+  return !!SHIFT_ACCESS?.enabled || (href === SHIFT_HREF && !SHIFT_OFF);
 }
 /** A member of a team has no role, so the pages of the area need no permission: the server says who has them. Until it answered, and on a
  * server without the area, the summary's page is for the holders of `reports.shift`, as before 2.82. */
@@ -1916,6 +1922,8 @@ function switchedOff(href: string): boolean {
  * areas that are not in the fixed list (the calendars, Tenant Relations, external access at its other place) follow their own switch. */
 export function pageSwitchedOff(href: string): boolean {
   const row = Object.entries(TAB_ROW_ADDRESS).find(([, at]) => href.startsWith(`${at}/`));
+  const shift = shiftPageOn(href);
+  if (shift !== null) return !shift;
   if (switchedOff(row ? row[0] : href)) return true;
   if (href === CALENDARS_HREF) return !CALENDARS_ON;
   if (href === EXTERNAL_TICKETS_HREF) return EXTERNAL_PLACEMENT === 'access';

@@ -17,6 +17,7 @@ import { isPlaying, players, type PlayerDevice } from '../api/media-players';
 import { hwf } from '../i18n/home-widget-failure'; // UXREST2-295: a widget whose own read failed says so, with a retry
 import '../components/sw-state-panel';
 import { PollController } from '../components/poll-controller'; // CR-HOME-RELOAD-2436: the media poll (visible-only, no overlap)
+import { TapOnce } from '../components/tap-once';
 import { SkinController } from '../design/skin';
 import { LookController } from '../design/look';
 import '../components/sw-pill';
@@ -166,7 +167,7 @@ export class HomeWidgetsView extends LitElement {
   /** BV1: the surface dial (the surfaceless / glass widgets) - mirrored to `data-surface` on the host. */
   private look = new LookController(this);
   /** BV1: the launcher's in-flight / just-done buttons and its one-line feedback. */
-  private launchSt: LaunchState = { busy: new Set(), done: new Set() };
+  private launchSt: LaunchState = { busy: new Set(), done: new Set(), taps: new TapOnce() };
   @state() private launchNote = '';
   /** QUICKHIDE-295: the quick-actions card is switched off in the home settings - the notices card takes the room it left (no hole in the row). */
   @property({ type: Boolean, reflect: true, attribute: 'quick-hidden' }) quickHidden = false;

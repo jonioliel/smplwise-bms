@@ -8,6 +8,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // METER-OPENING-READING-2830: what a typed reading adds is shown before it is saved. An amount far above the ordinary, or one that cannot be compared
 // yet, takes a second press; a new value starts again; an ordinary one is saved at once. A new group of water meters starts where its meters do.
 // Needs the Vite DEV server, like electricity-bills.spec.ts. Invented meters and numbers only. SW_OUT=<folder> keeps pictures.
+//   --project=desktop --project=tablet --project=mobile
 
 const DAY = 86_400_000;
 const span = { from: '2026-08-31T21:00:00Z', to: '2026-09-04T11:00:00Z', divided: false };

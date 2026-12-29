@@ -180,6 +180,27 @@ def parse_form(body: bytes | bytearray, boundary: bytes, rules: Mapping[str, Fie
         return _parse(body, view, boundary, rules)
 
 
+def before_file(body: bytes | bytearray, boundary: bytes) -> bytes | None:
+    """REPORT-PAGE-PLACES-2850: the parts before the first file part of a body that is still arriving, closed as a form of their own; None while no file part
+    has begun (or the structure is broken: parse_form of the whole body says how)."""
+    delim = b"--" + boundary
+    at = 0
+    while body.startswith(delim + b"\r\n", at):
+        start = at + len(delim) + 2
+        hend = body.find(b"\r\n\r\n", start, start + MAX_HEADER_BLOCK + 4)
+        if hend < 0:
+            return None
+        try:
+            if _disposition(_headers(bytes(body[start:hend])))[1]:
+                return bytes(body[:at]) + delim + b"--\r\n"
+        except MultipartError:
+            return None
+        at = body.find(b"\r\n" + delim, hend + 2) + 2
+        if at < 2:
+            return None
+    return None
+
+
 def _parse(body: bytes | bytearray, view: memoryview, boundary: bytes, rules: Mapping[str, FieldRule]) -> dict[str, Part]:
     delim = b"--" + boundary
     if not body.startswith(delim + b"\r\n"):

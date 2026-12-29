@@ -102,7 +102,9 @@ export class SwDialog extends LitElement {
       box-shadow: var(--sw-shadow-3);
       display: flex;
       flex-direction: column;
-      max-block-size: calc(100dvh - 32px);
+      /* FIRE-BAR-ON-TOP-2850: while the red fire bar is over this window, the window stands below it (0 with no bar) */
+      margin-block-start: var(--sw-fire-room);
+      max-block-size: calc(100dvh - 32px - var(--sw-fire-room));
       transform: none;
       transition: transform var(--sw-spring-dialog-ms) var(--sw-spring-dialog);
     }
@@ -213,7 +215,7 @@ export class SwDialog extends LitElement {
         max-inline-size: none;
         /* WINDOW-OVER-CALL-2820: while the card of a call is in this sheet, the sheet stands on the card (0 with no card in it) */
         margin-block-end: var(--sw-call-room);
-        max-block-size: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - var(--sw-call-room));
+        max-block-size: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - var(--sw-call-room) - var(--sw-fire-room));
         border-inline: 0;
         border-block-end: 0;
         border-end-start-radius: 0;

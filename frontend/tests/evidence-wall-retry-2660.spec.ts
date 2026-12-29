@@ -67,6 +67,9 @@ const WALLS = [
   { name: 'the camera wall', host: 'live-wall', hash: '/live/wall' },
 ] as const;
 
+/** A camera that is asked again starts its picture on the real clock. */
+const REAL = 250;
+
 const tile = (page: Page, host: string, id: string) => page.locator(`${host} sw-camera-tile[data-cam="${id}"]`);
 const key = (page: Page, host: string, id: string) => tile(page, host, id).locator('[data-player-retry]');
 const plays = (page: Page, host: string, id: string): Promise<boolean> =>
@@ -130,7 +133,7 @@ for (const { name, host, hash } of WALLS) {
       await until(page, 6 * MIN, async () => (await key(page, host, 'c2').count()) === 1, 2000);
       await setSilent(page, []);
       await key(page, host, 'c2').press('Enter'); // the keyboard presses the key too, not the tile around it
-      await until(page, 3000, () => plays(page, host, 'c2'), 250);
+      await until(page, 3000, () => plays(page, host, 'c2'), 250, REAL);
       await expect(key(page, host, 'c2')).toHaveCount(0);
       expect(page.url()).toBe(at);
     });
@@ -163,7 +166,7 @@ for (const { name, host, hash } of WALLS) {
       await until(page, 2 * MIN, async () => (await tile(page, host, 'c2').getAttribute('state')) === 'offline', 2000);
       await setSilent(page, []);
       st.offline = [];
-      await until(page, 70_000, () => plays(page, host, 'c2'));
+      await until(page, 70_000, () => plays(page, host, 'c2'), 1000, REAL);
       // the recorder was away: every camera of the wall at once
       st.offline = ['c1', 'c2', 'c3', 'c4'];
       await until(page, 2 * MIN, async () => (await page.locator(`${host} sw-camera-tile[state="offline"]`).count()) === 4, 2000);
@@ -179,8 +182,8 @@ for (const { name, host, hash } of WALLS) {
       await key(page, host, 'c3').click();
       await pass(page, 4 * MIN, 5000);
       await setSilent(page, []);
-      const first = await until(page, 5 * MIN + 5000, async () => (await plays(page, host, 'c2')) || (await plays(page, host, 'c3')));
-      const other = await until(page, 10_000, async () => (await plays(page, host, 'c2')) && (await plays(page, host, 'c3')));
+      const first = await until(page, 5 * MIN + 5000, async () => (await plays(page, host, 'c2')) || (await plays(page, host, 'c3')), 1000, REAL);
+      const other = await until(page, 10_000, async () => (await plays(page, host, 'c2')) && (await plays(page, host, 'c3')), 1000, REAL);
       console.log(`${name}: the first is back after`, first / 1000, 's, the other', other / 1000, 's later');
     });
 
@@ -195,7 +198,7 @@ for (const { name, host, hash } of WALLS) {
       await setSilent(page, []);
       await setDead(page, []);
       st.video = true;
-      await until(page, 65_000, async () => (await plays(page, host, 'c2')) && (await plays(page, host, 'c3'))); // the shared watch asks every minute at most
+      await until(page, 65_000, async () => (await plays(page, host, 'c2')) && (await plays(page, host, 'c3')), 1000, REAL); // the shared watch asks every minute at most
     });
 
     test('a server that does not answer is asked every 30 s as before, whatever the waits were', async ({ page }) => {
@@ -206,7 +209,7 @@ for (const { name, host, hash } of WALLS) {
       await pass(page, 20 * MIN, 5000);
       await expect(key(page, host, 'c1')).toHaveCount(0);
       await setDead(page, []);
-      await until(page, 35_000, () => plays(page, host, 'c1'));
+      await until(page, 35_000, () => plays(page, host, 'c1'), 1000, REAL);
     });
 
     // Independent review 15.12 (private/review), findings 2 and 3: nothing ended the waits when the page was seen again, and whatever ended
@@ -247,7 +250,7 @@ for (const { name, host, hash } of WALLS) {
       await pass(page, 2 * MIN, 5000);
       expect((await asked(page, 'c2')) - before).toBeGreaterThanOrEqual(3); // every 30 s at most, as while the server does not answer
       await setSilent(page, []);
-      await until(page, 35_000, () => plays(page, host, 'c2'));
+      await until(page, 35_000, () => plays(page, host, 'c2'), 1000, REAL);
     });
 
     test("remote channel: the video service's own error on the remote plan is never the camera's long wait either", async ({ page }) => {
@@ -258,7 +261,7 @@ for (const { name, host, hash } of WALLS) {
       await pass(page, 2 * MIN, 5000);
       expect((await asked(page, 'c2')) - before).toBeGreaterThanOrEqual(3);
       await setSilent(page, []);
-      await until(page, 35_000, () => plays(page, host, 'c2'));
+      await until(page, 35_000, () => plays(page, host, 'c2'), 1000, REAL);
     });
   });
 }
@@ -293,7 +296,7 @@ test.describe('a kiosk that turns its pages', () => {
       await expect(tile(page, 'kiosk-wall', 'c2').locator('[data-player-error]')).not.toHaveText('');
       await setSilent(page, []);
       await key(page, 'kiosk-wall', 'c2').click();
-      await until(page, 3000, () => plays(page, 'kiosk-wall', 'c2'), 250);
+      await until(page, 3000, () => plays(page, 'kiosk-wall', 'c2'), 250, REAL);
     });
   }
 
@@ -390,7 +393,7 @@ test.describe('a kiosk that turns its pages', () => {
     await until(page, MIN + 5000, async () => (await page.locator('kiosk-wall [data-kiosk-disconnected]').count()) === 1);
     await setSilent(page, []);
     st.healthy = true;
-    await until(page, 25_000, () => plays(page, 'kiosk-wall', 'c2'));
+    await until(page, 25_000, () => plays(page, 'kiosk-wall', 'c2'), 1000, REAL);
   });
 });
 

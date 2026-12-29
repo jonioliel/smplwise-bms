@@ -31,7 +31,7 @@ import './automation-presence-forms';
 import { extDialogStyles } from './automation-ext-dialogs';
 import {
   EMPTY_CATALOG, MODE_LABEL, MODE_SUMMARY, ROOT, TYPES_OF, TYPE_POP_TITLE, addBlock, allLists, blockIcon, buildEnv, canMove, canonicalOf, capReached, clone, diffDrafts, duplicateBlock, freshDraftUids, grantText, issueLine, locate, lockedFingerprints,
-  makeBlock, mergeIssues, moveBlock, moveBlockTo, placeChips, removeBlock, resolveList, saveRoute, scanJson, storedConfigOf, subtreeUids, updateBlock, withTemplateText,
+  makeBlock, mergeIssues, moveBlock, moveBlockTo, placeChips, removeBlock, resolveList, saveRoute, scanJson, storedConfigOf, subtreeUids, tooManyDevices, updateBlock, withTemplateText,
   type EditorEnv, type Section,
 } from './automation-editor-logic';
 import { KeyedMemo } from './editor-guards';
@@ -206,9 +206,9 @@ export abstract class AutomationEditorBase extends LitElement {
         backdrop-filter: none;
         border-radius: var(--sw-r-lg);
         box-shadow: var(--sw-shadow-3);
-        inset: 0;
+        inset: var(--sw-fire-room) 0 0; /* FIRE-BAR-ON-TOP-2850: below the red fire bar while it is over this window */
         inline-size: min(720px, calc(100vw - 32px));
-        block-size: min(860px, calc(100dvh - 32px));
+        block-size: min(860px, calc(100dvh - 32px - var(--sw-fire-room)));
         max-block-size: none;
         max-inline-size: none;
         overflow: hidden;
@@ -733,7 +733,7 @@ export abstract class AutomationEditorBase extends LitElement {
           inset: auto 0 0 0;
           margin: 0;
           inline-size: auto;
-          block-size: calc(100dvh - 20px);
+          block-size: calc(100dvh - 20px - var(--sw-fire-room));
           border-radius: var(--sw-r-lg) var(--sw-r-lg) 0 0;
           border-inline: 0;
           border-block-end: 0;
@@ -1408,7 +1408,7 @@ export abstract class AutomationEditorBase extends LitElement {
     const r = this.picker;
     if (!r || !this.env) return nothing;
     return html`<div class="scrim" data-scrim @click=${() => (this.picker = null)}></div>
-      <automation-entity-picker class="pickpop" .env=${this.env} .filter=${r.filter} .where=${r.where ?? null} .selected=${r.selected} .multi=${r.multi ?? true}
+      <automation-entity-picker class="pickpop" .env=${this.env} .filter=${r.filter} .where=${r.where ?? null} .selected=${r.selected} .multi=${r.multi ?? true} .whole=${r.whole ?? null} over=${r.whole && this.draft ? tooManyDevices(this.draft) : ''}
         @picker-change=${(e: CustomEvent<{ ids: string[] }>) => { r.apply(e.detail.ids); this.picker = { ...r, selected: e.detail.ids }; }}
         @picker-done=${() => (this.picker = null)}></automation-entity-picker>`;
   }

@@ -50,10 +50,11 @@ test('FC-02: the remote sign-out ends this browser push subscription before the 
   const body = s.slice(s.indexOf('export async function logout('));
   const drop = body.indexOf('dropOnSignOut()');
   const revoke = body.indexOf('await revoke(t.refresh_token)');
-  const session = body.indexOf("fetch('api/v1/auth/session', { method: 'DELETE'");
+  const session = body.indexOf('await endSession('); // SIGN-OUT-WAIT-2850: the bounded DELETE of the session
   expect(drop).toBeGreaterThan(0);
   expect(drop).toBeLessThan(revoke);
   expect(revoke).toBeLessThan(session);
+  expect(s).toMatch(/async function endSession\([^)]*\)[^{]*\{\s*const res = await askWithin\(ms, 'api\/v1\/auth\/session', \{ method: 'DELETE' \}\);/);
   // loaded on demand and never allowed to fail the sign-out
   expect(body).toMatch(/await import\('\.\.\/pwa\/push-signout'\)\.then\(\(m\) => m\.dropOnSignOut\(\)\)\.catch\(\(\) => false\)/);
 });
