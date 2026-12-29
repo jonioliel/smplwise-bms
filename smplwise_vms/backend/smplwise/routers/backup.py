@@ -365,11 +365,13 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
         rollback_and_restart(conn)
         raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     gone = result["payments_lost"] = bill_payments.told(result["payments_lost"], seen)
+    taken = result.pop("access_rules_taken")
     if safety:
         svc.prune(st)
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
+                   **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    "safety": safety["name"] if safety else None,
@@ -378,9 +380,9 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
                    **({"settings_invalid": result["settings_invalid"]} if result.get("settings_invalid") else {}),  # CORE-04
                    **({"passwords": {k: result["passwords"][k] for k in ("restored", "kept_current", "need_reset_count", "legacy_plaintext")}} if result.get("passwords") else {})})
     switch = result.get("update_apply_enabled") or {}
-    # SEC246 L4: the self-update switch is never taken from an archive; its own audit row records what was kept and what the archive held
+    # SEC246 L4: the self-update switch is never turned on by an archive; its own audit row records what is in force and what the archive held
     audit(conn, actor=principal, action="system.update.apply_enabled", decision="allowed", resource_type="installation", resource_id="update",
-          request_id=_rid(request), reason="kept_on_restore",
+          request_id=_rid(request), reason="taken_from_backup" if svc.UPDATE_SWITCH_KEY in taken else "kept_on_restore",
           details={"via": "restore", "backup": name, "mode": body.mode, "to": switch.get("kept"), "kept": switch.get("kept"),
                    "archive": switch.get("archive"), "archive_differed": bool(switch.get("differed"))})
     return {"name": name, **result, "safety_archive": restore_safety.summary(safety)}

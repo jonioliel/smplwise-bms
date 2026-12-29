@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import threading
 import time
 import zipfile
@@ -223,6 +224,11 @@ def finish(settings: Settings, user_id: str, upload_id: str) -> tuple[dict[str, 
     finally:
         with _LOCK:
             _CHECKING.discard(str(d))
+
+
+def recorded(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether the audit log has the upload of this backup: `finish` may have ended before the record was written."""
+    return conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'backup' AND resource_id = ? AND action = 'backup.upload' LIMIT 1", (name,)).fetchone() is not None
 
 
 def cancel(settings: Settings, user_id: str, upload_id: str) -> None:

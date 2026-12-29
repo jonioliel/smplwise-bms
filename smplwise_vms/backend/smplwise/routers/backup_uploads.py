@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn, settings_of
+from ..db import release
 from ..errors import ApiError, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import backup_upload
@@ -52,6 +53,7 @@ def _errors() -> Iterator[None]:
 
 def _uploader(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
     require(conn, principal, "backup.manage", INSTALLATION)
+    release(conn)  # REVIEW-FIXES-2850: no snapshot of the database is held while a part arrives or a large file is read
     return principal
 
 
@@ -85,9 +87,10 @@ def upload_finish(upload_id: str, request: Request, principal: Principal = Depen
     st = settings_of(request)
     with _errors():
         name = backup_upload.state(st, principal.user_id, upload_id)["name"]
-        e, made = backup_upload.finish(st, principal.user_id, upload_id)
-    if made:
-        with _db(request).connection(label="backup.upload_finish") as conn:
+        e, _made = backup_upload.finish(st, principal.user_id, upload_id)
+    with _db(request).connection(label="backup.upload_finish") as conn:
+        # REVIEW-FIXES-2850: one record of one file, also when the first call ended before it was written
+        if not backup_upload.recorded(conn, e["name"]):
             audit(conn, actor=principal, action="backup.upload", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
                   details={"bytes": e["bytes"], "original_name": name, "parts": True})
     return e

@@ -219,6 +219,8 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
             if words is not None or len(raw) > WORDS_MAX:
                 whole = False  # a photo follows: it needs a place of its own
                 break
+        if pr.sending is not None:
+            pr.sending.words_done()  # before the words are looked at: a report whose words arrived makes room for nobody
         rep, serious, photo, lost = None, False, None, False
         if words is not None:
             with contextlib.suppress(PublicError):  # words that are not valid by themselves are judged with the whole form
@@ -231,8 +233,6 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                 raise await refuse(s, wait)
         async with contextlib.AsyncExitStack() as held:
             if whole or (serious and wait > 0):  # past its windows a danger keeps its words, not its photo: that one is not waited for
-                if pr.sending is not None:
-                    pr.sending.words_done()
                 lost = not whole
             else:
                 try:
