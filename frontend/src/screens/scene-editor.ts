@@ -3,7 +3,7 @@ import { customElement } from 'lit/decorators.js';
 import { SCENE_CAPTURE_DOMAINS, automationErrorText, automations, memberSummary, type SceneDraft, type SceneMember } from '../api/automations';
 import { icon } from './automation-builder-icons';
 import { AutomationEditorBase } from './automation-editor-base';
-import { CAPTURE_DOMAIN_LABEL, clone, entityIcon, memberFields, memberNumber, setMemberField, type MemberField } from './automation-editor-logic';
+import { CAPTURE_DOMAIN_LABEL, clone, entityIcon, memberFields, memberNumber, setMemberField, startsRoom, type MemberField } from './automation-editor-logic';
 import { tr } from '../i18n/msg/automation';
 
 /**
@@ -168,7 +168,7 @@ export class SceneEditor extends AutomationEditorBase {
         <h4><span class="k when">${icon('light', 14)}</span>${tr('מכשירים')}<small>${d.members.length ? d.members.length : tr('בחרו מכשירים')}</small></h4>
         <div class="members">${d.members.length ? d.members.map((m, i) => this.row(m, i)) : html`<div class="empty" data-members-empty>${tr('עדיין לא נבחרו מכשירים')}</div>`}</div>
         ${this.hardReadOnly ? nothing : html`<div class="frow">
-          <button class="btn" type="button" data-scene-add @click=${() => { this.picker = { uid: 'scene', filter: { purpose: 'target', controllable: true, domains: [...SCENE_CAPTURE_DOMAINS] }, selected: d.members.map((m) => m.entity_id), multi: true, whole: { fits: () => true }, apply: (ids) => this.applyPicked(ids) }; this.pop = null; }}>${icon('plus')}${tr('הוסף מכשירים')}</button>
+          <button class="btn" type="button" data-scene-add @click=${() => { this.picker = { uid: 'scene', filter: { purpose: 'target', controllable: true, domains: [...SCENE_CAPTURE_DOMAINS] }, selected: d.members.map((m) => m.entity_id), multi: true, whole: { fits: () => true, alone: (e) => (d.members.length ? !d.members.some((m) => m.entity_id.split('.')[0] === e.domain) : !startsRoom(e.domain)) }, apply: (ids) => this.applyPicked(ids) }; this.pop = null; }}>${icon('plus')}${tr('הוסף מכשירים')}</button>
           <button class="btn" type="button" data-scene-capture ?disabled=${!d.members.length} @click=${() => void this.capture(d.members.map((m) => m.entity_id))}>${icon('camera')}${tr('צלם מצב נוכחי')}</button>
         </div>`}
       </section>

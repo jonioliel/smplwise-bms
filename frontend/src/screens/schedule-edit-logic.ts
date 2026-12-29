@@ -233,6 +233,10 @@ export function intentOfAction(a: DraftAction): Intent | null {
     case 'switch.turn_off':
     case 'fan.turn_off':
     case 'climate.turn_off':
+    case 'media_player.turn_off':
+    case 'input_boolean.turn_off':
+    case 'humidifier.turn_off':
+    case 'vacuum.return_to_base':
       return { kind: 'off' };
     case 'cover.open_cover':
       return { kind: 'open' };
@@ -261,7 +265,7 @@ export interface IntentSlot extends DraftSlot {
 
 /**
  * Add devices to every slot: a slot with an intent gets that intent's action, a slot with actions gets the mirror of its
- * first action (same service for the same kind of device), an empty slot without an intent stays as it is.
+ * first action that has one (same service for the same kind of device), an empty slot without an intent stays as it is.
  */
 export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: EntityMeta[]): S[] {
   return slots.map((s) => {
@@ -276,7 +280,7 @@ export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: Entit
         const same = s.actions.find((x) => x.entity_id && x.service.split('.')[0] === e.domain);
         a = same ? { service: same.service, entity_id: e.entity_id, data: { ...same.data } } : null;
       }
-      if (!a && s.actions[0]) a = mirrorAction(s.actions[0], e);
+      for (const x of a ? [] : s.actions) if ((a = mirrorAction(x, e))) break; // the first action that says something for this kind of device
       if (a) extra.push(a);
     }
     return extra.length ? { ...s, actions: [...s.actions, ...extra] } : s;
@@ -290,6 +294,30 @@ export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: Entit
 export function actsOn(slots: readonly IntentSlot[], e: EntityMeta): boolean {
   const list: IntentSlot[] = slots.length ? [...slots] : [{ start: '', stop: null, actions: [] }];
   return addEntitiesToSlots(list, [e]).some((s, i) => s !== list[i] || s.actions.some((a) => a.entity_id === e.entity_id));
+}
+
+/** Every action turns something off, and at least one does more than close: a slot that only closes shutters says nothing about the other devices. */
+function turnsOff(s: IntentSlot): boolean {
+  const read = s.actions.length ? s.actions.map((a) => intentOfAction(a)?.kind) : [s.intent?.kind];
+  return read.every((k) => k === 'off' || k === 'close') && read.includes('off');
+}
+
+/**
+ * PICK-WHOLE-ROOM-2850: whether a press on a whole room or floor may bring this device. One press must not start an air conditioner or move shutters that nobody
+ * chose: a slot that turns off takes every kind; one that turns on or sets a value takes only the kinds it holds already, and while it is empty only lights and
+ * switches (none, when its template is about air conditioners or shutters). Every slot has to agree, because a chosen device joins them all.
+ * A choice of one device is not asked.
+ */
+export function joinsWithRoom(slots: readonly IntentSlot[], e: EntityMeta): boolean {
+  const list: readonly IntentSlot[] = slots.length ? slots : [{ start: '', stop: null, actions: [] }];
+  return list.every((s) => {
+    if (!actsOn([s], e)) return false;
+    if (turnsOff(s)) return true;
+    if (!s.actions.length) return (e.domain === 'light' || e.domain === 'switch') && (!s.intent || s.intent.kind === 'on' || s.intent.kind === 'level');
+    const same = s.actions.filter((a) => a.service.split('.')[0] === e.domain);
+    const modes = e.attributes.hvac_modes;
+    return same.length > 0 && (!Array.isArray(modes) || same.every((a) => a.data.hvac_mode === undefined || modes.includes(a.data.hvac_mode))); // heating is not cooling
+  });
 }
 
 /** One line about the chosen devices, or those of a room, that the schedule does nothing with; '' when there are none. */

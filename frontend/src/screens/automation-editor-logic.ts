@@ -651,6 +651,8 @@ export type FieldKind = 'number' | 'boolean' | 'select' | 'text' | 'entity';
 const DOMAIN_WORD: Record<string, string> = { light: tr('תאורה'), switch: tr('מתג'), cover: tr('תריס'), climate: tr('מזגן'), fan: tr('מאוורר'), media_player: tr('מדיה'), lock: tr('מנעול'), sensor: tr('חיישן'), binary_sensor: tr('חיישן'), person: tr('אדם'), scene: tr('סצנה'), script: tr('סקריפט') };
 /** The word for a kind of device; the kind itself when there is none. */
 export const domainWord = (domain: string): string => DOMAIN_WORD[domain] ?? domain;
+/** PICK-WHOLE-ROOM-2850: the kinds that a press on a whole room brings to an action or a scene that holds nothing yet. */
+export const startsRoom = (domain: string): boolean => domain === 'light' || domain === 'switch';
 /** PICK-WHOLE-ROOM-2850: why the draft holds more devices than fit in one item; '' when it fits. */
 export function tooManyDevices(draft: AnyDraft): string {
   const n = draftTargets(draft).length;

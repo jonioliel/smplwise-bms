@@ -268,7 +268,7 @@ for (const size of SIZES) {
       }
     });
 
-    test('in the editor of a schedule: two floors join it at once', async ({ page }) => {
+    test('in the editor of a schedule: the lights and switches of two floors join it at once', async ({ page }) => {
       await open(page, size, HOUSE, false, true);
       await page.evaluate(() => document.body.append(Object.assign(document.createElement('schedule-editor'), { template: 'blank' })));
       if (size.name === 'phone') await page.locator('schedule-editor [data-phone-tab="settings"]').click();
@@ -276,9 +276,9 @@ for (const size of SIZES) {
       const p = page.locator('schedule-editor schedule-entity-picker');
       await whole(p, 'f0').click();
       await whole(p, 'f1').click();
-      await expect(p.locator('[data-picker-ok]')).toContainText('(13)');
+      await expect(p.locator('[data-picker-ok]')).toContainText('(6)');
       await p.locator('[data-picker-ok]').click();
-      await expect(page.locator('schedule-editor [data-devices] .ent')).toHaveCount(13);
+      await expect(page.locator('schedule-editor [data-devices] .ent')).toHaveCount(6);
     });
 
     test('in the editor of an automation: a floor gives an action the devices of its kind', async ({ page }) => {

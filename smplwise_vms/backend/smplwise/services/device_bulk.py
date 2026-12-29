@@ -260,6 +260,8 @@ class SwitchPolicy:
     def __init__(self, conn: Any, managed: set[str] | None = None) -> None:
         """`managed`: the request's alarm_svc.managed_controls(conn), when the caller already read it (PERF-HOME-DEVICES-2342:
         the area / items routes need it three times) - the same set, read once."""
+        self._conn = conn
+        self._reached: set[str] | None = None
         self.door_layer = _door_layer_entities(conn)
         # a protection row always applies, also while its entity is away from HA (gone_at): keeping it is the safe side.
         # Only an administrator's protection counts: a manual row, or an automatic suggestion the administrator approved.
@@ -309,10 +311,18 @@ class SwitchPolicy:
             return None if ok else reason
         return None
 
+    def reached(self) -> set[str]:
+        """What a group action starts from, before the caller's scope and the reasons above: the entities of the devices area without the scheduler's
+        switches, without what an approved media device is operated by, and of the players only the screens a screens kind switches. Read once, when asked."""
+        if self._reached is None:
+            ids = {r[0] for r in self._conn.execute("SELECT entity_id FROM ha_entities WHERE " + dsvc.LISTED_SQL).fetchall()} - _media_managed(self._conn)
+            screens = {e for e, verdict in _media_verdicts(self._conn, "screens_off").items() if verdict not in ("skip", "unclassified", "unapproved", "no_power")}
+            self._reached = {e for e in ids if not e.startswith("media_player.") or e in screens}
+        return self._reached
 
     def one_by_one(self, e: dict[str, Any]) -> bool:
-        """PICK-WHOLE-ROOM-2850: a press on a whole room or floor leaves it out: a kind that no group action reaches, and what one leaves out, on or off."""
-        return e["domain"] not in GROUP_DOMAINS or self.excluded_reason(e) is not None or e["entity_id"] in self.sensitive_on
+        """PICK-WHOLE-ROOM-2850: a press on a whole room or floor leaves it out: what no group action reaches, and what one leaves out, on or off."""
+        return e["domain"] not in GROUP_DOMAINS or e["entity_id"] not in self.reached() or self.excluded_reason(e) is not None or e["entity_id"] in self.sensitive_on
 
 
 EXCLUDED_LABELS = {
@@ -356,6 +366,14 @@ def _held_scope(conn: Any, principal: Principal) -> tuple[bool, Any]:
     return wide, in_scope
 
 
+def _media_managed(conn: Any) -> set[str]:
+    """CR-016 review M4: the switches, numbers, selects and buttons of an approved screen / speaker / player / receiver are operated from "מולטימדיה" only - the
+    media_player endpoints themselves stay with the screens kinds' own resolver (`_media_verdicts`)."""
+    from . import media_store as _ms
+
+    return {e for e in _ms.managed_entities(conn) if not e.startswith("media_player.")}
+
+
 def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None) -> tuple[bool, Any, Any]:
     """(installation-wide, in_scope, permitted) for devices.control_bulk: `in_scope(entity_id)` - the entity lies
     within the caller's grant (installation-wide, or placed on one of their floors); `permitted(entity_id)` - it
@@ -365,11 +383,7 @@ def bulk_scope(conn: Any, principal: Principal, managed: set[str] | None = None)
 
     if managed is None:
         managed = alarm_svc.managed_controls(conn)  # CR-010 review B1
-    from . import media_store as _ms
-
-    # CR-016 review M4: the switches, numbers, selects and buttons of an approved screen / speaker / player / receiver are operated from "מולטימדיה" only - the
-    # media_player endpoints themselves stay with the screens kinds' own resolver (`_media_verdicts`)
-    media_managed = {e for e in _ms.managed_entities(conn) if not e.startswith("media_player.")}
+    media_managed = _media_managed(conn)
     # CR-014: the Scheduler component's switches are not devices - never reached by a bulk action, whatever a request names
     schedulers = {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE " + dsvc.IS_SCHEDULER_SQL).fetchall()}
 

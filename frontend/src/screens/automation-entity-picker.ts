@@ -12,6 +12,8 @@ import { pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole'
 export interface WholeRule {
   fits: (e: CatalogEntity, selected: readonly string[]) => boolean;
   note?: (selected: readonly string[]) => string;
+  /** A device that fits, and that a press on a whole place still leaves for a press of its own. */
+  alone?: (e: CatalogEntity, selected: readonly string[]) => boolean;
 }
 
 /**
@@ -235,7 +237,7 @@ export class AutomationEntityPicker extends LitElement {
   }
 
   private markOf(rule: WholeRule, list: CatalogEntity[]): WholeMark {
-    return wholeMark(list, new Set(this.selected), (e) => rule.fits(e, this.selected), (e) => e.class !== null || e.one_by_one);
+    return wholeMark(list, new Set(this.selected), (e) => rule.fits(e, this.selected), (e) => e.class !== null || e.one_by_one || !!rule.alone?.(e, this.selected));
   }
 
   private press(m: WholeMark) {
@@ -249,12 +251,18 @@ export class AutomationEntityPicker extends LitElement {
     const pre = floor ? icon('layers') : nothing;
     const rule = this.multi && id !== null ? this.whole : null;
     const m = rule ? this.markOf(rule, list) : null;
-    if (!m?.ids.length) return html`<h5 class=${cls}>${pre}${name}</h5>`;
+    const lines = m && !floor ? this.leftLine(m) : nothing;
+    if (!m?.ids.length) return html`<h5 class=${cls}>${pre}${name}</h5>${lines}`;
     const all = m.on === m.ids.length;
     return html`<h5 class=${cls}><button class="prow whole" type="button" role="menuitemcheckbox" aria-label=${label} aria-checked=${all ? 'true' : m.on ? 'mixed' : 'false'} data-whole=${id ?? ''} @click=${() => this.press(m)}>
         ${pre}<span class="nm">${name}</span><span class="n">${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span><span class="ck">${all ? icon('check') : m.on ? icon('minus') : nothing}</span>
       </button></h5>
-      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}`;
+      ${lines}`;
+  }
+
+  /** What a press on the place leaves for a press of their own. */
+  private leftLine(m: WholeMark) {
+    return m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing;
   }
 
   private done() {
@@ -291,7 +299,7 @@ export class AutomationEntityPicker extends LitElement {
       <div class="pb" role="menu" aria-label=${tr('בחירת מכשירים')}>
         ${this.whole?.note && this.markOf(this.whole, list).ids.length ? html`<p class="note" data-kind>${this.whole.note(this.selected)}</p>` : nothing}
         ${groups.map((g) => html`${g.floor && wide(g.areas.length) ? this.heading(g.floor.id, g.floor.name, tr('כל ההתקנים: {name}', { name: g.floor.name }), g.areas.flatMap((a) => a.entities), true) : nothing}
-          ${g.areas.map((a) => html`<div>${a.area ? this.heading(a.area.id, a.area.name, tr('כל ההתקנים: {name}', { name: a.area.name }), a.entities) : this.heading(null, html`${icon('home')}${tr('כל הבית')}`, '', a.entities)}${a.entities.map((e) => this.row(e))}</div>`)}`)}
+          ${g.areas.map((a) => html`<div>${a.area ? this.heading(a.area.id, a.area.name, tr('כל ההתקנים: {name}', { name: a.area.name }), a.entities) : this.heading(null, html`${icon('home')}${tr('כל הבית')}`, '', a.entities)}${!a.area && g.floor && this.whole && this.multi && wide(g.areas.length) ? this.leftLine(this.markOf(this.whole, a.entities)) : nothing}${a.entities.map((e) => this.row(e))}</div>`)}`)}
         ${list.length ? nothing : html`<div class="none">${tr('לא נמצאו מכשירים')}</div>`}
       </div>
       <div class="pf"><span class="cnt">${countHtml(this.selected.length, tr('נבחרו'), (v) => html`<em>${v}</em>`)}${this.over ? html`<span class="over" role="alert" data-over>${this.over}</span>` : this.wholeUsed ? html`<small data-fixed-list>${tr('נבחרו ההתקנים שיש שם עכשיו. התקן חדש לא יצטרף לבד.')}</small>` : nothing}</span><button class="btn primary sm" type="button" data-picker-done @click=${this.done}>${icon('check')}${tr('סיום')}</button></div>`;

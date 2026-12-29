@@ -76,6 +76,7 @@ import {
   groupActions,
   isLoweringAction,
   isSensitiveAction,
+  joinsWithRoom,
   loweringSummary,
   makeOffSlot,
   metaFromCatalog,
@@ -1192,7 +1193,11 @@ export class ScheduleEditor extends LitElement {
     if (i < 0) return;
     const next = this.work.slice();
     next[i] = slot;
+    const before = this.slotEntityIds;
     this.setWork(next, slot.uid);
+    // a device taken down in the panel leaves the choice too, or the picker would still show it and bring it back
+    const now = new Set(this.slotEntityIds);
+    this.chosen = this.chosen.filter((id) => now.has(id) || !before.includes(id));
   }
 
   private onDuplicate(uid: string) {
@@ -1286,6 +1291,8 @@ export class ScheduleEditor extends LitElement {
 
   /** PICK-WHOLE-ROOM-2850: whether the schedule, as it is now, does anything with a device once it is chosen. */
   private readonly acts = (e: EntityMeta): boolean => actsOn(this.draft.slots, e) || (!!this.override && actsOn(this.override.slots, e));
+
+  private readonly joins = (e: EntityMeta): boolean => joinsWithRoom([...this.draft.slots, ...(this.override?.slots ?? [])], e);
 
   /** The chosen devices that nothing in the schedule operates: they are not saved, so they are not listed as its devices. */
   private get idleIds(): string[] {
@@ -1978,7 +1985,7 @@ export class ScheduleEditor extends LitElement {
     const cmp = this.conflict ? compareDrafts(this.currentDraft(), draftFromSchedule(this.conflict.current), (id) => (id ? this.meta.get(id)?.name ?? id : tr('ללא התקן')), daysLabel) : [];
     const activeSet = new Set(resolveDays(this.draft.weekdays) ?? []);
     return html`
-      <schedule-entity-picker ?open=${this.pickerOpen} .selected=${this.entityIds} .problem=${this.pickProblem} .acts=${this.acts} @close=${() => (this.pickerOpen = false)} @confirm=${(e: CustomEvent<{ ids: string[]; entities: CatalogEntity[] }>) => this.onPicked(e.detail.ids, e.detail.entities)}></schedule-entity-picker>
+      <schedule-entity-picker ?open=${this.pickerOpen} .selected=${this.entityIds} .problem=${this.pickProblem} .acts=${this.acts} .joins=${this.joins} @close=${() => (this.pickerOpen = false)} @confirm=${(e: CustomEvent<{ ids: string[]; entities: CatalogEntity[] }>) => this.onPicked(e.detail.ids, e.detail.entities)}></schedule-entity-picker>
       <schedule-lowering-dialog
         ?open=${!!this.lowering}
         .summary=${this.lowering?.summary ?? { entities: [], kinds: [], times: '', sensitive: true, lowering: true }}

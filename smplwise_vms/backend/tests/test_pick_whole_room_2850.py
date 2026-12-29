@@ -8,6 +8,7 @@ import time
 from automations_fixture import *  # noqa: F401,F403
 from automations_fixture import autos_app  # noqa: F401
 from schedules_fixture import act, draft_of, rid, sched_app, slot  # noqa: F401
+from test_schedules_followup import _media
 from test_schedules_more_actions import more  # noqa: F401
 
 API = "/api/v1"
@@ -79,3 +80,33 @@ def test_a_scene_does_not_bring_in_a_protected_switch(more):
          (json.dumps({"name": "Movie", "entities": {"switch.garden_pump": {"state": "on"}}}), "2026-09-30T10:00:00Z", "2026-09-30T10:00:00Z"))
     by = _rows(c, "schedules")
     assert (by["switch.garden_pump"]["one_by_one"], by["scene.movie"]["one_by_one"]) == (True, True)
+
+
+def test_an_automation_leaves_out_what_a_group_action_does_not_start_from(autos_app):
+    """The automations' catalogue lists more than the devices area: settings of a device, hidden and disabled entities, the scheduler's switches, and what an approved
+    screen is operated by. A press on the room takes none of them; each can still be chosen by itself."""
+    app, s, c, fake, tr = autos_app
+    with c.app.state.db.connection() as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(ha_entities)").fetchall()]
+        rest = ", ".join(x for x in cols if x not in ("entity_id", "name"))
+
+        def copy(new: str, like: str, **more_cols) -> None:
+            conn.execute(f"INSERT INTO ha_entities(entity_id, name, {rest}) SELECT ?, ?, {rest} FROM ha_entities WHERE entity_id = ?", (new, new, like))
+            for k, v in more_cols.items():
+                conn.execute(f"UPDATE ha_entities SET {k} = ? WHERE entity_id = ?", (v, new))
+
+        pump = "switch.garden_pump"
+        copy("switch.x_plain", pump)
+        copy("switch.x_child_lock", pump, entity_category="config")
+        copy("switch.x_hidden", pump, hidden=1)
+        copy("switch.x_disabled", pump, disabled=1)
+        copy("switch.x_timer", pump, platform="scheduler")
+        for name, kind in (("tv", "screen"), ("speaker", "speaker")):
+            copy(f"media_player.x_{name}", pump, domain="media_player", device_id=f"dev-{name}", state="on", supported_features=384)
+            _media(conn, f"k-{name}", f"media_player.x_{name}", kind=kind)
+        copy("switch.x_tv_power", pump, device_id="dev-tv")
+    by = _rows(c, "automations")
+    out = ("switch.x_child_lock", "switch.x_hidden", "switch.x_disabled", "switch.x_timer", "switch.x_tv_power", "media_player.x_speaker")
+    assert {k: by[k]["one_by_one"] for k in out} == dict.fromkeys(out, True)
+    assert all(by[k]["actions"] and by[k]["class"] is None for k in out), "each of them is chosen as before"
+    assert (by["switch.x_plain"]["one_by_one"], by["media_player.x_tv"]["one_by_one"]) == (False, False)

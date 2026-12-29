@@ -35,7 +35,7 @@ def _reads(rel: str, src: str) -> list[str]:
     """What the guard has against one file: a forbidden word, outside the one allowed use, or an allowed use that is not exactly as described above."""
     fn = next((n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "catalog_payload"), None) if rel in CATALOGUES else None
     if fn is None or "SwitchPolicy" not in src:
-        return [w for w in FORBIDDEN if w in src]
+        return [w for w in (*FORBIDDEN, "one_by_one") if w in src]  # nor its answer, from a catalogue
     bad: list[str] = []
     imports = [n for n in fn.body if isinstance(n, ast.ImportFrom) and ast.unparse(n) == "from .device_bulk import SwitchPolicy"]
     makes = [n for n in fn.body if isinstance(n, ast.Assign) and ast.unparse(n.value) == "SwitchPolicy(ctx.conn)" and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
@@ -127,6 +127,13 @@ def test_the_guard_still_bites(which, now, then):
 @pytest.mark.parametrize("rel", ["services/schedule_policy.py", "services/automation_policy.py", "services/ha_scope.py", "routers/schedules.py"])
 def test_the_allowed_use_is_of_the_two_catalogues_only(rel):
     assert "SwitchPolicy" in _reads(rel, (BACKEND / CATALOGUES[0]).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("rel", ["services/schedule_policy.py", "services/schedule_ops.py", "services/automation_policy.py", "services/ha_scope.py", "routers/schedules.py"])
+def test_the_answer_of_a_catalogue_decides_nothing_elsewhere(rel):
+    src = (BACKEND / rel).read_text(encoding="utf-8")
+    assert not _reads(rel, src)
+    assert _reads(rel, src + '\n\ndef other(e):\n    return "refused" if e["one_by_one"] else None\n') == ["one_by_one"]
 
 
 PUMP = "switch.garden_pump"

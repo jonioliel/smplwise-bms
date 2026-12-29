@@ -42,6 +42,8 @@ export class ScheduleEntityPicker extends LitElement {
   @property({ attribute: false }) selected: string[] = [];
   @property({ attribute: false }) problem: (ids: string[], entities: CatalogEntity[]) => string = () => '';
   @property({ attribute: false }) acts: (e: CatalogEntity) => boolean = () => true;
+  /** Whether a press on a whole place may bring a device; it can always be marked by itself. */
+  @property({ attribute: false }) joins: (e: CatalogEntity) => boolean = () => true;
   @state() private entities: CatalogEntity[] = [];
   @state() private loading = false;
   @state() private error = '';
@@ -52,8 +54,8 @@ export class ScheduleEntityPicker extends LitElement {
   /** A whole room or floor was marked since the picker opened: the note about a fixed list is shown. */
   @state() private wholeUsed = false;
   private wasOpen = false;
-  /** The answers of `acts`: asked once for each device while the picker is open. */
-  private known = new Map<string, boolean>();
+  /** The answers of `acts` and `joins`: asked once for each device while the picker is open. */
+  private known = new Map<string, { acts: boolean; joins: boolean }>();
 
   static styles = css`
     :host {
@@ -258,7 +260,7 @@ export class ScheduleEntityPicker extends LitElement {
   `;
 
   willUpdate(changed: Map<string, unknown>) {
-    if (changed.has('open') || changed.has('acts') || changed.has('entities')) this.known = new Map();
+    if (changed.has('open') || changed.has('acts') || changed.has('joins') || changed.has('entities')) this.known = new Map();
     if (changed.has('open') && this.open && !this.wasOpen) {
       this.picked = new Set(this.selected);
       this.q = '';
@@ -289,12 +291,12 @@ export class ScheduleEntityPicker extends LitElement {
   }
 
   private mark(list: CatalogEntity[]): WholeMark {
-    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one, (e) => this.operated(e));
+    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one || (this.ask(e).acts && !this.ask(e).joins), (e) => this.ask(e).acts);
   }
 
-  private operated(e: CatalogEntity): boolean {
+  private ask(e: CatalogEntity): { acts: boolean; joins: boolean } {
     let v = this.known.get(e.entity_id);
-    if (v === undefined) this.known.set(e.entity_id, (v = this.acts(e)));
+    if (!v) this.known.set(e.entity_id, (v = { acts: this.acts(e), joins: this.joins(e) }));
     return v;
   }
 
@@ -312,14 +314,20 @@ export class ScheduleEntityPicker extends LitElement {
   private heading(id: string, name: string, label: string, list: CatalogEntity[], floor = false) {
     const m = this.mark(list);
     const cls = floor ? 'floor' : '';
-    const out = !floor && m.out.length ? html`<p class="left" data-whole-out>${this.notIncluded(m.out)}</p>` : nothing;
-    if (!m.ids.length) return html`<h4 class=${cls}>${name}<span>${list.length}</span></h4>${out}`;
+    const lines = floor ? nothing : this.leftLines(m);
+    if (!m.ids.length) return html`<h4 class=${cls}>${name}<span>${list.length}</span></h4>${lines}`;
     const all = m.on === m.ids.length && !m.out.length; // a room with a device that the schedule leaves out is never full
     return html`<h4 class=${cls}><label class="whole" data-whole=${id}>
         <sw-checkbox in-label labelHidden label=${label} .checked=${live(all)} .indeterminate=${live(!all && m.on > 0)} @change=${() => this.press(m)}></sw-checkbox>
         <b>${name}</b><span>${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span>
       </label></h4>
-      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}${out}`;
+      ${lines}`;
+  }
+
+  /** What a press on the place does not bring: marked one at a time, or not operated by the schedule at all. */
+  private leftLines(m: WholeMark) {
+    return html`${m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}
+      ${m.out.length ? html`<p class="left" data-whole-out>${this.notIncluded(m.out)}</p>` : nothing}`;
   }
 
   private byPlace(shown: CatalogEntity[]) {
@@ -331,7 +339,7 @@ export class ScheduleEntityPicker extends LitElement {
     return floors.map((f) => html`${f.floor && showsFloor(named, f.rooms.length)
       ? this.heading(f.floor.id, f.floor.name, tr('כל ההתקנים: {name}', { name: f.floor.name }), f.rooms.flatMap((r) => r.items), true) : nothing}
       ${f.rooms.map((r) => html`${r.room ? this.heading(r.room.id, r.room.name, tr('כל ההתקנים: {name}', { name: r.room.name }), r.items)
-        : html`<h4>${tr('ללא אזור')}<span>${r.items.length}</span></h4>`}${r.items.map((e) => this.item(e))}`)}`);
+        : html`<h4>${tr('ללא אזור')}<span>${r.items.length}</span></h4>${f.floor && showsFloor(named, f.rooms.length) ? this.leftLines(this.mark(r.items)) : nothing}`}${r.items.map((e) => this.item(e))}`)}`);
   }
 
   private byClass(shown: CatalogEntity[]) {
@@ -366,7 +374,7 @@ export class ScheduleEntityPicker extends LitElement {
   render() {
     const q = this.q.trim().toLowerCase();
     const shown = this.entities.filter((e) => !q || e.name.toLowerCase().includes(q) || (e.area_name ?? '').toLowerCase().includes(q) || e.entity_id.toLowerCase().includes(q));
-    const idle = this.entities.filter((e) => this.picked.has(e.entity_id) && !this.operated(e)).map((e) => e.entity_id);
+    const idle = this.entities.filter((e) => this.picked.has(e.entity_id) && !this.ask(e).acts).map((e) => e.entity_id);
     const counted = [...this.picked].filter((id) => !idle.includes(id));
     const over = this.loading ? '' : this.problem([...this.picked], this.entities.filter((e) => this.picked.has(e.entity_id)));
     return html`<sw-drawer modal ?open=${this.open} heading=${tr('בחירת התקנים')} subheading=${tr('התקנים ברשותכם בלבד. התקנים שאינם ניתנים לתזמון מסומנים עם הסיבה.')} data-entity-picker @close=${this.close}>

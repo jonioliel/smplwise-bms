@@ -6,7 +6,7 @@ import {
 import type { Block } from '../api/automations';
 import { icon } from './automation-builder-icons';
 import {
-  PRESENCE_ZONE, WEEKDAY_LABEL, domainWord, entityIcon, lockedWhy, personIds, presenceOf, stateChoices, type Choice, type EditorEnv, type Presence, type Section,
+  PRESENCE_ZONE, WEEKDAY_LABEL, domainWord, entityIcon, lockedWhy, personIds, presenceOf, startsRoom, stateChoices, type Choice, type EditorEnv, type Presence, type Section,
 } from './automation-editor-logic';
 import type { WholeRule } from './automation-entity-picker';
 import { dateInputLang } from '../api/day-format';
@@ -299,7 +299,8 @@ function deviceService(fc: FormCtx, b: Service): TemplateResult {
   });
   // one action drives one kind of device: a whole room gives this action the devices of the kind chosen first, or of the action itself
   const kindOf = (ids: readonly string[]) => domainOf(ids[0]) || domainOf(b.action);
-  const whole: WholeRule = { fits: (e, ids) => e.domain === kindOf(ids), note: (ids) => tr('סימון של חדר או קומה כולל סוג אחד בכל פעם: {kind}. לסוג אחר מוסיפים פעולה נוספת.', { kind: domainWord(kindOf(ids)) }) };
+  // one press must not start an air conditioner or move shutters that nobody chose: an action that does not turn off, and holds no device yet, takes only lights and switches
+  const whole: WholeRule = { fits: (e, ids) => e.domain === kindOf(ids), alone: (e, ids) => !b.action.endsWith('.turn_off') && !ids.length && !startsRoom(e.domain), note: (ids) => tr('סימון של חדר או קומה כולל סוג אחד בכל פעם: {kind}. לסוג אחר מוסיפים פעולה נוספת.', { kind: domainWord(kindOf(ids)) }) };
   const opts: Choice[] = specs.length ? specs.map((s) => ({ value: s.action, label: s.label || s.action })) : [{ value: b.action, label: b.action }];
   return html`${errLine(fc)}${entityChips(fc, b.entity_ids, { filter, apply, whole })}
     <div class="frow"><div class="fld">${fld(tr('פעולה'), sel(b.action, opts, (v) => fc.patch((x) => { x.action = v; x.data = {}; }), 'action'))}</div></div>
