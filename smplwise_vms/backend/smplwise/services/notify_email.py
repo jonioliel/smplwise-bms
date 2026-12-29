@@ -69,7 +69,7 @@ from . import secret_files, shared_edit
 from . import white_label
 from .notify_channels import Channel, Dispatch, Target, record_outcome, register
 from .notify_delivery_lang import address_langs, note_in, resolve_text_in, severity_label, word
-from .notify_policy import BY_KEY
+from .notify_policy import BY_KEY, still_on
 from .notify_visibility import Reach, is_manager, principal_of
 from .timeutil import iso_utc, parse_utc, zone
 from ..db import now_iso
@@ -1253,12 +1253,7 @@ def _wanted(conn: Any, nid: str, mode: str, address: str) -> str | None:
     n = notify._row_note(row)
     if (n["state"] == "resolved" and mode != "resolved") or (mode == "escalate" and n["state"] != "open"):
         return "no_reach"
-    pol = conn.execute("SELECT enabled, channels_json FROM notify_policies WHERE source = ?", (n["source"],)).fetchone()
-    try:
-        email_on = bool(json.loads(pol["channels_json"] or "{}").get("email")) if pol else False
-    except ValueError:
-        email_on = False
-    if pol is None or not pol["enabled"] or not email_on:
+    if not still_on(conn, n["source"], "email"):
         return "category_off"
     return None if audience_ok(conn, n, _users_of(conn, nid)) and _open_to(conn, nid, address) else "no_reach"
 

@@ -19,9 +19,10 @@ _WEB = ("id", "user_id", "endpoint", "p256dh", "auth")
 _APP = ("id", "user_id", "name", "push_relay_token", "push_up_endpoint", "push_up_p256dh", "push_up_auth", "push_muted_json")
 
 
-def devices_of(conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
-    """Call it BEFORE the devices are signed out, in the same transaction. Never raises: the change stands without its notice."""
-    out: dict[str, Any] = {"user_id": user_id, "webpush": [], "app": []}
+def devices_of(conn: sqlite3.Connection, user_id: str, *, mail: bool = False) -> dict[str, Any]:
+    """Call it BEFORE the devices are signed out, in the same transaction. Never raises: the change stands without its notice. `mail`: the user's own
+    address is told too."""
+    out: dict[str, Any] = {"user_id": user_id, "mail": mail, "webpush": [], "app": []}
     try:
         out["webpush"] = [dict(r) for r in conn.execute(f"SELECT {', '.join(_WEB)} FROM push_subscriptions WHERE user_id = ? AND kind = 'webpush' ORDER BY created_at", (user_id,))]
         out["app"] = [dict(r) for r in conn.execute(f"SELECT {', '.join(_APP)} FROM mobile_devices WHERE user_id = ? AND revoked_at IS NULL "

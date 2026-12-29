@@ -45,7 +45,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, all_roles, require
 from ..services import ha_user_auth as hua
-from ..services import capture_lease, factor_reset, notify_sources, presence
+from ..services import capture_lease, factor_reset, notify_parting, notify_sources, presence
 from ..services import recovery_codes as rc
 from ..services import second_factor as sf
 from ..services import second_factor_store as store
@@ -330,6 +330,7 @@ def admin_reset(user_id: str, request: Request, body: ResetBody | None = None, p
     step_up.forget_user(user_id)  # MFA-STEPUP-TRAIN-2490: the target's step-up proofs end with the factor (once-proofs too)
     capture_lease.on_authority_change("second_factor_changed", user_ids=[user_id])  # CR-WISKEY-LEASE-REVOCATION-EVENT T6
     rid = _rid(request)
+    parting = notify_parting.devices_of(conn, user_id)  # PASSWORD-CHANGE-2860: they are signed out below and still hear of it once
     ended = hua.revoke_user_sign_ins(conn, user_id, actor=principal, reason="second_factor_reset", request_id=rid)
     tokens = presence.revoke_tokens(conn, user_id)  # TFA2: the phone app's device tokens end with the factor (it re-registers through a session)
     # MFA-RESET-HARDENING-2510: the administrator's "sign out everywhere" (routers/remote revoke-all) - the push registrations of the
@@ -340,7 +341,7 @@ def admin_reset(user_id: str, request: Request, body: ResetBody | None = None, p
     ended += local_identity.on_factor_reset(conn, user_id)  # USR2: a local user's sessions end with the factor (`factor_reset`)
     factor_reset.mark_must_enroll(conn, user_id, by=principal.user_id)  # MFA-RESET-HARDENING-2510: the next sign-in enrols again
     if was_active:
-        notify_sources.second_factor_reset(conn, user_id)  # TFA2: the user hears of it in their inbox - no actor, no secret
+        notify_sources.second_factor_reset(conn, user_id, parting=parting)  # TFA2: the user hears of it in their inbox - no actor, no secret
     from ..remote_channel import is_remote
 
     remote = bool(is_remote(request))

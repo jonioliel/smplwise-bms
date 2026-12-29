@@ -43,7 +43,7 @@ from . import notify
 from . import notify_settings as nsettings
 from . import notify_morning, notify_parting, notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
-from .notify_policy import get_policy
+from .notify_policy import get_policy, passes_quiet
 from .notify_visibility import Reach, principal_of, principals_of
 from .timeutil import iso_utc, parse_utc, zone
 
@@ -110,7 +110,7 @@ class Dispatch:
 
     def held(self, channel: str) -> bool:
         """Quiet hours hold this channel back for this severity (the pass-through matrix); an escalation always passes."""
-        if self.mode == "escalate":
+        if self.mode == "escalate" or passes_quiet(self.n):
             return False
         if self.window_holds(channel):  # CR-QUIET103: set only for a non-critical, non-safety notification in the window's place (services/quiet_windows.suppresses)
             return True
@@ -492,7 +492,7 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
                     t.status, t.reason = "skipped", "deduped"
             by_channel.append((ch, dd, planned))
             targets.extend(planned)
-        if item.get("parting"):  # PASSWORD-CHANGE-2860: also the mail of the user it is about, whatever the policy's e-mail column says
+        if (item.get("parting") or {}).get("mail"):  # PASSWORD-CHANGE-2860: also the mail of the user it is about, whatever the policy's e-mail column says
             own = notify_email.OWN_MAIL.plan(d, conn)
             by_channel.append((notify_email.OWN_MAIL, d, own))
             targets.extend(own)

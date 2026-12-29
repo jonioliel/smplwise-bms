@@ -286,6 +286,8 @@ class NotifyPolicy(WireModel):
     label: str
     subject_kind: str
     resolves: bool
+    locked: bool
+    """The catalogue's own policy: it is shown and never edited (PASSWORD-CHANGE-2860)."""
 
 
 class NotifyPolicyList(WireModel):

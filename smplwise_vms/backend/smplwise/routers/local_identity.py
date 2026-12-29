@@ -707,7 +707,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     except ApiError as exc:
         refused(exc.code, policy=exc.details.get("reason"))
         raise
-    parting = notify_parting.devices_of(conn, user_id)  # before they are signed out: the notice below still goes to them
+    parting = notify_parting.devices_of(conn, user_id, mail=True)  # before they are signed out: the notice below still goes to them
     now = now_iso()
     store.set_password_by_admin(conn, user_id, phc, version, 1 if body.must_change else 0, now)
     li.TIERS.acct_clear_name(row["username"])
@@ -722,7 +722,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
                                              **({"ip": hua.masked_client(request)} if channel == "remote" else {})})
     revocation.changed([user_id])
     if row["has_password"]:  # PASSWORD-CHANGE-2860: a first password is not a change
-        notify_sources.second_factor_changed(conn, user_id, "password_by_admin", parting=parting)
+        notify_sources.second_factor_changed(conn, user_id, "password_by_admin", by_other=True, parting=parting)
         if admin:
             notify_sources.password_changed_by_admin(conn, remote=channel == "remote")
     if ended:

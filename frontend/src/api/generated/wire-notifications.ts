@@ -240,6 +240,7 @@ export interface NotifyPolicy {
   label: string;
   subject_kind: string;
   resolves: boolean;
+  locked: boolean;
 }
 
 /** `GET /notify/policies`: the catalogue's order; a module's sources only while it is on. */

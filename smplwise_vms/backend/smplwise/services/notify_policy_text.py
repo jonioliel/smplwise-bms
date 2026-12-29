@@ -206,6 +206,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "invalid.reserved": ("הערוץ הזה עדיין לא זמין.", "This channel is not available yet."),
     "invalid.no_whatsapp": ("ההודעה הזו לא נשלחת בוואטסאפ.", "This notice is not sent over WhatsApp."),
     "invalid.inbox": ("מרכז ההתראות פעיל תמיד.", "The notification centre is always on."),
+    "policy_locked": ("ההודעה הזאת תמיד פעילה, ואי אפשר לשנות אותה.", "This notice is always on and cannot be changed."),  # PASSWORD-CHANGE-2860
     "source_not_found": ("מקור ההתראות לא נמצא.", "The notification source was not found."),
     "policy_conflict": ("המדיניות השתנתה בינתיים; טען מחדש.", "The policy changed in the meantime; reload."),
 }

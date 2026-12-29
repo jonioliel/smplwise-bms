@@ -86,7 +86,7 @@ class Signal:
     link: str | None = None
     area_id: str | None = None
     place: str | None = None             # shown next to the title ("type · place"); also params['place']
-    parting: dict[str, Any] | None = None  # PASSWORD-CHANGE-2860: the devices this change signs out (services/notify_parting.devices_of): told once more, and the user's own mail
+    parting: dict[str, Any] | None = None  # PASSWORD-CHANGE-2860: the devices this change signs out (services/notify_parting.devices_of): told once more (`mail`: at the user's own address too)
 
 
 @dataclass

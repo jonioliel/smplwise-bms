@@ -463,6 +463,7 @@ export const en = {
   'Companion – בקרוב': 'Companion – coming soon',
   'מקור': 'Source',
   'לפי החוק': 'By the rule',
+  'תמיד פעילה. אי אפשר לכבות אותה או לשנות מי מקבל.': 'Always on. It cannot be turned off, and who gets it cannot be changed.',
   '{n} מתוך {total} פעילים': '{n} of {total} on',
   'כשל בתזמון או באוטומציה מגיע אל': 'A schedule or automation failure goes to',
   'כשל בתזמון או באוטומציה': 'A schedule or automation failure',
