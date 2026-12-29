@@ -26,6 +26,7 @@ Users of the home system: approved by the owner on 29.12, released after a lab c
 ## Tests
 - `tests/test_password_change_2860.py` (backend): 8 passed, 29.12, workstation; the new ones failed before the change. Also passed: `test_local_identity` 41,
   `test_mfa_factor_harden_2520` 17, `test_local_user_create_2438` 11, `test_notify_factor_changed_en_2520` 6, `test_local_identity_guards_2520` 5.
-- `frontend/tests/unit-password-change-2860.spec.ts`: 7 passed, 29.12, workstation. The window needs no scrolling at 1280x720, 390x844 and 375x667.
+- `frontend/tests/unit-password-change-2860.spec.ts`: 8 passed; `unit-local-user-create-2438.spec.ts`: 17 passed, 29.12, workstation. The window needs no scrolling at 1280x720, 390x844 and 375x667.
 - Pictures of the real components, desktop and phone, Hebrew, on mocked answers: reviewed by eye. Dark and English: no pictures.
-- Type check, lint, the rest of the suites, a real system: NOT_RUN.
+- Type check (application and tests) and lint of the changed files: clean, 29.12, workstation.
+- The rest of the suites, a real system: NOT_RUN.
