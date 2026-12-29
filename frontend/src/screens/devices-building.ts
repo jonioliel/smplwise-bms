@@ -2585,16 +2585,18 @@ export class DevicesBuilding extends LitElement {
       ${f.counts.alarm && !card ? chip('alarm', 'alarm', 'shield', ALARM_HE[f.counts.alarm] ?? f.counts.alarm, tr('אזעקה'), alarmWarm(f.counts.alarm)) : nothing}`;
   }
 
-  /** FLOOR-SUBAREAS-2850: the tiles of a divided floor, or of its picked sub-area. The rooms keep the order that was set for the floor (its layout), inside
-   * their sub-area; without one they come by their number. The layout editor always works on the whole floor. */
-  private renderSubTiles(f: DeviceFloor, areas: DeviceArea[]) {
+  /** FLOOR-SUBAREAS-2850: the rooms whose tiles were not hidden, in the order that was set for the floor (its layout), inside their sub-area; without one
+   * they come by their number. The layout editor always works on the whole floor. */
+  private shownTiles(f: DeviceFloor, areas: DeviceArea[]): DeviceArea[] {
     const id = (a: DeviceArea) => `area:${a.area_id}`;
-    let shown = areas;
-    if (this.lay.gridOn(`areas:${f.floor_id}`)) {
-      const at = new Map(this.lay.placesOf(areas.map(id)).sort((a, b) => a.y - b.y || a.x - b.x).map((p, i) => [p.key, i]));
-      const last = areas.length;
-      shown = areas.filter((a) => !this.lay.isRemoved(id(a)) && !this.lay.item(id(a))?.hidden).sort((a, b) => (at.get(id(a)) ?? last) - (at.get(id(b)) ?? last));
-    }
+    if (!this.lay.gridOn(`areas:${f.floor_id}`)) return areas;
+    const at = new Map(this.lay.placesOf(areas.map(id)).sort((a, b) => a.y - b.y || a.x - b.x).map((p, i) => [p.key, i]));
+    const last = areas.length;
+    return areas.filter((a) => !this.lay.isRemoved(id(a)) && !this.lay.item(id(a))?.hidden).sort((a, b) => (at.get(id(a)) ?? last) - (at.get(id(b)) ?? last));
+  }
+
+  private renderSubTiles(shown: DeviceArea[]) {
+    const id = (a: DeviceArea) => `area:${a.area_id}`;
     return html`<div class="areas">${repeat(shown, (a) => a.area_id, (a) => {
       const it = this.lay.item(id(a));
       return it ? html`<div class="lay-item" data-lay-bg=${it.bg ?? nothing} data-lay-border=${it.border ?? nothing} data-lay-text=${it.text !== 'md' ? it.text : nothing}>${this.renderTile(a)}</div>` : this.renderTile(a);
@@ -2603,12 +2605,17 @@ export class DevicesBuilding extends LitElement {
 
   private renderFloorTiles(f: DeviceFloor) {
     if (!this.lay.editing) {
-      if (this.partOf(f.floor_id)) return this.renderSubTiles(f, f.areas);
+      if (this.partOf(f.floor_id)) return this.renderSubTiles(this.shownTiles(f, f.areas));
       const g = groupRooms(f.areas, f.sub_areas);
-      if (g) return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
-        const open = this.openSubs.has(sub.sub_area_id);
-        return html`<div class="tile-sub" data-tile-sub=${sub.sub_area_id}>${this.renderSubHead(sub, areas, open)}${open ? this.renderSubTiles(f, areas) : nothing}</div>`;
-      })}${g.loose.length ? html`<div class="tile-sub" data-tile-sub="none"><h3>${trs('בלי תת אזור')}</h3>${this.renderSubTiles(f, g.loose)}</div>` : nothing}`;
+      if (g) {
+        // the row of a sub-area counts what it opens: the tiles that were not hidden
+        const subs = g.subs.map(({ sub, areas }) => ({ sub, areas: this.shownTiles(f, areas) })).filter((x) => x.areas.length);
+        const loose = this.shownTiles(f, g.loose);
+        return html`${repeat(subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
+          const open = this.openSubs.has(sub.sub_area_id);
+          return html`<div class="tile-sub" data-tile-sub=${sub.sub_area_id}>${this.renderSubHead(sub, areas, open)}${open ? this.renderSubTiles(areas) : nothing}</div>`;
+        })}${loose.length ? html`<div class="tile-sub" data-tile-sub="none"><h3>${trs('בלי תת אזור')}</h3>${this.renderSubTiles(loose)}</div>` : nothing}`;
+      }
     }
     return this.renderAreasGrid(`areas:${f.floor_id}`, html`${repeat(f.areas, (a) => a.area_id, (a) => this.lay.wrap(`area:${a.area_id}`, this.renderTile(a)))}`);
   }

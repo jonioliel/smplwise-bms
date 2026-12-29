@@ -3,6 +3,7 @@ import { scopeTree, type SiteBuilding } from '../src/api/home-site';
 import type { DeviceTree } from '../src/api/devices';
 import { groupRooms } from '../src/api/sub-areas';
 import { divided, json, open, PC, room, tree } from './floor-sub-areas-2850-mocks';
+import { settle } from './helpers/settle';
 
 // FLOOR-SUBAREAS-2850: the sub-areas beside what was there before them - several buildings, the order set for the tiles of a floor, the room's picker.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-floor-sub-areas-logic-2850.spec.ts --workers=1
@@ -47,11 +48,25 @@ test.describe('a floor whose tiles were arranged', () => {
     await open(page, '/devices/building', {}, (p, route) => (p.startsWith('devices/layouts/building/')
       ? json(route, { scope: 'building', id: 'main', desktop: { layout: { v: 2, cols: 12, items }, revision: 1, updated_by: null, updated_at: '2026-12-28T10:00:00+02:00' }, phone: null, can_edit: false }) : null));
     const ids = (sub: string) => page.locator(`[data-tile-sub="${sub}"] a[data-area]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-area')));
+    await expect(page.locator('[data-tile-sub="s2"] [aria-expanded]'), 'the number of the rooms is of the tiles that are shown').toContainText('2 חדרים');
     for (const id of ['s1', 's2']) await page.locator(`[data-tile-sub="${id}"] [aria-expanded]`).click();
     await expect(page.locator('[data-tile-sub="s2"] a[data-area]')).toHaveCount(2);
     expect(await ids('s2')).toEqual(['r19', 'r17']);
     expect(await ids('s1')).toEqual(['r13', 'r12']);
     expect(await ids('none')).toEqual(['office', 'balcony']);
+  });
+});
+
+test.describe('a floor whose tiles were hidden', () => {
+  test.use(PC);
+  test('a sub-area and the rooms in none have no heading when every tile of theirs is hidden', async ({ page }) => {
+    const hidden = { x: 0, y: 0, w: 3, h: 10, text: 'md', bg: null, border: null, title: null, icon: null, hidden: true, hidden_entities: [] };
+    const items = Object.fromEntries(['r12', 'r13', 'office', 'balcony'].map((id) => [`area:${id}`, hidden]));
+    await page.addInitScript(() => localStorage.setItem('sw.devices.layout', 'tiles'));
+    await open(page, '/devices/building', {}, (p, route) => (p.startsWith('devices/layouts/building/')
+      ? json(route, { scope: 'building', id: 'main', desktop: { layout: { v: 2, cols: 12, items }, revision: 1, updated_by: null, updated_at: '2026-12-28T10:00:00+02:00' }, phone: null, can_edit: false }) : null));
+    await expect(page.locator('[data-tile-sub="s2"] [aria-expanded]')).toContainText('3 חדרים');
+    await expect(page.locator('[data-tile-sub]')).toHaveCount(1);
   });
 });
 
@@ -86,6 +101,7 @@ test.describe('a floor of forty rooms, the sub-areas closed', () => {
         await open(page, '/devices/building', {}, (p, route) => (p === 'devices/tree' ? json(route, big()) : null));
         await page.locator('[data-tree-select="f2"]').click();
         await expect(page.locator(kind === 'cards' ? '[data-floor-card="f2"] [data-card-sub]' : '[data-tile-sub] [data-card-sub]')).toHaveCount(4);
+        await settle(page);
         const over = () => page.evaluate(() => { const n = document.querySelector('sw-app')!.shadowRoot!.querySelector('main'); return n ? n.scrollHeight - n.clientHeight : -1; });
         await expect.poll(over, { timeout: 8_000 }).toBeLessThanOrEqual(1);
         expect(await over(), 'the page area was found').toBeGreaterThanOrEqual(0);

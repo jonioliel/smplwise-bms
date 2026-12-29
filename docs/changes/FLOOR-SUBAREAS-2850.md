@@ -15,7 +15,7 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 - A row of a list names the sub-area beside the room of a thing that the person is given anyway, and only when the room itself is open to that person.
 - An empty sub-area appears only on the screen that edits it.
 - Whoever may configure the content of every site edits the division, as with the multi-building switch.
-- The division is in the project backup. An archive from before it does not empty it.
+- The division is in the project backup. An archive from before it does not empty it. A full restore brings the division of the archive. A merge adds to the one that is here: a sub-area of the archive whose floor has one of that name gives its rooms to it, and a room that is in a sub-area here stays in it.
 
 ## The server
 | Route | |
@@ -46,7 +46,7 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
   without a scroll; opening several of them at once may scroll.
 - A chosen sub-area shows its rooms only, in the card, in the tiles and in the list of the lights. Its counts are of those rooms. Nothing there acts on all of it at once: the group actions reach
   a room, a floor or the building, and the floor's own action would act on the whole floor.
-- The tiles keep the order that was set for the floor, inside each sub-area. The layout editor works on the whole floor, as before.
+- The tiles keep the order that was set for the floor, inside each sub-area. A tile that was hidden there is not counted in the row of its sub-area, and a sub-area whose tiles are all hidden has no row. The layout editor works on the whole floor, as before.
 - The room's picker is grouped, and its caption names the sub-area. The list for moving a device to another room names it beside the room.
 - With several buildings, a sub-area shows the rooms of the building that is open; one with no room there is left out.
 
