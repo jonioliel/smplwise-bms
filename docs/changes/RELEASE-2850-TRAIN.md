@@ -49,6 +49,8 @@ No new migration, no new setting. Five new routes, all of the upload of a backup
 | 36 | RESIDENT-CARD-LOW-PHONE-2850 | `5ff03f13ac` | `beaff6bb73` |
 | 37 | REVIEW-FIXES-2850 | `980754f21d` | `434ee7c52e` |
 | 38 | ALERT-TYPES-ROWS-2850 | `3d9760bf0b` | `cc2ca511b1` |
+| 39 | STEP-UP-LOCAL-METHOD-2850, its last two commits (row 31) | `42c2b82a62` | `9c3f2de5e4` |
+| 40 | SHIFT-AREA-SWITCH-2850 | `b2371d3452` | `2795fb7795` |
 <!-- end of the rows in the train -->
 
 The first eight merged one after the other without a conflict. The ninth was written for 2.82; two files were put together by hand: the imports of `routers/notices.py` (both sides), and the list of
@@ -94,7 +96,10 @@ its own side is taken, and the other lists of the file stay as in the train.
 - RESIDENT-CARD-LOW-PHONE-2850: the card of a resident is whole on a low phone; at 360x620 it is still cut
 - REVIEW-FIXES-2850: four small corrections of the server after the review of the draft (`REVIEW-FIXES-2850.md`)
 - ALERT-TYPES-ROWS-2850: every alert that can go to a shift has its row on the page of the notifications; with a team the page is longer, up to 60 rows
+- STEP-UP-LOCAL-METHOD-2850, the last two commits: a message in "My account" after the code was removed. **Its text is not approved**
+- SHIFT-AREA-SWITCH-2850: the page access screen reads the switch of the shift area; screens only
 
+The head of the train before the rows 39 and 40 is `6075c2c16b`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-TWO`.
 The head of the train before the rows 33 to 38 is `12cc1f45f4`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-THREE`.
 The head of the train before the rows 27 to 32 is `8aecae52e5`, kept as the branch `local/TRAIN-2850-DRAFT-BEFORE-FOUR`.
 
