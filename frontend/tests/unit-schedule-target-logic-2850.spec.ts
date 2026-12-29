@@ -1,0 +1,178 @@
+import { expect, test } from '@playwright/test';
+import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type TargetKind, type TargetNow } from '../src/api/schedule-targets';
+import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
+import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
+import {
+  askedOf, effectLines, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
+  targetFloor, targetLine, targetProblems, turnOf, withTurns,
+} from '../src/screens/schedule-target-logic';
+import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
+
+// SCHEDULE-AREA-SCREEN-2850 (docs/changes/SCHEDULE-AREA-SCREEN-2850.md): the rules of a schedule on a floor, a sub-area or a room. Every name is invented.
+const KINDS: TargetKind[] = [{ value: 'lighting', label: 'תאורה', off_only: false }, { value: 'climate', label: 'מיזוג', off_only: true }, { value: 'screens', label: 'טלוויזיות ונגנים', off_only: true }];
+const place = (kind: PlaceOption['kind'], id: string, parent_id: string | null, counts: Record<string, number> = {}): PlaceOption => ({ kind, id, name: `שם ${id}`, parent_id, counts });
+// the floor and the sub-area "2" carry the same id on purpose
+const PLACES = [place('floor', '1', null), place('floor', '2', null), place('sub_area', '2', '2'), place('area', 'a', '2', { lighting: 3, climate: 1 }), place('area', 'b', '2', { lighting: 2 }), place('area', 'c', '1', { climate: 4 }), place('area', 'd', null, { lighting: 1 })];
+const slot = (start: string, turn?: 'on' | 'off', stop: string | null = null): EditSlot => ({ uid: start, start, stop, actions: [], turn });
+const at = (s: { start: string }) => Number(s.start.slice(0, 2));
+
+test('the tree has a floor, its sub-areas and their rooms, and counts only the chosen kinds', () => {
+  const tree = placeTree(PLACES, ['lighting']);
+  expect(tree.map((n) => [n.key, n.count])).toEqual([['floor:1', 0], ['floor:2', 5], ['area:d', 1]]);
+  expect(tree[1].children.map((n) => [n.key, n.children.map((c) => c.key)])).toEqual([['sub_area:2', ['area:a', 'area:b']]]);
+  expect(placeTree(PLACES, ['lighting', 'climate']).map((n) => n.count)).toEqual([4, 6, 1]);
+  expect(placeTree(PLACES, []).map((n) => n.count)).toEqual([0, 0, 0]);
+});
+
+test('a chosen place covers those inside it and takes their place in the choice', () => {
+  const tree = placeTree(PLACES, ['lighting']);
+  const floor = findPlace(tree, { kind: 'floor', id: '2' })!, sub = floor.children[0], room = sub.children[0];
+  const one = pressPlace([{ kind: 'area', id: 'c' }], room, true);
+  expect([placeMark(room, [floor, sub], one), placeMark(sub, [floor], one), placeMark(floor, [], one)]).toEqual(['on', 'some', 'some']);
+  expect(openAtFirst(tree, one).sort()).toEqual(['floor:1', 'floor:2', 'sub_area:2']);
+  const all = pressPlace(one, floor, true);
+  expect(all).toEqual([{ kind: 'area', id: 'c' }, { kind: 'floor', id: '2' }]);
+  expect([placeMark(room, [floor, sub], all), placeMark(sub, [floor], all)]).toEqual(['covered', 'covered']);
+  expect(pressPlace(all, floor, false)).toEqual([{ kind: 'area', id: 'c' }]);
+  expect(missingPlaces(PLACES, [{ kind: 'area', id: 'zz' }, { kind: 'floor', id: '1' }])).toEqual([{ kind: 'area', id: 'zz' }]);
+});
+
+test('a slot keeps turning on or off when the schedule moves to a place and back', () => {
+  const off: EditSlot = { uid: 'x', start: '22:00:00', stop: null, actions: [{ service: 'light.turn_off', entity_id: 'light.a', data: {} }, { service: 'climate.turn_off', entity_id: 'climate.a', data: {} }] };
+  const on: EditSlot = { uid: 'y', start: '08:00:00', stop: null, actions: [{ service: 'light.turn_on', entity_id: 'light.a', data: { brightness: 100 } }] };
+  const mixed: EditSlot = { uid: 'z', start: '09:00:00', stop: null, actions: [...off.actions, ...on.actions] };
+  const template: EditSlot = { uid: 't', start: '10:00:00', stop: null, actions: [], intent: { kind: 'off' } };
+  const moved = slotsForPlace([off, on, mixed, template, slot('11:00:00')]);
+  expect(moved.map((s) => s.turn)).toEqual(['off', 'on', 'on', 'off', 'on']);
+  expect(moved.every((s) => !s.actions.length && !s.intent)).toBe(true);
+  expect(slotsForDevices(moved).map((s) => [s.turn, s.intent?.kind])).toEqual([[undefined, 'off'], [undefined, 'on'], [undefined, 'on'], [undefined, 'off'], [undefined, 'on']]);
+});
+
+test('a new slot is the opposite of the last one, and a slot at the end of a window turns off', () => {
+  expect(nextTurn([], at, false)).toBe('on');
+  expect(nextTurn([], at, true)).toBe('off');
+  expect(nextTurn([slot('20:00:00', 'off'), slot('08:00:00', 'on')], at, false)).toBe('on');
+  expect(nextTurn([slot('20:00:00', 'on')], at, false)).toBe('off');
+  const day = [slot('08:00:00', 'on', '18:00:00'), slot('18:00:00', 'off')];
+  expect([pairedOffTurn(day, 0), pairedOffTurn(day, 1)]).toEqual([1, null]);
+  expect(offAtEnd(day[0])).toEqual({ start: '18:00:00', stop: null, actions: [], turn: 'off' });
+  expect([offAtEnd(slot('08:00:00', 'on', '00:00:00')), offAtEnd(slot('08:00:00', 'on')), offAtEnd(slot('08:00:00', 'off', '09:00:00'))]).toEqual([null, null, null]);
+});
+
+const T = { places: [{ kind: 'floor' as const, id: '2' }, { kind: 'area' as const, id: 'c' }], kinds: ['climate', 'lighting'], excluded: ['r2', 'r1'], slots: ['on' as const, 'off' as const] };
+
+test('the same choice in another order is not a change, and what a slot does is', () => {
+  const again = { ...T, places: [...T.places].reverse(), kinds: ['lighting', 'climate'], excluded: ['r1', 'r2'] };
+  expect(sameTarget(T, again)).toBe(true);
+  expect(normalTarget(null)).toBeNull();
+  expect(sameTarget(T, { ...T, slots: ['off', 'off'] })).toBe(false);
+  expect(sameTarget(T, null)).toBe(false);
+  const d = { ...emptyDraft(), slots: [{ start: '08:00:00', stop: null, actions: [] }] };
+  expect(sameDraft({ ...d, target: T }, { ...d, target: again })).toBe(true);
+  expect(sameDraft({ ...d, target: null }, d), 'a schedule on devices has no such field').toBe(true);
+  expect(sameDraft({ ...d, target: T }, d)).toBe(false);
+});
+
+test('the checks before the save: a place, a kind, and no turning on for what may only be turned off', () => {
+  const codes = (t: typeof T) => targetProblems(t, KINDS).map((p) => `${p.path} ${p.code}`);
+  expect(codes(T)).toEqual([]);
+  expect(codes({ ...T, places: [], kinds: [] })).toEqual(['target.places required', 'target.kinds required']);
+  expect(codes({ ...T, kinds: ['climate', 'screens'] })).toEqual(['slots[0].actions off_only']);
+  expect([onlyOff(['climate'], KINDS), onlyOff(['climate', 'lighting'], KINDS), onlyOff([], KINDS), onlyOff(['new-kind'], KINDS)]).toEqual([true, false, false, false]);
+  expect(askedOf({ ...T, kinds: ['climate'] }, KINDS).slots).toEqual(['off']);
+  expect(askedOf({ ...T, slots: [] }, KINDS).slots).toEqual(['off']);
+  expect(askedOf(T, KINDS)).toBe(T);
+  const ctx = { creating: false, meta: new Map(), sun: null, original: null, lockedConditions: [] };
+  const d = { ...emptyDraft(), name: 'שם', weekdays: ['daily' as const], slots: [{ start: '08:00:00', stop: null, actions: [] }] };
+  expect(validateDraft({ ...d, target: { ...T, slots: ['on'] } }, ctx).errors).toEqual([]);
+  expect(validateDraft(d, ctx).errors.map((e) => e.code)).toEqual(['required']);
+});
+
+test('what is only turned off is said in a sentence', () => {
+  const all = [...KINDS, { value: 'heating', label: 'חימום', off_only: true }, { value: 'new', label: 'משהו חדש', off_only: true }];
+  expect(leftOnText(['climate', 'lighting'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים שבו.');
+  expect(leftOnText(['climate', 'screens'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים ואת הטלוויזיות והנגנים שבו.');
+  expect(leftOnText(['climate', 'screens', 'heating'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים, את הטלוויזיות והנגנים ואת החימום שבו.');
+  expect(leftOnText(['new'], all)).toBe('באזור שלם אפשר רק לכבות את משהו חדש שבו.');
+  expect(leftOnText(['lighting'], all)).toBe('');
+});
+
+test('a split gives each half what its own slots do', () => {
+  const base = { ...emptyDraft(), name: 'שם', weekdays: ['daily' as const], slots: [{ start: '08:00:00', stop: null, actions: [] }, { start: '20:00:00', stop: null, actions: [] }], target: T };
+  const plan = planSplit(base, base, { days: ['fri'], slots: [{ start: '09:00:00', stop: null, actions: [] }], turns: ['off'] });
+  expect(plan.ok && plan.created.target).toEqual({ ...T, slots: ['off'] });
+  expect(plan.ok && plan.afterSplit.target).toEqual(T);
+  expect(plan.ok && plan.originalUpdate).toBeNull();
+});
+
+const saved = (over: Partial<ScheduleTarget> = {}): ScheduleTarget => ({
+  places: [{ kind: 'floor', id: '2', name: 'קומה 2', state: 'ready', floor_id: '2', floor_name: 'קומה 2', area_ids: ['a', 'b'] }], kinds: [KINDS[0]], excluded: ['r1'], slots: ['on', 'off'], member_count: 5, ...over,
+});
+const sched = (id: string, target: ScheduleTarget | null): Schedule => ({
+  id, display_name: id, name: id, enabled: true, state: 'on', days: { tokens: ['daily'], kind: 'daily', days: null }, start_date: null, end_date: null, repeat: 'repeat', entities: [], tags: [], target,
+  conditions: { items: [], type: null, track: false, uniform: true, summary: null, preset: null },
+  slots: [{ index: 0, start: { kind: 'fixed', time: '08:00', raw: '08:00:00' }, stop: null, actions: [], supported: true, unsupported: [] }, { index: 1, start: { kind: 'fixed', time: '20:00', raw: '20:00:00' }, stop: null, actions: [], supported: true, unsupported: [] }],
+} as unknown as Schedule);
+
+test('the list names the place, colours its slots and finds a floor also by a room of it', () => {
+  const s = sched('one', saved()), room = sched('two', saved({ places: [{ kind: 'area', id: 'c', name: 'חדר ג', state: 'ready', floor_id: '1', floor_name: 'קומה 1', area_ids: ['c'] }], slots: ['off', 'off'] })), plain = sched('three', null);
+  expect(devicesLine(s)).toBe('קומה 2 · תאורה');
+  expect([targetFloor(s.target!), targetFloor(room.target!)]).toEqual(['', 'קומה 1']);
+  expect(slotChips(s.slots[0], s)).toEqual([{ label: 'הדלקה', tone: 'light', devices: ['קומה 2'], lowering: false }]);
+  expect(slotSegments(s.slots, null, s.target).map((x) => x.tone)).toEqual(['light', 'off']);
+  const ids = (f: object) => filterSchedules([s, room, plain], { ...NO_FILTERS, ...f }).map((x) => x.id);
+  expect(ids({ floor: '2' })).toEqual(['one']);
+  expect(ids({ area: 'b' })).toEqual(['one']);
+  expect(ids({ area: 'c' })).toEqual(['two']);
+  expect(ids({ q: 'קומה 2' })).toEqual(['one']);
+  expect(placeOptions([s, room], 'floor').map((o) => o.label)).toEqual(['קומה 1', 'קומה 2']);
+  expect(placeOptions([s, room], 'area').map((o) => o.label)).toEqual(['חדר ג']);
+  expect(groupSchedules([s, room], 'floor').map((g) => g.label)).toEqual(['קומה 1', 'קומה 2']);
+  expect(targetLine([{ name: 'א' }, { name: 'ב' }, { name: 'ג' }], KINDS.slice(0, 2))).toBe('א ועוד 2 · תאורה, מיזוג');
+});
+
+test('an unchanged schedule sends back exactly what it was given', () => {
+  const s = sched('one', saved());
+  const d = draftFromSchedule(s);
+  expect(d.target).toEqual({ places: [{ kind: 'floor', id: '2' }], kinds: ['lighting'], excluded: ['r1'], slots: ['on', 'off'] });
+  expect(withTurns(d.slots, d.target).map((x) => x.turn)).toEqual(['on', 'off']);
+  expect('target' in draftFromSchedule(sched('three', null))).toBe(false);
+  expect(turnOf(slot('08:00:00', 'off'))).toBe('off');
+});
+
+const now = (slots: TargetNow['slots']): TargetNow => ({ state: 'ready', members: [], left_out: [], places: [], slots });
+
+test('the lines: what it would do now, who is not in, and what happened in a run', () => {
+  expect(effectLines(now([{ action: 'off', count: 34, send: 12 }, { action: 'off', count: 34, send: 12 }]))).toEqual(['חל על 34 התקנים. אילו פעל עכשיו: 12 ייכבו, 22 כבר כבויים.']);
+  expect(effectLines(now([{ action: 'on', count: 1, send: 1 }, { action: 'off', count: 0, send: 0 }]))).toEqual(['חל על התקן אחד. אילו פעל עכשיו, הוא יידלק.', 'כיבוי: אין כרגע במקום הזה מה לכבות.']);
+  const out = (reason: string) => ({ entity_id: reason, name: 'א', area_name: null, reason, reason_label: 'סיבה' });
+  expect(leftOutText([out('protected'), out('protected')])).toBe('2 לא נכללים, כי מנהל סימן אותם כמוגנים.');
+  expect(leftOutText([out('protected'), out('other')])).toBe('2 לא נכללים.');
+  const run = (result: string, detail: object | null = null) => runText({ started_at: '', slot: 0, result, detail });
+  expect(run('sent', { sent: 12 })).toBe('נשלח ל־12 התקנים');
+  expect(run('sent', { sent: 12, lost: 0 }), 'the viewer may see none of those that were skipped').toBe('נשלח ל־12 התקנים');
+  for (const d of [{}, { sent: 0 }]) expect(run('sent', d), 'the viewer may see none of them').toBe('נשלח');
+  expect(run('later'), 'as it should be, so not "not done"').toBe('לא נדרש: תזמון מאוחר יותר כבר פועל על ההתקנים');
+  expect(run('before_save')).toBe('לא נדרש: השעה הייתה לפני השמירה');
+  expect(run('unsure')).toBe('לא בוצע: התזמון החד־פעמי נמחק או כובה כשהמערכת הייתה מנותקת');
+  expect(run('sent', { sent: 4, by_later: 1 })).toBe('נשלח ל־4 התקנים. התקן אחד הושאר לתזמון מאוחר יותר.');
+  expect(run('sent', { sent: 4, by_later: 3, not_sent: 2 })).toBe('נשלח ל־4 התקנים. 3 התקנים הושארו לתזמון מאוחר יותר. 2 התקנים לא קיבלו פקודה.');
+  expect(run('sent', { sent: 1, lost: 2, gone: ['אגף מערב'] })).toBe('נשלח להתקן אחד. 2 התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם. נמחק: אגף מערב.');
+  expect(run('late')).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
+  expect(run('refused', { code: 'bridge_not_paired' })).toBe('לא בוצע: רכיב החיבור אינו מחובר');
+  expect(run('late', { away_from: '2026-12-28T22:00:00', away_to: '2026-12-28T22:25:00' })).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה. לא היה חיבור בין 22:00 ל־22:25.');
+  expect(run('late', { away_from: null, away_to: null })).toBe('לא בוצע: עברו יותר מ־10 דקות מהשעה');
+  expect(run('gone', { gone: ['אגף מערב'] })).toBe('לא בוצע: המקום נמחק');
+  expect(run('sent', { sent: 9, not_sent: 2, by_person: 1 })).toBe('נשלח ל־9 התקנים. לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן. 2 התקנים לא קיבלו פקודה.');
+  expect(run('sent', { sent: 9, not_sent: 40, by_person: 0, open: true }), 'the rest is still on its way').toBe('נשלח ל־9 התקנים. השליחה נמשכת.');
+  expect(run('something-new'), 'a word that is not known is never "done"').toBe('לא בוצע');
+});
+
+test('a schedule whose place is not in the system says so, and never the name of the action behind it', () => {
+  const action = { service: 'smplwise_bridge.run_target', entity_id: null, data: { target_id: 't1' }, lowering: false };
+  const s = { entities: [], target: null, warnings: [{ path: 'target', code: 'place_unknown', message: '' }], slots: [] } as never;
+  const slot = { index: 0, start: { kind: 'fixed', time: '22:00', raw: '22:00:00' }, stop: null, actions: [action] } as never;
+  expect(devicesLine(s)).toBe('המקום לא נמצא במערכת');
+  expect(slotChips(slot, s)).toMatchObject([{ label: 'אזור שלם', devices: ['המקום לא נמצא במערכת'] }]);
+  expect(slotSegments([slot])[0].title).toBe('22:00 · אזור שלם · המקום לא נמצא במערכת');
+});

@@ -40,6 +40,9 @@ import {
   type LoweringSummary,
   scheduleErrorText,
 } from './schedules-logic';
+import { getScheduleTarget, type SavedTargetNow } from '../api/schedule-targets';
+import './schedule-target-section';
+import { notDoneText, placeUnknown, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -283,7 +286,7 @@ export class ScheduleActions extends LitElement {
             (sl) => html`<label class="opt"><input type="radio" name="slot" .checked=${d.slot === sl.index} @change=${() => (this.dialog = { ...d, slot: sl.index })} data-run-slot=${sl.index} /><span><span class="n">${windowText(sl)}</span><small>${slotChips(sl, s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}</small></span></label>`,
           )}</div>`
         : html`<p>${s.slots[0] ? `${windowText(s.slots[0])} · ${slotChips(s.slots[0], s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}` : ''}</p>`}
-      ${runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
+      ${s.target || runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
       ${s.conditions.items.length ? html`<label class="check"><sw-toggle size="sm" labelHidden in-label label=${tr('להריץ גם אם התנאים אינם מתקיימים')} .checked=${d.skip} @change=${(e: Event) => (this.dialog = { ...d, skip: toggled(e) })} data-run-skip></sw-toggle>${tr('להריץ גם אם התנאים אינם מתקיימים')}</label>` : nothing}
       ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
       ${this.buttons('run', tr('הרץ'), tr('מריץ…'), d, () => (lowering ? this.askLoweringForRun(d) : void this.submit()), { disabled: !can })}
@@ -341,6 +344,10 @@ export class ScheduleDrawer extends LitElement {
   @state() private runs: RunItem[] | null = null;
   @state() private note: ActionResult | null = null;
   @state() private conflict = false;
+  @state() private targetNow: SavedTargetNow | null = null;
+  @state() private targetFailed = false;
+  private targetFor = '';
+  private targetTimer = 0;
   private runsFor = '';
 
 
@@ -448,6 +455,15 @@ export class ScheduleDrawer extends LitElement {
       font-variant-numeric: tabular-nums;
       flex: none;
     }
+    /* a run of a schedule on a place says why in a sentence */
+    .li .when {
+      flex: none;
+    }
+    .li span.what:last-child {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
     .muted {
       color: var(--dv-text-3);
     }
@@ -476,10 +492,36 @@ export class ScheduleDrawer extends LitElement {
       this.conflict = false;
       if (this.runsFor) void this.loadRuns(this.runsFor);
     }
+    if (changed.has('schedule')) void this.loadTarget();
     if (changed.has('open') && !this.open) {
       this.note = null;
       this.conflict = false;
     }
+  }
+
+  /** SCHEDULE-AREA-SCREEN-2850: who is in the place now, read again for each version of the schedule. */
+  private async loadTarget(again = false) {
+    const s = this.schedule;
+    const key = s?.target ? `${s.id}|${s.revision}` : '';
+    if (key === this.targetFor) return;
+    this.targetFor = key;
+    window.clearTimeout(this.targetTimer);
+    if (!again) this.targetNow = null;
+    this.targetFailed = false;
+    if (!s?.target) return;
+    try {
+      const now = await getScheduleTarget(s.id);
+      if (this.targetFor !== key) return;
+      this.targetNow = now;
+      if (now.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetFor === key && this.isConnected && this.open) { this.targetFor = ''; void this.loadTarget(true); } }, 10_000); // a large place goes out in parts
+    } catch {
+      if (this.targetFor === key) this.targetFailed = true;
+    }
+  }
+
+  /** The last runs of a schedule on a place say what was sent and why one was not. */
+  private targetRuns(now: SavedTargetNow) {
+    return now.runs.length ? now.runs.slice(0, 10).map((r) => html`<div class="li" data-target-run><span class="when">${whenLabel(r.started_at)}${r.detail?.manual ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${runText(r)}</span></div>`) : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`;
   }
 
   private async loadRuns(id: string) {
@@ -551,7 +593,7 @@ export class ScheduleDrawer extends LitElement {
         : html`<span class=${`chip ${s.enabled ? 'ok' : ''}`} data-drawer-toggle-state title=${this.disabledWhy(s, 'toggle')}>${s.enabled ? tr('פעיל') : tr('מושבת')}</span>`}</div>
       <section class="sect" data-section="when">
         <h4>${aIcon('clock')}${tr('מתי')}</h4>
-        <sw-schedule-bar .slots=${s.slots} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
+        <sw-schedule-bar .slots=${s.slots} .target=${s.target ?? null} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
         <div class="chips">
           <sw-day-chips .days=${s.days}></sw-day-chips>
           ${period ? html`<span class="chip info" data-period>${aIcon('calendar')}${period}</span>` : nothing}
@@ -559,6 +601,10 @@ export class ScheduleDrawer extends LitElement {
           <sw-schedule-markers .sensitive=${s.sensitive} .lowering=${s.lowering}></sw-schedule-markers>
         </div>
       </section>
+      ${s.target
+        ? html`<section class="sect" data-section="target"><h4>${aIcon('layers')}${tr('התקנים')}</h4>
+            <schedule-target-section readonly .places=${s.target.places} .kinds=${s.target.kinds} .now=${this.targetNow} ?failed=${this.targetFailed}></schedule-target-section></section>`
+        : nothing}
       <section class="sect" data-section="slots">
         <h4>${aIcon('play')}${tr('משבצות')} <span class="num">${s.slots.length}</span></h4>
         <div class="stack" style="gap:8px" data-drawer-slots>
@@ -567,7 +613,7 @@ export class ScheduleDrawer extends LitElement {
               <span class="w">${windowText(sl)}</span>
               <span class="acts">${slotChips(sl, s).map(
                 (c) => html`<span class="act"><i style=${`--c:${toneColor(c.tone)}`}></i><span>${c.label}<small>${c.devices.join(', ')}</small></span></span>`,
-              )}${sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
+              )}${placeUnknown(s) ? nothing : sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
             </div>`,
           )}
         </div>
@@ -587,10 +633,10 @@ export class ScheduleDrawer extends LitElement {
       <section class="sect" data-section="runs">
         <h4>${aIcon('history')}${tr('הרצות אחרונות')}</h4>
         <div class="stack" style="gap:6px" data-drawer-runs>
-          ${this.runs === null
+          ${s.target && this.targetNow ? this.targetRuns(this.targetNow) : this.runs === null
             ? html`<div class="li"><span class="muted">${tr('טוען…')}</span></div>`
             : this.runs.length
-              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span>${RESULT_LABEL[r.result]}</span></div>`)
+              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${r.detail.not_done ? notDoneText(r.detail.not_done) : RESULT_LABEL[r.result]}</span></div>`)
               : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`}
         </div>
       </section>

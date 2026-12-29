@@ -88,6 +88,7 @@ import * as t83 from './en/i18n/msg/plan-editor';
 import * as t84 from './en/i18n/msg/plan-studio';
 import * as t85 from './en/i18n/msg/plan-view-card';
 import * as t86 from './en/i18n/msg/plan-wizard';
+import * as t2850s from './en/i18n/msg/schedule-targets'; // SCHEDULE-AREA-SCREEN-2850
 import * as t87 from './en/i18n/msg/screens';
 import * as t88 from './en/i18n/msg/shell';
 import * as t2830s from './en/i18n/msg/stickers';
@@ -284,6 +285,7 @@ export const PACK: LangPack = {
   'i18n/msg/plan-studio': t84,
   'i18n/msg/plan-view-card': t85,
   'i18n/msg/plan-wizard': t86,
+  'i18n/msg/schedule-targets': t2850s,
   'i18n/msg/screens': t87,
   'i18n/msg/shift-area': t2820s,
   'i18n/msg/sub-areas': t2850a,

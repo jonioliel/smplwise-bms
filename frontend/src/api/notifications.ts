@@ -423,6 +423,7 @@ export const SOURCE_CATALOG: readonly SourceInfo[] = [
   S('opening.left_open', tr('דלת / חלון נשארו פתוחים'), 'doors', 'alert', 'doorOpen'),
   S('alarm.state', tr('אזעקה הופעלה / נוטרלה'), 'doors', 'info', 'shield'),
   S('schedule.not_confirmed', tr('תזמון לא בוצע'), 'automations', 'alert', 'clock'),
+  S('schedule.partial', tr('תזמון ממשיך על חלק מהמקום'), 'automations', 'alert', 'clock'), // SCHEDULE-AREA-TARGET-2850
   S('automation.failed', tr('אוטומציה נכשלה'), 'automations', 'alert', 'bolt'),
   S('automation.notify', tr('הודעה מאוטומציה'), 'automations', 'alert', 'bolt'),
   S('bulk.partial', tr('פעולה קבוצתית הסתיימה בחלקה'), 'automations', 'info', 'layers'),
@@ -547,6 +548,7 @@ const POLICY_SEED: readonly [string, number, number, Rule, boolean, boolean, boo
   ['device.unavailable', 900, DEDUPE_UNTIL_RESOLVED, 'scope', false, false, true],
   ['device.battery_low', 0, 86400, 'scope', false, false, true],
   ['schedule.not_confirmed', 0, 3600, 'managers', true, false, true],
+  ['schedule.partial', 0, 3600, 'managers', true, false, true],
   ['automation.failed', 0, 600, 'managers', true, false, true],
   ['automation.notify', 0, 600, 'scope', true, false, true],
   ['bulk.partial', 0, DEDUPE_UNTIL_RESOLVED, 'initiator', false, false, true],

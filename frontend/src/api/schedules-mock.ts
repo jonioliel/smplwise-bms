@@ -68,6 +68,8 @@ import {
   type TimeSpec,
   type TrashItem,
 } from './schedules';
+import { demoNow, demoPlaces, demoSaved, demoTarget } from './schedule-targets-mock';
+import type { SavedTargetNow, TargetNow, TargetPlaces, TargetSpec } from './schedule-targets';
 
 const DEMO_CONTROL_KEY = 'sw.demo.schedules';
 type DemoPersona = 'admin' | 'manager' | 'viewer' | 'none';
@@ -223,6 +225,8 @@ interface Seed {
   tags: string[];
   conditions: DraftConditions;
   slots: DraftSlot[];
+  /** A place instead of devices; the slots then have no actions. */
+  target?: TargetSpec;
   source: 'arx' | 'external';
   owner: PersonRef | null;
   created_at: string | null;
@@ -419,11 +423,11 @@ function readControl(): { persona: DemoPersona; availability: Availability; empt
 }
 
 function draftOf(s: Seed): ScheduleDraft {
-  return { name: s.name, weekdays: s.weekdays, start_date: s.start_date, end_date: s.end_date, repeat: s.repeat, tags: s.tags, conditions: s.conditions, slots: s.slots };
+  return { name: s.name, weekdays: s.weekdays, start_date: s.start_date, end_date: s.end_date, repeat: s.repeat, tags: s.tags, conditions: s.conditions, slots: s.slots, ...(s.target ? { target: s.target } : {}) };
 }
 
 function contentOf(s: Seed): unknown {
-  return { schedule_id: s.id, name: s.name, weekdays: s.weekdays, start_date: s.start_date, end_date: s.end_date, repeat_type: s.repeat, tags: s.tags, timeslots: timeslotsOf(s) };
+  return { schedule_id: s.id, name: s.name, weekdays: s.weekdays, start_date: s.start_date, end_date: s.end_date, repeat_type: s.repeat, tags: s.tags, timeslots: timeslotsOf(s), ...(s.target ? { target: s.target } : {}) };
 }
 
 function timeslotsOf(s: Seed): Record<string, unknown>[] {
@@ -608,6 +612,7 @@ export class ScheduleDemoStore {
         preset: detectPreset(s.conditions, sensor),
       },
       entities,
+      target: s.target ? demoTarget(s.target, DEMO_ENTITIES) : null,
       tags: [...s.tags],
       folder_id: s.folder_id,
       order: s.order,
@@ -669,7 +674,7 @@ export class ScheduleDemoStore {
       last_sync_at: new Date(Date.now() - 42_000).toISOString(),
       writable: this.writable,
       write_block: !this.settings.enabled ? 'feature_disabled' : this.availability === 'ok' ? null : this.availability === 'ha_unavailable' ? 'ha_unavailable' : 'component_missing',
-      capabilities: { tags: false, negative_sun_offset: false },
+      capabilities: { tags: false, negative_sun_offset: false, area_target: true },
       can: { view: this.canView, manage: this.canManage, sensitive: this.canSensitive, configure: admin, acknowledge: admin },
       counts: { visible: visible.length, enabled: visible.filter((s) => s.enabled).length, attention: admin ? this.reviewRows().filter((r) => r.issues.length).length : 0, hidden: admin ? 0 : null },
       settings: {
@@ -776,6 +781,23 @@ export class ScheduleDemoStore {
     return { entities, truncated: false };
   }
 
+  async targetPlaces(): Promise<TargetPlaces> {
+    await delay();
+    return clone(demoPlaces(DEMO_ENTITIES));
+  }
+
+  async targetPreview(t: TargetSpec): Promise<TargetNow> {
+    await delay();
+    return demoNow(t, DEMO_ENTITIES);
+  }
+
+  async targetNow(id: string): Promise<SavedTargetNow> {
+    await delay();
+    const s = this.find(id);
+    if (!s.target) fail(404, 'schedule_not_found', 'התזמון לא נמצא.');
+    return demoSaved(s.target, DEMO_ENTITIES, s.owner?.display_name ?? null, s.updated_at);
+  }
+
   async conditionCandidates(q: { q?: string; domain?: ConditionCandidate['domain'] }): Promise<{ entities: ConditionCandidate[]; truncated: boolean }> {
     await delay(60);
     const text = (q.q ?? '').trim().toLowerCase();
@@ -800,7 +822,7 @@ export class ScheduleDemoStore {
     draft.slots.forEach((sl, i) => {
       if (!parseTime(sl.start)) errors.push({ path: `slots[${i}].start`, code: 'time', message: 'שעת התחלה לא תקינה.' });
       if (sl.stop && !parseTime(sl.stop)) errors.push({ path: `slots[${i}].stop`, code: 'time', message: 'שעת סיום לא תקינה.' });
-      if (!sl.actions.length) errors.push({ path: `slots[${i}].actions`, code: 'required', message: 'לכל משבצת נדרשת פעולה.' });
+      if (!sl.actions.length && !draft.target) errors.push({ path: `slots[${i}].actions`, code: 'required', message: 'לכל משבצת נדרשת פעולה.' });
       const span = draftSlotSpan(sl, DEMO_SUN);
       if (span && sl.stop && span.end <= span.start) errors.push({ path: `slots[${i}].stop`, code: 'order', message: 'שעת הסיום לפני שעת ההתחלה.' });
       sl.actions.forEach((a, j) => {
@@ -889,6 +911,7 @@ export class ScheduleDemoStore {
       tags: [...draft.tags],
       conditions: clone(draft.conditions),
       slots: clone(canonicalDraft(draft).slots),
+      target: draft.target ? clone(draft.target) : undefined,
       source: 'arx',
       owner: JONI,
       created_at: now,
@@ -923,6 +946,7 @@ export class ScheduleDemoStore {
       tags: [...draft.tags],
       conditions: clone(draft.conditions),
       slots: clone(canonicalDraft(draft).slots),
+      target: draft.target ? clone(draft.target) : undefined,
       updated_at: new Date().toISOString(),
       owner: JONI,
     });
@@ -1012,7 +1036,7 @@ export class ScheduleDemoStore {
     return {
       items: this.trashItems.map((t) => {
         const b = this.build(t.seed);
-        return { trash_id: t.trash_id, schedule_id: t.seed.id, name: t.seed.name, deleted_at: t.deleted_at, expires_at: t.expires_at, deleted_by: t.deleted_by, entities: b.entities, sensitive: b.sensitive, can_restore: this.canManage && (!b.sensitive || this.canSensitive) && this.writable };
+        return { trash_id: t.trash_id, schedule_id: t.seed.id, name: t.seed.name, deleted_at: t.deleted_at, expires_at: t.expires_at, deleted_by: t.deleted_by, entities: b.entities, target: b.target, sensitive: b.sensitive, can_restore: this.canManage && (!b.sensitive || this.canSensitive) && this.writable };
       }),
     };
   }
