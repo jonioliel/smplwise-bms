@@ -131,13 +131,12 @@ def once(conn: sqlite3.Connection, core: dict[str, Any], left: dict[str, Any], d
     result = seen(conn, core["id"], due)
     if result is not None or started(conn, core, due):
         return None if result == "skipped" else "started"
+    if at < due.start:
+        return None  # it was gone before this hour, so nothing could start in it: a later disconnection at the same hour says nothing more
     # read from the whole list right after the connection was back: when it happened is not known
     blind = left["listed"] and bool(ha_history.gaps(conn, store._iso(at - dt.timedelta(seconds=GONE_S)), left["at"]))
-    if not blind:
-        if at < due.start:
-            return None
-        if abs(at - due.end) <= due.near:
-            return "started"
+    if not blind and abs(at - due.end) <= due.near:
+        return "started"
     now = switch(conn, core["entity_id"]) if core["repeat"] == "pause" else None
     if now is not None and now[0] == "off" and now[1] < due.start:
         return None  # it was off before its hour

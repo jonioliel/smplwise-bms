@@ -311,6 +311,27 @@ def test_once_that_is_gone_when_arx_is_back_is_not_done_but_said(world, home, mi
     assert len(said) == 1 and "Once" in said[0]["body"]
 
 
+@pytest.mark.parametrize("repeat", ["single", "pause"])
+def test_once_that_is_gone_is_said_once_and_not_after_every_disconnection(world, home, repeat):  # noqa: F811
+    """The next day Arx is disconnected at the same hour: what was gone before the hour could not start in it."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = once(c, repeat)
+    for day in range(3):
+        away(app, fake, 480)
+        fake.tick(1)
+        with app.state.db.connection() as conn:
+            schedules.MIRROR.apply_items(conn, [dict(i) for i in fake.items.values()], full=True)
+        if repeat == "pause" and not day:
+            switch_as_reported(app, fake, sid, fake.now().isoformat())
+        fake.tick(61)
+        late(app, s)
+        assert ran(app) == [(HOUR, "unsure")], day
+        fake.tick(86400 - 542)
+    said = notices(app, "schedule.not_confirmed")
+    assert len(said) == 1 and said[0]["count"] == 1 and home == []
+
+
 @pytest.mark.parametrize("minutes,result", [(3, "unsure"), (11, "late")])
 def test_once_that_was_turned_off_at_another_time_is_not_done_but_said(world, home, minutes, result):  # noqa: F811
     app, s, c, fake, _tr = world

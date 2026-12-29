@@ -78,6 +78,10 @@ out by hand.
   same for one that was turned off, when the home platform restarted since (the switch then has a new time).
 - A person who deletes such a schedule in the component's own screen exactly a minute after its slot, while the message of that slot was lost, looks like the component.
 - An ordinary schedule of a device that runs once and is gone already is not known as a later start.
+- A schedule that runs once, was turned off through Arx and was turned on again outside Arx: when its hour is missed nothing is said, since the last thing that is known of
+  it is that a person stopped it.
+- A sun time is computed again from the next sunrise or sunset, so the one of today can be off by a minute or two. When a fixed hour is that close to it, on the same
+  devices, the one that is taken as the later may not be the one that started later.
 - A wall switch, or the home platform itself, is not "somebody operated it through Arx": the schedule goes on with such a device.
 - A player or speaker without a power control is listed as one that cannot be turned off. A receiver with several zones is turned off at its main power control.
 - `sub_area` is refused when saving until the sub-areas are in the version (FLOOR-SUBAREAS-2850).
