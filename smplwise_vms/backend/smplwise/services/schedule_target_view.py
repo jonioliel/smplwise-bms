@@ -39,12 +39,20 @@ def expand(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any]:
     its devices, and one whose target this installation does not know, is returned as it is."""
     tid = None if core.get("target") else model.target_id(core)
     t = targets.load(ctx.conn, tid) if tid else None
-    if t is None or len(t.slots) != len(core["slots"]):
+    if t is None or len(t.slots) != len(core["slots"]) or t.schedule_id not in (None, core["id"]):  # (another one with the id: copied outside Arx)
         return core
     opened = {a: opener_of(ctx).slot(t, t.slots.index(a)) for a in set(t.slots)}
-    slots = [{**s, "actions": [{"service": _service(o.rows[e]["kind"], a, o.rows[e]["domain"]), "entity_id": e, "data": {}, "unknown_keys": []} for e in o.members]}
-             for s, a in zip(core["slots"], t.slots) for o in (opened[a],)]
-    return {**core, "slots": slots, "target": t, "opened": opened}
+    return {**core, "slots": [{**s, "actions": actions_of(opened[a], a)} for s, a in zip(core["slots"], t.slots)], "target": t, "opened": opened, "stored": core}
+
+
+def actions_of(o: targets.Opened, action: str) -> list[dict[str, Any]]:
+    """What a slot does now, as if it named the devices."""
+    return [{"service": _service(o.rows[e]["kind"], action, o.rows[e]["domain"]), "entity_id": e, "data": {}, "unknown_keys": []} for e in o.members]
+
+
+def stored(core: dict[str, Any]) -> dict[str, Any]:
+    """The schedule as the component holds it."""
+    return core.get("stored") or core
 
 
 def _kinds(kinds: list[str]) -> list[dict[str, Any]]:
@@ -56,7 +64,20 @@ def _reads(ctx: view.Ctx, entity_id: str) -> bool:
 
 
 def _wide(ctx: view.Ctx) -> bool:
-    return ctx.access.whole(view.VIEW) or ctx.access.whole(view.MANAGE)
+    """Of a device or a room whose place is not known (any more)."""
+    return ctx.access.wide(view.VIEW) or ctx.access.wide(view.MANAGE)
+
+
+def shown(ctx: view.Ctx, entity_ids: Any) -> list[str]:
+    """Those of the devices this person may see: every name and every number they get is of these."""
+    known = opener_of(ctx).kind
+    return [e for e in entity_ids if (_reads(ctx, e) if e in known else _wide(ctx))]
+
+
+def hidden_exclusions(ctx: view.Ctx, t: targets.Target) -> list[str]:
+    """The ones this person is not shown: a save of theirs keeps them."""
+    seen = set(seen_exclusions(ctx, t))
+    return [r for r in t.excluded if r not in seen]
 
 
 def seen_exclusions(ctx: view.Ctx, t: targets.Target) -> list[str]:
@@ -80,7 +101,7 @@ def summary(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any] | None:
         floor = op.there.floors.get(floor_id or "")
         places.append({"kind": p["kind"], "id": p["id"], "name": now["name"], "state": now["state"], "floor_id": floor_id if floor else None, "floor_name": floor["name"] if floor else None,
                        "area_ids": [r for r in rooms if _wide(ctx) or any(_reads(ctx, e["entity_id"]) for e in op.by_room.get(r, ()))]})
-    return {"places": places, "kinds": _kinds(t.kinds), "slots": t.slots, "excluded": seen_exclusions(ctx, t), "member_count": len({e for o in core["opened"].values() for e in o.members})}
+    return {"places": places, "kinds": _kinds(t.kinds), "slots": t.slots, "excluded": seen_exclusions(ctx, t), "member_count": len(shown(ctx, {e for o in core["opened"].values() for e in o.members}))}
 
 
 def _is_on(e: dict[str, Any]) -> bool | None:
@@ -89,13 +110,16 @@ def _is_on(e: dict[str, Any]) -> bool | None:
     return e["state"] not in ("off", "standby")
 
 
-def _listing(op: targets.Opener, opened: dict[str, targets.Opened], slots: list[str], joined: dict[str, str]) -> dict[str, Any]:
+def _listing(ctx: view.Ctx, opened: dict[str, targets.Opened], slots: list[str], joined: dict[str, str]) -> dict[str, Any]:
     """What both lists share. `opened`: per action."""
+    op = opener_of(ctx)
     rows: dict[str, dict[str, Any]] = {}
     left: dict[str, dict[str, Any]] = {}
     for o in opened.values():
         rows.update({**o.rows, **o.taken})
         left.update((x["entity_id"], x) for x in o.left_out)
+    seen = set(shown(ctx, [*rows, *left]))
+    rows = {eid: e for eid, e in rows.items() if eid in seen}
     out = {eid for o in opened.values() for eid in o.taken}
     by_id = {e["entity_id"]: e for e in op.entities}
     rank = {p: n for n, p in enumerate(targets.KINDS)}
@@ -106,9 +130,9 @@ def _listing(op: targets.Opener, opened: dict[str, targets.Opened], slots: list[
     states = [o.state for o in opened.values()]
     return {
         "state": next((s for s in states if s not in ("ready", "empty")), "ready" if "ready" in states else "empty"), "members": members,
-        "left_out": [{"entity_id": eid, "name": x["name"], "area_name": by_id[eid].get("area_name"), "reason": x["reason"], "reason_label": x["reason_label"]} for eid, x in left.items() if eid not in rows],
+        "left_out": [{"entity_id": eid, "name": x["name"], "area_name": by_id[eid].get("area_name"), "reason": x["reason"], "reason_label": x["reason_label"]} for eid, x in left.items() if eid in seen and eid not in rows],
         "places": [{"kind": p["kind"], "id": p["id"], "name": p["name"], "state": p["state"]} for p in first.places],
-        "slots": [{"action": a, "count": len(opened[a].members), "send": len(opened[a].targets)} for a in slots],
+        "slots": [{"action": a, "count": len(seen.intersection(opened[a].members)), "send": len(seen.intersection(opened[a].send))} for a in slots],
     }
 
 
@@ -133,7 +157,13 @@ def preview_payload(ctx: view.Ctx, principal: Principal, spec: dict[str, Any], s
         t = visible(ctx, schedule_id).get("target")
         joined = _joined(ctx.conn, t.id) if t is not None else {}
     spec, opened = targets.preview(ctx.conn, principal, spec, opener_of(ctx))
-    return _listing(opener_of(ctx), opened, spec["slots"], joined)
+    return _listing(ctx, opened, spec["slots"], joined)
+
+
+def _run(ctx: view.Ctx, r: sqlite3.Row) -> dict[str, Any]:
+    d = json.loads(r["detail_json"] or "{}")
+    return {"started_at": r["started_at"], "slot": r["slot"], "result": r["result"],
+            "detail": {**d, **{k: len(shown(ctx, d.get(k) or [])) for k in ("members", "sent", "left_out", "lost")}}}
 
 
 def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
@@ -143,11 +173,11 @@ def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
     if t is None:
         raise ApiError(404, "not_found", "התזמון הזה בנוי מהתקנים, לא ממקום.")
     names = {targets.registry_key(e): e.get("name") for e in opener_of(ctx).entities}
-    out = _listing(opener_of(ctx), core["opened"], t.slots, _joined(ctx.conn, t.id))
+    out = _listing(ctx, core["opened"], t.slots, _joined(ctx.conn, t.id))
     out.update(
-        kinds=_kinds(t.kinds), excluded=[{"registry_id": r, "name": names.get(r) or t.excluded[r]} for r in seen_exclusions(ctx, t)], others=any(o.lost for o in core["opened"].values()),
+        kinds=_kinds(t.kinds), excluded=[{"registry_id": r, "name": names.get(r) or t.excluded[r]} for r in seen_exclusions(ctx, t)],
         saved_by=t.saved_by_username or None, saved_at=t.saved_at,
-        runs=[{"started_at": r["started_at"], "slot": r["slot"], "result": r["result"], "detail": json.loads(r["detail_json"] or "{}")} for r in ctx.conn.execute(
+        runs=[_run(ctx, r) for r in ctx.conn.execute(
             "SELECT started_at, slot, result, detail_json FROM schedule_target_runs WHERE schedule_id = ? ORDER BY started_at DESC LIMIT ?", (schedule_id, RUNS_SHOWN)).fetchall()])
     return out
 

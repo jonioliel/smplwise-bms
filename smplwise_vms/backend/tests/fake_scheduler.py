@@ -42,6 +42,7 @@ TOP_KEYS = {"weekdays", "start_date", "end_date", "timeslots", "repeat_type", "n
 SLOT_KEYS = {"start", "stop", "conditions", "condition_type", "track_conditions", "actions"}
 ACTION_KEYS = {"service", "entity_id", "service_data"}
 COND_KEYS = {"entity_id", "attribute", "value", "match_type"}
+RUN_TARGET = "smplwise_bridge.run_target"  # its action in the component; the service only tells Arx that the slot acts
 BRIDGE_OPS = {"add", "edit", "remove", "copy", "run", "enable", "disable"}
 
 
@@ -88,6 +89,7 @@ class FakeScheduler:
         self.bridge_calls: list[dict[str, Any]] = []
         self.actions_fired: list[dict[str, Any]] = []
         self.on_action: Callable[[str, str, dict[str, Any]], None] | None = None
+        self.on_target: Callable[[dict[str, Any]], None] | None = None  # the bridge's run_target service was called
         self.fail_next: dict[str, str] = {}
         self.timeout_next: set[str] = set()
         self.denied_entities: set[str] = set()  # entities the calling (non-admin) user may not control -> `unauthorized`
@@ -323,6 +325,8 @@ class FakeScheduler:
         for a in slot["actions"] if run_actions else []:
             fired = {"service": a["service"], "entity_id": a.get("entity_id"), "data": dict(a.get("service_data") or {}), "schedule_id": sid, "slot": index}
             self.actions_fired.append(fired)
+            if a["service"] == RUN_TARGET and self.on_target:
+                self.on_target(fired["data"])
             if self.on_action and a.get("entity_id"):
                 self.on_action(a["service"], a["entity_id"], dict(a.get("service_data") or {}))
         self._sync_state(sid)
@@ -644,6 +648,10 @@ class FakeScheduler:
                     return "invalid_payload", f"{path}.conditions"
             for ai, a in enumerate(s["actions"]):
                 apath = f"{path}.actions[{ai}]"
+                if isinstance(a, dict) and a.get("service") == RUN_TARGET and tuple(map(int, self.bridge_version.split("."))) >= (0, 11):  # SCHEDULE-AREA-TARGET-2850
+                    if set(a) != {"service", "service_data"} or set(a["service_data"]) != {"target_id"} or len(s["actions"]) != 1:
+                        return "invalid_payload", apath
+                    continue
                 if not isinstance(a, dict) or set(a) - ACTION_KEYS or not a.get("entity_id"):
                     return "invalid_payload", apath
                 service, eid = a.get("service"), a["entity_id"]

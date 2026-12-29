@@ -30,6 +30,8 @@ from . import door_path_guard as guard
 from . import door_run_guard, ha_bridge, ha_sync, schedule_identity, service_identity
 from . import schedule_model as model
 from . import schedule_policy as policy
+from . import schedule_target_view as place_view
+from . import schedule_targets as targets
 from . import schedule_view as view
 from . import schedules as store
 from ..test_reset import register_reset
@@ -210,21 +212,91 @@ class Evaluation:
         self.classes: list[str] = []
         self.entities: list[str] = []
         self.pairs: list[tuple[str, str, str]] = []  # (service, entity, class)
+        # SCHEDULE-AREA-TARGET-2850 (a draft with `target`)
+        self.draft: dict[str, Any] = {}  # what is judged: the draft itself, or with the devices its place opens to now as the actions
+        self.spec: dict[str, Any] | None = None  # the place that is being saved
+        self.kept: targets.Target | None = None  # ... or the saved one the draft leaves as it is
 
 
-def evaluate(w: W, draft: dict[str, Any], old_core: dict[str, Any] | None, *, creating: bool, inherited_days: list[str] | None = None) -> Evaluation:
+def _judge_place(w: W, draft: dict[str, Any], ev: Evaluation, kept: dict[str, Any] | None) -> dict[str, Any]:
+    """SCHEDULE-AREA-TARGET-2850: check the place of a draft and return the draft with the devices it opens to now as its actions, so everything
+    after this judges what the schedule would do. `kept`: the schedule whose place stays with whoever chose it when the draft asks for the same."""
+    spec, slots = draft["target"], draft.get("slots") or []
+
+    def bad(path: str, message: str, code: str = "validation") -> None:
+        ev.errors.append({"path": path, "code": code, "message": message})
+
+    if any(s.get("actions") for s in slots):
+        bad("slots", "תזמון על מקום שלם לא מקבל גם התקנים. בחרו מקום או התקנים.")
+    elif len(spec["slots"]) != len(slots):
+        bad("target.slots", "לכל משבצת יש לבחור הדלקה או כיבוי.")
+    if not view.place_targets(w.ctx):
+        bad("target", PROMOTED["bridge_too_old_for_action"][1], "bridge_too_old_for_action")
+    if ev.errors:
+        return draft
+    old: targets.Target | None = (kept or {}).get("target")
+    if old is not None:
+        spec = {**spec, "excluded": list(dict.fromkeys([*spec["excluded"], *place_view.hidden_exclusions(w.ctx, old)]))}
+    if kept is not None and old is not None and targets.same(old, spec):
+        ev.kept, opened = old, kept["opened"]
+    else:
+        try:
+            ev.spec, opened = targets.preview(w.conn, w.principal, spec, place_view.opener_of(w.ctx), audited=False)
+        except ApiError as exc:
+            if exc.status == 403:
+                ev.denials.append(exc)
+            elif exc.status == 422:
+                bad("target." + str(((exc.details or {}).get("fields") or ["places"])[0]), exc.user_message)
+            else:
+                raise
+            return draft
+    return {**draft, "slots": [{**s, "actions": [{k: a[k] for k in ("service", "entity_id", "data")} for a in place_view.actions_of(opened[act], act)]} for s, act in zip(slots, spec["slots"])]}
+
+
+def _write_place(w: W, ev: Evaluation, draft: dict[str, Any], schedule_id: str | None = None) -> dict[str, Any]:
+    """The draft as the component gets it: one action with the target's id in every slot. A new target is written here, before anything is sent, so a
+    slot that acts at once finds it. One the component never got is cleared later (`targets.prune`)."""
+    if not draft.get("target"):
+        return draft
+    if ev.kept is not None:
+        tid = ev.kept.id if schedule_id is not None else targets.copy_target(w.conn, ev.kept)
+    else:
+        tid = targets.save_target(w.conn, w.principal, schedule_id, ev.spec or draft["target"], place_view.opener_of(w.ctx))
+    return {**draft, "slots": [{**s, "actions": [model.run_action(tid)]} for s in draft["slots"]]}
+
+
+def _place_draft(core: dict[str, Any]) -> dict[str, Any]:
+    """`draft_from_core`, with the place of a schedule on a place."""
+    out = draft_from_core(place_view.stored(core))
+    if core.get("target"):
+        out.update(target=targets.spec_of(core["target"]), slots=[{**s, "actions": []} for s in out["slots"]])
+    return out
+
+
+def _asked(draft: dict[str, Any]) -> str:
+    """What a draft on a place asks for: its content has a new id every time, so a second press is known by this."""
+    return hashlib.sha256(model.canonical(draft).encode("utf-8")).hexdigest()[:16]
+
+
+def evaluate(w: W, draft: dict[str, Any], old_core: dict[str, Any] | None, *, creating: bool, inherited_days: list[str] | None = None, kept: dict[str, Any] | None = None) -> Evaluation:
     """Validation (422 problems as data) then the caller's rights over the draft's actions and the locked-condition rule
     (403 denials as ApiErrors). Nothing is raised here: the caller chooses (POST raises, preview reports). Entities are
     looked up as the CALLER sees them (`view.ScopedCtx`): one they cannot read is `entity_unknown`."""
     ctx = w.ctx
     sctx = view.ScopedCtx(ctx)
     ev = Evaluation()
+    if old_core is not None:
+        kept, old_core = old_core, place_view.stored(old_core)
+    asked = draft
+    ev.draft = draft = _judge_place(w, draft, ev, kept) if draft.get("target") else draft
+    refused, ev.errors = ev.errors, []
     for slot in draft.get("slots") or []:
         for a in slot.get("actions") or []:
             if a.get("entity_id"):
                 ctx.preload([a["entity_id"]])
     ctx.preload([c["entity_id"] for c in (draft.get("conditions") or {}).get("items") or [] if c.get("entity_id")])
-    ev.errors, ev.warnings = model.validate_draft(draft, sctx, old=old_core, creating=creating, inherited_days=inherited_days)
+    ev.errors, ev.warnings = model.validate_draft(asked, sctx, old=old_core, creating=creating, inherited_days=inherited_days)
+    ev.errors = refused + ev.errors
     lock = condition_lock(ctx, old_core, draft)
     if lock is not None:  # a locked / unreadable condition is a 403 of its own, not "unknown entity"
         ev.errors = [e for e in ev.errors if not (e["code"] == "entity_unknown" and e["path"].startswith("conditions.items"))]
@@ -556,7 +628,7 @@ def _same_create(w: W, meta: dict[str, Any]) -> tuple[int, dict[str, Any]] | Non
     op = w.conn.execute("SELECT * FROM schedule_ops WHERE id = ?", (op["id"],)).fetchone()
     if op["status"] == "ok":
         row = store.cache_row(w.conn, op["schedule_id"])
-        if row is None or model.fingerprint(store.item_of(row)) != meta["fp"]:
+        if row is None or model.fingerprint(store.item_of(row)) != store._op_field(op, "fp"):
             return None  # deleted or changed since: this is a new schedule
         if meta["enabled"] and not model.normalize(store.item_of(row))["enabled"]:
             return None  # switched off since: an active one is asked for, and is made
@@ -609,7 +681,7 @@ def reread(w: W, schedule_id: str) -> sqlite3.Row | None:
 
 
 def schedule_view_of(w: W, row: sqlite3.Row, *, detail: bool = False) -> dict[str, Any]:
-    w.ctx.preload(model.action_entities(model.normalize(store.item_of(row))) + [row["entity_id"] or ""])
+    w.ctx.preload(model.action_entities(view.core_of(w.ctx, store.item_of(row))) + [row["entity_id"] or ""])
     meta = store.meta_rows(w.conn).get(row["schedule_id"])
     runs = view.last_runs(w.conn, [row["schedule_id"]])
     return view.build_schedule(w.ctx, row, meta, runs.get(row["schedule_id"]), detail=detail)
@@ -637,7 +709,7 @@ def find_visible(w: W, schedule_id: str) -> tuple[sqlite3.Row, dict[str, Any]]:
     row = store.cache_row(w.conn, schedule_id)
     if row is None:
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
-    core = model.normalize(store.item_of(row))
+    core = view.core_of(w.ctx, store.item_of(row))
     w.ctx.preload(model.action_entities(core) + [c["entity_id"] for c in core["conditions"]["items"] if c["entity_id"]])
     if not view.is_visible(w.ctx, core):
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
@@ -650,7 +722,7 @@ def fresh(w: W, schedule_id: str) -> tuple[dict[str, Any], sqlite3.Row, dict[str
     if item is None:
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
     row = store.cache_row(w.conn, schedule_id)
-    core = model.normalize(item)
+    core = view.core_of(w.ctx, item)
     w.ctx.preload(model.action_entities(core) + [c["entity_id"] for c in core["conditions"]["items"] if c["entity_id"]])
     if not view.is_visible(w.ctx, core):
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
@@ -691,7 +763,7 @@ MISMATCH = ApiError(409, "idempotency_conflict", "מפתח הבקשה כבר ש�
 
 def visible_view(w: W, row: sqlite3.Row) -> dict[str, Any]:
     """The schedule as the caller may see it - 404 when a reduced-rights caller (or a schedule that turned out hidden) may not."""
-    core = model.normalize(store.item_of(row))
+    core = view.core_of(w.ctx, store.item_of(row))
     w.ctx.preload(model.action_entities(core) + [c["entity_id"] for c in core["conditions"]["items"] if c["entity_id"]])
     if not view.is_visible(w.ctx, core):
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
@@ -769,10 +841,10 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         ev = evaluate(w, draft, None, creating=True)
         if ev.errors:
             raise problem_error(ev.errors)
-        guard.check_schedule(w.conn, draft, None)  # CR-033 D8
+        guard.check_schedule(w.conn, ev.draft, None)  # CR-033 D8
         if ev.denials:
             raise ev.denials[0]
-        schedule_identity.check(w.conn, w.principal, draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
+        schedule_identity.check(w.conn, w.principal, ev.draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, conditions=cond_entities(draft))
         check_lowering(ev.lowering, confirm_lowering)
         if enabled:
@@ -780,11 +852,15 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
         payload = model.to_component_payload(draft, None)
-        meta = {"name": draft.get("name") or "", "fp": model.fingerprint(payload), "enabled": bool(enabled)}
+        meta = {"name": draft.get("name") or "", "enabled": bool(enabled), **({"asked": _asked(draft)} if draft.get("target") else {"fp": model.fingerprint(payload)})}
         same = _same_create(w, meta)
         if same is not None:
             return same
         w.writable(again=True)
+        if draft.get("target"):
+            draft = _write_place(w, ev, draft)
+            payload = model.to_component_payload(draft, None)
+            meta["fp"] = model.fingerprint(payload)
         op_id, again = _begin(w, client_request_id, "create", None, "create", meta)
         if again:
             return again
@@ -827,17 +903,18 @@ def update(w: W, schedule_id: str, draft: dict[str, Any], base_revision: str, cl
         ev = evaluate(w, draft, core, creating=False)
         if ev.errors:
             raise problem_error(ev.errors)
-        guard.check_schedule(w.conn, draft, core)  # CR-033 D8
+        guard.check_schedule(w.conn, ev.draft, core)  # CR-033 D8
         if ev.denials:
             raise ev.denials[0]
-        schedule_identity.check(w.conn, w.principal, draft, op="edit", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
-        diff = model.diff_summary(core, draft)
+        schedule_identity.check(w.conn, w.principal, ev.draft, op="edit", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, conditions=cond_entities(draft))
         check_lowering(ev.lowering, confirm_lowering)
         if core.get("enabled"):
             save_step_up(w, ev.pairs)  # R6RA-02: an edit of an enabled schedule goes live at once
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
+        draft = _write_place(w, ev, draft, schedule_id)
+        diff = model.diff_summary(place_view.stored(core), draft)
         payload = model.to_component_payload(draft, item)
         if not payload:
             return 200, {"schedule": schedule_view_of(w, row), "op_id": None}
@@ -883,6 +960,8 @@ def set_enabled(w: W, schedule_id: str, enable: bool, client_request_id: str, co
                 raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
         else:
             old_rights(w, core, cls, strict=enable)
+        if enable and core.get("target") and not view.place_targets(w.ctx):
+            raise ApiError(503, "bridge_too_old_for_action", PROMOTED["bridge_too_old_for_action"][1])
         if enable and not core["enabled"]:
             # SCHEDIMPACT-295 (review 4 V-02): enabling sets the CURRENT content going again - judged like a new schedule of a local person
             schedule_identity.check(w.conn, w.principal, core, op="enable", request_id=w.request_id)
@@ -984,7 +1063,7 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         alarm_code = None
         if not str(core["entity_id"] or "").startswith("switch."):
             raise ApiError(422, "validation", "לתזמון אין מתג; אי אפשר להריץ אותו.")  # the component answers a run of a missing entity with a silent success
-        at = _slot_time(core, slot_index, w)
+        at = _slot_time(core, slot_index, w) if not core.get("target") else ""
         with _RATE_LOCK:  # CD2-19: taken after the refusals above - a refused run-now never blocks the next one
             last = _LAST_RUN.get(schedule_id)
             now = time.monotonic()
@@ -1000,8 +1079,12 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
             with _RATE_LOCK:
                 _LAST_RUN.pop(schedule_id, None)
             return again
+        run_id = None
         try:
-            bridge_call(w, "run", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], time_=at, skip_conditions=skip_conditions, sensitive=cls["sensitive"])
+            if core.get("target"):
+                run_id = _run_place(w, op_id, item, core, slot_index, skip_conditions)
+            else:
+                bridge_call(w, "run", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], time_=at, skip_conditions=skip_conditions, sensitive=cls["sensitive"])
         except ApiError as exc:
             if exc.code == "scheduler_timeout" or (exc.details or {}).get("outcome") == "unknown":
                 # FIX-AUTOMATION3-2571 (VD3-04 item 4, R6AD-04): the run may have started - the gap stays (no immediate second press), audited
@@ -1016,9 +1099,35 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         with _RATE_LOCK:
             _UNKNOWN_RUN.discard(schedule_id)
         store.finish_op(w.conn, op_id, "ok", schedule_id=schedule_id)
-        run_id = store.record_run_now(w.conn, schedule_id, slot_index, cls["sensitive"])
+        run_id = run_id or store.record_run_now(w.conn, schedule_id, slot_index, cls["sensitive"])
         w.audit("schedule.run", "allowed", schedule_id, op_id=op_id, slot_index=slot_index, skip_conditions=bool(skip_conditions), entities=[e for _, e, _ in pairs], sensitive=cls["sensitive"])
         return 202, {"run_id": run_id, "note": "הבקשה נשלחה; התוצאה תופיע בהרצות."}
+
+
+NOT_RUN = {
+    "busy": ApiError(409, "bulk_in_progress", "פעולה אחרת עדיין רצה על חלק מההתקנים במקום הזה. נסו שוב כשתסתיים.", retryable=True),
+    "gone": ApiError(409, "place_gone", "המקום של התזמון נמחק. בחרו מקום אחר בעריכת התזמון."),
+    "too_many": ApiError(409, "too_many_devices", "במקום הזה יש יותר התקנים ממה שתזמון אחד יכול להפעיל. בחרו מקום קטן יותר."),
+    "unread": ApiError(503, "ha_unavailable", "רשימת החדרים עוד לא נקראה. נסו שוב בעוד רגע.", retryable=True),
+    "refused": ApiError(409, "place_refused", "מי שבחר את המקום כבר לא יכול להפעיל בו התקנים. שמרו את המקום מחדש בעריכת התזמון."),
+}
+
+
+def _run_place(w: W, op_id: str, item: dict[str, Any], core: dict[str, Any], slot_index: int, skip_conditions: bool) -> str:
+    """SCHEDULE-AREA-TARGET-2850: "run now" of a schedule on a place. Arx sends it, not the component: outside its hour the component's message about the
+    slot would not be taken (services/schedule_target_events.py). It is the presser's own command, to what they may operate."""
+    t: targets.Target = core["target"]
+    now = store.MIRROR.now()
+    if not skip_conditions and store.MIRROR._conditions_fail(w.conn, item, slot_index, tracked=True):
+        return store.record_run_now(w.conn, core["id"], slot_index, False, now, skipped=True)
+    if store.MIRROR.db is None:
+        raise NOT_RUN["unread"]
+    with unlocked(w.conn):
+        done = targets.attempt(store.MIRROR.db, w.settings, t.id, slot_index, store._iso(now), wait_s=0, actor=w.principal)
+    if done.result in NOT_RUN:
+        store.finish_op(w.conn, op_id, "failed", error=done.result)
+        raise NOT_RUN[done.result]
+    return store.record_run_now(w.conn, core["id"], slot_index, False, now)
 
 
 # SCHED-NESTED-2580: a run-now of a slot that runs a script / a scene is judged for what that item reaches, exactly as running it directly
@@ -1157,28 +1266,31 @@ def split(w: W, schedule_id: str, base_revision: str, days: list[str], name: str
                                                     days=' '.join(dn.day_short(d, lang) for d in moving)))[:model.MAX_NAME]
         # the new schedule is a CREATE: the same checks, code and confirmation as any other (review M1)
         _no_locked_conditions(w, core, "לפצל")
-        nd = draft_from_core(core)
+        nd = _place_draft(core)
         nd.update(name=new_name, weekdays=moving)
         if not policy.CAPABILITIES["tags"]:
             nd["tags"] = []
-        ev = evaluate(w, nd, None, creating=True)
+        ev = evaluate(w, nd, None, creating=True, kept=core)
         if ev.errors:
             raise problem_error(ev.errors)
-        guard.check_schedule(w.conn, nd, None)  # CR-033 D8 / SEC-WXD M1: the new schedule is a create for the editor block too
+        guard.check_schedule(w.conn, ev.draft, None)  # CR-033 D8 / SEC-WXD M1: the new schedule is a create for the editor block too
         if ev.denials:
             raise ev.denials[0]
-        schedule_identity.check(w.conn, w.principal, nd, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
+        schedule_identity.check(w.conn, w.principal, ev.draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, moved_days=moving)
         check_lowering(ev.lowering, confirm_lowering)
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
-        new_payload = {"weekdays": moving, "timeslots": [model.writable_slot(t) for t in item.get("timeslots") or [] if isinstance(t, dict)], "repeat_type": core["repeat"], "name": new_name}
-        if core["start_date"]:
-            new_payload["start_date"] = core["start_date"]
-        if core["end_date"]:
-            new_payload["end_date"] = core["end_date"]
-        if core["tags"] and policy.CAPABILITIES["tags"]:
-            new_payload["tags"] = list(core["tags"])
+        if core.get("target"):
+            new_payload = model.to_component_payload(_write_place(w, ev, nd), None)
+        else:
+            new_payload = {"weekdays": moving, "timeslots": [model.writable_slot(t) for t in item.get("timeslots") or [] if isinstance(t, dict)], "repeat_type": core["repeat"], "name": new_name}
+            if core["start_date"]:
+                new_payload["start_date"] = core["start_date"]
+            if core["end_date"]:
+                new_payload["end_date"] = core["end_date"]
+            if core["tags"] and policy.CAPABILITIES["tags"]:
+                new_payload["tags"] = list(core["tags"])
         meta = {"name": new_name, "fp": model.fingerprint(new_payload), "enabled": bool(core["enabled"]), "original": schedule_id, "before": list(core["weekdays"]), "remaining": remaining,
                 "start_date": core["start_date"], "end_date": core["end_date"]}
         op_id, again = _begin(w, client_request_id, "split", schedule_id, "update", meta)
@@ -1294,28 +1406,31 @@ def copy(w: W, schedule_id: str, name: str, client_request_id: str, confirm_lowe
         # the copy is a CREATE: judged as a new schedule, with the creator's confirmation and code (review M1) - a legacy
         # disarm on a panel that needs a code cannot be copied into a new one
         _no_locked_conditions(w, core, "להעתיק")
-        nd = draft_from_core(core)
+        nd = _place_draft(core)
         nd["name"] = name
         if not policy.CAPABILITIES["tags"]:
             nd["tags"] = []
         ev = evaluate(w, nd, None, creating=True, inherited_days=list(core["weekdays"]))
         if ev.errors:
             raise problem_error(ev.errors)
-        guard.check_schedule(w.conn, nd, None)  # CR-033 D8 / SEC-WXD M1: a copy is a create for the editor block too
+        guard.check_schedule(w.conn, ev.draft, None)  # CR-033 D8 / SEC-WXD M1: a copy is a create for the editor block too
         if ev.denials:
             raise ev.denials[0]
-        schedule_identity.check(w.conn, w.principal, nd, op="copy", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
+        schedule_identity.check(w.conn, w.principal, ev.draft, op="copy", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering)
         check_lowering(ev.lowering, confirm_lowering)
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
-        expected = {**item, "name": name}
+        expected, how = {**item, "name": name}, {"schedule_id": schedule_id, "schedule_entity_id": core["entity_id"], "name": name}
+        if core.get("target"):  # the component's own copy would keep the id: a copy has a target of its own, of whoever copies
+            expected = model.to_component_payload(_write_place(w, ev, nd), None)
+            how = {"payload": expected}
         meta = {"name": name, "fp": model.fingerprint(expected), "source": schedule_id, "enabled": bool(core["enabled"])}
         op_id, again = _begin(w, client_request_id, "copy", None, "create", meta, {"source": schedule_id})
         if again:
             return again
         before = _known_ids(w)
-        learned = _make(w, "copy", op_id, expected, before, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], name=name, sensitive=cls["sensitive"])
+        learned = _make(w, "add" if core.get("target") else "copy", op_id, expected, before, sensitive=cls["sensitive"], **how)
         if learned is None:
             return _unknown(w, op_id, meta, "schedule.copy")
         sid, _entity = learned
@@ -1333,16 +1448,16 @@ def copy(w: W, schedule_id: str, name: str, client_request_id: str, confirm_lowe
 
 # ---------------------------------------------------------------- trash (§3.13)
 
-def trash_core(t: sqlite3.Row) -> dict[str, Any]:
+def trash_core(w: W, t: sqlite3.Row) -> dict[str, Any]:
     try:
         item = json.loads(t["item_json"])
     except ValueError:
         item = {}
-    return model.normalize(item if isinstance(item, dict) else {})
+    return view.core_of(w.ctx, item if isinstance(item, dict) else {})
 
 
 def trash_visible(w: W, t: sqlite3.Row) -> bool:
-    core = trash_core(t)
+    core = trash_core(w, t)
     w.ctx.preload(model.action_entities(core))
     return view.is_visible(w.ctx, core)
 
@@ -1354,7 +1469,7 @@ def trash_list(w: W) -> dict[str, Any]:
     for t in store.trash_rows(w.conn):
         if not trash_visible(w, t):
             continue
-        core = trash_core(t)
+        core = trash_core(w, t)
         can = _can_restore(w, core)
         try:
             ents = json.loads(t["entities_json"] or "[]")
@@ -1362,7 +1477,7 @@ def trash_list(w: W) -> dict[str, Any]:
             ents = []
         items.append({"trash_id": t["id"], "schedule_id": t["schedule_id"], "name": t["name"] or None, "deleted_at": t["deleted_at"], "expires_at": t["expires_at"],
                       "deleted_by": {"username": t["deleted_by_username"] or "", "display_name": t["deleted_by_username"] or ""} if t["deleted_by"] else None,
-                      "entities": ents, "sensitive": bool(t["sensitive"]), "can_restore": can})
+                      "entities": ents if not core.get("target") else [], "sensitive": bool(t["sensitive"]), "can_restore": can, "target": place_view.summary(w.ctx, core)})
     return {"items": items}
 
 
@@ -1387,26 +1502,26 @@ def restore(w: W, trash_id: str, client_request_id: str, confirm_lowering: bool,
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
         w.rate()
         w.writable()
-        core = trash_core(t)
+        core = trash_core(w, t)
         cls = model.classify(core, w.ctx.resolver)
         if not cls["understood"]:
             raise ApiError(422, "unsupported_content", "התזמון כולל תוכן שהמערכת אינה מציגה במלואו; אפשר לשחזר אותו רק ברכיב המקורי.")
-        draft = draft_from_core(core)
+        draft = _place_draft(core)
         if not policy.CAPABILITIES["tags"]:
             draft["tags"] = []  # the component's tag writing is unverified (P0-3): a restored schedule comes back without its tags
         _no_locked_conditions(w, core, "לשחזר")
-        ev = evaluate(w, draft, None, creating=True, inherited_days=list(core["weekdays"]))
+        ev = evaluate(w, draft, None, creating=True, inherited_days=list(core["weekdays"]), kept=core)
         if ev.errors:
             raise problem_error(ev.errors)
-        guard.check_schedule(w.conn, draft, None)  # CR-033 D8 / SEC-WXD M1: a restored schedule is a create for the editor block too
+        guard.check_schedule(w.conn, ev.draft, None)  # CR-033 D8 / SEC-WXD M1: a restored schedule is a create for the editor block too
         if ev.denials:
             raise ev.denials[0]
-        schedule_identity.check(w.conn, w.principal, draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
+        schedule_identity.check(w.conn, w.principal, ev.draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, conditions=cond_entities(draft), trashed_schedule_id=t["schedule_id"])
         check_lowering(ev.lowering, confirm_lowering)
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
-        payload = model.to_component_payload(draft, None)
+        payload = model.to_component_payload(_write_place(w, ev, draft), None)
         meta = {"name": draft.get("name") or "", "fp": model.fingerprint(payload), "trash": trash_id, "enabled": bool(core["enabled"])}
         op_id, again = _begin(w, client_request_id, "restore", None, "create", meta, {"trash": trash_id})
         if again:
@@ -1482,7 +1597,7 @@ def bulk(w: W, op: str, ids: list[str], confirm: bool, client_request_id: str) -
                 if enable:
                     row = store.cache_row(w.conn, sid)
                     if row is not None:
-                        core = model.normalize(store.item_of(row))
+                        core = view.core_of(w.ctx, store.item_of(row))
                         if not core["enabled"]:
                             door_run_guard.judge_enable_schedule(w.conn, store.item_of(row))  # CR-033 D10a: said before the lowering question
                         if model.classify(core, w.ctx.resolver)["lowering"]:
@@ -1523,7 +1638,7 @@ def acknowledge(w: W, schedule_id: str, issue: str, undo: bool) -> dict[str, Any
             mine.pop(issue, None)
         else:
             cls = model.classify(core, w.ctx.resolver)
-            issues = view._issues(w.ctx, view.Row(row, store.meta_rows(w.conn).get(schedule_id)), cls)
+            issues = view._issues(w.ctx, view.Row(w.ctx, row, store.meta_rows(w.conn).get(schedule_id)), cls)
             if issue not in issues:
                 raise ApiError(409, "issue_not_present", "לתזמון אין כרגע אזהרה כזו.")
             mine[issue] = {"hash": row["revision"], "by": w.principal.user_id, "by_name": w.principal.username, "at": store.stamp()}
@@ -1669,8 +1784,10 @@ def preview(w: W, draft: dict[str, Any], schedule_id: str | None, count: int) ->
     now = store.MIRROR.now()
     ups = model.next_runs_computed(core_like, now, w.ctx.tz_name, w.ctx.sun_seconds(), count) if core_like["slots"] else []
     slots = draft.get("slots") or []
+    where = (ev.spec or draft["target"])["places"] if draft.get("target") else []
+    names = ", ".join(n for p in where if (n := place_view.opener_of(w.ctx).there.name(p["kind"], p["id"])))
     for u in ups:
-        u["summary"] = _run_summary(w, slots[u["slot_index"]])
+        u["summary"] = names if where else _run_summary(w, slots[u["slot_index"]])
     return {"valid": not errors, "errors": errors, "warnings": ev.warnings, "upcoming": ups, "conditional": bool((draft.get("conditions") or {}).get("items")),
             "sensitive": ev.sensitive, "lowering": ev.lowering, "requires": requires_of(w, ev)}
 

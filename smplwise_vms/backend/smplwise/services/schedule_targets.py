@@ -30,10 +30,12 @@ from ..error_text import tpl
 from ..errors import ApiError
 from ..i18n import Msg, register
 from ..i18n import t as _t
-from ..rbac import LOCAL_ID_PREFIX, Principal, permissions_anywhere
+from ..rbac import LOCAL_ID_PREFIX, Principal, audited_refusal, permissions_anywhere
 from . import device_activity, device_bulk, ha_bridge
 from . import devices as dsvc
+from . import schedule_model as model
 from . import schedule_view as view
+from . import schedules as store
 from .active_users import is_disabled
 from .timeutil import iso_utc
 
@@ -41,6 +43,8 @@ log = logging.getLogger("smplwise.schedules")
 
 PLACE_KINDS = ("floor", "sub_area", "area")
 ACTIONS = ("on", "off")
+BRIDGE_NEEDED = "0.11.0"  # the first one with the service the component calls
+KEEP_DAYS = 30
 MAX_PLACES = 50
 MAX_DEVICES = 500  # for now: the number is settled by a measurement of what is sent within device_bulk.SEND_WITHIN_S
 BUSY_WAIT_S = 60.0  # another group action holds some of the devices: wait for it this long, then "not done"
@@ -349,8 +353,9 @@ def check_spec(conn: sqlite3.Connection, spec: dict[str, Any]) -> dict[str, Any]
     return {"places": places, "kinds": kinds, "slots": slots, "excluded": out}
 
 
-def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None) -> tuple[dict[str, Any], dict[str, Opened]]:
-    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get."""
+def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None, *, audited: bool = True) -> tuple[dict[str, Any], dict[str, Opened]]:
+    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get.
+    `audited`: the refusal's row is written here; False when the caller writes it (services/schedule_ops.py, with the schedule's own action)."""
     spec = check_spec(conn, spec)
     opener = opener or Opener(conn)
     opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in ACTIONS if a in spec["slots"]}
@@ -362,15 +367,44 @@ def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any]
         if o.state == "too_many":
             raise _bad(tpl("במקום הזה יש יותר מ־{max_devices} התקנים מהסוגים שנבחרו. בחרו מקום קטן יותר.", max_devices=MAX_DEVICES), "places")
         if o.state == "refused":
-            raise ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE})
+            refusal = ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE})
+            raise audited_refusal(conn, principal, refusal, action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"]) if audited else refusal
     return spec, opened
 
 
-def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any]) -> str:
+def spec_of(t: Target) -> dict[str, Any]:
+    return {"places": [{"kind": p["kind"], "id": p["id"]} for p in t.places], "kinds": list(t.kinds), "slots": list(t.slots), "excluded": list(t.excluded)}
+
+
+def same(t: Target, spec: dict[str, Any]) -> bool:
+    """Whether a spec asks for exactly what `t` holds (the order of places, kinds and exclusions says nothing)."""
+    def form(s: dict[str, Any]) -> tuple[Any, ...]:
+        return {(p["kind"], p["id"]) for p in s["places"]}, set(s["kinds"]), list(s["slots"]), set(s["excluded"])
+
+    return form(spec_of(t)) == form(spec)
+
+
+def copy_target(conn: sqlite3.Connection, t: Target) -> str:
+    """The same place under a new id, still of whoever chose it: a schedule that was split, or came back from the trash."""
+    tid = secrets.token_hex(12)
+    conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,NULL,?,?,?,?)", (tid, json.dumps(t.slots), t.saved_by, t.saved_by_username, t.saved_at))
+    for table, columns in (("places", "kind, place_id, name_when_saved"), ("kinds", "kind"), ("excluded", "registry_id, name_when_excluded"), ("members", "registry_id, entity_id, joined_at, first, left_at")):
+        conn.execute(f"INSERT INTO schedule_target_{table}(target_id, {columns}) SELECT ?, {columns} FROM schedule_target_{table} WHERE target_id = ? ORDER BY rowid", (tid, t.id))
+    return tid
+
+
+def bind(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any]) -> None:
+    """The component shows a schedule with a target nobody has yet (services/schedules.Mirror.apply_items): it is that schedule's from now on."""
+    tid = model.target_id(model.normalize(item))
+    if tid:
+        conn.execute("UPDATE schedule_targets SET schedule_id = ? WHERE id = ? AND schedule_id IS NULL", (schedule_id, tid))
+
+
+def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any], opener: Opener | None = None) -> str:
     """Write a new target, always a new row: what the component holds decides which one is in use. Returns its id."""
-    spec, opened = preview(conn, principal, spec)
+    spec, opened = preview(conn, principal, spec, opener, audited=False)
     first = next(iter(opened.values()))
-    tid, now = secrets.token_hex(12), now_iso()
+    tid, now = secrets.token_hex(12), store._iso(store.MIRROR.now())
     conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,?,?,?,?,?)",
                  (tid, schedule_id, json.dumps(spec["slots"]), principal.user_id, principal.username, now))
     conn.executemany("INSERT INTO schedule_target_places(target_id, kind, place_id, name_when_saved) VALUES (?,?,?,?)", [(tid, p["kind"], p["id"], p["name"]) for p in first.places])
@@ -402,12 +436,46 @@ def _write_run(conn: sqlite3.Connection, t: Target, slot: int, started_at: str, 
                         (t.id, slot, started_at, t.schedule_id, bulk_id, result, json.dumps(detail or {}, ensure_ascii=False), now_iso())).rowcount == 1
 
 
-def _detail(o: Opened) -> dict[str, Any]:
-    return {"members": len(o.members), "sent": len(o.targets), "left_out": len(o.left_out), "lost": len(o.lost), "gone": [p["name"] or "" for p in o.places if p["state"] == "gone"]}
+def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str) -> bool:
+    """Write down a start that was not acted on at all. False: it was written already."""
+    with db.connection(label="schedule target not done") as conn:
+        t = load(conn, target_id)
+        return t is not None and _write_run(conn, t, slot, started_at, result, None, _detail(Opened(result)))
 
 
-def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S) -> Attempt:
-    """Send one run. `started_at`: the planned start of the slot. Everything is read again under the write lock, after the devices were reserved."""
+def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
+    """Runs past their retention, and the targets nobody can come back to: replaced by a later one, of a schedule that is gone, or never taken by the
+    component - for KEEP_DAYS, and not while a deleted schedule in the trash holds them."""
+    conn.execute("DELETE FROM schedule_target_runs WHERE started_at < ?", (store._iso(now - dt.timedelta(days=runs_days)),))
+    old = store._iso(now - dt.timedelta(days=KEEP_DAYS))
+    rows = conn.execute("SELECT t.id, c.schedule_id AS cached FROM schedule_targets t LEFT JOIN schedule_cache c ON c.schedule_id = t.schedule_id LEFT JOIN schedule_meta m ON m.schedule_id = t.schedule_id "
+                        "WHERE t.saved_at < ? AND (t.schedule_id IS NULL OR c.schedule_id IS NOT NULL OR m.gone_at < ?)", (old, old)).fetchall()
+    if not rows:
+        return 0
+    held = [store.item_of(r) for r in store.cache_rows(conn)] + [json.loads(r["item_json"]) for r in store.trash_rows(conn, now)]
+    used = {model.target_id(model.normalize(i)) for i in held if isinstance(i, dict)}
+    gone = [(r["id"],) for r in rows if r["id"] not in used]
+    conn.executemany("DELETE FROM schedule_targets WHERE id = ?", gone)
+    return len(gone)
+
+
+def _detail(o: Opened, actor: Principal | None = None) -> dict[str, Any]:
+    """What the run knew, by device: whoever reads it is told only about theirs (services/schedule_target_view.py)."""
+    return {"manual": actor is not None, "members": o.members, "sent": o.send, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost, "gone": [p["name"] or "" for p in o.places if p["state"] == "gone"]}
+
+
+def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> Opened:
+    """The slot now. `actor`: a person started it by hand, so only what they may operate themselves is sent."""
+    o = opener.slot(t, slot)
+    if actor is not None and actor.user_id != t.saved_by and o.targets:
+        mine = set(opener.open(actor, t.places, t.kinds, set(t.excluded), t.slots[slot]).send)
+        o.targets = [x for x in o.targets if x["entity_id"] in mine]
+    return o
+
+
+def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S, actor: Principal | None = None) -> Attempt:
+    """Send one run. `started_at`: the planned start of the slot. Everything is read again under the write lock, after the devices were reserved.
+    `actor`: whoever pressed "run now"; it is then their command, not the saver's."""
     until = time.monotonic() + wait_s
     while True:
         with db.connection(mode="read") as conn:
@@ -416,7 +484,7 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
                 return Attempt("unknown")
             if conn.execute("SELECT 1 FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", (target_id, slot, started_at)).fetchone():
                 return Attempt("again")
-            ids = set(Opener(conn).slot(t, slot).send)
+            ids = set(_slot_for(Opener(conn), t, slot, actor).send)
         bulk_id = uuid.uuid4().hex[:12]
         blocked = bool(ids) and device_bulk.RUNNER.reserve(device_bulk.scope_key("schedule", target_id), bulk_id, ids) is not None
         if blocked and time.monotonic() < until:
@@ -427,7 +495,7 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
             go = None
             with db.write_aside() as conn:
                 opener = Opener(conn)
-                o = opener.slot(t, slot)
+                o = _slot_for(opener, t, slot, actor)
                 if o.state == "unread":
                     return Attempt("unread")
                 if not blocked and not set(o.send) <= ids:
@@ -436,11 +504,11 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
                     others = [opener.slot(t, t.slots.index(a)).rows for a in set(t.slots) if a != t.slots[slot]]
                     note_members(conn, t.id, {**{k: v for rows in others for k, v in rows.items()}, **o.rows})
                 result = "busy" if blocked else "sent" if o.targets else "nothing" if o.state in ("ready", "empty") else o.state
-                if not _write_run(conn, t, slot, started_at, result, bulk_id if result == "sent" else None, _detail(o)):
+                if not _write_run(conn, t, slot, started_at, result, bulk_id if result == "sent" else None, _detail(o, actor)):
                     return Attempt("again")
                 if result != "sent":
                     return Attempt(result)
-                go = _queue(conn, db, settings, t, slot, started_at, bulk_id, o)
+                go = _queue(conn, db, settings, t, slot, started_at, bulk_id, o, actor)
             if go is None:
                 return Attempt("refused")
             device_bulk.RUNNER.start(bulk_id, go)
@@ -451,13 +519,13 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
                 device_bulk.RUNNER.release(bulk_id)
 
 
-def _queue(conn: sqlite3.Connection, db: Database, settings: Settings, t: Target, slot: int, started_at: str, bulk_id: str, o: Opened) -> Any:
+def _queue(conn: sqlite3.Connection, db: Database, settings: Settings, t: Target, slot: int, started_at: str, bulk_id: str, o: Opened, actor: Principal | None) -> Any:
     """The queued records of a run, in its transaction; returns the worker, or None when the home platform's side cannot take calls of this person."""
     def refuse(code: str) -> None:
         conn.execute("UPDATE schedule_target_runs SET result = 'refused', bulk_id = NULL, detail_json = ? WHERE target_id = ? AND slot = ? AND started_at = ?",
-                     (json.dumps({**_detail(o), "sent": 0, "code": code}, ensure_ascii=False), t.id, slot, started_at))
+                     (json.dumps({**_detail(o, actor), "sent": [], "code": code}, ensure_ascii=False), t.id, slot, started_at))
 
-    saver = principal_of(conn, t.saved_by)
+    saver = actor or principal_of(conn, t.saved_by)
     secret = ha_bridge.signing_key(conn)
     if saver is None or not secret or not get_setting(conn, "bridge.paired_at"):
         return refuse("bridge_not_paired" if saver else "no_owner")

@@ -101,6 +101,7 @@ class ScheduleDraftModel(BaseModel):
     tags: list[StrictStr] = Field(default_factory=list)
     conditions: DraftConditionsModel = Field(default_factory=DraftConditionsModel)
     slots: list[DraftSlotModel] = Field(default_factory=list)
+    target: DraftTargetModel | None = None  # the slots then hold no actions
 
 
 # ---------------------------------------------------------------- codes never stored, content fingerprint
@@ -292,7 +293,13 @@ def writable_slot(raw: dict[str, Any]) -> dict[str, Any]:
     return component_slot({**form, "conditions": s["conditions"], "condition_type": s["condition_type"], "track_conditions": s["track"]})
 
 
+TARGET_ID = re.compile(r"^[0-9a-f]{24}$")
 RUN_TARGET = "smplwise_bridge.run_target"  # SCHEDULE-AREA-TARGET-2850: the one action of a slot of a schedule on a place
+
+
+def run_action(target_id: str) -> dict[str, Any]:
+    """The action of a slot of a schedule on a place, as a draft holds one."""
+    return {"service": RUN_TARGET, "entity_id": None, "data": {"target_id": target_id}}
 
 
 def target_id(core: dict[str, Any]) -> str | None:
@@ -362,7 +369,7 @@ def classify(core: dict[str, Any], resolve: Callable[[str], dict[str, Any] | Non
                 if arg_bad:
                     code = "contains_code" if arg_bad[0]["code"] == "code_not_allowed" else "argument_not_allowed"
                     problem = {"code": code, "message": arg_bad[0]["message"], "path": path}
-                elif not policy.service_capable(a["service"], info, strict=False):
+                elif not core.get("target") and not policy.service_capable(a["service"], info, strict=False):  # (a place: said per device when it acts)
                     bad = {"code": "service_unsupported", "message": "ההתקן אינו תומך עוד בפעולה זו.", "path": path}
             if a["unknown_keys"] and problem is None:
                 problem = {"code": "unknown_fields", "message": "לפעולה שדות שהמערכת אינה מכירה.", "path": path}
@@ -767,6 +774,8 @@ def validate_draft(draft: dict[str, Any], ctx: DraftContext, *, old: dict[str, A
                 errors.append(_problem("validation", "היסט שלילי משקיעה / זריחה אינו נתמך עדיין.", f"{sp}.{label}"))
         if start and stop and start["kind"] == "fixed" and stop["kind"] == "fixed" and stop["seconds"] != 0 and stop["seconds"] <= start["seconds"]:
             errors.append(_problem("validation", "שעת הסיום חייבת להיות אחרי שעת ההתחלה באותו יום.", f"{sp}.stop"))
+        if draft.get("target"):
+            continue  # what the slot does is checked with the place (services/schedule_ops.py)
         acts = slot.get("actions") or []
         if not acts:
             errors.append(_problem("validation", "למשבצת חייבת להיות לפחות פעולה אחת.", f"{sp}.actions"))

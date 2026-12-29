@@ -384,6 +384,8 @@ class Mirror:
             eid = item.get("entity_id") if isinstance(item.get("entity_id"), str) else None
             blob = json.dumps(item, ensure_ascii=False, sort_keys=True)
             row = existing.get(sid)
+            if row is None or row["revision"] != rev:
+                self._bind_target(conn, sid, item)
             if row is None:
                 conn.execute("INSERT INTO schedule_cache(schedule_id, entity_id, revision, item_json, enabled, seen_at, changed_at) VALUES (?,?,?,?,?,?,?)", (sid, eid, rev, blob, enabled, now, now))
                 changed = True
@@ -417,6 +419,12 @@ class Mirror:
         cur = conn.execute("DELETE FROM schedule_cache WHERE schedule_id = ?", (schedule_id,))
         conn.execute("UPDATE schedule_meta SET gone_at = COALESCE(gone_at, ?) WHERE schedule_id = ?", (now, schedule_id))
         return cur.rowcount > 0
+
+    def _bind_target(self, conn: sqlite3.Connection, sid: str, item: dict[str, Any]) -> None:
+        """SCHEDULE-AREA-TARGET-2850: a schedule on a place gets its target here, also when the answer of its create was lost."""
+        from . import schedule_targets
+
+        schedule_targets.bind(conn, sid, item)
 
     def _new_meta(self, conn: sqlite3.Connection, sid: str, now: str) -> None:
         conn.execute("INSERT OR IGNORE INTO schedule_meta(schedule_id, created_via, first_seen_at, last_seen_at) VALUES (?, 'external', ?, ?)", (sid, now, now))
@@ -521,14 +529,14 @@ class Mirror:
         return conn.execute("SELECT 1 FROM schedule_ops WHERE op IN ('create', 'copy', 'split', 'restore') AND ((status = 'pending' AND requested_at >= ?) OR requested_at >= ?) LIMIT 1",
                             (pending_cutoff, cutoff)).fetchone() is not None
 
-    def _conditions_fail(self, conn: sqlite3.Connection, item: dict[str, Any], slot: int | None) -> bool:
+    def _conditions_fail(self, conn: sqlite3.Connection, item: dict[str, Any], slot: int | None, *, tracked: bool = False) -> bool:
         """The component sets a schedule to `triggered` at a slot start EVEN WHEN its conditions fail (verified), so
         `triggered` never proves the actions ran. When the mirrored states say the slot's conditions do not hold (and it does
         not track them for later), the derived run is `skipped`, never left to be confirmed by devices that may already be
         in the target state."""
         core = model.normalize(item)
         target = next((sl for sl in core["slots"] if sl["index"] == slot), core["slots"][0] if len(core["slots"]) == 1 else None)
-        if target is None or not target["conditions"] or target["track"]:
+        if target is None or not target["conditions"] or (target["track"] and not tracked):
             return False
         results = []
         for c in target["conditions"]:
@@ -666,8 +674,11 @@ class Mirror:
             try:
                 from .schedule_view import Ctx
 
-                core = model.normalize(item_of(cached))
-                cls = model.classify(core, Ctx(conn, None).resolver)
+                from .schedule_view import core_of
+
+                ctx = Ctx(conn, None)
+                core = core_of(ctx, item_of(cached))
+                cls = model.classify(core, ctx.resolver)
                 sensitive = 1 if cls["sensitive"] else 0
                 # run-time revalidation (2026-10-04): the platform runs the slot whatever Arx thinks, so an action whose entity disappeared or lost
                 # the service is recorded at once as a run that did not happen as planned - visibly, never left to "confirm" later
@@ -785,7 +796,13 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
         entities: list[dict[str, Any]] = []
         result = "unknown"
         sched_name = ""
-        if row is not None:
+        place = _place_run(conn, run, now) if row is not None and model.target_id(model.normalize(item_of(row))) else None
+        if place is not None:  # SCHEDULE-AREA-TARGET-2850: Arx sent it, so its own record says what happened
+            if place[0] == "pending":
+                continue
+            result, entities = place
+            sched_name = str(model.normalize(item_of(row)).get("name") or "")
+        elif row is not None:
             core = model.normalize(item_of(row))
             sched_name = str(core.get("name") or "")
             slot = next((s for s in core["slots"] if s["index"] == run["slot_index"]), None)
@@ -801,6 +818,35 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
     if settled:
         ha_sync.publish({"type": "schedules_changed"})
     return settled
+
+
+PLACE_WAIT_S = 900.0  # a group action of many devices takes longer than one device
+
+
+def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> tuple[str, list[dict[str, Any]]]:
+    """(result, entities) of a run of a schedule on a place, from the run Arx wrote and its group action; "pending" while it is not over."""
+    from . import device_bulk
+
+    start = _parse(run["started_at"]) or now
+    waiting = "pending" if (now - start).total_seconds() < PLACE_WAIT_S else "unknown"
+    near = [_iso(start - dt.timedelta(seconds=300)), _iso(start + dt.timedelta(seconds=300))] if run["via"] != "run_now" else [run["started_at"]] * 2
+    r = conn.execute("SELECT * FROM schedule_target_runs WHERE schedule_id = ? AND (? IS NULL OR slot = ?) AND started_at BETWEEN ? AND ? ORDER BY ABS(julianday(started_at) - julianday(?)) LIMIT 1",
+                     (run["schedule_id"], run["slot_index"], run["slot_index"], *near, run["started_at"])).fetchone()
+    if r is None:
+        return waiting, []
+    if r["result"] == "nothing":
+        return ("confirmed" if json.loads(r["detail_json"] or "{}").get("members") else "unknown"), []
+    if r["result"] != "sent":
+        return "not_confirmed", []
+    try:
+        bulk = device_bulk.load(conn, r["bulk_id"])
+    except ApiError:
+        return "unknown", []
+    if not bulk["done"]:
+        return waiting, []
+    names = {"confirmed": "confirmed", "not_confirmed": "not_confirmed", "refused": "not_confirmed"}
+    entities = [{"entity_id": i["entity_id"], "expected": i["expected_state"], "observed": i["observed_state"], "result": names.get(i["outcome"], "unknown")} for i in bulk["items"]]
+    return _overall([e["result"] for e in entities]), entities
 
 
 def _overall(results: list[str]) -> str:
@@ -851,11 +897,12 @@ def _judge_action(conn: sqlite3.Connection, action: dict[str, Any], started_at: 
     return {"entity_id": eid, "expected": expected, "observed": None if observed is None else str(observed), "result": "confirmed" if reached else "not_confirmed"}
 
 
-def record_run_now(conn: sqlite3.Connection, schedule_id: str, slot_index: int | None, sensitive: bool, now: dt.datetime | None = None) -> str:
-    """A `run-now` request: its own derived-run row (via `run_now`), settled like the others."""
-    run_id = "r" + uuid.uuid4().hex[:14]
-    conn.execute("INSERT INTO schedule_runs(id, schedule_id, slot_index, started_at, result, sensitive, via) VALUES (?,?,?,?, 'pending', ?, 'run_now')",
-                 (run_id, schedule_id, slot_index, _iso(now or MIRROR.now()), 1 if sensitive else 0))
+def record_run_now(conn: sqlite3.Connection, schedule_id: str, slot_index: int | None, sensitive: bool, now: dt.datetime | None = None, *, skipped: bool = False) -> str:
+    """A `run-now` request: its own derived-run row (via `run_now`), settled like the others. `skipped`: Arx saw that the conditions do not hold."""
+    run_id, at = "r" + uuid.uuid4().hex[:14], _iso(now or MIRROR.now())
+    conn.execute("INSERT INTO schedule_runs(id, schedule_id, slot_index, started_at, settled_at, result, sensitive, via, detail_json) VALUES (?,?,?,?,?,?,?, 'run_now', ?)",
+                 (run_id, schedule_id, slot_index, at, at if skipped else None, "skipped" if skipped else "pending", 1 if sensitive else 0,
+                  json.dumps({"entities": [], "conditions": False}) if skipped else None))
     return run_id
 
 
@@ -936,6 +983,9 @@ def janitor(db: Database, settings: dict[str, Any]) -> dict[str, int]:
         from .automations import expire_pending_ops
 
         out["expired"] = expire_pending_ops(conn, now, "schedule_ops")  # CD2-05: after the prune - a settled op is pruned on a later pass, never in this one
+        from . import schedule_targets
+
+        schedule_targets.prune(conn, now, days)
         if feature_on(conn):
             out["settled"] = settle_runs(conn, now)
     return out

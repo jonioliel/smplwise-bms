@@ -248,6 +248,14 @@ NOTES: dict[str, tuple[str, str]] = {
     "bell.schedule": ("תזמון", "Schedule"),
     "bell.run_not_confirmed": ("הריצה לא אושרה במלואה", "The run was not fully confirmed"),
     "bell.run_skipped": ("הריצה דולגה: התקן לא זמין", "The run was skipped: the device is unavailable"),
+    # a schedule on a place (SCHEDULE-AREA-TARGET-2850): why it did not run (schedule.not_confirmed), and that part of the place was left (schedule.partial)
+    "bell.place_gone": ("המקום של התזמון נמחק. בחרו מקום אחר בעריכת התזמון", "The place of the schedule was deleted. Choose another place when editing it"),
+    "bell.place_refused": ("מי שבחר את המקום כבר לא יכול להפעיל בו התקנים. שמרו את המקום מחדש בעריכת התזמון", "Whoever chose the place can no longer operate its devices. Save the place again when editing the schedule"),
+    "bell.place_no_bridge": ("רכיב החיבור אינו מחובר", "The connection component is not connected"),
+    "bell.place_too_many": ("יש במקום יותר התקנים ממה שתזמון אחד יכול להפעיל", "The place has more devices than one schedule can operate"),
+    "bell.place_busy": ("פעולה אחרת רצה באותו זמן על התקנים במקום", "Another action was running on devices of the place at the same time"),
+    "bell.place_late": ("עברו יותר מ־10 דקות משעת התזמון, ולכן הוא דולג", "More than 10 minutes had passed since its time, so it was skipped"),
+    "bell.place_part": ("מי שבחר את המקום כבר לא יכול להפעיל חלק מההתקנים בו. התזמון ממשיך על השאר", "Whoever chose the place can no longer operate some of its devices. The schedule goes on with the rest"),
     # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)
     "bell.self_heal_attempts": ("{n} הפעלות מחדש אוטומטיות לא החזירו אותה", "{n} automatic restarts did not bring it back"),
     "bell.self_heal_daily_cap": ("נפלה שוב אחרי {n} הפעלות מחדש אוטומטיות ב־24 שעות", "went down again after {n} automatic restarts in 24 hours"),

@@ -725,6 +725,8 @@ def can_of(ctx: Ctx, core: dict[str, Any], cls_info: dict[str, Any], enabled: bo
     """(`can`, the read-only reasons) of one schedule for the caller (§4.4 table)."""
     writable, block = ctx.write_state()
     strict = core_reasons(ctx, core, cls_info, strict=True)
+    if core.get("target") and not ctx.access.anywhere(MANAGE):
+        strict = strict or [reason("no_manage_permission")]  # a place with nobody in it asks nothing by itself
     loose = [r for r in strict if r["code"] != "class_disabled"]
     understood = cls_info["understood"]
     wide_manage = ctx.access.wide(MANAGE)
@@ -761,6 +763,13 @@ def condition_views(ctx: Ctx, core: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def core_of(ctx: Ctx, item: dict[str, Any]) -> dict[str, Any]:
+    """The component's item as everything here judges it: a schedule on a place has the devices the place opens to now as its actions."""
+    from . import schedule_target_view
+
+    return schedule_target_view.expand(ctx, model.normalize(item))
+
+
 def display_name(core: dict[str, Any], ctx: Ctx) -> str:
     if core["name"]:
         return core["name"]
@@ -772,8 +781,10 @@ def display_name(core: dict[str, Any], ctx: Ctx) -> str:
 
 def build_schedule(ctx: Ctx, row: sqlite3.Row, meta: sqlite3.Row | None, last_run: dict[str, Any] | None, *, detail: bool = False, tz_now: dt.datetime | None = None) -> dict[str, Any]:
     """One `Schedule` for the caller (§2.1). `raw` (the component's item, code-like keys hidden) only with `detail`."""
+    from . import schedule_target_view
+
     item = store.item_of(row)
-    core = model.normalize(item)
+    core = core_of(ctx, item)
     cls = model.classify(core, ctx.resolver)
     can, reasons = can_of(ctx, core, cls, core["enabled"])
     entities = []
@@ -799,7 +810,7 @@ def build_schedule(ctx: Ctx, row: sqlite3.Row, meta: sqlite3.Row | None, last_ru
     slots = []
     for s, res in zip(core["slots"], cls["slots"]):
         slots.append({"index": s["index"], "start": _spec_out(s["start"]), "stop": _spec_out(s["stop"]) if s["stop"] else None,
-                      "actions": [{**a, "data": redact(a["data"])} for a in res["actions"]], "supported": res["supported"], "unsupported": res["unsupported"]})
+                      "actions": [{**a, "data": redact(a["data"])} for a in res["actions"]] if not core.get("target") else [], "supported": res["supported"], "unsupported": res["unsupported"]})
     out = {
         "id": core["id"], "entity_id": core["entity_id"], "name": core["name"], "display_name": display_name(core, ctx), "enabled": core["enabled"], "state": state,
         "days": core["days"], "start_date": core["start_date"], "end_date": core["end_date"], "repeat": core["repeat"], "slots": slots,
@@ -808,7 +819,7 @@ def build_schedule(ctx: Ctx, row: sqlite3.Row, meta: sqlite3.Row | None, last_ru
         "next_run": next_run, "upcoming": ups, "last_run": last_run, "sensitive": cls["sensitive"], "sensitive_classes": cls["sensitive_classes"], "lowering": cls["lowering"],
         "source": "arx" if meta and meta["created_via"] == "arx" else "external", "owner": store.owner_of(meta), "created_at": meta["created_at"] if meta else None,
         "updated_at": (meta["updated_at"] if meta and meta["updated_at"] else row["changed_at"]), "revision": row["revision"], "can": can, "read_only": {"reasons": reasons} if reasons else None,
-        "warnings": warnings,
+        "warnings": warnings, "target": schedule_target_view.summary(ctx, core),
     }
     if detail:
         out["raw"] = redact(item)
@@ -850,10 +861,10 @@ class Row:
 
     __slots__ = ("row", "item", "core", "meta")
 
-    def __init__(self, row: sqlite3.Row, meta: sqlite3.Row | None) -> None:
+    def __init__(self, ctx: Ctx, row: sqlite3.Row, meta: sqlite3.Row | None) -> None:
         self.row, self.meta = row, meta
         self.item = store.item_of(row)
-        self.core = model.normalize(self.item)
+        self.core = core_of(ctx, self.item)
 
 
 def cache_shown(ctx: Ctx) -> bool:
@@ -866,7 +877,7 @@ def load_rows(ctx: Ctx) -> list[Row]:
         return []  # the feature is off, or the component is confirmed missing: the cache is never shown (it is kept)
     rows = store.cache_rows(ctx.conn)
     meta = store.meta_rows(ctx.conn)
-    out = [Row(r, meta.get(r["schedule_id"])) for r in rows]
+    out = [Row(ctx, r, meta.get(r["schedule_id"])) for r in rows]
     ctx.preload([e for r in out for e in item_entities(r.core)] + [c["entity_id"] for r in out for c in r.core["conditions"]["items"] if c["entity_id"]] + ["sun.sun"])
     if ctx.shabbat_sensor:
         ctx.preload([ctx.shabbat_sensor])
@@ -926,7 +937,7 @@ def status_payload(conn: sqlite3.Connection, principal: Principal) -> dict[str, 
         shabbat = {"entity_id": ctx.shabbat_sensor, "name": info["name"] if info else ctx.shabbat_sensor, "state": info["state"] if info else None, "available": bool(info and info["available"])}
     out: dict[str, Any] = {
         "available": avail, "feature_enabled": cfg["schedules.enabled"] == "true", "stale": stale, "last_sync_at": st.get("last_sync_at"),
-        "writable": writable, "write_block": block, "capabilities": dict(policy.CAPABILITIES), "can": {**can, "acknowledge": bool(can["configure"] and is_system_admin(conn, principal.user_id))}, "counts": counts,
+        "writable": writable, "write_block": block, "capabilities": {**policy.CAPABILITIES, "area_target": place_targets(ctx)}, "can": {**can, "acknowledge": bool(can["configure"] and is_system_admin(conn, principal.user_id))}, "counts": counts,
         "settings": {"snap_minutes": int(cfg["schedules.snap_minutes"]), "default_repeat": cfg["schedules.default_repeat"], "classes": cfg["schedules.classes"], "shabbat_sensor": shabbat,
                      "allow_disarm": cfg.get("schedules.allow_disarm") == "true"},
     }
@@ -937,6 +948,13 @@ def status_payload(conn: sqlite3.Connection, principal: Principal) -> dict[str, 
         out["counts"].pop("hidden", None)
         out["counts"]["hidden"] = None
     return out
+
+
+def place_targets(ctx: Ctx) -> bool:
+    """SCHEDULE-AREA-TARGET-2850: the paired bridge has the service a schedule on a place calls."""
+    from . import schedule_targets
+
+    return bool(get_setting(ctx.conn, "bridge.paired_at")) and ctx.bridge_at_least(schedule_targets.BRIDGE_NEEDED)
 
 
 def _older_than(stamp: str | None, seconds: float) -> bool:
@@ -1089,6 +1107,19 @@ def _issues(ctx: Ctx, r: Row, cls: dict[str, Any]) -> list[str]:
         # R6RA-02 (decision a): an ACTIVE schedule saved before 2.57 whose script now disarms / opens (itself or through what it calls) without the
         # administrator's mark - listed for review, never disabled silently (its run-now and any change are refused until the mark is given)
         issues.append("needs_admin_approval")
+    target = core.get("target")
+    if target is not None:  # SCHEDULE-AREA-TARGET-2850: it acts with the rights of whoever chose the place, not of the last editor
+        from . import schedule_target_view
+        from .active_users import is_disabled
+
+        opened = core["opened"].values()
+        if any(p["state"] == "gone" for o in opened for p in o.places):
+            issues.append("place_gone")
+        if is_disabled(ctx.conn, target.saved_by):
+            issues.append("owner_inactive")
+        elif any(o.state == "refused" or schedule_target_view.shown(ctx, o.lost) for o in opened):
+            issues.append("owner_lost_rights")
+        return issues
     owner = store.owner_of(r.meta)
     if owner is None:
         if cls["sensitive"]:
@@ -1397,12 +1428,13 @@ def candidates_payload(ctx: Ctx, q: str | None, domain: str | None) -> dict[str,
 def matches(s: dict[str, Any], f: dict[str, Any], ctx: Ctx) -> bool:
     q = (f.get("q") or "").strip().casefold()
     if q:
-        hay = [s["display_name"], *s["tags"], *(e["name"] for e in s["entities"]), *(e["entity_id"] for e in s["entities"]), *(c["name"] for c in s["conditions"]["items"])]
+        hay = [s["display_name"], *s["tags"], *(e["name"] for e in s["entities"]), *(e["entity_id"] for e in s["entities"]), *(p["name"] for p in (s.get("target") or {}).get("places") or []), *(c["name"] for c in s["conditions"]["items"])]
         if not any(q in h.casefold() for h in hay if h):
             return False
-    if f.get("floor") and not any(e["floor_id"] == f["floor"] for e in s["entities"]):
+    places = (s.get("target") or {}).get("places") or []
+    if f.get("floor") and not any(e["floor_id"] == f["floor"] for e in s["entities"]) and not any(p["floor_id"] == f["floor"] for p in places):
         return False
-    if f.get("area") and not any(e["area_id"] == f["area"] for e in s["entities"]):
+    if f.get("area") and not any(e["area_id"] == f["area"] for e in s["entities"]) and not any(f["area"] in p["area_ids"] for p in places):
         return False
     if f.get("entity") and not any(e["entity_id"] == f["entity"] for e in s["entities"]):
         return False
@@ -1461,7 +1493,7 @@ def list_payload(ctx: Ctx, f: dict[str, Any], sort: str, limit: int, offset: int
     items = [s for s in build_all(ctx, rows) if matches(s, f, ctx)]
     meta = None
     if bf is not None:
-        served = [bf.place(areas=[e.get("area_id") for e in s["entities"]]) for s in items]
+        served = [bf.place(areas=[*(e.get("area_id") for e in s["entities"]), *(a for p in (s["target"] or {}).get("places") or [] for a in p["area_ids"])]) for s in items]
         holder: dict[str, Any] = {}
         items = building_filter.apply(bf, items, served, holder, "items")
         meta = holder.get("building_filter")
@@ -1469,6 +1501,9 @@ def list_payload(ctx: Ctx, f: dict[str, Any], sort: str, limit: int, offset: int
         items.sort(key=lambda s: s["updated_at"] or "", reverse=True)
     else:
         items.sort(key=sort_key(sort))
+    for s in items:
+        if s["target"]:
+            s["entities"] = []  # the place stands for them; GET /schedules/{id}/target names them
     total = len(items)
     st = store.MIRROR.state(ctx.conn)
     avail = availability(ctx.conn, ctx.cfg)
@@ -1506,6 +1541,8 @@ def runs_payload(ctx: Ctx, schedule_id: str | None, since: str | None, result: s
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY started_at DESC LIMIT ?"
     args.append(limit * 4 + 50)
+    from . import schedule_target_view
+
     items = []
     for r in ctx.conn.execute(sql, args).fetchall():
         v = visible.get(r["schedule_id"])
@@ -1515,6 +1552,10 @@ def runs_payload(ctx: Ctx, schedule_id: str | None, since: str | None, result: s
             detail = json.loads(r["detail_json"] or "{}")
         except ValueError:
             detail = {}
+        if v.core.get("target"):  # the devices of a place change: those of an earlier run are not the ones that decided who sees the schedule
+            entities = detail.get("entities") or []
+            seen = set(schedule_target_view.shown(ctx, [e["entity_id"] for e in entities]))
+            detail["entities"] = [e for e in entities if e["entity_id"] in seen]
         items.append({"id": r["id"], "schedule_id": r["schedule_id"], "schedule_name": display_name(v.core, ctx), "slot_index": r["slot_index"], "started_at": r["started_at"], "settled_at": r["settled_at"],
                       "result": r["result"], "via": r["via"], "sensitive": bool(r["sensitive"]), "detail": {"entities": detail.get("entities") or []}})
         if len(items) >= limit:

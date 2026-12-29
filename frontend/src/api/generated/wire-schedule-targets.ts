@@ -69,7 +69,7 @@ export interface ScheduleTargetPreview {
   slots: ScheduleTargetSlot[];
 }
 
-/** `result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late, missed. */
+/** `result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late (more than ten minutes). */
 export interface ScheduleTargetRun {
   started_at: string;
   slot: number;
@@ -77,7 +77,9 @@ export interface ScheduleTargetRun {
   detail: ScheduleTargetRunDetail;
 }
 
+/** The numbers are of the devices the reader may see. `manual`: somebody pressed "run now". */
 export interface ScheduleTargetRunDetail {
+  manual?: boolean;
   members?: number;
   sent?: number;
   left_out?: number;
@@ -86,7 +88,6 @@ export interface ScheduleTargetRunDetail {
   code?: string;
 }
 
-/** `others`: the place also has devices that whoever chose it may not operate. */
 export interface ScheduleTargetSaved {
   state: "empty" | "gone" | "ready" | "refused" | "too_many" | "unread";
   members: ScheduleTargetMember[];
@@ -95,7 +96,6 @@ export interface ScheduleTargetSaved {
   slots: ScheduleTargetSlot[];
   kinds: ScheduleTargetKind[];
   excluded: ScheduleTargetExcluded[];
-  others: boolean;
   saved_by: string | null;
   saved_at: string;
   runs: ScheduleTargetRun[];

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import logging
 import queue
 import sqlite3
@@ -792,6 +793,25 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
                                              origin={"run_id": run_id, "owner_user_id": owner_user_id, "entity_ids": list(entity_ids)[:50]}, initiator_user_id=owner_user_id))
     elif result == "confirmed":
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_confirmed"}))
+
+
+PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late"}
+
+
+@safe
+def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
+    """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
+    not confirmed. Done without the devices whoever chose the place may not operate any more: said once to the managers, until a run is whole again."""
+    detail = json.loads(run["detail_json"] or "{}")
+    params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
+    origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
+    why = "bell.place_no_bridge" if detail.get("code") == "bridge_not_paired" else PLACE_NOT_DONE.get(run["result"])
+    if why:
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": sysnote(why)}, origin=origin, initiator_user_id=saved_by))
+    elif detail.get("lost"):
+        notify.emit_full(conn, notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
+    else:
+        notify.emit_full(conn, notify.Signal("schedule.partial", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_whole"}))
 
 
 def _automation_link(automation_id: str, run_id: str | None = None) -> str:

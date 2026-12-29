@@ -75,6 +75,8 @@ class ScheduleTargetExcluded(ExactModel):
 
 
 class ScheduleTargetRunDetail(ExactModel):
+    """The numbers are of the devices the reader may see. `manual`: somebody pressed "run now"."""
+    manual: bool = False
     members: int = 0
     sent: int = 0
     left_out: int = 0
@@ -84,7 +86,7 @@ class ScheduleTargetRunDetail(ExactModel):
 
 
 class ScheduleTargetRun(ExactModel):
-    """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late, missed."""
+    """`result`: sent, nothing (all in the asked state, or no device), gone, refused, too_many, busy, late (more than ten minutes)."""
     started_at: str
     slot: int
     result: str
@@ -92,10 +94,8 @@ class ScheduleTargetRun(ExactModel):
 
 
 class ScheduleTargetSaved(ScheduleTargetPreview):
-    """`others`: the place also has devices that whoever chose it may not operate."""
     kinds: list[ScheduleTargetKind]
     excluded: list[ScheduleTargetExcluded]
-    others: bool
     saved_by: str | None
     saved_at: str
     runs: list[ScheduleTargetRun]

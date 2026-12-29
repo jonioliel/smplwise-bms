@@ -245,13 +245,15 @@ def schedule_device_test(request: Request, schedule_id: str = Path(min_length=1,
 
     sctx = sview.Ctx(conn, principal)
     row = sstore.cache_row(conn, schedule_id) if sview.cache_shown(sctx) else None
-    core = smodel.normalize(sstore.item_of(row)) if row is not None else None
+    core = sview.core_of(sctx, sstore.item_of(row)) if row is not None else None
     if core is not None:
         sctx.preload(smodel.action_entities(core))
     if row is None or core is None or not sview.is_visible(sctx, core):
         audit(conn, actor=principal, action="schedule.device_test", decision="denied", resource_type="schedule", resource_id=schedule_id, reason="not_found_or_invisible",
               request_id=_rid(request))
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
+    if core.get("target"):  # SCHEDULE-AREA-TARGET-2850
+        raise ApiError(422, "validation", "אי אפשר לבדוק כאן התקן אחרי התקן תזמון על מקום שלם. אפשר להריץ אותו עכשיו.", details={"fields": ["schedule_id"]})
     draft = body.draft if body.draft is not None else {"weekdays": core["weekdays"], "slots": [
         {"start": (s["start"] or {}).get("raw") or (s["start"] or {}).get("time"), "stop": None,
          "actions": [{"service": a["service"], "entity_id": a["entity_id"], "data": a["data"]} for a in s["actions"]]} for s in core["slots"]]}

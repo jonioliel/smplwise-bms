@@ -55,7 +55,7 @@ CREATE TABLE schedule_target_runs (
   started_at   TEXT NOT NULL,                   -- the planned start of the slot, not the time of the message
   schedule_id  TEXT,
   bulk_id      TEXT,
-  result       TEXT NOT NULL,                   -- sent | nothing | gone | refused | too_many | busy | late | missed
+  result       TEXT NOT NULL,                   -- sent | nothing | gone | refused | too_many | busy | late
   detail_json  TEXT,
   created_at   TEXT NOT NULL,
   PRIMARY KEY (target_id, slot, started_at)
