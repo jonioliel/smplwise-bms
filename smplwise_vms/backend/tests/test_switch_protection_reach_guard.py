@@ -35,6 +35,7 @@ GUARDED_GLOBS = (
 CATALOGUES = ("services/schedule_view.py", "services/automation_view.py")
 PLACE = "services/schedule_targets.py"
 KEPT = "_group_policy"  # the name PLACE keeps it under
+SORTING = "sort_entities"  # of services/device_bulk.py: it takes the policy, so only PLACE may name it, and once
 
 
 def _place_reads(src: str) -> list[str]:
@@ -47,7 +48,8 @@ def _place_reads(src: str) -> list[str]:
     if len(makes) != 1:
         return ["the policy is not made once, in the body of Opener.__init__"]
     sorts = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "device_bulk.sort_entities"]
-    if src.count("device_bulk.sort_entities(") != 1 or len(sorts) != 1 or len(sorts[0].args) < 5 or any(isinstance(a, ast.Starred) for a in sorts[0].args) \
+    named = [n for n in ast.walk(tree) if SORTING in [getattr(n, f, None) for f in ("id", "attr", "name", "value")]]  # also an import under another name, or a string
+    if src.count("device_bulk.sort_entities(") != 1 or len(named) != 1 or len(sorts) != 1 or len(sorts[0].args) < 5 or any(isinstance(a, ast.Starred) for a in sorts[0].args) \
             or ast.unparse(sorts[0].args[4]) != f"self.{KEPT}":
         bad.append("the policy is not handed to the one sorting of the group action")
     if src.count(KEPT) != 2:  # where it is made, and where it is handed over
@@ -63,7 +65,7 @@ def _reads(rel: str, src: str) -> list[str]:
         return _place_reads(src)
     fn = next((n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "catalog_payload"), None) if rel in CATALOGUES else None
     if fn is None or "SwitchPolicy" not in src:
-        return [w for w in (*FORBIDDEN, "one_by_one", KEPT) if w in src]  # nor its answer, from a catalogue, nor the one that PLACE keeps
+        return [w for w in (*FORBIDDEN, "one_by_one", KEPT, SORTING) if w in src]  # nor its answer, from a catalogue, nor the one that PLACE keeps
     bad: list[str] = []
     imports = [n for n in fn.body if isinstance(n, ast.ImportFrom) and ast.unparse(n) == "from .device_bulk import SwitchPolicy"]
     makes = [n for n in fn.body if isinstance(n, ast.Assign) and ast.unparse(n.value) == "SwitchPolicy(ctx.conn)" and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
@@ -83,7 +85,7 @@ def _reads(rel: str, src: str) -> list[str]:
     lines = src.splitlines()
     for n in (imports[0], makes[0]):
         lines[n.lineno - 1:n.end_lineno] = [""] * (n.end_lineno - n.lineno + 1)
-    return bad + [w for w in (*FORBIDDEN, KEPT) if w in "\n".join(lines)]
+    return bad + [w for w in (*FORBIDDEN, KEPT, SORTING) if w in "\n".join(lines)]
 
 
 def _guarded_files() -> list[Path]:
@@ -177,6 +179,8 @@ PLACE_BITES = {
     "not handed over": (HANDED, "self.may(eid), None, verdicts)"),
     "handed over in another place": (HANDED, "self.may(eid), verdicts, self._group_policy)"),
     "the sorting under another name": ("done = device_bulk.sort_entities(", "sort = device_bulk.sort_entities\n        done = sort("),
+    "a second sorting, imported under another name": ("\nclass Opener:", "\n\ndef other(kind, rows, policy):\n    from .device_bulk import sort_entities as sort\n\n    return sort(kind, rows, bool, bool, policy, None)\n\n\nclass Opener:"),
+    "a second sorting, by its name": ("\nclass Opener:", "\n\ndef other(*a):\n    return getattr(device_bulk, \"sort_entities\")(*a)\n\n\nclass Opener:"),
     "a second sorting": ("        if kind == \"screens\":\n            done.", "        more = device_bulk.sort_entities(bulk_kind, rows, bool, bool, None, None)\n        if kind == \"screens\":\n            done."),
     "the marks from the database": (MADE, MADE + '\n        self.marks = conn.execute("SELECT entity_id FROM device_bulk_protected").fetchall()'),
     "the answer of a catalogue": ("        calls = dict(device_bulk.KINDS[bulk_kind])\n", '        calls = dict(device_bulk.KINDS[bulk_kind])\n        rows = [e for e in rows if not e.get("one_by_one")]\n'),
@@ -201,6 +205,7 @@ def test_the_policy_of_a_place_is_read_nowhere_else(rel):
     assert not _reads(rel, src)
     assert _reads(rel, src + "\n\ndef other(opener, e):\n    return opener._group_policy.excluded_reason(e)\n") == [KEPT]
     assert _reads(rel, (BACKEND / PLACE).read_text(encoding="utf-8")), "the allowed use is of one module only"
+    assert _reads(rel, src + "\n\ndef other(*a):\n    from .device_bulk import sort_entities as sort\n\n    return sort(*a)\n") == [SORTING]
 
 
 PUMP = "switch.garden_pump"
