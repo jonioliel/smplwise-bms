@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // PICK-WHOLE-ROOM-2850 (docs/changes/PICK-WHOLE-ROOM-2850.md): a device that the slots of a schedule do nothing with is not counted and not listed as chosen, one line
 // says so, and the limit counts what a slot really gets. One press on a room starts no air conditioner and moves no shutter that nobody chose: a slot that turns off takes
@@ -80,6 +81,7 @@ for (const size of SIZES) {
       expect(await heard(p)).toBe('mixed');
       await expect(box(p, 'media_player.hall_0')).not.toBeChecked();
       await expect(p.locator('[data-picker-ok]')).toContainText('(2)');
+      await settle(page);
       expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `idle-room-${size.name}.png`) });
       await hall(p).click();
