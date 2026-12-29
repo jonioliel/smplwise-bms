@@ -30,4 +30,19 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 
 ## Checks
 
-See the end of the file.
+Status on 2026-12-29: not final. A full round on the final head, together with the final server head, is still due.
+
+Runner, commit d0c5b95de8:
+
+- types, lint and build: passed.
+- the two new unit files: 28 passed.
+- the unit files of schedules and alerts, old and new: 501 passed, 8 skipped, 3 failed. The three expected a demo row and counts
+  for the new alert source `schedule.partial`; corrected in 7fdb3833a0, where `unit-notifications.spec.ts` passed on the
+  workstation (53).
+- the page tests of schedules and automations: 364 passed, 43 skipped, 1 failed: `evidence-schedules-editor.spec.ts`, phone,
+  "a tap on the empty vertical timeline adds an hour; the bottom edge is dragged with the pointer". The hour was added, the drag
+  did not reach 04:00 within 5 s. It passed on 157b9eb7e5. The cause is not known; it is not marked as a load failure.
+- two page tests and one new unit test that failed on 157b9eb7e5 passed on this commit.
+
+NOT_RUN: `evidence-notifications.spec.ts` after its counts changed; the screen against a real server; the sub-area level;
+pixel baselines. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.
