@@ -796,11 +796,12 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
         entities: list[dict[str, Any]] = []
         result = "unknown"
         sched_name = ""
+        not_done = None
         place = _place_run(conn, run, now) if row is not None and model.target_id(model.normalize(item_of(row))) else None
         if place is not None:  # SCHEDULE-AREA-TARGET-2850: Arx sent it, so its own record says what happened
             if place[0] == "pending":
                 continue
-            result, entities = place
+            result, entities, not_done = place
             sched_name = str(model.normalize(item_of(row)).get("name") or "")
         elif row is not None:
             core = model.normalize(item_of(row))
@@ -809,7 +810,7 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
             slots = [slot] if slot is not None else ([core["slots"][0]] if len(core["slots"]) == 1 else [])
             entities = [_judge_action(conn, a, run["started_at"]) for s in slots for a in s["actions"] if a["entity_id"]]
             result = _overall([e["result"] for e in entities])
-        conn.execute("UPDATE schedule_runs SET result = ?, settled_at = ?, detail_json = ? WHERE id = ?", (result, _iso(now), json.dumps({"entities": entities}, ensure_ascii=False), run["id"]))
+        conn.execute("UPDATE schedule_runs SET result = ?, settled_at = ?, detail_json = ? WHERE id = ?", (result, _iso(now), json.dumps({"entities": entities, **({"not_done": not_done} if not_done else {})}, ensure_ascii=False), run["id"]))
         settled += 1
         from . import notify_sources  # CR-018: a SENSITIVE schedule whose run was not confirmed / skipped tells the administrators; a confirmed run resolves it
 
@@ -823,8 +824,8 @@ def settle_runs(conn: sqlite3.Connection, now: dt.datetime | None = None) -> int
 PLACE_WAIT_S = 900.0  # a group action of many devices takes longer than one device
 
 
-def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> tuple[str, list[dict[str, Any]]]:
-    """(result, entities) of a run of a schedule on a place, from the run Arx wrote and its group action; "pending" while it is not over."""
+def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> tuple[str, list[dict[str, Any]], str | None]:
+    """(result, entities, why it was not done) of a run of a schedule on a place, from the run Arx wrote and its group actions; "pending" while it is not over."""
     from . import device_bulk
 
     start = _parse(run["started_at"]) or now
@@ -833,20 +834,20 @@ def _place_run(conn: sqlite3.Connection, run: sqlite3.Row, now: dt.datetime) -> 
     r = conn.execute("SELECT * FROM schedule_target_runs WHERE schedule_id = ? AND (? IS NULL OR slot = ?) AND started_at BETWEEN ? AND ? ORDER BY ABS(julianday(started_at) - julianday(?)) LIMIT 1",
                      (run["schedule_id"], run["slot_index"], run["slot_index"], *near, run["started_at"])).fetchone()
     if r is None:
-        return waiting, []
+        return waiting, [], None
+    detail = json.loads(r["detail_json"] or "{}")
     if r["result"] == "nothing":
-        return ("confirmed" if json.loads(r["detail_json"] or "{}").get("members") else "unknown"), []
+        return ("confirmed" if detail.get("members") else "unknown"), [], None
     if r["result"] != "sent":
-        return "not_confirmed", []
-    try:
-        bulk = device_bulk.load(conn, r["bulk_id"])
-    except ApiError:
-        return "unknown", []
-    if not bulk["done"]:
-        return waiting, []
+        return "not_confirmed", [], "no_bridge" if detail.get("code") == "bridge_not_paired" else r["result"]
+    if detail["open"]:
+        return waiting, [], None
     names = {"confirmed": "confirmed", "not_confirmed": "not_confirmed", "refused": "not_confirmed"}
-    entities = [{"entity_id": i["entity_id"], "expected": i["expected_state"], "observed": i["observed_state"], "result": names.get(i["outcome"], "unknown")} for i in bulk["items"]]
-    return _overall([e["result"] for e in entities]), entities
+    unsent = detail["unsent"]
+    items = [i for b in detail["bulks"] for i in device_bulk.load(conn, b)["items"] if i["entity_id"] not in unsent]
+    entities = [{"entity_id": i["entity_id"], "expected": i["expected_state"], "observed": i["observed_state"], "result": names.get(i["outcome"], "unknown")} for i in items]
+    entities += [{"entity_id": e, "expected": None, "observed": None, "result": "unknown" if why in ("person", "changed") else "not_confirmed", "not_sent": why} for e, why in unsent.items()]
+    return _overall([e["result"] for e in entities]), entities, None
 
 
 def _overall(results: list[str]) -> str:

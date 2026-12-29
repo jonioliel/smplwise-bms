@@ -8,7 +8,7 @@ from schedules_fixture import post_json, rid
 from test_schedule_area_target_events_2850 import at, late, mirror_switch, notices, runs, send, world  # noqa: F401 - fixture
 from test_schedule_area_target_writes_2850 import API, info, made, make, on_place, sent, target_of
 
-from smplwise.services import backup, device_bulk, schedule_targets, schedules
+from smplwise.services import backup, device_bulk, schedule_target_send, schedule_targets, schedules
 
 
 def _no_rooms(app) -> dict[str, list[tuple]]:
@@ -68,11 +68,13 @@ def test_arx_that_stopped_in_the_middle_does_not_send_again(world, monkeypatch):
     app, s, c, fake, _tr = world
     sid = made(c, at(5))["id"]
     monkeypatch.setattr(device_bulk.RUNNER, "start", lambda bulk_id, go: device_bulk.RUNNER.release(bulk_id))  # recorded, and nobody sends
+    monkeypatch.setattr(schedule_target_send, "_rest", lambda run, parts: None)
     fake.tick(301)
     mirror_switch(app, fake, sid)
     before = _sends(app)
     assert before > 0 and runs(c, sid) == [("2026-09-30T10:05:00Z", "sent")]
     monkeypatch.undo()
+    schedule_target_send._reset()
     device_bulk.sweep_unfinished(app.state.db)  # the start-up
     send(app, s, {"target_id": target_of(fake, sid)})
     fake.tick(180)

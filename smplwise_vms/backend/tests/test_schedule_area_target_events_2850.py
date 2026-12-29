@@ -2,6 +2,7 @@
 reaches Arx (or does not), and Arx acts at most once for each planned start. World: tests/schedules_fixture.py; the clock is the fake's (13:00 in Israel)."""
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import pytest
@@ -9,7 +10,8 @@ from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import as_user, cond, post_json, rid, slot
 from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, sent, target_of
 
-from smplwise.services import ha_history, ha_sync, schedule_target_events, schedules
+from smplwise.db import now_iso
+from smplwise.services import device_bulk, ha_client, ha_history, ha_sync, schedule_target_events, schedules
 
 LIVING = ("area", "sch_living")
 
@@ -22,6 +24,26 @@ def world(sched_app, monkeypatch):
     fake.on_target = lambda data: send(app, s, data)
     sent()  # another test's
     yield sched_app
+    sent()
+
+
+@pytest.fixture()
+def answers(world, monkeypatch) -> threading.Event:
+    """The home platform turns off what it is asked to, and reports it. Clear the event to hold its answers."""
+    app, go = world[0], threading.Event()
+    go.set()
+
+    def execute(_settings: Any, payload: dict[str, Any], **_kw: Any) -> dict[str, Any]:
+        go.wait(20)
+        now = now_iso()
+        with app.state.db.write_aside() as conn:
+            ha_sync.upsert_state(conn, {"entity_id": payload["data"]["entity_id"], "state": "off", "attributes": {}, "last_changed": now, "last_updated": now})
+        return {"ok": True, "context_id": "ctx"}
+
+    monkeypatch.setattr(ha_client, "call_bridge_execute", execute)
+    monkeypatch.setattr(device_bulk, "POLL_S", 0.1)
+    yield go
+    go.set()
     sent()
 
 
@@ -204,21 +226,19 @@ def in_the_log(app, c, fake, sid: str) -> list[tuple[str, str]]:
     sent()
     fake.tick(30)
     with app.state.db.connection() as conn:
-        conn.execute("UPDATE device_bulk_actions SET status = 'done'")
-        conn.execute("UPDATE ha_actions SET status = 'confirmed', observed_state = 'off', error = NULL")
         schedules.settle_runs(conn, fake.now())
     return [(r["started_at"], r["result"]) for r in c.get(f"{API}/schedules/runs", params={"schedule_id": sid}).json()["items"]]
 
 
 @pytest.mark.parametrize("minutes,result", [(9, "confirmed"), (11, "not_confirmed")])
-def test_a_slot_it_was_off_for_is_in_the_runs_of_all_the_schedules(world, minutes, result):
+def test_a_slot_it_was_off_for_is_in_the_runs_of_all_the_schedules(world, answers, minutes, result):
     app, _s, c, fake, _tr = world
     sid = off_for_the_slot(world, minutes)
     assert in_the_log(app, c, fake, sid) == [("2026-09-30T10:05:00Z", result)]
 
 
 @pytest.mark.parametrize("minutes,result", [(9, "confirmed"), (11, "not_confirmed")])
-def test_back_in_the_middle_of_a_long_slot_there_is_one_row_at_its_hour(world, minutes, result):
+def test_back_in_the_middle_of_a_long_slot_there_is_one_row_at_its_hour(world, answers, minutes, result):
     app, s, c, fake, _tr = world
     draft = {**at(5), "slots": [slot("13:05:00", "15:00:00")]}
     sid = made(c, draft)["id"]
@@ -299,21 +319,20 @@ def test_whoever_chose_the_place_is_not_active_any_more(world):
 
 # ---------------------------------------------------------------- what the runs list says, and what is cleared
 
-def test_the_run_is_settled_by_what_the_group_action_reported(world):
+def test_the_run_is_settled_by_what_the_group_action_reported(world, answers):
+    answers.clear()
     app, _s, c, fake, _tr = world
     sid = made(c, at(5))["id"]
     fake.tick(301)
     mirror_switch(app, fake, sid)
-    sent()
-    for outcome, want in (("sending", "pending"), ("done", None)):
+    for want in ("pending", "confirmed"):
+        fake.tick(30)
         with app.state.db.connection() as conn:
-            conn.execute("UPDATE device_bulk_actions SET status = ?", (outcome,))
-            if want is None:
-                conn.execute("UPDATE ha_actions SET status = 'confirmed', observed_state = 'off', confirmed_at = '2026-09-30T10:05:03Z', error = NULL")
-            fake.tick(30)
             schedules.settle_runs(conn)
         run = c.get(f"{API}/schedules/runs", params={"schedule_id": sid}).json()["items"][0]
-        assert run["result"] == (want or "confirmed"), run
+        assert run["result"] == want, run
+        answers.set()
+        sent()
     assert [e["entity_id"] for e in run["detail"]["entities"]] == ["climate.living_room"]
 
 

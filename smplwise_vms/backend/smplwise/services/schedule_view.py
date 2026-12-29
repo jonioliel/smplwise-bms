@@ -897,8 +897,8 @@ def last_runs(conn: sqlite3.Connection, ids: list[str]) -> dict[str, dict[str, A
     for i in range(0, len(ids), 400):
         chunk = ids[i:i + 400]
         for r in conn.execute(
-            f"SELECT schedule_id, slot_index, started_at, result FROM schedule_runs WHERE schedule_id IN ({','.join('?' * len(chunk))}) ORDER BY started_at ASC", chunk).fetchall():
-            out[r["schedule_id"]] = {"at": r["started_at"], "slot_index": r["slot_index"], "result": r["result"]}
+            f"SELECT schedule_id, slot_index, started_at, result, json_extract(detail_json, '$.not_done') AS not_done FROM schedule_runs WHERE schedule_id IN ({','.join('?' * len(chunk))}) ORDER BY started_at ASC", chunk).fetchall():
+            out[r["schedule_id"]] = {"at": r["started_at"], "slot_index": r["slot_index"], "result": r["result"], "not_done": r["not_done"]}
     return out
 
 
@@ -1557,7 +1557,7 @@ def runs_payload(ctx: Ctx, schedule_id: str | None, since: str | None, result: s
             seen = set(schedule_target_view.shown(ctx, [e["entity_id"] for e in entities]))
             detail["entities"] = [e for e in entities if e["entity_id"] in seen]
         items.append({"id": r["id"], "schedule_id": r["schedule_id"], "schedule_name": display_name(v.core, ctx), "slot_index": r["slot_index"], "started_at": r["started_at"], "settled_at": r["settled_at"],
-                      "result": r["result"], "via": r["via"], "sensitive": bool(r["sensitive"]), "detail": {"entities": detail.get("entities") or []}})
+                      "result": r["result"], "via": r["via"], "sensitive": bool(r["sensitive"]), "detail": {"entities": detail.get("entities") or [], "not_done": detail.get("not_done")}})
         if len(items) >= limit:
             break
     return {"items": items}

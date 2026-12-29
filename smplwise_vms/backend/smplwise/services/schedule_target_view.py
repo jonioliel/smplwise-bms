@@ -11,7 +11,7 @@ from typing import Any
 
 from ..errors import ApiError
 from ..rbac import Principal
-from . import device_bulk, ha_bridge
+from . import device_bulk, ha_bridge, schedule_target_send
 from . import devices as dsvc
 from . import schedule_model as model
 from . import schedule_targets as targets
@@ -162,8 +162,11 @@ def preview_payload(ctx: view.Ctx, principal: Principal, spec: dict[str, Any], s
 
 def _run(ctx: view.Ctx, r: sqlite3.Row) -> dict[str, Any]:
     d = json.loads(r["detail_json"] or "{}")
+    unsent = {e: d["unsent"][e] for e in shown(ctx, list(d.get("unsent") or {}))}
+    by_person = sum(why == schedule_target_send.PERSON for why in unsent.values())
     return {"started_at": r["started_at"], "slot": r["slot"], "result": r["result"],
-            "detail": {**d, **{k: len(shown(ctx, d.get(k) or [])) for k in ("members", "sent", "left_out", "lost")}}}
+            "detail": {**{k: d[k] for k in ("manual", "gone", "code", "away_from", "away_to") if k in d}, "open": bool(d.get("open")), "by_person": by_person, "not_sent": len(unsent) - by_person,
+                       **{k: len(shown(ctx, d.get(k) or [])) for k in ("members", "sent", "left_out", "lost")}}}
 
 
 def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:

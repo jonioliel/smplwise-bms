@@ -77,7 +77,11 @@ export interface ScheduleTargetRun {
   detail: ScheduleTargetRunDetail;
 }
 
-/** The numbers are of the devices the reader may see. `manual`: somebody pressed "run now". */
+/**
+ * The numbers are of the devices the reader may see. `manual`: somebody pressed "run now". `open`: it is still being sent. `by_person`: somebody operated
+ * them since the run started, so it left them alone. `not_sent`: the time was over, another action held them, the home platform was not reached, or Arx stopped. `away_from`, `away_to`: when
+ * Arx was not connected, for a run that was skipped for it.
+ */
 export interface ScheduleTargetRunDetail {
   manual?: boolean;
   members?: number;
@@ -86,6 +90,11 @@ export interface ScheduleTargetRunDetail {
   lost?: number;
   gone?: string[];
   code?: string;
+  open?: boolean;
+  by_person?: number;
+  not_sent?: number;
+  away_from?: string | null;
+  away_to?: string | null;
 }
 
 export interface ScheduleTargetSaved {

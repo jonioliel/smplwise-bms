@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 from ..audit import audit
 from ..db import Database, new_id
 from ..test_reset import register_reset
-from . import ha_history, notify_sources
+from . import ha_history, notify_sources, schedule_target_send
 from . import schedule_model as model
 from . import schedule_targets as targets
 from . import schedule_view as view
@@ -204,8 +204,8 @@ def _act(db: Database, settings: Any, target_id: str, due: Due) -> str:
     return done.result
 
 
-def _not_done(db: Database, target_id: str, due: Due, result: str) -> str:
-    if not targets.note_not_done(db, target_id, due.slot, store._iso(due.start), result):
+def _not_done(db: Database, target_id: str, due: Due, result: str, away: tuple[str, str] | None = None) -> str:
+    if not targets.note_not_done(db, target_id, due.slot, store._iso(due.start), result, away):
         return "again"
     _tell(db, target_id, due)
     return result
@@ -242,11 +242,11 @@ def _started(conn: sqlite3.Connection, schedule_id: str, entity_id: str | None, 
     return sw["state"] == "on" and abs(changed - (due.stop or due.start + dt.timedelta(seconds=60))) <= near
 
 
-def _back(conn: sqlite3.Connection, due: Due, now: dt.datetime) -> dt.datetime | None:
-    """When Arx listened again, if it did not listen at this hour."""
+def _away(conn: sqlite3.Connection, due: Due, now: dt.datetime) -> tuple[str, str] | None:
+    """From when to when Arx did not listen, if it did not listen at this hour."""
     at = store._iso(due.start)
-    ends = [parse_utc(g["to"]) for g in ha_history.gaps(conn, at, at)]
-    return max(ends) if ends and now - max(ends) <= dt.timedelta(seconds=SAID_WITHIN_S) else None
+    last = max(((g["from"], g["to"]) for g in ha_history.gaps(conn, at, at)), key=lambda g: g[1], default=None)
+    return last if last and now - parse_utc(last[1]) <= dt.timedelta(seconds=SAID_WITHIN_S) else None
 
 
 def _logged(db: Database, schedule_id: str, due: Due, now: dt.datetime) -> None:
@@ -266,8 +266,9 @@ def janitor(db: Database, settings: Any) -> int:
     """Every pass of the janitor: the slots that started and have no run. Returns how many were taken up."""
     if store.MIRROR.db is None:
         return 0
+    schedule_target_send.close_interrupted(db)
     now = store.MIRROR.now()
-    found: list[tuple[str, str, Due, bool]] = []
+    found: list[tuple[str, str, Due, bool, tuple[str, str] | None]] = []
     with db.connection(mode="read", label="schedule targets due") as conn:
         if not store.feature_on(conn):
             return 0
@@ -283,15 +284,16 @@ def janitor(db: Database, settings: Any) -> int:
                 end = max(due.stop or due.start, due.start + dt.timedelta(seconds=60))
                 if not (due.start + dt.timedelta(seconds=GRACE_S) <= now < end + dt.timedelta(hours=24)) or store._iso(due.start) < t.saved_at or _ran(conn, t.id, due):
                     continue
-                back = _back(conn, due, now) if known else None
+                away = _away(conn, due, now) if known else None
+                back = parse_utc(away[1]) if away else None
                 if back is not None and now < back + dt.timedelta(seconds=SETTLE_S):
                     continue
                 if (back is not None or _started(conn, core["id"], core["entity_id"], due)) and not store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
-                    found.append((t.id, core["id"], due, ((back or now) - due.start).total_seconds() > LATE_S or (now - due.start).total_seconds() > LATE_S + 2 * SETTLE_S))
-    for tid, sid, due, too_late in found:
+                    found.append((t.id, core["id"], due, ((back or now) - due.start).total_seconds() > LATE_S or (now - due.start).total_seconds() > LATE_S + 2 * SETTLE_S, away))
+    for tid, sid, due, too_late, away in found:
         _logged(db, sid, due, now)
         if too_late:
-            _not_done(db, tid, due, "late")
+            _not_done(db, tid, due, "late", away)
         else:
             _submit(lambda tid=tid, due=due: _act(db, settings, tid, due))
     return len(found)

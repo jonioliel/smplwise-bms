@@ -75,7 +75,9 @@ class ScheduleTargetExcluded(ExactModel):
 
 
 class ScheduleTargetRunDetail(ExactModel):
-    """The numbers are of the devices the reader may see. `manual`: somebody pressed "run now"."""
+    """The numbers are of the devices the reader may see. `manual`: somebody pressed "run now". `open`: it is still being sent. `by_person`: somebody operated
+    them since the run started, so it left them alone. `not_sent`: the time was over, another action held them, the home platform was not reached, or Arx stopped. `away_from`, `away_to`: when
+    Arx was not connected, for a run that was skipped for it."""
     manual: bool = False
     members: int = 0
     sent: int = 0
@@ -83,6 +85,11 @@ class ScheduleTargetRunDetail(ExactModel):
     lost: int = 0
     gone: list[str] = []
     code: str = ""
+    open: bool = False
+    by_person: int = 0
+    not_sent: int = 0
+    away_from: str | None = None
+    away_to: str | None = None
 
 
 class ScheduleTargetRun(ExactModel):

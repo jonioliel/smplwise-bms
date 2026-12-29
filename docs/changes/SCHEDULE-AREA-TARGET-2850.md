@@ -26,10 +26,17 @@ out by hand.
   only when a mirrored, enabled schedule holds this target now and one of its slots is due (`services/schedule_target_events.py`).
 - Arx then opens the place, checks every device against the rights of whoever chose it, and sends through the group action of the home (`services/device_bulk.py`),
   with its protections: protected devices, doors, players that were not approved, calls signed for each device.
-- One run for each planned start. A second message about the same start does nothing.
-- Another group action on the same devices: up to 60 seconds of waiting, then "not done".
-- A message that did not come: the janitor looks at what was mirrored of the schedule's switch. When the component did start the slot, the run is made up for within
-  the ten minutes, or marked `late`. Without such a sign nothing is assumed.
+- The place is sent in parts of 40 devices (`services/schedule_target_send.py`). Every part is an ordinary group action that holds its own devices only, and the next
+  one starts when the calls of the one before were made, without waiting for their confirmations. The group action that a person starts is as it was, with its 30 seconds.
+- A person comes before a schedule: a device that somebody operated through Arx since the run started is left alone and written down as such.
+- A part whose devices another action holds is sent after the others, and is given up after 60 seconds. The whole run has 120 seconds. What was not sent is written
+  down with its reason, and the managers get one notice with the number. A run that was not confirmed in part is said once, not for every part.
+- One row for each planned start. A second message about the same start does nothing. After a restart in the middle nothing is sent again; what was left is written down
+  and said.
+- An hour that Arx was off for: the connection already writes from when to when it did not listen (`ha_state_history_gaps`). Back within ten minutes of the hour it
+  still acts. Later the run is `late`, with a notice that says the hours it was disconnected. The same without such a gap, when the mirrored switch of the schedule says
+  that the component did start the slot. Conditions that do not hold: nothing is done or said.
+- The runs of all the schedules say why one was not done: `detail.not_done` and `last_run.not_done` (`late`, `gone`, `refused`, `too_many`, `busy`, `no_bridge`).
 - "Run now" is sent by Arx directly, for the person who pressed: the devices of the target that this person may operate too.
 - Copy: a target of its own, of whoever copied. Split and restore from the trash: a target of their own, still of whoever chose the place.
 - A bridge older than 0.11.0 refuses the save with `bridge_too_old_for_action`. Ordinary schedules are not affected.
@@ -42,8 +49,11 @@ out by hand.
 - Every name and number in these answers is of devices the reader may see.
 
 ## Limits
-- A schedule on `workday` or `weekend` is not made up for when its message was lost: only the component knows those days.
-- A run-once schedule that the component deleted a minute after its hour is not made up for either.
+- A disconnection of more than a day: the hours of yesterday and today are written down. The notice says from when to when Arx was disconnected.
+- A disconnection of less than a minute is not recorded, so a message that was lost in it is known only by the sign of the component.
+- A schedule on `workday` or `weekend` (made outside, Arx does not write one): only the component knows those days, so without its sign nothing is written down.
+- A run-once schedule that the component deleted a minute after its hour is not made up for.
+- A wall switch, or the home platform itself, is not "somebody operated it through Arx": the schedule goes on with such a device.
 - A player or speaker without a power control is listed as one that cannot be turned off. A receiver with several zones is turned off at its main power control.
 - `sub_area` is refused when saving until the sub-areas are in the version (FLOOR-SUBAREAS-2850).
 

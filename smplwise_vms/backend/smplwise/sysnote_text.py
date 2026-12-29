@@ -255,6 +255,9 @@ NOTES: dict[str, tuple[str, str]] = {
     "bell.place_too_many": ("יש במקום יותר התקנים ממה שתזמון אחד יכול להפעיל", "The place has more devices than one schedule can operate"),
     "bell.place_busy": ("פעולה אחרת רצה באותו זמן על התקנים במקום", "Another action was running on devices of the place at the same time"),
     "bell.place_late": ("עברו יותר מ־10 דקות משעת התזמון, ולכן הוא דולג", "More than 10 minutes had passed since its time, so it was skipped"),
+    "bell.place_away": ("המערכת הייתה מנותקת מ־{since} עד {until}, ולכן התזמון דולג. ייתכן שגם תזמונים אחרים לא פעלו בזמן הזה",
+                        "The system was disconnected from {since} to {until}, so it was skipped. Other schedules may not have run in that time either"),
+    "bell.place_not_sent": ("{bad} מתוך {total} התקנים לא קיבלו את הפקודה", "{bad} of {total} devices did not get the command"),
     "bell.place_part": ("מי שבחר את המקום כבר לא יכול להפעיל חלק מההתקנים בו. התזמון ממשיך על השאר", "Whoever chose the place can no longer operate some of its devices. The schedule goes on with the rest"),
     # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)
     "bell.self_heal_attempts": ("{n} הפעלות מחדש אוטומטיות לא החזירו אותה", "{n} automatic restarts did not bring it back"),

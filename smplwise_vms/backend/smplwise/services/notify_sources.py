@@ -39,7 +39,7 @@ from ..i18n import cat
 from ..sysnote import note as sysnote
 from . import notify, self_update
 from .notify_policy import get_policy
-from .timeutil import iso_utc, parse_utc
+from .timeutil import iso_utc, parse_utc, zone
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.notify")
@@ -798,6 +798,38 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
 PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late"}
 
 
+def _place_not_done(conn: sqlite3.Connection, result: str, detail: dict[str, Any]) -> Any:
+    if detail.get("code") == "bridge_not_paired":
+        return sysnote("bell.place_no_bridge")
+    if result == "late" and detail.get("away_from"):
+        from .settings_store import setting_value
+
+        tz = zone(setting_value(conn, "time.zone"))
+        since, until = (parse_utc(detail[k]).astimezone(tz).strftime("%d/%m %H:%M") for k in ("away_from", "away_to"))
+        return sysnote("bell.place_away", since=since, until=until)
+    return sysnote(PLACE_NOT_DONE[result]) if result in PLACE_NOT_DONE else None
+
+
+@safe
+def on_schedule_place_over(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str, not_sent: int, bad: int, total: int) -> None:
+    """SCHEDULE-AREA-TARGET-2850: a run of a schedule on a place ended. `not_sent`: devices it did not get to in its time; the managers hear the number. `bad`:
+    devices that did not confirm; whoever it acted for hears, once for the whole run and not for each of its parts."""
+    detail = json.loads(run["detail_json"] or "{}")
+    params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
+    run_id = f"{run['target_id']}:{run['slot']}:{run['started_at']}"
+    entity_ids = (list(detail.get("unsent") or {}) + list(detail.get("sent") or []))[:50]
+    if not_sent and not detail.get("manual"):
+        why = _place_not_done(conn, run["result"], detail) or sysnote("bell.place_not_sent", bad=not_sent, total=total)
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why},
+                                             origin={"run_id": run_id, "owner_user_id": saved_by, "entity_ids": entity_ids}, initiator_user_id=saved_by))
+    elif detail.get("manual"):
+        bad += not_sent
+    if bad and run["bulk_id"]:
+        who = conn.execute("SELECT principal_user_id FROM device_bulk_actions WHERE id = ?", (run["bulk_id"],)).fetchone()
+        notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", str(run["bulk_id"]), params={**params, "detail": sysnote("bell.not_confirmed_of", bad=bad, total=total)},
+                                             origin={"bulk_id": run["bulk_id"]}, initiator_user_id=who["principal_user_id"] if who else saved_by))
+
+
 @safe
 def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
     """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
@@ -805,9 +837,9 @@ def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str,
     detail = json.loads(run["detail_json"] or "{}")
     params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
     origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
-    why = "bell.place_no_bridge" if detail.get("code") == "bridge_not_paired" else PLACE_NOT_DONE.get(run["result"])
+    why = _place_not_done(conn, run["result"], detail)
     if why:
-        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": sysnote(why)}, origin=origin, initiator_user_id=saved_by))
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
     elif detail.get("lost"):
         notify.emit_full(conn, notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
     else:
@@ -849,7 +881,7 @@ def on_bulk_finished(conn: sqlite3.Connection, body: dict[str, Any]) -> None:
     c = body.get("counts") or {}
     total = int(c.get("total") or 0)
     bad = sum(int(c.get(k) or 0) for k in ("not_confirmed", "refused", "unknown"))  # "sent" (nothing observable to confirm) and "confirmed" are not failures
-    if not total or not bad or not body.get("principal_user_id"):
+    if not total or not bad or not body.get("principal_user_id") or body.get("origin") == "schedule":  # a part of a run: `on_schedule_place_over`
         return
     # I18N-FOLLOWUP-2632: the action's label, the fallback word and the count are notes (their Hebrew as before); the scope's name is data
     name: Any = _bulk_word(body.get("kind"), body.get("kind_label")) if (body.get("kind_label") or body.get("kind")) else sysnote("bell.action")

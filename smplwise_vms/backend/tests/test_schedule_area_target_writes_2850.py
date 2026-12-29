@@ -8,7 +8,7 @@ import pytest
 from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import act, as_user, cond, draft_of, grant, place, post_json, put_draft, rid, seed_tree, slot
 
-from smplwise.services import device_bulk, ha_bridge, schedule_model, schedule_ops, schedules
+from smplwise.services import device_bulk, ha_bridge, schedule_model, schedule_ops, schedule_target_send, schedules
 
 API = "/api/v1"
 RUN = "smplwise_bridge.run_target"
@@ -26,6 +26,7 @@ def world(sched_app):
 
 def sent() -> None:
     """Wait for the group actions on their way: they hold their devices."""
+    schedule_target_send.wait()
     for t in list(device_bulk.RUNNER._threads.values()):
         t.join(30)
 

@@ -15,15 +15,12 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import logging
 import secrets
 import sqlite3
 import time
-import uuid
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
-from ..audit import audit
 from ..config import Settings
 from ..db import Database, get_setting, now_iso
 from ..error_text import tpl
@@ -37,16 +34,13 @@ from . import schedule_model as model
 from . import schedule_view as view
 from . import schedules as store
 from .active_users import is_disabled
-from .timeutil import iso_utc
-
-log = logging.getLogger("smplwise.schedules")
 
 PLACE_KINDS = ("floor", "sub_area", "area")
 ACTIONS = ("on", "off")
 BRIDGE_NEEDED = "0.11.0"  # the first one with the service the component calls
 KEEP_DAYS = 30
 MAX_PLACES = 50
-MAX_DEVICES = 500  # for now: the number is settled by a measurement of what is sent within device_bulk.SEND_WITHIN_S
+MAX_DEVICES = 500  # for now: the number is settled by a measurement of what is sent within schedule_target_send.RUN_S
 BUSY_WAIT_S = 60.0  # another group action holds some of the devices: wait for it this long, then "not done"
 
 
@@ -435,11 +429,16 @@ def _write_run(conn: sqlite3.Connection, t: Target, slot: int, started_at: str, 
                         (t.id, slot, started_at, t.schedule_id, bulk_id, result, json.dumps(detail or {}, ensure_ascii=False), now_iso())).rowcount == 1
 
 
-def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str) -> bool:
-    """Write down a start that was not acted on at all. False: it was written already."""
+def name_of(conn: sqlite3.Connection, schedule_id: str) -> str:
+    row = store.cache_row(conn, schedule_id)
+    return "" if row is None else str(model.normalize(store.item_of(row)).get("name") or "")
+
+
+def note_not_done(db: Database, target_id: str, slot: int, started_at: str, result: str, away: tuple[str, str] | None = None) -> bool:
+    """Write down a start that was not acted on at all. False: it was written already. `away`: from when to when Arx did not listen."""
     with db.connection(label="schedule target not done") as conn:
         t = load(conn, target_id)
-        return t is not None and _write_run(conn, t, slot, started_at, result, None, _detail(Opened(result)))
+        return t is not None and _write_run(conn, t, slot, started_at, result, None, {**_detail(Opened(result)), **({"away_from": away[0], "away_to": away[1]} if away else {})})
 
 
 def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
@@ -460,7 +459,7 @@ def prune(conn: sqlite3.Connection, now: dt.datetime, runs_days: int) -> int:
 
 def _detail(o: Opened, actor: Principal | None = None) -> dict[str, Any]:
     """What the run knew, by device: whoever reads it is told only about theirs (services/schedule_target_view.py)."""
-    return {"manual": actor is not None, "members": o.members, "sent": o.send, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost, "gone": [p["name"] or "" for p in o.places if p["state"] == "gone"]}
+    return {"manual": actor is not None, "members": o.members, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost, "gone": [p["name"] or "" for p in o.places if p["state"] == "gone"]}
 
 
 def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> Opened:
@@ -473,81 +472,51 @@ def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> 
 
 
 def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S, actor: Principal | None = None) -> Attempt:
-    """Send one run. `started_at`: the planned start of the slot. Everything is read again under the write lock, after the devices were reserved.
+    """Start one run. `started_at`: the planned start of the slot. It is sent in parts (services/schedule_target_send.py); a part whose devices another action
+    holds waits up to `wait_s`, and with 0 nothing starts while one of the devices is held.
     `actor`: whoever pressed "run now"; it is then their command, not the saver's."""
-    until = time.monotonic() + wait_s
-    while True:
-        with db.connection(mode="read") as conn:
+    from . import schedule_target_send as sender  # it opens the place through this module
+
+    key = (target_id, slot, started_at)
+    until = time.monotonic() + sender.RUN_S
+    began = now_iso()
+    sender.hold(key)
+    go = None
+    try:
+        with db.write_aside() as conn:
             t = load(conn, target_id)
             if t is None:
                 return Attempt("unknown")
-            if conn.execute("SELECT 1 FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", (target_id, slot, started_at)).fetchone():
+            if conn.execute("SELECT 1 FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", key).fetchone():
                 return Attempt("again")
-            ids = set(_slot_for(Opener(conn), t, slot, actor).send)
-        bulk_id = uuid.uuid4().hex[:12]
-        blocked = bool(ids) and device_bulk.RUNNER.reserve(device_bulk.scope_key("schedule", target_id), bulk_id, ids) is not None
-        if blocked and time.monotonic() < until:
-            time.sleep(0.25)
-            continue
-        started = False
-        try:
-            go = None
-            with db.write_aside() as conn:
-                opener = Opener(conn)
-                o = _slot_for(opener, t, slot, actor)
-                if o.state == "unread":
-                    return Attempt("unread")
-                if not blocked and not set(o.send) <= ids:
-                    continue  # the place changed since it was read: reserve again
-                if o.state in ("ready", "empty"):
-                    others = [opener.slot(t, t.slots.index(a)).rows for a in set(t.slots) if a != t.slots[slot]]
-                    note_members(conn, t.id, {**{k: v for rows in others for k, v in rows.items()}, **o.rows})
-                result = "busy" if blocked else "sent" if o.targets else "nothing" if o.state in ("ready", "empty") else o.state
-                if not _write_run(conn, t, slot, started_at, result, bulk_id if result == "sent" else None, _detail(o, actor)):
-                    return Attempt("again")
-                if result != "sent":
-                    return Attempt(result)
-                go = _queue(conn, db, settings, t, slot, started_at, bulk_id, o, actor)
-            if go is None:
-                return Attempt("refused")
-            device_bulk.RUNNER.start(bulk_id, go)
-            started = True
-            return Attempt("sent", bulk_id)
-        finally:
-            if not started:
-                device_bulk.RUNNER.release(bulk_id)
-
-
-def _queue(conn: sqlite3.Connection, db: Database, settings: Settings, t: Target, slot: int, started_at: str, bulk_id: str, o: Opened, actor: Principal | None) -> Any:
-    """The queued records of a run, in its transaction; returns the worker, or None when the home platform's side cannot take calls of this person."""
-    def refuse(code: str) -> None:
-        conn.execute("UPDATE schedule_target_runs SET result = 'refused', bulk_id = NULL, detail_json = ? WHERE target_id = ? AND slot = ? AND started_at = ?",
-                     (json.dumps({**_detail(o, actor), "sent": [], "code": code}, ensure_ascii=False), t.id, slot, started_at))
-
-    saver = actor or principal_of(conn, t.saved_by)
-    secret = ha_bridge.signing_key(conn)
-    if saver is None or not secret or not get_setting(conn, "bridge.paired_at"):
-        return refuse("bridge_not_paired" if saver else "no_owner")
-    not_after = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=device_bulk.SEND_WITHIN_S)
-    kind = f"schedule_{t.slots[slot]}"
-    by_domain: dict[str, int] = {}
-    for x in o.targets:
-        by_domain[x["domain"]] = by_domain.get(x["domain"], 0) + 1
-    name = ", ".join(str(p["name"] or "") for p in o.places if p["state"] != "gone")[:200]
-    plan = {"scope": "schedule", "id": t.id, "name": name, "kind": kind, "count": len(o.targets), "targets": o.targets, "origin": "schedule"}
-    conn.execute("SAVEPOINT queue_run")
-    try:
-        device_bulk.record(conn, saver, bulk_id, plan, f"schedule:{t.id}:{slot}:{started_at}", not_after)
-        conn.execute("RELEASE queue_run")
-    except ApiError as exc:  # never half a record: nothing is sent, and the run says so
-        conn.execute("ROLLBACK TO queue_run")
-        conn.execute("RELEASE queue_run")
-        return refuse(exc.code)
-    audit(conn, actor=saver, action=device_bulk.AUDIT_ACTION, decision="allowed", resource_type="devices_schedule", resource_id=t.id,
-          details={"phase": "attempt", "bulk_id": bulk_id, "kind": kind, "scope": "schedule", "scope_name": name, "schedule_id": t.schedule_id, "slot": slot, "started_at": started_at,
-                   "not_after": iso_utc(not_after), "entity_count": len(o.targets), "by_domain": by_domain, "entity_ids": o.send, "excluded": [x["entity_id"] for x in o.left_out]})
-    targets = o.targets
-    return lambda: device_bulk.run(db, settings, saver, bulk_id, targets, secret, not_after, None)
+            opener = Opener(conn)
+            o = _slot_for(opener, t, slot, actor)
+            if o.state == "unread":
+                return Attempt("unread")
+            if o.state in ("ready", "empty"):
+                others = [opener.slot(t, t.slots.index(a)).rows for a in set(t.slots) if a != t.slots[slot]]
+                note_members(conn, t.id, {**{k: v for rows in others for k, v in rows.items()}, **o.rows})
+            result = "sent" if o.targets else "nothing" if o.state in ("ready", "empty") else o.state
+            if result == "sent" and not wait_s and sender.busy(t.id, set(o.send)):
+                result = "busy"
+            detail = _detail(o, actor)
+            saver = actor or principal_of(conn, t.saved_by)
+            secret = ha_bridge.signing_key(conn)
+            if result == "sent" and (saver is None or not secret or not get_setting(conn, "bridge.paired_at")):
+                result, detail["code"] = "refused", "bridge_not_paired" if saver else "no_owner"
+            if result == "sent":
+                detail = sender.new_detail(detail, o.send)
+                go = sender.Run(db, settings, t, slot, started_at, actor, saver, secret, began, until, wait_s)
+            _write_run(conn, t, slot, started_at, result, None, detail)
+    finally:
+        if go is None:
+            sender.drop(key)
+    if go is None:
+        return Attempt(result)
+    if sender.start(go, detail["asked"]) != "sent":
+        return Attempt("refused")
+    with db.connection(mode="read") as conn:
+        return Attempt("sent", conn.execute("SELECT bulk_id FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", key).fetchone()["bulk_id"])
 
 
 def run_target(db: Database, settings: Settings, target_id: str, slot: int, started_at: str) -> str | None:
