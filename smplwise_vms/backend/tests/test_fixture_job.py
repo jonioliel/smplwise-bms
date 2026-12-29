@@ -224,3 +224,33 @@ def test_the_list_of_the_files_nobody_runs_only_gets_shorter():
     assert known == sorted(set(known)) and len(known) <= 109
     assert not [n for n in known if not (ROOT / "frontend" / "tests" / n).is_file()]
     assert not set(known) & {n for g in GROUPS.values() for n in g["specs"]}
+
+
+def _main_with(monkeypatch, tmp_path, run_group, secs: str) -> int:
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(fj, "FE", tmp_path)
+    monkeypatch.setattr(fj, "load_specs", lambda: GROUPS)
+    monkeypatch.setattr(fj, "run_group", run_group)
+    monkeypatch.setattr(fj.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(fj.tempfile, "mkdtemp", lambda **_: str(tmp_path))
+    monkeypatch.setenv("FIXTURE_TOTAL_SECS", secs)
+    return fj.main(["--nightly", "--no-build"])
+
+
+def test_an_interrupted_run_ends_the_browsers_it_started(monkeypatch, tmp_path):
+    stopped = []
+
+    def cut(*_):
+        fj.STARTED.append(4242)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(fj, "STARTED", [])
+    monkeypatch.setattr(fj, "stop_group", stopped.append)
+    assert _main_with(monkeypatch, tmp_path, cut, "3000") == 1 and stopped == [4242]
+
+
+def test_a_group_that_has_no_time_left_is_said_and_fails(monkeypatch, tmp_path, capsys):
+    ran = []
+    assert _main_with(monkeypatch, tmp_path, lambda name, *_: ran.append(name) or True, "0") == 1
+    assert ran == [] and capsys.readouterr().out.count("FAIL (not run, out of time)") == 5

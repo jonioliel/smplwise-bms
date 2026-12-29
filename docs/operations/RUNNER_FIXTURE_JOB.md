@@ -60,6 +60,8 @@ they are. One size per spec. Groups: `nightly_pictures` (no backend), `nightly_d
 (`devices_fake_ha.py` + `seed_nightly_people.py`: a floor, more people, more than four cameras, events of today), `nightly_alarm`, `nightly_pages`
 (`tests/support/page_access_server.py`).
 
+`nightly_tests.sh` runs it on `main` after the engine, report only (NIGHTLY-SPECS-2850).
+
 Keys of this job alone, which a group with a gate spec may not use (a test says so): `"server": "dev"` (the Vite dev server through
 `frontend/scripts/dev-server.mjs`, with a dependency cache of its own), `script_args`, and the placeholder `{data}` (the group's data folder).
 Every `FIXTURE_RESULT` line ends with `secs=`.

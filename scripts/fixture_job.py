@@ -299,10 +299,16 @@ def main(argv: list[str]) -> int:
     signal.signal(signal.SIGTERM, on_term)
     try:
         for gname, runs in todo:
+            if time.time() >= deadline:   # NIGHTLY-SPECS-2850: no group starts after the end, and none is left out in silence
+                print(f"FIXTURE_RESULT {gname}: FAIL (not run, out of time)", flush=True)
+                ok = False
+                continue
             ok = run_group(gname, groups[gname], runs, logd, deadline) and ok
     except KeyboardInterrupt:
         print("FIXTURE: interrupted", flush=True)
         ok = False
+        for pid in list(STARTED):   # NIGHTLY-SPECS-2850: the Playwright run itself is in a session of its own; nobody else would end it
+            stop_group(pid)
     print(f"FIXTURE_{'PASS' if ok else 'FAIL'} logs={logd}", flush=True)
     return 0 if ok else 1
 
