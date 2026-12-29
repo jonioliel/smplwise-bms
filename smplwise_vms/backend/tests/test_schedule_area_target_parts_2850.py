@@ -3,6 +3,7 @@ home platform can hold a call until it is let go."""
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 import uuid
 from typing import Any
@@ -213,3 +214,38 @@ def test_a_right_that_was_taken_away_in_the_middle_holds_for_the_next_part(floor
     floor.fake.release.set()
     schedule_target_send.wait()
     assert len(floor.fake.calls) == 2 and set(row(floor)[1]["unsent"]) == set(lights(6)[2:])
+
+
+# ---------------------------------------------------------------- a run that breaks later, and a refusal in the middle
+
+def test_a_later_part_that_breaks_ends_the_run_and_all_of_it_is_counted(floor, monkeypatch):
+    real, n = schedule_target_send._part, []
+
+    def part(run, ids):
+        n.append(ids)
+        if len(n) == 2:
+            raise sqlite3.OperationalError("database is locked")
+        return real(run, ids)
+
+    monkeypatch.setattr(schedule_target_send, "_part", part)
+    go(floor, floor.save(("floor", "f2")))
+    schedule_target_send.wait()
+    d = row(floor)[1]
+    assert d["open"] is False and d["unsent"] == {e: "error" for e in lights(6)[2:]} and not schedule_target_send._LIVE
+    said = notices(floor, "schedule.not_confirmed")
+    assert len(said) == 1 and "4 מתוך 6" in said[0]
+
+
+def test_a_later_part_that_is_refused_is_counted_in_the_notice(floor, monkeypatch):
+    real, n = schedule_target_send._record, []
+
+    def record(*a, **k):
+        n.append(1)
+        return "service_identity_missing" if len(n) == 2 else real(*a, **k)
+
+    monkeypatch.setattr(schedule_target_send, "_record", record)
+    go(floor, floor.save(("floor", "f2")))
+    schedule_target_send.wait()
+    assert row(floor)[1]["unsent"] == {e: "refused" for e in lights(6)[2:]}
+    said = notices(floor, "schedule.not_confirmed")
+    assert len(said) == 1 and "4 מתוך 6" in said[0]

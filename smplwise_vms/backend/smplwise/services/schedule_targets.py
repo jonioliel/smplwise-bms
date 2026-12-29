@@ -112,7 +112,7 @@ class Opened:
 
 
 class Attempt(NamedTuple):
-    result: str  # as schedule_target_runs.result, or "again" (this start was handled already) | "unknown" (no such target) | "unread" (nothing was written: try again)
+    result: str  # as schedule_target_runs.result, or "again" (this start was handled already) | "unknown" (no such target) | "unread" (nothing was written: try again) | "failed" (it broke: said already)
     bulk_id: str | None = None
 
 
@@ -482,7 +482,8 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
     began = now_iso()
     if not sender.hold(key):
         return Attempt("again")
-    go = None
+    go: sender.Run | None = None
+    written = False
     try:
         with db.write_aside() as conn:
             t = load(conn, target_id)
@@ -509,13 +510,15 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
                 detail = sender.new_detail(detail, o.send)
                 go = sender.Run(db, settings, t, slot, started_at, actor, saver, secret, began, until, wait_s or BUSY_WAIT_S)
             _write_run(conn, t, slot, started_at, result, None, detail)
+        written = True
     finally:
-        if go is None:
+        if go is None or not written:
             sender.drop(key)
     if go is None:
         return Attempt(result)
-    if sender.start(go, detail["asked"]) != "sent":
-        return Attempt("refused")
+    got = sender.start(go, detail["asked"])
+    if got != "sent":
+        return Attempt("failed" if got == "failed" else "refused")
     with db.connection(mode="read") as conn:
         return Attempt("sent", conn.execute("SELECT bulk_id FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", key).fetchone()["bulk_id"])
 

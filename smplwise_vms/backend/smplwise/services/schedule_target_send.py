@@ -8,7 +8,7 @@ A person comes before a schedule. A device that anybody operated since the run s
 action holds is tried again after the others.
 
 What was not sent within RUN_S is written down with its reason, and said once with the number. There is one row for a run, whatever its number of parts:
-after a restart in the middle nothing of it is sent again, and `close_interrupted` writes what was left."""
+after a restart in the middle nothing of it is sent again, and `close_interrupted` writes what was left. A run that breaks is over, and is said."""
 from __future__ import annotations
 
 import datetime as dt
@@ -19,11 +19,12 @@ import threading
 import time
 import uuid
 from collections import deque
+from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from ..audit import audit
 from ..config import Settings
-from ..db import Database, now_iso
+from ..db import Database
 from ..errors import ApiError
 from ..rbac import Principal
 from ..test_reset import register_reset
@@ -39,8 +40,9 @@ STEP_S = 0.1
 OVER_S = 120.0  # the confirmations of the last part come within this
 
 TIME, BUSY, PERSON, CHANGED, RESTART, UNREACHED = "time", "busy", "person", "changed", "restart", "unreached"
+LATER, REFUSED, ERROR = "later", "refused", "error"
 REASON_OF = {"expired": TIME, "interrupted": RESTART, "ha_unreachable": UNREACHED}  # what the group action says of a call that was never made
-SAID = frozenset({TIME, BUSY, RESTART, UNREACHED})  # the reasons the notice counts: the others are as they should be
+SAID = frozenset({TIME, BUSY, RESTART, UNREACHED, REFUSED, ERROR})  # the reasons the notice counts: the others are as they should be
 
 _LOCK = threading.Lock()
 _LIVE: dict[tuple[str, int, str], threading.Thread | None] = {}  # the runs of this process that are not over
@@ -133,8 +135,8 @@ def _save(conn: sqlite3.Connection, key: tuple[str, int, str], detail: dict[str,
 def _part(run: Run, ids: list[str]) -> str:
     """Send one part. Returns `sent` (or nothing of it was left to send), `busy`, or the code for which no part can be sent."""
     with run.db.connection(mode="read") as conn:
-        theirs = operated(conn, ids, run.began)
-    mine = [e for e in ids if e not in theirs]
+        out = _taken(conn, run, ids)
+    mine = [e for e in ids if e not in out]
     bulk_id = uuid.uuid4().hex[:12]
     if mine and device_bulk.RUNNER.reserve(device_bulk.scope_key("schedule", f"{run.target.id}:{bulk_id}"), bulk_id, set(mine)) is not None:
         return "busy"
@@ -142,11 +144,13 @@ def _part(run: Run, ids: list[str]) -> str:
     try:
         with run.db.write_aside() as conn:
             detail = _read(conn, run.key)
-            theirs |= operated(conn, mine, run.began) if mine else set()
+            out.update(_taken(conn, run, mine))
             o = targets._slot_for(targets.Opener(conn), run.target, run.slot, run.actor)
             now = {t["entity_id"]: t for t in o.targets}
-            send = [now[e] for e in mine if e in now and e not in theirs]
-            left = {**{e: PERSON for e in ids if e in theirs}, **{e: CHANGED for e in mine if e not in now and e not in theirs and e not in o.members}}
+            send = [now[e] for e in mine if e in now and e not in out]
+            rest = [e for e in mine if e not in now and e not in out]
+            out.update((e, CHANGED) for e in rest if e not in o.members)
+            detail["already"] += [e for e in rest if e in o.members]
             if send:
                 left_s = max(0.0, run.until - time.monotonic())
                 not_after = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=min(left_s, device_bulk.SEND_WITHIN_S))
@@ -155,7 +159,7 @@ def _part(run: Run, ids: list[str]) -> str:
                     return code
                 detail["bulks"].append(bulk_id)
                 detail["sent"] += [t["entity_id"] for t in send]
-            detail["unsent"].update(left)
+            detail["unsent"].update(out)
             _save(conn, run.key, detail)
         if send:
             device_bulk.RUNNER.start(bulk_id, lambda: device_bulk.run(run.db, run.settings, run.saver, bulk_id, send, run.secret, not_after, None))
@@ -164,6 +168,13 @@ def _part(run: Run, ids: list[str]) -> str:
     finally:
         if not started:
             device_bulk.RUNNER.release(bulk_id)
+
+
+def _taken(conn: sqlite3.Connection, run: Run, ids: list[str]) -> dict[str, str]:
+    """The devices among `ids` that are not this run's any more, with the reason."""
+    if not ids:
+        return {}
+    return dict.fromkeys(operated(conn, ids, run.began), PERSON)
 
 
 def _record(conn: sqlite3.Connection, run: Run, bulk_id: str, o: Any, send: list[dict[str, Any]], not_after: dt.datetime) -> str | None:
@@ -200,38 +211,50 @@ def _calls_made(run: Run, bulk_id: str) -> bool:
 # ---------------------------------------------------------------- the run
 
 def start(run: Run, ids: list[str]) -> str:
-    """Send a run whose row was written: the first part here, the rest on a thread of its own. Returns `sent`, or the code for which nothing can be sent."""
+    """Send a run whose row was written: the first part here, the rest on a thread of its own. Returns `sent`, `failed` (it broke, and that was said), or the
+    code for which nothing can be sent."""
     parts = deque(ids[i:i + PART] for i in range(0, len(ids), PART))
-    first = parts.popleft()
-    got = _part(run, first)
-    if got not in ("sent", "busy"):
-        with run.db.write_aside() as conn:
-            _save(conn, run.key, {**_read(conn, run.key), "open": False, "code": got}, "refused")
-        drop(run.key)
-        return got
-    if got == "busy":
-        parts.append(first)
-    t = threading.Thread(target=_rest, args=(run, parts), name=f"schedule-target-{run.target.id[:8]}", daemon=True)
-    with _LOCK:
-        _LIVE[run.key] = t
-    t.start()
-    return "sent"
+    try:
+        first = parts.popleft()
+        got = _part(run, first)
+        if got not in ("sent", "busy"):
+            with run.db.write_aside() as conn:
+                _save(conn, run.key, {**_read(conn, run.key), "open": False, "code": got}, "refused")
+            drop(run.key)
+            return got
+        if got == "busy":
+            parts.append(first)
+        t = threading.Thread(target=_rest, args=(run, parts), name=f"schedule-target-{run.target.id[:8]}", daemon=True)
+        with _LOCK:
+            _LIVE[run.key] = t
+        t.start()
+        return "sent"
+    except Exception:  # noqa: BLE001 - whatever it was, the run is over: nobody else has its key
+        log.exception("a run of a schedule on a place did not start")
+        try:
+            _end(run.db, run.key, ERROR)
+        except Exception:  # noqa: BLE001 - the same trouble: `close_interrupted` ends it
+            log.exception("a run of a schedule on a place could not be closed")
+        finally:
+            drop(run.key)
+        return "failed"
 
 
 def _rest(run: Run, parts: deque[list[str]]) -> None:
     left: dict[str, str] = {}
+    broke = None
     try:
         left = _send_parts(run, parts)
     except Exception:  # noqa: BLE001 - what was not sent is written below
         log.exception("a run of a schedule on a place stopped")
-        left = {e: RESTART for p in parts for e in p}
+        broke = ERROR
     try:
         with run.db.connection(mode="read") as conn:
             bulks = list(_read(conn, run.key).get("bulks") or [])
         until = time.monotonic() + OVER_S
         while time.monotonic() < until and any(device_bulk.RUNNER.running(b) for b in bulks):
             time.sleep(STEP_S)
-        close(run.db, run.key, left)
+        close(run.db, run.key, left, broke)
     except Exception:  # noqa: BLE001 - `close_interrupted` ends it
         log.exception("a run of a schedule on a place could not be closed")
     finally:
@@ -264,18 +287,20 @@ def _send_parts(run: Run, parts: deque[list[str]]) -> dict[str, str]:
                 if blocked >= len(parts):
                     time.sleep(STEP_S)
         else:
-            return {**left, **{e: CHANGED for p in (part, *parts) for e in p}}
+            return {**left, **{e: REFUSED for p in (part, *parts) for e in p}}
     return left
 
 
 # ---------------------------------------------------------------- the end
 
-def close(db: Database, key: tuple[str, int, str], left: dict[str, str]) -> None:
-    """Write how the run ended and say it: once, by whoever closes it first."""
+def close(db: Database, key: tuple[str, int, str], left: dict[str, str], rest: str | None = None) -> None:
+    """Write how the run ended and say it: once, by whoever closes it first. `rest`: the reason of every device that nothing was written about."""
     with db.write_aside() as conn:
         detail = _read(conn, key)
         if not detail.get("open"):
             return
+        if rest:
+            left = {**{e: rest for e in _unwritten(detail)}, **left}
         items: dict[str, dict[str, Any]] = {}
         for b in detail["bulks"]:
             items.update((i["entity_id"], i) for i in device_bulk.load(conn, b)["items"])
@@ -284,7 +309,7 @@ def close(db: Database, key: tuple[str, int, str], left: dict[str, str]) -> None
         detail["sent"] = [e for e in detail["sent"] if e not in detail["unsent"]]
         detail["open"] = False
         reasons = set(detail["unsent"].values())
-        _save(conn, key, detail, "busy" if not detail["bulks"] and reasons and reasons <= {BUSY} else None)
+        _save(conn, key, detail, None if detail["bulks"] or len(reasons) > 1 else {None: "nothing", BUSY: "busy", LATER: "later"}.get(next(iter(reasons), None)))
         t = targets.load(conn, key[0])
         if t is None or not t.schedule_id:
             return
@@ -294,29 +319,40 @@ def close(db: Database, key: tuple[str, int, str], left: dict[str, str]) -> None
                                               len(detail["sent"]) + len(detail["unsent"]))
 
 
+def _unwritten(detail: dict[str, Any]) -> list[str]:
+    known = {*detail["sent"], *detail["unsent"], *detail["already"]}
+    return [e for e in detail["asked"] if e not in known]
+
+
+def _end(db: Database, key: tuple[str, int, str], why: str) -> bool:
+    """End a run that nobody sends any more. False: a part of it is still on its way."""
+    with db.connection(mode="read") as conn:
+        bulks: Iterable[str] = _read(conn, key).get("bulks") or []
+    if any(device_bulk.RUNNER.running(b) for b in bulks):
+        return False
+    for b in bulks:
+        device_bulk.settle_orphan(db, b, final=True)
+    close(db, key, {}, why)
+    return True
+
+
 def close_interrupted(db: Database) -> int:
     """The runs whose process is gone: what was not sent stays so, and is said."""
     with db.connection(mode="read") as conn:
-        rows = [(r["target_id"], r["slot"], r["started_at"], json.loads(r["detail_json"])) for r in
-                conn.execute("SELECT target_id, slot, started_at, detail_json FROM schedule_target_runs WHERE result = 'sent' AND json_extract(detail_json, '$.open') = 1").fetchall()]
+        keys = [(r["target_id"], r["slot"], r["started_at"]) for r in
+                conn.execute("SELECT target_id, slot, started_at FROM schedule_target_runs WHERE result = 'sent' AND json_extract(detail_json, '$.open') = 1").fetchall()]
     n = 0
-    for *key, detail in rows:
+    for key in keys:
         with _LOCK:
-            if tuple(key) in _LIVE:
+            if key in _LIVE:
                 continue
-        if any(device_bulk.RUNNER.running(b) for b in detail["bulks"]):
-            continue
-        for b in detail["bulks"]:
-            device_bulk.settle_orphan(db, b, final=True)
-        close(db, tuple(key), {e: RESTART for e in detail["asked"] if e not in detail["sent"] and e not in detail["unsent"]})
-        n += 1
+        try:
+            n += _end(db, key, RESTART)
+        except Exception:  # noqa: BLE001 - the next pass tries again; the others are not held up
+            log.exception("a run of a schedule on a place could not be closed")
     return n
 
 
 def new_detail(detail: dict[str, Any], ids: list[str]) -> dict[str, Any]:
     """The detail of a run that starts to be sent."""
-    return {**detail, "open": True, "asked": ids, "sent": [], "bulks": [], "unsent": {}}
-
-
-def began() -> str:
-    return now_iso()
+    return {**detail, "open": True, "asked": ids, "sent": [], "already": [], "bulks": [], "unsent": {}}

@@ -199,7 +199,7 @@ def _act(db: Database, settings: Any, target_id: str, due: Due) -> str:
     finally:
         with _LOCK:
             _BUSY.discard(target_id)
-    if done.result not in ("again", "unknown", "unread"):  # (unread: `janitor` tries again)
+    if done.result not in ("again", "unknown", "unread", "failed"):  # (unread: `janitor` tries again)
         _tell(db, target_id, due)
     return done.result
 
