@@ -42,10 +42,14 @@ were one group. A choice that does not fit in one schedule was refused after the
 - English: When you choose the devices of a schedule or an automation, one press marks a whole room or a whole floor. Locks, doors, alarms, sirens and protected switches are marked only one by one. A choice that is too large for one schedule is said before you confirm.
 
 ## Tests
-On the workstation:
-- `test_pick_whole_room_2850.py` (new): 4 passed; on the code before, 4 failed. The catalogue of 1,213 devices is answered in 0.9 s.
-- `unit-pick-whole-room-2850.spec.ts` (new), phone, tablet and desktop: 36 passed. On the code before, desktop: 10 of 12 failed; the two that passed say that there is no box by type, and measure
-  headings that were not there.
+- `test_pick_whole_room_2850.py` (new): 6 passed. Without the change 4 of the first 4 failed, and without the rule about the kinds the last 2. The catalogue of 1,213 devices is answered in 0.9 s.
+- `test_switch_protection_reach_guard.py`: 22 passed; 12 of them change the real code in a way that is not allowed and see the guard fail.
+- `unit-pick-whole-idle-2850.spec.ts` (new), the editor of a schedule on a phone and a desktop: 8 passed; on the code before, 8 failed.
+- `unit-pick-whole-room-2850.spec.ts` (new), phone, tablet and desktop, with the two editors: 45 passed.
+- The unit specs of schedules, automations, scenes, menus, texts and counted texts: 391 passed with the two above, 8 skipped.
+- `evidence-schedules-editor`, `evidence-schedules-list`, `evidence-automations-builder` and `schedule-unknown-2830` on a build, three sizes: 365 passed, 43 skipped. One old case changed: a person of one
+  floor now sees its heading, by the decision above.
+- Types and lint are clean. Not run: the pixel specs, the whole suites and the gate.
 
 ## For the register
 To REVIEW once merged.
