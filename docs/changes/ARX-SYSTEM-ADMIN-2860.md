@@ -10,12 +10,17 @@ decisions below. Amends `CR-USR2-ARX-ONLY-IDENTITY.md` section 1a (items 1 and 3
    role: an Arx administrator makes nobody a system administrator. Every refusal is audited. The managers are told of every appointment, without names.
 3. **Signing in.** The second factor is required once at every sign-in: an authenticator app such as Google Authenticator, or a passkey. There are no repeated
    questions. A new administrator connects the app at the next sign-in, before any access, and gets recovery codes. The appointment ends the sign-ins the
-   person had.
+   person had. The factor is asked in the phone app as in the browser, also when a saved sign-in is renewed.
 4. **The last administrator.** An Arx administrator is never counted as the last active one, so there is always at least one of the home system. He does not
    change or remove his own role, and does not turn the Arx users off.
-5. **A restore.** Whoever was an Arx administrator before it stays one. Everybody else whom the backup brings back with the role has no role until an
-   administrator who may appoint says yes or no, on the Arx users tab. The managers are told how many wait.
-6. **Not in this version:** opening doors, running automations, managing the users of the home system.
+5. **A restore.** Who is a system administrator is decided here, never by an archive. Everybody who was one before the restore stays one, of both kinds.
+   An Arx user whom the archive makes one waits for an answer; when an Arx user restores, so does a person of the home system and a group. An administrator
+   who may appoint says yes or no on the Arx users tab (`POST` / `DELETE /identity/held-admins/{id}`), and the managers are told how many wait. A restore that
+   would leave no active administrator of the home system is not done, and everything stays as it was.
+6. **Not in this version:** opening doors, running automations, managing the users of the home system. Doors also depend on the extended mode of the service
+   user, which this product does not permit yet; whoever permits it decides about this role first (`tests/test_inside_only_rest_2860.py`).
+7. **Another system administrator** is changed from inside only, by anybody and of either kind: the role, disabling, deletion, links and sign-in methods.
+   Changing a password that exists stays open from outside (`PASSWORD-CHANGE-2860.md`); the second factor is still asked at the sign-in.
 
 ## From outside
 An Arx user always works from outside. `smplwise/inside_only.py` is the one list of the actions that were done from inside only, and says for each whether an
@@ -27,10 +32,14 @@ Arx system administrator may do it. Moving an action is changing one word there.
   and Arx users with a managing role that is not system administrator.
 - **Closed:** the machine calls of the home system, the stored passwords and keys, the service user and its extended mode, the key of the home system's
   bridge, the pairing with WisKey (its answer carries a key), export and import of the backup key, the calendar document (it has a switch of its own), the
-  door test, letting sign-in methods be reset from anywhere, and who is a system administrator.
+  door test, letting sign-in methods be reset from anywhere, a recorder's own key for the alarms it sends, and system administrators themselves. Giving a
+  device an area is closed as well, for every Arx user: the home system's connector takes it from its own users only, and the answer says so.
 
-Nobody else changes: people of the home system who work from outside, and every other Arx user, are refused as before.
+Nobody else is given anything: people of the home system who work from outside, and every other Arx user, are refused as before. Two rules are the same for
+everybody now: a system administrator is changed from inside only, and the interface for partners is turned on from inside only, as its own page says.
+A music server's address is changed together with its access token, as a recorder's address is with its password.
 
 ## Tests
 See the last section of the hand-over. `tests/test_arx_system_admin_2860.py`, `tests/test_inside_only_2860.py` (every action, open and closed),
+`tests/test_inside_only_targets_2860.py`, `tests/test_inside_only_rest_2860.py`, `tests/test_arx_admin_app_2860.py`, `tests/test_arx_admin_restore_2860.py`,
 `frontend/tests/unit-arx-system-admin-2860.spec.ts`. A real system: NOT_RUN.
