@@ -37,7 +37,8 @@ class SubAreasFloor(ExactModel):
 
 
 class SubAreaDetached(ExactModel):
-    """An assignment that is kept and does not count now: the room moved to another floor, or is gone (`area_name`: the last one we saw)."""
+    """An assignment that is kept and does not count now: the room moved to another floor, or is gone (`area_name`: the last one we saw). Not told once
+    somebody read it, and not of a floor that is gone (`lost_floors`)."""
     area_id: str
     area_name: str
     sub_area_id: str
@@ -58,6 +59,11 @@ class SubAreas(ExactModel):
 
 class SubAreaRoomsMoved(ExactModel):
     moved: int
+
+
+class SubAreaRoomsSeen(ExactModel):
+    """How many of the rooms that were asked for had left."""
+    seen: int
 
 
 class SubAreaOk(ExactModel):

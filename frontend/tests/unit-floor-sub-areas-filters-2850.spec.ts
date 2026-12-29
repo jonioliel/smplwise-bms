@@ -174,6 +174,16 @@ test.describe('the filter trees', () => {
     });
   }
 
+  for (const l of LISTS.slice(2, 4))
+    test(`${l.name}: a room of a sub-area that is folded in the tree is named above the list once it is chosen`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await go(page, l, divided());
+      const pick = page.locator('[data-place-select] select');
+      await pick.selectOption((await pick.locator('option').filter({ hasText: nameOf('r12') }).getAttribute('value'))!);
+      await expect.poll(() => l.listed(page).then(sorted)).toEqual(['r12']);
+      await expect(page.locator('.head p.sub')).toContainText(nameOf('r12'));
+    });
+
   for (const l of LISTS.slice(4))
     test(`${l.name}: a saved address of a sub-area that was deleted shows the whole list, not an empty one`, async ({ page }) => {
       await go(page, l, divided(), '?area=sub:gone');

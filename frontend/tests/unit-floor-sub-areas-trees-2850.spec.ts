@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { groupRooms, type SubAreaRef } from '../src/api/sub-areas';
+import type { Meter } from '../src/api/electricity-meters';
 import { withSubAreas, type RoomRow } from '../src/components/sub-area-rows';
+import { inArea } from '../src/electricity/totals-mock';
 import { inPlace, placeTree, type Placed } from '../src/insights/model';
 import { filterWallCameras, NO_FILTER, resolveArea, areaStillListed, subKey } from '../src/screens/wall-filter';
 import { wallTreeRows } from '../src/screens/wall-layout';
@@ -62,6 +64,13 @@ test('the insights: every number is the weight of the rows that the place leaves
   const tree = placeTree(rows, 'open');
   expect(said(tree).slice(1, 6)).toEqual(['floor:א:6', '-sub:אגף 2:5', '--area:חדר 9:2', '--area:חדר 12:3', '-area:לובי:1']);
   for (const n of tree) expect(rows.filter((r) => inPlace(r, n.id)).reduce((s, r) => s + (r.w ?? 1), 0), n.name).toBe(n.count);
+});
+
+test('the electricity meters of the demo: the numbers of a sub-area are of the meters that the list shows for it', () => {
+  const meter = (area: string, sub: string | null, place: object | null = null) => ({ area_id: area, place, ...(sub ? { sub_area: { sub_area_id: sub, name: sub } } : {}) }) as unknown as Meter;
+  const all = [meter('r1', 's1'), meter('r2', 's2'), meter('r3', null), meter('r4', 's1', { floor_id: 'f', unit_id: null })];
+  expect(all.filter((m) => inArea(m, 'sub:s1', false))).toEqual([all[0]]);
+  expect(all.filter((m) => inArea(m, 'sub:gone', false))).toEqual([]);
 });
 
 test('the stations: the sub-areas come from the tree of places, in its order', () => {

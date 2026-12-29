@@ -2,7 +2,7 @@
 
 A sub-area belongs to one floor and a room to one sub-area at most (migration 0283). The platform's floors and rooms are deleted and written again
 on every sync, so a room counts in its sub-area only while it stands on that floor now: one that moved away keeps its assignment, which is worked
-out of every read here, and counts again when the room is back. Nothing is removed by itself.
+out of every read here, and counts again when the room is back. Nothing is removed by itself. That it left is told until somebody read it (`seen`).
 
 Every read goes through this module:
 * `areas_of_sub_area`  the rooms now; [] for an empty one, None for a deleted one (a target that is gone never becomes the whole floor);
@@ -54,18 +54,18 @@ def _subs(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def _members(conn: sqlite3.Connection, subs: list[dict[str, Any]], rooms: dict[str, dict[str, Any]]) -> tuple[dict[str, list[str]], list[dict[str, Any]]]:
-    """(sub-area -> its rooms now in their order, the assignments that do not count now)."""
+    """(sub-area -> its rooms now in their order, the assignments that do not count now; `seen`: somebody read that already)."""
     floor_of = {s["sub_area_id"]: s["floor_id"] for s in subs}
     inside: dict[str, list[dict[str, Any]]] = {s: [] for s in floor_of}
     away = []
-    for r in conn.execute("SELECT area_id, sub_area_id, area_name, position FROM area_sub_areas ORDER BY area_id"):
+    for r in conn.execute("SELECT area_id, sub_area_id, area_name, position, detached_seen_at FROM area_sub_areas ORDER BY area_id"):
         if r[1] not in floor_of:
             continue
         room = rooms.get(r[0])
         if room is not None and room["floor_id"] == floor_of[r[1]]:
             inside[r[1]].append({"area_id": r[0], "name": room["name"], "position": r[3]})
         else:
-            away.append({"area_id": r[0], "area_name": room["name"] if room else r[2], "sub_area_id": r[1], "reason": "other_floor" if room else "gone"})
+            away.append({"area_id": r[0], "area_name": room["name"] if room else r[2], "sub_area_id": r[1], "reason": "other_floor" if room else "gone", "seen": r[4] is not None})
     return {s: [m["area_id"] for m in sorted(ms, key=_order)] for s, ms in inside.items()}, away
 
 
@@ -120,8 +120,31 @@ class Names:
         return {"sub_areas": out} if out else {}
 
 
+def _left(subs: list[dict[str, Any]], away: list[dict[str, Any]], floors: dict[str, str]) -> list[dict[str, Any]]:
+    """The assignments that wait for a room which left its floor. The rooms of a floor that is gone are none: the message of that floor says it."""
+    kept = {s["sub_area_id"] for s in subs if s["floor_id"] in floors}
+    return [a for a in away if a["sub_area_id"] in kept]
+
+
+def seen(conn: sqlite3.Connection, area_ids: Iterable[str]) -> int:
+    """Somebody read that these rooms left: it is not told again. Their assignments stay, and count again once a room is back."""
+    subs, asked = _subs(conn), set(area_ids)
+    ids = [a["area_id"] for a in _left(subs, _members(conn, subs, _rooms(conn))[1], _floors(conn)) if a["area_id"] in asked]
+    now = now_iso()
+    conn.executemany("UPDATE area_sub_areas SET detached_seen_at = COALESCE(detached_seen_at, ?) WHERE area_id = ?", [(now, a) for a in ids])
+    return len(ids)
+
+
+def settle(conn: sqlite3.Connection) -> None:
+    """After the floors or the rooms changed: a room that is back in its sub-area is told again the next time it leaves."""
+    if conn.execute("SELECT 1 FROM area_sub_areas WHERE detached_seen_at IS NOT NULL LIMIT 1").fetchone() is None:
+        return
+    inside = _members(conn, _subs(conn), _rooms(conn))[0]
+    conn.executemany("UPDATE area_sub_areas SET detached_seen_at = NULL WHERE area_id = ? AND detached_seen_at IS NOT NULL", [(a,) for ids in inside.values() for a in ids])
+
+
 def overview(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Every floor with its rooms and sub-areas, the assignments that do not count now, and the sub-areas whose floor is gone."""
+    """Every floor with its rooms and sub-areas, the rooms that left theirs and nobody read it yet, and the sub-areas whose floor is gone."""
     floors, rooms, subs = _floors(conn), _rooms(conn), _subs(conn)
     inside, away = _members(conn, subs, rooms)
     lost: dict[str, list[dict[str, str]]] = {}
@@ -133,7 +156,7 @@ def overview(conn: sqlite3.Connection) -> dict[str, Any]:
                     "rooms": [{"area_id": r["area_id"], "name": r["name"]} for r in rooms.values() if r["floor_id"] == f],
                     "sub_areas": [{"sub_area_id": s["sub_area_id"], "name": s["name"], "area_ids": inside[s["sub_area_id"]]} for s in subs if s["floor_id"] == f]}
                    for f, name in floors.items()],
-        "detached": away,
+        "detached": [{k: v for k, v in a.items() if k != "seen"} for a in _left(subs, away, floors) if not a["seen"]],
         "lost_floors": [{"floor_id": f, "sub_areas": rows} for f, rows in lost.items()],
     }
 
@@ -170,6 +193,7 @@ def change(conn: sqlite3.Connection, sub_area_id: str, by: str | None, *, name: 
         _check(conn, *to, but=sub_area_id)
         conn.execute("UPDATE floor_sub_areas SET ha_floor_id = ?, name = ?, position = CASE WHEN ha_floor_id = ? THEN position END, updated_at = ?, updated_by = ? WHERE id = ?",
                      (*to, to[0], now, by, sub_area_id))
+        settle(conn)
     if position is not None:
         order = [s["sub_area_id"] for s in _subs(conn) if s["floor_id"] == to[0] and s["sub_area_id"] != sub_area_id]
         order.insert(position, sub_area_id)
@@ -201,7 +225,7 @@ def move(conn: sqlite3.Connection, sub_area_id: str | None, area_ids: Iterable[s
         raise conflict("room_on_another_floor", "אחד החדרים כבר לא בקומה הזאת. שום חדר לא הועבר.")
     now = now_iso()
     conn.executemany("INSERT INTO area_sub_areas(area_id, sub_area_id, area_name, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(area_id) DO UPDATE SET "
-                     "sub_area_id = excluded.sub_area_id, area_name = excluded.area_name, position = NULL, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+                     "sub_area_id = excluded.sub_area_id, area_name = excluded.area_name, position = NULL, detached_seen_at = NULL, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
                      [(a, sub_area_id, rooms[a]["name"], now, by) for a in ids])
     return len(ids)
 

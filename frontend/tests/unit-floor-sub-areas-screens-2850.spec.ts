@@ -25,9 +25,12 @@ function server(over: Partial<Server> = {}): { s: Server; extra: Extra } {
     if (m === 'GET') return json(route, { floors: [{ floor_id: 'f1', name: 'קומה 1', rooms: [{ area_id: 'lobby', name: 'לובי' }], sub_areas: [] }, { floor_id: 'f2', name: 'קומה 2', rooms, sub_areas: s.subs }], detached: s.detached, lost_floors: s.lost });
     const body = m === 'DELETE' ? null : (route.request().postDataJSON() as { name?: string; position?: number; sub_area_id?: string | null; area_ids?: string[] });
     s.sent.push(`${m} ${p} ${JSON.stringify(body)}`);
+    if (p === 'sub-areas/detached/seen') {
+      s.detached = [];
+      return json(route, { seen: body!.area_ids!.length });
+    }
     if (p === 'sub-areas/rooms') {
       s.subs = s.subs.map((x) => ({ ...x, area_ids: [...x.area_ids.filter((a) => !body!.area_ids!.includes(a)), ...(x.sub_area_id === body!.sub_area_id ? body!.area_ids! : [])] }));
-      s.detached = [];
       return json(route, { moved: body!.area_ids!.length });
     }
     if (m === 'POST') {
@@ -101,7 +104,7 @@ test.describe('a sub-area itself', () => {
     await expect(editor(page)).toContainText('אין כאן חדרים.');
   });
 
-  test('a room that left its floor and a sub-area whose floor is gone are told, and each can be settled', async ({ page }) => {
+  test('a room that left its floor and a sub-area whose floor is gone are told, and each can be settled: the first message is only hidden', async ({ page }) => {
     const { s, extra } = server({ detached: [{ area_id: 'x', area_name: 'חדר 99', sub_area_id: 's1', reason: 'other_floor' }], lost: [{ floor_id: 'gone', sub_areas: [{ sub_area_id: 's9', name: 'אגף ישן' }] }] });
     await open(page, SETTINGS, {}, extra);
     await expect(editor(page).locator('[data-detached]')).toContainText('חדר 99');
@@ -110,7 +113,7 @@ test.describe('a sub-area itself', () => {
     await editor(page).locator('[data-lost="s9"] select').selectOption('f1');
     await editor(page).locator('[data-lost-move]').click();
     await expect(editor(page).locator('[data-lost]')).toHaveCount(0);
-    expect(s.sent).toEqual(['PUT sub-areas/rooms {"sub_area_id":null,"area_ids":["x"]}', 'PATCH sub-areas/s9 {"floor_id":"f1"}']);
+    expect(s.sent).toEqual(['POST sub-areas/detached/seen {"area_ids":["x"]}', 'PATCH sub-areas/s9 {"floor_id":"f1"}']);
   });
 
   test('a division that did not load says so, and is read again', async ({ page }) => {
@@ -147,7 +150,7 @@ for (const [name, size] of Object.entries(SIZES))
 
 test.describe('the long lists of the settings', () => {
   test.use(PC);
-  const row = (id: string, area: string, name: string) => ({ entity_id: `switch.${id}`, name: `מתג ${id}`, domain: 'switch', device_class: null, area_id: area, area_name: name, floor_id: 'f2', floor_name: 'קומה 2', state: 'off', available: true, kind: 'switch', auto: 'switch', set: null, options: ['switch', 'light'], set_by: null, set_at: null });
+  const row = (id: string, area: string, name: string, floor = 'f2') => ({ entity_id: `switch.${id}`, name: `מתג ${id}`, domain: 'switch', device_class: null, area_id: area, area_name: name, floor_id: floor, floor_name: `קומה ${floor.slice(1)}`, state: 'off', available: true, kind: 'switch', auto: 'switch', set: null, options: ['switch', 'light'], set_by: null, set_at: null });
   const lists: Extra = (p, route) => {
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'time.zone': 'Asia/Jerusalem' }, can_edit: true });
     if (p === 'devices/device-types') return json(route, { kinds: [], devices: [row('a', 'r12', 'חדר 12'), row('b', 'r13', 'חדר 13'), row('c', 'r17', 'חדר 17'), row('d', 'balcony', 'מרפסת')] });
@@ -167,6 +170,16 @@ test.describe('the long lists of the settings', () => {
     await openLists(page, lists, () => start(page, { division: null }));
     await expect(page.locator('devices-type-admin [data-type-area] option')).toHaveText(['כל האזורים', 'חדר 12', 'חדר 13', 'חדר 17', 'מרפסת']);
   });
+
+  const mixed: Extra = (p, route, url) => (p === 'devices/device-types' ? json(route, { kinds: [], devices: [row('a', 'x1', 'ת', 'f1'), row('b', 'r17', 'חדר 17'), row('c', 'x2', 'ב', 'f1'), row('d', 'balcony', 'מרפסת'), row('e', 'x3', 'א', 'f3'), row('f', 'r12', 'חדר 12')] }) : lists(p, route, url));
+  for (const [name, division, order] of [
+    ['no floor is divided: the rooms stay in the order of the list, floors mixed', null, ['ת', 'חדר 17', 'ב', 'מרפסת', 'א', 'חדר 12']],
+    ['one floor is divided: it stands where its first room was, and the rooms of the others stay in their order', divided(), ['ת', 'חדרים 12-13', 'חדר 12', 'חדרים 17-19', 'חדר 17', 'מרפסת', 'ב', 'א']],
+  ] as const)
+    test(name, async ({ page }) => {
+      await openLists(page, mixed, () => start(page, { division }));
+      await expect.poll(() => page.locator('devices-type-admin [data-type-area] option').allInnerTexts().then((l) => l.map((t) => t.trim()))).toEqual(['כל האזורים', ...order]);
+    });
 });
 const shown = (page: Page) => page.locator('devices-type-admin table tr[data-entity]:visible').evaluateAll((els) => els.map((e) => e.getAttribute('data-entity')));
 /** The devices tab of the settings: `open` of the mocks waits for other screens. */

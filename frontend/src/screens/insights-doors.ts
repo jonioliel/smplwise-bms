@@ -4,7 +4,7 @@ import '../components/sw-icon';
 import { getDoors, type DoorRow, type DoorsAnswer, type EvidenceReason, type RangeQuery } from '../api/insights';
 import { InsightList } from '../insights/list-base';
 import { kpi, pageHead } from '../insights/chrome';
-import { doorCounts, doorLines, doorsConfigured, fmtClock, fmtMS, fmtWhen, inPlace, placeLabel, timelineSpan, type DoorFilter, type DoorLine } from '../insights/model';
+import { doorCounts, doorLines, doorsConfigured, fmtClock, fmtMS, fmtWhen, inPlace, timelineSpan, type DoorFilter, type DoorLine } from '../insights/model';
 import { insightCss } from '../insights/styles';
 import { ix, type IxKey } from '../i18n/insights';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -92,7 +92,7 @@ export class InsightsDoors extends InsightList<DoorsAnswer> {
         <div class="card"><div class="toolbar">${this.placeSelect()}${this.rangeBar()}</div>
           ${none
             ? html`<div class="blank" data-state="empty"><sw-icon class="ok" name="check"></sw-icon><b>${ix('emptyDoorsTitle')}</b>
-                <span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: placeLabel(nodes, this.place) })}</span></div>`
+                <span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: this.placeName() })}</span></div>`
             : shown}
           ${a.doors.some((d) => d.items_more > 0) ? html`<div class="pad muted more">${ix('moreItems', { n: a.doors.reduce((n, d) => n + d.items_more, 0) })}</div>` : nothing}</div></div>`;
   }
@@ -100,7 +100,7 @@ export class InsightsDoors extends InsightList<DoorsAnswer> {
   render() {
     const gone = this.gone();
     if (gone !== nothing) return gone;
-    const sub = this.data ? ix('subDoors', { range: this.rangeText(), place: placeLabel(this.treeNodes(), this.place) }) : '';
+    const sub = this.data ? ix('subDoors', { range: this.rangeText(), place: this.placeName() }) : '';
     return html`${pageHead('doors', ix('doorsTitle'), sub)}
       ${this.phase === 'loading' ? html`<div class="card">${this.skeleton()}</div>` : this.phase === 'error' ? html`<div class="card">${this.errorBlock()}</div>` : this.data ? this.content(this.data) : nothing}`;
   }
