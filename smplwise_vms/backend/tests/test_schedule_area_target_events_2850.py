@@ -9,7 +9,7 @@ from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import as_user, cond, post_json, rid, slot
 from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, sent, target_of
 
-from smplwise.services import ha_sync, schedule_target_events, schedules
+from smplwise.services import ha_history, ha_sync, schedule_target_events, schedules
 
 LIVING = ("area", "sch_living")
 
@@ -165,6 +165,93 @@ def test_a_slot_whose_conditions_did_not_hold_is_not_made_up_for(world):
     app, s, c, _fake, _tr = world
     sid = silent(world, 5, at(5, conditions=[cond("on")]))
     assert runs(c, sid) == [] and notices(app, "schedule.not_confirmed") == []
+
+
+def off_for_the_slot(world, minutes: float, draft: dict[str, Any] | None = None) -> str:
+    """Arx is off from two minutes before the hour until `minutes` after it. It hears nothing, and no sign of the slot is left on the schedule's switch."""
+    app, s, c, fake, _tr = world
+    sid = made(c, draft or at(5))["id"]
+    fake.on_target = None
+    fake.tick(180)
+    left = fake.now().isoformat()
+    fake.tick(120 + minutes * 60)
+    assert ha_history.note_connect_gap(app.state.db, left, fake.now().isoformat())  # what the connection writes when it is back
+    fake.tick(61)
+    late(app, s)
+    return sid
+
+
+@pytest.mark.parametrize("minutes", [3, 9, 9.9])
+def test_off_for_the_whole_slot_and_back_within_ten_minutes_it_acts(world, minutes):
+    app, s, c, _fake, _tr = world
+    sid = off_for_the_slot(world, minutes)
+    assert runs(c, sid) == [("2026-09-30T10:05:00Z", "sent")]
+    assert late(app, s) == 0 and len(runs(c, sid)) == 1
+    assert notices(app, "schedule.not_confirmed") == []
+
+
+@pytest.mark.parametrize("minutes", [10.1, 11, 300])
+def test_off_for_the_whole_slot_and_back_later_it_is_skipped_and_said(world, minutes):
+    app, s, c, _fake, _tr = world
+    sid = off_for_the_slot(world, minutes)
+    assert runs(c, sid) == [("2026-09-30T10:05:00Z", "late")]
+    assert late(app, s) == 0 and len(notices(app, "schedule.not_confirmed")) == 1
+    with app.state.db.connection(mode="read") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM ha_actions").fetchone()[0] == 0
+
+
+def in_the_log(app, c, fake, sid: str) -> list[tuple[str, str]]:
+    sent()
+    fake.tick(30)
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE device_bulk_actions SET status = 'done'")
+        conn.execute("UPDATE ha_actions SET status = 'confirmed', observed_state = 'off', error = NULL")
+        schedules.settle_runs(conn, fake.now())
+    return [(r["started_at"], r["result"]) for r in c.get(f"{API}/schedules/runs", params={"schedule_id": sid}).json()["items"]]
+
+
+@pytest.mark.parametrize("minutes,result", [(9, "confirmed"), (11, "not_confirmed")])
+def test_a_slot_it_was_off_for_is_in_the_runs_of_all_the_schedules(world, minutes, result):
+    app, _s, c, fake, _tr = world
+    sid = off_for_the_slot(world, minutes)
+    assert in_the_log(app, c, fake, sid) == [("2026-09-30T10:05:00Z", result)]
+
+
+@pytest.mark.parametrize("minutes,result", [(9, "confirmed"), (11, "not_confirmed")])
+def test_back_in_the_middle_of_a_long_slot_there_is_one_row_at_its_hour(world, minutes, result):
+    app, s, c, fake, _tr = world
+    draft = {**at(5), "slots": [slot("13:05:00", "15:00:00")]}
+    sid = made(c, draft)["id"]
+    fake.on_target = None
+    fake.tick(180)
+    left = fake.now().isoformat()
+    fake.tick(120 + minutes * 60)
+    ha_history.note_connect_gap(app.state.db, left, fake.now().isoformat())
+    mirror_switch(app, fake, sid)
+    fake.tick(61)
+    late(app, s)
+    assert in_the_log(app, c, fake, sid) == [("2026-09-30T10:05:00Z", result)]
+
+
+def test_every_slot_of_the_time_it_was_off_is_written(world):
+    _app, _s, c, _fake, _tr = world
+    sid = off_for_the_slot(world, 60, on_place("Twice", aim(LIVING, slots=("off", "off")), ("13:05:00", "13:35:00")))
+    assert sorted(runs(c, sid)) == [("2026-09-30T10:05:00Z", "late"), ("2026-09-30T10:35:00Z", "late")]
+
+
+def test_off_for_a_slot_whose_conditions_did_not_hold_says_nothing(world):
+    app, _s, c, _fake, _tr = world
+    sid = off_for_the_slot(world, 11, at(5, conditions=[cond("on")]))
+    assert runs(c, sid) == [] and notices(app, "schedule.not_confirmed") == []
+
+
+@pytest.mark.parametrize("sign", [False, True])
+def test_a_day_that_only_the_component_knows_needs_its_sign(world, monkeypatch, sign):
+    """Arx does not write `workday`, and a schedule that was made outside can hold it."""
+    monkeypatch.setattr(schedule_target_events.model, "resolve_days", lambda tokens: None)
+    _app, _s, c, _fake, _tr = world
+    sid = (silent if sign else off_for_the_slot)(world, 11)
+    assert [r for _at, r in runs(c, sid)] == (["late"] if sign else [])
 
 
 def test_a_message_in_the_middle_of_a_long_slot_is_too_late_unless_it_waits_for_a_condition(world):

@@ -5,8 +5,9 @@ with the target's id. Anyone on the home platform can fire an event, so the id p
 enabled schedule holds now, and one of its slots is due. Then services/schedule_targets.py opens the place, checks the rights of whoever chose it
 for every device, and sends.
 
-`janitor` looks for the slots whose message never came (Arx was down, or the connection was). The mirrored switch of the schedule says whether the
-component did start the slot; without that nothing is assumed. Up to LATE_S after the hour it still acts, later it says that it did not.
+`janitor` looks for the slots whose message never came. Either Arx did not listen at the hour (a gap that ha_sync wrote when it connected again), or
+the mirrored switch of the schedule says that the component did start the slot; without one of them nothing is assumed. Back up to LATE_S after the
+hour it still acts, later it says that it did not.
 
 The key of a run is the planned start of its slot: a second message about the same start - the component starts a slot again when the home
 platform restarts in the middle of it - is not a second run."""
@@ -21,9 +22,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
 
 from ..audit import audit
-from ..db import Database
+from ..db import Database, new_id
 from ..test_reset import register_reset
-from . import notify_sources
+from . import ha_history, notify_sources
 from . import schedule_model as model
 from . import schedule_targets as targets
 from . import schedule_view as view
@@ -35,6 +36,8 @@ log = logging.getLogger("smplwise.schedule_targets")
 EVENT_TYPE = "smplwise_arx_schedule_target"
 LATE_S = 600            # owner's answer: up to ten minutes late, then not at all
 GRACE_S = 120           # how long a message may take, with the wait for another group action
+SETTLE_S = 60           # after the connection is back: the states and the schedules are read again first
+SAID_WITHIN_S = 3600    # a gap is acted on this long after it ended: a schedule that was enabled later has no missed hours
 SOON_S = 5              # clocks
 SUN_SOON_S = 300        # a sun time is computed from the next sunrise / sunset, so today's is off by a minute or two
 SAME_START_S = 900      # two computations of one planned start are this close at most
@@ -239,12 +242,32 @@ def _started(conn: sqlite3.Connection, schedule_id: str, entity_id: str | None, 
     return sw["state"] == "on" and abs(changed - (due.stop or due.start + dt.timedelta(seconds=60))) <= near
 
 
+def _back(conn: sqlite3.Connection, due: Due, now: dt.datetime) -> dt.datetime | None:
+    """When Arx listened again, if it did not listen at this hour."""
+    at = store._iso(due.start)
+    ends = [parse_utc(g["to"]) for g in ha_history.gaps(conn, at, at)]
+    return max(ends) if ends and now - max(ends) <= dt.timedelta(seconds=SAID_WITHIN_S) else None
+
+
+def _logged(db: Database, schedule_id: str, due: Due, now: dt.datetime) -> None:
+    """The row of this start in the runs of all the schedules, which the component's own `triggered` writes when it is heard. `settle_runs` ends it. One that
+    was written when the switch was read again, in the middle of the slot, is moved to the hour."""
+    at = store._iso(due.start)
+    with db.connection(label="schedule target run row") as conn:
+        r = conn.execute("SELECT id, result FROM schedule_runs WHERE schedule_id = ? AND via = 'component' AND (slot_index IS NULL OR slot_index = ?) AND started_at BETWEEN ? AND ? "
+                         "ORDER BY started_at LIMIT 1", (schedule_id, due.slot, store._iso(due.start - dt.timedelta(seconds=SUN_SOON_S)), store._iso(now))).fetchone()
+        if r is None:
+            conn.execute("INSERT INTO schedule_runs(id, schedule_id, slot_index, started_at, result, via) VALUES (?, ?, ?, ?, 'pending', 'component')", (f"r{new_id()}"[:15], schedule_id, due.slot, at))
+        elif r["result"] == "pending":
+            conn.execute("UPDATE schedule_runs SET started_at = ? WHERE id = ?", (at, r["id"]))
+
+
 def janitor(db: Database, settings: Any) -> int:
     """Every pass of the janitor: the slots that started and have no run. Returns how many were taken up."""
     if store.MIRROR.db is None:
         return 0
     now = store.MIRROR.now()
-    found: list[tuple[str, Due]] = []
+    found: list[tuple[str, str, Due, bool]] = []
     with db.connection(mode="read", label="schedule targets due") as conn:
         if not store.feature_on(conn):
             return 0
@@ -253,15 +276,21 @@ def janitor(db: Database, settings: Any) -> int:
             item = store.item_of(row)
             core = model.normalize(item)
             t = targets.load(conn, model.target_id(core) or "")
-            if t is None or t.schedule_id != core["id"] or not core["enabled"] or model.resolve_days(core["weekdays"]) is None:
+            if t is None or t.schedule_id != core["id"] or not core["enabled"]:
                 continue
+            known = model.resolve_days(core["weekdays"]) is not None
             for due in starts(ctx, core, now):
                 end = max(due.stop or due.start, due.start + dt.timedelta(seconds=60))
-                if (due.start + dt.timedelta(seconds=GRACE_S) <= now < end + dt.timedelta(hours=24) and store._iso(due.start) >= t.saved_at and not _ran(conn, t.id, due)
-                        and _started(conn, core["id"], core["entity_id"], due) and not store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True)):
-                    found.append((t.id, due))
-    for tid, due in found:
-        if (now - due.start).total_seconds() > LATE_S:
+                if not (due.start + dt.timedelta(seconds=GRACE_S) <= now < end + dt.timedelta(hours=24)) or store._iso(due.start) < t.saved_at or _ran(conn, t.id, due):
+                    continue
+                back = _back(conn, due, now) if known else None
+                if back is not None and now < back + dt.timedelta(seconds=SETTLE_S):
+                    continue
+                if (back is not None or _started(conn, core["id"], core["entity_id"], due)) and not store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
+                    found.append((t.id, core["id"], due, ((back or now) - due.start).total_seconds() > LATE_S or (now - due.start).total_seconds() > LATE_S + 2 * SETTLE_S))
+    for tid, sid, due, too_late in found:
+        _logged(db, sid, due, now)
+        if too_late:
             _not_done(db, tid, due, "late")
         else:
             _submit(lambda tid=tid, due=due: _act(db, settings, tid, due))
