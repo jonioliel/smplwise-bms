@@ -216,6 +216,7 @@ PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
             'מפתח טלפון הוסר מהחשבון שלך': 'A phone key was removed from your account',
             'נוצרו לחשבון שלך קודי שחזור חדשים, והקודים הקודמים כבר לא עובדים': 'New recovery codes were made for your account, and the previous codes no longer work',
             'בוצעה כניסה לחשבון שלך עם קוד שחזור': 'Someone signed in to your account with a recovery code',
+            'מנהל המערכת החליף את הסיסמה שלך': 'The system administrator changed your password',
         },
     },
 }

@@ -23,7 +23,7 @@ Administration (`identity.directory.read` to read, `identity.local.manage` - sys
                                             `must_change` default true; no link) OR a first-login link returned ONCE. Every refusal
                                             is audited `identity.local.user.create_refused` with the refusal's code
                                             (CR-LOCAL-USER-CREATE-2438).
-`PUT    identity/local-users/{id}/password` {password, must_change=true}: the administrator sets a user's password (same policy as the
+`PUT    identity/local-users/{id}/password` {password, must_change=true}: the administrator sets ANOTHER user's password (same policy as the
                                             set-password page; the user's sessions, open links and reset codes end; an
                                             administrative target: local channel only). Audit `identity.local.password.set_by_admin`.
 `GET    identity/local-users/export`        CSV (no secrets)
@@ -71,7 +71,7 @@ from ..services import local_identity as li
 from ..services import local_identity_store as store
 from ..services import local_passwords as lp
 from ..services import local_reset as lr
-from ..services import notify_mail_people, presence, revocation, support_windows
+from ..services import notify_mail_people, notify_sources, presence, revocation, support_windows
 from ..services import second_factor as sf
 from ..services.local_identity_end import end_access as _end_access
 from ..services.rbac_admin import keep_an_admin
@@ -94,6 +94,8 @@ SELF_ONLY_HE = "הפעולה זמינה רק למשתמשי Arx."
 # HA-users routes' own)
 SELF_DELETE_HE = "אי אפשר למחוק את המשתמש שלך."
 SELF_DISABLE_HE = "אי אפשר להשבית את המשתמש שלך."
+# PASSWORD-CHANGE-2860: one's own password is changed in My account (PUT auth/local/password); the administrator's routes are for other users
+SELF_PASSWORD_HE = "את הסיסמה שלך מחליפים ב\"החשבון שלי\", עם הסיסמה הנוכחית."
 LAST_ADMIN_DELETE_HE = "המחיקה משאירה את ההתקנה בלי מנהל מערכת פעיל; הקצה מנהל אחר קודם."
 LAST_ADMIN_DISABLE_HE = "השינוי משאיר את ההתקנה בלי מנהל מערכת פעיל; הקצה מנהל אחר קודם."
 PW_LIMITS: list[tuple[float, int]] = [(60.0, 5), (3600.0, 30)]
@@ -688,6 +690,9 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
         audit(conn, actor=principal, action="identity.local.password.set_by_admin", decision="denied", resource_type="user", resource_id=user_id,
               reason=reason, request_id=_rid(request), details={"at": "existing", "channel": channel, "admin_target": admin, **details})
 
+    if user_id == principal.user_id:
+        refused("self_target")
+        raise ApiError(409, "self_target", SELF_PASSWORD_HE)
     if admin and is_remote(request):
         refused("admin_target_remote")
         _admin_target_local_only(request, admin)
@@ -711,6 +716,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
           request_id=_rid(request), details={"at": "existing", "must_change": bool(body.must_change), "channel": channel, "admin_target": admin,
                                              "sessions_ended": ended, "links_invalidated": links})
     revocation.changed([user_id])
+    if row["has_password"]:  # PASSWORD-CHANGE-2860: a first password is not a change
+        notify_sources.second_factor_changed(conn, user_id, "password_by_admin")
     if ended:
         li.close_sockets_from_thread()
     return localize_for(conn, principal, {**_user_dict(conn, _user_row(conn, user_id), reader=principal), "sessions_ended": ended, "links_invalidated": links})  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
@@ -885,7 +892,8 @@ def issue_local_link(user_id: str, body: LinkBody, request: Request, principal: 
     admin = li.holds_admin(conn, user_id)
     b = _binding(conn, user_id)
     admin = admin or bool(b and li.role_is_admin(conn, b["role_id"]))
-    _admin_target_local_only(request, admin)
+    if user_id != principal.user_id:
+        _admin_target_local_only(request, admin)
     channel = "remote" if is_remote(request) else "local"
 
     def refuse(status: int, code: str, message: str, reason: str) -> ApiError:
@@ -893,6 +901,8 @@ def issue_local_link(user_id: str, body: LinkBody, request: Request, principal: 
               reason=reason, details={"purpose": body.purpose, "via": body.via, "channel": channel, "admin_target": admin})
         return ApiError(status, code, message)
 
+    if user_id == principal.user_id:  # PASSWORD-CHANGE-2860: as for the password itself
+        raise refuse(409, "self_target", SELF_PASSWORD_HE, "self_target")
     if body.via == "whatsapp" and admin:  # owner answer Q3: an administrative target's link never travels by WhatsApp
         raise refuse(422, "whatsapp_not_for_admins", WHATSAPP_ADMIN_HE, "whatsapp_admin_target")
     if not row["active"]:

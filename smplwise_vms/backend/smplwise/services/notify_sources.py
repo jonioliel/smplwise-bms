@@ -948,6 +948,7 @@ FACTOR_CHANGES_HE = {
     "removed:device_key": "מפתח טלפון הוסר מהחשבון שלך",
     "recovery_batch": "נוצרו לחשבון שלך קודי שחזור חדשים, והקודים הקודמים כבר לא עובדים",
     "recovery_sign_in": "בוצעה כניסה לחשבון שלך עם קוד שחזור",
+    "password_by_admin": "מנהל המערכת החליף את הסיסמה שלך",  # PASSWORD-CHANGE-2860 (routers/local_identity.set_local_password)
 }
 
 
