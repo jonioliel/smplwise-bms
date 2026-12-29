@@ -47,6 +47,11 @@ class RoomsIn(BaseModel):
     area_ids: list[Id] = Field(min_length=1, max_length=1000)
 
 
+class RoomsSeenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    area_ids: list[Id] = Field(min_length=1, max_length=1000)
+
+
 def _require_edit(conn: sqlite3.Connection, principal: Principal) -> None:
     for scope in [("site", s) for s in store.live_site_ids(conn)] or [INSTALLATION]:
         require(conn, principal, P_CONTENT, scope)
@@ -77,6 +82,15 @@ def move_rooms(body: RoomsIn, request: Request, principal: Principal = Depends(c
     moved = svc.move(conn, body.sub_area_id, body.area_ids, principal.user_id)
     _wrote(conn, principal, request, "rooms", body.sub_area_id, {"rooms": moved, "area_ids": body.area_ids[:50]})
     return {"moved": moved}
+
+
+@router.post("/sub-areas/detached/seen", **wire(W.SubAreaRoomsSeen))
+def detached_seen(body: RoomsSeenIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The message about rooms that left their floor was read. Nothing is taken out of a sub-area; a room that comes back and leaves again is told again."""
+    _require_edit(conn, principal)
+    n = svc.seen(conn, body.area_ids)
+    _wrote(conn, principal, request, "detached_seen", None, {"rooms": n, "area_ids": body.area_ids[:50]})
+    return {"seen": n}
 
 
 @router.patch("/sub-areas/{sub_area_id}", **wire(W.SubAreaRef))

@@ -23,6 +23,8 @@ export const changeSubArea = (id: string, change: { name?: string; position?: nu
 export const deleteSubArea = (id: string) => del(path`sub-areas/${id}`);
 /** All of the rooms or none of them; null = in no sub-area (also a room that is gone). */
 export const moveRooms = (id: string | null, areaIds: readonly string[]) => put<{ moved: number }>('sub-areas/rooms', { sub_area_id: id, area_ids: areaIds });
+/** The message about rooms that left their floor was read. They stay in their sub-areas, and count again once they are back. */
+export const roomsSeen = (areaIds: readonly string[]) => post<Wire.SubAreaRoomsSeen>('sub-areas/detached/seen', { area_ids: areaIds });
 
 /** By the number inside a name: "חדר 2" before "חדר 10". */
 export const byRoomNumber = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, 'he', { numeric: true });

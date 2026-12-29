@@ -13,7 +13,7 @@ import pytest
 from conftest import as_user
 from meter_control_world import API, ENERGY, World
 from test_floor_sub_areas_2850 import FLOORS, app, c, inside, make, rooms, sync  # noqa: F401 - app and c are fixtures
-from test_floor_sub_areas_rows_2850 import LISTS, _divide
+from test_floor_sub_areas_rows_2850 import _divide
 from test_floor_sub_areas_rows_2850 import w as home  # noqa: F401 - a fixture
 from test_meter_totals_2790 import TOTALS, run, world  # noqa: F401 - world is a fixture
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture of `world`
@@ -60,12 +60,11 @@ def test_a_sub_area_that_is_gone_or_empty_is_not_the_whole_building(world, flats
         assert (t["reason"], t["today"]["total"], t["areas"]) == ("no_meters", None, [])
 
 
-def test_the_numbers_of_a_sub_area_are_told_with_its_name_only(home):  # noqa: F811
-    ids = _divide(home)
-    told = [i for i in ids.values() if home.get(TOTALS, params={"area": f"sub:{i}"}).json()["reason"] is None]
-    assert sorted(told) == sorted(ids.values())
-    named = {m["sub_area"]["sub_area_id"] for m in home.get(LISTS["meters"], headers=as_user("ron")).json()["items"] if m.get("sub_area")}
-    assert {i for i in ids.values() if home.get(TOTALS, params={"area": f"sub:{i}"}, headers=as_user("ron")).json()["reason"] is None} == named == {ids["a"]}
+def test_the_numbers_of_a_sub_area_are_closed_with_the_meters(home):  # noqa: F811
+    """The electricity meters ask for the whole installation, and so do their numbers."""
+    for sid in _divide(home).values():
+        assert home.get(TOTALS, params={"area": f"sub:{sid}"}).json()["reason"] is None
+        assert home.get(TOTALS, params={"area": f"sub:{sid}"}, headers=as_user("ron")).status_code == 403
 
 
 # ---------------------------------------------------------------- "understood" only hides the message

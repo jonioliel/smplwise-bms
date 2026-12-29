@@ -9,7 +9,7 @@ import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { isOff, type RangeId, type RangeQuery } from '../api/insights';
 import { insightsAccess, onInsightsAccess, STATUS_EVENT, type InsightsAccess } from './access';
-import { ALL_PLACES, customRange, placeTree, type Placed, type PlaceNode } from './model';
+import { ALL_PLACES, customRange, placeLabel, placeTree, type Placed, type PlaceNode } from './model';
 import { ix } from '../i18n/insights';
 import { SkinController } from '../design/skin';
 
@@ -74,6 +74,11 @@ export abstract class InsightList<A> extends LitElement {
   /** Every place that can be chosen now: also the rooms of a sub-area that is folded in the tree. */
   private pickNodes(): PlaceNode[] {
     return this.data ? placeTree(this.placed(this.data), 'open') : [];
+  }
+
+  /** The chosen place in words, also when it is folded in the tree. */
+  protected placeName(): string {
+    return placeLabel(this.pickNodes(), this.place);
   }
 
   protected setRange(r: RangeId) {

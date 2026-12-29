@@ -20,10 +20,11 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 ## The server
 | Route | |
 |---|---|
-| `GET /sub-areas` | floors with their rooms and sub-areas; `detached` rooms (`other_floor` / `gone`); `lost_floors` |
+| `GET /sub-areas` | floors with their rooms and sub-areas; `detached`: the rooms that left their floor (`other_floor` / `gone`) and nobody read it yet; `lost_floors`, whose rooms are not in `detached` |
 | `POST /sub-areas` | `{floor_id, name}`; 409 for a name that the floor has |
 | `PATCH /sub-areas/{id}` | `name`, `position` (from 0), `floor_id` (only when its floor is gone) |
 | `PUT /sub-areas/rooms` | `{sub_area_id or null, area_ids}`: all of them or none |
+| `POST /sub-areas/detached/seen` | `{area_ids}`: the message about these rooms was read. Nothing is taken out of a sub-area; a room that comes back and leaves again is told again |
 | `DELETE /sub-areas/{id}` | its rooms stay, in no sub-area |
 
 `GET /devices/tree` carries `sub_areas` in a divided floor, and `GET /devices/areas/{id}` carries `sub_area` for the room and for its neighbours. All reads go through
@@ -31,12 +32,14 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 
 ## The settings screen and the filter trees
 - "בניינים ומיפוי" in the settings holds `<sub-areas-editor>`, on a site of one building and of several. The rooms of a floor are marked (one by one, a run with Shift, or a range of numbers in the search such as 12-16) and moved together in one request, with an undo that puts each room back where it was. On a phone the sub-areas and the rooms are two tabs, and the destination is a sheet.
-- The answer of a refused change is said in the server's words, and the screen shows what is saved. A room that left its floor and a sub-area whose floor is gone are told there.
+- The answer of a refused change is said in the server's words, and the screen shows what is saved. A room that left its floor and a sub-area whose floor is gone are told there; "הבנתי" hides the message about the rooms for everybody and changes nothing else.
 - The shared places tree has a row for a sub-area between a floor and its rooms, folded at first: the stations, the live wall, the doors, the waste, the electricity and the water meters. The number beside it is what the list holds once it is chosen. `components/sub-area-rows.ts` builds the rows for all of them.
 - A picker (a phone, the area list of the live wall, the two long lists of the devices tab) lists every sub-area and every room, also what is folded in the tree.
 - On the live wall the rooms stand on our floors and a sub-area on a floor of the home system, so its rooms may fall on two of ours: the key of the row names the floor too (`sub:<floor>:<sub-area>`). An address of the kiosk with such a key works.
 - A meter with a place of its own (a unit, the shared meters of a floor) is in no sub-area. The meter control, the maintenance, the tenants and the customer card list no rooms and are as they were.
 - A filter on a sub-area that was deleted falls back to the whole list, never to an empty one.
+
+The numbers above the electricity meters are of the sub-area that is chosen (`GET /energy/totals?area=sub:<id>`), of exactly the meters that the list shows. It is the only filter that goes to the server: the other lists filter what they have.
 
 `GET /energy/meters`, `GET /infra/water/meters`, the `rooms` of `GET /cameras`, `GET /insights/doors` and `GET /insights/waste` carry `sub_area` beside the room of a row.
 
@@ -54,4 +57,4 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 Permissions by sub-area, turning a whole sub-area on or off, a schedule on a sub-area, reports and the map.
 
 ## Checks
-`tests/test_floor_sub_areas_2850.py`, `tests/test_floor_sub_areas_rows_2850.py`, and of the screens `unit-floor-sub-areas-home-2850`, `unit-floor-sub-areas-logic-2850`, `unit-floor-sub-areas-filters-2850`, `unit-floor-sub-areas-screens-2850` and `unit-floor-sub-areas-trees-2850`. The checks that ran are in the notes of the train.
+`tests/test_floor_sub_areas_2850.py`, `tests/test_floor_sub_areas_rows_2850.py`, `tests/test_floor_sub_areas_review_2850.py`, and of the screens `unit-floor-sub-areas-home-2850`, `unit-floor-sub-areas-logic-2850`, `unit-floor-sub-areas-filters-2850`, `unit-floor-sub-areas-screens-2850` and `unit-floor-sub-areas-trees-2850`. The checks that ran are in the notes of the train.

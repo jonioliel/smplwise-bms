@@ -12,7 +12,7 @@ import '../components/sw-segmented';
 import '../components/sw-sheet';
 import { confirmDialog } from '../components/confirm-dialog';
 import { describeError } from '../api/client';
-import { byRoomNumber, changeSubArea, createSubArea, deleteSubArea, getSubAreas, moveRooms, type DividedFloor, type FloorSubArea, type SubAreasAdmin } from '../api/sub-areas';
+import { byRoomNumber, changeSubArea, createSubArea, deleteSubArea, getSubAreas, moveRooms, roomsSeen, type DividedFloor, type FloorSubArea, type SubAreasAdmin } from '../api/sub-areas';
 import { bidi } from '../i18n/bidi';
 import { tr } from '../i18n/msg/sub-areas';
 
@@ -281,7 +281,7 @@ export class SubAreasEditor extends LitElement {
     const names = detached.map((r) => r.area_name).join(', ');
     return html`${detached.length
       ? html`<div class="note" data-detached><span>${detached.length === 1 ? tr('חדר אחד כבר לא בקומה שלו, ולכן הוא בלי תת אזור: {names}', { names }) : tr('{n} חדרים כבר לא בקומה שלהם, ולכן הם בלי תת אזור: {names}', { n: detached.length, names })}</span>
-          <sw-button size="sm" data-detached-ok ?disabled=${this.busy} @click=${() => void this.run(() => moveRooms(null, detached.map((r) => r.area_id)))}>${tr('הבנתי')}</sw-button></div>`
+          <sw-button size="sm" data-detached-ok ?disabled=${this.busy} @click=${() => void this.run(() => roomsSeen(detached.map((r) => r.area_id)))}>${tr('הבנתי')}</sw-button></div>`
       : nothing}${(lost_floors ?? []).flatMap((l) => l.sub_areas).map((s) => {
         const to = this.lostTo[s.sub_area_id] ?? this.floorId;
         return html`<div class="note" data-lost=${s.sub_area_id}><span>${tr('הקומה של {name} כבר לא קיימת במערכת הבית. אפשר להעביר אותו לקומה אחרת או למחוק אותו.', { name: s.name })}</span>

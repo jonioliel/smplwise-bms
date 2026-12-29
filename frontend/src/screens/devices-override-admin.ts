@@ -228,12 +228,19 @@ export abstract class DevicesOverrideListAdmin<Row extends PlacedRow, F extends 
     return [...new Map(rows.filter((r) => r.floor_id).map((r) => [r.floor_id!, r.floor_name ?? r.floor_id!])).entries()];
   }
 
-  /** The areas of the chosen floor (every area while no floor is chosen); on a divided floor its sub-areas, each before its rooms. */
+  /** The areas of the chosen floor (every area while no floor is chosen), in the order of the list. A divided floor stands together where its first room
+   * was: its sub-areas, each before its rooms. */
   protected areaOptions(rows: Row[]): [string, string][] {
     const floor = this.f.floor;
     const areas = [...new Map(rows.filter((r) => r.area_id && (!floor || r.floor_id === floor)).map((r) => [r.area_id!, r])).values()];
-    return [...new Set(areas.map((r) => r.floor_id))].flatMap((f) =>
-      withSubAreas(areas.filter((r) => r.floor_id === f).map((r) => ({ row: { id: r.area_id!, kind: 'area', name: r.area_name ?? r.area_id!, depth: 0, count: 0, dot: null }, sub: this.subOf.get(r.area_id!) })), 'open')
+    const divided = new Set(areas.filter((r) => this.subOf.has(r.area_id!)).map((r) => r.floor_id));
+    const groups = new Map<string, Row[]>();
+    for (const r of areas) {
+      const key = divided.has(r.floor_id) ? `floor:${r.floor_id}` : r.area_id!;
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    return [...groups.values()].flatMap((g) =>
+      withSubAreas(g.map((r) => ({ row: { id: r.area_id!, kind: 'area', name: r.area_name ?? r.area_id!, depth: 0, count: 0, dot: null }, sub: this.subOf.get(r.area_id!) })), 'open')
         .map((r): [string, string] => [r.id, `${r.depth ? '\u2003' : ''}${r.name}`]));
   }
 

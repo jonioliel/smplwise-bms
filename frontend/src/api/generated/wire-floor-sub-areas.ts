@@ -10,7 +10,10 @@ export interface SubArea {
   area_ids: string[];
 }
 
-/** An assignment that is kept and does not count now: the room moved to another floor, or is gone (`area_name`: the last one we saw). */
+/**
+ * An assignment that is kept and does not count now: the room moved to another floor, or is gone (`area_name`: the last one we saw). Not told once
+ * somebody read it, and not of a floor that is gone (`lost_floors`).
+ */
 export interface SubAreaDetached {
   area_id: string;
   area_name: string;
@@ -41,6 +44,11 @@ export interface SubAreaRoomsMoved {
   moved: number;
 }
 
+/** How many of the rooms that were asked for had left. */
+export interface SubAreaRoomsSeen {
+  seen: number;
+}
+
 export interface SubAreas {
   floors: SubAreasFloor[];
   detached: SubAreaDetached[];
@@ -65,6 +73,7 @@ export interface FloorSubAreasRoutes {
   "GET /api/v1/sub-areas": SubAreas;
   "POST /api/v1/sub-areas": SubAreaRef;
   "PUT /api/v1/sub-areas/rooms": SubAreaRoomsMoved;
+  "POST /api/v1/sub-areas/detached/seen": SubAreaRoomsSeen;
   "PATCH /api/v1/sub-areas/{sub_area_id}": SubAreaRef;
   "DELETE /api/v1/sub-areas/{sub_area_id}": SubAreaOk;
 }

@@ -5,7 +5,8 @@
  */
 import { controlApi } from '../api/electricity-control';
 import { listMeters, meterSeries, type Meter } from '../api/electricity-meters';
-import { spotOf } from './unit-name';
+import { SUB_PREFIX } from '../components/sub-area-rows';
+import { spotOf, subAreaOf } from './unit-name';
 import { shows } from '../components/building-filter-logic';
 import type { EnergyTotal, EnergyTotals, TotalsAdapter, TotalsArea, TotalsPoint } from '../api/electricity-totals';
 
@@ -67,8 +68,9 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   };
 }
 
-/** What a place is called in the address of the meters page: a floor, a unit, the shared meters of a floor, an area; and in the control page one kind of a floor. */
+/** What a place is called in the address of the meters page: a floor, a unit, the shared meters of a floor, an area, a sub-area of a floor; and in the control page one kind of a floor. */
 export function inArea(m: Meter, area: string, board: boolean): boolean {
+  if (area.startsWith(SUB_PREFIX)) return subAreaOf(m)?.sub_area_id === area.slice(SUB_PREFIX.length);
   if (!area.startsWith('floor:')) return (spotOf(m).id ?? '_none') === area;
   const [floor, kind] = area.slice(6).split('|');
   const mine = board || m.main ? 'board' : m.place?.unit_id ? (m.place.unit_kind ?? '') : 'shared';
