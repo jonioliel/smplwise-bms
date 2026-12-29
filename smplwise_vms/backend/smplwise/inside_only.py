@@ -32,6 +32,7 @@ CLOSED = (
     Action("service_identity_extended", False, "what the service user may do for Arx users"),
     Action("bridge_key", False, "the key between Arx and the home system", ("/system/bridge-key",)),
     Action("wiskey_pairing", False, "its answer carries the key between Arx and WisKey", ("/system/wiskey-pairing",)),
+    Action("home_system_area", False, "which area a device belongs to is written in the home system, and its connector takes that from its own users only"),
     Action("backup_key", False, "the key that opens every backup copy: export and import"),
     Action("calendar_document", False, "an address without a signed-in person; it has its own switch, feed by feed", ("/calendar/feed",)),
     Action("door_test", False, "opens a real door; doors come in their own version, after a test on a real one"),
@@ -83,6 +84,19 @@ def refuses(request: Any, conn: sqlite3.Connection, principal: Any, key: str) ->
 
 def outside_actions(conn: sqlite3.Connection, principal: Any) -> list[str]:
     return [a.key for a in OPEN] if is_arx_admin(conn, principal) else []
+
+
+def refuse_area(conn: sqlite3.Connection, principal: Any, *, action: str, resource_type: str, resource_id: str, request_id: str | None) -> None:
+    """Giving a device an area: closed to every Arx user, wherever he is, because the connector of the home system refuses it for them. Said
+    here in plain words, before anything is sent."""
+    from .audit import audit
+    from .errors import ApiError
+
+    if principal.source != "local" or ACTIONS["home_system_area"].open:
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type=resource_type, resource_id=resource_id, reason="area_home_system_only",
+          request_id=request_id)
+    raise ApiError(403, "area_home_system_only", "שיוך של התקן לאזור נעשה רק על ידי משתמש של מערכת הבית.")
 
 
 def target_key(conn: sqlite3.Connection, user_id: str | None, role_id: str | None = None) -> str:
