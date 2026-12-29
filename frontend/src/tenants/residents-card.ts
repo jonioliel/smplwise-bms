@@ -143,7 +143,7 @@ export class TenantsResidentCard extends LitElement {
     .devs { flex: none; }
     :host([data-long-lists='scroll']) .devs { flex: 0 1 auto; min-block-size: calc(var(--sw-ctl-h-lg) * 1.25); }
     :host([data-fit='1']) .rcard, :host([data-fit='2']) .rcard { gap: 0; padding-block: var(--sw-s-2); }
-    :host([data-fit='3']) .rcard { gap: 0; padding-block: var(--sw-s-1); }
+    :host([data-fit='3']) .rcard { gap: 0; padding-block: calc(var(--sw-s-1) / 2); } /* PAGER-TOUCH-2850: the keys of the pages are higher on a phone, and one line still fits over them */
     :host([data-fit='3']) h3 { margin: 0; }
     :host([data-fit='1']) .kv { min-block-size: var(--sw-ctl-h-md); }
     :host([data-fit='2']) .kv, :host([data-fit='3']) .kv { min-block-size: var(--sw-ctl-h-sm); }

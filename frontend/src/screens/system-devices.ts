@@ -15,6 +15,7 @@ import '../components/sw-scene';
 import { snapshotUrl } from '../api/media';
 import '../components/sw-state-panel';
 import '../components/sw-pager';
+import { pagerKeyPx } from '../api/screen-display';
 import '../components/camera-image-health-card';
 import { cameraImageHealth, setCameraReference, type ImageCamera, type ImageHealth, type ImageKind } from '../api/camera-image-health';
 import { cit } from '../i18n/camera-image-health';
@@ -350,7 +351,7 @@ export class SystemDevices extends LitElement {
     const head = root?.querySelector<HTMLElement>('thead');
     const row = root?.querySelector<HTMLElement>('tbody tr');
     if (!stage || !head || !row || !row.offsetHeight) return;
-    const pager = 44; // the pager row (34 px buttons + its gap), reserved whenever rows are paged
+    const pager = pagerKeyPx() + 10; // the pager row (its keys + its gap), reserved whenever rows are paged
     const room = stage.clientHeight - head.offsetHeight - 2;
     const all = Math.floor(room / row.offsetHeight);
     const n = Math.max(3, Math.floor((room - pager) / row.offsetHeight));
