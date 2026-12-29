@@ -216,6 +216,7 @@ class Evaluation:
         self.draft: dict[str, Any] = {}  # what is judged: the draft itself, or with the devices its place opens to now as the actions
         self.spec: dict[str, Any] | None = None  # the place that is being saved
         self.kept: targets.Target | None = None  # ... or the saved one the draft leaves as it is
+        self.places: list[tuple[str, str]] = []  # of the schedule that is being edited
 
 
 def _judge_place(w: W, draft: dict[str, Any], ev: Evaluation, kept: dict[str, Any] | None) -> dict[str, Any]:
@@ -236,12 +237,13 @@ def _judge_place(w: W, draft: dict[str, Any], ev: Evaluation, kept: dict[str, An
         return draft
     old: targets.Target | None = (kept or {}).get("target")
     if old is not None:
+        ev.places = old.keys
         spec = {**spec, "excluded": list(dict.fromkeys([*spec["excluded"], *place_view.hidden_exclusions(w.ctx, old)]))}
     if kept is not None and old is not None and targets.same(old, spec):
         ev.kept, opened = old, kept["opened"]
     else:
         try:
-            ev.spec, opened = targets.preview(w.conn, w.principal, spec, place_view.opener_of(w.ctx))
+            ev.spec, opened = targets.preview(w.conn, w.principal, spec, place_view.opener_of(w.ctx), ev.places)
         except ApiError as exc:
             if exc.status == 403:
                 ev.denials.append(exc)
@@ -261,7 +263,7 @@ def _write_place(w: W, ev: Evaluation, draft: dict[str, Any], schedule_id: str |
     if ev.kept is not None:
         tid = ev.kept.id if schedule_id is not None else targets.copy_target(w.conn, ev.kept)
     else:
-        tid = targets.save_target(w.conn, w.principal, schedule_id, ev.spec or draft["target"], place_view.opener_of(w.ctx))
+        tid = targets.save_target(w.conn, w.principal, schedule_id, ev.spec or draft["target"], place_view.opener_of(w.ctx), ev.places)
     return {**draft, "slots": [{**s, "actions": [model.run_action(tid)]} for s in draft["slots"]]}
 
 
@@ -1784,7 +1786,7 @@ def preview(w: W, draft: dict[str, Any], schedule_id: str | None, count: int) ->
     now = store.MIRROR.now()
     ups = model.next_runs_computed(core_like, now, w.ctx.tz_name, w.ctx.sun_seconds(), count) if core_like["slots"] else []
     slots = draft.get("slots") or []
-    where = (ev.spec or draft["target"])["places"] if draft.get("target") else []
+    where = (ev.spec or draft["target"])["places"] if ev.spec or ev.kept else []  # one that would not be saved has no summary
     names = ", ".join(n for p in where if (n := place_view.opener_of(w.ctx).there.name(p["kind"], p["id"])))
     for u in ups:
         u["summary"] = names if where else _run_summary(w, slots[u["slot_index"]])

@@ -5,13 +5,13 @@ from typing import Any
 
 import pytest
 from schedules_fixture import *  # noqa: F401,F403
-from schedules_fixture import as_user, grant, place, seed_tree
+from schedules_fixture import as_user, grant, place, post_json, rid, seed_tree
 from test_schedule_area_target_api_2850 import API, ask, spec
 from test_schedule_area_target_events_2850 import notices, runs, world  # noqa: F401 - fixture
 from test_schedule_area_target_order_2850 import HOUR, LIGHT, away, home, late, light, ran  # noqa: F401 - fixture
-from test_schedule_area_target_writes_2850 import aim, info, made, on_place, one, sent
+from test_schedule_area_target_writes_2850 import aim, edit, floor_manager, info, made, on_place, one, sent
 
-from smplwise.services import floor_sub_areas
+from smplwise.services import backup, floor_sub_areas
 
 PUMP = ("switch.garden_pump", "turn_on")
 
@@ -100,3 +100,116 @@ def test_one_that_is_not_there_is_refused_when_saving(sched_app, bad):  # noqa: 
     with app.state.db.connection() as conn:
         floor_sub_areas.remove(conn, west)
     assert ask(c, spec(("sub_area", west if bad == "gone" else "nowhere"))).status_code == 422
+
+
+@pytest.mark.parametrize("kind", ["floor", "sub_area"])
+def test_a_floor_that_is_gone_is_said_for_its_sub_area_too(world, home, kind):  # noqa: F811
+    app, _s, c, fake, _tr = world
+    west = divide(app, "sch_ground", "West wing", "sch_living")
+    sid = made(c, on_place("West", aim((kind, "sch_ground" if kind == "floor" else west), kinds=("lighting",), slots=("on",)), ("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_areas SET floor_id = NULL WHERE floor_id = 'sch_ground'")
+        conn.execute("UPDATE ha_entities SET ha_floor_id = NULL, ha_floor_name = NULL WHERE ha_floor_id = 'sch_ground'")
+        conn.execute("DELETE FROM ha_floors WHERE floor_id = 'sch_ground'")
+    fake.tick(301)
+    sent()
+    assert home == [] and runs(c, sid) == [(HOUR, "gone")] and len(notices(app, "schedule.not_confirmed")) == 1
+    assert [(p["name"], p["state"]) for p in info(c, sid)["places"]] == [("Ground floor" if kind == "floor" else "West wing", "gone")]
+    item = next(i for i in c.get(f"{API}/schedules/review").json()["items"] if i["schedule"]["id"] == sid)
+    assert "place_gone" in item["issues"]
+
+
+def test_one_that_has_no_rooms_now_is_empty_and_stays_on_its_floor(world, home):  # noqa: F811
+    app, _s, c, fake, _tr = world
+    west = divide(app, "sch_ground", "West wing", "sch_living")
+    sid = made(c, on_place("West", aim(("sub_area", west), kinds=("lighting",), slots=("on",)), ("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        floor_sub_areas.move(conn, None, ["sch_living"], None)
+    shown = one(c, sid)["target"]["places"][0]
+    assert (shown["state"], shown["floor_id"], shown["floor_name"], shown["area_ids"]) == ("empty", "sch_ground", "Ground floor", [])
+    listed = c.get(f"{API}/schedules", params={"floor": "sch_ground", "limit": 500}).json()["items"]
+    assert sid in {x["id"] for x in listed}
+    fake.tick(301)
+    sent()
+    assert home == [] and runs(c, sid) == [(HOUR, "nothing")] and notices(app, "schedule.not_confirmed") == []
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_a_merge_of_a_backup_points_at_the_sub_area_that_is_here(world, home, settings, known):  # noqa: F811
+    """The sub-area was deleted and made again under its name. `known`: the target is still here, and a merge adds nothing to what is here."""
+    app, _s, c, _fake, _tr = world
+    west = divide(app, "sch_ground", "West wing", "sch_living")
+    sid = made(c, on_place("West", aim(("sub_area", west), kinds=("lighting",), slots=("on",)), ("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        archive = backup.backups_dir(settings) / backup.create(settings, conn)["name"]
+    with app.state.db.connection() as conn:
+        floor_sub_areas.remove(conn, west)
+        if not known:
+            conn.execute("DELETE FROM schedule_targets")
+    new = divide(app, "sch_ground", "West wing", "sch_living")
+    with app.state.db.connection() as conn:
+        backup.restore(settings, conn, archive, "merge", "project")
+        rows = [r[0] for r in conn.execute("SELECT place_id FROM schedule_target_places").fetchall()]
+    assert rows == [west if known else new]
+    assert one(c, sid)["target"]["places"][0]["state"] == ("gone" if known else "ready")
+
+
+def test_a_floor_without_devices_or_rooms_is_found_by_its_floor(world, home):  # noqa: F811
+    app, _s, c, _fake, _tr = world
+    sid = made(c, on_place("Ground", aim(("floor", "sch_ground"), kinds=("lighting",), slots=("on",)), ("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET area_id = NULL, area_name = NULL, ha_floor_id = NULL, ha_floor_name = NULL WHERE ha_floor_id = 'sch_ground'")
+        conn.execute("UPDATE ha_areas SET floor_id = NULL WHERE floor_id = 'sch_ground'")
+    shown = one(c, sid)["target"]["places"][0]
+    assert (shown["state"], shown["floor_id"]) == ("empty", "sch_ground")
+    assert sid in {x["id"] for x in c.get(f"{API}/schedules", params={"floor": "sch_ground", "limit": 500}).json()["items"]}
+
+
+def test_only_the_places_that_are_offered_can_be_chosen(world):  # noqa: F811
+    app, _s, c, _fake, _tr = world
+    floor_manager(c, "dana", "climate.bedroom_1")
+    east, west = divide(app, "sch_upper", "East wing", "sch_bedrooms"), divide(app, "sch_ground", "West wing", "sch_living")
+    mine = ("sub_area", east)
+    for other in (("sub_area", west), ("floor", "sch_ground"), ("area", "sch_living")):
+        for kinds in (("heating",), ("climate",), ("lighting",)):
+            for places in ((other,), (mine, other)):
+                assert ask(c, spec(*places, kinds=kinds), "dana").status_code == 403, (places, kinds)
+                draft = on_place("x", aim(*places, kinds=kinds))
+                r = post_json(c, "/schedules/preview", {"draft": draft}, as_user("dana"))
+                assert not r.json()["valid"] and not any(u["summary"] for u in r.json()["upcoming"])
+                assert post_json(c, "/schedules", {"draft": draft, "client_request_id": rid()}, as_user("dana")).status_code == 403
+    for kinds in (("heating",), ("climate",)):
+        assert [p["name"] for p in ask(c, spec(mine, kinds=kinds), "dana").json()["places"]] == ["East wing"]
+    r = post_json(c, "/schedules/preview", {"draft": on_place("x", aim(mine))}, as_user("dana"))
+    assert r.json()["upcoming"][0]["summary"] == "East wing"
+    assert [p["name"] for p in ask(c, spec(("sub_area", west), kinds=("heating",))).json()["places"]] == ["West wing"]
+
+
+def test_a_place_that_is_in_the_schedule_already_can_stay_when_it_is_edited(world):  # noqa: F811
+    app, _s, c, _fake, _tr = world
+    floor_manager(c, "dana", "climate.bedroom_1", "climate.bedroom_2")
+    sid = made(c, on_place(target=aim(("area", "sch_bedrooms"))), "dana")["id"]
+    with app.state.db.connection() as conn:  # its devices moved to another room
+        conn.execute("UPDATE ha_entities SET area_id = 'sch_gym', area_name = 'Gym' WHERE area_id = 'sch_bedrooms'")
+    more = spec(("area", "sch_bedrooms"), kinds=("climate", "heating"))
+    assert ask(c, more, "dana").status_code == 403
+    r = post_json(c, "/schedules/targets/preview", {"target": more, "schedule_id": sid}, as_user("dana"))
+    assert r.status_code == 200 and r.json()["state"] == "empty", r.text
+    assert edit(c, sid, "dana", target=aim(("area", "sch_bedrooms"), kinds=("climate", "heating"))).status_code == 200
+
+
+def test_the_places_of_a_manager_of_all_but_one_floor(world):  # noqa: F811
+    app, _s, c, _fake, _tr = world
+    floor = seed_tree(c)["floor2"]
+    place(c, floor, "cover.gym_shutter")
+    grant(c, "dana", "Schedules", ["schedule.view", "devices.read", "devices.control"], ["schedule.manage"], "installation", "*")
+    wing = divide(app, "sch_ground", "Gym wing", "sch_gym")
+    assert {"sch_ground", "sch_living", "sch_yard", "sch_gym", wing} <= set(offered(c, "dana"))
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES ('close-1', 'user', 'dev-dana', 'site_admin', 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (floor,))
+    now = set(offered(c, "dana"))
+    assert {"sch_ground", "sch_living", "sch_yard", "sch_upper", "sch_bedrooms"} <= now and not now & {"sch_gym", wing}
+    for place_ in (("area", "sch_gym"), ("sub_area", wing)):
+        assert ask(c, spec(place_), "dana").status_code == 403
+    assert ask(c, spec(("area", "sch_yard")), "dana").status_code == 200

@@ -2,13 +2,14 @@
 reaches Arx (or does not), and Arx acts at most once for each planned start. World: tests/schedules_fixture.py; the clock is the fake's (13:00 in Israel)."""
 from __future__ import annotations
 
+import json
 import threading
 from typing import Any
 
 import pytest
 from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import as_user, cond, post_json, rid, slot
-from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, sent, target_of
+from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, one, sent, target_of
 
 from smplwise.db import now_iso
 from smplwise.services import device_bulk, ha_client, ha_history, ha_sync, schedule_target_events, schedules
@@ -291,17 +292,85 @@ def test_a_message_in_the_middle_of_a_long_slot_is_too_late_unless_it_waits_for_
 
 # ---------------------------------------------------------------- the rights of whoever chose the place
 
+def long_ago(app) -> None:
+    """What was said is older than the window in which the same is folded."""
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE notifications SET last_at = '2020-01-01T00:00:00Z'")
+
+
+def cooling(app) -> None:
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET state = 'cool' WHERE entity_id IN ('climate.bedroom_1', 'climate.bedroom_2')")
+
+
+def test_what_was_never_theirs_is_not_a_loss(world):
+    """The study is in the place, and whoever chose it could not operate it on that day either."""
+    app, _s, c, fake, _tr = world
+    floor_manager(c, "dana", "climate.bedroom_1", "climate.bedroom_2")
+    sid = made(c, on_place(times=("13:05:00",)), "dana")["id"]
+    cooling(app)
+    fake.tick(301)
+    assert runs(c, sid)[0][1] == "sent" and info(c, sid)["runs"][0]["detail"]["lost"] == 0
+    assert notices(app, "schedule.partial") == []
+    assert "owner_lost_rights" not in next((x["issues"] for x in c.get(f"{API}/schedules/review").json()["items"] if x["schedule"]["id"] == sid), [])
+
+
 def test_part_of_the_place_was_lost_the_rest_goes_on_and_the_managers_hear_once(world):
     app, _s, c, fake, _tr = world
     floor_manager(c, "dana", "climate.bedroom_1", "climate.bedroom_2")
     sid = made(c, on_place(times=("13:05:00",)), "dana")["id"]
+    cooling(app)
     with app.state.db.connection() as conn:
-        conn.execute("UPDATE ha_entities SET state = 'cool' WHERE entity_id IN ('climate.bedroom_1', 'climate.bedroom_2')")
+        assert conn.execute("DELETE FROM map_anchors WHERE resource_id = 'climate.bedroom_2'").rowcount == 1
     fake.tick(301)
-    assert runs(c, sid)[0][1] == "sent"
-    assert len(notices(app, "schedule.partial")) == 1  # the study is in the place and was never theirs
+    assert runs(c, sid)[0][1] == "sent" and info(c, sid)["runs"][0]["detail"]["lost"] == 1
+    said = notices(app, "schedule.partial")
+    assert len(said) == 1 and json.loads(said[0]["origin_json"])["entity_ids"] == ["climate.bedroom_2"]
+    assert "owner_lost_rights" in next(x["issues"] for x in c.get(f"{API}/schedules/review").json()["items"] if x["schedule"]["id"] == sid)
+    long_ago(app)
     fake.tick(86400)
-    assert len(notices(app, "schedule.partial")) == 1
+    assert len(runs(c, sid)) == 2 and len(notices(app, "schedule.partial")) == 1
+
+
+def test_some_of_the_places_were_deleted_and_each_is_said_once(world):
+    app, _s, c, fake, _tr = world
+    three = aim(("area", "sch_bedrooms"), ("area", "sch_gym"), ("area", "sch_yard"))
+    sid = made(c, on_place(target=three, times=("13:05:00",)))["id"]
+    cooling(app)
+    rooms = {r["id"]: r["name"] for r in one(c, sid)["target"]["places"]}
+
+    def leave(room: str) -> None:
+        with app.state.db.connection() as conn:
+            conn.execute("UPDATE ha_entities SET area_id = NULL, area_name = NULL WHERE area_id = ?", (room,))
+            assert conn.execute("DELETE FROM ha_areas WHERE area_id = ?", (room,)).rowcount == 1
+
+    leave("sch_gym")
+    fake.tick(301)
+    assert runs(c, sid)[0][1] == "sent" and info(c, sid)["runs"][0]["detail"]["gone"] == [rooms["sch_gym"]]
+    assert [rooms["sch_gym"] in n["body"] for n in notices(app, "schedule.partial")] == [True]
+    long_ago(app)
+    leave("sch_yard")
+    fake.tick(86400)
+    said = notices(app, "schedule.partial")
+    assert [[rooms[r] in n["body"] for r in ("sch_gym", "sch_yard")] for n in said] == [[True, False], [False, True]]
+    long_ago(app)
+    fake.tick(86400)
+    assert len(runs(c, sid)) == 3 and len(notices(app, "schedule.partial")) == 2 and notices(app, "schedule.not_confirmed") == []
+    assert edit(c, sid, target=aim(("area", "sch_bedrooms"))).status_code == 200
+    fake.tick(86400)
+    assert {n["state"] for n in notices(app, "schedule.partial")} == {"resolved"}
+
+
+def test_the_whole_place_was_deleted_and_it_is_said_once(world):
+    app, _s, c, fake, _tr = world
+    sid = made(c, on_place(target=aim(("area", "sch_bedrooms")), times=("13:05:00",)))["id"]
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET area_id = NULL, area_name = NULL WHERE area_id = 'sch_bedrooms'")
+        conn.execute("DELETE FROM ha_areas WHERE area_id = 'sch_bedrooms'")
+    fake.tick(301)
+    long_ago(app)
+    fake.tick(86400)
+    assert [r[1] for r in runs(c, sid)] == ["gone", "gone"] and len(notices(app, "schedule.not_confirmed")) == 1
 
 
 def test_whoever_chose_the_place_is_not_active_any_more(world):

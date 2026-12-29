@@ -11,8 +11,7 @@ from typing import Any
 
 from ..errors import ApiError
 from ..rbac import Principal
-from . import device_bulk, floor_sub_areas, ha_bridge, schedule_target_send
-from . import devices as dsvc
+from . import device_bulk, ha_bridge, schedule_target_send
 from . import schedule_model as model
 from . import schedule_targets as targets
 from . import schedule_view as view
@@ -151,11 +150,9 @@ def visible(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
 
 def preview_payload(ctx: view.Ctx, principal: Principal, spec: dict[str, Any], schedule_id: str | None) -> dict[str, Any]:
     """What a target opens to for the person who is about to save it. The refusals are the ones saving would give."""
-    joined: dict[str, str] = {}
-    if schedule_id:
-        t = visible(ctx, schedule_id).get("target")
-        joined = _joined(ctx.conn, t.id) if t is not None else {}
-    spec, opened = targets.preview(ctx.conn, principal, spec, opener_of(ctx))
+    t: targets.Target | None = visible(ctx, schedule_id).get("target") if schedule_id else None
+    joined = _joined(ctx.conn, t.id) if t is not None else {}
+    spec, opened = targets.preview(ctx.conn, principal, spec, opener_of(ctx), t.keys if t is not None else ())
     return _listing(ctx, opened, spec["slots"], joined)
 
 
@@ -186,21 +183,4 @@ def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
 
 
 def places_payload(ctx: view.Ctx, principal: Principal) -> dict[str, Any]:
-    """Every place this person may schedule, with how many devices of each kind would join from each room."""
-    op = opener_of(ctx)
-    kinds = [k for k in targets.KINDS if targets.KINDS[k].cls in ctx.enabled_classes()]
-    o = op.open(principal, [{"kind": "area", "id": a} for a in op.there.areas], kinds, set(), "off")
-    counts: dict[str, dict[str, int]] = {}
-    for e in o.rows.values():
-        room = counts.setdefault(e["area_id"], {})
-        room[e["kind"]] = room.get(e["kind"], 0) + 1
-    wide = ctx.access.whole(view.MANAGE)
-    rooms = [a for i, a in op.there.areas.items() if i != dsvc.UNASSIGNED and (wide or i in counts)]
-    floors = {a.get("floor_id") for a in rooms}
-    names = floor_sub_areas.Names(ctx.conn, principal, view.MANAGE)
-    subs = {f: names.on_floor(f, [a["area_id"] for a in rooms if a.get("floor_id") == f]).get("sub_areas", []) for f in floors if f in op.there.floors}
-    inside = {a: s["sub_area_id"] for rows in subs.values() for s in rows for a in s["area_ids"]}
-    return {"places": [{"kind": "floor", "id": i, "name": f["name"], "parent_id": None, "counts": {}} for i, f in op.there.floors.items() if i != dsvc.NO_FLOOR and (wide or i in floors)]
-            + [{"kind": "sub_area", "id": s["sub_area_id"], "name": s["name"], "parent_id": f, "counts": {}} for f, rows in subs.items() for s in rows]
-            + [{"kind": "area", "id": a["area_id"], "name": a["name"], "parent_id": inside.get(a["area_id"]) or a["floor_id"] if a.get("floor_id") in op.there.floors else None, "counts": counts.get(a["area_id"], {})} for a in rooms],
-            "kinds": _kinds(kinds)}
+    return {"places": opener_of(ctx).offered(principal), "kinds": _kinds([k for k in targets.KINDS if targets.KINDS[k].cls in ctx.enabled_classes()])}

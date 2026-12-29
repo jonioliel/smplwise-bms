@@ -792,7 +792,18 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or sysnote("bell.schedule"), "place": name or "", "detail": detail},
                                              origin={"run_id": run_id, "owner_user_id": owner_user_id, "entity_ids": list(entity_ids)[:50]}, initiator_user_id=owner_user_id))
     elif result == "confirmed":
-        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_confirmed"}))
+        _resolve_all(conn, "schedule.not_confirmed", schedule_id, "next_run_confirmed")
+
+
+def _emit_once(conn: sqlite3.Connection, s: notify.Signal) -> None:
+    """Nothing while it is open, however long ago it was said: `emit_full` says it again after the window of its source."""
+    if conn.execute("SELECT 1 FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (notify.dedupe_key_of(s),)).fetchone() is None:
+        notify.emit_full(conn, s)
+
+
+def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str) -> None:
+    for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND subject_kind = 'schedule' AND subject_id = ? AND state != 'resolved'", (source, schedule_id)).fetchall():
+        notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": resolution}))
 
 
 PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late", "unsure": "bell.place_unsure"}
@@ -840,19 +851,27 @@ def on_schedule_place_unknown(conn: sqlite3.Connection, schedule_id: str, name: 
 @safe
 def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
     """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
-    not confirmed. Done without the devices whoever chose the place may not operate any more: said once to the managers, until a run is whole again."""
+    not confirmed. Said once to the managers, and not after every run: that the place was deleted, each place of several that was, and that whoever chose
+    the place may not operate some of it any more. It is over when a run is whole again."""
     detail = json.loads(run["detail_json"] or "{}")
     params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
     origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
     why = _place_not_done(conn, run["result"], detail)
     if run["result"] in ("later", "before_save"):  # as it should be: a later start acts for its devices, or its hour was before it was saved
         return
-    if why:
+    if run["result"] == "gone":
+        _emit_once(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, dedupe_key=f"schedule.not_confirmed:schedule:{schedule_id}:gone:{run['target_id']}",
+                                       params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
+    elif why:
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
-    elif detail.get("lost"):
-        notify.emit_full(conn, notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
     else:
-        notify.emit_full(conn, notify.Signal("schedule.partial", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_whole"}))
+        for key, called in zip(detail.get("gone_ids") or (), detail.get("gone") or ()):
+            _emit_once(conn, notify.Signal("schedule.partial", "schedule", schedule_id, dedupe_key=f"schedule.partial:schedule:{schedule_id}:gone:{key}",
+                                           params={**params, "detail": sysnote("bell.place_part_gone", gone=called)}, origin={"run_id": origin["run_id"]}))
+        if detail.get("lost"):
+            _emit_once(conn, notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
+        if not detail.get("lost") and not detail.get("gone_ids"):
+            _resolve_all(conn, "schedule.partial", schedule_id, "next_run_whole")
 
 
 def _automation_link(automation_id: str, run_id: str | None = None) -> str:
