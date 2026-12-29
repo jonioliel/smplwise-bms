@@ -1,8 +1,7 @@
 # RELEASE-2850-TRAIN - the draft train of 2.85.0
 
-Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on `442c16bc07`, the candidate of 2.83 (merged at `745d18ebe4`; one conflict, in the generated `contracts/API_INVENTORY.md`,
-which was made again). 2.83 and 2.84 are not published yet: before 2.85 is cut, the published heads of both are merged into this tree, and the head of 2.83.1 if that small release goes out
-first (section 4). Plain merges only. Nothing here was pushed.
+Branch `local/TRAIN-2850-DRAFT`, a trial. It stands on the published 2.83.1, `e8ab9be4fa` (merged at `353fa50337`; before it the base was `442c16bc07`, the candidate of 2.83). 2.84 is not
+published yet: its published head is merged into this tree before 2.85 is cut. Plain merges only. Nothing here was pushed.
 
 No new migration, no new setting. Five new routes, all of the upload of a backup in parts, behind the permission of the backups.
 
@@ -127,7 +126,8 @@ Two small things, found by the checks on the merged tree and corrected in the br
 Rows of 2.85 without a branch: another department for a sticker that exists; a bill that was cancelled with money on it; notices whose changing part is long; an upload of a backup that holds the write lock (measured and put aside);
 the count of the rows in the list of the electricity bills.
 
-All of the draft of 2.83.1 is in, as the same commits. If 2.83.1 goes out, its published head is merged as the base.
+2.83.1 went out on 29.12.2026, and its published head is the base. Two conflicts, both proved on a copy of the tree before the merge: `frontend/src/screens/security-alarm.ts` (the text of 2.83.1 stays) and the generated
+`contracts/API_INVENTORY.md` (made again, 2,353 routes). The head before the merge is kept in `local/TRAIN-2850-DRAFT-BEFORE-2831` (`451cfa97bd`).
 
 ## 5. What a person sees
 
@@ -135,7 +135,8 @@ Not written yet. There is no section of 2.85.0 in the changelog.
 
 ## 6. Before the cut
 
-- [ ] 2.83.0 (2.83.1, if it goes out) and 2.84.0 are published and merged into the tree
+- [x] 2.83.1 is published and merged into the tree (29.12.2026, `353fa50337`)
+- [ ] 2.84.0 is published and merged into the tree
 - [ ] every branch of 2.84 and of 2.85 is compared with this list again (`git cherry`), and what is not in it has a reason in section 4
 - [ ] after the last merge that changes a list, `python scripts/design_ratchet.py --update` again, in a commit of its own (written on 28.12.2026: `option-old-mark` 615, `option-half-marked` 34)
 - [ ] the two pictures `mr-kiosk-stats` are taken again on the test server (CAMERAS-OFF-ZERO-2850)
@@ -196,3 +197,7 @@ NOT_RUN on the merged tree of today: the test server (one list is ready), the wh
 
 After the rows 33 to 37, on the workstation, on `625252fe2e`: `test_report_page_places_2850` 21, `test_review_fixes_2850` 7, `test_customer_new_resident_line_2850` 10 and `test_backup_uploads_2820` 14 - 52 passed,
 none failed. The row 38 came after them. NOT_RUN on the merged tree: the screen specs of the rows 35, 36 and 38, which ran on their branches (their documents), and everything else in the list of the test server.
+
+The base 2.83.1, on a copy of the tree with the rows 1 to 38 and `2dcb6ef5d0` (the head that the full gate of 2.83.1 checked; the published head adds only documents and the register): 234 cases of the
+screen specs of the alarm, 33 of two server files, the types, ESLint, the unused exports and all the static checks - passed. The copy and the merged tree differ only in documents and the register.
+The results on the merged tree itself are written here after they ran.
