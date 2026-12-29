@@ -8,7 +8,7 @@ import pytest
 from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import act, as_user, cond, draft_of, grant, place, post_json, put_draft, rid, seed_tree, slot
 
-from smplwise.services import ha_bridge, schedule_model, schedule_ops, schedules
+from smplwise.services import device_bulk, ha_bridge, schedule_model, schedule_ops, schedules
 
 API = "/api/v1"
 RUN = "smplwise_bridge.run_target"
@@ -19,7 +19,15 @@ def world(sched_app):
     """The bridge is one that knows schedules on a place."""
     _app, _s, c, fake, tr = sched_app
     bridge(c, fake, tr, "0.11.0")
-    return sched_app
+    sent()  # another test's
+    yield sched_app
+    sent()
+
+
+def sent() -> None:
+    """Wait for the group actions on their way: they hold their devices."""
+    for t in list(device_bulk.RUNNER._threads.values()):
+        t.join(30)
 
 
 def bridge(c, fake, tr, version: str) -> None:

@@ -241,7 +241,7 @@ def _judge_place(w: W, draft: dict[str, Any], ev: Evaluation, kept: dict[str, An
         ev.kept, opened = old, kept["opened"]
     else:
         try:
-            ev.spec, opened = targets.preview(w.conn, w.principal, spec, place_view.opener_of(w.ctx), audited=False)
+            ev.spec, opened = targets.preview(w.conn, w.principal, spec, place_view.opener_of(w.ctx))
         except ApiError as exc:
             if exc.status == 403:
                 ev.denials.append(exc)

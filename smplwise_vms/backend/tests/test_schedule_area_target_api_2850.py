@@ -100,3 +100,18 @@ def test_a_schedule_of_devices_has_no_place(sched_app):
     _app, _s, c, _fake, _tr = sched_app
     first = c.get(f"{API}/schedules").json()["items"][0]["id"]
     assert c.get(f"{API}/schedules/{first}/target").status_code == 404
+
+
+def test_a_database_that_recorded_the_number_for_another_file_gets_the_tables(sched_app):
+    from smplwise.main import create_app
+
+    app, s, _c, _fake, _tr = sched_app
+    names = lambda conn: {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE name LIKE '%schedule_target%' AND name NOT LIKE 'sqlite_%'").fetchall()}  # noqa: E731
+    with app.state.db.connection() as conn:
+        before = names(conn)
+        for t in ("members", "excluded", "kinds", "places", "runs"):
+            conn.execute(f"DROP TABLE schedule_target_{t}")
+        conn.execute("DROP TABLE schedule_targets")
+        assert names(conn) == set() and len(before) == 8
+    with create_app(s).state.db.connection(mode="read") as conn:
+        assert names(conn) == before

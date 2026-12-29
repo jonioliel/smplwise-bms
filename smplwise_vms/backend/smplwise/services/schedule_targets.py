@@ -353,9 +353,8 @@ def check_spec(conn: sqlite3.Connection, spec: dict[str, Any]) -> dict[str, Any]
     return {"places": places, "kinds": kinds, "slots": slots, "excluded": out}
 
 
-def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None, *, audited: bool = True) -> tuple[dict[str, Any], dict[str, Opened]]:
-    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get.
-    `audited`: the refusal's row is written here; False when the caller writes it (services/schedule_ops.py, with the schedule's own action)."""
+def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None) -> tuple[dict[str, Any], dict[str, Opened]]:
+    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get (its audit row is written)."""
     spec = check_spec(conn, spec)
     opener = opener or Opener(conn)
     opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in ACTIONS if a in spec["slots"]}
@@ -367,8 +366,8 @@ def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any]
         if o.state == "too_many":
             raise _bad(tpl("במקום הזה יש יותר מ־{max_devices} התקנים מהסוגים שנבחרו. בחרו מקום קטן יותר.", max_devices=MAX_DEVICES), "places")
         if o.state == "refused":
-            refusal = ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE})
-            raise audited_refusal(conn, principal, refusal, action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"]) if audited else refusal
+            raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE}),
+                                  action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"])
     return spec, opened
 
 
@@ -402,7 +401,7 @@ def bind(conn: sqlite3.Connection, schedule_id: str, item: dict[str, Any]) -> No
 
 def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str | None, spec: dict[str, Any], opener: Opener | None = None) -> str:
     """Write a new target, always a new row: what the component holds decides which one is in use. Returns its id."""
-    spec, opened = preview(conn, principal, spec, opener, audited=False)
+    spec, opened = preview(conn, principal, spec, opener)
     first = next(iter(opened.values()))
     tid, now = secrets.token_hex(12), store._iso(store.MIRROR.now())
     conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,?,?,?,?,?)",

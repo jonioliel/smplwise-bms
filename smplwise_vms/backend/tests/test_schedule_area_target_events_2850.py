@@ -7,9 +7,9 @@ from typing import Any
 import pytest
 from schedules_fixture import *  # noqa: F401,F403
 from schedules_fixture import as_user, cond, post_json, rid, slot
-from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, target_of
+from test_schedule_area_target_writes_2850 import API, BEDROOMS, RUN, aim, bridge, edit, floor_manager, info, made, on_place, sent, target_of
 
-from smplwise.services import device_bulk, ha_sync, schedule_target_events, schedules
+from smplwise.services import ha_sync, schedule_target_events, schedules
 
 LIVING = ("area", "sch_living")
 
@@ -23,12 +23,6 @@ def world(sched_app, monkeypatch):
     sent()  # another test's
     yield sched_app
     sent()
-
-
-def sent() -> None:
-    """Wait for the group actions on their way: they hold their devices."""
-    for t in list(device_bulk.RUNNER._threads.values()):
-        t.join(30)
 
 
 def send(app, s, data: Any) -> None:
