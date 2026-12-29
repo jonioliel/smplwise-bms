@@ -4,9 +4,7 @@
  */
 import type { SVGTemplateResult } from 'lit';
 import { api, del, get, patch, path, post, put, query, resourceUrl, upload } from './client';
-import { cap, isApi } from './session';
-import { visibleCameras, visibleRecorderGroups } from './camera-visibility';
-import { markStillCameras } from './frigate';
+import { isApi } from './session';
 import { resolveBundleBakes } from './bakes';
 import type { BundleBakes } from '../map/still-bake';
 import type { Anchor, Camera, CircuitState, FloorMap, GeometryRef, PlanAsset, PlanVersion, SpatialZone } from './types';
@@ -16,6 +14,7 @@ import type * as AnchorWire from './generated/wire-anchors';
 import type { GeomLevel } from '../map/geometry';
 import { demoCameras, demoFloors, demoPlan, demoSite } from '../fixtures/demo';
 import type { StateKind } from '../components/sw-badge';
+export { listCameras } from './maps-entry';
 
 /** K88: own floor images as the map draws them (urls already resolved). Corners: top-left, top-right, bottom-right,
  * bottom-left in plan-normalised coordinates. */
@@ -222,18 +221,6 @@ export const updateAnchor = (id: string, body: { revision: number; x?: number; y
 /** S4: items placed on an earlier plan version - mapped through the crops (`crop`) or re-stamped after a visual check (`accept`). */
 export const realignAnchors = (floorId: string, mode: 'crop' | 'accept') => post<AnchorWire.AnchorRealigned>(path`floors/${floorId}/anchors/realign`, { mode });
 export const deleteAnchor = (id: string, fromFloorId?: string) => del(path`map-anchors/${id}` + query({ from_floor_id: fromFloorId }));
-
-// ---- cameras ----
-
-/** CR-024: `recorders` names the recorders of the visible cameras (a recorder filter is shown only with two or more). */
-export const listCameras = () => get<Omit<CamWire.CameraList, 'cameras' | 'recorders' | 'media'> & { cameras: Camera[]; recorders?: CamWire.CameraList['recorders'] }>('cameras')
-  // NN5-F1B: cameras of a Frigate recorder without a restream are stills (live_kind), so the live screens do not open a stream for them
-  .then(async (r) => {
-    await markStillCameras(r.cameras);
-    // NVRLESS-CAMERAS-2411: without an NVR the leftover rows of a removed NVR stay invisible (NN1 D5); cameras without a recorder show
-    if (isApi() && !cap('nvr')) return { ...r, cameras: visibleCameras(r.cameras, false), recorders: r.recorders ? visibleRecorderGroups(r.recorders, false) : r.recorders, recorder: null };
-    return r;
-  });
 export const syncCameras = () => post<CamWire.CameraSync>('cameras/sync');
 export const registerCamera = (body: { channel: number; alias: string }) => post<Camera>('cameras', body);
 export const updateCamera = (id: string, body: { alias?: string; sort_order?: number; enabled?: boolean; grid_col_span?: number; wall_hidden?: boolean }) => patch<Camera>(path`cameras/${id}`, body);

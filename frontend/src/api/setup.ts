@@ -1,10 +1,11 @@
 /** Setup wizard (T071): GET /setup/state and POST /setup/check/{step} (system.configure). Without a backend (demo mode)
  * the same shapes come from the fixture below: five steps pass, the camera step waits for a placement, and "בדוק שוב"
  * on it finds the camera placed - so the design review sees both an explanation and the "ready" summary. */
-import { get, path, post } from './client';
+import { path, post } from './client';
 import type { InstallationBlock } from './health';
 import { summarizeSetup } from '../shell/setup-hint';
 import { tr } from '../i18n/msg/api-system';
+export { setupState } from './setup-entry';
 
 export type StepId = 'install' | 'nvr' | 'ha' | 'go2rtc' | 'floor' | 'camera';
 /** not_applicable: skipped on purpose (NVR-less mode) - neither done nor failed, and not counted in `total`. */
@@ -56,8 +57,6 @@ export interface SetupState {
   /** NN1: an NVR without a media server is not a supported installation - the wizard never reaches "ready" and says why. */
   installation?: InstallationBlock;
 }
-
-export const setupState = () => get<SetupState>('setup/state');
 export const setupCheck = (step: StepId) => post<SetupState>(path`setup/check/${step}`);
 
 export const STATUS_TEXT: Record<StepStatus, string> = { done: tr('הושלם'), todo: tr('לביצוע'), failed: tr('נכשל'), skipped: tr('ממתין לשלב קודם'), not_applicable: tr('דילוג') };

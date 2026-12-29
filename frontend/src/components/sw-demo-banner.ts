@@ -4,7 +4,7 @@ import './sw-icon';
 import './sw-button';
 import { describeError } from '../api/client';
 import { can, loadSession, onSession, type Session } from '../api/session';
-import { demoLeft, extendDemo, stopDemo } from '../api/readiness';
+import { demoLeft, extendDemo, stopDemo } from '../api/readiness-entry';
 import { tr } from '../i18n/msg/components';
 
 /** CR-READY96: the demo-mode strip. Shown to EVERY signed-in user while a demo runs (anyone looking at the box must know the data is made up);

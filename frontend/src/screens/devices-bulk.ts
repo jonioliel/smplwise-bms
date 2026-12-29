@@ -8,7 +8,7 @@ import type { IconName } from '../components/sw-icon';
 import { ApiError, describeError } from '../api/client';
 import { Latest } from '../api/latest';
 import type { DeviceCounts } from '../api/devices';
-import { ALARM_HE, alarmKnown } from '../api/devices';
+import { ALARM_HE, alarmKnown } from '../api/devices-entry';
 import { alarmsUnknown, lockUnknown } from '../api/area-row';
 import {
   BULK_KIND_LABEL,

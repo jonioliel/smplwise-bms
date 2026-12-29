@@ -9,7 +9,7 @@ import type { StateKind } from './sw-badge';
 import type { SceneKind } from './sw-scene';
 import type { CameraEncoding } from '../api/types';
 import { encodeGop, playerPlan, type TurnSeen } from '../api/video-policy';
-import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
+import { stillDue, stillIntervalMs, withBust } from '../api/frigate-entry';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
 // the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)

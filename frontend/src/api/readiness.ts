@@ -3,9 +3,11 @@
  * static preview) the same shapes come from the fixture at the bottom. */
 import { get, post, put } from './client';
 import { tr } from '../i18n/msg/api-system';
+import { CHIP, chipListeners } from './readiness-entry';
+export { extendDemo, stopDemo, setReadinessChip, demoLeft } from './readiness-entry';
 
 export type ReadinessStatus = 'ok' | 'attention' | 'blocked' | 'pending' | 'not_applicable';
-type ReadinessLevel = 'building' | 'almost' | 'ready';
+export type ReadinessLevel = 'building' | 'almost' | 'ready';
 
 interface ReadinessFact {
   label: string;
@@ -86,8 +88,6 @@ export interface DemoInfo extends DemoState {
 
 export const getDemo = () => get<DemoInfo>('demo');
 export const startDemo = (dataset: DemoDataset, scenario: DemoScenario, hours: number) => post<DemoState>('demo/start', { dataset, scenario, hours });
-export const extendDemo = (hours: number) => post<DemoState>('demo/extend', { hours });
-export const stopDemo = () => post<DemoState>('demo/stop');
 
 export const DATASET_TEXT: Record<DemoDataset, string> = { residential: tr('בית פרטי'), office: tr('משרד'), retail: tr('חנות') };
 export const SCENARIO_TEXT: Record<DemoScenario, string> = { normal: tr('יום רגיל'), cameras_offline: tr('מצלמות מנותקות'), new_installation: tr('התקנה חדשה') };
@@ -127,18 +127,7 @@ export function levelTone(level: ReadinessLevel): 'danger' | 'warning' | 'succes
 // ---- the score chip on the settings entry "מוכנות" (CR-READY96 slice 1) ----
 // The last RECORDED score (`/me.readiness`, system.configure holders only) is shown as a small chip after the entry's label; the page itself
 // refreshes it after every load / check. A tiny module store, so the settings navigation (a separate element) follows without a prop chain.
-interface ReadinessChip { score: number; level: ReadinessLevel }
-let CHIP: ReadinessChip | null = null;
-const chipListeners = new Set<() => void>();
-export function setReadinessChip(next: { score?: unknown; level?: unknown } | null | undefined): void {
-  const score = Number(next?.score);
-  const level = next?.level;
-  const valid = next != null && Number.isFinite(score) && (level === 'building' || level === 'almost' || level === 'ready');
-  const value: ReadinessChip | null = valid ? { score: Math.max(0, Math.min(100, Math.round(score))), level: level as ReadinessLevel } : null;
-  if (value?.score === CHIP?.score && value?.level === CHIP?.level) return;
-  CHIP = value;
-  for (const l of chipListeners) l();
-}
+export interface ReadinessChip { score: number; level: ReadinessLevel }
 export const getReadinessChip = (): ReadinessChip | null => CHIP;
 export function onReadinessChip(cb: () => void): () => void {
   chipListeners.add(cb);
@@ -148,15 +137,6 @@ export function onReadinessChip(cb: () => void): () => void {
 /** "+8" labels of the next steps; zero gains print nothing. */
 export function gainText(gain: number): string {
   return gain > 0 ? `+${gain}` : '';
-}
-
-/** The time left of a demo, "3:42" (h:mm) or "0:09" under a minute is "0:00"; null once it is over. */
-export function demoLeft(expiresAt: string | undefined, now: number): string | null {
-  if (!expiresAt) return null;
-  const ms = new Date(expiresAt).getTime() - now;
-  if (!Number.isFinite(ms) || ms <= 0) return null;
-  const mins = Math.floor(ms / 60000);
-  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
 }
 
 /** The editable thresholds the settings dialog lists, in order, with their Hebrew names and units. Weights are listed after them. */
