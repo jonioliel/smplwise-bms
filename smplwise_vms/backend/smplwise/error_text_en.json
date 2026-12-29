@@ -2619,5 +2619,10 @@
 "אין הרשאה למדבקות.": "No permission for the stickers.",
 "המדבקה לא נמצאה.": "The sticker was not found.",
 "מדבקות לדיווח כבויות בהגדרות.": "Report stickers are turned off in the settings.",
-"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers."
+"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers.",
+"תת האזור לא נמצא.": "The sub-area was not found.",
+"כבר יש בקומה תת אזור בשם הזה.": "The floor already has a sub-area with this name.",
+"הקומה של תת האזור קיימת, ולכן הוא נשאר בה.": "The floor of the sub-area exists, so the sub-area stays on it.",
+"אחד החדרים כבר לא בקומה הזאת. שום חדר לא הועבר.": "One of the rooms is no longer on this floor. No room was moved.",
+"אחד החדרים לא נמצא. שום חדר לא הועבר.": "One of the rooms was not found. No room was moved."
 }

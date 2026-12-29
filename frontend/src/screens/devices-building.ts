@@ -331,8 +331,8 @@ function writeCollapsed(ids: Set<string>) {
   }
 }
 
-/** FLOOR-SUBAREAS-2850: the sub-areas this person opened (or shut, on the card of a picked floor), in this browser. Without a word here one is
- * closed, and open on the card of the floor that is picked. */
+/** FLOOR-SUBAREAS-2850: the sub-areas this person opened, in this browser: one memory for the tree, the card and the tiles. Without a word here one is
+ * closed, so that a large floor fits the screen. */
 const openSubsKey = (): string => `sw.devices.subAreas.${session.me?.user.id || 'local'}`;
 
 function readOpenSubs(): Set<string> {
@@ -2415,18 +2415,20 @@ export class DevicesBuilding extends LitElement {
     return c.lights ? html`<span class=${classMap({ lit: true, warm: c.lights_on > 0 })} title=${trs('תאורה דולקת')}><sw-icon name="light" size=${12}></sw-icon>${ltrNum(c.lights_on)}</span>` : html`<span class="lit" aria-hidden="true"></span>`;
   }
 
-  /** The same division inside the floor's card: closed among all the floors, open once the floor itself is picked. */
+  /** A sub-area as one row of the card or of the tiles; a press opens or closes it. */
+  private renderSubHead(sub: FloorSubArea, areas: DeviceArea[], open: boolean) {
+    return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(sub.sub_area_id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="sub-name"><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></span>${this.renderSubLit(areas)}</button>`;
+  }
+
+  /** The same division inside the floor's card. */
   private renderCardRooms(f: DeviceFloor) {
     const rows = (areas: DeviceArea[]) => repeat(areas, (a) => a.area_id, (a) => this.renderAreaRow(a, 'card'));
     if (this.partOf(f.floor_id)) return html`<div class="sub-rooms">${rows(f.areas)}</div>`;
     const g = groupRooms(f.areas, f.sub_areas);
     if (!g) return rows(f.areas);
-    const picked = this.selected === f.floor_id;
     return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
-      const key = `${picked ? 'shut' : 'card'}:${sub.sub_area_id}`;
-      const open = this.openSubs.has(key) !== picked;
-      return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(key)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="sub-name"><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></span>${this.renderSubLit(areas)}</button>
-        ${open ? html`<div class="sub-rooms">${rows(areas)}</div>` : nothing}`;
+      const open = this.openSubs.has(sub.sub_area_id);
+      return html`${this.renderSubHead(sub, areas, open)}${open ? html`<div class="sub-rooms">${rows(areas)}</div>` : nothing}`;
     })}${g.loose.length ? html`<div class="sub-none">${trs('בלי תת אזור')}</div><div class="sub-rooms">${rows(g.loose)}</div>` : nothing}`;
   }
 
@@ -2603,8 +2605,10 @@ export class DevicesBuilding extends LitElement {
     if (!this.lay.editing) {
       if (this.partOf(f.floor_id)) return this.renderSubTiles(f, f.areas);
       const g = groupRooms(f.areas, f.sub_areas);
-      const part = (key: string, name: string, areas: DeviceArea[]) => html`<div class="tile-sub" data-tile-sub=${key}><h3>${bidi(name)}<span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></h3>${this.renderSubTiles(f, areas)}</div>`;
-      if (g) return html`${repeat(g.subs, (x) => x.sub.sub_area_id, (x) => part(x.sub.sub_area_id, x.sub.name, x.areas))}${g.loose.length ? part('none', trs('בלי תת אזור'), g.loose) : nothing}`;
+      if (g) return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
+        const open = this.openSubs.has(sub.sub_area_id);
+        return html`<div class="tile-sub" data-tile-sub=${sub.sub_area_id}>${this.renderSubHead(sub, areas, open)}${open ? this.renderSubTiles(f, areas) : nothing}</div>`;
+      })}${g.loose.length ? html`<div class="tile-sub" data-tile-sub="none"><h3>${trs('בלי תת אזור')}</h3>${this.renderSubTiles(f, g.loose)}</div>` : nothing}`;
     }
     return this.renderAreasGrid(`areas:${f.floor_id}`, html`${repeat(f.areas, (a) => a.area_id, (a) => this.lay.wrap(`area:${a.area_id}`, this.renderTile(a)))}`);
   }

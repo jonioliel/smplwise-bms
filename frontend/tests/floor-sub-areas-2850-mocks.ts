@@ -56,7 +56,7 @@ function items(url: URL) {
 }
 /** The server always answers every card, an empty one too. */
 const CARDS = ['lighting', 'switches', 'climate', 'heating', 'covers', 'security', 'media', 'sensors'];
-function room(d: Division | null, id: string) {
+export function room(d: Division | null, id: string) {
   const lights = [light(id)];
   return { area: { area_id: id, name: nameOf(id), icon: null, floor_id: 'f2', floor_name: 'קומה 2', level: 2, map: null, ...subOf(d, id) },
     floor_areas: ROOMS.map(([x, name]) => ({ area_id: x, name, icon: null, counts: counts([x]), ...subOf(d, x) })), cards: Object.fromEntries(CARDS.map((c) => [c, { id: c, label: c === 'lighting' ? 'תאורה' : c, entities: c === 'lighting' ? lights : [], count: c === 'lighting' ? 1 : 0, active: 0 }])),

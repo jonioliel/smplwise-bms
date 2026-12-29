@@ -67,22 +67,29 @@ test.describe('desktop', () => {
     await expect(fold('s2')).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('the card of the floor: the rooms under their sub-areas, every room once', async ({ page }) => {
+  test('the card of the floor: the sub-areas come closed, the rooms in none stay in sight, and open ones list every room once', async ({ page }) => {
     await layout(page, 'cards');
     await open(page, '/devices/building');
     await pick(page, 'f2');
     await expect(card(page).locator('[data-card-sub]')).toHaveCount(2);
     await expect(card(page)).toContainText(NO_SUB);
+    expect(sorted(await roomsIn(card(page)))).toEqual(['balcony', 'office']);
+    for (const id of ['s1', 's2']) await card(page).locator(`[data-card-sub="${id}"]`).click();
     expect(sorted(await roomsIn(card(page)))).toEqual(sorted(IDS));
+    await expect(treeOf(page).locator('[data-tree-sub-fold="s1"]'), 'one memory for the tree and the card').toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('the tiles: the rooms under their sub-areas, those without one last, every room once', async ({ page }) => {
+  test('the tiles: the sub-areas come closed, the rooms in none are last and in sight, and open ones show every room once', async ({ page }) => {
     await layout(page, 'tiles');
     await open(page, '/devices/building');
     const floor = page.locator('section[data-floor="f2"]');
     await expect(floor.locator('[data-tile-sub]')).toHaveCount(3);
     expect(await floor.locator('[data-tile-sub]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tile-sub')))).toEqual(['s1', 's2', 'none']);
+    expect(sorted(await tilesIn(floor))).toEqual(['balcony', 'office']);
+    for (const id of ['s1', 's2']) await floor.locator(`[data-tile-sub="${id}"] [aria-expanded]`).click();
     expect(sorted(await tilesIn(floor))).toEqual(sorted(IDS));
+    await page.reload();
+    await expect(floor.locator('[data-tile-sub="s1"] a[data-area]'), 'open the next time too').toHaveCount(2, { timeout: 45_000 });
   });
 
   test('the tiles of a floor that is not divided look as today', async ({ page }) => {
@@ -103,7 +110,7 @@ test.describe('desktop', () => {
     await expect(card(page).locator(FLOOR_OFF), 'hidden, not disabled').toHaveCount(0);
     await pick(page, 'f2');
     await expect(card(page).locator(FLOOR_OFF)).toHaveCount(1);
-    expect(sorted(await roomsIn(card(page)))).toEqual(sorted(IDS));
+    await expect(card(page).locator('[data-card-sub]')).toHaveCount(2);
   });
 
   for (const [where, id, rooms] of [['the whole floor', 'f2', IDS], ['a sub-area', 's1', ['r12', 'r13']]] as const)
