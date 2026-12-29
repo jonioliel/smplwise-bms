@@ -3,7 +3,7 @@ import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type T
 import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
 import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
 import {
-  askedOf, effectLines, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
+  askedOf, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
   targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
@@ -22,6 +22,24 @@ test('the tree has a floor, its sub-areas and their rooms, and counts only the c
   expect(tree[1].children.map((n) => [n.key, n.children.map((c) => c.key)])).toEqual([['sub_area:2', ['area:a', 'area:b']]]);
   expect(placeTree(PLACES, ['lighting', 'climate']).map((n) => n.count)).toEqual([4, 6, 1]);
   expect(placeTree(PLACES, []).map((n) => n.count)).toEqual([0, 0, 0]);
+});
+
+test('a divided floor has its sub-areas first, in the order of the server, and the rooms in the order of their numbers; another floor stays as it came', () => {
+  const room = (id: string, name: string, up: string): PlaceOption => ({ ...place('area', id, up), name });
+  const list = [place('floor', '1', null), place('floor', '2', null), room('x', 'חדר 12', '1'), room('y', 'חדר 9', '1'), room('r10', 'חדר 10', '2'), room('r2', 'חדר 2', '2'),
+    { ...place('sub_area', 'w', '2'), name: 'אגף ת' }, { ...place('sub_area', 'e', '2'), name: 'אגף א' }, room('r30', 'חדר 30', 'w'), room('r4', 'חדר 4', 'w'), room('r5', 'חדר 5', 'e')];
+  const [one, two] = placeTree(list, []);
+  expect(one.children.map((c) => c.id)).toEqual(['x', 'y']);
+  expect(two.children.map((c) => c.id)).toEqual(['w', 'e', 'r2', 'r10']);
+  expect(two.children[0].children.map((c) => c.id)).toEqual(['r4', 'r30']);
+});
+
+test('a sub-area without rooms is not offered, and is not a place that is gone', () => {
+  const west = { kind: 'sub_area', id: 'w' } as const, known = { ...west, name: 'אגף מערב', state: 'empty' };
+  expect(emptiedPlaces(PLACES, [west], [known])).toEqual([west]);
+  expect(missingPlaces(PLACES, [west], [known])).toEqual([]);
+  for (const k of [[], [{ ...known, state: 'gone' }], [{ ...known, state: 'ready' }]]) expect([emptiedPlaces(PLACES, [west], k), missingPlaces(PLACES, [west], k)]).toEqual([[], [west]]);
+  expect(missingPlaces(PLACES, [{ kind: 'area', id: 'zz' }], [{ kind: 'area', id: 'zz', name: '', state: 'empty' }]), 'only a sub-area can be without rooms').toHaveLength(1);
 });
 
 test('a chosen place covers those inside it and takes their place in the choice', () => {

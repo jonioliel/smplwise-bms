@@ -59,6 +59,7 @@ export const en = {
   'לא נדרש: השעה הייתה לפני השמירה': 'Not needed: its time was before the save',
   'התקן אחד הושאר לתזמון מאוחר יותר.': '1 device was left to a later schedule.',
   '{n} התקנים הושארו לתזמון מאוחר יותר.': '{n} devices were left to a later schedule.',
+  'אין בו כרגע חדרים. חדר שיתווסף אליו ייכלל בתזמון.': 'It has no rooms now. A room that is added to it will be included.',
   'המקום לא נמצא': 'Place not found',
   'המקום לא נמצא במערכת': 'The place is not in the system',
   'לא בוצע': 'Not done',

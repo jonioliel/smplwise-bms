@@ -5,6 +5,7 @@
 import type { DraftSlot, Problem, Schedule } from '../api/schedules';
 import type { PlaceKind, PlaceOption, PlaceRef, ScheduleTarget, TargetChoice, TargetKind, TargetLeftOut, TargetMember, TargetNow, TargetRun, TargetSpec, Turn } from '../api/schedule-targets';
 import { placeKey } from '../api/schedule-targets';
+import { byRoomNumber } from '../api/sub-areas';
 import { intentOfAction, type EditSlot, type Intent } from './schedule-edit-logic';
 import { tr } from '../i18n/msg/schedule-targets';
 
@@ -20,7 +21,8 @@ export interface PlaceNode extends PlaceRef {
 
 const LEVEL: Record<PlaceKind, number> = { floor: 0, sub_area: 1, area: 2 };
 
-/** The flat answer as a tree: a floor, its sub-areas, their rooms. A place whose parent is not in the answer stands by itself. */
+/** The flat answer as a tree: a floor, its sub-areas, their rooms. A place whose parent is not in the answer stands by itself. On a divided floor the rooms stand by their
+ * numbers, those in no sub-area last, as in the other trees of places. */
 export function placeTree(list: readonly PlaceOption[], kinds: readonly string[]): PlaceNode[] {
   const nodes = list.map((p) => ({ from: p, node: { kind: p.kind, id: p.id, key: placeKey(p), name: p.name, count: p.kind === 'area' ? kinds.reduce((n, k) => n + (p.counts[k] ?? 0), 0) : 0, children: [] } as PlaceNode }));
   const roots: PlaceNode[] = [];
@@ -28,6 +30,10 @@ export function placeTree(list: readonly PlaceOption[], kinds: readonly string[]
     // the nearest level above: a floor and a sub-area may carry the same id
     const up = nodes.filter((x) => x.from.id === from.parent_id && LEVEL[x.from.kind] < LEVEL[from.kind]).sort((a, b) => LEVEL[b.from.kind] - LEVEL[a.from.kind])[0];
     (up ? up.node.children : roots).push(node);
+  }
+  const rooms = (list: PlaceNode[]) => list.filter((n) => n.kind === 'area').sort(byRoomNumber);
+  for (const { node: n } of nodes) {
+    if (n.kind === 'sub_area' || n.children.some((c) => c.kind === 'sub_area')) n.children = [...n.children.filter((c) => c.kind !== 'area'), ...rooms(n.children)];
   }
   const sum = (n: PlaceNode): number => (n.count = n.children.length ? n.children.reduce((s, c) => s + sum(c), 0) : n.count);
   roots.forEach(sum);
@@ -40,11 +46,20 @@ export function findPlace(tree: readonly PlaceNode[], p: PlaceRef): PlaceNode | 
   return tree.flatMap((n) => [n, ...below(n)]).find((n) => n.key === placeKey(p));
 }
 
-/** The chosen places that cannot be chosen any more: deleted, or taken out of the caller's reach. */
-export const missingPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[]): PlaceRef[] => {
+/** A place that was chosen before, as the schedule or the last choice named it. */
+export type KnownPlace = PlaceRef & { name: string; state?: string };
+
+const notOffered = (list: readonly PlaceOption[], chosen: readonly PlaceRef[]): PlaceRef[] => {
   const keys = new Set(list.map(placeKey));
   return chosen.filter((p) => !keys.has(placeKey(p)));
 };
+const isEmptied = (p: PlaceRef, known: readonly KnownPlace[]): boolean => p.kind === 'sub_area' && known.some((k) => k.state === 'empty' && placeKey(k) === placeKey(p));
+
+/** The chosen sub-areas that have no rooms now. The server offers only those that have, but such a one is still there, and a room that is put into it joins. */
+export const emptiedPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[]): PlaceRef[] => notOffered(list, chosen).filter((p) => isEmptied(p, known));
+
+/** The chosen places that cannot be chosen any more: deleted, or taken out of the caller's reach. */
+export const missingPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[] = []): PlaceRef[] => notOffered(list, chosen).filter((p) => !isEmptied(p, known));
 
 /** How a place stands: chosen itself, covered by a chosen place above it, or with a chosen place inside. */
 export function placeMark(n: PlaceNode, above: readonly PlaceNode[], chosen: readonly PlaceRef[]): 'on' | 'covered' | 'some' | 'off' {

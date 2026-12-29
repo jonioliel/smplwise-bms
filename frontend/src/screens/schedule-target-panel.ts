@@ -7,7 +7,7 @@ import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-icon';
 import type { PlaceRef, TargetChoice, TargetMember, TargetNow, TargetPlaces } from '../api/schedule-targets';
-import { devicesWord, isPlayer, joinedOf, kindWords, leftOnText, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type PlaceNode } from './schedule-target-logic';
+import { devicesWord, emptiedPlaces, isPlayer, joinedOf, kindWords, leftOnText, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type KnownPlace, type PlaceNode } from './schedule-target-logic';
 import { tr } from '../i18n/msg/schedule-targets';
 
 /**
@@ -21,8 +21,8 @@ import { tr } from '../i18n/msg/schedule-targets';
 export class ScheduleTargetPanel extends LitElement {
   @property({ attribute: false }) places: TargetPlaces = { places: [], kinds: [] };
   @property({ attribute: false }) value: TargetChoice = { places: [], kinds: [], excluded: [] };
-  /** The names of the places that were chosen before, for one that is not there any more. */
-  @property({ attribute: false }) names: readonly (PlaceRef & { name: string })[] = [];
+  /** The places that were chosen before, for one that is not offered any more. */
+  @property({ attribute: false }) names: readonly KnownPlace[] = [];
   @property({ attribute: false }) now: TargetNow | null = null;
   @property({ type: Boolean }) members = false;
   @property({ type: Boolean, attribute: 'readonly' }) readOnly = false;
@@ -218,9 +218,13 @@ export class ScheduleTargetPanel extends LitElement {
     </li>`;
   }
 
-  private missing(p: PlaceRef) {
+  /** A chosen place that is not in the list: it is not there any more, or it is a sub-area without rooms. */
+  private apart(p: PlaceRef, emptied: boolean) {
     const name = this.names.find((x) => x.kind === p.kind && x.id === p.id)?.name ?? p.id;
-    return html`<div class="dev" data-missing=${p.id}><span class="lost"><sw-icon name="warning" size="14"></sw-icon> ${tr('{name}: המקום לא נמצא.', { name })}</span>
+    return html`<div class="dev" data-missing=${emptied ? nothing : p.id} data-emptied=${emptied ? p.id : nothing}>
+      ${emptied
+        ? html`<span>${name} <small>${tr('אין בו כרגע חדרים. חדר שיתווסף אליו ייכלל בתזמון.')}</small></span>`
+        : html`<span class="lost"><sw-icon name="warning" size="14"></sw-icon> ${tr('{name}: המקום לא נמצא.', { name })}</span>`}
       <sw-button size="sm" description=${name} @click=${() => this.change({ places: this.value.places.filter((x) => x !== p) })}>${tr('הסרה')}</sw-button></div>`;
   }
 
@@ -237,7 +241,8 @@ export class ScheduleTargetPanel extends LitElement {
         ${offOnly ? html`<p data-off-only>${offOnly}</p>` : nothing}
       </div></div>
       <h4>${tr('איפה')}</h4>
-      ${missingPlaces(this.places.places, this.value.places).map((p) => this.missing(p))}
+      ${missingPlaces(this.places.places, this.value.places, this.names).map((p) => this.apart(p, false))}
+      ${emptiedPlaces(this.places.places, this.value.places, this.names).map((p) => this.apart(p, true))}
       ${this.tree.length ? html`<ul data-places>${this.tree.map((n) => this.row(n, []))}</ul>` : html`<p class="none">${tr('אין מקומות לבחירה.')}</p>`}`;
   }
 

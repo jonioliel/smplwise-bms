@@ -28,8 +28,15 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 - The draft carries `target: { places, kinds, excluded, slots }`, its slots have no actions, and a schedule on devices is sent without the field. An unchanged target is sent back as
   it was received, so the server does not count it as a new save of the target.
 - A slot of the editor has `turn` ("on" / "off"). Moving from devices to a place and back keeps it.
-- Sub-areas: the tree, the texts and the types have the level. It appears when the server lists sub-areas among the places.
+- Sub-areas (FLOOR-SUBAREAS-2850): they stand between the floor and its rooms, in the order that the server gives. On a divided floor the rooms stand by their numbers, those in no
+  sub-area last, as in the other trees. The server does not offer a sub-area without rooms; one that a schedule already has stays chosen, and the picker says that it has no rooms now.
 - The home screen's schedules run scenes only and are not touched. The quick create is not changed in this version.
+
+## The drag on a phone (`evidence-schedules-editor.spec.ts`)
+
+A tap on the timeline scrolls smoothly to the panel of the hour, about 550 px. The test waited 900 ms, measured and dragged. When the scroll starts late (750 or 900 ms, made on purpose) it
+fails in the same way as on the server, also on the train without this change. The test now waits until the panel is on the screen and still; it passed with a scroll late by 0, 600, 750,
+900 and 1500 ms. The screen itself is not changed.
 
 ## Checks
 
@@ -44,7 +51,7 @@ Runner, commit d0c5b95de8:
   workstation (53).
 - the page tests of schedules and automations: 364 passed, 43 skipped, 1 failed: `evidence-schedules-editor.spec.ts`, phone,
   "a tap on the empty vertical timeline adds an hour; the bottom edge is dragged with the pointer". The hour was added, the drag
-  did not reach 04:00 within 5 s. It passed on 157b9eb7e5. The cause is not known; it is not marked as a load failure.
+  did not reach 04:00 within 5 s. It passed on 157b9eb7e5. The cause was found later (above).
 - two page tests and one new unit test that failed on 157b9eb7e5 passed on this commit.
 
 Workstation, after the answers of the server at 0d185c2c83 were taken in (`later`, `before_save`, `unsure`, `by_later`, `place_unknown`): types, the word forms check and the lint of the

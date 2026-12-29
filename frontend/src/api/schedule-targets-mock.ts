@@ -12,6 +12,9 @@ interface DemoDevice {
   area_name: string;
   floor_id: string;
   floor_name: string;
+  /** The demo home is not divided; a test may divide it. */
+  sub_area_id?: string;
+  sub_area_name?: string;
 }
 
 const KINDS: TargetKind[] = [
@@ -27,26 +30,28 @@ const PROTECTED = new Set(['switch.boiler']);
 
 const kindOf = (e: DemoDevice) => KIND_OF[e.class];
 const registryId = (e: DemoDevice) => `reg_${e.entity_id}`;
-const inside = (e: DemoDevice, p: PlaceRef) => (p.kind === 'floor' ? e.floor_id === p.id : p.kind === 'area' && e.area_id === p.id);
+const inside = (e: DemoDevice, p: PlaceRef) => (p.kind === 'floor' ? e.floor_id : p.kind === 'sub_area' ? e.sub_area_id : e.area_id) === p.id;
 
 export function demoPlaces(devices: readonly DemoDevice[]): TargetPlaces {
   const floors = new Map<string, PlaceOption>();
+  const subs = new Map<string, PlaceOption>();
   const rooms = new Map<string, PlaceOption>();
   for (const e of devices) {
     if (!floors.has(e.floor_id)) floors.set(e.floor_id, { kind: 'floor', id: e.floor_id, name: e.floor_name, parent_id: null, counts: {} });
+    if (e.sub_area_id && !subs.has(e.sub_area_id)) subs.set(e.sub_area_id, { kind: 'sub_area', id: e.sub_area_id, name: e.sub_area_name ?? '', parent_id: e.floor_id, counts: {} });
     let room = rooms.get(e.area_id);
-    if (!room) rooms.set(e.area_id, (room = { kind: 'area', id: e.area_id, name: e.area_name, parent_id: e.floor_id, counts: {} }));
+    if (!room) rooms.set(e.area_id, (room = { kind: 'area', id: e.area_id, name: e.area_name, parent_id: e.sub_area_id ?? e.floor_id, counts: {} }));
     const k = kindOf(e);
     if (k && !PROTECTED.has(e.entity_id)) room.counts[k] = (room.counts[k] ?? 0) + 1;
   }
-  return { places: [...floors.values(), ...rooms.values()], kinds: KINDS };
+  return { places: [...floors.values(), ...subs.values(), ...rooms.values()], kinds: KINDS };
 }
 
 function placeOf(p: PlaceRef, devices: readonly DemoDevice[]): TargetPlace {
   const here = devices.filter((e) => inside(e, p));
   const e = here[0];
   return {
-    kind: p.kind, id: p.id, name: e ? (p.kind === 'floor' ? e.floor_name : e.area_name) : p.id, state: e ? 'ready' : 'gone',
+    kind: p.kind, id: p.id, name: e ? (p.kind === 'floor' ? e.floor_name : p.kind === 'sub_area' ? e.sub_area_name ?? '' : e.area_name) : p.id, state: e ? 'ready' : 'gone',
     floor_id: e?.floor_id ?? null, floor_name: e?.floor_name ?? null, area_ids: [...new Set(here.map((x) => x.area_id))],
   };
 }

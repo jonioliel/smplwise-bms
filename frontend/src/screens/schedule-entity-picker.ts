@@ -15,7 +15,7 @@ import { tr } from '../i18n/msg/automation';
 import { tr as tt } from '../i18n/msg/schedule-targets';
 import { notIncludedText } from './schedule-edit-logic';
 import './schedule-target-panel';
-import { askedOf, countNow, membersIn, missingPlaces, playersText, stateText } from './schedule-target-logic';
+import { askedOf, countNow, membersIn, missingPlaces, playersText, stateText, type KnownPlace } from './schedule-target-logic';
 import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
@@ -65,7 +65,7 @@ export class ScheduleEntityPicker extends LitElement {
   @property({ type: Boolean }) areaAble = false;
   /** The place that the schedule is on now; null for a schedule on devices. */
   @property({ attribute: false }) target: TargetChoice | null = null;
-  @property({ attribute: false }) placeNames: readonly (PlaceRef & { name: string })[] = [];
+  @property({ attribute: false }) placeNames: readonly KnownPlace[] = [];
   /** What the slots of the schedule do, for the count. */
   @property({ attribute: false }) turns: Turn[] = [];
   @property() scheduleId = '';
@@ -552,7 +552,7 @@ export class ScheduleEntityPicker extends LitElement {
   }
 
   private get lost(): PlaceRef[] {
-    return this.places ? missingPlaces(this.places.places, this.choice.places) : [];
+    return this.places ? missingPlaces(this.places.places, this.choice.places, this.placeNames) : [];
   }
 
   private showWho(on: boolean) {
@@ -576,7 +576,11 @@ export class ScheduleEntityPicker extends LitElement {
   }
 
   private confirmArea() {
-    const names = [...this.choice.places].map((p) => ({ ...p, name: this.places?.places.find((x) => x.kind === p.kind && x.id === p.id)?.name ?? p.id }));
+    const same = (p: PlaceRef) => (x: PlaceRef) => x.kind === p.kind && x.id === p.id;
+    const names = this.choice.places.map((p): KnownPlace => {
+      const name = this.places?.places.find(same(p))?.name;
+      return name === undefined ? this.placeNames.find(same(p)) ?? { ...p, name: p.id } : { ...p, name };
+    });
     this.dispatchEvent(new CustomEvent('confirm-area', { detail: { choice: this.choice, places: names, kinds: this.places?.kinds ?? [] }, bubbles: true, composed: true }));
   }
 

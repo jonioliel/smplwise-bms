@@ -389,3 +389,72 @@ for (const size of SIZES) {
     await shot(page, 'unknown-editor', size);
   });
 }
+
+// FLOOR-SUBAREAS-2850: the hall is in a sub-area of floor 1; the other rooms of the floor are in none
+const divide = (page: Page) => page.evaluate(() => {
+  for (const e of (window as unknown as { DEMO_ENTITIES: { area_id: string; sub_area_id?: string; sub_area_name?: string }[] }).DEMO_ENTITIES) if (e.area_id === 'hall') Object.assign(e, { sub_area_id: 'west', sub_area_name: 'אגף מערב' });
+});
+for (const size of SIZES) {
+  test(`${size.name}: a sub-area is chosen between its floor and its rooms, and saved as a sub-area`, async ({ page }) => {
+    await boot(page, size);
+    await divide(page);
+    const ed = await edit(page);
+    await ed.locator('[data-add-slot]').click();
+    await tab(ed, size, 'settings');
+    await ed.locator('[data-editor-name]').fill('ערב באגף');
+    const p = await area(ed);
+    await p.locator('[data-place="floor:f1"] .x').click();
+    expect(await p.locator('[data-place]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.place)).then((k) => k.slice(k.indexOf('floor:f1') + 1)[0]), 'before the rooms that are in none').toBe('sub_area:west');
+    await expect(p.locator('[data-place="area:hall"]')).toHaveCount(0);
+    await p.locator('[data-place="sub_area:west"] .x').click();
+    await box(p, 'sub_area:west').click();
+    expect([await heard(p, 'floor:f1'), await heard(p, 'sub_area:west'), await heard(p, 'area:hall')]).toEqual(['mixed', 'true', 'true']);
+    await expect(box(p, 'area:hall')).toBeDisabled();
+    await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
+    expect(await fits(page)).toBe(true);
+    await shot(page, 'sub-area', size);
+    await p.locator('[data-picker-ok]').click();
+    await expect(ed.locator('[data-target-line]')).toHaveText(/אגף מערב · תאורה/);
+    await ed.locator('[data-editor-save]').click();
+    await expect.poll(() => sent(page)).toHaveLength(1);
+    expect((await sent(page))[0].target).toMatchObject({ places: [{ kind: 'sub_area', id: 'west' }] });
+  });
+}
+
+test('a saved sub-area: named with its floor in the list, found by its room, and kept when it has no rooms now', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await divide(page);
+  const id = await save(page, draft({ ...FLOOR, places: [{ kind: 'sub_area', id: 'west' }] }, [time('22:00:00')], 'כיבוי אגף'));
+  await page.evaluate(() => document.body.append(document.createElement('devices-schedules')));
+  const row = page.locator(`devices-schedules [data-schedule="${id}"]`);
+  await expect(row).toContainText('קומה 1 · אגף מערב · תאורה');
+  await page.locator('devices-schedules [data-floor="f1"]').click();
+  await expect(row).toBeVisible();
+  await page.locator('devices-schedules').evaluate((el) => el.remove());
+
+  // the last room was taken out of it: the server does not offer it, and says of the schedule that the place is empty
+  await page.evaluate((id) => {
+    const w = window as unknown as { DEMO_ENTITIES: { sub_area_id?: string }[]; store: { get: (id: string) => Promise<{ id: string; target: object }>; targetNow: (id: string) => Promise<object>; targetPreview: (t: object) => Promise<object> } };
+    for (const e of w.DEMO_ENTITIES) delete e.sub_area_id;
+    const place = { kind: 'sub_area', id: 'west', name: 'אגף מערב', state: 'empty', floor_id: null, floor_name: null, area_ids: [] };
+    const get = w.store.get.bind(w.store), now = w.store.targetNow.bind(w.store), ask = w.store.targetPreview.bind(w.store);
+    w.store.get = async (x) => { const s = await get(x); return s.id === id ? { ...s, target: { ...s.target, places: [place] } } : s; };
+    w.store.targetNow = async (x) => ({ ...(await now(x)), state: 'empty', places: [place] });
+    w.store.targetPreview = async (t) => ({ ...(await ask(t)), state: 'empty', places: [place] });
+  }, id);
+  const ed = await edit(page, id);
+  await expect(ed.locator('[data-target-line]')).toHaveText(/אגף מערב/);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker');
+  await expect(p.locator('[data-emptied="west"]')).toContainText('אגף מערב');
+  await expect(p.locator('[data-emptied="west"]')).toContainText('אין בו כרגע חדרים. חדר שיתווסף אליו ייכלל בתזמון.');
+  await expect(p.locator('[data-missing]')).toHaveCount(0);
+  await expect(p.locator('[data-picker-ok]').getByRole('button')).toBeEnabled();
+  await shot(page, 'sub-area-empty', DESKTOP);
+  await p.locator('[data-picker-ok]').click();
+  await expect(ed.locator('[data-target-line]'), 'its name stays').toHaveText(/אגף מערב/);
+  await ed.locator('[data-open-picker]').click();
+  await expect(p.locator('[data-emptied="west"]'), 'and it is not lost when the list opens again').toBeVisible();
+  await p.locator('[data-emptied="west"]').getByRole('button').click();
+  await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
+});
