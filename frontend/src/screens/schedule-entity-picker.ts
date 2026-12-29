@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-drawer';
 import '../components/sw-button';
 import '../components/sw-checkbox';
@@ -9,6 +10,7 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { CLASS_LABEL, getScheduleCatalog, type CatalogEntity, type ScheduleClass } from '../api/schedules';
 import { tr } from '../i18n/msg/automation';
+import { notIncludedText } from './schedule-edit-logic';
 import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
@@ -20,7 +22,8 @@ import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from 
  *   close
  *
  * PICK-WHOLE-ROOM-2850: by room, the heading of a floor and of a room is a box that marks its devices at once (./pick-whole.ts). `problem` says why a choice does
- * not fit in the schedule; it is shown before the confirmation, which waits.
+ * not fit in the schedule; it is shown before the confirmation, which waits. `acts` says whether the schedule would do anything with a device: one that it would
+ * not is not counted and not listed as chosen, and a line says so. It can still be marked by itself, for an action that is set by hand in a slot.
  */
 
 const CLASS_ICON: Record<ScheduleClass, IconName> = {
@@ -38,6 +41,7 @@ export class ScheduleEntityPicker extends LitElement {
   /** Entity ids already on the schedule. */
   @property({ attribute: false }) selected: string[] = [];
   @property({ attribute: false }) problem: (ids: string[], entities: CatalogEntity[]) => string = () => '';
+  @property({ attribute: false }) acts: (e: CatalogEntity) => boolean = () => true;
   @state() private entities: CatalogEntity[] = [];
   @state() private loading = false;
   @state() private error = '';
@@ -48,6 +52,8 @@ export class ScheduleEntityPicker extends LitElement {
   /** A whole room or floor was marked since the picker opened: the note about a fixed list is shown. */
   @state() private wholeUsed = false;
   private wasOpen = false;
+  /** The answers of `acts`: asked once for each device while the picker is open. */
+  private known = new Map<string, boolean>();
 
   static styles = css`
     :host {
@@ -252,6 +258,7 @@ export class ScheduleEntityPicker extends LitElement {
   `;
 
   willUpdate(changed: Map<string, unknown>) {
+    if (changed.has('open') || changed.has('acts') || changed.has('entities')) this.known = new Map();
     if (changed.has('open') && this.open && !this.wasOpen) {
       this.picked = new Set(this.selected);
       this.q = '';
@@ -282,7 +289,18 @@ export class ScheduleEntityPicker extends LitElement {
   }
 
   private mark(list: CatalogEntity[]): WholeMark {
-    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one);
+    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one, (e) => this.operated(e));
+  }
+
+  private operated(e: CatalogEntity): boolean {
+    let v = this.known.get(e.entity_id);
+    if (v === undefined) this.known.set(e.entity_id, (v = this.acts(e)));
+    return v;
+  }
+
+  /** The line of the devices that the schedule does nothing with. */
+  private notIncluded(ids: readonly string[]): string {
+    return notIncludedText(this.entities.filter((e) => ids.includes(e.entity_id)));
   }
 
   private press(m: WholeMark) {
@@ -294,13 +312,14 @@ export class ScheduleEntityPicker extends LitElement {
   private heading(id: string, name: string, label: string, list: CatalogEntity[], floor = false) {
     const m = this.mark(list);
     const cls = floor ? 'floor' : '';
-    if (!m.ids.length) return html`<h4 class=${cls}>${name}<span>${list.length}</span></h4>`;
-    const all = m.on === m.ids.length;
+    const out = !floor && m.out.length ? html`<p class="left" data-whole-out>${this.notIncluded(m.out)}</p>` : nothing;
+    if (!m.ids.length) return html`<h4 class=${cls}>${name}<span>${list.length}</span></h4>${out}`;
+    const all = m.on === m.ids.length && !m.out.length; // a room with a device that the schedule leaves out is never full
     return html`<h4 class=${cls}><label class="whole" data-whole=${id}>
-        <sw-checkbox in-label labelHidden label=${label} ?checked=${all} ?indeterminate=${!all && m.on > 0} @change=${() => this.press(m)}></sw-checkbox>
+        <sw-checkbox in-label labelHidden label=${label} .checked=${live(all)} .indeterminate=${live(!all && m.on > 0)} @change=${() => this.press(m)}></sw-checkbox>
         <b>${name}</b><span>${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span>
       </label></h4>
-      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}`;
+      ${!floor && m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing}${out}`;
   }
 
   private byPlace(shown: CatalogEntity[]) {
@@ -347,6 +366,8 @@ export class ScheduleEntityPicker extends LitElement {
   render() {
     const q = this.q.trim().toLowerCase();
     const shown = this.entities.filter((e) => !q || e.name.toLowerCase().includes(q) || (e.area_name ?? '').toLowerCase().includes(q) || e.entity_id.toLowerCase().includes(q));
+    const idle = this.entities.filter((e) => this.picked.has(e.entity_id) && !this.operated(e)).map((e) => e.entity_id);
+    const counted = [...this.picked].filter((id) => !idle.includes(id));
     const over = this.loading ? '' : this.problem([...this.picked], this.entities.filter((e) => this.picked.has(e.entity_id)));
     return html`<sw-drawer modal ?open=${this.open} heading=${tr('בחירת התקנים')} subheading=${tr('התקנים ברשותכם בלבד. התקנים שאינם ניתנים לתזמון מסומנים עם הסיבה.')} data-entity-picker @close=${this.close}>
       <div class="tools">
@@ -355,8 +376,8 @@ export class ScheduleEntityPicker extends LitElement {
           .options=${[{ value: 'area', label: tr('אזור') }, { value: 'class', label: tr('סוג'), attrs: { 'data-picker-by-class': '' } }]}></sw-segmented>
       </div>
       <div class="chosen" data-picker-chosen>
-        ${this.picked.size
-          ? html`${[...this.picked].slice(0, CHIPS).map((id) => html`<span class="chip">${this.nameOf(id)}<button type="button" aria-label=${tr('הסרת {name}', { name: this.nameOf(id) })} @click=${() => this.toggle(id)}><sw-icon name="close" size="12"></sw-icon></button></span>`)}${this.picked.size > CHIPS ? html`<span class="none" data-more>${tr('ועוד {n}', { n: this.picked.size - CHIPS })}</span>` : nothing}`
+        ${counted.length
+          ? html`${counted.slice(0, CHIPS).map((id) => html`<span class="chip">${this.nameOf(id)}<button type="button" aria-label=${tr('הסרת {name}', { name: this.nameOf(id) })} @click=${() => this.toggle(id)}><sw-icon name="close" size="12"></sw-icon></button></span>`)}${counted.length > CHIPS ? html`<span class="none" data-more>${tr('ועוד {n}', { n: counted.length - CHIPS })}</span>` : nothing}`
           : html`<span class="none">${tr('לא נבחר דבר')}</span>`}
       </div>
       ${this.cut ? html`<p class="note" data-cut>${tr('מוצגים {n} ההתקנים הראשונים. סימון של חדר או קומה כולל רק אותם.', { n: this.entities.length })}</p>` : nothing}
@@ -369,9 +390,10 @@ export class ScheduleEntityPicker extends LitElement {
             : this.by === 'area' ? this.byPlace(shown) : this.byClass(shown)}
       <div slot="footer" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;inline-size:100%">
         ${over ? html`<span class="foot over" role="alert" data-over>${over}</span>`
+          : idle.length ? html`<span class="foot" role="status" data-not-included>${this.notIncluded(idle)}</span>`
           : this.wholeUsed ? html`<span class="foot" role="status" data-fixed-list>${tr('נבחרו ההתקנים שיש שם עכשיו. התקן חדש לא יצטרף לבד.')}</span>` : nothing}
         <sw-button data-picker-cancel @click=${this.close}>${tr('ביטול')}</sw-button>
-        <sw-button variant="primary" data-picker-ok ?disabled=${!!over} @click=${this.confirm}>${tr('אישור ({n})', { n: this.picked.size })}</sw-button>
+        <sw-button variant="primary" data-picker-ok ?disabled=${!!over} @click=${this.confirm}>${tr('אישור ({n})', { n: counted.length })}</sw-button>
       </div>
     </sw-drawer>`;
   }

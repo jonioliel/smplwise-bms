@@ -66,6 +66,7 @@ import { devicesStyleTokens } from './devices-style';
 import { mediaGlassKnobs, mediaBubbleKnobs } from '../styles/media-glass';
 import { applyAutomationsGlass } from '../styles/glass';
 import {
+  actsOn,
   addEntitiesToSlots,
   classOfEntity,
   cloneSlots,
@@ -81,6 +82,7 @@ import {
   metaFromSchedule,
   motzashDraft,
   newSlotActions,
+  notIncludedText,
   pairedOffSlot,
   planSplit,
   plainSlots,
@@ -90,6 +92,7 @@ import {
   validateDraft,
   withUid,
   type EditSlot,
+  type EntityMeta,
   type LoweringSummary,
   tooMuch,
   type MetaMap,
@@ -557,6 +560,11 @@ export class ScheduleEditor extends LitElement {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+    }
+    .idle {
+      margin: 6px 0 0;
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-sm);
     }
     .ent {
       display: inline-flex;
@@ -1276,6 +1284,16 @@ export class ScheduleEditor extends LitElement {
     return [...new Set([...this.slotEntityIds, ...this.chosen.filter((id) => this.meta.has(id))])];
   }
 
+  /** PICK-WHOLE-ROOM-2850: whether the schedule, as it is now, does anything with a device once it is chosen. */
+  private readonly acts = (e: EntityMeta): boolean => actsOn(this.draft.slots, e) || (!!this.override && actsOn(this.override.slots, e));
+
+  /** The chosen devices that nothing in the schedule operates: they are not saved, so they are not listed as its devices. */
+  private get idleIds(): string[] {
+    const drawn = this.draft.slots.length > 0;
+    const inSlots = new Set(this.slotEntityIds);
+    return this.entityIds.filter((id) => !inSlots.has(id) && (drawn || !this.acts(this.meta.get(id)!)));
+  }
+
   /** What a choice of devices does to a list of slots: the new ones join every slot, the ones taken down leave it. */
   private applierOf(ids: string[], meta: MetaMap) {
     const have = this.slotEntityIds;
@@ -1286,8 +1304,13 @@ export class ScheduleEditor extends LitElement {
 
   /** PICK-WHOLE-ROOM-2850: the picker says before the confirmation that a choice does not fit in one schedule. */
   private readonly pickProblem = (ids: string[], entities: CatalogEntity[]): string => {
-    const apply = this.applierOf(ids, metaFromCatalog(entities, new Map(this.meta)));
-    return tooMuch(apply(this.draft.slots), ids) || (this.override ? tooMuch(apply(this.override.slots), ids) : '');
+    const meta = metaFromCatalog(entities, new Map(this.meta));
+    const apply = this.applierOf(ids, meta);
+    const operated = ids.filter((id) => {
+      const m = meta.get(id);
+      return !m || this.acts(m);
+    });
+    return tooMuch(apply(this.draft.slots), operated) || (this.override ? tooMuch(apply(this.override.slots), operated) : '');
   };
 
   private onPicked(ids: string[], entities: CatalogEntity[]) {
@@ -1825,7 +1848,8 @@ export class ScheduleEditor extends LitElement {
     const ro = this.readOnly;
     const d = this.draft;
     const days = resolveDays(d.weekdays);
-    const ids = this.entityIds;
+    const idle = this.idleIds;
+    const ids = this.entityIds.filter((id) => !idle.includes(id));
     const upcoming = this.preview?.upcoming?.length ? this.preview.upcoming : this.schedule?.upcoming?.length ? this.schedule.upcoming : approximateUpcoming(this.currentDraft(), new Date(), this.sunNow);
     const cond = d.conditions.items.length > 0;
     const sensor = this.status?.settings.shabbat_sensor ?? null;
@@ -1848,6 +1872,7 @@ export class ScheduleEditor extends LitElement {
       <div class="sec" data-devices>
         <h4>${tr('התקנים')} <small>(${ids.length})</small></h4>
         <div class="tags">${ids.map((id) => html`<span class="ent">${this.meta.get(id)?.name ?? id}${ro ? nothing : html`<button type="button" aria-label=${tr('הסרת {name}', { name: this.meta.get(id)?.name ?? id })} @click=${() => this.removeEntity(id)}><sw-icon name="close" size="12"></sw-icon></button>`}</span>`)}</div>
+        ${idle.length ? html`<p class="idle" role="status" data-not-included>${notIncludedText(idle.map((id) => this.meta.get(id)!))}</p>` : nothing}
         ${ro ? nothing : html`<div style="margin-block-start:8px"><sw-button size="sm" icon="plus" data-open-picker @click=${() => (this.pickerOpen = true)}>${tr('בחירת התקנים…')}</sw-button></div>`}
       </div>
       <div class="sec" data-days>
@@ -1953,7 +1978,7 @@ export class ScheduleEditor extends LitElement {
     const cmp = this.conflict ? compareDrafts(this.currentDraft(), draftFromSchedule(this.conflict.current), (id) => (id ? this.meta.get(id)?.name ?? id : tr('ללא התקן')), daysLabel) : [];
     const activeSet = new Set(resolveDays(this.draft.weekdays) ?? []);
     return html`
-      <schedule-entity-picker ?open=${this.pickerOpen} .selected=${this.entityIds} .problem=${this.pickProblem} @close=${() => (this.pickerOpen = false)} @confirm=${(e: CustomEvent<{ ids: string[]; entities: CatalogEntity[] }>) => this.onPicked(e.detail.ids, e.detail.entities)}></schedule-entity-picker>
+      <schedule-entity-picker ?open=${this.pickerOpen} .selected=${this.entityIds} .problem=${this.pickProblem} .acts=${this.acts} @close=${() => (this.pickerOpen = false)} @confirm=${(e: CustomEvent<{ ids: string[]; entities: CatalogEntity[] }>) => this.onPicked(e.detail.ids, e.detail.entities)}></schedule-entity-picker>
       <schedule-lowering-dialog
         ?open=${!!this.lowering}
         .summary=${this.lowering?.summary ?? { entities: [], kinds: [], times: '', sensitive: true, lowering: true }}

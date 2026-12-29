@@ -283,6 +283,23 @@ export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: Entit
   });
 }
 
+/**
+ * PICK-WHOLE-ROOM-2850: whether a schedule with these slots does anything with a device that is chosen for it. Without a slot yet it is what the first
+ * one would do, the plain "on" (`newSlotActions`). A device that no slot operates may still be given an action by hand, in the panel of a slot.
+ */
+export function actsOn(slots: readonly IntentSlot[], e: EntityMeta): boolean {
+  const list: IntentSlot[] = slots.length ? [...slots] : [{ start: '', stop: null, actions: [] }];
+  return addEntitiesToSlots(list, [e]).some((s, i) => s !== list[i] || s.actions.some((a) => a.entity_id === e.entity_id));
+}
+
+/** One line about the chosen devices, or those of a room, that the schedule does nothing with; '' when there are none. */
+export function notIncludedText(list: readonly { class: ScheduleClass | null }[]): string {
+  const n = list.length;
+  if (!n) return '';
+  if (list.every((e) => e.class === 'media')) return n === 1 ? tr('טלוויזיה או נגן אחד לא נכלל בתזמון.') : tr('{n} טלוויזיות ונגנים לא נכללים בתזמון.', { n });
+  return n === 1 ? tr('התקן אחד לא נכלל בתזמון.') : tr('{n} התקנים לא נכללים בתזמון.', { n });
+}
+
 export function removeEntityFromSlots<S extends DraftSlot>(slots: S[], entityId: string): S[] {
   return slots.map((s) => (s.actions.some((a) => a.entity_id === entityId) ? { ...s, actions: removeEntityFromSlot(s.actions, entityId) } : s));
 }
@@ -469,7 +486,7 @@ function actionProblems(a: DraftAction, path: string, ctx: ValidationCtx, err: R
 const MAX_SLOT_ACTIONS = 20;
 const MAX_DEVICES = 50;
 
-/** PICK-WHOLE-ROOM-2850: why these slots, or `chosen` devices for a slot that is still to be drawn, hold more than a schedule can; '' when they fit. */
+/** PICK-WHOLE-ROOM-2850: why these slots, or a slot that is still to be drawn, hold more than a schedule can; '' when they fit. `chosen`: the devices that the slots operate, or that the first one will. */
 export function tooMuch(slots: readonly DraftSlot[], chosen: readonly string[]): string {
   const n = slots.length ? Math.max(...slots.map((s) => s.actions.length)) : chosen.length;
   if (n > MAX_SLOT_ACTIONS) return tr('עד {max} פעולות במשבצת אחת, ועם הבחירה הזו יהיו {n}. אפשר לחלק את ההתקנים לכמה תזמונים.', { max: MAX_SLOT_ACTIONS, n });

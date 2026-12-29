@@ -11,10 +11,15 @@ were one group. A choice that does not fit in one schedule was refused after the
   down. "5" is what one press can mark. What was marked by hand beside them stays.
 - Locks, doors, gates, alarms and sirens stay out, and so does everything that a group action leaves out, on or off: a protected switch, a device of the map's door layer, a device that may open an
   intercom's door, a fixed valve or water heater that was not included in the settings. They are marked one at a time, and a line under the room says how many.
+- The same holds for every kind that no group action reaches (`device_bulk.GROUP_DOMAINS`, taken from the group actions themselves): scenes, scripts, helpers, numbers, selects, buttons, vacuums
+  and humidifiers. Each of them can still be chosen by itself.
+- A schedule: a device that its slots would do nothing with, a television or a player for example, is not marked by the press, not counted, and not listed as chosen. A line says how many are not
+  included, and the box of such a room stays "in part". One that is marked by itself gets the same line, in the picker and beside the devices of the schedule, until a slot is given an action
+  for it by hand, as before.
 - With a search on, the box and its count are about what is shown only.
 - By type there is no box in the headings.
 - A schedule: up to 20 actions in one slot and 50 devices in one schedule (the server's limits, and the 20 is also the bridge's). When a choice does not fit, the picker says so beside the
-  confirmation, with the number, and the confirmation waits. An automation (50) and a scene (100) say it in the picker too; there every press is already in the draft, so "done" stays open.
+  confirmation, with the number, and the confirmation waits. Only what a slot really gets is counted, also before there is a slot. An automation (50) and a scene (100) say it in the picker too; there every press is already in the draft, so "done" stays open.
 - An automation's action drives one kind of device, so a press takes the kind that was chosen first, or that of the action, and the picker says so. A trigger and a condition have no boxes.
 - After a press on a whole place the picker says that the list is fixed: a new device does not join.
 - Server: the two catalogues carry `one_by_one` for every device; the schedules' catalogue holds 2,000 devices (it was 500). If a list is still cut, the picker says so.
@@ -22,6 +27,10 @@ were one group. A choice that does not fit in one schedule was refused after the
 ## Decisions
 - The heading of a floor is shown when there is more than one floor or when the floor has more than one room: a person of one floor marks it at once too.
 - The list of the chosen devices names the first eight and counts the rest, so that a whole floor does not push the list away.
+- Switch protection (CR-019) applies to group actions only, and that rule did not change. A press on a room or a floor is a group choice, so the two catalogues may say which devices it leaves for
+  a press of their own. `test_switch_protection_reach_guard.py` allows exactly this, by the structure of the code: in `catalog_payload` of `schedule_view.py` and `automation_view.py`, for the value
+  of `one_by_one` only. A read anywhere else in the modules of schedules and automations, or one that decides `selectable`, `class` or `sensitive`, still fails the test, and the test shows that it
+  does. A protected switch is chosen by itself, saved and operated, in a schedule and in an automation.
 - Devices without a room have no box of their own; those with a floor are in the floor's box.
 
 ## Known limits

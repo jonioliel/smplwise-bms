@@ -22,13 +22,16 @@ export interface WholeMark {
   on: number;
   /** Devices that can be marked here alone, are not marked, and that the press does not take. */
   left: number;
+  /** Devices that would join with the press, but that nothing here would operate: not counted and not marked. */
+  out: string[];
 }
 
-/** `can`: the device may be chosen here at all; `alone`: only by a press of its own. */
-export function wholeMark<T extends { entity_id: string }>(list: readonly T[], picked: ReadonlySet<string>, can: (e: T) => boolean, alone: (e: T) => boolean): WholeMark {
+/** `can`: the device may be chosen here at all; `alone`: only by a press of its own; `acts`: something would operate it once it is chosen. */
+export function wholeMark<T extends { entity_id: string }>(list: readonly T[], picked: ReadonlySet<string>, can: (e: T) => boolean, alone: (e: T) => boolean, acts: (e: T) => boolean = () => true): WholeMark {
   const offered = list.filter(can);
-  const ids = offered.filter((e) => !alone(e)).map((e) => e.entity_id);
-  return { ids, on: ids.filter((id) => picked.has(id)).length, left: offered.filter((e) => alone(e) && !picked.has(e.entity_id)).length };
+  const joins = offered.filter((e) => !alone(e));
+  const ids = joins.filter(acts).map((e) => e.entity_id);
+  return { ids, on: ids.filter((id) => picked.has(id)).length, left: offered.filter((e) => alone(e) && !picked.has(e.entity_id)).length, out: joins.filter((e) => !acts(e)).map((e) => e.entity_id) };
 }
 
 /** The choice after a press: all of them are marked - they are taken down; else the missing ones join. Whatever was marked beside them stays. */

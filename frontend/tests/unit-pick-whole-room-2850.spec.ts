@@ -22,7 +22,7 @@ const ME = {
 
 let code: Promise<string> | null = null;
 const bundle = () => (code ??= build({
-  stdin: { contents: "import './design/boot'; import * as S from './api/session'; import './screens/schedule-entity-picker'; import './screens/automation-entity-picker'; Object.assign(window, { S });", resolveDir: SRC, loader: 'ts', sourcefile: 'app.ts' },
+  stdin: { contents: "import './design/boot'; import * as S from './api/session'; import './screens/schedule-entity-picker'; import './screens/automation-entity-picker'; import './screens/schedule-editor'; import './screens/automation-editors'; Object.assign(window, { S });", resolveDir: SRC, loader: 'ts', sourcefile: 'app.ts' },
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(SRC, '../tsconfig.json'), logLevel: 'error',
   loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
   define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
@@ -49,7 +49,7 @@ const forAutomation = (d: Dev) => ({
   floor: d.floor ? { id: d.floor, name: d.floor } : null, area: d.room ? { id: `${d.floor}/${d.room}`, name: d.room } : null,
 });
 
-async function open(page: Page, size: (typeof SIZES)[number], devs: Dev[], truncated = false) {
+async function open(page: Page, size: (typeof SIZES)[number], devs: Dev[], truncated = false, demo = false) {
   const js = await bundle();
   await page.setViewportSize(size);
   await page.route(`${ORIGIN}/**`, async (r) => {
@@ -62,7 +62,7 @@ async function open(page: Page, size: (typeof SIZES)[number], devs: Dev[], trunc
   });
   await page.goto(`${ORIGIN}/app/`);
   await page.waitForFunction(() => 'S' in window, undefined, { timeout: 45_000 });
-  await page.evaluate(() => (window as unknown as { S: { loadSession(): Promise<unknown> } }).S.loadSession());
+  if (!demo) await page.evaluate(() => (window as unknown as { S: { loadSession(): Promise<unknown> } }).S.loadSession()); // without a session the clients answer from their demo data
 }
 
 type Got = Window & { got: string[] };
@@ -124,7 +124,7 @@ test.describe('the rules', () => {
   test('a mark counts what one press can take; a press keeps the rest', () => {
     const list = ['a', 'b', 'lock', 'off'].map((entity_id) => ({ entity_id }));
     const m = (...picked: string[]) => wholeMark(list, new Set(picked), (e) => e.entity_id !== 'off', (e) => e.entity_id === 'lock');
-    expect(m('a', 'other')).toEqual({ ids: ['a', 'b'], on: 1, left: 1 });
+    expect(m('a', 'other')).toEqual({ ids: ['a', 'b'], on: 1, left: 1, out: [] });
     expect(m('lock').left).toBe(0);
     expect(pressWhole(['a', 'other'], m('a'))).toEqual(['a', 'other', 'b']);
     expect(pressWhole(['a', 'other', 'lock', 'b'], m('a', 'b'))).toEqual(['other', 'lock']);
@@ -266,6 +266,35 @@ for (const size of SIZES) {
         }
         await p.evaluate((el) => el.remove());
       }
+    });
+
+    test('in the editor of a schedule: two floors join it at once', async ({ page }) => {
+      await open(page, size, HOUSE, false, true);
+      await page.evaluate(() => document.body.append(Object.assign(document.createElement('schedule-editor'), { template: 'blank' })));
+      if (size.name === 'phone') await page.locator('schedule-editor [data-phone-tab="settings"]').click();
+      await page.locator('schedule-editor [data-open-picker]').click();
+      const p = page.locator('schedule-editor schedule-entity-picker');
+      await whole(p, 'f0').click();
+      await whole(p, 'f1').click();
+      await expect(p.locator('[data-picker-ok]')).toContainText('(13)');
+      await p.locator('[data-picker-ok]').click();
+      await expect(page.locator('schedule-editor [data-devices] .ent')).toHaveCount(13);
+    });
+
+    test('in the editor of an automation: a floor gives an action the devices of its kind', async ({ page }) => {
+      await open(page, size, HOUSE, false, true);
+      await page.evaluate(() => document.body.append(Object.assign(document.createElement('automation-builder'), { mode: 'create' })));
+      const ed = page.locator('automation-builder');
+      await ed.locator('[data-add="action"]').click();
+      await ed.locator('[data-type="device"]').click();
+      await ed.locator('[data-entity-add]').click();
+      const p = ed.locator('automation-entity-picker');
+      await expect(p.locator('[data-kind]')).toContainText('תאורה');
+      await p.locator('[data-whole]').first().click();
+      await p.locator('[data-picker-done]').click();
+      const ids = await ed.locator('[data-entity-chips] [data-entity]').evaluateAll((all) => all.map((x) => x.getAttribute('data-entity') ?? ''));
+      expect(ids.length).toBeGreaterThan(1);
+      expect(ids.filter((id) => !id.startsWith('light.'))).toEqual([]);
     });
   });
 }
