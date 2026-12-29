@@ -121,6 +121,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("me", "identity"),
     Mount("catalog", "catalog"),
     Mount("home_mapping", "catalog"),  # MAPPING-ASSIST-2330: the mapping assistant
+    Mount("floor_sub_areas", "catalog"),  # FLOOR-SUBAREAS-2850: the sub-areas of a floor
     Mount("plans", "plans"),
     Mount("plan_geometry", "plans"),
     Mount("plan_package", "plans"),

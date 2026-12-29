@@ -750,7 +750,7 @@ export class DevicesArea extends LitElement {
    * offer (loaded from the tree on demand: the assign action needs installation-wide names, not this caller's
    * possibly-scoped area list). */
   @state() private assigning: DeviceRow | null = null;
-  @state() private assignAreas: { area_id: string; name: string; floor_name: string | null }[] | null = null;
+  @state() private assignAreas: { area_id: string; name: string; floor_name: string | null; sub_name?: string }[] | null = null;
   @state() private assignTarget = '';
   @state() private assignBusy = false;
   @state() private assignError = '';
@@ -1752,7 +1752,7 @@ export class DevicesArea extends LitElement {
     const bubble = this.skin.bubble;
     // owner 2026-10-10: the area picker in the breadcrumb row IS the title (its value is the h1); the unassigned bucket keeps the plain one
     return html`<sw-page heading=${bubble || d.area.area_id !== 'unassigned' ? '' : bidi(d.area.name)} subheading=${bubble ? '' : sub} wide @bulk-request=${this.onBulkRequest}>
-      <devices-area-nav slot="crumbs" .areaId=${d.area.area_id} .areaName=${d.area.name} .floorName=${floorName} .areas=${d.floor_areas}></devices-area-nav>
+      <devices-area-nav slot="crumbs" .areaId=${d.area.area_id} .areaName=${d.area.name} .floorName=${floorName} .subName=${d.area.sub_area?.name ?? ''} .areas=${d.floor_areas}></devices-area-nav>
       <div slot="actions">
         ${this.renderCamRange(camList.length)}
         ${this.bandCount > 1 && this.bandsOn() ? html`<sw-pager data-area-pager .page=${this.bandPage + 1} .pages=${this.bandCount} @page-change=${(e: CustomEvent<{ page: number }>) => this.goBand(e.detail.page)}></sw-pager>` : nothing}
@@ -2260,8 +2260,9 @@ export class DevicesArea extends LitElement {
   }
 
   /** The areas offered by the assign dialog: every HA area this caller's tree carries, floor name alongside. */
-  private flattenAreas(t: DeviceTree): { area_id: string; name: string; floor_name: string | null }[] {
-    return t.floors.flatMap((f) => f.areas.map((a) => ({ area_id: a.area_id, name: a.name, floor_name: f.floor_id === 'none' ? null : f.name })));
+  private flattenAreas(t: DeviceTree): { area_id: string; name: string; floor_name: string | null; sub_name?: string }[] {
+    const sub = new Map(t.floors.flatMap((f) => (f.sub_areas ?? []).flatMap((s) => s.area_ids.map((id) => [id, s.name] as const))));
+    return t.floors.flatMap((f) => f.areas.map((a) => ({ area_id: a.area_id, name: a.name, floor_name: f.floor_id === 'none' ? null : f.name, sub_name: sub.get(a.area_id) })));
   }
 
   private closeAssign = () => {
@@ -2294,7 +2295,7 @@ export class DevicesArea extends LitElement {
         ? html`<div class="assign-muted">${tr('טוען אזורים…')}</div>`
         : html`<select class="assign-select" data-assign-select aria-label=${tr('אזור')} @change=${(e: Event) => (this.assignTarget = (e.target as HTMLSelectElement).value)}>
             <option value="" ?selected=${!this.assignTarget} disabled>${tr('בחרו אזור')}</option>
-            ${this.assignAreas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === this.assignTarget}>${bidi(a.name)}${a.floor_name ? ` · ${bidi(a.floor_name)}` : ''}</option>`)}
+            ${this.assignAreas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === this.assignTarget}>${bidi(a.name)}${a.floor_name ? ` · ${bidi(a.floor_name)}` : ''}${a.sub_name ? ` · ${bidi(a.sub_name)}` : ''}</option>`)}
           </select>`}
       <div class="assign-actions">
         <sw-button data-assign-cancel autofocus @click=${this.closeAssign}>${tr('ביטול')}</sw-button>

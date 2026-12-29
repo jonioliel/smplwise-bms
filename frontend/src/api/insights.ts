@@ -6,6 +6,7 @@
  */
 import { ApiError, apiBlob, fieldsOf, get, patch, post, put } from './client';
 import { dispositionName, saveBlob } from './download';
+import type { SubAreaRef } from './sub-areas';
 import type { InsightsRoutes } from './generated/wire-insights';
 import type { WireFit, WireFits } from './wire-fit';
 
@@ -104,6 +105,8 @@ export interface DoorRow {
   name: string;
   area: string | null;
   floor: string | null;
+  /** FLOOR-SUBAREAS-2850: the sub-area of the room; absent when it is in none. */
+  sub_area?: SubAreaRef;
   openings: number;
   explained: number;
   unexplained: number;
@@ -147,6 +150,8 @@ export interface WasteItem {
   name: string;
   area: string | null;
   floor: string | null;
+  /** FLOOR-SUBAREAS-2850: the sub-area of the room; absent when it is in none. */
+  sub_area?: SubAreaRef;
   domain: string;
   minutes: number;
   segments: number;

@@ -8,7 +8,7 @@ import type { PlaceRow } from '../screens/wiskey-stations-logic';
  * areas, state dots and counts. The owner's rule "the floors / areas tree survives in every design" - the same look as the
  * building screen's tree, built here as its own component because the stations, activity and schedules screens all need it as
  * a filter. Presentational: rows come from `placeRows()` (screens/wiskey-stations-logic.ts); it fires `place-select` (detail: the
- * row id) and `place-toggle` (detail: the floor row id). Every row is a native button, `aria-current` marks the selection and a
+ * row id) and `place-toggle` (detail: the floor row id; a sub-area of a floor folds the same way). Every row is a native button, `aria-current` marks the selection and a
  * floor carries `aria-expanded`.
  */
 @customElement('sw-place-tree')
@@ -89,6 +89,13 @@ export class SwPlaceTree extends LitElement {
     .depth-1 {
       padding-inline-start: var(--sw-s-4);
     }
+    /* FLOOR-SUBAREAS-2850: a sub-area stands one step in, and its rooms start where its name does */
+    .line.sub.in {
+      padding-inline-start: var(--sw-s-4);
+    }
+    .depth-2 {
+      padding-inline-start: calc(var(--sw-s-4) * 2 + var(--sw-s-3));
+    }
     button[aria-current='true'] {
       background: var(--sw-accent-soft);
       color: var(--sw-accent-text);
@@ -145,8 +152,8 @@ export class SwPlaceTree extends LitElement {
 
   private row(r: PlaceRow) {
     const current = String(r.id === this.selected);
-    if (r.kind === 'floor') {
-      return html`<div class="line floor" data-place-row=${r.id}>
+    if (r.kind === 'floor' || r.kind === 'sub') {
+      return html`<div class="line ${r.kind} ${r.depth ? 'in' : ''}" data-place-row=${r.id}>
         <button type="button" class="fold" aria-expanded=${String(!!r.open)} aria-label=${(r.open ? this.foldLabel : this.unfoldLabel) + ' ' + r.name} data-place-fold=${r.id} @click=${() => this.toggle(r.id)}>
           <sw-icon name="chevronDown" size=${14}></sw-icon>
         </button>
@@ -156,7 +163,7 @@ export class SwPlaceTree extends LitElement {
       </div>`;
     }
     return html`<div class="line" data-place-row=${r.id}>
-      <button type="button" class="pick ${r.depth === 1 ? 'depth-1' : ''}" aria-current=${current} data-place-pick=${r.id} @click=${() => this.select(r.id)}>
+      <button type="button" class="pick ${r.depth ? `depth-${r.depth}` : ''}" aria-current=${current} data-place-pick=${r.id} @click=${() => this.select(r.id)}>
         ${r.kind === 'all' ? html`<sw-icon name="pin" size=${14}></sw-icon>` : r.dot ? html`<span class="dot ${r.dot === 'live' ? '' : r.dot}" aria-hidden="true"></span>` : nothing}
         <span class="name">${r.name}</span><span class="n">${r.count}</span>
       </button>

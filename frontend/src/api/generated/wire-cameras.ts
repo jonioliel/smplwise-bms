@@ -137,6 +137,7 @@ export interface CameraRoomRef {
   id: string;
   name: string;
   floor_id: string | null;
+  sub_area?: SubAreaRef;
 }
 
 /** One camera as `routers/anchors.camera_row` builds it (the registry row; `name` = alias, else the NVR's name, else "ערוץ N"). */
@@ -278,6 +279,16 @@ export interface CameraZones {
   intrusion: CameraZoneIntrusion | null;
   line_crossing: CameraZoneLines | null;
   unsupported: Record<string, string>;
+}
+
+/**
+ * The sub-area of a room, beside the room. The field is absent for a room without one, and when the room itself is not open to the person.
+ * `position`: its place in the order of the floor, once somebody set that order; without it, by the number in the name.
+ */
+export interface SubAreaRef {
+  sub_area_id: string;
+  name: string;
+  position?: number;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

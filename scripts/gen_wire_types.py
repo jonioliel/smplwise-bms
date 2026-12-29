@@ -36,6 +36,7 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "Events": ("wire-events.ts", ("events",)),
     "Catalog": ("wire-catalog.ts", ("catalog",)),
     "HomeMapping": ("wire-home-mapping.ts", ("home_mapping",)),
+    "FloorSubAreas": ("wire-floor-sub-areas.ts", ("floor_sub_areas",)),
     "HaUsers": ("wire-ha-users.ts", ("ha_users",)),
     "Cases": ("wire-cases.ts", ("cases",)),
     "LocalIdentity": ("wire-local-identity.ts", ("local_identity",)),

@@ -6,7 +6,7 @@ import type { TableColumn } from '../components/sw-table';
 import { getWaste, type RangeQuery, type WasteAnswer, type WasteItem } from '../api/insights';
 import { InsightList } from '../insights/list-base';
 import { kpi, pageHead } from '../insights/chrome';
-import { deviceLabel, fmtClock, fmtHM, fmtNum, fmtWhen, placeLabel, wasteCounts, wasteLines, type WasteFilter } from '../insights/model';
+import { deviceLabel, fmtClock, fmtHM, fmtNum, fmtWhen, wasteCounts, wasteLines, type WasteFilter } from '../insights/model';
 import { insightCss } from '../insights/styles';
 import { ix, type IxKey } from '../i18n/insights';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -35,7 +35,7 @@ export class InsightsWaste extends InsightList<WasteAnswer> {
     return getWaste(q);
   }
   protected placed(a: WasteAnswer) {
-    return a.devices.items.map((d) => ({ floor: d.floor, area: d.area, w: 1 }));
+    return a.devices.items.map((d) => ({ floor: d.floor, area: d.area, sub_area: d.sub_area, w: 1 }));
   }
 
   private rangeText(): string {
@@ -77,9 +77,9 @@ export class InsightsWaste extends InsightList<WasteAnswer> {
     return html`<div class="kpis" role="group" aria-label=${ix('kind')} data-kpis>
         ${pill('all', 'all', 'unk')}${pill('empty_room', 'kEmpty', 'warn')}${pill('after_hours', 'kAfter', 'warn')}${pill('night', 'kNight', 'bad')}</div>
       <div class="layout">${this.tree(nodes)}
-        <div class="stack"><div class="card"><div class="toolbar">${this.placeSelect(nodes)}${this.rangeBar()}</div>
+        <div class="stack"><div class="card"><div class="toolbar">${this.placeSelect()}${this.rangeBar()}</div>
           ${this.filter === 'night' ? nothing : empty
-            ? html`<div class="blank" data-state="empty"><sw-icon class="ok" name="check"></sw-icon><b>${ix('emptyWasteTitle')}</b><span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: placeLabel(nodes, this.place) })}</span></div>`
+            ? html`<div class="blank" data-state="empty"><sw-icon class="ok" name="check"></sw-icon><b>${ix('emptyWasteTitle')}</b><span class="muted">${ix('emptyDoorsBody', { range: this.rangeText(), place: this.placeName() })}</span></div>`
             : rows}
           ${a.devices.items_more ? html`<div class="pad muted more">${ix('moreItems', { n: a.devices.items_more })}</div>` : nothing}</div>
           ${this.filter === 'all' || this.filter === 'night' ? this.night(a) : nothing}</div></div>`;
@@ -88,7 +88,7 @@ export class InsightsWaste extends InsightList<WasteAnswer> {
   render() {
     const gone = this.gone();
     if (gone !== nothing) return gone;
-    const sub = this.data ? ix('subWaste', { range: this.rangeText(), place: placeLabel(this.treeNodes(), this.place) }) : '';
+    const sub = this.data ? ix('subWaste', { range: this.rangeText(), place: this.placeName() }) : '';
     return html`${pageHead('waste', ix('wasteTitle'), sub)}
       ${this.phase === 'loading' ? html`<div class="card">${this.skeleton()}</div>` : this.phase === 'error' ? html`<div class="card">${this.errorBlock()}</div>` : this.data ? this.content(this.data) : nothing}`;
   }
