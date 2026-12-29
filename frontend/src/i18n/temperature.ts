@@ -6,7 +6,9 @@
  */
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
+import { HE_ENTRY } from './temperature-entry';
 const he = {
+  ...HE_ENTRY,
   title: 'טמפרטורות',
   subtitle: 'תשתיות · {n} יחידות · {d} עם חיישן דלת · מצב חי מהחיישנים',
   subtitleStale: 'תשתיות · הערכים האחרונים שהתקבלו לפני הניתוק',
@@ -31,11 +33,6 @@ const he = {
   kpiAlarm: 'באזעקה',
   kpiDoor: 'דלת פתוחה כעת',
   kpiOff: 'חיישנים מנותקים',
-  stOk: 'תקין',
-  stWarning: 'אזהרה',
-  stAlarm: 'אזעקה',
-  stOffline: 'חיישן מנותק',
-  stUnknown: 'לא ידוע',
   doorOpenFor: 'דלת פתוחה · {d}',
   doorClosedFor: 'דלת סגורה · {d}',
   doorUnknown: 'דלת: לא ידוע',
@@ -289,7 +286,6 @@ const he = {
   defrostMax: 'אורך הפשרה מרבי (דק׳)',
   defrostSuppress: 'בחלון הפשרה לא להתריע על עלייה מעל הסף (עד המקסימום הקשיח)',
   // climate units (air conditioner / HVAC controller / thermostat; owner 2026-10-19)
-  stOff: 'כבוי',
   setpointChip: 'יעד {v}',
   hmOff: 'כבוי',
   hmHeat: 'חימום',
@@ -596,9 +592,6 @@ const he = {
   repSignName: 'שם המנהל',
   widgetName: 'טמפרטורות',
   wAllOk: 'כל היחידות תקינות',
-  wNoAlerts: 'אין יחידות בהתראה',
-  wAllHidden: 'כל היחידות הוסתרו',
-  wSummary: '{n} יחידות · {a} באזעקה · {w} באזהרה',
   wDisplayMode: 'תצוגה',
   wFilter: 'מה מוצג',
   wInclude: 'יחידות ביישומון',

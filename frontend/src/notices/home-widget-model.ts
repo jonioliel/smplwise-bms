@@ -1,6 +1,6 @@
 import type { Notice, Severity } from '../api/notices';
-import { nt } from '../i18n/notices';
-import { SEV_KEY } from './model';
+import { nt } from '../i18n/notices-entry';
+import { SEV_KEY } from './model-entry';
 
 /** NOTICEPAGE-295: the pure logic of the home notices widget (no DOM, no network). */
 export interface NoticesWidgetData {
