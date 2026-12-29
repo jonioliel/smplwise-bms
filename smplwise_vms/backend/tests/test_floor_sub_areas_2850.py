@@ -183,3 +183,48 @@ def test_the_migration_only_adds_its_two_tables():
     said = [" ".join(s.split()).upper() for s in re.sub(r"--.*", "", sql).split(";") if s.strip()]
     assert said and all(s.startswith(("CREATE TABLE IF NOT EXISTS ", "CREATE INDEX IF NOT EXISTS ", "CREATE UNIQUE INDEX IF NOT EXISTS ")) for s in said)
     assert "REFERENCES HA_" not in " ".join(said), "the home platform's tables are deleted and rewritten on every sync"
+
+
+def test_the_order_is_by_the_number_until_somebody_sets_it(c):
+    """9 before 12, for the rooms and for the sub-areas; a place is given within the floor, and one that is added later comes last."""
+    ids = {n: make(c, n) for n in ("חדרים 12-16", "חדרים 2-9", "חדרים 17-20")}
+    order = lambda: [s["name"] for s in c.get(URL).json()["floors"][0]["sub_areas"]]  # noqa: E731
+    assert order() == ["חדרים 2-9", "חדרים 12-16", "חדרים 17-20"]
+    assert c.patch(f"{URL}/{ids['חדרים 17-20']}", json={"position": 0}).status_code == 200
+    assert order() == ["חדרים 17-20", "חדרים 2-9", "חדרים 12-16"]
+    make(c, "חדר 1", 12)
+    assert order()[-1] == "חדר 1"
+    beside = lambda: c.get("/api/v1/devices/areas/r12").json()["area"]["sub_area"]  # noqa: E731
+    assert "position" not in beside()
+    assert put(c, ids["חדרים 2-9"], 12).status_code == 200
+    assert beside() == {"sub_area_id": ids["חדרים 2-9"], "name": "חדרים 2-9", "position": 1}
+
+
+def test_a_name_is_changed_and_not_to_one_that_is_taken(c):
+    a, _ = make(c, "א"), make(c, "ב")
+    assert c.patch(f"{URL}/{a}", json={"name": " ב "}).status_code == 409
+    assert c.patch(f"{URL}/{a}", json={"name": " אגף צפון "}).json() == {"sub_area_id": a, "name": "אגף צפון"}
+    assert c.patch(f"{URL}/{a}", json={"name": "  "}).status_code == 422
+    assert c.patch(f"{URL}/none", json={"name": "ג"}).status_code == 404
+
+
+def test_a_room_that_is_gone_is_told_and_cleared(app, c):
+    a = make(c, "א", 12, 13)
+    with app.state.db.connection() as conn:
+        conn.execute("DELETE FROM ha_entities WHERE area_id = 'r12'")
+    sync(app, [r for r in rooms() if r["area_id"] != "r12"])
+    assert c.get(URL).json()["detached"] == [{"area_id": "r12", "area_name": "חדר 12", "sub_area_id": a, "reason": "gone"}]
+    assert put(c, a, 12).status_code == 404
+    assert put(c, None, 12).status_code == 200
+    assert c.get(URL).json()["detached"] == []
+
+
+def test_a_floor_that_is_gone_keeps_its_division_for_another_floor(app, c):
+    a = make(c, "א", 12, 13)
+    assert c.patch(f"{URL}/{a}", json={"floor_id": "f3"}).status_code == 409, "its floor is there"
+    new = [{"floor_id": "f2b", "name": "קומה 2", "level": 2}, FLOORS[1]]
+    sync(app, [{**r, "floor_id": "f2b"} for r in rooms()], new)
+    assert c.get(URL).json()["lost_floors"] == [{"floor_id": "f2", "sub_areas": [{"sub_area_id": a, "name": "א"}]}]
+    assert c.patch(f"{URL}/{a}", json={"floor_id": "f2b"}).status_code == 200
+    body = c.get(URL).json()
+    assert (body["lost_floors"], body["detached"], inside(app, a)) == ([], [], ["r12", "r13"])

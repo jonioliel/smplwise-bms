@@ -70,6 +70,11 @@ def area_targets(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None = 
     return out
 
 
+def area_places(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
+    """`area_targets` for a permission check: from the light rows, without loading the whole catalogue."""
+    return area_targets(conn, _light(conn)[0])
+
+
 def area_buildings(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None = None) -> dict[str, str]:
     """area id -> building id for every platform area that resolves to one of our live buildings (an unresolved area is absent)."""
     return {aid: t[0] for aid, t in area_targets(conn, areas).items()}

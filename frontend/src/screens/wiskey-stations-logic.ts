@@ -269,9 +269,9 @@ export function inPlaceFilter(stationId: string, place: string, map: PlaceMap | 
 
 export interface PlaceRow {
   id: string;
-  kind: 'all' | 'floor' | 'area' | 'none';
+  kind: 'all' | 'floor' | 'sub' | 'area' | 'none'; // sub: a sub-area of a floor (FLOOR-SUBAREAS-2850)
   name: string;
-  depth: 0 | 1;
+  depth: 0 | 1 | 2;
   count: number;
   /** Every station there online / none / some. */
   dot: 'live' | 'off' | 'mixed' | 'alarm' | 'warn' | 'ok' | null; // alarm / warn / ok: CR-MAINT215 (a due state, the worst under the place)
