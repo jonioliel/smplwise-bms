@@ -729,17 +729,25 @@ export class DevicesBuilding extends LitElement {
     return this.treeFailed || this.sync?.connected === false;
   }
 
+  /** FLOOR-SUBAREAS-2850: the editor starts from the tiles as they are drawn just before it opens, so a divided floor is drawn whole for that one draw. */
+  @state() private wholeFloors = false;
+
   /** CR-007 6b: the building screen's layout (one per installation: floor cards and area tiles; system.configure edits). */
   private lay = new DevicesLayoutController(this, {
     scope: 'building',
     id: () => 'main',
     screenName: () => (this.layout === 'cards' ? tr('מסך המבנה ‹ כרטיסי קומה') : tr('מסך המבנה ‹ אריחי אזורים')),
-    measure: () => this.measureGrids(),
+    measure: () => {
+      const grids = this.measureGrids();
+      this.wholeFloors = false;
+      return grids;
+    },
     defaultH: (key) => (key.startsWith('floor:') ? 30 : 14),
     label: (key) => this.layLabel(key),
     compact: () => this.prefs.density === 'compact',
     onEnter: () => {
       this.selected = 'all';
+      this.wholeFloors = true;
       this.beginHomeEdit();
     },
     barExtra: () => html`${this.renderInfoChoice()}${renderDrawerToggle(this.drawerOpen, () => this.setDrawer(!this.drawerOpen, true))}`,
@@ -2604,7 +2612,7 @@ export class DevicesBuilding extends LitElement {
   }
 
   private renderFloorTiles(f: DeviceFloor) {
-    if (!this.lay.editing) {
+    if (!this.lay.editing && !this.wholeFloors) {
       if (this.partOf(f.floor_id)) return this.renderSubTiles(this.shownTiles(f, f.areas));
       const g = groupRooms(f.areas, f.sub_areas);
       if (g) {

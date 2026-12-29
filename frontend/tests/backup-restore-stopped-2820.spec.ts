@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { noSideScroll, open, screen, shot, words } from './helpers/backup-world';
+import { json, noSideScroll, open, screen, shot, words, type World } from './helpers/backup-world';
 
 // RESTORE-SAFE-2820: a restore that did not reach its end - what the dialog says, what the page says from then on, and which files were
 // not put back (the server is mocked: helpers/backup-world.ts).
@@ -32,6 +32,61 @@ test('a refused restore: the words of the server and the safety copy in the dial
   await expect(screen(page).locator('[data-backup-error]')).toHaveCount(0);
   await noSideScroll(page);
   await shot(page, 'restore-undone');
+});
+
+// RELEASE-2850-TRAIN: the dialog of a refused restore closed before the list was read again. One message stays on the page, not two and not none.
+for (const [what, after, note] of [
+  ['the list tells of it', { restore_interrupted: stopped() }, 1],
+  ['the list does not tell of it', { restore_interrupted: null }, 0],
+  ['the list is not read', null, 0],
+] as const) {
+  test(`a refused restore, closed at once: one message stays when ${what}`, async ({ page }) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((done) => (release = done));
+    let asked = false;
+    const more: World['more'] = async (route, path, method) => {
+      if (path !== 'backups' || method !== 'GET' || !w?.calls.some((c) => c.endsWith('/restore'))) return false;
+      asked = true;
+      await held;
+      if (after) return false;
+      await json(route, { code: 'internal', user_message: 'server: the list', retryable: true, correlation_id: 'mock', details: {} }, 500);
+      return true;
+    };
+    let w: World | null = null;
+    w = await open(page, { more, restore: [507, 'restore_failed', { reason: 'no_space', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY }] });
+    if (after) w.list = after;
+    await screen(page).locator('[data-backup-restore]').first().click();
+    await screen(page).locator('[data-restore-confirm]').fill('RESTORE');
+    await screen(page).locator('[data-restore-go]').click();
+    await expect(screen(page).locator('sw-dialog')).toContainText('server: restore_failed');
+    await expect.poll(() => asked).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(screen(page).locator('sw-dialog')).toHaveCount(0);
+    const error = screen(page).locator('[data-backup-error]');
+    await expect(error).toContainText('server: restore_failed'); // until the list is here the page has only this
+    const read = page.waitForResponse((r) => r.url().endsWith('/api/v1/backups') && r.request().method() === 'GET');
+    release();
+    await read;
+    await expect(screen(page).locator('[data-restore-stopped="undone"]')).toHaveCount(note);
+    if (!note) await page.waitForTimeout(500); // nothing is waited for: what would take the message away had its time
+    await expect(error).toHaveCount(1 - note);
+    if (!note) await expect(error).toContainText('server: restore_failed');
+  });
+}
+
+test('a restore that succeeded: its own message, no error and no note', async ({ page }) => {
+  await open(page, { more: async (route, path) => {
+    if (!path.endsWith('/restore')) return false;
+    await json(route, { mode: 'replace', tables: { sites: 1 }, files: 3, not_included: [], schema_version: 200 });
+    return true;
+  } });
+  await screen(page).locator('[data-backup-restore]').first().click();
+  await screen(page).locator('[data-restore-confirm]').fill('RESTORE');
+  await screen(page).locator('[data-restore-go]').click();
+  await expect(screen(page).locator('sw-dialog')).toHaveCount(0);
+  await expect(screen(page)).toContainText('שוחזר מ־auto-daily-20261224-030000.zip');
+  await expect(screen(page).locator('[data-backup-error]')).toHaveCount(0);
+  await expect(screen(page).locator('[data-restore-stopped]')).toHaveCount(0);
 });
 
 test('files that were not put back: how many, which, and in the warning colour', async ({ page }) => {
