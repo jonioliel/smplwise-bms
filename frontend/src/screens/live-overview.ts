@@ -32,6 +32,7 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { syncErrorText } from '../api/ha-sync-status';
 import { attentionFit } from './live-overview-logic';
+import { pagerKeyPx } from '../api/screen-display';
 import { timeText } from '../api/day-format';
 import { PollController } from '../components/poll-controller';
 import { tr } from '../i18n/msg/live';
@@ -791,7 +792,7 @@ export class LiveOverview extends LitElement {
     const items = card ? [...card.querySelectorAll<HTMLElement>('[data-overview-spot]')] : [];
     if (!desktop || !body || !items.length) return;
     const pad = parseFloat(getComputedStyle(body).paddingBottom || '0') || 0;
-    const fit = attentionFit(body.getBoundingClientRect().top + body.clientHeight - pad, items.map((el) => el.getBoundingClientRect().bottom));
+    const fit = attentionFit(body.getBoundingClientRect().top + body.clientHeight - pad, items.map((el) => el.getBoundingClientRect().bottom), pagerKeyPx());
     if (fit < items.length) this.spotFit = fit;
   }
 
