@@ -17,9 +17,11 @@ were one group. A choice that does not fit in one schedule was refused after the
   included, and the box of such a room stays "in part". One that is marked by itself gets the same line, in the picker and beside the devices of the schedule, until a slot is given an action
   for it by hand, as before.
 - One press starts no air conditioner and moves no shutter that nobody chose. In a schedule it depends on what the slot does:
-  - a slot that turns off takes every kind that can be turned off together;
-  - a slot that turns on or sets a value, and has devices already, takes only the kinds that it holds;
-  - an empty slot, or a schedule without a slot, takes only lights and switches (sockets are switches). Shutters, fans, air conditioners and heating are chosen by hand.
+  - a slot that turns off takes lights, switches, fans, air conditioners and heating. Moving a shutter is not turning it off, so shutters join only a slot that holds one already;
+  - a slot that turns on or sets a value, and has devices already, takes only the kinds that it holds, and a thermostat that only heats does not join
+    a slot that cools;
+  - an empty slot, or a schedule without a slot, takes only lights and switches (sockets are switches). Shutters, fans, air conditioners and heating are chosen by hand,
+    unless the schedule started from a template about them: its kind counts as one that the slot holds.
   With several slots a press takes only what every one of them takes. What it leaves is counted in the same line, and a choice of one device is unchanged.
 - The same rule in an automation's action (its action says whether it turns off) and in a scene. A scene keeps the state that each device is in, so it counts as one that sets a value.
 - The catalogues also leave out what no group action starts from: a setting of a device, a hidden or disabled entity, a switch of the scheduler, what an approved media device is operated by, and
@@ -42,7 +44,9 @@ were one group. A choice that does not fit in one schedule was refused after the
 - Devices without a room have no box of their own; those with a floor are in the floor's box, and what the box leaves of them is said under their group.
 - A slot that only closes shutters is not one that turns off: a press brings it shutters only.
 - A new device takes the first action of the slot that says something for its kind, so a slot that turns off a television first still turns off an air conditioner that joins it.
-- A device that is taken down in the panel of a slot, and is in no other slot, leaves the choice.
+- A device that no slot holds any more, after it was taken down in the panel or a slot was deleted, leaves the choice. The last slot that is deleted keeps it.
+- What the schedule does not operate is said to be out of it, also when it is chosen one by one; locks and alarms keep their own line.
+- `GET /automations/catalog` carries `hvac_modes` for a climate device that reports them (additive).
 
 ## Known limits
 - The catalogue of the automations is cut at 2,000 entities, sensors included, and does not say so.

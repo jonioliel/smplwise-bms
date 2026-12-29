@@ -110,3 +110,14 @@ def test_an_automation_leaves_out_what_a_group_action_does_not_start_from(autos_
     assert {k: by[k]["one_by_one"] for k in out} == dict.fromkeys(out, True)
     assert all(by[k]["actions"] and by[k]["class"] is None for k in out), "each of them is chosen as before"
     assert (by["switch.x_plain"]["one_by_one"], by["media_player.x_tv"]["one_by_one"]) == (False, False)
+
+
+def test_the_catalogue_of_the_automations_tells_the_modes_of_a_climate_device(autos_app):
+    app, s, c, fake, tr = autos_app
+    with c.app.state.db.connection() as conn:
+        cols = ", ".join(r[1] for r in conn.execute("PRAGMA table_info(ha_entities)").fetchall() if r[1] not in ("entity_id", "name", "domain", "attributes_json"))
+        for eid, attrs in (("climate.x_heat", '{"hvac_modes": ["off", "heat"]}'), ("climate.x_quiet", "{}")):
+            conn.execute(f"INSERT INTO ha_entities(entity_id, name, domain, attributes_json, {cols}) SELECT ?, ?, 'climate', ?, {cols} FROM ha_entities WHERE entity_id = 'switch.garden_pump'", (eid, eid, attrs))
+    by = _rows(c, "automations")
+    assert by["climate.x_heat"]["hvac_modes"] == ["off", "heat"]
+    assert "hvac_modes" not in by["climate.x_quiet"] and "hvac_modes" not in by["switch.garden_pump"]

@@ -140,13 +140,61 @@ for (const size of SIZES) {
       await expect(ed.locator('schedule-slot-panel .ent')).toHaveCount(20);
     });
 
-    test('a slot that turns off: a press takes every kind that can be turned off', async ({ page }) => {
+    test('a slot that turns off: a press takes every kind that can be turned off, and leaves shutters', async ({ page }) => {
       const ed = await open(page, size, 1, 0, [slot('a', '23:00:00', act('light.turn_off', 'light.yard'))], true);
+      const p = await pick(ed, size);
+      await hall(p).click();
+      expect(await marked(p)).toEqual(HALL.filter((id) => id !== 'cover.hall_0'));
+      await expect(p.locator('h4:has([data-whole="hall"]) + p')).toHaveText('התקן אחד לא נכלל. מסמנים אותו בנפרד.');
+      await p.locator('[data-picker-ok]').click();
+      expect((await services(ed))[0]).toEqual(expect.arrayContaining(['climate.turn_off climate.hall_0', 'fan.turn_off fan.hall_0', 'switch.turn_off switch.hall_0']));
+    });
+
+    test('a slot that turns off and holds a shutter: a press closes the shutters too', async ({ page }) => {
+      const ed = await open(page, size, 1, 0, [slot('a', '23:00:00', act('light.turn_off', 'light.yard'), act('cover.close_cover', 'cover.gym_shutter'))], true);
       const p = await pick(ed, size);
       await hall(p).click();
       expect(await marked(p)).toEqual(HALL);
       await p.locator('[data-picker-ok]').click();
-      expect((await services(ed))[0]).toEqual(expect.arrayContaining(['climate.turn_off climate.hall_0', 'fan.turn_off fan.hall_0', 'switch.turn_off switch.hall_0']));
+      expect((await services(ed))[0]).toContain('cover.close_cover cover.hall_0');
+    });
+
+    for (const [what, first, then, id, service] of [
+      ['air conditioners', { kind: 'climate', mode: 'cool', temp: 23 }, { kind: 'off' }, 'climate.hall_0', 'climate.set_temperature'],
+      ['shutters', { kind: 'cover_pos', pos: 30 }, { kind: 'cover_pos', pos: 100 }, 'cover.hall_0', 'cover.set_cover_position'],
+    ] as const) {
+      test(`a template for ${what}: a press takes them, before the slot holds one`, async ({ page }) => {
+        const ed = await open(page, size, 1, 0, [{ ...slot('a', '07:00:00'), intent: first }, { ...slot('b', '18:00:00'), intent: then }], true);
+        const p = await pick(ed, size);
+        await hall(p).click();
+        expect(await marked(p)).toEqual([id]);
+        await p.locator('[data-picker-ok]').click();
+        expect((await services(ed))[0]).toContain(`${service} ${id}`);
+      });
+    }
+
+    test('a device that no slot operates is said to be out of the schedule, also when it is chosen one by one', async ({ page }) => {
+      const ed = await open(page, size, 1, 0, [slot('a', '18:00:00', act('light.turn_on', 'light.lobby'))]);
+      const p = await pick(ed, size);
+      await expect(p.locator('h4:has([data-whole="yard"]) + p[data-whole-out], h4:has([data-whole="yard"]) + p + p[data-whole-out]')).toHaveCount(1);
+    });
+
+    test('a device taken down in one slot does not come back when another slot is deleted', async ({ page }) => {
+      const ed = await open(page, size, 1, 0, [slot('a', '18:00:00', act('light.turn_on', 'light.yard')), slot('b', '20:00:00', act('light.turn_on', 'light.yard'))]);
+      const p = await pick(ed, size);
+      await box(p, 'light.hall_0').check();
+      await p.locator('[data-picker-ok]').click();
+      const chosen = await ed.evaluate((el) => {
+        const e = el as unknown as { chosen: string[]; draft: { slots: { actions: { entity_id: string }[] }[] }; onSlotChange(s: object): void; removeAt(i: number): void };
+        const s = e.draft.slots[0];
+        e.onSlotChange({ ...s, actions: s.actions.filter((a) => a.entity_id !== 'light.hall_0') });
+        e.removeAt(1);
+        const after = [...e.chosen];
+        e.removeAt(0);
+        return { after, last: e.chosen };
+      });
+      expect(chosen.after).not.toContain('light.hall_0');
+      expect(chosen.last).toContain('light.yard');
     });
 
     test('a slot that sets a value: a press takes only the kinds that it holds', async ({ page }) => {
@@ -226,6 +274,47 @@ for (const size of SIZES) {
       await ed.locator('[data-scene-add]').click();
       for (const h of await p.locator('h5.floor [data-whole]').all()) if ((await h.getAttribute('aria-checked')) !== 'true') await h.click();
       expect(await kinds()).toEqual(['climate']);
+    });
+
+    test('a scene: the kinds are those marked now, while the picker stays open', async ({ page }) => {
+      await open(page, size, 1, 0);
+      await page.evaluate(() => { document.body.replaceChildren(Object.assign(document.createElement('scene-editor'), { mode: 'create' })); });
+      const ed = page.locator('scene-editor');
+      const p = ed.locator('automation-entity-picker');
+      const kinds = async () => [...new Set((await p.locator('[data-picker-item][aria-checked="true"]').evaluateAll((all) => all.map((x) => x.getAttribute('data-picker-item')!.split('.')[0]))))].sort();
+      const press = async () => { for (const h of await p.locator('h5.floor [data-whole]').all()) if ((await h.getAttribute('aria-checked')) !== 'true') await h.click(); };
+      const ac = p.locator('[data-picker-item^="climate."]').first();
+      await ed.locator('[data-scene-add]').click();
+      await ac.click();
+      await expect(ac).toHaveAttribute('aria-checked', 'true');
+      await press();
+      expect(await kinds()).toEqual(['climate']);
+      for (const one of await p.locator('[data-picker-item][aria-checked="true"]').all().then((l) => Promise.all(l.map((x) => x.getAttribute('data-picker-item'))))) await p.locator(`[data-picker-item="${one}"]`).click();
+      expect(await kinds()).toEqual([]);
+      await press();
+      expect((await kinds()).filter((k) => k !== 'light' && k !== 'switch')).toEqual([]);
+      expect(await kinds()).toContain('light');
+    });
+
+    test('an action that cools: a press leaves a thermostat that only heats', async ({ page }) => {
+      await open(page, size, 1, 0);
+      await page.evaluate(() => { document.body.replaceChildren(Object.assign(document.createElement('automation-builder'), { mode: 'create' })); });
+      const ed = page.locator('automation-builder');
+      const p = ed.locator('automation-entity-picker');
+      const item = (id: string) => p.locator(`[data-picker-item="${id}"]`);
+      await ed.locator('[data-template="blank"]').click();
+      await ed.locator('[data-add="action"]').click();
+      await ed.locator('[data-type="device"]').click();
+      await ed.locator('[data-entity-add]').click();
+      await item('climate.salon').click();
+      await p.locator('[data-picker-done]').click();
+      await ed.locator('[data-fld="action"]').selectOption('climate.set_hvac_mode');
+      await ed.locator('[data-fld="hvac_mode"]').selectOption('cool');
+      await ed.locator('[data-entity-add]').click();
+      for (const h of await p.locator('[data-whole]').all()) if ((await h.getAttribute('aria-checked')) !== 'true') await h.click();
+      await expect(item('climate.salon')).toHaveAttribute('aria-checked', 'true');
+      await expect(item('climate.bed')).toHaveAttribute('aria-checked', 'false');
+      await expect(p.locator('[data-whole-left]').first()).toBeVisible();
     });
 
     test('an action of an automation that starts air conditioners takes a room only when it holds one', async ({ page }) => {

@@ -223,6 +223,8 @@ export interface CatalogEntity { entity_id: string; name: string; domain: string
   class: string | null; state: string | null; missing: boolean;
   /** PICK-WHOLE-ROOM-2850: a press on its whole room or floor leaves it out; it is marked by a press of its own. */
   one_by_one: boolean;
+  /** The modes of a climate device, when it reports them. */
+  hvac_modes?: string[];
   /** Which typed trigger types may watch it, and which action ids (keys of `catalog.actions`) may drive it. */
   triggers: Array<'state' | 'numeric_state'>; actions: string[] }
 export interface AutomationCatalog {

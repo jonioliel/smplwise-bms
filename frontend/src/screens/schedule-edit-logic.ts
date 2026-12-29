@@ -304,19 +304,22 @@ function turnsOff(s: IntentSlot): boolean {
 
 /**
  * PICK-WHOLE-ROOM-2850: whether a press on a whole room or floor may bring this device. One press must not start an air conditioner or move shutters that nobody
- * chose: a slot that turns off takes every kind; one that turns on or sets a value takes only the kinds it holds already, and while it is empty only lights and
- * switches (none, when its template is about air conditioners or shutters). Every slot has to agree, because a chosen device joins them all.
+ * chose: a slot that turns off takes every kind but shutters, unless it holds one; one that turns on or sets a value takes only the kinds it holds already. While it
+ * is empty it takes the kind that its template is about, or only lights and switches. Every slot has to agree, because a chosen device joins them all.
  * A choice of one device is not asked.
  */
 export function joinsWithRoom(slots: readonly IntentSlot[], e: EntityMeta): boolean {
   const list: readonly IntentSlot[] = slots.length ? slots : [{ start: '', stop: null, actions: [] }];
   return list.every((s) => {
     if (!actsOn([s], e)) return false;
-    if (turnsOff(s)) return true;
-    if (!s.actions.length) return (e.domain === 'light' || e.domain === 'switch') && (!s.intent || s.intent.kind === 'on' || s.intent.kind === 'level');
     const same = s.actions.filter((a) => a.service.split('.')[0] === e.domain);
+    if (turnsOff(s)) return e.domain !== 'cover' || same.length > 0;
     const modes = e.attributes.hvac_modes;
-    return same.length > 0 && (!Array.isArray(modes) || same.every((a) => a.data.hvac_mode === undefined || modes.includes(a.data.hvac_mode))); // heating is not cooling
+    const can = (mode: unknown) => mode === undefined || !Array.isArray(modes) || modes.includes(mode); // heating is not cooling
+    if (s.actions.length) return same.length > 0 && same.every((a) => can(a.data.hvac_mode));
+    if (s.intent?.kind === 'climate') return e.domain === 'climate' && can(s.intent.mode);
+    if (s.intent?.kind === 'open' || s.intent?.kind === 'close' || s.intent?.kind === 'cover_pos') return e.domain === 'cover';
+    return e.domain === 'light' || e.domain === 'switch';
   });
 }
 

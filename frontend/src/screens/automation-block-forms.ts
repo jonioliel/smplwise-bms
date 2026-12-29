@@ -292,15 +292,17 @@ function deviceService(fc: FormCtx, b: Service): TemplateResult {
   const spec = specs.find((s) => s.action === b.action);
   const sensitiveStart = !b.entity_ids.length && sensitiveClassOf(b.action, null) !== null;
   const filter: PickerFilter = { purpose: 'target', controllable: true, ...(b.entity_ids.length ? { domains: [domainOf(first)] } : {}), ...(sensitiveStart ? { sensitive: true } : {}) };
+  let now = { action: b.action, data: b.data }; // the open picker keeps these functions while its first device changes the action
   const apply = (ids: string[]) => fc.patch((x) => {
     x.entity_ids = ids;
     const d = domainOf(ids[0]);
     if (d && domainOf(x.action) !== d) { const acts = fc.env.catalog.actions[d]; if (acts?.length) { x.action = acts[0].action; x.data = {}; } }
+    now = { action: x.action, data: x.data };
   });
   // one action drives one kind of device: a whole room gives this action the devices of the kind chosen first, or of the action itself
-  const kindOf = (ids: readonly string[]) => domainOf(ids[0]) || domainOf(b.action);
-  // one press must not start an air conditioner or move shutters that nobody chose: an action that does not turn off, and holds no device yet, takes only lights and switches
-  const whole: WholeRule = { fits: (e, ids) => e.domain === kindOf(ids), alone: (e, ids) => !b.action.endsWith('.turn_off') && !ids.length && !startsRoom(e.domain), note: (ids) => tr('סימון של חדר או קומה כולל סוג אחד בכל פעם: {kind}. לסוג אחר מוסיפים פעולה נוספת.', { kind: domainWord(kindOf(ids)) }) };
+  const kindOf = (ids: readonly string[]) => domainOf(ids[0]) || domainOf(now.action);
+  // one press must not start an air conditioner or move shutters that nobody chose: an action that does not turn off, and holds no device yet, takes only lights and switches. Heating is not cooling
+  const whole: WholeRule = { fits: (e, ids) => e.domain === kindOf(ids), alone: (e, ids) => (!now.action.endsWith('.turn_off') && !ids.length && !startsRoom(e.domain)) || (typeof now.data.hvac_mode === 'string' && !!e.hvac_modes && !e.hvac_modes.includes(now.data.hvac_mode)), note: (ids) => tr('סימון של חדר או קומה כולל סוג אחד בכל פעם: {kind}. לסוג אחר מוסיפים פעולה נוספת.', { kind: domainWord(kindOf(ids)) }) };
   const opts: Choice[] = specs.length ? specs.map((s) => ({ value: s.action, label: s.label || s.action })) : [{ value: b.action, label: b.action }];
   return html`${errLine(fc)}${entityChips(fc, b.entity_ids, { filter, apply, whole })}
     <div class="frow"><div class="fld">${fld(tr('פעולה'), sel(b.action, opts, (v) => fc.patch((x) => { x.action = v; x.data = {}; }), 'action'))}</div></div>

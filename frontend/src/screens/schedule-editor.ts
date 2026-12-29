@@ -1183,7 +1183,9 @@ export class ScheduleEditor extends LitElement {
   private removeAt(i: number) {
     const gone = this.work[i];
     if (!gone) return;
+    const before = this.slotEntityIds;
     this.setWork(removeSlot(this.work, i));
+    if (this.slotEntityIds.length) this.leaveChoice(before); // the last slot keeps the choice for the next one
     if (this.selected === gone.uid) this.selected = '';
     this.say(tr('המשבצת נמחקה.'));
   }
@@ -1195,7 +1197,11 @@ export class ScheduleEditor extends LitElement {
     next[i] = slot;
     const before = this.slotEntityIds;
     this.setWork(next, slot.uid);
-    // a device taken down in the panel leaves the choice too, or the picker would still show it and bring it back
+    this.leaveChoice(before);
+  }
+
+  /** A device that no slot holds any more leaves the choice too, or the picker would still show it and bring it back. */
+  private leaveChoice(before: readonly string[]) {
     const now = new Set(this.slotEntityIds);
     this.chosen = this.chosen.filter((id) => now.has(id) || !before.includes(id));
   }

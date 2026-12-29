@@ -291,7 +291,7 @@ export class ScheduleEntityPicker extends LitElement {
   }
 
   private mark(list: CatalogEntity[]): WholeMark {
-    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || e.one_by_one || (this.ask(e).acts && !this.ask(e).joins), (e) => this.ask(e).acts);
+    return wholeMark(list, this.picked, (e) => e.selectable, (e) => e.sensitive || (this.ask(e).acts && (e.one_by_one || !this.ask(e).joins)), (e) => this.ask(e).acts);
   }
 
   private ask(e: CatalogEntity): { acts: boolean; joins: boolean } {
