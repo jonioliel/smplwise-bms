@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.85.0 (pilot) - DRAFT - Sub-areas of a floor, a whole room or floor with one press, a backup of any size, and actions that are sent once
+## 2.85.0 (pilot) - 2026-12-29 - Sub-areas of a floor, a whole room or floor with one press, a backup of any size, and actions that are sent once
 
 תקציר: קומה גדולה מחולקת לתתי אזורים. חדר או קומה שלמה מסומנים בלחיצה אחת בתזמון, באוטומציה ובסצנה. גיבוי בכל גודל עולה בחלקים. לחיצה כפולה נשלחת פעם אחת, ופקודה בלי תשובה נעצרת ואומרת שלא ידוע אם בוצעה. רשימות בחירה מציגות תמיד את מה ששמור.
 
