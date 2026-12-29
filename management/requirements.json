@@ -26247,5 +26247,117 @@
     "test_ids": [
       "AT-STICKER-BACKUP-NAMED-2830-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2831-TRAIN-1",
+    "title": "Release 2.83.1: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2831-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2831-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-KEEPS-RULES-2850-1",
+    "title": "Four choices of an installation are part of its backup",
+    "statement": "Four choices of an installation are part of its backup",
+    "task_ids": [
+      "BACKUP-KEEPS-RULES-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-KEEPS-RULES-2850-1"
+    ]
+  },
+  {
+    "id": "R-EMERGENCY-NEVER-WAITS-2850-1",
+    "title": "An emergency and disarming wait for nothing",
+    "statement": "An emergency announcement, an emergency of the doors and disarming wait for nothing",
+    "task_ids": [
+      "EMERGENCY-NEVER-WAITS-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EMERGENCY-NEVER-WAITS-2850-1"
+    ]
+  },
+  {
+    "id": "R-HA-CONNECT-HANG-2850-1",
+    "title": "A connection that is taken and never answered",
+    "statement": "A connection to the platform that is taken and never answered has a limit",
+    "task_ids": [
+      "HA-CONNECT-HANG-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-CONNECT-HANG-2850-1"
+    ]
+  },
+  {
+    "id": "R-UPGRADE-NOTICE-2850-1",
+    "title": "The notices after an upgrade count from the right release",
+    "statement": "The notices after an upgrade count from the right release",
+    "task_ids": [
+      "UPGRADE-NOTICE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UPGRADE-NOTICE-2850-1"
+    ]
+  },
+  {
+    "id": "R-DISARM-NOT-CURRENT-2850-1",
+    "title": "Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md)",
+    "statement": "Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md)",
+    "task_ids": [
+      "DISARM-NOT-CURRENT-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DISARM-NOT-CURRENT-2850-1"
+    ]
+  },
+  {
+    "id": "R-TESTS-SILENT-STALE-2850-1",
+    "title": "Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day",
+    "statement": "Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day",
+    "task_ids": [
+      "TESTS-SILENT-STALE-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TESTS-SILENT-STALE-2850-1"
+    ]
   }
 ]

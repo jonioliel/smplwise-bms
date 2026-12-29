@@ -90,6 +90,7 @@ export const ar = {
   emergency: 'طوارئ',
   sentQueued: 'سيُسمع الإعلان عند انتهاء ساعات الهدوء',
   emergencySent: 'تم إرسال إعلان الطوارئ',
+  sending: 'جارٍ الإرسال…',
   off: 'الإعلانات متوقفة',
   noTargets: 'لا يوجد مكبر مسموح له بالإعلان',
   emergencyFree: 'إعلان طوارئ بنص حر',

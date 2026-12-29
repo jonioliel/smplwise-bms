@@ -61155,5 +61155,280 @@
     "owner": null,
     "commit": "442c16bc0",
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2831-TRAIN",
+    "title": "Release 2.83.1: the train, its full gate and its publish",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [
+      "RELEASE-2830-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2831-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2831-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2831-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/TRAIN-2831. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-KEEPS-RULES-2850",
+    "title": "Four choices of an installation are part of its backup",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Four choices of an installation are part of its backup"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-KEEPS-RULES-2850-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-KEEPS-RULES-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BACKUP-KEEPS-RULES-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/BACKUP-KEEPS-RULES-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "EMERGENCY-NEVER-WAITS-2850",
+    "title": "An emergency and disarming wait for nothing",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An emergency announcement, an emergency of the doors and disarming wait for nothing"
+    ],
+    "requirement_ids": [
+      "R-EMERGENCY-NEVER-WAITS-2850-1"
+    ],
+    "test_ids": [
+      "AT-EMERGENCY-NEVER-WAITS-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/EMERGENCY-NEVER-WAITS-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/EMERGENCY-NEVER-WAITS-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HA-CONNECT-HANG-2850",
+    "title": "A connection that is taken and never answered",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A connection to the platform that is taken and never answered has a limit"
+    ],
+    "requirement_ids": [
+      "R-HA-CONNECT-HANG-2850-1"
+    ],
+    "test_ids": [
+      "AT-HA-CONNECT-HANG-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/HA-CONNECT-HANG-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/HA-CONNECT-HANG-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UPGRADE-NOTICE-2850",
+    "title": "The notices after an upgrade count from the right release",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The notices after an upgrade count from the right release"
+    ],
+    "requirement_ids": [
+      "R-UPGRADE-NOTICE-2850-1"
+    ],
+    "test_ids": [
+      "AT-UPGRADE-NOTICE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/UPGRADE-NOTICE-2850.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/UPGRADE-NOTICE-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DISARM-NOT-CURRENT-2850",
+    "title": "Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md)",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md)"
+    ],
+    "requirement_ids": [
+      "R-DISARM-NOT-CURRENT-2850-1"
+    ],
+    "test_ids": [
+      "AT-DISARM-NOT-CURRENT-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2831-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/DISARM-NOT-CURRENT-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TESTS-SILENT-STALE-2850",
+    "title": "Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day"
+    ],
+    "requirement_ids": [
+      "R-TESTS-SILENT-STALE-2850-1"
+    ],
+    "test_ids": [
+      "AT-TESTS-SILENT-STALE-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2831-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-29: Registered for 2.83.1; developed on pilot/TESTS-SILENT-STALE-2850. Nothing of it is in 2.83.0",
+      "2026-12-29: Released in 2.83.1 (tag v2.83.1). Full gate at 2dcb6ef5d0 on 2026-12-29: passed; server 63,482, browser 42,032, pictures 542 and 72, no failure, one browser test flaky. (docs/changes/RELEASE-2831-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "2dcb6ef5d",
+    "actual_cost_usd": null
   }
 ]
