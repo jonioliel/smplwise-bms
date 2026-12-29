@@ -668,7 +668,7 @@ test.describe('notifications client: scope-aware visibility', () => {
   test('the mock enforces it: an operator sees only their scope, a manager-only row never reaches them, can_ack follows the permission', async () => {
     const m = resetNotifyMock({ viewer: 'admin' });
     const all = (await m.list({ limit: 100 })).notifications;
-    expect(all).toHaveLength(24);
+    expect(all).toHaveLength(25);
     expect(all.every((n) => ['info', 'alert', 'critical'].includes(n.severity))).toBe(true);
     m.setViewer('operator');
     const own = (await m.list({ limit: 100 })).notifications;
@@ -743,7 +743,7 @@ test.describe('notifications mock: the fixture', () => {
     expect(await resetNotifyMock({ emailHost: 'slow.example.net' }).testEmail()).toEqual({ ok: false, detail: 'timeout' });
     const s = await resetNotifyMock().settings();
     expect(s).toMatchObject({ retention_days: 30, lockscreen: 'type_place', revision: 1, escalation: { after_min: 5, steps: 2 } });
-    expect((await resetNotifyMock().policies())).toHaveLength(28);
+    expect((await resetNotifyMock().policies())).toHaveLength(29);
   });
 });
 
@@ -762,7 +762,7 @@ test.describe('notifications mock: the API behaviour', () => {
     const p2 = await m.list({ limit: 10, before: p1.next_before as string });
     expect(p2.notifications.every((n) => Date.parse(n.last_at) < Date.parse(p1.next_before as string))).toBe(true);
     const p3 = await m.list({ limit: 10, before: p2.next_before as string });
-    expect(p1.notifications.length + p2.notifications.length + p3.notifications.length).toBe(24);
+    expect(p1.notifications.length + p2.notifications.length + p3.notifications.length).toBe(25);
     expect(p3.next_before).toBeNull();
     const times = p1.notifications.map((n) => Date.parse(n.last_at));
     expect(times).toEqual([...times].sort((a, b) => b - a));
@@ -1097,7 +1097,7 @@ test.describe('notifications client: selection, HTTP adapter and error mapping',
       await httpNotify.settings();
       await httpNotify.saveSettings(settingsBody(DEFAULT_SETTINGS()), 4);
       reply = json({ policies: defaultPolicies() });
-      expect(await httpNotify.policies()).toHaveLength(28);
+      expect(await httpNotify.policies()).toHaveLength(29);
       reply = json(defaultPolicies()[0]);
       await httpNotify.savePolicy('sensor.leak', policyBody(defaultPolicies()[0]), 2);
       reply = json(DEFAULT_SETTINGS().email);
