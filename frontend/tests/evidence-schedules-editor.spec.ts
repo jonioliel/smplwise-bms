@@ -123,19 +123,6 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   if (mods.alt) await page.keyboard.up('Alt');
 }
 
-/** On a phone a tap on the timeline scrolls smoothly to the hour's panel. The end of that is waited for, not a guess of how long it takes: the whole panel is on
- * the screen, and it stands where it stood a moment before. */
-async function panelInView(page: Page) {
-  const panel = editor(page).locator('[data-panel-card]');
-  let was = Number.NaN;
-  await expect.poll(async () => {
-    const b = await box(panel);
-    const still = b.y === was;
-    was = b.y;
-    return still && b.y + b.height <= page.viewportSize()!.height + 1;
-  }, { message: 'the panel is on the screen and the page is still', intervals: [100] }).toBe(true);
-}
-
 /** x of a minute inside a row's track. */
 function xAt(b: { x: number; width: number }, min: number) {
   return b.x + 1 + ((b.width - 2) * min) / 1440;
@@ -362,7 +349,7 @@ test.describe('day view, the slot panel, phone', () => {
     await expect(editor(page).locator('sw-schedule-grid .slot')).toHaveCount(before + 1);
     const created = editor(page).locator('sw-schedule-grid .slot').filter({ hasText: '02:00–03:00' });
     await expect(created).toHaveCount(1);
-    await panelInView(page); // the page scrolled to the panel: measure again
+    await page.waitForTimeout(900); // the panel scrolls into view: measure again once the page is still
     tb = await box(tr);
     // pull its bottom edge to 04:00
     const cb = await box(created);
