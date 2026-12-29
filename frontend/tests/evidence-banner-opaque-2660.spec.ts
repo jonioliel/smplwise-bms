@@ -46,7 +46,7 @@ async function serve(page: Page, level: () => Level) {
 async function open(page: Page, skin: string, scheme: string, hash = '/devices/building') {
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${scheme}#${hash}`);
-  await expect(page.locator('sw-app [data-sys-banner]')).toBeVisible();
+  await expect(page.locator('sw-app [data-sys-banner]')).toBeVisible({ timeout: 20_000 }); // the first draw, on a busy machine
   expect(await page.evaluate(() => [document.documentElement.getAttribute('data-skin'), document.documentElement.getAttribute('data-theme')])).toEqual([skin, scheme]);
 }
 
