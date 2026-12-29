@@ -43,6 +43,7 @@ from pydantic import BaseModel, Field
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, field_error
+from ..i18n import t
 from ..rbac import INSTALLATION, Principal, all_roles, require
 from ..services import ha_user_auth as hua
 from ..services import capture_lease, factor_reset, notify_parting, notify_sources, presence
@@ -304,6 +305,8 @@ def admin_reset(user_id: str, request: Request, body: ResetBody | None = None, p
     if factor_reset.channel_refuses(conn, request):
         raise _reset_refused(conn, request, principal, user_id, "local_only", 403, "factor_reset_local_only", factor_reset.LOCAL_ONLY_HE,
                              channel=factor_reset.CHANNEL_LOCAL)
+    if factor_reset.system_admin_refuses(conn, request, principal, user_id):
+        raise _reset_refused(conn, request, principal, user_id, "system_admin_inside_only", 403, "system_admin_inside_only", t("rbac.system_admin_inside_only"))
     if factor_reset.reauth_refuses(request):  # MFA-FACTOR-HARDEN-2520 N-5: from outside, a sign-in of this session within 5 minutes
         raise _reset_refused(conn, request, principal, user_id, "reauth", 403, "reauth_required", step_up.REAUTH_HE,
                              action=factor_reset.ACTION, within_s=int(step_up.RECENT_SIGN_IN_S))

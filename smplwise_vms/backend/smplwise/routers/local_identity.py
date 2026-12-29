@@ -464,6 +464,14 @@ def _admin_target_local_only(request: Request, admin: bool, conn: sqlite3.Connec
         raise ApiError(404, "not_found", "Not found")
 
 
+def _system_admin_inside_only(conn: sqlite3.Connection, principal: Principal, request: Request, user_id: str, action: str) -> None:
+    """ARX-SYSTEM-ADMIN-2860: how a system administrator signs in, and whom they are linked to, are changed from inside only."""
+    if user_id != principal.user_id and inside_only.refuses_about(request, conn, principal, user_id):
+        audit(conn, actor=principal, action=action, decision="denied", resource_type="user", resource_id=user_id, reason="local_admin_target_remote",
+              request_id=_rid(request))
+        raise ApiError(404, "not_found", "Not found")
+
+
 def _last_admin(conn: sqlite3.Connection, user_id: str) -> bool:
     """SCREENS-FIX-A-2520 (SCR-07): would disabling / deleting this administrative Arx-only identity leave the installation with no
     administrator at all? Never while the installation has an active system administrator (rbac.admin_count - Arx-only identities
@@ -809,6 +817,8 @@ def patch_local_user(user_id: str, body: LocalUserPatch, request: Request, princ
     if fields.get("passkey_first") is not None:
         from ..services import local_passkeys as lpk
 
+        _system_admin_inside_only(conn, principal, request, user_id, "identity.local.user.updated")
+
         if fields["passkey_first"]:
             raise ApiError(422, "passkey_first_self_only", "רק המשתמש עצמו מפעיל כניסה במפתח גישה (עם מפתח הגישה שלו); מנהל יכול רק לכבות אותה.")
         if lpk.user_only_on(conn, user_id):
@@ -1016,6 +1026,7 @@ def set_ha_link(user_id: str, body: HaLinkBody, request: Request, principal: Pri
     _user_row(conn, user_id)
     if li.is_local_id(body.ha_user_id) or not store.directory_user_exists(conn, body.ha_user_id):
         raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית תשתית המערכת.")
+    _system_admin_inside_only(conn, principal, request, user_id, "identity.link.created")
     store.delete_ha_link(conn, user_id)
     store.insert_ha_link(conn, body.ha_user_id, user_id, principal.user_id, now_iso())
     audit(conn, actor=principal, action="identity.link.created", decision="allowed", resource_type="user", resource_id=user_id, request_id=_rid(request),
@@ -1027,6 +1038,7 @@ def set_ha_link(user_id: str, body: HaLinkBody, request: Request, principal: Pri
 def remove_ha_link(user_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _manage(conn, principal)
     _user_row(conn, user_id)
+    _system_admin_inside_only(conn, principal, request, user_id, "identity.link.removed")
     n = store.delete_ha_link(conn, user_id)
     if n:
         audit(conn, actor=principal, action="identity.link.removed", decision="allowed", resource_type="user", resource_id=user_id, request_id=_rid(request))

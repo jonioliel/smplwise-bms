@@ -235,10 +235,18 @@ def test_the_first_password_of_another_manager(lx):
 
 
 def test_another_system_administrator_stays_inside(lx):
+    """Every way, by an Arx administrator and by one of the home system. test_inside_only_targets_2860.py has the same for a person of the
+    home system, and the one thing that is open: changing a password that exists."""
     _uid, admin, _ = arx_admin(lx)
-    uid = lx.create("rina")["user"]["id"]
-    assert _role(lx, uid).status_code == 200
-    for r in (admin.post(f"{ARX}/identity/local-users/{uid}/link", json={"purpose": "first_login"}), admin.patch(f"{ARX}/identity/local-users/{uid}", json={"active": False}),
-              admin.delete(f"{ARX}/identity/local-users/{uid}"), admin.put(f"{ARX}/identity/local-users/{uid}/passkey-only", json={"on": False})):
-        assert r.status_code == 404, r.text
+    home = _remote_admin(lx)
+    uid, _c, _ = arx_admin(lx, "rina")
+    [b] = lx.rows("SELECT id FROM bindings WHERE subject_id = ? AND revoked_at IS NULL", (uid,))
+    at = f"{ARX}/identity/local-users/{uid}"
+    for c in (admin, home):
+        for r in (c.post(f"{at}/link", json={"purpose": "reset"}), c.patch(at, json={"active": False}), c.delete(at), c.put(f"{at}/passkey-only", json={"on": False}),
+                  c.patch(at, json={"passkey_first": False}), c.put(f"{at}/ha-link", json={"ha_user_id": "u-owner"}), c.delete(f"{at}/ha-link"),
+                  c.put(f"{at}/role", json={"role_id": "viewer", "scope_type": "installation", "scope_id": "*"}), c.delete(f"{ARX}/access/bindings/{b['id']}")):
+            assert r.status_code == 404, r.text
+        r = c.request("DELETE", f"{ARX}/auth/second-factor/users/{uid}", json={"confirm": "rina"})
+        assert r.status_code == 403 and r.json()["code"] == "system_admin_inside_only", r.text
     assert lx.admin.delete(f"{USERS}/{uid}").status_code == 200

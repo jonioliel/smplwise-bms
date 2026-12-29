@@ -291,15 +291,21 @@ def set_members(group_id: str, request: Request, principal: Principal = Depends(
             raise _item_refusal(ApiError(422, "local_user_no_groups", "משתמש Arx אינו מצורף לקבוצות: יש לו תפקיד אחד בהיקף אחד."), i, uid, "user")
     if not added and not removed:
         return _group_dict(conn, g, principal)
-    system = any(b["role_id"] == "system_admin" and b["effect"] == "allow" for b in _group_bindings(conn, group_id))
-    if removed and system:
+    effects = {b["effect"] for b in _group_bindings(conn, group_id) if b["role_id"] == "system_admin"}
+    gives, blocks = "allow" in effects, "deny" in effects  # a group that blocks the role works the other way round
+    ends = [*(removed if gives else []), *(added if blocks else [])]
+    begins = [*(added if gives else []), *(removed if blocks else [])]
+    if ends:
         from .. import inside_only
 
-        inside_only.refuse_change(conn, principal, request, subject=removed[0], role_id="system_admin", action="rbac.group_members", resource_type="group", resource_id=group_id)
-    if added and system:
-        from ..services import arx_admins, step_up
+        inside_only.refuse_change(conn, principal, request, subject=ends[0], role_id="system_admin", action="rbac.group_members", resource_type="group", resource_id=group_id)
+    if begins:
+        from ..services import arx_admins
 
-        arx_admins.refuse_appointment(conn, principal, "user", added[0], remote=False)  # joining is an appointment (Arx-only users never join: above)
+        arx_admins.refuse_appointment(conn, principal, "user", begins[0], remote=False)  # joining is an appointment (Arx-only users never join: above)
+    if added and gives:
+        from ..services import step_up
+
         # MFA-RESET-HARDENING-2510: joining a group that holds the system administrator role makes the person one - the conditional
         # once-action of a role change to system administrator (a once-proof while step-up applies; nothing with step-up off)
         step_up.require_once_when_on(conn, request, principal, step_up.ONCE_ADMIN_ROLE)

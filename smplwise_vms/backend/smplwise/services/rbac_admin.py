@@ -1166,6 +1166,8 @@ def revoke_one(conn: sqlite3.Connection, principal: Principal, request: Request,
         raise _refuse(conn, principal, "rbac.unbind", scope, "self_target", t("rbac.self_target"), {"role_id": b["role_id"]}, status=409)
     from . import local_identity
 
+    if b["role_id"] == "system_admin" and b["effect"] == "deny" and scope == INSTALLATION:  # without the block the role counts again
+        arx_admins.refuse_appointment(conn, principal, b["subject_kind"], b["subject_id"], remote=is_remote(request))
     if b["effect"] == "allow" and local_identity.role_is_admin(conn, b["role_id"]):
         inside_only.refuse_change(conn, principal, request, subject=b["subject_id"], role_id=b["role_id"], action="rbac.unbind", resource_type=b["subject_kind"],
                                   resource_id=b["subject_id"])

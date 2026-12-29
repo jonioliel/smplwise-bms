@@ -128,7 +128,7 @@ def test_a_restore_leaves_who_was_already_an_administrator_here(lx):
 # `is_system_admin` is given a user id only: it knows nothing of the sign-in the request came with. A new use is added here after answering:
 # does it run for a request (then the sign-in was already checked at the door), or by itself (a job, a notice: who is told, who is counted)?
 USES = {
-    "rbac.py": 4, "inside_only.py": 1, "services/arx_admins.py": 1, "services/local_identity.py": 1, "routers/access_control_schedule_execution.py": 1, "routers/access_grants.py": 1, "routers/access_wiskey_visits.py":
+    "rbac.py": 4, "inside_only.py": 2, "services/arx_admins.py": 1, "services/local_identity.py": 1, "routers/access_control_schedule_execution.py": 1, "routers/access_grants.py": 1, "routers/access_wiskey_visits.py":
     1, "routers/app_refresh.py": 1, "routers/bridge_key.py": 1, "routers/bulk_people.py": 4, "routers/capture_lease.py": 2,
     "routers/compliance_export.py": 1, "routers/fleet.py": 1, "routers/health.py": 1, "routers/local_identity.py": 2,
     "routers/messaging_accounts.py": 1, "routers/partner.py": 1, "routers/service_identity.py": 1,

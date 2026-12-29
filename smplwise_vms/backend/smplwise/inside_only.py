@@ -35,7 +35,7 @@ CLOSED = (
     Action("calendar_document", False, "an address without a signed-in person; it has its own switch, feed by feed", ("/calendar/feed",)),
     Action("door_test", False, "opens a real door; doors come in their own version, after a test on a real one"),
     Action("factor_reset_from_anywhere", False, "the administrator's own choice that sign-in methods are reset from inside only"),
-    Action("system_admin_target", False, "who is a system administrator, and a system administrator's links, role and removal"),
+    Action("system_admin_target", False, "who is a system administrator, and a system administrator's links, sign-in methods, role, disabling and removal"),
 )
 OPEN = (
     Action("recorder_connection", True, "the address and password of a recorder (the password is written, never shown)", ("/nvr/connection", "/nvr/vendors", "/recorders")),
@@ -88,7 +88,21 @@ def target_key(conn: sqlite3.Connection, user_id: str | None, role_id: str | Non
     """Which of the two user actions it is: about a system administrator (the user now, or the role he is given), or about another manager."""
     from .services import arx_admins
 
-    return "system_admin_target" if role_id == arx_admins.ROLE or (user_id and arx_admins.appointed_binding(conn, user_id)) else "admin_target"
+    return "system_admin_target" if role_id == arx_admins.ROLE or (user_id and is_system(conn, user_id)) else "admin_target"
+
+
+def is_system(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Is this person a system administrator now, an Arx-only user or a person of the home system."""
+    from .rbac import is_system_admin
+    from .services import arx_admins
+
+    return is_system_admin(conn, user_id) or arx_admins.appointed_binding(conn, user_id) is not None
+
+
+def refuses_about(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
+    """What is done to a person's sign-in or account (disable, delete, links, sign-in methods), when that person is a system administrator:
+    from outside nobody does it, whoever asks. Changing a password that exists is not here (it is not enough to sign in as them)."""
+    return is_system(conn, user_id) and refuses(request, conn, principal, "system_admin_target")
 
 
 def is_manager(conn: sqlite3.Connection, user_id: str) -> bool:
@@ -100,8 +114,8 @@ def is_manager(conn: sqlite3.Connection, user_id: str) -> bool:
 
 
 def refuse_change(conn: sqlite3.Connection, principal: Any, request: Any, *, subject: str, role_id: str, action: str, resource_type: str, resource_id: str) -> None:
-    """A change that begins or ends a managing role - of an Arx user (`subject`), or the system administrator role of anybody when an Arx user
-    asks. From outside it is `admin_target` / `system_admin_target`; the refusal is audited and looks like a route that does not exist."""
+    """A change that begins or ends a managing role of an Arx user (`subject`), or ends the system administrator role of anybody. From outside
+    it is `admin_target` / `system_admin_target`; the refusal is audited and looks like a route that does not exist."""
     from .audit import audit
     from .errors import ApiError
     from .rbac import LOCAL_ID_PREFIX
@@ -109,7 +123,7 @@ def refuse_change(conn: sqlite3.Connection, principal: Any, request: Any, *, sub
 
     if subject.startswith(LOCAL_ID_PREFIX):
         key = target_key(conn, subject, role_id)
-    elif role_id == arx_admins.ROLE and arx_admins.is_arx(principal):
+    elif role_id == arx_admins.ROLE:
         key = "system_admin_target"
     else:
         return

@@ -266,6 +266,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     # ARX-SYSTEM-ADMIN-2860
     "self_target": ("אי אפשר לשנות את התפקיד של עצמך.", "You cannot change your own role."),
     "system_admin_appoint_home_only": ("מנהל מערכת ממנה רק מנהל של מערכת הבית.", "Only an administrator of the home system appoints a system administrator."),
+    "system_admin_inside_only": ("שינוי של מנהל מערכת נעשה רק מתוך הרשת של הבניין.", "A system administrator is changed only from the building's own network."),
     "system_admin_appoint_inside_only": ("מנהל מערכת ממנים רק מתוך הרשת של הבניין.", "A system administrator is appointed only from the building's own network."),
     "local_deny": ("למשתמש Arx אין חסימות: יש לו תפקיד אחד בהיקף אחד.", "An Arx user has no blocks: they have one role in one scope."),
     "permission_unknown": ("הרשאה לא מוכרת.", "Unknown permission."),
