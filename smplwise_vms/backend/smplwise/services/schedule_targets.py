@@ -480,7 +480,8 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
     key = (target_id, slot, started_at)
     until = time.monotonic() + sender.RUN_S
     began = now_iso()
-    sender.hold(key)
+    if not sender.hold(key):
+        return Attempt("again")
     go = None
     try:
         with db.write_aside() as conn:
@@ -506,7 +507,7 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
                 result, detail["code"] = "refused", "bridge_not_paired" if saver else "no_owner"
             if result == "sent":
                 detail = sender.new_detail(detail, o.send)
-                go = sender.Run(db, settings, t, slot, started_at, actor, saver, secret, began, until, wait_s)
+                go = sender.Run(db, settings, t, slot, started_at, actor, saver, secret, began, until, wait_s or BUSY_WAIT_S)
             _write_run(conn, t, slot, started_at, result, None, detail)
     finally:
         if go is None:

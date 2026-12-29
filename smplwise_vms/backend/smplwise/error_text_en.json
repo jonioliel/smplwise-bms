@@ -2633,5 +2633,11 @@
 "רשימת החדרים עוד לא נקראה. נסו שוב בעוד רגע.": "The list of rooms was not read yet. Try again in a moment.",
 "אחד המקומות שנבחרו לא נמצא.": "One of the chosen places was not found.",
 "אין לך הרשאה לתזמן את ההתקנים במקום הזה.": "You do not have permission to schedule the devices in this place.",
-"התזמון הזה בנוי מהתקנים, לא ממקום.": "This schedule is built from devices, not from a place."
+"התזמון הזה בנוי מהתקנים, לא ממקום.": "This schedule is built from devices, not from a place.",
+"אי אפשר לבדוק כאן התקן אחרי התקן תזמון על מקום שלם. אפשר להריץ אותו עכשיו.": "A schedule on a whole place cannot be tested here device by device. You can run it now.",
+"תזמון על מקום שלם לא מקבל גם התקנים. בחרו מקום או התקנים.": "A schedule on a whole place does not take devices too. Choose a place or devices.",
+"פעולה אחרת עדיין רצה על חלק מההתקנים במקום הזה. נסו שוב כשתסתיים.": "Another action is still running on some of the devices in this place. Try again when it ends.",
+"המקום של התזמון נמחק. בחרו מקום אחר בעריכת התזמון.": "The place of the schedule was deleted. Choose another place when editing it.",
+"במקום הזה יש יותר התקנים ממה שתזמון אחד יכול להפעיל. בחרו מקום קטן יותר.": "This place has more devices than one schedule can operate. Choose a smaller place.",
+"מי שבחר את המקום כבר לא יכול להפעיל בו התקנים. שמרו את המקום מחדש בעריכת התזמון.": "Whoever chose the place can no longer operate its devices. Save the place again when editing the schedule."
 }

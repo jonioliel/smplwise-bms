@@ -174,6 +174,36 @@ def test_after_a_stop_in_the_middle_no_part_is_sent_again(floor, monkeypatch):
     assert len(notices(floor, "schedule.not_confirmed")) == 1
 
 
+def test_a_second_message_in_the_middle_does_not_end_the_run(floor):
+    floor.fake.hold_prefix = "light.a01"
+    t = floor.save(("floor", "f2"))
+    go(floor, t)
+    until(lambda: len(floor.fake.calls) == 2)
+    assert go(floor, t).result == "again"
+    until(lambda: not schedule_target_send.close_interrupted(floor.app.state.db), 0.5)
+    assert row(floor)[1]["open"] is True
+    with schedule_target_send._LOCK:
+        assert len(schedule_target_send._LIVE) == 1
+    floor.fake.release.set()
+    schedule_target_send.wait()
+    assert floor.sent() == lights(6) and row(floor)[1]["unsent"] == {}
+
+
+def test_a_part_that_is_held_in_the_middle_of_a_run_by_hand_is_waited_for(floor):
+    from test_schedule_area_target_2850 import person
+
+    floor.fake.hold_prefix = "light.a01"
+    go(floor, floor.save(("floor", "f2")), wait_s=0, actor=person("joni"))
+    until(lambda: len(floor.fake.calls) == 2)
+    assert device_bulk.RUNNER.reserve("area:other", "other", {"light.a03"}) is None
+    floor.fake.release.set()
+    until(lambda: "light.a05" in floor.sent())
+    time.sleep(0.5)
+    device_bulk.RUNNER.release("other")
+    schedule_target_send.wait()
+    assert floor.sent() == lights(6) and row(floor)[1]["unsent"] == {}
+
+
 def test_a_right_that_was_taken_away_in_the_middle_holds_for_the_next_part(floor):
     floor.fake.hold_prefix = "light.a01"
     go(floor, floor.save(("floor", "f2")))

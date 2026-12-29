@@ -72,10 +72,13 @@ class Run(NamedTuple):
         return (self.target.id, self.slot, self.started_at)
 
 
-def hold(key: tuple[str, int, str]) -> None:
-    """Before the run's row is written: it is this process that sends it."""
+def hold(key: tuple[str, int, str]) -> bool:
+    """Before the run's row is written: it is this process that sends it. False: it is on its way already."""
     with _LOCK:
+        if key in _LIVE:
+            return False
         _LIVE[key] = None
+        return True
 
 
 def drop(key: tuple[str, int, str]) -> None:
