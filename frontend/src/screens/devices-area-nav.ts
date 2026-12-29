@@ -22,7 +22,7 @@ interface NavOption {
 }
 
 /** One area of the floor, with its sub-area when the server says one. */
-export type NavArea = { area_id: string; name: string; counts: DeviceCounts; sub_area?: SubAreaRef };
+type NavArea = { area_id: string; name: string; counts: DeviceCounts; sub_area?: SubAreaRef };
 
 /** The floors of the tree as switcher entries. Choosing a floor lands on the area of the same name when the floor has one,
  * else on its first area (the tree is already narrowed to what the caller may see). */
