@@ -13,7 +13,8 @@ import {
   type EmergencyKind, type EmergencyState, type Incident, type Prepared, type Scope,
 } from '../api/door-windows';
 import { dwt, dwtDynamic } from '../i18n/door-windows';
-import { AUTO_CLOSE_MS, RESULT_TONE, holdProgress, incidentLines, nextStep, releaseAgain, retryableOpenDoors, scopeForKind, type SheetStep } from './logic';
+import { AUTO_CLOSE_MS, RESULT_TONE, holdProgress, incidentLines, nextStep, releaseAgain, retryableOpenDoors, scopeForKind } from './logic-entry';
+import type { SheetStep } from './logic';
 import { dwCss } from './styles';
 import { timeText } from '../api/day-format';
 import { serverNow } from '../api/server-clock';

@@ -15,7 +15,8 @@
  * mirror is stale) > starting / cooling > running > standby.
  */
 import type { Availability, GenValues, LiveSummaryItem } from '../api/generator';
-import { Caps, engineOf, flowPlan, num, type EngineState } from './gen-logic';
+import { Caps, engineOf, flowPlan, num } from './gen-logic-entry';
+import type { EngineState } from './gen-logic';
 import type { GwtKey } from '../i18n/generator-widget';
 
 /** The generator screen (תשתיות › גנרטור); a row adds `?device=<id>` (the screen's own picker parameter). Equal to nav's INFRA_GENERATOR_HREF. */

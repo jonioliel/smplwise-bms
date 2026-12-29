@@ -14,11 +14,11 @@ import {
 } from '../api/notifications';
 import { can, isApi, onMeEvent, session } from '../api/session';
 import { productSettings } from '../api/prefs';
-import { getDevicesTree } from '../api/devices';
+import { getDevicesTree } from '../api/devices-entry';
 import { currentSubscription, endpointHash, listSubscriptions, pushSupport, type PushSupport } from '../pwa/push';
 import { applyMediaGlass } from '../styles/media-glass';
 import { applyDevicesScheme } from '../screens/devices-style';
-import { applyLiveEvent, replaceRow } from './notify-logic';
+import { applyLiveEvent, replaceRow } from './notify-logic-entry';
 import { tr } from '../i18n/msg/components';
 
 type StorePhase = 'idle' | 'loading' | 'ready' | 'error';

@@ -5,7 +5,8 @@
 import { get, post, put } from './client';
 import { isApi } from './session';
 import { productSettings } from './prefs';
-import { emptyState, MAPPING_SETTINGS_DEFAULT, settingsOf, stateOf, type CurrentLinks, type HaLabel, type MapItem, type MappingSettings, type MappingState, type OurFloor, type Plan } from './mapping-engine';
+import { emptyState, MAPPING_SETTINGS_DEFAULT, settingsOf, stateOf } from './mapping-engine-entry';
+import type { CurrentLinks, HaLabel, MapItem, MappingSettings, MappingState, OurFloor, Plan } from './mapping-engine';
 import { tr } from '../i18n/msg/api-home';
 import type * as Wire from './generated/wire-home-mapping';
 

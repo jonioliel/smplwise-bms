@@ -13,9 +13,10 @@ import type { ActivityKind } from '../api/device-activity';
 import { canAnywhere } from '../api/session';
 import { deviceTicketsOn, directTab, longPressMode, pressPlan } from '../tickets/device-entry';
 import { LONG_PRESS_MS, MOVE_SLOP_PX, PressController, exceedsSlop, type PressStart } from './press-controller';
+import { OPEN_EVENT } from './device-activity-press-entry';
+export { OPEN_EVENT };
 
 export { LONG_PRESS_MS, MOVE_SLOP_PX, exceedsSlop };
-export const OPEN_EVENT = 'sw-device-activity';
 
 /** What the tile tells the popup (serialised into `data-activity`). */
 export interface ActivityTarget {
