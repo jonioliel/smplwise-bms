@@ -99,6 +99,7 @@ import * as t91 from './en/i18n/msg/tenants-committee';
 import * as t2820d from './en/i18n/msg/tenants-documents'; // DOCUMENTS-OFFICE-2820
 import * as t2820s from './en/i18n/msg/shift-area'; // SHIFT-SCREENS-2820
 import * as t2850a from './en/i18n/msg/sub-areas'; // FLOOR-SUBAREAS-2850
+import * as t2850sh from './en/i18n/msg/sub-areas-home'; // FLOOR-SUBAREAS-2850
 import * as t92 from './en/i18n/msg/tenants-file';
 import * as t93 from './en/i18n/msg/tenants-link';
 import * as t94 from './en/i18n/msg/tenants-payments';
@@ -288,6 +289,7 @@ export const PACK: LangPack = {
   'i18n/msg/sub-areas': t2850a,
   'i18n/msg/shell': t88,
   'i18n/msg/stickers': t2830s,
+  'i18n/msg/sub-areas-home': t2850sh,
   'i18n/msg/system-a': t89,
   'i18n/msg/system-b': t90,
   'i18n/msg/customer-card': t185,

@@ -219,6 +219,9 @@ export class DevicesTilesPanel extends LitElement {
   @property() switches: 'typed' | 'all' = 'typed';
   /** Two labelled actions "הדלק הכל" / "כבה הכל" instead of the one smart master button (the floor lights popup). */
   @property({ type: Boolean }) pairedMaster = false;
+  /** FLOOR-SUBAREAS-2850: the name of the sub-area that `areaFilter` stands for. No action on all of its devices is offered: the group actions reach a room, a
+   * floor or the building, and an action on a sub-area is a row of its own. Each device is still operated by itself. */
+  @property() subName = '';
   /** A heading of the opener's own (the floor lights popup: "תאורה · <floor>"); '' = the kind and the scope. */
   @property() headingText = '';
   /** BUILDING-SCOPE-CONTROL-2351: one building of a multi-building site - the list, its counts and every bulk action are cut to it by the
@@ -701,7 +704,7 @@ export class DevicesTilesPanel extends LitElement {
     if (this.headingText) return this.headingText;
     const m = KIND_META[this.kind];
     const where = this.scope === 'building' ? this.buildingWord() : scopeWhere(this.scope, this.data?.name ?? this.scopeName);
-    return `${m.noun} ${where}`;
+    return `${m.noun} ${where}${this.subName ? ` · ${this.subName}` : ''}`;
   }
 
   private subheading(): string {
@@ -735,7 +738,7 @@ export class DevicesTilesPanel extends LitElement {
     const floors = d.floors
       .map((f) => ({ ...f, areas: f.areas.map((a) => ({ ...a, items: a.items.filter(match) })).filter((a) => a.items.length) }))
       .filter((f) => f.areas.length);
-    const bulkOk = isApi() && !!m.master && d.can_bulk === true && canAnywhere('devices.control_bulk');
+    const bulkOk = isApi() && !this.subName && !!m.master && d.can_bulk === true && canAnywhere('devices.control_bulk');
     const shown = floors.flatMap((f) => f.areas.flatMap((a) => a.items));
     const narrowed = this.filter !== 'all' || !!q || !!this.areaFilter;
     return html`<div class="top">
@@ -743,8 +746,8 @@ export class DevicesTilesPanel extends LitElement {
         <div class="ctlbar">
           <sw-segmented class="filter" block label=${tr('סינון')} value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => this.setFilter(e.detail.value as ItemsFilter)}
             .options=${m.order.map((f) => ({ value: f, label: `${label[f]} (${ltrNum(n[f])})`, attrs: { 'data-filter': f } }))}></sw-segmented>
-          ${bulkOk && this.bulkHold ? this.renderHeld() : bulkOk ? this.renderMaster(shown, narrowed, this.headingText ? this.scopeName : d.name) : this.pairedMaster && m.master && 'on' in m.master ? this.renderPairedOff() : nothing}
-          ${this.kind === 'locks' ? this.renderLockAllButton(shown) : nothing}
+          ${bulkOk && this.bulkHold ? this.renderHeld() : bulkOk ? this.renderMaster(shown, narrowed, this.headingText ? this.scopeName : d.name) : this.pairedMaster && !this.subName && m.master && 'on' in m.master ? this.renderPairedOff() : nothing}
+          ${this.kind === 'locks' && !this.subName ? this.renderLockAllButton(shown) : nothing}
         </div>
         <label class="search"><sw-icon name="search" size=${14}></sw-icon><input type="search" data-panel-search placeholder=${tr('חיפוש ב{noun}…', { noun: m.noun })} aria-label=${tr('חיפוש ב{noun}', { noun: m.noun })} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       </div>

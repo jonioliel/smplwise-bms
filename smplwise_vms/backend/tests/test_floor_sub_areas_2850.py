@@ -228,3 +228,13 @@ def test_a_floor_that_is_gone_keeps_its_division_for_another_floor(app, c):
     assert c.patch(f"{URL}/{a}", json={"floor_id": "f2b"}).status_code == 200
     body = c.get(URL).json()
     assert (body["lost_floors"], body["detached"], inside(app, a)) == ([], [], ["r12", "r13"])
+
+
+def test_a_database_that_recorded_the_number_for_another_file_gets_the_tables(settings):
+    """The number was used on a branch of 2.83 for another file: the start-up check adds the two tables."""
+    app = create_app(settings)
+    with app.state.db.connection() as conn:
+        conn.execute("DROP TABLE area_sub_areas")
+        conn.execute("DROP TABLE floor_sub_areas")
+    with TestClient(create_app(settings)) as client:
+        assert client.get(URL).status_code == 200

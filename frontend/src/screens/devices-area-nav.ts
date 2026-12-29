@@ -3,9 +3,11 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-dropdown';
 import { getDevicesTree, type DeviceCounts, type DeviceTree } from '../api/devices';
+import { byRoomNumber, groupRooms, type FloorSubArea, type SubAreaRef } from '../api/sub-areas';
 import { navigate } from '../router';
 import { bidi } from '../i18n/bidi';
 import { tr } from '../i18n/msg/devices';
+import { tr as trs } from '../i18n/msg/sub-areas-home';
 import { TabsModeController } from '../shell/tabs-mode';
 
 /** One switcher entry: a floor or an area of the current floor, with its device count. */
@@ -15,7 +17,12 @@ interface NavOption {
   count: number;
   /** Where choosing it lands (a router path); absent = not selectable (a floor with no area to show). */
   href?: string;
+  /** FLOOR-SUBAREAS-2850: the heading that stands before this entry (the first room of a sub-area, the first one without). */
+  head?: string;
 }
+
+/** One area of the floor, with its sub-area when the server says one. */
+export type NavArea = { area_id: string; name: string; counts: DeviceCounts; sub_area?: SubAreaRef };
 
 /** The floors of the tree as switcher entries. Choosing a floor lands on the area of the same name when the floor has one,
  * else on its first area (the tree is already narrowed to what the caller may see). */
@@ -27,8 +34,19 @@ export function floorOptions(tree: DeviceTree | null, areaName: string): NavOpti
   });
 }
 
-export function areaOptions(areas: { area_id: string; name: string; counts: DeviceCounts }[]): NavOption[] {
-  return areas.map((a) => ({ id: a.area_id, name: a.name, count: a.counts.entities, href: `/devices/areas/${encodeURIComponent(a.area_id)}` }));
+/** The areas of the floor as entries: in the floor's own order, or - on a divided floor - by sub-area, those without one last. */
+export function areaOptions(areas: readonly NavArea[]): NavOption[] {
+  const one = (a: NavArea, head?: string): NavOption => ({ id: a.area_id, name: a.name, count: a.counts.entities, href: `/devices/areas/${encodeURIComponent(a.area_id)}`, ...(head ? { head } : {}) });
+  const subs = new Map<string, FloorSubArea & { position?: number }>();
+  for (const a of [...areas].sort(byRoomNumber)) {
+    if (!a.sub_area) continue;
+    const s = subs.get(a.sub_area.sub_area_id) ?? { ...a.sub_area, area_ids: [] };
+    s.area_ids.push(a.area_id);
+    subs.set(s.sub_area_id, s);
+  }
+  const g = groupRooms(areas, [...subs.values()].sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || byRoomNumber(a, b)));
+  if (!g) return areas.map((a) => one(a));
+  return [...g.subs.map((x) => ({ head: x.sub.name, areas: x.areas })), { head: trs('בלי תת אזור'), areas: g.loose }].flatMap((x) => x.areas.map((a, i) => one(a, i ? undefined : x.head)));
 }
 
 type Open = '' | 'floor' | 'area';
@@ -50,7 +68,9 @@ export class DevicesAreaNav extends LitElement {
   @property() areaId = '';
   @property() areaName = '';
   @property() floorName = '';
-  @property({ attribute: false }) areas: { area_id: string; name: string; counts: DeviceCounts }[] = [];
+  @property({ attribute: false }) areas: NavArea[] = [];
+  /** The area's sub-area ('' = none): said in the picker's caption. */
+  @property() subName = '';
 
   @state() private open: Open = '';
   @state() private tree: DeviceTree | null = null;
@@ -261,6 +281,15 @@ export class DevicesAreaNav extends LitElement {
         max-inline-size: 480px;
       }
     }
+    .head {
+      padding: var(--sw-s-2) var(--sw-s-2) var(--sw-s-1);
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-semibold);
+    }
+    .head:first-child {
+      padding-block-start: var(--sw-s-1);
+    }
     .note {
       padding: 8px 10px;
       color: var(--sw-text-3);
@@ -432,7 +461,7 @@ export class DevicesAreaNav extends LitElement {
     const label = which === 'floor' ? tr('קומות') : tr('אזורים בקומה');
     const body = opts.length
       ? opts.map(
-          (o) => html`<button type="button" role="menuitemradio" class="opt" data-nav-option=${o.id} data-count=${o.count} aria-checked=${String(this.isCurrent(which, o))} ?disabled=${!o.href} @click=${() => this.choose(o)}>
+          (o) => html`${o.head ? html`<div class="head" role="presentation">${bidi(o.head)}</div>` : nothing}<button type="button" role="menuitemradio" class="opt" data-nav-option=${o.id} data-count=${o.count} aria-checked=${String(this.isCurrent(which, o))} ?disabled=${!o.href} @click=${() => this.choose(o)}>
             <span>${bidi(o.name)}</span><span class="n">${o.count}</span>
           </button>`,
         )
@@ -461,7 +490,7 @@ export class DevicesAreaNav extends LitElement {
     return html`<nav aria-label=${tr('ניווט: קומה ואזור')}>
         <a class="crumb" data-crumb="home" href="#/devices/building" @click=${(e: Event) => { e.preventDefault(); navigate('/devices/building'); }}>${this.phone ? html`<sw-icon name="home" size=${16}></sw-icon>` : nothing}<span>${tr('חשמל והתקנים')}</span></a>
         ${sep}
-        <div class="picks" data-nav-picks>${this.pick('floor', tr('קומה'), floor, 'floor')}${area ? this.pick('area', tr('אזור'), this.areaName, 'door') : nothing}</div>
+        <div class="picks" data-nav-picks>${this.pick('floor', tr('קומה'), floor, 'floor')}${area ? this.pick('area', this.subName ? trs('אזור · {name}', { name: this.subName }) : tr('אזור'), this.areaName, 'door') : nothing}</div>
       </nav>`;
   }
 }

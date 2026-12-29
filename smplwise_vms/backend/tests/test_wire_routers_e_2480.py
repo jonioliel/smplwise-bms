@@ -47,11 +47,15 @@ def _routes(name: str) -> list[tuple[str, APIRoute]]:
 
 
 def test_the_block():
-    """Every router of the block has a wire module, one family per router, and no router of the block is in another family."""
+    """Every router of the block has a wire module, one family per router (with the parts split off from it, as `backup_uploads` from `backup`), and no router
+    of the block is in another family."""
     assert ROUTERS
+    named = [m for _f, mods in GEN.FAMILIES_E.values() for m in mods]
+    assert len(named) == len(set(named))
     for _fname, mods in GEN.FAMILIES_E.values():
-        assert len(mods) == 1
-        importlib.import_module(f"smplwise.wire.{mods[0]}")
+        assert all(m.startswith(f"{mods[0]}_") for m in mods[1:]), mods
+        for m in mods:
+            importlib.import_module(f"smplwise.wire.{m}")
     others = {m for fam, (_f, mods) in GEN.FAMILIES.items() if fam not in GEN.FAMILIES_E for m in mods}
     assert not others & set(ROUTERS)
 
