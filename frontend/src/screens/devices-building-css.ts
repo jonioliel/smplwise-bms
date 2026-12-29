@@ -1194,6 +1194,103 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       align-items: center;
       padding-inline-start: 24px; /* under the floor's name: past the fold chevron's column */
     }
+    /* FLOOR-SUBAREAS-2850: a sub-area stands under the floor's name, its rooms one step further in */
+    .tree-floor.tree-sub {
+      margin-block-start: 0;
+      padding-inline-start: 14px;
+    }
+    .tree-floor.tree-sub .tree-row {
+      gap: 4px;
+      font-weight: var(--sw-fw-medium);
+    }
+    .tree-deep .tree-area {
+      padding-inline-start: 38px;
+    }
+    .rn {
+      flex: none;
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-regular, 400);
+      color: var(--sw-text-3);
+      font-variant-numeric: tabular-nums;
+    }
+    /* beside the cards the tree is too narrow for the words, and a bare number beside the lights' number says nothing */
+    @media (min-width: 761px) {
+      .tree-sub .rn {
+        display: none;
+      }
+    }
+    .selected .rn {
+      color: inherit;
+    }
+    .sub-none {
+      padding: 10px 10px 4px;
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-2);
+    }
+    .tree .sub-none {
+      padding-inline-start: 44px;
+      padding-block: 8px 2px;
+    }
+    .sub-head .chev {
+      flex: none;
+      color: var(--sw-text-3);
+    }
+    .sub-head .chev.folded {
+      transform: rotate(90deg);
+    }
+    .sub-head .chev.folded:dir(ltr) {
+      transform: rotate(-90deg);
+    }
+    .sub-head .lit {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      min-inline-size: 30px;
+      justify-content: flex-end;
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .sub-head .lit.warm {
+      color: var(--sw-text);
+    }
+    .sub-head .lit.warm sw-icon {
+      color: var(--sw-warning);
+    }
+    .sub-rooms {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+      gap: 4px;
+    }
+    .sub-head + .sub-rooms {
+      padding-block-end: 8px;
+    }
+    section.fcard[data-divided] {
+      grid-column: 1 / -1;
+    }
+    .sub-of {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-inline-start: 6px;
+      font-size: 0.85em;
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-text-2);
+      letter-spacing: 0;
+    }
+    .tile-sub {
+      display: grid;
+      gap: 6px;
+    }
+    .tile-sub h3 {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 4px 0 0;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-text-2);
+    }
     .tree-area devices-bulk-menu {
       flex: 1;
       min-inline-size: 0;

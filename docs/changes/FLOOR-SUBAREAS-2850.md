@@ -29,8 +29,18 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 `GET /devices/tree` carries `sub_areas` in a divided floor, and `GET /devices/areas/{id}` carries `sub_area` for the room and for its neighbours. All reads go through
 `services/floor_sub_areas.py`: `Names(...).beside(area_id)` for a row of any list, and `areas_of_sub_area` for a target (None for a deleted one, never the whole floor).
 
+## The home screen and the room
+- The tree: the sub-areas of a floor stand closed under it, with the number of their rooms and of the lights that are on. What a person opened stays open, per user, in that browser. The rooms in
+  none are always in sight, under "בלי תת אזור".
+- A chosen sub-area shows its rooms only, in the card, in the tiles and in the list of the lights. Its counts are of those rooms. Nothing there acts on all of it at once: the group actions reach
+  a room, a floor or the building, and the floor's own action would act on the whole floor.
+- The card of a divided floor lists the sub-areas closed among all the floors, and open once the floor itself is chosen.
+- The tiles keep the order that was set for the floor, inside each sub-area. The layout editor works on the whole floor, as before.
+- The room's picker is grouped, and its caption names the sub-area. The list for moving a device to another room names it beside the room.
+- With several buildings, a sub-area shows the rooms of the building that is open; one with no room there is left out.
+
 ## Not in this stage
 Permissions by sub-area, turning a whole sub-area on or off, a schedule on a sub-area, reports and the map.
 
 ## Checks
-`tests/test_floor_sub_areas_2850.py`. The checks that ran are in the notes of the train.
+`tests/test_floor_sub_areas_2850.py`, `unit-floor-sub-areas-home-2850`. The checks that ran are in the notes of the train.

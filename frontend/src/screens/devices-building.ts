@@ -27,7 +27,7 @@ import '../components/sw-state-panel';
 import '../components/sw-button';
 import './devices-bulk';
 import type { IconName } from '../components/sw-icon';
-import { canAnywhere, isApi } from '../api/session';
+import { canAnywhere, isApi, session } from '../api/session';
 import { pl } from '../i18n/polish';
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-DATES-2442: the relative-time words of agoHe
 import { ApiError, describeError, patch } from '../api/client';
@@ -80,6 +80,8 @@ import { demoHome } from './home-demo';
 // MULTIBUILDING-HOME-2330: the site level of a multi-building installation (one building: nothing here is drawn)
 import { activeOff, bulkTargets, controlBuilding, entryLevel, offSelection, scopeTag, scopeTree, shownBuildings, siteModel, SITE_LEVEL, type SiteBuilding, type SiteModel } from '../api/home-site';
 import { getHomeLinks } from '../api/catalog';
+import { groupRooms, type FloorSubArea } from '../api/sub-areas'; // FLOOR-SUBAREAS-2850
+import { tr as trs } from '../i18n/msg/sub-areas-home';
 import { MINI_SITE_LEVEL, miniBuilding, miniModel, type MiniFloor, type MiniModel } from '../xsection/xs-mini-model'; // XS-MINI-WIDGET-2351
 import { floorLightsTarget, onXsOptions, xsOptions, type FloorSignal } from '../xsection/xs-model';
 import { demoSignals } from '../xsection/xs-data';
@@ -329,6 +331,25 @@ function writeCollapsed(ids: Set<string>) {
   }
 }
 
+/** FLOOR-SUBAREAS-2850: the sub-areas this person opened (or shut, on the card of a picked floor), in this browser. Without a word here one is
+ * closed, and open on the card of the floor that is picked. */
+const openSubsKey = (): string => `sw.devices.subAreas.${session.me?.user.id || 'local'}`;
+
+function readOpenSubs(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(openSubsKey()) ?? '[]');
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** One sub-area of a floor as the screen shows it when it is picked. */
+interface FloorPart {
+  sub: FloorSubArea;
+  floor: DeviceFloor;
+}
+
 function anythingOn(c: DeviceCounts): boolean {
   return c.lights_on + c.switches_on + c.covers_open + c.climate_active + c.heating_active + c.media_on > 0;
 }
@@ -426,6 +447,9 @@ export class DevicesBuilding extends LitElement {
   private prefsReady: Promise<void> = Promise.resolve();
   /** The tree's selection in the cards layout: every floor, or one floor id. */
   @state() private selected = 'all';
+  /** FLOOR-SUBAREAS-2850: the sub-area picked inside the selected floor; '' = the whole floor. */
+  @state() private sub = '';
+  @state() private openSubs: Set<string> = readOpenSubs();
   /** The tree panel's collapsed floors (their area rows are not drawn); a floor that gets selected opens again. */
   @state() private collapsed: Set<string> = readCollapsed();
   /** Bubble phase C: the skin in force mirrored on the host (the bubble rules key on it; the rows carry a hue ring there). */
@@ -1400,7 +1424,7 @@ export class DevicesBuilding extends LitElement {
     // HOME-FIT-FOLLOWUPS-2550: what a building switch leaves alone (`rest`) apart from what it changes (the level, the floor picked in
     // it, the widgets that follow the building)
     const rest = [window.innerWidth, window.innerHeight, this.layout, t.floors.length, t.floors.reduce((n, f) => n + f.areas.length, 0), h.direction, h.side, this.isPhone, h.config.phone_layout].join('|');
-    const key = [rest, this.selected, this.level, this.widgetItems(t, h).map((i) => `${i.id}${i.size}`).join(',')].join('|');
+    const key = [rest, this.selected, this.sub, [...this.openSubs].join(' '), this.level, this.widgetItems(t, h).map((i) => `${i.id}${i.size}`).join(',')].join('|');
     const overflowing = () => {
       const sc = scrollParentOf(this);
       return !!sc && sc.scrollHeight - sc.clientHeight > 1;
@@ -1494,7 +1518,9 @@ export class DevicesBuilding extends LitElement {
     if (this.panel) this.panelUsed = true;
     if (this.quick) this.quickUsed = true;
     // never hide what is selected: a floor that gets selected (the tree, a floor card, the filter) opens in the tree
-    if (changed.has('selected') && this.collapsed.has(this.selected)) this.setCollapsed(this.selected, false);
+    if ((changed.has('selected') || changed.has('sub')) && this.collapsed.has(this.selected)) this.setCollapsed(this.selected, false);
+    // another floor was picked, or the sub-area is gone: the whole floor again, never an empty screen
+    if (this.sub && this.tree && !this.partOf(this.selected)) this.sub = '';
     // CR-HOME-RELOAD-2436 (06:DB-1): the plan view's catalogue is read the first time that view shows (was: started inside renderPlan)
     if (this.layout === 'plan' && this.planState === 'idle' && this.tree) void this.loadPlanFloors();
     // HOME-EDIT-DRAWER-2351: a card picked on the page (or its device tiles opened) shows its panel - the drawer opens on the card
@@ -1517,6 +1543,33 @@ export class DevicesBuilding extends LitElement {
       this.fitKey = '';
       window.cancelAnimationFrame(this.fitTimer);
       this.fitTimer = 0;
+    }
+  }
+
+  /** FLOOR-SUBAREAS-2850: a floor, or one sub-area of it. */
+  private pick(floorId: string, sub = '') {
+    this.selected = floorId;
+    this.sub = sub;
+  }
+
+  /** The picked sub-area of this floor: the floor with its rooms and their counts only. Nothing here acts on it as a whole (that is another row):
+   * the floor's own action would act on the whole floor, so it is not offered. */
+  private partOf(floorId: string): FloorPart | null {
+    if (!this.sub || this.selected !== floorId || !this.tree || this.lay.editing) return null;
+    const b = this.scope.inBuilding;
+    const f = (b ? scopeTree(this.tree, b) : this.tree).floors.find((x) => x.floor_id === floorId);
+    const g = f && groupRooms(f.areas, f.sub_areas)?.subs.find((x) => x.sub.sub_area_id === this.sub);
+    return f && g ? { sub: g.sub, floor: { ...f, areas: g.areas, sub_areas: undefined, counts: sumCounts(g.areas.map((a) => a.counts)), climate: [], can_bulk: false } } : null;
+  }
+
+  private toggleSub(key: string) {
+    const next = new Set(this.openSubs);
+    if (!next.delete(key)) next.add(key);
+    this.openSubs = next;
+    try {
+      localStorage.setItem(openSubsKey(), JSON.stringify([...next]));
+    } catch {
+      /* private mode: the choice lasts for this visit only */
     }
   }
 
@@ -2000,7 +2053,8 @@ export class DevicesBuilding extends LitElement {
    * panel is asked for (or once the idle warm-up brought the chunk), and stays from then on; updated() fetches the chunk when needed. */
   private renderTilesPanel() {
     if (!this.panelUsed && !screenDefined('devices-tiles-panel')) return nothing;
-    return html`<devices-tiles-panel .building=${this.ctlBuilding} .bulkHold=${this.atSiteLevel ? SITE_BULK_HOLD : ''} ?open=${!!this.panel} .kind=${this.panel?.kind ?? 'lights'} .scope=${this.panel?.scope ?? 'building'} .scopeId=${this.panel?.id ?? ''} .scopeName=${this.panel?.name || this.scopeName(this.panel?.scope ?? 'building', this.panel?.id ?? '')} .filter=${this.panel?.filter ?? 'all'} @panel-close=${this.closePanel} @panel-filter=${this.onPanelFilter} @panel-changed=${() => this.scheduleReload()} @panel-navigate=${this.onPanelNavigate}></devices-tiles-panel>`;
+    const part = this.panel?.scope === 'floor' ? this.partOf(this.panel.id) : null; // the list of a picked sub-area: its rooms, one by one
+    return html`<devices-tiles-panel .areaFilter=${part?.floor.areas.map((a) => a.area_id) ?? null} .subName=${part?.sub.name ?? ''} .building=${this.ctlBuilding} .bulkHold=${this.atSiteLevel ? SITE_BULK_HOLD : ''} ?open=${!!this.panel} .kind=${this.panel?.kind ?? 'lights'} .scope=${this.panel?.scope ?? 'building'} .scopeId=${this.panel?.id ?? ''} .scopeName=${this.panel?.name || this.scopeName(this.panel?.scope ?? 'building', this.panel?.id ?? '')} .filter=${this.panel?.filter ?? 'all'} @panel-close=${this.closePanel} @panel-filter=${this.onPanelFilter} @panel-changed=${() => this.scheduleReload()} @panel-navigate=${this.onPanelNavigate}></devices-tiles-panel>`;
   }
 
   /** HOME polish (2026-10-10): the loading state is the screen's own shape - the widget band, the summary strip, the tree and two
@@ -2032,7 +2086,7 @@ export class DevicesBuilding extends LitElement {
         ? html`<span class="floor-filter" role="group" aria-label=${tr('קומה')} data-floor-filter>${tr('קומה:')}
             <span class="opts">
               <button type="button" data-floor-filter-btn="all" aria-pressed=${String(this.selected === 'all')} @click=${() => (this.selected = 'all')}>${tr('כל המבנה')}</button>
-              ${floors.map((f) => html`<button type="button" data-floor-filter-btn=${f.floor_id} aria-pressed=${String(this.selected === f.floor_id)} @click=${() => (this.selected = f.floor_id)}>${bidi(f.name)}</button>`)}
+              ${floors.map((f) => html`<button type="button" data-floor-filter-btn=${f.floor_id} aria-pressed=${String(this.selected === f.floor_id)} @click=${() => this.pick(f.floor_id)}>${bidi(f.name)}</button>`)}
             </span>
           </span>`
         : nothing}
@@ -2272,14 +2326,14 @@ export class DevicesBuilding extends LitElement {
             ${f.areas.length
               ? html`<button type="button" class="tfold" data-tree-fold=${f.floor_id} aria-expanded=${String(!folded)} aria-label=${folded ? tr('הרחב קומה') : tr('כווץ קומה')} title=${folded ? tr('הרחב קומה') : tr('כווץ קומה')} @click=${() => this.setCollapsed(f.floor_id, !folded)}>${chev(folded)}</button>`
               : html`<span class="tfold" aria-hidden="true"></span>`}
-            <button class=${classMap({ 'tree-row': true, nomenu: !(this.bulkAllowed && f.can_bulk), selected: this.selected === f.floor_id })} data-tree-select=${f.floor_id} aria-current=${this.selected === f.floor_id ? 'true' : 'false'} @click=${() => (this.selected = f.floor_id)}>
+            <button class=${classMap({ 'tree-row': true, nomenu: !(this.bulkAllowed && f.can_bulk), selected: this.selected === f.floor_id && !this.sub })} data-tree-select=${f.floor_id} aria-current=${this.selected === f.floor_id && !this.sub ? 'true' : 'false'} @click=${() => this.pick(f.floor_id)}>
               <sw-icon name="floor" size=${14}></sw-icon><span class="nm" title=${f.name}>${bidi(f.name)}</span>${lit(f.counts)}
             </button>
             ${this.bulkAllowed && f.can_bulk
               ? html`<devices-bulk-menu scope="floor" .targetId=${f.floor_id} .targetName=${f.name} .counts=${f.counts} variant="menu" label=${tr('פעולות לקומה')} data-bulk-floor=${f.floor_id}></devices-bulk-menu>`
               : nothing}
           </div>
-          ${folded ? nothing : html`<div class="tree-areas">${repeat(f.areas, (a) => a.area_id, (a) => this.renderAreaRow(a, 'tree'))}</div>`}
+          ${folded ? nothing : html`<div class="tree-areas">${this.renderTreeRooms(f)}</div>`}
         </div>`;
         },
       )}
@@ -2338,14 +2392,60 @@ export class DevicesBuilding extends LitElement {
     if (this.screenDraft) this.screenDraft = { ...this.screenDraft, screen: { ...this.screenDraft.screen, tree_unassigned: mode } };
   }
 
-  private renderFloorCard(f: DeviceFloor) {
+  /** FLOOR-SUBAREAS-2850: a floor's rooms in the tree: its sub-areas, closed until the person opens one, then the rooms in none. */
+  private renderTreeRooms(f: DeviceFloor) {
+    const rows = (areas: DeviceArea[]) => repeat(areas, (a) => a.area_id, (a) => this.renderAreaRow(a, 'tree'));
+    const g = groupRooms(f.areas, f.sub_areas);
+    if (!g) return rows(f.areas);
+    return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
+      const id = sub.sub_area_id;
+      const open = this.openSubs.has(id);
+      const on = this.selected === f.floor_id && this.sub === id;
+      const fold = open ? trs('כווץ {name}', { name: sub.name }) : trs('הרחב {name}', { name: sub.name });
+      return html`<div class="tree-floor tree-sub" data-tree-sub=${id}>
+          <button type="button" class="tfold" data-tree-sub-fold=${id} aria-expanded=${String(open)} aria-label=${fold} title=${fold} @click=${() => this.toggleSub(id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon></button>
+          <button type="button" class=${classMap({ 'tree-row': true, nomenu: true, selected: on })} data-tree-select=${id} aria-current=${on ? 'true' : 'false'} @click=${() => this.pick(f.floor_id, id)}><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+        </div>
+        ${open ? html`<div class="tree-areas tree-deep">${rows(areas)}</div>` : nothing}`;
+    })}${g.loose.length ? html`<div class="sub-none" data-tree-sub-none>${trs('בלי תת אזור')}</div><div class="tree-areas tree-deep">${rows(g.loose)}</div>` : nothing}`;
+  }
+
+  private renderSubLit(areas: DeviceArea[]) {
+    const c = sumCounts(areas.map((a) => a.counts));
+    return c.lights ? html`<span class=${classMap({ lit: true, warm: c.lights_on > 0 })} title=${trs('תאורה דולקת')}><sw-icon name="light" size=${12}></sw-icon>${ltrNum(c.lights_on)}</span>` : html`<span class="lit" aria-hidden="true"></span>`;
+  }
+
+  /** The same division inside the floor's card: closed among all the floors, open once the floor itself is picked. */
+  private renderCardRooms(f: DeviceFloor) {
+    const rows = (areas: DeviceArea[]) => repeat(areas, (a) => a.area_id, (a) => this.renderAreaRow(a, 'card'));
+    if (this.partOf(f.floor_id)) return html`<div class="sub-rooms">${rows(f.areas)}</div>`;
+    const g = groupRooms(f.areas, f.sub_areas);
+    if (!g) return rows(f.areas);
+    const picked = this.selected === f.floor_id;
+    return html`${repeat(g.subs, (x) => x.sub.sub_area_id, ({ sub, areas }) => {
+      const key = `${picked ? 'shut' : 'card'}:${sub.sub_area_id}`;
+      const open = this.openSubs.has(key) !== picked;
+      return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(key)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+        ${open ? html`<div class="sub-rooms">${rows(areas)}</div>` : nothing}`;
+    })}${g.loose.length ? html`<div class="sub-none">${trs('בלי תת אזור')}</div><div class="sub-rooms">${rows(g.loose)}</div>` : nothing}`;
+  }
+
+  /** The name of the picked sub-area beside the name of its floor. */
+  private renderSubOf(p: FloorPart | null) {
+    return p ? html`<span class="sub-of" data-sub-of=${p.sub.sub_area_id}><sw-icon name="chevron" size=${12}></sw-icon>${bidi(p.sub.name)}</span>` : nothing;
+  }
+
+  private renderFloorCard(whole: DeviceFloor) {
+    const part = this.partOf(whole.floor_id);
+    const f = part?.floor ?? whole; // the card's figures follow what it lists
+    const wide = this.selected === f.floor_id && !!whole.sub_areas?.length;
     const c = f.counts;
     const it = this.lay.item(`floor:${f.floor_id}`); // CR-007 6b: the layout's own title and icon
-    return html`<section class="fcard" data-floor-card=${f.floor_id} data-lay-key=${`floor:${f.floor_id}`}>
+    return html`<section class="fcard" ?data-divided=${wide} data-floor-card=${f.floor_id} data-lay-key=${`floor:${f.floor_id}`}>
       <header>
         <div class="fh-top">
           ${it?.icon ? html`<sw-icon class="lay-title-icon" .name=${it.icon} size=${16}></sw-icon>` : nothing}
-          <h2><button type="button" class="ftitle" data-floor-title=${f.floor_id} data-lines=${this.floorTitleLines} aria-current=${this.selected === f.floor_id ? 'true' : 'false'} title=${tr('{titleOf} · פתח קומה', { titleOf: titleOf(it, f.name) })} @click=${() => (this.selected = f.floor_id)}>${bidi(titleOf(it, f.name))}</button></h2>
+          <h2><button type="button" class="ftitle" data-floor-title=${f.floor_id} data-lines=${this.floorTitleLines} aria-current=${this.selected === f.floor_id && !part ? 'true' : 'false'} title=${tr('{titleOf} · פתח קומה', { titleOf: titleOf(it, f.name) })} @click=${() => this.pick(f.floor_id)}>${bidi(titleOf(it, f.name))}</button>${this.renderSubOf(part)}</h2>
           ${this.bulkAllowed && f.can_bulk ? this.renderFloorOff(f) : nothing}
         </div>
         <div class="fh-chips">
@@ -2354,10 +2454,10 @@ export class DevicesBuilding extends LitElement {
         </div>
       </header>
       <div class="rows">
-        ${f.areas.length ? repeat(f.areas, (a) => a.area_id, (a) => this.renderAreaRow(a, 'card')) : html`<div class="arow empty">${tr('אין אזורים בקומה')}</div>`}
+        ${f.areas.length ? this.renderCardRooms(f) : html`<div class="arow empty">${tr('אין אזורים בקומה')}</div>`}
       </div>
       ${this.selected !== f.floor_id
-        ? html`<footer><sw-button size="sm" icon="floor" data-open-floor=${f.floor_id} @click=${() => (this.selected = f.floor_id)}>${tr('פתח קומה')}</sw-button></footer>`
+        ? html`<footer><sw-button size="sm" icon="floor" data-open-floor=${f.floor_id} @click=${() => this.pick(f.floor_id)}>${tr('פתח קומה')}</sw-button></footer>`
         : html`<footer><sw-button size="sm" variant="ghost" data-open-floor="all" @click=${() => (this.selected = 'all')}>${tr('כל המבנה')}</sw-button></footer>`}
     </section>`;
   }
@@ -2483,10 +2583,38 @@ export class DevicesBuilding extends LitElement {
       ${f.counts.alarm && !card ? chip('alarm', 'alarm', 'shield', ALARM_HE[f.counts.alarm] ?? f.counts.alarm, tr('אזעקה'), alarmWarm(f.counts.alarm)) : nothing}`;
   }
 
-  private renderFloor(f: DeviceFloor) {
+  /** FLOOR-SUBAREAS-2850: the tiles of a divided floor, or of its picked sub-area. The rooms keep the order that was set for the floor (its layout), inside
+   * their sub-area; without one they come by their number. The layout editor always works on the whole floor. */
+  private renderSubTiles(f: DeviceFloor, areas: DeviceArea[]) {
+    const id = (a: DeviceArea) => `area:${a.area_id}`;
+    let shown = areas;
+    if (this.lay.gridOn(`areas:${f.floor_id}`)) {
+      const at = new Map(this.lay.placesOf(areas.map(id)).sort((a, b) => a.y - b.y || a.x - b.x).map((p, i) => [p.key, i]));
+      const last = areas.length;
+      shown = areas.filter((a) => !this.lay.isRemoved(id(a)) && !this.lay.item(id(a))?.hidden).sort((a, b) => (at.get(id(a)) ?? last) - (at.get(id(b)) ?? last));
+    }
+    return html`<div class="areas">${repeat(shown, (a) => a.area_id, (a) => {
+      const it = this.lay.item(id(a));
+      return it ? html`<div class="lay-item" data-lay-bg=${it.bg ?? nothing} data-lay-border=${it.border ?? nothing} data-lay-text=${it.text !== 'md' ? it.text : nothing}>${this.renderTile(a)}</div>` : this.renderTile(a);
+    })}</div>`;
+  }
+
+  private renderFloorTiles(f: DeviceFloor) {
+    if (!this.lay.editing) {
+      if (this.partOf(f.floor_id)) return this.renderSubTiles(f, f.areas);
+      const g = groupRooms(f.areas, f.sub_areas);
+      const part = (key: string, name: string, areas: DeviceArea[]) => html`<div class="tile-sub" data-tile-sub=${key}><h3>${bidi(name)}<span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></h3>${this.renderSubTiles(f, areas)}</div>`;
+      if (g) return html`${repeat(g.subs, (x) => x.sub.sub_area_id, (x) => part(x.sub.sub_area_id, x.sub.name, x.areas))}${g.loose.length ? part('none', trs('בלי תת אזור'), g.loose) : nothing}`;
+    }
+    return this.renderAreasGrid(`areas:${f.floor_id}`, html`${repeat(f.areas, (a) => a.area_id, (a) => this.lay.wrap(`area:${a.area_id}`, this.renderTile(a)))}`);
+  }
+
+  private renderFloor(whole: DeviceFloor) {
+    const part = this.partOf(whole.floor_id);
+    const f = part?.floor ?? whole;
     return html`<section class=${classMap({ floor: true, laid: this.lay.gridOn(`areas:${f.floor_id}`) })} style=${`--n:${Math.min(4, Math.max(1, f.areas.length))}`} data-floor=${f.floor_id}>
       <div class="floor-head">
-        <h2>${bidi(f.name)}</h2>
+        <h2>${bidi(f.name)}${this.renderSubOf(part)}</h2>
         ${f.level !== null && f.floor_id !== 'none' ? html`<span class="level">${tr('מפלס {ltrNum}', { ltrNum: ltrNum(f.level) })}</span>` : nothing}
         <span class="level">${tr('{areasCount} אזורים', { areasCount: f.areas.length })}</span>
         ${this.bulkAllowed && f.can_bulk
@@ -2494,7 +2622,7 @@ export class DevicesBuilding extends LitElement {
           : nothing}
         <div class="floor-sum" data-floor-sum=${f.floor_id}>${this.renderFloorChips(f, 13)}</div>
       </div>
-      ${this.renderAreasGrid(`areas:${f.floor_id}`, html`${repeat(f.areas, (a) => a.area_id, (a) => this.lay.wrap(`area:${a.area_id}`, this.renderTile(a)))}`)}
+      ${this.renderFloorTiles(f)}
     </section>`;
   }
 
@@ -2650,7 +2778,7 @@ export class DevicesBuilding extends LitElement {
     return html`<div class="pfl" data-phone-floors>
       <button type="button" class="treebtn" data-phone-tree aria-haspopup="dialog" @click=${() => (this.treeSheet = true)}><sw-icon name="list" size=${16}></sw-icon>${hs('tree')}</button>
       ${floors.length > 1
-        ? html`<span class="segs" role="group" aria-label=${hs('floorsLabel')}><button type="button" data-phone-floor="all" aria-pressed=${String(this.selected === 'all')} @click=${() => (this.selected = 'all')}>${hs('allFloors')}</button>${floors.map((f) => html`<button type="button" data-phone-floor=${f.floor_id} aria-pressed=${String(this.selected !== 'all' && f.floor_id === cur?.floor_id)} @click=${() => (this.selected = f.floor_id)}>${bidi(f.name)}</button>`)}</span>`
+        ? html`<span class="segs" role="group" aria-label=${hs('floorsLabel')}><button type="button" data-phone-floor="all" aria-pressed=${String(this.selected === 'all')} @click=${() => (this.selected = 'all')}>${hs('allFloors')}</button>${floors.map((f) => html`<button type="button" data-phone-floor=${f.floor_id} aria-pressed=${String(this.selected !== 'all' && f.floor_id === cur?.floor_id)} @click=${() => this.pick(f.floor_id)}>${bidi(f.name)}</button>`)}</span>`
         : nothing}
     </div>`;
   }
