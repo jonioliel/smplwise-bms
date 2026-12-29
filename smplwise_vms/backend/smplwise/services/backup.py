@@ -1381,7 +1381,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         keep = _actor_rows(conn, actor_user_id) if scope == "project+access" else {}
         from . import arx_admins
 
-        arx_admins_now = arx_admins.effective(conn) if scope == "project+access" else set()  # ARX-SYSTEM-ADMIN-2860: before the roles are replaced
+        arx_admins_now = arx_admins.today(conn) if scope == "project+access" else arx_admins.NOBODY  # ARX-SYSTEM-ADMIN-2860: before the roles are replaced
+        arx_admins.keep_people(keep, arx_admins_now)
         update_switch = _update_switch(conn, data)
         set_here = {r[0] for r in conn.execute("SELECT key FROM settings").fetchall()} & SETTINGS_KEEP_WHEN_SET
         if "settings" in data:
@@ -1542,7 +1543,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     rules_back: list[str] = []
     held_admins = 0
     if scope == "project+access":
-        # ARX-SYSTEM-ADMIN-2860: also in a drill. An archive never makes an Arx-only user a system administrator
+        # ARX-SYSTEM-ADMIN-2860: also in a drill. Who is a system administrator is decided here, never by an archive
         held_admins = arx_admins.after_restore(conn, arx_admins_now, _RestoreActor(actor_user_id) if actor_user_id else None)
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
@@ -1558,6 +1559,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             from ..db import permission_revision
 
             set_setting(conn, "permission_revision", str(permission_revision(conn) + 1))
+        if process_hooks:
+            arx_admins.keep_one(conn, arx_admins_now)
     # CR-WISKEY-LEASE-REVOCATION-EVENT 2.3: a restored database gets a fresh revocation stream (never the archive's counter - the
     # lease tables are not backup tables) and no capture lease survives a restore
     from . import capture_lease, lease_events

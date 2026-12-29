@@ -31,7 +31,7 @@ Administration (`identity.directory.read` to read, `identity.local.manage` - sys
 `PATCH  identity/local-users/{id}`          display_name, email, notes, active, reset_mode
 `DELETE identity/local-users/{id}`          soft delete (sessions, links, device tokens and the binding end at once)
 `PUT    identity/local-users/{id}/role`     replace the one binding (revoke + create in one transaction)
-`DELETE identity/local-users/{id}/held-admin`  the system administrator role a restore brought back is not given (ARX-SYSTEM-ADMIN-2860)
+`POST / DELETE identity/held-admins/{id}`  the system administrator role a restore brought back is given / is not given (ARX-SYSTEM-ADMIN-2860)
 `POST   identity/local-users/{id}/link`     a new first-login / reset link (shown once)
 `POST   identity/local-users/{id}/unlock`   clear the per-account delay
 `POST   identity/local-users/{id}/sessions/revoke`
@@ -65,7 +65,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import bump_permission_revision, now_iso
 from ..errors import ApiError, field_error
 from ..i18n import localize_for, t
-from ..rbac import INSTALLATION, Principal, authorize, entry_names, is_system_admin, require, role_name, scope_name
+from ..rbac import INSTALLATION, Principal, authorize, entry_names, is_system_admin, require, require_system_admin, role_name, scope_name
 from ..remote_channel import csrf_reason, is_remote
 from ..services import ha_user_auth as hua
 from ..services import local_identity as li
@@ -925,18 +925,40 @@ def change_local_role(user_id: str, body: RoleBody, request: Request, principal:
     return localize_for(conn, principal, _user_dict(conn, _user_row(conn, user_id), reader=principal))  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
 
 
-@router.delete("/identity/local-users/{user_id}/held-admin", **wire(W.LocalUser))
-def decline_held_admin(user_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """ARX-SYSTEM-ADMIN-2860: the role a restore brought back is not given. (Giving it is `PUT .../role`, as for anybody.) The user stays
-    without a role until one is chosen."""
+def _held(conn: sqlite3.Connection, principal: Principal, request: Request, subject_id: str) -> str:
+    """The kind of a role that waits, for somebody who may answer."""
     _manage(conn, principal)
-    row = _user_row(conn, user_id)
-    if not arx_admins.is_held(conn, user_id):
-        raise ApiError(404, "not_held", "אין תפקיד שמחכה להחלטה למשתמש הזה.")
-    arx_admins.refuse_appointment(conn, principal, "user", user_id, remote=is_remote(request))  # who may give the role is who may say no
-    arx_admins.clear(conn, user_id)
-    audit(conn, actor=principal, action="identity.local.admin_held", decision="denied", resource_type="user", resource_id=user_id, reason="declined", request_id=_rid(request))
-    return localize_for(conn, principal, _user_dict(conn, row, reader=principal))
+    kind = next((h["kind"] for h in arx_admins.held_rows(conn) if h["id"] == subject_id), None)
+    if kind is None:
+        raise ApiError(404, "not_held", "אין תפקיד שמחכה להחלטה.")
+    arx_admins.refuse_answer(conn, principal, kind, subject_id, remote=is_remote(request))
+    require_system_admin(conn, principal, action="identity.local.admin_held", text=t("rbac.system_admin_appoint_home_only"), resource_type=kind, resource_id=subject_id)
+    return kind
+
+
+@router.post("/identity/held-admins/{subject_id}", **wire(W.HeldAdminAnswered))
+def approve_held_admin(subject_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """ARX-SYSTEM-ADMIN-2860: the system administrator role a restore brought back is given: an Arx user, a person of the home system or a group."""
+    kind = _held(conn, principal, request, subject_id)
+    if li.is_local_id(subject_id):
+        change_local_role(subject_id, RoleBody(role_id=arx_admins.ROLE), request, principal, conn)
+    else:
+        from .access import BindingBody, affected_users, insert_binding, validate_binding
+
+        b = BindingBody(subject_kind=kind, subject_id=subject_id, role_id=arx_admins.ROLE, scope_type="installation", scope_id="*", effect="allow")
+        validate_binding(conn, principal, b, request)
+        insert_binding(conn, principal, request, b, extra_audit={"held": True})
+        revocation.changed(affected_users(conn, kind, subject_id))
+    return {"id": subject_id, "given": True}
+
+
+@router.delete("/identity/held-admins/{subject_id}", **wire(W.HeldAdminAnswered))
+def decline_held_admin(subject_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The role is not given. An Arx user stays without a role until one is chosen."""
+    kind = _held(conn, principal, request, subject_id)
+    arx_admins.clear(conn, subject_id)
+    audit(conn, actor=principal, action="identity.local.admin_held", decision="denied", resource_type=kind, resource_id=subject_id, reason="declined", request_id=_rid(request))
+    return {"id": subject_id, "given": False}
 
 
 @router.post("/identity/local-users/{user_id}/link", **wire(W.LocalUserLink))

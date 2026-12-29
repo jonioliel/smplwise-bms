@@ -1127,6 +1127,8 @@ def insert_binding(conn: sqlite3.Connection, principal: Principal, request: Requ
         if body.subject_kind == "group":
             details["group_revision"] = touch_group(conn, body.subject_id, principal)
         audit(conn, actor=principal, action="rbac.bind", decision="allowed", resource_type=body.subject_kind, resource_id=body.subject_id, request_id=_rid(request), details=details)
+        if body.role_id == "system_admin" and body.effect == "allow" and (body.scope_type, body.scope_id) == INSTALLATION:
+            arx_admins.clear(conn, body.subject_id)  # a role that waited is given
         if body.subject_kind == "user" and body.subject_id.startswith(LOCAL_ID_PREFIX) and body.effect == "allow":
             _invalidate_links_on_admin_role(conn, principal, request, body.subject_id, body.role_id)
             if body.role_id != "emergency_open" and arx_admins.record(conn, body.subject_id, body.role_id, bid, principal.user_id):

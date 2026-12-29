@@ -3,9 +3,19 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** ARX-SYSTEM-ADMIN-2860: a user a restore brought back as a system administrator; the role waits for a decision. */
+/** `POST` / `DELETE /identity/held-admins/{id}`. */
+export interface HeldAdminAnswered {
+  id: string;
+  given: boolean;
+}
+
+/**
+ * ARX-SYSTEM-ADMIN-2860: whom a restore brought back as a system administrator; the role waits for a decision. An Arx user (`l_...`), a person of
+ * the home system, or a group (then `username` is empty).
+ */
 export interface LocalHeldAdmin {
   id: string;
+  kind: "group" | "user";
   username: string;
   display_name: string;
   at: string;
@@ -258,7 +268,8 @@ export interface LocalIdentityRoutes {
   "PATCH /api/v1/identity/local-users/{user_id}": LocalUserPatched;
   "DELETE /api/v1/identity/local-users/{user_id}": LocalUserDeleted;
   "PUT /api/v1/identity/local-users/{user_id}/role": LocalUser;
-  "DELETE /api/v1/identity/local-users/{user_id}/held-admin": LocalUser;
+  "POST /api/v1/identity/held-admins/{subject_id}": HeldAdminAnswered;
+  "DELETE /api/v1/identity/held-admins/{subject_id}": HeldAdminAnswered;
   "POST /api/v1/identity/local-users/{user_id}/link": LocalUserLink;
   "POST /api/v1/identity/local-users/{user_id}/unlock": LocalUser;
   "POST /api/v1/identity/local-users/{user_id}/sessions/revoke": LocalUserSessionsRevoked;

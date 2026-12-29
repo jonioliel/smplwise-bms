@@ -31,7 +31,11 @@ const user = (n: number, username: string, display_name: string, role_id: string
   second_factor: false, reset_mode: 'manager_only', must_change_password: false, sessions: 0, ha_user_id: null, passkeys: 0 });
 const DANA = user(11, 'dana', 'דנה כהן', 'system_admin', 'מנהל מערכת');
 const NOA = user(13, 'noa', 'נועה בר', 'viewer', 'צופה');
-const RON = { id: 'l_01JTEST0000000000000000014', username: 'ron', display_name: 'רון שגב', at: '2026-12-29T08:00:00Z' };
+const at = '2026-12-29T08:00:00Z';
+const RON = { id: 'l_01JTEST0000000000000000014', kind: 'user', username: 'ron', display_name: 'רון שגב', at };
+const HELD = [RON, { id: '7f3a0c1e52b94d6f8a1b2c3d4e5f6071', kind: 'user', username: 'michal', display_name: 'מיכל אור', at },
+  { id: 'grp-night', kind: 'group', username: '', display_name: 'צוות לילה', at }];
+const WAITING = '/arx/api/v1/identity/held-admins';
 
 type Call = { path: string; method: string; body: string };
 
@@ -98,20 +102,43 @@ test('from outside, a system administrator is not changed, disabled or deleted',
 });
 
 test('a role that a restore left waiting is given or declined', async ({ page }) => {
-  const calls = await open(page, { held_admins: [RON] });
+  const calls = await open(page, { held_admins: HELD });
   const held = page.locator(`${TAB} [data-local-held]`);
-  await expect(held).toContainText('רון שגב');
+  for (const words of ['רון שגב', 'משתמש Arx', 'מיכל אור', 'משתמש של מערכת הבית', 'צוות לילה', 'קבוצה']) await expect(held).toContainText(words);
   await held.locator(`[data-local-held-no="${RON.id}"]`).click();
   await expect.poll(() => calls.length).toBe(1);
-  expect(calls[0]).toMatchObject({ method: 'DELETE', path: `${API}/${RON.id}/held-admin` });
+  expect(calls[0]).toMatchObject({ method: 'DELETE', path: `${WAITING}/${RON.id}` });
   await held.locator(`[data-local-held-yes="${RON.id}"]`).click();
+  await expect(page.getByText('Google Authenticator')).toBeVisible();
   await page.getByRole('button', { name: 'מינוי מנהל מערכת' }).click();
   await expect.poll(() => calls.length).toBe(2);
-  expect(calls[1]).toMatchObject({ method: 'PUT', path: `${API}/${RON.id}/role` });
+  expect(calls[1]).toMatchObject({ method: 'POST', path: `${WAITING}/${RON.id}` });
 });
 
+test('a group that waits is asked about without the rules of an Arx sign-in', async ({ page }) => {
+  const calls = await open(page, { held_admins: HELD });
+  await page.locator(`${TAB} [data-local-held-yes="grp-night"]`).click();
+  await expect(page.getByRole('button', { name: 'מינוי מנהל מערכת' })).toBeVisible();
+  await expect(page.getByText('Google Authenticator')).toHaveCount(0);
+  await page.getByRole('button', { name: 'מינוי מנהל מערכת' }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0]).toMatchObject({ method: 'POST', path: `${WAITING}/grp-night` });
+});
+
+for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 390, 844]] as const) {
+  test(`the waiting list is whole on the first screen, ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, { held_admins: HELD });
+    const held = page.locator(`${TAB} [data-local-held]`);
+    await expect(held).toBeInViewport({ ratio: 1 });
+    for (const h of HELD) for (const b of ['yes', 'no']) await expect(held.locator(`[data-local-held-${b}="${h.id}"]`)).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    if (process.env.ARX_SHOTS) await page.screenshot({ path: path.join(process.env.ARX_SHOTS, `${name}-5-waiting.png`) });
+  });
+}
+
 test('from outside the waiting roles are shown without an answer', async ({ page }) => {
-  await open(page, { held_admins: [RON], can_appoint: false, channel: 'remote' });
+  await open(page, { held_admins: HELD, can_appoint: false, channel: 'remote' });
   await expect(page.locator(`${TAB} [data-local-held-local]`)).toBeVisible();
   await expect(page.locator(`${TAB} [data-local-held-yes]`)).toHaveCount(0);
 });

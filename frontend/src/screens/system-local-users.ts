@@ -722,11 +722,11 @@ export class SystemLocalUsers extends LitElement {
   }
 
   /** ARX-SYSTEM-ADMIN-2860: appointing a system administrator is asked once, by name. */
-  private confirmAdmin(name: string): Promise<boolean> {
+  private confirmAdmin(name: string, arx = true): Promise<boolean> {
     return confirmDialog({
       heading: lit('saConfirmTitle'),
       body: html`<p style="margin:0 0 var(--sw-s-3)">${lit('saConfirmBody', { name })}</p>
-        <ul style="margin:0;padding-inline-start:var(--sw-s-5);line-height:1.7"><li>${lit('saFactor')}</li><li>${lit('saNotify')}</li></ul>`,
+        ${arx ? html`<ul style="margin:0;padding-inline-start:var(--sw-s-5);line-height:1.7"><li>${lit('saFactor')}</li><li>${lit('saNotify')}</li></ul>` : nothing}`,
       confirmLabel: lit('saConfirmYes'),
     });
   }
@@ -747,7 +747,7 @@ export class SystemLocalUsers extends LitElement {
     return html`<sw-card flush data-local-held>
       <div class="panel">
         <div class="full cell"><strong>${lit('saHeldTitle')}</strong><span class="muted">${lit('saHeldHelp')}</span></div>
-        ${held.map((h) => html`<div class="full held"><div class="cell"><span>${h.display_name}</span><span class="muted"><bdi>${h.username}</bdi></span></div>
+        ${held.map((h) => html`<div class="full held"><div class="cell"><span>${h.display_name}</span><span class="muted">${lit(this.heldKind(h))}${h.username ? html` · <bdi>${h.username}</bdi>` : nothing}</span></div>
           ${this.canAppoint
             ? html`<div class="acts"><sw-button size="sm" variant="primary" ?disabled=${this.busy} data-local-held-yes=${h.id} @click=${() => void this.answerHeld(h, true)}>${lit('saHeldYes')}</sw-button>
                 <sw-button size="sm" ?disabled=${this.busy} data-local-held-no=${h.id} @click=${() => void this.answerHeld(h, false)}>${lit('saHeldNo')}</sw-button></div>`
@@ -757,13 +757,17 @@ export class SystemLocalUsers extends LitElement {
     </sw-card>`;
   }
 
-  /** Yes = the role is given as to anybody (asked once, by name); no = the user stays without a role until one is chosen. */
+  private heldKind(h: LocalWire.LocalHeldAdmin): 'saHeldGroup' | 'saHeldArx' | 'saHeldHome' {
+    return h.kind === 'group' ? 'saHeldGroup' : h.id.startsWith('l_') ? 'saHeldArx' : 'saHeldHome';
+  }
+
+  /** Yes = the role is given (asked once, by name); no = it is not. A person of the home system or a group signs in as before. */
   private async answerHeld(h: LocalWire.LocalHeldAdmin, yes: boolean) {
-    if (yes && !(await this.confirmAdmin(h.display_name))) return;
+    if (yes && !(await this.confirmAdmin(h.display_name, h.id.startsWith('l_')))) return;
     await this.run(async () => {
-      const at = `/identity/local-users/${encodeURIComponent(h.id)}`;
-      if (yes) await put(`${at}/role`, { role_id: SYSTEM_ADMIN, scope_type: 'installation', scope_id: '*' });
-      else await del(`${at}/held-admin`);
+      const at = `/identity/held-admins/${encodeURIComponent(h.id)}`;
+      if (yes) await post(at, {});
+      else await del(at);
       await this.load();
     });
   }

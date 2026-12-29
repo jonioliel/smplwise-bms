@@ -127,11 +127,19 @@ class LocalUserPasswordSet(LocalUser):
 
 
 class LocalHeldAdmin(WireModel):
-    """ARX-SYSTEM-ADMIN-2860: a user a restore brought back as a system administrator; the role waits for a decision."""
+    """ARX-SYSTEM-ADMIN-2860: whom a restore brought back as a system administrator; the role waits for a decision. An Arx user (`l_...`), a person of
+    the home system, or a group (then `username` is empty)."""
     id: str
+    kind: Literal["user", "group"]
     username: str
     display_name: str
     at: str
+
+
+class HeldAdminAnswered(WireModel):
+    """`POST` / `DELETE /identity/held-admins/{id}`."""
+    id: str
+    given: bool
 
 
 class LocalUserList(WireModel):

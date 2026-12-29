@@ -4,11 +4,12 @@ The role is an ordinary `system_admin` binding, and it counts only together with
 `rbac_admin.insert_binding` is the one place that writes such a row, after `refuse_appointment`: an administrator of the home system, from
 inside. So a binding that came some other way (an archive, a hand edit, a version before this one) grants nothing.
 
-A restore replaces the users and their roles. `effective` is asked before it and `after_restore` right after the rows are in: who was an
-administrator here stays one, and every other Arx-only `system_admin` binding ends and waits (`held`) for an administrator's decision."""
+A restore replaces the users and their roles. `today` is asked before it and `after_restore` right after the rows are in: who is an administrator
+here stays one, and whom the archive would make one waits (`held`) for an administrator's decision."""
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from typing import Any
 
 from ..audit import audit
@@ -18,8 +19,6 @@ from ..i18n import t
 from ..rbac import INSTALLATION, LOCAL_ID_PREFIX, Principal
 
 ROLE = "system_admin"
-_LIVE = """SELECT b.* FROM bindings b WHERE b.subject_kind = 'user' AND substr(b.subject_id, 1, 2) = 'l_' AND b.role_id = 'system_admin'
-           AND b.effect = 'allow' AND b.revoked_at IS NULL"""
 
 
 def _no_table(exc: sqlite3.OperationalError) -> bool:
@@ -63,8 +62,17 @@ def refuse_appointment(conn: sqlite3.Connection, principal: Principal, subject_k
     raise ApiError(403, code, t(f"rbac.{code}"))
 
 
+def refuse_answer(conn: sqlite3.Connection, principal: Principal, kind: str, subject_id: str, *, remote: bool) -> None:
+    """Who answers for a role that waits: an administrator of the home system, from inside. Every refusal is audited."""
+    if not is_arx(principal) and not remote:
+        return
+    code = "system_admin_appoint_home_only" if is_arx(principal) else "system_admin_appoint_inside_only"
+    audit(conn, actor=principal, action="identity.local.admin_held", decision="denied", resource_type=kind, resource_id=subject_id, reason=code)
+    raise ApiError(403, code, t(f"rbac.{code}"))
+
+
 def is_arx(principal: Principal) -> bool:
-    return principal.source == "local" or str(principal.user_id or "").startswith(LOCAL_ID_PREFIX)
+    return getattr(principal, "source", "") == "local" or str(principal.user_id or "").startswith(LOCAL_ID_PREFIX)
 
 
 def record(conn: sqlite3.Connection, user_id: str, role_id: str, binding_id: str, by: str | None) -> bool:
@@ -81,10 +89,15 @@ def clear(conn: sqlite3.Connection, user_id: str) -> int:
 
 
 def held_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The people whose role waits for a decision, by name."""
+    """The people and the groups whose role waits for a decision, by name."""
     try:
-        rows = conn.execute("""SELECT a.user_id AS id, u.username, u.display_name, a.at FROM arx_system_admins a JOIN users u ON u.id = a.user_id
-                               WHERE a.state = 'held' AND u.deleted_at IS NULL ORDER BY u.display_name, u.username""").fetchall()
+        # a person of the home system may be known only by its list (ha_users) until the first sign-in
+        rows = conn.execute("""SELECT a.user_id AS id, a.kind, COALESCE(u.username, h.username, '') AS username,
+                                      COALESCE(NULLIF(u.display_name, ''), h.name, h.username, u.username, a.user_id) AS display_name, a.at
+                               FROM arx_system_admins a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN ha_users h ON h.id = a.user_id
+                               WHERE a.state = 'held' AND a.kind = 'user' AND COALESCE(u.id, h.id) IS NOT NULL AND u.deleted_at IS NULL
+                               UNION ALL SELECT a.user_id, a.kind, '', g.name, a.at FROM arx_system_admins a JOIN groups g ON g.id = a.user_id
+                               WHERE a.state = 'held' AND a.kind = 'group' ORDER BY 4, 3""").fetchall()
     except sqlite3.OperationalError as exc:
         if _no_table(exc):
             return []
@@ -98,36 +111,143 @@ def is_held(conn: sqlite3.Connection, user_id: str) -> bool:
 
 # ---------------------------------------------------------------- a restore
 
-def effective(conn: sqlite3.Connection) -> set[str]:
-    """Before the rows are replaced: the Arx-only users who are system administrators here now."""
-    from ..rbac import is_system_admin
+_GIVEN = "SELECT * FROM bindings WHERE role_id = 'system_admin' AND effect = 'allow' AND revoked_at IS NULL"
+_GROUP_ROLE = " AND subject_kind = 'group' AND scope_type = 'installation' AND scope_id = '*'"
+
+
+@dataclass(frozen=True)
+class Today:
+    """Who holds the role here, read before a restore replaces the rows. A person: the rows that make them one."""
+    people: dict[str, dict[str, Any]]
+    groups: frozenset[str]
+    count: int  # rbac.admin_count: the administrators of the home system
+
+
+NOBODY = Today({}, frozenset(), 0)
+
+
+def today(conn: sqlite3.Connection) -> Today:
+    from ..rbac import admin_count, is_system_admin
     from .active_users import is_disabled
 
-    return {uid for uid in {b["subject_id"] for b in conn.execute(_LIVE).fetchall()} if not is_disabled(conn, uid) and is_system_admin(conn, uid)}
+    given = [dict(b) for b in conn.execute(_GIVEN + " ORDER BY created_at DESC, id").fetchall()]
+    groups = frozenset(b["subject_id"] for b in given if b["subject_kind"] == "group" and (b["scope_type"], b["scope_id"]) == INSTALLATION)
+    ids = {b["subject_id"] for b in given if b["subject_kind"] == "user"}
+    for g in groups:
+        ids |= {m[0] for m in conn.execute("SELECT user_id FROM group_members WHERE group_id = ?", (g,)).fetchall()}
+    people: dict[str, dict[str, Any]] = {}
+    for uid in sorted(ids):
+        if is_disabled(conn, uid) or not is_system_admin(conn, uid):
+            continue
+        own = [b for b in given if b["subject_kind"] == "user" and b["subject_id"] == uid and (b["scope_type"], b["scope_id"]) == INSTALLATION]
+        appointed = appointed_binding(conn, uid)
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        password = conn.execute("SELECT * FROM auth_local_credentials WHERE user_id = ?", (uid,)).fetchone()
+        people[uid] = {"user": dict(user) if user is not None else None, "password": dict(password) if password is not None else None,
+                       "binding": next((b for b in own if appointed is None or b["id"] == appointed), None)}
+    return Today(people, groups, admin_count(conn))
 
 
-def after_restore(conn: sqlite3.Connection, were: set[str], actor: Any = None) -> int:
-    """Right after the rows are in, before the reach of anybody is asked. Returns how many people wait for a decision now."""
-    waiting = {r["id"] for r in held_rows(conn)}
+def keep_people(rows: dict[str, list[dict[str, Any]]], now: Today) -> None:
+    """Into the rows a restore keeps when the archive does not have them (services/backup._restore): the people who are administrators."""
+    for table, part in (("users", "user"), ("auth_local_credentials", "password")):
+        have = {r.get("id") or r.get("user_id") for r in rows.get(table, [])}
+        rows.setdefault(table, []).extend(p[part] for uid, p in now.people.items() if p[part] is not None and uid not in have)
+
+
+def after_restore(conn: sqlite3.Connection, before: Today, actor: Any = None) -> int:
+    """Right after the rows are in, before the reach of anybody is asked. Returns how many wait for a decision now.
+
+    - Who is a system administrator here stays one, whatever the archive says: this is decided here, never by an archive.
+    - An Arx-only user whom the archive makes one waits. When an Arx-only user restores, so does a person of the home system and a group:
+      he appoints nobody, and an archive is not a way around that."""
+    from ..rbac import is_system_admin
+
+    waiting = [(r["id"], r["kind"]) for r in held_rows(conn)]
     conn.execute("DELETE FROM arx_system_admins")
     now = now_iso()
-    held: set[str] = set()
-    for b in conn.execute(_LIVE + " ORDER BY b.created_at DESC, b.id").fetchall():
-        uid = b["subject_id"]
-        if uid in were and (b["scope_type"], b["scope_id"]) == INSTALLATION and appointed_binding(conn, uid) is None:
-            conn.execute("INSERT INTO arx_system_admins(user_id, state, binding_id, by_user, at) VALUES (?, 'appointed', ?, ?, ?)", (uid, b["id"], b["assigned_by"], now))
+    by_arx = actor is not None and is_arx(actor)
+    held: dict[str, str] = {}
+    for b in conn.execute(_GIVEN + " ORDER BY created_at DESC, id").fetchall():
+        kind, sid = b["subject_kind"], b["subject_id"]
+        arx = kind == "user" and sid.startswith(LOCAL_ID_PREFIX)
+        if kind == "group" and by_arx and sid in before.groups and (b["scope_type"], b["scope_id"]) == INSTALLATION:
+            for (uid,) in conn.execute("SELECT user_id FROM group_members WHERE group_id = ?", (sid,)).fetchall():
+                if uid not in before.people:
+                    conn.execute("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", (sid, uid))
+                    held[uid] = "user"
+            continue
+        if not arx and (not by_arx or sid in before.people):
             continue
         conn.execute("UPDATE bindings SET revoked_at = ? WHERE id = ?", (now, b["id"]))
-        if uid not in were:
-            held.add(uid)
-    for uid in sorted(held | (waiting - were)):  # who waited before the restore waits still, unless the archive gave him another role
-        user = conn.execute("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL", (uid,)).fetchone()
-        if user is None or (uid not in held and _has_role(conn, uid)):
+        if sid not in before.people and (arx or (b["scope_type"], b["scope_id"]) == INSTALLATION):
+            held[sid] = kind
+    for uid, rows in before.people.items():
+        _stays(conn, uid, rows, now)
+    for sid, kind in {**{s: k for s, k in waiting if s not in before.people}, **held}.items():  # who waited before the restore waits still
+        if (kind == "user" and is_system_admin(conn, sid)) or not _still_waits(conn, sid, kind, sid in held):
             continue
-        conn.execute("INSERT INTO arx_system_admins(user_id, state, binding_id, by_user, at) VALUES (?, 'held', NULL, NULL, ?)", (uid, now))
-        if uid in held:
-            audit(conn, actor=actor, action="identity.local.admin_held", decision="allowed", resource_type="user", resource_id=uid, reason="restored")
+        conn.execute("INSERT INTO arx_system_admins(user_id, kind, state, binding_id, by_user, at) VALUES (?, ?, 'held', NULL, NULL, ?)", (sid, kind, now))
+        if sid in held:
+            audit(conn, actor=actor, action="identity.local.admin_held", decision="allowed", resource_type=kind, resource_id=sid, reason="restored")
     return len(held_rows(conn))
+
+
+def _still_waits(conn: sqlite3.Connection, sid: str, kind: str, from_now: bool) -> bool:
+    if kind == "group":
+        return conn.execute("SELECT 1 FROM groups WHERE id = ?", (sid,)).fetchone() is not None \
+            and conn.execute(_GIVEN + _GROUP_ROLE + " AND subject_id = ?", (sid,)).fetchone() is None
+    user = conn.execute("SELECT deleted_at FROM users WHERE id = ?", (sid,)).fetchone()
+    if user["deleted_at"] if user is not None else conn.execute("SELECT 1 FROM ha_users WHERE id = ?", (sid,)).fetchone() is None:
+        return False
+    return from_now or not sid.startswith(LOCAL_ID_PREFIX) or not _has_role(conn, sid)  # an Arx-only user has one role: another one was the decision
+
+
+def _stays(conn: sqlite3.Connection, uid: str, rows: dict[str, Any], now: str) -> None:
+    """The person is a system administrator after the restore as before it: the account is on, nothing blocks the role, and the role is there."""
+    from ..rbac import is_system_admin
+
+    if (u := rows["user"]) is not None:
+        conn.execute("UPDATE users SET source = ?, active = ?, deleted_at = ?, disabled_at = ?, disabled_by = ? WHERE id = ?",
+                     (u["source"], u["active"], u["deleted_at"], u["disabled_at"], u["disabled_by"], uid))
+    else:  # known only to the home system's list until now
+        conn.execute("UPDATE users SET active = 1, deleted_at = NULL WHERE id = ?", (uid,))
+    if uid.startswith(LOCAL_ID_PREFIX):  # one role: the one from here
+        conn.execute("UPDATE bindings SET revoked_at = ? WHERE subject_kind = 'user' AND subject_id = ? AND revoked_at IS NULL AND role_id != 'emergency_open'", (now, uid))
+        b = _give(conn, uid, rows["binding"], now)
+        conn.execute("INSERT INTO arx_system_admins(user_id, state, binding_id, by_user, at) VALUES (?, 'appointed', ?, ?, ?)", (uid, b["id"], b["assigned_by"], now))
+        return
+    if is_system_admin(conn, uid):
+        return
+    blocks = "role_id = 'system_admin' AND effect = 'deny' AND revoked_at IS NULL AND scope_type = 'installation' AND scope_id = '*'"
+    conn.execute(f"UPDATE bindings SET revoked_at = ? WHERE subject_kind = 'user' AND subject_id = ? AND {blocks}", (now, uid))
+    conn.execute(f"DELETE FROM group_members WHERE user_id = ? AND group_id IN (SELECT subject_id FROM bindings WHERE subject_kind = 'group' AND {blocks})", (uid,))
+    if not is_system_admin(conn, uid):  # the binding of before, or - the role came with a group that does not give it any more - one of their own
+        _give(conn, uid, rows["binding"], now)
+
+
+def _give(conn: sqlite3.Connection, uid: str, row: dict[str, Any] | None, now: str) -> dict[str, Any]:
+    from ..db import new_id, permission_revision
+
+    b = row or {"id": new_id(), "subject_kind": "user", "subject_id": uid, "role_id": ROLE, "scope_type": INSTALLATION[0], "scope_id": INSTALLATION[1], "effect": "allow",
+                "permission_revision": permission_revision(conn), "assigned_by": None, "created_at": now, "expires_at": None, "revoked_at": None}
+    conn.execute(f"INSERT OR REPLACE INTO bindings({', '.join(b)}) VALUES ({', '.join('?' * len(b))})", tuple(b.values()))  # nothing refers to a binding's row
+    return b
+
+
+class NoAdministratorLeft(ValueError):
+    """The restore is refused and everything goes back (the routes roll a ValueError back)."""
+
+    def __init__(self) -> None:
+        super().__init__("the restore would leave no administrator of the home system")
+        self.user_message = t("rbac.restore_no_admin")
+
+
+def keep_one(conn: sqlite3.Connection, before: Today) -> None:
+    from ..rbac import admin_count
+
+    if before.count and not admin_count(conn):
+        raise NoAdministratorLeft()
 
 
 def _has_role(conn: sqlite3.Connection, user_id: str) -> bool:
