@@ -27,6 +27,7 @@ const KNOWN: [what: 'out' | 'cut' | 'scroll', where: RegExp, upTo: number, why: 
   ['out', /^sw-app button/, 8, 'the dot of the state stands on the corner of the button'],
   ['out', / sw-dropdown$|^sw-dropdown button\.chip$|^sw-segmented button$/, 4, 'the ring around a control'],
   ['out', /^(mc-overview div\.tools|elec-control-page mc-overview|infra-electricity elec-control-page|sw-page div\.(body|actions))$/, 3, 'the same ring, at the edge of the box around the control'],
+  ['out', / sw-pager$|^sw-pager span$/, 5, 'the area that a finger presses is larger than the key that is drawn, and is not seen (PAGER-TOUCH-2850)'],
   ['out', /^elec-bill-paper div\.paper$/, 230, 'the turned word of a draft across the page'],
   ['cut', /^elec-bill-paper div\.wrap$/, 45, 'the page is drawn at its full size and made smaller'],
   ['out', /^mc-whole div\.ln$/, 7, 'the key "this board only" stands in the margin of its head, inside the frame (whole-styles.ts, .solo)'],

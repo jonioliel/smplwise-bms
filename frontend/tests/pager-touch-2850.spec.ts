@@ -3,7 +3,7 @@ import { EL, open } from './electricity-ui';
 import { SKINS_UNDER_TEST } from './helpers/frozen-skins';
 
 // PAGER-TOUCH-2850: the keys that turn the pages of a list (sw-pager, one component for every list) are 44 px where a finger is likely, and never under 32 px
-// for a mouse, in every skin. The list of the electricity bills stands for all of them. Needs the Vite DEV server (the electricity harness page).
+// for a mouse, in every skin, and they take no more room than the keys that are drawn. The list of the electricity bills stands for all of them. Needs the Vite DEV server (the electricity harness page).
 //   npx playwright test tests/pager-touch-2850.spec.ts --project=desktop
 
 const WINDOWS = [
@@ -27,6 +27,10 @@ for (const w of WINDOWS) {
           const b = (await key.boundingBox())!;
           expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(w.least - 0.5);
         }
+        // the room of the pager is the room of the keys that are drawn, and not of what is pressed: the row it stands in is not made higher
+        const drawn = await pager.locator('.key').first().evaluate((el) => (el as HTMLElement).offsetHeight);
+        expect(drawn).toBeLessThanOrEqual(40);
+        expect(await pager.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeLessThanOrEqual(drawn + 1);
         await next.click();
         await expect(pager.locator('[data-pager-at]')).toHaveText(/^2 \/ \d+$/);
       });
