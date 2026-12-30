@@ -3,6 +3,7 @@ import { roomLabels } from '../src/api/room-labels';
 import { scopeTree, type SiteBuilding } from '../src/api/home-site';
 import type { ClimateSummary, DeviceArea, DeviceCounts, DeviceTree } from '../src/api/devices';
 import type { Schedule } from '../src/api/schedules';
+import { floorKeyOf } from '../src/electricity/unit-name';
 import { devicesLine, groupSchedules, placeOptions } from '../src/screens/schedules-logic';
 import { areasOfFloor, matchFloors } from '../src/xsection/xs-model';
 
@@ -57,4 +58,13 @@ test('a floor that took a name of ours stays on the floor of the map that has th
   // a name that is on two floors of the home system is no guess
   const two = tree({ ...floorOf('1', [ONE]), name: 'קומת הנהלה', level: null as unknown as number, map_floors: ['g'] }, { ...floorOf('2', [TWO]), name: 'גלריה', level: null as unknown as number });
   expect(matchFloors(ours, two).get('g')!.how).toBeNull();
+});
+
+test('a meter is listed under the floor the server says, and by itself when its name leads to two floors', () => {
+  const place = { floor_id: 'p2', floor_name: 'קומה 2', building_id: 'b', building_name: 'מבנה', unit_id: null, unit_label: null, unit_kind: null };
+  const named = new Map([['קומה 2', 'f1']]);
+  expect(floorKeyOf({ ...place, home_floor_id: 'f2' }, named)).toBe('f2');
+  expect(floorKeyOf({ ...place, home_floor_id: null }, named)).toBe('place:p2');
+  expect(floorKeyOf(place, named)).toBe('f1');
+  expect(floorKeyOf(place, new Map())).toBe('place:p2');
 });
