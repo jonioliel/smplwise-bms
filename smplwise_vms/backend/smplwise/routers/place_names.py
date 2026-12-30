@@ -14,14 +14,16 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import now_iso
 from ..errors import conflict
 from ..rbac import Principal, authorize, require
-from ..services import catalog_store, ha_sync, zones_store
+from ..services import catalog_store, ha_sync, place_guard, zones_store
 from ..services import place_names as svc
 from ..wire import place_names as W
 from ..wire import wire
 from ._common import rid as _rid
+from .catalog import P_CONTENT
 from .floor_sub_areas import _require_edit
 
 router = APIRouter()
+ON_MAP = {"floor": P_CONTENT, "area": "placement.edit"}  # what the map itself asks for the name of a floor and of a room, on that floor
 
 
 class PlaceNameIn(BaseModel):
@@ -33,7 +35,7 @@ class PlaceNameIn(BaseModel):
 
 def _doc(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> dict[str, Any]:
     p, m = svc.read(conn, kind, place_id), svc.on_map(conn, kind, place_id)
-    if m is not None and kind == "area" and not authorize(conn, principal, "placement.edit", ("floor", m["floor_id"])).allowed:
+    if m is not None and not authorize(conn, principal, ON_MAP[kind], ("floor", m["floor_id"])).allowed:
         m = None
     return {**p, "map": {"name": m["name"], "place": m["place"], "together": bool(m["alone"]) and m["name"] == p["name"]} if m else None}
 
@@ -51,9 +53,17 @@ def give_place_name(kind: svc.Kind, place_id: str, body: PlaceNameIn, request: R
     _require_edit(conn, principal)
     svc.read(conn, kind, place_id)
     linked = _linked(conn, principal, kind, place_id) if body.with_map else None  # before anything is written: a refusal commits what was
+    guard = place_guard.PlaceGuard(conn, principal)
     before, after, source = svc.give(conn, kind, place_id, body.name, principal.user_id)
+    if linked is not None and kind == "floor":
+        catalog_store.patch_row(conn, "floors", linked["id"], {"name": after}, now_iso())
+    elif linked is not None:
+        zones_store.patch_zone(conn, linked["id"], {"name": after, "revision": linked["revision"] + 1, "updated_at": now_iso()})
+    guard.check()
     if linked is not None:
-        _name_on_map(conn, principal, request, kind, linked, after)
+        on = "floor" if kind == "floor" else "zone"
+        audit(conn, actor=principal, action=f"{on}.update", decision="allowed", resource_type=on, resource_id=linked["id"], request_id=_rid(request),
+              details={"name": after, "before": linked["name"], "via": "home.place"})
     audit(conn, actor=principal, action="home.place.rename" if after != source else "home.place.rename_reset", decision="allowed", resource_type=f"ha_{kind}", resource_id=place_id,
           request_id=_rid(request), details={"before": before, "after": after, "source": source, "with_map": body.with_map})
     background.add_task(_told)
@@ -64,18 +74,8 @@ def _linked(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, plac
     m = svc.on_map(conn, kind, place_id)
     if m is None:
         raise conflict("place_not_on_map", "המקום לא מקושר למקום אחד במפה. השם לא שונה.")
-    if kind == "area":
-        require(conn, principal, "placement.edit", ("floor", m["floor_id"]))
+    require(conn, principal, ON_MAP[kind], ("floor", m["floor_id"]))
     return m
-
-
-def _name_on_map(conn: sqlite3.Connection, principal: Principal, request: Request, kind: svc.Kind, m: dict[str, Any], name: str) -> None:
-    if kind == "floor":
-        catalog_store.patch_row(conn, "floors", m["id"], {"name": name}, now_iso())
-    else:
-        zones_store.patch_zone(conn, m["id"], {"name": name, "revision": m["revision"] + 1, "updated_at": now_iso()})
-    audit(conn, actor=principal, action="floor.update" if kind == "floor" else "zone.update", decision="allowed", resource_type="floor" if kind == "floor" else "zone", resource_id=m["id"],
-          request_id=_rid(request), details={"name": name, "before": m["name"], "via": "home.place"})
 
 
 def _told() -> None:

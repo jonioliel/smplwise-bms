@@ -18,10 +18,12 @@ from typing import Any
 import pytest
 from conftest import as_user, bind, seed_tree
 from fastapi.testclient import TestClient
+from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
+from test_place_guard_2830 import _link, _off, _zone, w  # noqa: F401 - the people and the buildings of the place check
 
 from smplwise.db import now_iso
 from smplwise.main import create_app
-from smplwise.services import backup, ha_client, ha_sync, mapping_auto, meter_places, meter_totals, plan_area_links, switch_protection
+from smplwise.services import backup, ha_client, ha_sync, mapping_auto, meter_places, meter_totals, place_guard, plan_area_links, switch_protection
 from smplwise.services import home_mapping_store as mapping
 
 API = "/api/v1"
@@ -331,6 +333,48 @@ def test_a_place_of_several_rooms_on_the_map_is_not_offered_as_one(app, c):
     assert c.get(url("area", "r12")).json()["map"] is None
     assert c.put(url("area", "r12"), json={"name": "משרד", "with_map": True}).status_code == 409
     assert shown(app)["r12"] == "חדר 12", "both or none"
+
+
+def test_a_person_with_a_place_of_his_own_rules_names_a_room_and_the_map_together(w):  # noqa: F811
+    """The place check of the map's writes (PLACE-GUARD-2830) is held around both names: they are kept together, and what he may do stays as it was."""
+    zone = _zone(w, "a")
+    assert _link(w, zone, "lobby")("lead").status_code in (200, 201)
+    assert _off(w, "near", "light.lobby") == 403
+    name = lambda: w["c"].get(url("area", "lobby")).json()["name"]  # noqa: E731
+    on_map = lambda: next(z["name"] for z in w["c"].get(f"{API}/floors/{w['a']}/zones").json()["zones"] if z["id"] == zone["id"])  # noqa: E731
+    r = w["c"].put(url("area", "lobby"), json={"name": "כניסה ראשית", "with_map": True}, headers=as_user("near"))
+    assert r.status_code == 200, r.text
+    assert (name(), on_map(), _off(w, "near", "light.lobby")) == ("כניסה ראשית", "כניסה ראשית", 403)
+
+
+def test_a_refusal_of_the_place_check_takes_both_names_back(w, monkeypatch):  # noqa: F811
+    zone = _zone(w, "a")
+    assert _link(w, zone, "lobby")("lead").status_code in (200, 201)
+    before = w["c"].get(url("area", "lobby")).json()["name"]
+    monkeypatch.setattr(place_guard.PlaceGuard, "freed", lambda self: ("devices.control", "light.lobby"))
+    r = w["c"].put(url("area", "lobby"), json={"name": "כניסה ראשית", "with_map": True}, headers=as_user("near"))
+    assert (r.status_code, r.json()["details"]["reason"]) == (403, "place_kept"), r.text
+    assert w["c"].get(url("area", "lobby")).json()["name"] == before
+    assert next(z["name"] for z in w["c"].get(f"{API}/floors/{w['a']}/zones").json()["zones"] if z["id"] == zone["id"]) == zone["name"]
+
+
+def test_the_map_takes_the_name_only_from_who_edits_that_floor(settings, app, c):
+    ids = seed_tree(c)
+    link_floor(app, "f2", ids["floor2"])
+    zone(app, ids["floor2"], "חדר 12", "r12")
+    bind(c, settings, "manager", "system_admin", "installation", "*")
+    r = c.post(f"{API}/access/roles", json={"name": "תוכן", "permissions": ["site.content.configure", "placement.edit"], "sensitive": []})
+    assert r.status_code in (200, 201), r.text
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES ('d1', 'user', 'dev-manager', ?, 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (r.json()["id"], ids["floor2"]))
+    was = rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"])
+    for kind, pid in (("floor", "f2"), ("area", "r12")):
+        before = c.get(url(kind, pid)).json()["name"]
+        assert c.get(url(kind, pid), headers=as_user("manager")).json()["map"] is None
+        assert c.put(url(kind, pid), json={"name": "שם אחר", "with_map": True}, headers=as_user("manager")).status_code == 403
+        assert c.get(url(kind, pid)).json()["name"] == before, "both or none"
+    assert rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"]) == was
 
 
 def test_a_name_that_is_taken_changes_nothing_on_the_map(app, c):

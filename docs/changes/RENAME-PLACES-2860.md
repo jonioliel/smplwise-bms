@@ -13,7 +13,7 @@ The floors and the rooms come from the home system, and every refresh writes the
 - A room that is gone keeps its name for when it is back.
 - The same name is refused in one floor and taken on another. Two floors of one name are refused. A pair that the home system itself has is neither refused nor changed, and giving a name back is never refused.
 - A floor or a room that is linked to one place of the map can take the name there in the same step: both or none. `map.together` says whether the two names are the same today.
-- Whoever may configure the content of every site gives the names, as with the sub-areas; the room of the map needs its own permission too. Audited as `home.place.rename` and `home.place.rename_reset`.
+- Whoever may configure the content of every site gives the names, as with the sub-areas; the map takes the name by the same rules as its own editor. Audited as `home.place.rename` and `home.place.rename_reset`.
 - The names are in the project backup. An archive from before them does not empty them.
 - An older version writes the names of the home system again and ignores the rest; the way back to this version brings ours.
 - Text that was written with a name (the audit log, old calls) stays as it was written.
