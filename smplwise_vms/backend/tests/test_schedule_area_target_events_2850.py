@@ -361,6 +361,43 @@ def test_some_of_the_places_were_deleted_and_each_is_said_once(world):
     assert {n["state"] for n in notices(app, "schedule.partial")} == {"resolved"}
 
 
+@pytest.mark.parametrize("first", ["place", "right"])
+def test_a_deleted_place_and_a_lost_right_are_over_each_by_itself(world, first):
+    app, _s, c, fake, _tr = world
+    floor_manager(c, "dana", "climate.bedroom_1", "climate.bedroom_2", "climate.living_room")
+    sid = made(c, on_place(target=aim(("area", "sch_bedrooms"), ("area", "sch_living")), times=("13:05:00",)), "dana")["id"]
+    cooling(app)
+
+    def right(on: bool) -> None:
+        with app.state.db.connection() as conn:
+            conn.execute("UPDATE map_anchors SET resource_id = ? WHERE resource_id = ?", ("climate.bedroom_2", "x") if on else ("x", "climate.bedroom_2"))
+
+    def room(on: bool) -> None:
+        with app.state.db.connection() as conn:
+            if on:
+                conn.execute("INSERT INTO ha_areas SELECT * FROM kept_areas")
+            else:
+                conn.execute("CREATE TABLE kept_areas AS SELECT * FROM ha_areas WHERE area_id = 'sch_living'")
+                conn.execute("DELETE FROM ha_areas WHERE area_id = 'sch_living'")
+                conn.execute("UPDATE ha_entities SET area_id = NULL, area_name = NULL WHERE area_id = 'sch_living'")
+
+    def still() -> list[bool]:
+        """Of each notice that is open: whether it is of the place."""
+        return ["Living room" in n["body"] for n in notices(app, "schedule.partial") if n["state"] != "resolved"]
+
+    right(False)
+    room(False)
+    fake.tick(301)
+    assert sorted(still()) == [False, True], runs(c, sid)
+    (room if first == "place" else right)(True)
+    fake.tick(86400)
+    assert still() == [first == "right"]
+    if first == "right":  # lost again: that is new
+        right(False)
+        fake.tick(86400)
+        assert sorted(still()) == [False, True] and len(notices(app, "schedule.partial")) == 3
+
+
 def test_the_whole_place_was_deleted_and_it_is_said_once(world):
     app, _s, c, fake, _tr = world
     sid = made(c, on_place(target=aim(("area", "sch_bedrooms")), times=("13:05:00",)))["id"]

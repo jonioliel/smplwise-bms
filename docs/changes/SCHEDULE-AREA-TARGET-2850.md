@@ -54,8 +54,8 @@ out by hand.
   target (`left_json`). The sign that the component did it itself: Arx was connected when it went, at the end of the slot; or its switch is off since the end of the
   slot. Then it is made up for within the ten minutes. It went while Arx was not connected, and there is no sign: it is `unsure`, not done, with a notice. Deleted or
   turned off by a person through Arx, or off before its hour: nothing is said.
-- A place that was deleted. All of them: the run is `gone`. Some of them: the others go on. The managers hear once of each, not after every run, until a run is whole
-  again; the same for a lost right. The review list has `place_gone` as long as it lasts.
+- A place that was deleted. All of them: the run is `gone`. Some of them: the others go on. The managers hear once of each, not after every run; the
+  same for a lost right. Each notice is closed by the first run in which it does not hold. The review list has `place_gone` as long as it lasts.
 - A schedule whose target Arx does not have (an older backup was restored, or it was copied or changed outside Arx) does nothing when its hour comes. The managers get
   one notice, and the list and the review list have the warning `place_unknown`.
 - The component starts a slot in its middle when a schedule is saved. More than ten minutes after the start, and the start was before the save: the run is `before_save`,
