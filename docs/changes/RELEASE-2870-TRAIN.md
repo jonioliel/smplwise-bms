@@ -79,4 +79,15 @@ On a PC, one job at a time, up to e284938b5a.
 | server: `test_mfa_stepup_gates_2490`, `test_gate_always_run`, `test_backup_left_out_2820`, `test_restore_keeps_removed_2810`, `test_wall_alarm_state_2870`, `test_page_routes_2770`, `test_safety_link_2870`, `test_whatsapp_who_gets_2870`, `test_emergency_unlock_first_2870`, `test_main_refused_sub_2840` | PASS |
 | server: `test_get_routes_read_conn`, `test_restore_signin_notice_2870` | stopped after 10 minutes on a busy PC, no result |
 
-NOT_RUN: the build, the specs that need it (the end of the sentence about the limit is one of them), the pictures of the interface, the rest of the server's tests, a real device.
+On the server, a round of its own (not the gate) on 3e0098e2c0, in the night of 31.12.2026. It still runs; the parts that ended:
+
+| Part | Result |
+|---|---|
+| emergency: `unit-emergency-sending-fix-2870`, `unit-emergency-unlock-first-2870`, `unit-emergency-never-waits-2850`, `unit-emergency`, `unit-door-emergency-roles-emrole-295`, `unit-i18n-arru-completeness-2550` | 108 passed, 1 failed: `i18n/wall-alarm` was not in the list of the catalogues of four languages; listed in df8ebf09c4 |
+| `unit-wall-alarm-2870` | 43 passed |
+| server: the 28 most important files, the two that stopped on the PC among them | 1362 passed |
+| `unit-safety-link-2870` ("in English" too), `unit-notifications`, `unit-alerts-reach-2820` | 62 passed |
+| `unit-whatsapp-who-gets-2870`, `unit-shift-not-chosen-2870`, `unit-notify-whatsapp` | 26 passed |
+| `unit-home-sending-2870`, `unit-home-bill-year-2870`, `unit-home-bill-card-2870` | 49 passed |
+
+No result yet: the build, the specs that need it (the end of the sentence about the limit is one of them), the pictures of the interface, the other 137 files of the server's tests. NOT_RUN: the full gate, a real device.
