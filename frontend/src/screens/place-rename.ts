@@ -14,7 +14,7 @@ import { bidi } from '../i18n/bidi';
 import { tr } from '../i18n/msg/place-names';
 
 /** What a menu asks a new name for. `name` and `floor`: of a sub-area, which has no name but ours; the server tells the rest of the others. */
-export interface RenameTarget {
+interface RenameTarget {
   kind: PlaceKind;
   id: string;
   name?: string;
