@@ -72,6 +72,8 @@ export class ScheduleActions extends LitElement {
   @state() private dialog: Dialog | null = null;
   /** What a copy of a schedule on a place changes, when another person saved it. */
   @state() private copyNote: string[] = [];
+  /** Until it is known whose schedule is copied, the copy waits: the line about the rights comes before the press. */
+  @state() private copyWait = false;
   private copyToken = 0;
 
   static styles = [...automationsStyles, css`
@@ -181,12 +183,13 @@ export class ScheduleActions extends LitElement {
   /** A copy of a schedule on a place acts by the rights of whoever makes it, and an active one is active at once. */
   private async readCopy(s: Schedule): Promise<void> {
     const token = ++this.copyToken, t = s.target;
-    const say = (lines: string[]) => { if (token === this.copyToken) this.copyNote = lines; };
+    const say = (lines: string[]) => { if (token === this.copyToken) { this.copyNote = lines; this.copyWait = false; } };
     say([]);
     if (!t) return;
+    this.copyWait = true;
     try {
       const now = await getScheduleTarget(s.id);
-      if (isMine(now.saved_by)) return;
+      if (isMine(now.saved_by)) return say([]);
       say(copyTexts(null, null));
       // asked as a new schedule, the way the server judges a copy
       const next = await previewTarget({ places: t.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: t.kinds.map((k) => k.value), excluded: t.excluded, slots: t.slots });
@@ -335,7 +338,7 @@ export class ScheduleActions extends LitElement {
         <label class="fld">${tr('שם העותק')}<input class="inp" type="text" maxlength="80" .value=${live(d.name)} data-copy-name @input=${(e: Event) => (this.dialog = { ...d, name: (e.target as HTMLInputElement).value })} /></label>
         ${this.copyNote.length ? html`<div role="status" data-copy-rights>${this.copyNote.map((x) => html`<p>${x}</p>`)}</div>` : nothing}
         ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
-        ${this.buttons('copy', tr('שכפול'), tr('משכפל…'), d, () => void this.submit(), { disabled: !d.name.trim() })}
+        ${this.buttons('copy', tr('שכפול'), tr('משכפל…'), d, () => void this.submit(), { disabled: !d.name.trim() || this.copyWait })}
       </div></sw-dialog>`;
     // lowering: S4's dialog, by tag (the summary sentence, the checkbox and - when the panel needs it - the code field)
     return html`<schedule-lowering-dialog .open=${true} .summary=${d.summary} .needsCode=${d.needsCode} @confirm=${(e: CustomEvent<{ alarm_code: string | null }>) => void this.confirmLowering(e)} @close=${this.close}></schedule-lowering-dialog>`;

@@ -3,7 +3,7 @@ import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type T
 import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
 import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
 import {
-  apartText, askedOf, closedKinds, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, rightsText, runText, slotsForDevices, slotsForPlace,
+  apartText, askedOf, asStored, closedKinds, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, problemsShown, rightsText, runText, slotsForDevices, slotsForPlace,
   takeoverTexts, targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
@@ -211,4 +211,20 @@ test('a schedule whose place is not in the system says so, and never the name of
   expect(devicesLine(s)).toBe('המקום לא נמצא במערכת');
   expect(slotChips(slot, s)).toMatchObject([{ label: 'אזור שלם', devices: ['המקום לא נמצא במערכת'] }]);
   expect(slotSegments([slot])[0].title).toBe('22:00 · אזור שלם · המקום לא נמצא במערכת');
+});
+
+test('the hours are sent in the order that the server holds while they are the same ones, and an answer is read back in the order on the screen', () => {
+  const plan = (turns: ('on' | 'off')[], ...starts: string[]) => ({ ...emptyDraft(), slots: starts.map((start) => ({ start, stop: null, actions: [] })), target: { places: [{ kind: 'floor' as const, id: '1' }], kinds: ['lighting'], excluded: [], slots: turns } });
+  const held = plan(['on', 'off', 'on'], 'sunset+00:00:00', '18:00:00', '06:00:00');
+  const seen = { ...plan(['on', 'off', 'on'], '06:00:00', '18:00:00', 'sunset+00:00:00'), name: 'אחר' };
+  const { draft, shown } = asStored(seen, held);
+  expect(draft).toEqual({ ...held, name: 'אחר' });
+  expect(shown).toEqual([2, 1, 0]);
+  expect(problemsShown([{ path: 'slots[0].start', code: 'x', message: '' }, { path: 'target.slots[2]', code: 'x', message: '' }, { path: 'name', code: 'x', message: '' }, { code: 'x', message: '' }], shown).map((p) => p.path)).toEqual(['slots[2].start', 'target.slots[0]', 'name', undefined]);
+  // another hour, another action, one more or one less: as on the screen
+  for (const d of [plan(['on', 'off', 'on'], '06:00:00', '18:05:00', 'sunset+00:00:00'), plan(['off', 'off', 'on'], '06:00:00', '18:00:00', 'sunset+00:00:00'), plan(['on', 'off'], '06:00:00', '18:00:00')]) expect(asStored(d, held).draft).toBe(d);
+  // a new schedule, and one on devices
+  expect(asStored(seen, null).draft).toBe(seen);
+  const { target: _, ...devices } = seen;
+  expect(asStored(devices, held).draft).toBe(devices);
 });

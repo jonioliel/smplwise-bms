@@ -125,6 +125,7 @@ import { getScheduleTarget, getTargetPlaces, isMine, placeKey, previewTarget, sa
 import './schedule-target-section';
 import {
   askedOf,
+  asStored,
   closedKinds,
   effectLines,
   membersIn,
@@ -135,6 +136,7 @@ import {
   placeUnknown,
   placeUnknownText,
   placeWords,
+  problemsShown,
   rightsText,
   takeoverTexts,
   slotsForDevices,
@@ -254,8 +256,8 @@ export class ScheduleEditor extends LitElement {
   /** The target as it is saved: who saved it and how many it holds by their rights. */
   @state() private savedWho: SavedTargetNow | null = null;
   private savedWhoFor = '';
-  /** The target that the server holds at `baseRevision`; after a conflict it may differ from the baseline. */
-  private held: TargetSpec | null = null;
+  /** The schedule on a place as the server holds it at `baseRevision`, its hours in the order of the server; after a conflict it may differ from the baseline. */
+  private held: ScheduleDraft | null = null;
   /** A save that waits for a word, because it would put the rights of this person in place of another's. */
   @state() private taking: (Takeover & { split: boolean }) | null = null;
   @state() private pickerMembers = false;
@@ -905,6 +907,17 @@ export class ScheduleEditor extends LitElement {
     return { ...d, name: (d.name ?? '').trim() === '' ? (this.creating ? '' : d.name ?? '') : d.name, slots: plainSlots(d.slots), ...(target ? { target: specOf(target, d.slots) } : {}) };
   }
 
+  /** What goes to the server: the hours of a schedule on a place in the order it holds them (`asStored`). */
+  private sent(d = this.currentDraft()) {
+    return asStored(d, this.creating ? null : this.held);
+  }
+
+  private async askPreview(d: ScheduleDraft): Promise<PreviewResult> {
+    const { draft, shown } = this.sent(d);
+    const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6);
+    return { ...p, errors: problemsShown(p.errors, shown), warnings: problemsShown(p.warnings, shown), upcoming: p.upcoming.map((u) => ({ ...u, slot_index: shown[u.slot_index] ?? u.slot_index })) };
+  }
+
   private get dirty(): boolean {
     if (this.loading || !this.loadedFor) return false;
     if (this.override) return true;
@@ -1038,7 +1051,7 @@ export class ScheduleEditor extends LitElement {
     this.kinds = s.target?.kinds ?? [];
     this.draft = { ...d, slots: sorted(slots, this.sunNow).slots };
     this.baseline = this.currentDraft();
-    this.held = this.baseline.target ?? null;
+    this.held = d.target ? d : null;
     this.taking = null;
     this.override = null;
     this.conflict = null;
@@ -1458,8 +1471,8 @@ export class ScheduleEditor extends LitElement {
 
   /** Ask who the target holds now, once for each state of it: the saved one with its history, a changed one as it would be. */
   private askWho() {
-    const target = this.loading ? null : this.currentDraft().target ?? null;
-    const saved = !!target && !this.creating && sameTarget(target, this.held);
+    const target = this.loading ? null : this.sent().draft.target ?? null;
+    const saved = !!target && !this.creating && sameTarget(target, this.held?.target);
     const key = target ? `${this.loadedFor}|${saved ? this.baseRevision : ''}|${JSON.stringify(target)}` : '';
     if (key === this.whoFor) return;
     this.whoFor = key;
@@ -1513,7 +1526,7 @@ export class ScheduleEditor extends LitElement {
 
   /** What a save of these targets changes when another person saved the place: the schedule acts by the rights of the last one who saved it. Null when nothing changes hands. */
   private async takeover(targets: (TargetSpec | null | undefined)[]): Promise<Takeover | null> {
-    const next = this.held && !this.creating ? targets.find((t) => !!t && !sameTarget(t, this.held)) : null;
+    const next = this.held && !this.creating ? targets.find((t) => !!t && !sameTarget(t, this.held?.target)) : null;
     if (!next) return null;
     let now = this.savedWho;
     try {
@@ -1531,7 +1544,7 @@ export class ScheduleEditor extends LitElement {
   /** The same for the draft as it is, once both lists are here: said in the side before anybody presses "save". */
   private get takes(): Takeover | null {
     const t = this.draft.target, now = this.savedWho;
-    if (this.creating || this.readOnly || !t || !now || !this.held || isMine(now.saved_by) || sameTarget(this.currentDraft().target, this.held) || !this.who || this.who === now) return null;
+    if (this.creating || this.readOnly || !t || !now || !this.held || isMine(now.saved_by) || sameTarget(this.sent().draft.target, this.held.target) || !this.who || this.who === now) return null;
     return { by: now.saved_by, before: membersIn(now).length, after: membersIn(this.who).length };
   }
 
@@ -1578,7 +1591,7 @@ export class ScheduleEditor extends LitElement {
     }
     const token = ++this.previewToken;
     try {
-      const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6);
+      const p = await this.askPreview(draft);
       if (token === this.previewToken) {
         this.previewFor = draft;
         this.preview = p;
@@ -1630,12 +1643,12 @@ export class ScheduleEditor extends LitElement {
       if (JSON.stringify(same) === JSON.stringify(plainSlots(this.draft.slots)) && turns(this.override.slots) === turns(this.draft.slots)) this.override = null;
       else {
         const plan = planSplit(this.currentDraft(), this.baseline, { days: this.override.days, slots: plainSlots(this.override.slots), turns: this.override.slots.map(turnOf) });
-        await this.askTakeover(plan.ok ? [plan.created.target, plan.originalUpdate?.target] : [], true);
+        await this.askTakeover(plan.ok ? [plan.created, plan.originalUpdate].map((d) => d && this.sent(d).draft.target) : [], true);
         this.splitDialog = { name: `${(this.draft.name ?? '').trim() || tr('תזמון')} · ${this.override.days.map((d) => DAY_SHORT[d]).join(', ')}` };
         return;
       }
     }
-    if (!(await this.askTakeover([this.currentDraft().target], false))) await this.persist();
+    if (!(await this.askTakeover([this.sent().draft.target], false))) await this.persist();
   }
 
   /** Whether the save has to wait for a word about whose rights will count. */
@@ -1654,7 +1667,7 @@ export class ScheduleEditor extends LitElement {
     this.saving = true;
     this.saveError = this.unsure = '';
     try {
-      const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6);
+      const p = await this.askPreview(draft);
       this.previewFor = draft;
       this.preview = p;
       if (!p.valid) {
@@ -1681,7 +1694,7 @@ export class ScheduleEditor extends LitElement {
           this.go(`#/devices/schedules/${encodeURIComponent(r.schedule.id)}`);
         }
       } else {
-        const r = await updateSchedule(this.scheduleId, draft, this.baseRevision, wire);
+        const r = await updateSchedule(this.scheduleId, this.sent(draft).draft, this.baseRevision, wire);
         this.lowering = null;
         this.savedOk = true;
         this.adopt(r.schedule);
@@ -1717,7 +1730,7 @@ export class ScheduleEditor extends LitElement {
         return;
       }
       if (e.code === 'validation' || e.code === 'slots_overlap') {
-        const errs: Problem[] = issuesOf(e); // ADR-019: canonical `problems` first, the legacy `errors` list second
+        const errs: Problem[] = kind === 'save' ? problemsShown(issuesOf(e), this.sent().shown) : issuesOf(e); // ADR-019: canonical `problems` first, the legacy `errors` list second
         this.previewFor = this.currentDraft(); // the server just judged this draft
         this.preview = { ...(this.preview ?? { valid: false, warnings: [], upcoming: [], conditional: false, sensitive: false, lowering: false, requires: { sensitive_permission: false, confirm_lowering: false, alarm_code: false } }), valid: false, errors: errs.length ? errs : [{ path: '', code: e.code, message: e.message }] };
         this.showErrors = true;
@@ -1759,8 +1772,8 @@ export class ScheduleEditor extends LitElement {
         return;
       }
       stage = 'update';
-      if (plan.originalUpdate) await updateSchedule(s.original.id, plan.originalUpdate, s.original.revision, wire);
-      await updateSchedule(s.created.id, { ...plan.created, name: name.trim() || s.created.name }, s.created.revision, wire);
+      if (plan.originalUpdate) await updateSchedule(s.original.id, this.sent(plan.originalUpdate).draft, s.original.revision, wire);
+      await updateSchedule(s.created.id, { ...this.sent(plan.created).draft, name: name.trim() || s.created.name }, s.created.revision, wire);
       this.lowering = null;
       this.splitDialog = null;
       this.savedOk = true;
@@ -1784,7 +1797,8 @@ export class ScheduleEditor extends LitElement {
   private keepMine() {
     if (!this.conflict) return;
     this.baseRevision = this.conflict.current.revision;
-    this.held = draftFromSchedule(this.conflict.current).target ?? null;
+    const now = draftFromSchedule(this.conflict.current);
+    this.held = now.target ? now : null;
     this.savedWho = null;
     this.conflict = null;
     void this.onSave();

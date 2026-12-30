@@ -2,7 +2,7 @@
  * SCHEDULE-AREA-SCREEN-2850: the pure rules of a schedule on a place (no DOM): the tree of places, what a press on one does, what each slot does, the checks before
  * the save, and the lines that the editor, the list and the details share. Who is in the place is always the server's answer, never counted here from a saved list.
  */
-import type { DraftSlot, Problem, Schedule } from '../api/schedules';
+import type { DraftSlot, Problem, Schedule, ScheduleDraft } from '../api/schedules';
 import type { PlaceKind, PlaceOption, PlaceRef, ScheduleTarget, TargetChoice, TargetKind, TargetLeftOut, TargetMember, TargetNow, TargetRun, TargetSpec, Turn } from '../api/schedule-targets';
 import { placeKey } from '../api/schedule-targets';
 import { byRoomNumber } from '../api/sub-areas';
@@ -111,6 +111,25 @@ export const slotsForDevices = (slots: readonly EditSlot[]): EditSlot[] => slots
 
 /** The slots of a draft with what each of them does; a draft on devices is given back as it is. */
 export const withTurns = (slots: readonly DraftSlot[], t: TargetSpec | null | undefined): (DraftSlot & { turn?: Turn })[] => slots.map((s, i) => (t ? { ...s, actions: [], turn: t.slots[i] ?? 'off' } : s));
+
+/**
+ * The draft as it is sent. The hours are shown by the clock, and that order moves with the sun, while the server reads what each hour does by the order it holds. As long as
+ * the hours of a saved schedule on a place are the same ones, they go back in the order of the server. `shown[i]` is where the sent hour `i` is on the screen.
+ */
+export function asStored(d: ScheduleDraft, held: ScheduleDraft | null): { draft: ScheduleDraft; shown: number[] } {
+  const shown = d.slots.map((_, i) => i);
+  if (!d.target || !held?.target || held.slots.length !== shown.length) return { draft: d, shown };
+  const keys = (x: ScheduleDraft) => x.slots.map((s, i) => `${s.start}|${s.stop ?? ''}|${x.target?.slots[i] ?? ''}`);
+  const mine = keys(d), order: number[] = [];
+  for (const k of keys(held)) order.push(mine.findIndex((x, i) => x === k && !order.includes(i)));
+  if (order.includes(-1)) return { draft: d, shown };
+  const { slots, target } = d;
+  return { draft: { ...d, slots: order.map((i) => slots[i]), target: { ...target, slots: order.map((i) => target.slots[i]) } }, shown: order };
+}
+
+/** What the server said of a sent hour, about the hour as it is shown. */
+export const problemsShown = <P extends Problem>(list: readonly P[], shown: readonly number[]): P[] =>
+  list.map((p) => (p.path ? { ...p, path: p.path.replace(/^((?:target\.)?slots\[)(\d+)(?=\])/, (_, a: string, i: string) => `${a}${shown[Number(i)] ?? i}`) } : p));
 
 /** A new slot does the opposite of the last one of the day; the first one turns on, unless nothing there may be turned on. */
 export function nextTurn(slots: readonly EditSlot[], startOf: (s: EditSlot) => number, offOnly: boolean): Turn {

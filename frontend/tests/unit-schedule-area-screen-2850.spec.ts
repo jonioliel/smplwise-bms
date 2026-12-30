@@ -528,6 +528,26 @@ for (const size of SIZES) {
     await expect.poll(() => sent(page)).toHaveLength(2);
   });
 
+  test(`${size.name}: hours that the server holds in another order than the clock go back in its order, so a new name leaves the schedule with the one who saved it`, async ({ page }) => {
+    await boot(page, size);
+    const id = await save(page, draft({ ...FLOOR, slots: ['on', 'off'] }, [time('sunset+00:00:00'), time('18:00:00')]), BY_DANA);
+    const ed = await edit(page, id);
+    await tab(ed, size, 'settings');
+    await expect(ed.locator('[data-target-by]')).toHaveText('פועל לפי ההרשאות של dana.');
+    await ed.locator('[data-editor-name]').fill('שם אחר');
+    // each coming run is told of the hour that is shown there
+    await expect.poll(() => ed.evaluate((el) => {
+      const { preview, draft } = el as unknown as { preview: { upcoming: { at: string; slot_index: number }[] } | null; draft: { slots: { start: string }[] } };
+      return [...new Set((preview?.upcoming ?? []).map((u) => `${new Date(u.at).toTimeString().slice(0, 5)} ${draft.slots[u.slot_index]?.start}`))].sort();
+    })).toEqual(['18:00 18:00:00', '18:12 sunset+00:00:00']);
+    expect(await ed.evaluate((el) => (el as unknown as { draft: { slots: { start: string }[] } }).draft.slots.map((s) => s.start)), 'on the screen by the clock').toEqual(['18:00:00', 'sunset+00:00:00']);
+    await expect(ed.locator('[data-target-takes]')).toHaveCount(0);
+    await ed.locator('[data-editor-save]').click();
+    await expect.poll(() => sent(page)).toHaveLength(1);
+    const [now] = (await sent(page)) as unknown as { name: string; slots: { start: string }[]; target: { slots: string[] } }[];
+    expect([now.name, now.slots.map((s) => s.start), now.target.slots]).toEqual(['שם אחר', ['sunset+00:00:00', '18:00:00'], ['on', 'off']]);
+  });
+
   test(`${size.name}: one of two places was deleted, and a change is refused: the deleted one is still named and can be removed`, async ({ page }) => {
     await boot(page, size);
     const id = await save(page, draft({ ...FLOOR, places: [...FLOOR.places, { kind: 'area', id: 'west' }] }, [time('22:00:00')]));
@@ -690,6 +710,46 @@ for (const size of SIZES)
     await expect((await copy(dana)).locator('[data-copy-rights] p')).toHaveText(['העותק יפעל לפי ההרשאות שלך.']);
   });
 
+test('one day edited by itself: the days that stay keep the hours in the order of the server', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft({ ...FLOOR, slots: ['on', 'off'] }, [time('sunset+00:00:00'), time('18:00:00')]), BY_DANA);
+  const ed = await edit(page, id);
+  await expect(ed.locator('[data-target-by]')).toHaveText('פועל לפי ההרשאות של dana.');
+  await ed.locator('[data-editor-name]').fill('שם אחר');
+  await ed.locator('[data-split-start]').click();
+  await ed.locator('[data-add-slot]').click();
+  await ed.locator('[data-editor-save]').click();
+  await expect(ed.locator('[data-split-takes]'), 'the day by itself has another hour').toBeVisible();
+  await ed.locator('[data-split-ok]').click();
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  const [stays, day] = (await sent(page)) as unknown as { slots: { start: string }[]; target: { slots: string[] } }[];
+  expect([stays.slots.map((s) => s.start), stays.target.slots]).toEqual([['sunset+00:00:00', '18:00:00'], ['on', 'off']]);
+  expect(day.slots).toHaveLength(3);
+});
+
+test('a copy waits until it is known whose schedule it is, and not for the numbers; a failed answer lets it go on', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]), BY_DANA);
+  const open = (fail: boolean) => page.evaluate(async ({ id, fail }) => {
+    const w = window as unknown as Demo & { was?: Demo['store'][string] };
+    const was = (w.was ??= w.store.targetNow.bind(w.store));
+    w.store.targetNow = async (x) => { await new Promise<void>((r) => (w.hold = r)); if (fail) throw new Error('no connection'); return was(x); };
+    w.store.targetPreview = () => new Promise(() => undefined);
+    document.querySelector('schedule-actions')?.remove();
+    (document.body.appendChild(document.createElement('schedule-actions')) as unknown as { copy: (s: unknown) => void }).copy(await w.store.get(id));
+  }, { id, fail });
+  const d = page.locator('schedule-actions [data-dialog="copy"]');
+  for (const fail of [false, true]) {
+    await open(fail);
+    await expect(d.locator('[data-copy-name]')).toBeVisible();
+    await expect(d.locator('[data-copy-confirm]')).toBeDisabled();
+    await page.waitForFunction(() => !!(window as unknown as Demo).hold);
+    await page.evaluate(() => { const w = window as unknown as Demo; w.hold!(); w.hold = undefined; });
+    await expect(d.locator('[data-copy-rights] p')).toHaveText(['העותק יפעל לפי ההרשאות שלך.']);
+    await expect(d.locator('[data-copy-confirm]')).toBeEnabled();
+  }
+});
+
 test('a copy of my own schedule on a place, and of one on devices, says nothing of rights', async ({ page }) => {
   await boot(page, DESKTOP);
   for (const d of [draft(FLOOR, [time('22:00:00')]), draft(null, [time('22:00:00', { service: 'light.turn_off', entity_id: 'light.yard', data: {} })])]) {
@@ -706,5 +766,6 @@ test('a copy of my own schedule on a place, and of one on devices, says nothing 
     }, id);
     await expect(page.locator('schedule-actions [data-copy-name]')).toBeVisible();
     await expect(page.locator('schedule-actions [data-copy-rights]')).toHaveCount(0);
+    await expect(page.locator('schedule-actions [data-copy-confirm]')).toBeEnabled();
   }
 });
