@@ -40,3 +40,18 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
 
 `tests/test_schedule_area_climate_on.py`, `tests/test_schedule_area_climate_api.py`; `frontend/tests/unit-schedule-area-climate.spec.ts`, and the last part of
 `unit-schedule-target-logic-2850.spec.ts`.
+
+## Measured (30.12, on the runner, with a home platform that answers after a set time)
+
+| Devices | Answer to a call | Report of the new state | Result |
+|---|---|---|---|
+| 473 lights, off | 0.05 / 0.3 / 1 s | at once | all sent, the last call after 4 / 19 / 61 s |
+| 40 / 120 air conditioners, on with a mode, a temperature and a speed | 0.3 s | 2 s | all complete, 8 / 26 s |
+| 500 air conditioners, the same | 0.05 s | 0.5 s | all complete, 25 s |
+| 500 air conditioners, the same | 0.3 s | 2 s | all complete, 114 s |
+| 500 air conditioners, the same | 1 s | 5 s | 200 got a call within the two minutes of a run and 160 got all of theirs; the notices say 300 without a call and 40 not confirmed |
+
+## Joining the next release
+
+The files 0284 and 0285 are in the next release, so `test_migration_numbers_2750`, `test_migration_numbers_2820` and `test_migrations_263_upgrade` are red on this branch by itself: they ask for a
+sequence without a gap. `db.GUARDED_MIGRATIONS` needs all of 0284, 0285 and 0286, and `schedules-logic.ts` needs both the places of a schedule and the rooms by their ids.
