@@ -54,11 +54,40 @@ class ScheduleTargetPlace(ExactModel):
     state: PlaceState
 
 
+class ScheduleTargetClimate(ExactModel):
+    """What a slot that turns on asks of the air conditioners."""
+    hvac_mode: str
+    temperature: float | None
+    fan_mode: str | None
+
+
 class ScheduleTargetSlot(ExactModel):
-    """`count`: the devices the slot acts for. `send`: those not in the asked state now."""
+    """`count`: the devices the slot acts for. `send`: those not in the asked state now. Air conditioners: `no_mode` do not have the mode and are not turned on (they are not in
+    `count`); `other_temperature` get the nearest one they take; `no_temperature` and `no_fan` are turned on without it."""
     action: Action
+    climate: ScheduleTargetClimate | None
     count: int
     send: int
+    no_mode: int
+    other_temperature: int
+    no_temperature: int
+    no_fan: int
+
+
+class ScheduleTargetClimateChoice(ExactModel):
+    value: str
+    count: int
+
+
+class ScheduleTargetClimateOptions(ExactModel):
+    """What can be asked of the `count` air conditioners that are in, and how many of them take it."""
+    count: int
+    modes: list[ScheduleTargetClimateChoice]
+    fan_modes: list[ScheduleTargetClimateChoice]
+    temperature_count: int
+    min_temp: float | None
+    max_temp: float | None
+    step: float
 
 
 class ScheduleTargetPreview(ExactModel):
@@ -67,11 +96,23 @@ class ScheduleTargetPreview(ExactModel):
     left_out: list[ScheduleTargetLeftOut]
     places: list[ScheduleTargetPlace]
     slots: list[ScheduleTargetSlot]
+    climate: ScheduleTargetClimateOptions | None
 
 
 class ScheduleTargetExcluded(ExactModel):
     registry_id: str
     name: str | None
+
+
+class ScheduleTargetRunClimate(ExactModel):
+    """An air conditioner that did not get all that was asked. `other_temperature`: the nearest one, that it got instead."""
+    entity_id: str
+    name: str
+    area_name: str | None
+    no_mode: bool
+    other_temperature: float | None
+    no_temperature: bool
+    no_fan: bool
 
 
 class ScheduleTargetRunDetail(ExactModel):
@@ -90,6 +131,7 @@ class ScheduleTargetRunDetail(ExactModel):
     by_person: int = 0
     by_later: int = 0
     not_sent: int = 0
+    climate: list[ScheduleTargetRunClimate] = []
     away_from: str | None = None
     away_to: str | None = None
 

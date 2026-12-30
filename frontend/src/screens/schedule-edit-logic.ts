@@ -32,7 +32,8 @@ import {
   type SunTimes,
   type UpcomingRun,
 } from '../api/schedules';
-import { normalTarget, type Turn } from '../api/schedule-targets';
+import { normalTarget, type ClimateWish, type Turn } from '../api/schedule-targets';
+import { wishWords } from './schedule-target-climate';
 import { tokensOf } from './schedule-grid-logic';
 import { tr } from '../i18n/msg/automation';
 
@@ -595,6 +596,7 @@ interface SplitOverride {
   slots: DraftSlot[];
   /** What these slots do in a schedule on a place. */
   turns?: Turn[];
+  climate?: (ClimateWish | null)[];
 }
 
 type SplitPlan =
@@ -625,7 +627,7 @@ export function planSplit(draft: ScheduleDraft, original: ScheduleDraft, overrid
   if (!days.length || !remaining.length) return { ok: false, error: tr('בחרו חלק מהימים בלבד (לא את כולם ולא אף יום).') };
   const afterSplit: ScheduleDraft = { ...original, weekdays: tokensOf(remaining) };
   const linked: ScheduleDraft = { ...draft, weekdays: tokensOf(remaining) };
-  const created: ScheduleDraft = { ...draft, weekdays: tokensOf(days), slots: override.slots, ...(draft.target ? { target: { ...draft.target, slots: override.turns ?? draft.target.slots } } : {}) };
+  const created: ScheduleDraft = { ...draft, weekdays: tokensOf(days), slots: override.slots, ...(draft.target ? { target: { ...draft.target, slots: override.turns ?? draft.target.slots, climate: override.turns ? override.climate : draft.target.climate } } : {}) };
   return { ok: true, days, remaining, afterSplit, originalUpdate: sameDraft(linked, afterSplit) ? null : linked, created };
 }
 
@@ -798,6 +800,8 @@ export interface EditSlot extends IntentSlot {
   uid: string;
   /** SCHEDULE-AREA-SCREEN-2850: what the slot does in a schedule on a place; it then has no actions. */
   turn?: Turn;
+  /** ... and what it then asks of the air conditioners there. */
+  climate?: ClimateWish | null;
 }
 
 let uidSeq = 0;
@@ -903,7 +907,7 @@ export function compareDrafts(mine: ScheduleDraft, theirs: ScheduleDraft, names:
   const slots = (d: ScheduleDraft) =>
     d.slots.length
       ? d.slots
-          .map((s, i) => `${formatTime(parseTime(s.start))}${s.stop ? `–${formatTime(parseTime(s.stop))}` : ''}: ${d.target ? (d.target.slots[i] === 'on' ? tr('הדלקה') : tr('כיבוי')) : s.actions.map((a) => `${actionLabel(a)} · ${names(a.entity_id)}`).join(', ') || '—'}`)
+          .map((s, i) => `${formatTime(parseTime(s.start))}${s.stop ? `–${formatTime(parseTime(s.stop))}` : ''}: ${d.target ? `${d.target.slots[i] === 'on' ? tr('הדלקה') : tr('כיבוי')}${d.target.climate?.[i] ? ` · ${wishWords(d.target.climate[i]!)}` : ''}` : s.actions.map((a) => `${actionLabel(a)} · ${names(a.entity_id)}`).join(', ') || '—'}`)
           .join('\n')
       : tr('ללא משבצות');
   push(tr('משבצות'), slots(mine), slots(theirs));

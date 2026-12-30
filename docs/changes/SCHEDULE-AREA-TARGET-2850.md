@@ -9,11 +9,11 @@ comes. A device that joins the place later joins the schedule by itself when it 
 out by hand.
 
 - Kinds: lighting, air conditioners and fans, heating, outlets, switches, screens and players.
-- Through a place, air conditioners, heating and screens and players are only turned off.
+- Through a place, heating and screens and players are only turned off. Air conditioners too, until `SCHEDULE-AREA-CLIMATE.md`.
 - At most 500 devices. A place with more is refused when saving, and does not run.
 
 ## The owner's answers
-1. Air conditioners through a place: off only.
+1. Air conditioners through a place: off only. Replaced on 30.12: they are turned on too (`SCHEDULE-AREA-CLIMATE.md`).
 2. Arx did not run at the hour: up to ten minutes late it still acts. Later it is skipped, with a notice.
 3. Whoever chose the place lost the right to part of it: it goes on with the rest, and the managers get a notice.
    A device this person could not operate on the day the place was saved, and that never was in the target since, is not a loss.

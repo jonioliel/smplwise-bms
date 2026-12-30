@@ -82,13 +82,23 @@ class DraftPlaceModel(BaseModel):
     id: StrictStr = Field(min_length=1, max_length=120)
 
 
+class DraftClimateModel(BaseModel):
+    """What a slot that turns on asks of the air conditioners of the place."""
+    model_config = ConfigDict(extra="forbid")
+    hvac_mode: StrictStr = Field(min_length=1, max_length=20)
+    temperature: Union[StrictInt, StrictFloat, None] = None
+    fan_mode: StrictStr | None = Field(default=None, max_length=40)
+
+
 class DraftTargetModel(BaseModel):
-    """SCHEDULE-AREA-TARGET-2850: a whole floor, sub-area or room instead of devices; `slots`: what each slot of the draft does."""
+    """SCHEDULE-AREA-TARGET-2850: a whole floor, sub-area or room instead of devices; `slots`: what each slot of the draft does; `climate`: what each asks of the
+    air conditioners, null for nothing."""
     model_config = ConfigDict(extra="forbid")
     places: list[DraftPlaceModel] = Field(default_factory=list, max_length=200)
     kinds: list[StrictStr] = Field(default_factory=list, max_length=40)
     excluded: list[StrictStr] = Field(default_factory=list, max_length=2000)
     slots: list[StrictStr] = Field(default_factory=list, max_length=200)
+    climate: list[DraftClimateModel | None] = Field(default_factory=list, max_length=200)
 
 
 class ScheduleDraftModel(BaseModel):

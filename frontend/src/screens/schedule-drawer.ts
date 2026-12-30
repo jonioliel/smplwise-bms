@@ -192,7 +192,7 @@ export class ScheduleActions extends LitElement {
       if (isMine(now.saved_by)) return say([]);
       say(copyTexts(null, null));
       // asked as a new schedule, the way the server judges a copy
-      const next = await previewTarget({ places: t.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: t.kinds.map((k) => k.value), excluded: t.excluded, slots: t.slots });
+      const next = await previewTarget({ places: t.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: t.kinds.map((k) => k.value), excluded: t.excluded, slots: t.slots, climate: t.climate });
       say(copyTexts(membersIn(now).length, membersIn(next).length));
     } catch {
       say(copyTexts(null, null)); // true for whoever saved it; without a number

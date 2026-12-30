@@ -6,10 +6,11 @@ import {
   apartText, askedOf, asStored, closedKinds, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, problemsShown, rightsText, runText, slotsForDevices, slotsForPlace,
   takeoverTexts, targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
+import { choicesOf, runNotes, typedTemperature, wishNotes, wishWords, withMode } from '../src/screens/schedule-target-climate';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
 
 // SCHEDULE-AREA-SCREEN-2850 (docs/changes/SCHEDULE-AREA-SCREEN-2850.md): the rules of a schedule on a floor, a sub-area or a room. Every name is invented.
-const KINDS: TargetKind[] = [{ value: 'lighting', label: 'תאורה', off_only: false }, { value: 'climate', label: 'מיזוג', off_only: true }, { value: 'screens', label: 'טלוויזיות ונגנים', off_only: true }];
+const KINDS: TargetKind[] = [{ value: 'lighting', label: 'תאורה', off_only: false }, { value: 'climate', label: 'מיזוג', off_only: false }, { value: 'screens', label: 'טלוויזיות ונגנים', off_only: true }];
 const place = (kind: PlaceOption['kind'], id: string, parent_id: string | null, counts: Record<string, number> = {}): PlaceOption => ({ kind, id, name: `שם ${id}`, parent_id, counts });
 // the floor and the sub-area "2" carry the same id on purpose
 const PLACES = [place('floor', '1', null), place('floor', '2', null), place('sub_area', '2', '2'), place('area', 'a', '2', { lighting: 3, climate: 1 }), place('area', 'b', '2', { lighting: 2 }), place('area', 'c', '1', { climate: 4 }), place('area', 'd', null, { lighting: 1 })];
@@ -109,11 +110,11 @@ test('the checks before the save: a place, a kind, and no turning on for what ma
   const codes = (t: typeof T) => targetProblems(t, KINDS).map((p) => `${p.path} ${p.code}`);
   expect(codes(T)).toEqual([]);
   expect(codes({ ...T, places: [], kinds: [] })).toEqual(['target.places required', 'target.kinds required']);
-  expect(codes({ ...T, kinds: ['climate', 'screens'] })).toEqual(['slots[0].actions off_only']);
-  expect([onlyOff(['climate'], KINDS), onlyOff(['climate', 'lighting'], KINDS), onlyOff([], KINDS), onlyOff(['new-kind'], KINDS)]).toEqual([true, false, false, false]);
-  expect(askedOf({ ...T, kinds: ['climate'] }, KINDS).slots).toEqual(['off']);
+  expect(codes({ ...T, kinds: ['screens'] })).toEqual(['slots[0].actions off_only']);
+  expect([onlyOff(['screens'], KINDS), onlyOff(['screens', 'climate'], KINDS), onlyOff([], KINDS), onlyOff(['new-kind'], KINDS)]).toEqual([true, false, false, false]);
+  expect(askedOf({ ...T, kinds: ['screens'] }, KINDS).slots).toEqual(['off']);
   expect(askedOf({ ...T, slots: [] }, KINDS).slots).toEqual(['off']);
-  expect(askedOf(T, KINDS)).toBe(T);
+  expect(askedOf(T, KINDS)).toEqual({ ...T, climate: [null, null] });
   const ctx = { creating: false, meta: new Map(), sun: null, original: null, lockedConditions: [] };
   const d = { ...emptyDraft(), name: 'שם', weekdays: ['daily' as const], slots: [{ start: '08:00:00', stop: null, actions: [] }] };
   expect(validateDraft({ ...d, target: { ...T, slots: ['on'] } }, ctx).errors).toEqual([]);
@@ -121,12 +122,12 @@ test('the checks before the save: a place, a kind, and no turning on for what ma
 });
 
 test('what is only turned off is said in a sentence', () => {
-  const all = [...KINDS, { value: 'heating', label: 'חימום', off_only: true }, { value: 'new', label: 'משהו חדש', off_only: true }];
-  expect(leftOnText(['climate', 'lighting'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים שבו.');
-  expect(leftOnText(['climate', 'screens'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים ואת הטלוויזיות והנגנים שבו.');
-  expect(leftOnText(['climate', 'screens', 'heating'], all)).toBe('באזור שלם אפשר רק לכבות את המזגנים, את הטלוויזיות והנגנים ואת החימום שבו.');
+  const all = [{ value: 'heating', label: 'חימום', off_only: true }, ...KINDS, { value: 'new', label: 'משהו חדש', off_only: true }];
+  expect(leftOnText(['heating', 'climate', 'lighting'], all)).toBe('באזור שלם אפשר רק לכבות את החימום שבו.');
+  expect(leftOnText(['climate', 'screens', 'heating'], all)).toBe('באזור שלם אפשר רק לכבות את החימום ואת הטלוויזיות והנגנים שבו.');
+  expect(leftOnText(['heating', 'screens', 'new'], all)).toBe('באזור שלם אפשר רק לכבות את החימום, את הטלוויזיות והנגנים ואת משהו חדש שבו.');
   expect(leftOnText(['new'], all)).toBe('באזור שלם אפשר רק לכבות את משהו חדש שבו.');
-  expect(leftOnText(['lighting'], all)).toBe('');
+  expect(leftOnText(['lighting', 'climate'], all)).toBe('');
 });
 
 test('a split gives each half what its own slots do', () => {
@@ -227,4 +228,58 @@ test('the hours are sent in the order that the server holds while they are the s
   expect(asStored(seen, null).draft).toBe(seen);
   const { target: _, ...devices } = seen;
   expect(asStored(devices, held).draft).toBe(devices);
+});
+
+// ------------------------------------------------------------------------------------------------ SCHEDULE-AREA-CLIMATE
+
+const COOL = { hvac_mode: 'cool', temperature: 24, fan_mode: null };
+const OPTIONS = { count: 3, modes: [{ value: 'cool', count: 3 }, { value: 'dry', count: 1 }], fan_modes: [{ value: 'High', count: 2 }], temperature_count: 3, min_temp: 16, max_temp: 30, step: 1 };
+
+test('air conditioners need a mode only when nothing else there can be turned on', () => {
+  const codes = (t: Parameters<typeof targetProblems>[0]) => targetProblems(t, KINDS).map((p) => `${p.path} ${p.code}`);
+  expect(codes({ ...T, kinds: ['climate', 'screens'] })).toEqual(['slots[0].actions climate_mode']);
+  expect(codes({ ...T, kinds: ['climate'], climate: [COOL, null] })).toEqual([]);
+  expect(codes(T)).toEqual([]);
+  expect(askedOf({ ...T, kinds: ['climate'] }, KINDS).slots, 'the list is asked for also before the mode is chosen').toEqual(['off', 'off']);
+  expect(askedOf({ ...T, kinds: ['climate'], climate: [COOL, null] }, KINDS)).toMatchObject({ slots: ['on', 'off'], climate: [COOL, null] });
+});
+
+test('what is asked of them is a part of the choice, and goes with its hour', () => {
+  expect(sameTarget({ ...T, climate: [COOL, null] }, { ...T, climate: [{ ...COOL, temperature: 23 }, null] })).toBe(false);
+  expect(sameTarget(T, { ...T, climate: [null, null] })).toBe(true);
+  const hours = [{ start: '08:00:00', stop: null, actions: [] }, { start: '10:00:00', stop: null, actions: [] }];
+  const held = { ...emptyDraft(), slots: hours, target: { ...T, slots: ['on' as const, 'on' as const], climate: [COOL, { ...COOL, hvac_mode: 'dry', temperature: null }] } };
+  const shown = { ...held, slots: [...hours].reverse(), target: { ...held.target, climate: [...held.target.climate].reverse() } };
+  expect(asStored(shown, held).draft).toEqual(held);
+  const other = { ...shown, target: { ...shown.target, climate: [COOL, COOL] } };
+  expect(asStored(other, held).draft, 'another setting is another hour').toEqual(other);
+});
+
+test('an hour that named its air conditioners keeps their setting on a place, and back', () => {
+  const set = (id: string, temperature: number) => ({ service: 'climate.set_temperature', entity_id: id, data: { hvac_mode: 'cool', temperature } });
+  const [one, two] = slotsForPlace([{ uid: 'a', start: '08:00:00', stop: null, actions: [set('climate.a', 24), set('climate.b', 24)] }, { uid: 'b', start: '09:00:00', stop: null, actions: [set('climate.a', 24), set('climate.b', 21)] }]);
+  expect([one.climate, two.climate]).toEqual([COOL, null]);
+  expect(slotsForDevices([one])[0].intent).toEqual({ kind: 'climate', mode: 'cool', temp: 24 });
+});
+
+test('the words, the choices and the edges', () => {
+  expect(wishWords({ ...COOL, fan_mode: 'high' })).toBe('קירור 24° · מאוורר גבוה');
+  expect(wishWords({ hvac_mode: 'dry', temperature: null, fan_mode: null })).toBe('ייבוש');
+  expect(withMode(COOL, 'dry')).toEqual({ hvac_mode: 'dry', temperature: null, fan_mode: null });
+  expect([withMode(COOL, ''), withMode(null, 'heat')]).toEqual([null, { hvac_mode: 'heat', temperature: null, fan_mode: null }]);
+  expect(['', ' ', 'x', '7', '45', '22.5', '22,5'].map((x) => typedTemperature(x, OPTIONS))).toEqual([null, null, null, 16, 30, 22.5, 22.5]);
+  expect(choicesOf(OPTIONS.modes, 3, null, (v) => v).map((x) => x.label)).toEqual(['cool', 'dry (1 מתוך 3)']);
+  expect(choicesOf(OPTIONS.fan_modes, 3, 'high', (v) => v), 'the same speed in other letters is one choice').toEqual([{ value: 'high', label: 'High (2 מתוך 3)' }]);
+  expect(choicesOf(OPTIONS.modes, 3, 'heat', (v) => v).map((x) => x.label), 'one that is not there any more stays while it is chosen').toEqual(['cool', 'dry (1 מתוך 3)', 'heat (0 מתוך 3)']);
+});
+
+test('what the units that do not take all of it do, before and after a run', () => {
+  const now = { state: 'ready', members: [], left_out: [], places: [], climate: OPTIONS, slots: [{ action: 'on', climate: COOL, count: 2, send: 1, no_mode: 1, other_temperature: 2, no_temperature: 0, no_fan: 1 }] } as TargetNow;
+  expect(wishNotes(now, COOL)).toEqual(['מזגן אחד לא תומך במצב הזה, ולכן לא יידלק.', '2 מזגנים יקבלו את הטמפרטורה הקרובה ביותר שהם מאפשרים.', 'מזגן אחד יידלק בלי לשנות את מהירות המאוורר, כי אין לו המהירות הזאת.']);
+  expect(wishNotes(now, { ...COOL, temperature: 20 }), 'an answer for another setting says nothing of this one').toEqual([]);
+  expect(effectLines(now)).toEqual(['הדלקה · קירור 24°: חל על 2 התקנים. אילו פעל עכשיו: 1 ישתנה, 1 כבר במצב הזה.']);
+  const x = (name: string, more: object) => ({ entity_id: name, name, area_name: null, no_mode: false, other_temperature: null, no_temperature: false, no_fan: false, ...more });
+  expect(runNotes({ climate: ['א', 'ב', 'ג', 'ד', 'ה'].map((n) => x(n, { no_mode: true })) })).toEqual(['לא נדלקו, כי אין להם את המצב שנבחר: א, ב, ג ועוד 2.']);
+  expect(runNotes({ climate: [x('א', { other_temperature: 20 }), x('ב', { no_temperature: true })] })).toEqual(['קיבלו את הטמפרטורה הקרובה ביותר: א (20°).', 'נדלקו בלי הטמפרטורה: ב.']);
+  expect(runNotes({})).toEqual([]);
 });

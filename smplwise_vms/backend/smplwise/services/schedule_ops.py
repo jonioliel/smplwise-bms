@@ -252,7 +252,7 @@ def _judge_place(w: W, draft: dict[str, Any], ev: Evaluation, kept: dict[str, An
             else:
                 raise
             return draft
-    return {**draft, "slots": [{**s, "actions": [{k: a[k] for k in ("service", "entity_id", "data")} for a in place_view.actions_of(opened[act], act)]} for s, act in zip(slots, spec["slots"])]}
+    return {**draft, "slots": [{**s, "actions": [{k: a[k] for k in ("service", "entity_id", "data")} for a in place_view.actions_of(opened[act], act)]} for s, act in zip(slots, targets.acts_in(spec))]}
 
 
 def _write_place(w: W, ev: Evaluation, draft: dict[str, Any], schedule_id: str | None = None) -> dict[str, Any]:

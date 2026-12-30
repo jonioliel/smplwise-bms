@@ -13,9 +13,11 @@ from ..errors import ApiError
 from ..rbac import Principal
 from . import device_bulk, ha_bridge, schedule_target_send
 from . import schedule_model as model
+from . import schedule_target_climate as air
 from . import schedule_targets as targets
 from . import schedule_view as view
 from . import schedules as store
+from .schedule_target_climate import OFF, Act
 
 RUNS_SHOWN = 20
 
@@ -27,9 +29,9 @@ def opener_of(ctx: view.Ctx) -> targets.Opener:
     return ctx._opener
 
 
-def _service(kind: str, action: str, domain: str) -> str:
+def _service(kind: str, act: Act, domain: str) -> str:
     k = targets.KINDS[kind]
-    spec = ha_bridge.ACTIONS[dict(device_bulk.KINDS[k.off if action == "off" else str(k.on)])[domain]]
+    spec = ha_bridge.ACTIONS["climate.set_hvac_mode" if act.do == "on" and k.on == targets.CLIMATE_ON else dict(device_bulk.KINDS[k.off if act.do == "off" else str(k.on)])[domain]]
     return f"{spec['domain']}.{spec['service']}"
 
 
@@ -39,13 +41,18 @@ def expand(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any]:
     t = None if core.get("target") else targets.held_by(ctx.conn, core)
     if t is None:
         return core
-    opened = {a: opener_of(ctx).slot(t, t.slots.index(a)) for a in set(t.slots)}
-    return {**core, "slots": [{**s, "actions": actions_of(opened[a], a)} for s, a in zip(core["slots"], t.slots)], "target": t, "opened": opened, "stored": core}
+    opened = {a: opener_of(ctx).slot(t, t.acts.index(a)) for a in set(t.acts)}
+    return {**core, "slots": [{**s, "actions": actions_of(opened[a], a)} for s, a in zip(core["slots"], t.acts)], "target": t, "opened": opened, "stored": core}
 
 
-def actions_of(o: targets.Opened, action: str) -> list[dict[str, Any]]:
+def actions_of(o: targets.Opened, act: Act) -> list[dict[str, Any]]:
     """What a slot does now, as if it named the devices."""
-    return [{"service": _service(o.rows[e]["kind"], action, o.rows[e]["domain"]), "entity_id": e, "data": {}, "unknown_keys": []} for e in o.members]
+    unfit = o.unfit
+    out = [{"service": _service(o.rows[e]["kind"], act, o.rows[e]["domain"]), "entity_id": e, "data": {}, "unknown_keys": []} for e in o.members if e not in unfit]
+    for a in out:
+        if a["service"] == "climate.set_hvac_mode" and act.climate:
+            a["data"] = {"hvac_mode": act.climate.hvac_mode}
+    return out
 
 
 def stored(core: dict[str, Any]) -> dict[str, Any]:
@@ -99,7 +106,7 @@ def summary(ctx: view.Ctx, core: dict[str, Any]) -> dict[str, Any] | None:
         floor = op.there.floors.get(floor_id or "")
         places.append({"kind": p["kind"], "id": p["id"], "name": now["name"], "state": now["state"], "floor_id": floor_id, "floor_name": floor["name"] if floor else None,
                        "area_ids": [r for r in rooms if _wide(ctx) or any(_reads(ctx, e["entity_id"]) for e in op.by_room.get(r, ()))]})
-    return {"places": places, "kinds": _kinds(t.kinds), "slots": t.slots, "excluded": seen_exclusions(ctx, t), "member_count": len(shown(ctx, {e for o in core["opened"].values() for e in o.members}))}
+    return {"places": places, "kinds": _kinds(t.kinds), "slots": t.slots, "climate": air.as_dicts(t.acts), "excluded": seen_exclusions(ctx, t), "member_count": len(shown(ctx, {e for o in core["opened"].values() for e in o.members}))}
 
 
 def _is_on(e: dict[str, Any]) -> bool | None:
@@ -108,8 +115,20 @@ def _is_on(e: dict[str, Any]) -> bool | None:
     return e["state"] not in ("off", "standby")
 
 
-def _listing(ctx: view.Ctx, opened: dict[str, targets.Opened], slots: list[str], joined: dict[str, str]) -> dict[str, Any]:
-    """What both lists share. `opened`: per action."""
+def _slot(act: Act, o: targets.Opened, seen: set[str]) -> dict[str, Any]:
+    short = {e: x for e, x in o.short.items() if e in seen}
+    return {"action": act.do, "climate": act.climate._asdict() if act.climate else None, "count": len(seen.intersection(o.members) - o.unfit), "send": len(seen.intersection(o.send)),
+            "no_mode": sum(x.get("mode") is False for x in short.values()), "other_temperature": sum(x.get("temperature") is not None for x in short.values()),
+            "no_temperature": sum("temperature" in x and x["temperature"] is None for x in short.values()), "no_fan": sum("fan" in x for x in short.values())}
+
+
+def _air(op: targets.Opener, o: targets.Opened | None, seen: Any) -> dict[str, Any] | None:
+    """What can be asked of the air conditioners that are in. `o`: the place as a slot that turns off opens it, so that all of them are there."""
+    return air.options(e for eid, e in o.rows.items() if e["kind"] == "climate" and e["domain"] == "climate" and eid in set(seen)) if o is not None else None
+
+
+def _listing(ctx: view.Ctx, opened: dict[Act, targets.Opened], acts: list[Act], joined: dict[str, str], whole: targets.Opened | None) -> dict[str, Any]:
+    """What both lists share. `opened`: per act. `whole`: as a slot that turns off opens it, when there are air conditioners."""
     op = opener_of(ctx)
     rows: dict[str, dict[str, Any]] = {}
     left: dict[str, dict[str, Any]] = {}
@@ -130,7 +149,8 @@ def _listing(ctx: view.Ctx, opened: dict[str, targets.Opened], slots: list[str],
         "state": next((s for s in states if s not in ("ready", "empty")), "ready" if "ready" in states else "empty"), "members": members,
         "left_out": [{"entity_id": eid, "name": x["name"], "area_name": by_id[eid].get("area_name"), "reason": x["reason"], "reason_label": x["reason_label"]} for eid, x in left.items() if eid in seen and eid not in rows],
         "places": [{"kind": p["kind"], "id": p["id"], "name": p["name"], "state": p["state"]} for p in first.places],
-        "slots": [{"action": a, "count": len(seen.intersection(opened[a].members)), "send": len(seen.intersection(opened[a].send))} for a in slots],
+        "slots": [_slot(a, opened[a], seen) for a in acts],
+        "climate": _air(op, whole, shown(ctx, whole.members) if whole is not None else ()),
     }
 
 
@@ -152,8 +172,10 @@ def preview_payload(ctx: view.Ctx, principal: Principal, spec: dict[str, Any], s
     """What a target opens to for the person who is about to save it. The refusals are the ones saving would give."""
     t: targets.Target | None = visible(ctx, schedule_id).get("target") if schedule_id else None
     joined = _joined(ctx.conn, t.id) if t is not None else {}
-    spec, opened = targets.preview(ctx.conn, principal, spec, opener_of(ctx), t.keys if t is not None else ())
-    return _listing(ctx, opened, spec["slots"], joined)
+    op = opener_of(ctx)
+    spec, opened = targets.preview(ctx.conn, principal, spec, op, t.keys if t is not None else ())
+    whole = (opened.get(OFF) or op.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), OFF)) if "climate" in spec["kinds"] else None
+    return _listing(ctx, opened, targets.acts_in(spec), joined, whole)
 
 
 def _run(ctx: view.Ctx, r: sqlite3.Row) -> dict[str, Any]:
@@ -162,8 +184,16 @@ def _run(ctx: view.Ctx, r: sqlite3.Row) -> dict[str, Any]:
     by_person, by_later = (sum(why == x for why in unsent.values()) for x in (schedule_target_send.PERSON, schedule_target_send.LATER))
     return {"started_at": r["started_at"], "slot": r["slot"], "result": r["result"],
             "detail": {**{k: d[k] for k in ("manual", "gone", "code", "away_from", "away_to") if k in d}, "open": bool(d.get("open")), "by_person": by_person, "by_later": by_later,
-                       "not_sent": len(unsent) - by_person - by_later,
+                       "not_sent": len(unsent) - by_person - by_later, "climate": _less(ctx, d),
                        **{k: len(shown(ctx, d.get(k) or [])) for k in ("members", "sent", "left_out", "lost")}}}
+
+
+def _less(ctx: view.Ctx, d: dict[str, Any]) -> list[dict[str, Any]]:
+    """The air conditioners that did not get all that was asked, by name."""
+    names = {e["entity_id"]: e for e in opener_of(ctx).entities}
+    got = d.get("climate") or {}
+    return [{"entity_id": e, "name": names.get(e, {}).get("name") or e, "area_name": names.get(e, {}).get("area_name"), "no_mode": got[e].get("mode") is False,
+             "other_temperature": got[e].get("temperature"), "no_temperature": "temperature" in got[e] and got[e]["temperature"] is None, "no_fan": "fan" in got[e]} for e in shown(ctx, got)]
 
 
 def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
@@ -173,7 +203,9 @@ def target_payload(ctx: view.Ctx, schedule_id: str) -> dict[str, Any]:
     if t is None:
         raise ApiError(404, "not_found", "התזמון הזה בנוי מהתקנים, לא ממקום.")
     names = {targets.registry_key(e): e.get("name") for e in opener_of(ctx).entities}
-    out = _listing(ctx, core["opened"], t.slots, _joined(ctx.conn, t.id))
+    op = opener_of(ctx)
+    whole = (core["opened"].get(OFF) or op.open(targets.principal_of(ctx.conn, t.saved_by), t.places, t.kinds, set(t.excluded), OFF)) if "climate" in t.kinds else None
+    out = _listing(ctx, core["opened"], t.acts, _joined(ctx.conn, t.id), whole)
     out.update(
         kinds=_kinds(t.kinds), excluded=[{"registry_id": r, "name": names.get(r) or t.excluded[r]} for r in seen_exclusions(ctx, t)],
         saved_by=t.saved_by_username or None, saved_at=t.saved_at,

@@ -104,8 +104,8 @@ const F0 = { floor_id: 'f0', floor_name: 'קומת קרקע' };
 const F1 = { floor_id: 'f1', floor_name: 'קומה 1' };
 
 export const DEMO_ENTITIES: DemoEntity[] = [
-  { entity_id: 'climate.living_room', name: 'מזגן סלון', domain: 'climate', class: 'climate', area_id: 'living', area_name: 'סלון', ...F0, attributes: { hvac_modes: ['off', 'cool', 'heat', 'fan_only'], min_temp: 16, max_temp: 30 } },
-  { entity_id: 'climate.master_bedroom', name: 'מזגן חדר הורים', domain: 'climate', class: 'climate', area_id: 'master', area_name: 'חדר הורים', ...F1, attributes: { hvac_modes: ['off', 'cool', 'heat'], min_temp: 16, max_temp: 30 } },
+  { entity_id: 'climate.living_room', name: 'מזגן סלון', domain: 'climate', class: 'climate', area_id: 'living', area_name: 'סלון', ...F0, attributes: { hvac_modes: ['off', 'cool', 'heat', 'fan_only'], min_temp: 16, max_temp: 30, fan_modes: ['auto', 'low', 'high'] } },
+  { entity_id: 'climate.master_bedroom', name: 'מזגן חדר הורים', domain: 'climate', class: 'climate', area_id: 'master', area_name: 'חדר הורים', ...F1, attributes: { hvac_modes: ['off', 'cool', 'heat'], min_temp: 16, max_temp: 30, fan_modes: ['auto', 'low', 'high'] } },
   { entity_id: 'climate.offices', name: 'מזגן משרדים', domain: 'climate', class: 'climate', area_id: 'offices', area_name: 'משרדים', ...F1, attributes: { hvac_modes: ['off', 'cool', 'heat', 'auto'], min_temp: 16, max_temp: 30 } },
   { entity_id: 'climate.meeting_room', name: 'מזגן חדר ישיבות', domain: 'climate', class: 'climate', area_id: 'meeting', area_name: 'חדר ישיבות', ...F1, attributes: { hvac_modes: ['off', 'cool', 'heat'], min_temp: 16, max_temp: 30 } },
   { entity_id: 'switch.shabbat_lights_living', name: 'תאורת שבת – סלון', domain: 'switch', class: 'switch', area_id: 'living', area_name: 'סלון', ...F0 },

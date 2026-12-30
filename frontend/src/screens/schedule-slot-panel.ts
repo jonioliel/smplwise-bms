@@ -22,10 +22,11 @@ import {
   type MetaMap,
   type TimeKind,
 } from './schedule-edit-logic';
-import type { TargetKind } from '../api/schedule-targets';
+import type { ClimateWish, TargetKind, TargetNow } from '../api/schedule-targets';
+import './schedule-air-fields';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
-import { leftOnText, onlyOff, turnOf, turnWord } from './schedule-target-logic';
+import { leftOnText, onlyAir, onlyOff, turnOf, turnWord, turnWords } from './schedule-target-logic';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/automation';
 
@@ -71,6 +72,8 @@ export class ScheduleSlotPanel extends LitElement {
   /** SCHEDULE-AREA-SCREEN-2850: the names of the places of a schedule on a place, and its kinds; '' for one on devices. */
   @property() onPlace = '';
   @property({ attribute: false }) kinds: TargetKind[] = [];
+  /** ... and the server's answer for it: what its air conditioners take. */
+  @property({ attribute: false }) who: TargetNow | null = null;
   @property({ type: Boolean }) allowNegativeSun = false;
   @property({ type: Boolean }) readOnly = false;
   /** Why this slot's content cannot be edited here (round-tripped untouched). */
@@ -603,7 +606,7 @@ export class ScheduleSlotPanel extends LitElement {
     </div>`;
   }
 
-  /** On a place a slot turns on or off, and nothing else. */
+  /** On a place a slot turns on or off; of the air conditioners it asks also a mode, a temperature and a fan speed. */
   private renderTurn(s: EditSlot) {
     const chosen = this.kinds.map((k) => k.value);
     const now = turnOf(s);
@@ -611,7 +614,11 @@ export class ScheduleSlotPanel extends LitElement {
     return html`<div data-slot-turn><sw-segmented label=${tr('פעולה')} value=${now} ?disabled=${this.readOnly}
         .options=${(['on', 'off'] as const).map((t) => ({ value: t, label: turnWord(t), disabled: t === 'on' && now !== 'on' && onlyOff(chosen, this.kinds), attrs: { 'data-turn': t } }))}
         @change=${(e: CustomEvent<SegmentedChange>) => this.change({ ...s, turn: e.detail.value === 'on' ? 'on' : 'off' })}></sw-segmented>
-      ${off ? html`<div class="unit" data-turn-note>${off}</div>` : nothing}</div>`;
+      ${off ? html`<div class="unit" data-turn-note>${off}</div>` : nothing}</div>
+      ${now === 'on' && chosen.includes('climate')
+        ? html`<schedule-air-fields .value=${s.climate ?? null} .now=${this.who} ?required=${onlyAir(chosen, this.kinds)} ?readonly=${this.readOnly}
+            @wish-change=${(e: CustomEvent<{ value: ClimateWish | null }>) => this.change({ ...s, turn: 'on', climate: e.detail.value })}></schedule-air-fields>`
+        : nothing}`;
   }
 
   render() {
@@ -630,7 +637,7 @@ export class ScheduleSlotPanel extends LitElement {
       <header>
         <div class="ttl">
           <span class="top"><h3>${tr('משבצת {n} מתוך {count}', { n: this.index + 1, count: this.count })}</h3><sw-schedule-markers .sensitive=${sensitive} .lowering=${lowering}></sw-schedule-markers></span>
-          <span class="sum">${this.onPlace ? `${turnWord(turnOf(s))} · ${this.onPlace}` : slotSummary(s, this.meta)}</span>
+          <span class="sum">${this.onPlace ? `${turnWords(turnOf(s), this.kinds.some((k) => k.value === 'climate') ? s.climate : null)} · ${this.onPlace}` : slotSummary(s, this.meta)}</span>
         </div>
         <div class="tools">
           ${this.readOnly

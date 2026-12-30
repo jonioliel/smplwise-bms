@@ -1123,7 +1123,7 @@ export function draftFromSchedule(s: Schedule): ScheduleDraft {
       track: s.conditions.track,
     },
     slots: s.slots.map((sl) => ({ start: sl.start.raw, stop: sl.stop ? sl.stop.raw : null, actions: sl.actions.map((a) => ({ service: a.service, entity_id: a.entity_id, data: { ...a.data } })) })),
-    ...(s.target ? { target: { places: s.target.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: s.target.kinds.map((k) => k.value), excluded: [...s.target.excluded], slots: [...s.target.slots] } } : {}),
+    ...(s.target ? { target: { places: s.target.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: s.target.kinds.map((k) => k.value), excluded: [...s.target.excluded], slots: [...s.target.slots], ...(s.target.climate ? { climate: [...s.target.climate] } : {}) } } : {}),
   };
 }
 

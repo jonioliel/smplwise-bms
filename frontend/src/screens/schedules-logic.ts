@@ -23,7 +23,7 @@ import {
   type SunTimes,
 } from '../api/schedules';
 import type { ScheduleTarget } from '../api/schedule-targets';
-import { isPlaceAction, placeUnknown, placeUnknownText, scheduleTargetLine, targetPlaceNames, targetTouches, turnWord } from './schedule-target-logic';
+import { isPlaceAction, placeUnknown, placeUnknownText, scheduleTargetLine, targetPlaceNames, targetTouches, turnWords } from './schedule-target-logic';
 import { tr } from '../i18n/msg/automation';
 
 // ------------------------------------------------------------------------------------------------ filters (§3.2, §10.2)
@@ -324,7 +324,7 @@ interface ActionChip {
 
 /** A slot's actions grouped by wording ("כיבוי מיזוג" on four devices is one chip, not four). */
 export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities' | 'target'>): ActionChip[] {
-  if (s.target) return [{ label: turnWord(turnAt(s.target, slot)), tone: targetTone(s.target, slot), devices: [targetPlaceNames(s.target)], lowering: false }];
+  if (s.target) return [{ label: turnWords(turnAt(s.target, slot), s.target.climate?.[slot.index]), tone: targetTone(s.target, slot), devices: [targetPlaceNames(s.target)], lowering: false }];
   const map = new Map<string, ActionChip>();
   for (const a of slot.actions) {
     const label = actionLabel(a);
@@ -339,7 +339,7 @@ export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities' | 'ta
 
 /** "כיבוי מיזוג · מזגן סלון", "קירור 25° · מזגן משרדים ועוד 2" - one slot in one line. */
 function slotActionText(slot: ScheduleSlot, nameOf: (id: string | null) => string, target?: ScheduleTarget | null): string {
-  if (target) return `${turnWord(turnAt(target, slot))} · ${targetPlaceNames(target)}`;
+  if (target) return `${turnWords(turnAt(target, slot), target.climate?.[slot.index])} · ${targetPlaceNames(target)}`;
   if (!slot.actions.length) return '';
   const first = slot.actions[0];
   const more = slot.actions.length - 1;

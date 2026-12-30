@@ -135,7 +135,7 @@ for (const size of SIZES) {
       await ed.locator('[data-editor-save]').click();
       await expect.poll(() => sent(page)).toHaveLength(1);
       const [d] = await sent(page);
-      expect(d.target).toEqual({ places: [{ kind: 'floor', id: 'f1' }], kinds: ['lighting'], excluded: ['reg_light.hall_2'], slots: ['off'] });
+      expect(d.target).toEqual({ places: [{ kind: 'floor', id: 'f1' }], kinds: ['lighting'], excluded: ['reg_light.hall_2'], slots: ['off'], climate: [null] });
       expect(d.slots.map((s) => s.actions)).toEqual([[]]);
     });
 
@@ -155,7 +155,7 @@ for (const size of SIZES) {
       await ed.locator('[data-editor-name]').fill('שם אחר');
       await ed.locator('[data-editor-save]').click();
       await expect.poll(() => sent(page)).toHaveLength(1);
-      expect((await sent(page))[0].target).toEqual({ places: [{ kind: 'floor', id: 'f1' }, { kind: 'area', id: 'west' }], kinds: ['lighting'], excluded: ['reg_light.hall_3'], slots: ['off'] });
+      expect((await sent(page))[0].target).toEqual({ places: [{ kind: 'floor', id: 'f1' }, { kind: 'area', id: 'west' }], kinds: ['lighting'], excluded: ['reg_light.hall_3'], slots: ['off'], climate: [null] });
       await expect(ed.locator('[data-editor-save]').getByRole('button'), 'the save has ended').toBeDisabled();
       await expect(ed.locator('[data-editor-save]')).toHaveText('שמירה');
       await side.locator('[data-remove-place="west"]').click();
@@ -258,17 +258,17 @@ test('only what may be turned off: a slot that turns on is an error, and cannot 
   await boot(page, DESKTOP);
   const ed = await edit(page);
   await ed.locator('[data-add-slot]').click();
-  await ed.locator('[data-editor-name]').fill('מיזוג');
+  await ed.locator('[data-editor-name]').fill('מסכים');
   const p = await area(ed);
   await p.locator('[data-kind="lighting"]').click();
   await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
-  await p.locator('[data-kind="climate"]').click();
-  await expect(p.locator('[data-off-only]')).toHaveText('באזור שלם אפשר רק לכבות את המזגנים שבו.');
+  await p.locator('[data-kind="screens"]').click();
+  await expect(p.locator('[data-off-only]')).toHaveText('באזור שלם אפשר רק לכבות את הטלוויזיות והנגנים שבו.');
   await box(p, 'floor:f1').click();
-  await expect(p.locator('[data-area-line]')).toContainText('3 התקנים נכללים עכשיו');
+  await expect(p.locator('[data-area-line]')).toContainText('עכשיו');
   await p.locator('[data-picker-ok]').click();
   await ed.locator('[data-editor-save]').click();
-  await expect(ed.locator('[data-validation-status]')).toContainText('באזור שלם אפשר רק לכבות את המזגנים שבו.');
+  await expect(ed.locator('[data-validation-status]')).toContainText('באזור שלם אפשר רק לכבות את הטלוויזיות והנגנים שבו.');
   expect(await sent(page)).toHaveLength(0);
   await ed.locator('schedule-slot-panel [data-turn="off"]').click();
   await expect(ed.locator('schedule-slot-panel [data-turn="on"]')).toBeDisabled();

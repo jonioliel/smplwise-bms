@@ -9,6 +9,24 @@ import { isApi, session } from './session';
 
 /** What a slot of such a schedule does. */
 export type Turn = 'on' | 'off';
+/** What an hour that turns on asks of the air conditioners; null leaves the temperature or the fan speed as it is. */
+export interface ClimateWish {
+  hvac_mode: string;
+  temperature: number | null;
+  fan_mode: string | null;
+}
+
+/** What can be asked of the `count` air conditioners that are in, and how many of them take each choice. */
+export interface ClimateOptions {
+  count: number;
+  modes: { value: string; count: number }[];
+  fan_modes: { value: string; count: number }[];
+  temperature_count: number;
+  min_temp: number | null;
+  max_temp: number | null;
+  step: number;
+}
+
 export type PlaceKind = 'floor' | 'sub_area' | 'area';
 
 export interface PlaceRef {
@@ -27,12 +45,14 @@ export interface TargetChoice {
 /** The choice as it is sent: with what each slot of the draft does, in the draft's order. */
 export interface TargetSpec extends TargetChoice {
   slots: Turn[];
+  /** What each of them asks of the air conditioners; missing or null: nothing. */
+  climate?: (ClimateWish | null)[];
 }
 
 export interface TargetKind {
   value: string;
   label: string;
-  /** Through a place it is only turned off (an air conditioner, a television). */
+  /** Through a place it is only turned off (heating, a television). */
   off_only: boolean;
 }
 
@@ -56,6 +76,7 @@ export interface ScheduleTarget {
   /** Those that the viewer may see; the server keeps the others when the target is sent back. */
   excluded: string[];
   slots: Turn[];
+  climate?: (ClimateWish | null)[];
   member_count: number;
 }
 
@@ -102,8 +123,11 @@ export interface TargetNow {
   left_out: TargetLeftOut[];
   /** The name is null for a place that is not there any more. */
   places: (PlaceRef & { name: string | null; state: PlaceState })[];
-  /** For each slot: how many devices it applies to, and how many of them are not yet as it leaves them. */
-  slots: { action: Turn; count: number; send: number }[];
+  /** For each slot: how many devices it applies to, and how many of them are not yet as it leaves them. Air conditioners: `no_mode` do not have the mode, so they are not
+   * turned on and not counted; `other_temperature` get the nearest one they take; `no_temperature` and `no_fan` are turned on without it. */
+  slots: { action: Turn; climate?: ClimateWish | null; count: number; send: number; no_mode?: number; other_temperature?: number; no_temperature?: number; no_fan?: number }[];
+  /** null: there are no air conditioners among them. */
+  climate?: ClimateOptions | null;
 }
 
 export interface TargetRun {
@@ -118,6 +142,8 @@ export interface TargetRun {
     not_sent?: number; by_person?: number;
     /** Left to a later start that acts for them; not counted in `not_sent`. */
     by_later?: number;
+    /** The air conditioners that did not get all that was asked. `other_temperature`: what one of them got instead. */
+    climate?: { entity_id: string; name: string; area_name: string | null; no_mode: boolean; other_temperature: number | null; no_temperature: boolean; no_fan: boolean }[];
     /** The time without a connection, when the run was skipped because of it. */
     code?: string;
     away_from?: string | null; away_to?: string | null } | null;
@@ -142,8 +168,12 @@ export const placeKey = (p: PlaceRef): string => `${p.kind}:${p.id}`;
 /** The same choice in one order, so that choosing a place, taking it down and choosing it again is not a change. */
 export function normalTarget(t: TargetSpec | null | undefined): TargetSpec | null {
   if (!t) return null;
-  return { places: [...t.places].map((p) => ({ kind: p.kind, id: p.id })).sort((a, b) => placeKey(a).localeCompare(placeKey(b))), kinds: [...t.kinds].sort(), excluded: [...t.excluded].sort(), slots: [...t.slots] };
+  return { places: [...t.places].map((p) => ({ kind: p.kind, id: p.id })).sort((a, b) => placeKey(a).localeCompare(placeKey(b))), kinds: [...t.kinds].sort(), excluded: [...t.excluded].sort(), slots: [...t.slots],
+    climate: t.slots.map((_, i) => plainWish(t.climate?.[i])) };
 }
+
+const plainWish = (c: ClimateWish | null | undefined): ClimateWish | null => (c ? { hvac_mode: c.hvac_mode, temperature: c.temperature, fan_mode: c.fan_mode } : null);
+export const sameWish = (a: ClimateWish | null | undefined, b: ClimateWish | null | undefined): boolean => JSON.stringify(plainWish(a)) === JSON.stringify(plainWish(b));
 
 export const sameTarget = (a: TargetSpec | null | undefined, b: TargetSpec | null | undefined): boolean => JSON.stringify(normalTarget(a)) === JSON.stringify(normalTarget(b));
 

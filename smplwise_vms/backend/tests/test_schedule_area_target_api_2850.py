@@ -31,7 +31,7 @@ def test_the_places_come_with_a_number_for_each_kind(sched_app):
     rooms = {p["id"]: p for p in body["places"] if p["kind"] == "area"}
     assert {p["id"] for p in body["places"] if p["kind"] == "floor"} == {"sch_ground", "sch_upper"}
     assert rooms["sch_living"]["parent_id"] == "sch_ground" and rooms["sch_bedrooms"]["counts"] == {"climate": 3}
-    assert {k["value"]: k["off_only"] for k in body["kinds"]} == {"lighting": False, "climate": True, "heating": True, "outlets": False, "switches": False, "screens": True}
+    assert {k["value"]: k["off_only"] for k in body["kinds"]} == {"lighting": False, "climate": False, "heating": True, "outlets": False, "switches": False, "screens": True}
 
 
 def test_the_list_before_saving_has_the_whole_floor_and_says_how_many_are_on(sched_app):
@@ -41,7 +41,7 @@ def test_the_list_before_saving_has_the_whole_floor_and_says_how_many_are_on(sch
     body = r.json()
     assert body["state"] == "ready" and [p["name"] for p in body["places"]] == ["First floor", "Living room"]
     assert {"climate.living_room", "climate.bedroom_1", "climate.bedroom_2", "climate.study", "light.office"} <= set(names(body))
-    assert body["slots"] == [{"action": "off", "count": len(body["members"]), "send": 1}]  # only the living room's air conditioner is on
+    assert [(x["action"], x["climate"], x["count"], x["send"]) for x in body["slots"]] == [("off", None, len(body["members"]), 1)]  # only the living room's air conditioner is on
     assert {m["entity_id"] for m in body["members"] if m["on"]} == {"climate.living_room"}
 
 
@@ -58,7 +58,7 @@ def test_a_slot_that_turns_on_counts_only_what_may_be_turned_on(sched_app):
     on, off = body["slots"]
     assert on["count"] == off["count"] - 1
     r = ask(c, spec(("area", "sch_living"), kinds=("climate",), slots=("on", "off")))
-    assert r.status_code == 422, r.text
+    assert r.status_code == 422, "air conditioners are turned on only with a mode"
 
 
 @pytest.mark.parametrize("bad", [spec(("area", "nowhere")), spec(("floor", "nowhere")), spec(("sub_area", "nowhere")), spec(kinds=("lighting",)), spec(("area", "sch_living"), kinds=("locks",)),

@@ -12,6 +12,9 @@ import {
   type MetaMap,
 } from './schedule-edit-logic';
 import { turnOf, turnWord } from './schedule-target-logic';
+import { choicesOf, takesTemperature, typedTemperature, withMode } from './schedule-target-climate';
+import { climateWord } from '../api/devices';
+import type { ClimateWish, TargetNow } from '../api/schedule-targets';
 import { applyTableEdit, tableRows, timeInputText, type TableField } from './schedule-grid-logic';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -52,6 +55,8 @@ export class ScheduleTableView extends LitElement {
   /** SCHEDULE-AREA-SCREEN-2850: the names of the places of a schedule on a place ('' for one on devices), and whether nothing there may be turned on. */
   @property() onPlace = '';
   @property({ type: Boolean }) offOnly = false;
+  /** The air conditioners of the place, when they are among its kinds: what they take, and whether an hour that turns on needs their mode. */
+  @property({ attribute: false }) air: { now: TargetNow | null; required: boolean } | null = null;
   @property({ attribute: false }) pairOf: (index: number) => number | null = () => null;
   @state() private cellError: { uid: string; field: TableField; message: string } | null = null;
 
@@ -311,6 +316,19 @@ export class ScheduleTableView extends LitElement {
     </select>`;
   }
 
+  /** On a place: the mode and the temperature of its air conditioners; the fan speed is chosen in the slot's own panel. */
+  private renderAir(slot: EditSlot, ro: boolean, a: NonNullable<ScheduleTableView['air']>) {
+    const c = slot.climate ?? null, o = a.now?.climate ?? null;
+    const set = (climate: ClimateWish | null) => this.fire('slot-change', { slot: { ...slot, turn: 'on', climate } });
+    return html`<div class="val"><select ?disabled=${ro} data-cell="air-mode" aria-label=${tr('מצב פעולה')} @change=${(e: Event) => set(withMode(c, (e.target as HTMLSelectElement).value))}>
+        <option value="" ?selected=${!c}>${a.required ? tr('בחרו פעולה') : tr('ללא שינוי')}</option>
+        ${choicesOf(o?.modes ?? [], o?.count ?? 0, c?.hvac_mode ?? null, (v) => climateWord('hvac', v)).map((x) => html`<option value=${x.value} ?selected=${x.value === c?.hvac_mode}>${x.label}</option>`)}
+      </select>${c && takesTemperature(c.hvac_mode)
+        ? html`<input class="num" type="number" step=${o?.step ?? 1} min=${o?.min_temp ?? 5} max=${o?.max_temp ?? 35} ?disabled=${ro} data-cell="air-temperature" aria-label=${tr('טמפרטורה')} .value=${c.temperature === null ? '' : String(c.temperature)}
+            @change=${(e: Event) => { const el = e.target as HTMLInputElement, temperature = typedTemperature(el.value, o); el.value = temperature === null ? '' : String(temperature); set({ ...c, temperature }); }} /><span class="unit">°</span>`
+        : nothing}</div>`;
+  }
+
   private setArg(slot: EditSlot, name: string, value: unknown) {
     const g = groupActions(slot.actions)[0];
     if (!g) return;
@@ -389,7 +407,7 @@ export class ScheduleTableView extends LitElement {
                 </select>`}
         ${pair !== null ? html`<span class="chip" title=${tr('משבצת כיבוי בסיום')}>${tr('כיבוי בסיום')}</span>` : nothing}
       </td>
-      <td class="val-cell" data-label=${tr('ערך')} @click=${(e: Event) => e.stopPropagation()}>${groups.length === 1 && !locked ? this.renderValue(slot, ro) : html`<span class="unit">—</span>`}</td>
+      <td class="val-cell" data-label=${tr('ערך')} @click=${(e: Event) => e.stopPropagation()}>${this.onPlace && this.air && !locked && turnOf(slot) === 'on' ? this.renderAir(slot, ro, this.air) : groups.length === 1 && !locked ? this.renderValue(slot, ro) : html`<span class="unit">—</span>`}</td>
       <td class="who ents" data-label=${tr('התקנים')}>${this.onPlace || names.join(', ') || '—'}</td>
       <td class="next" data-label=${tr('הרצה הבאה')}>${this.nextByUid[slot.uid] ?? '—'}</td>
       <td class="acts">

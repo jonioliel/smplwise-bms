@@ -9,7 +9,7 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 - "מי נכלל" lists who is in now by room, who joined since the save, and who is not in and why. A device can be left out and put back.
 - Televisions, amplifiers, speakers and players of the place turn off with a slot that turns off. They are named beside the count before the save, have a group of their own in the
   list of who is in, and each can be left out. A slot that turns on does not take them.
-- Each slot turns on or off. A kind that the server marks as turned off only (air conditioners, heating, televisions and players) is not turned on by a slot; when only such kinds
+- Each slot turns on or off. A kind that the server marks as turned off only (heating, televisions and players; air conditioners until `SCHEDULE-AREA-CLIMATE.md`) is not turned on by a slot; when only such kinds
   are chosen, a slot that turns on is an error.
 - The editor says before the save how many devices the schedule applies to and what it would do now. A place that was deleted is shown with a button that removes it.
 - The details say of each run what was sent and, when it was not done, why (deleted place, no permission, too late, another action, no connection). The numbers are only of devices that

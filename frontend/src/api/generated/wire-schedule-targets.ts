@@ -12,6 +12,29 @@ export interface ScheduleTargetChoice {
   counts: Record<string, number>;
 }
 
+/** What a slot that turns on asks of the air conditioners. */
+export interface ScheduleTargetClimate {
+  hvac_mode: string;
+  temperature: number | null;
+  fan_mode: string | null;
+}
+
+export interface ScheduleTargetClimateChoice {
+  value: string;
+  count: number;
+}
+
+/** What can be asked of the `count` air conditioners that are in, and how many of them take it. */
+export interface ScheduleTargetClimateOptions {
+  count: number;
+  modes: ScheduleTargetClimateChoice[];
+  fan_modes: ScheduleTargetClimateChoice[];
+  temperature_count: number;
+  min_temp: number | null;
+  max_temp: number | null;
+  step: number;
+}
+
 export interface ScheduleTargetExcluded {
   registry_id: string;
   name: string | null;
@@ -67,6 +90,7 @@ export interface ScheduleTargetPreview {
   left_out: ScheduleTargetLeftOut[];
   places: ScheduleTargetPlace[];
   slots: ScheduleTargetSlot[];
+  climate: ScheduleTargetClimateOptions | null;
 }
 
 /**
@@ -78,6 +102,17 @@ export interface ScheduleTargetRun {
   slot: number;
   result: string;
   detail: ScheduleTargetRunDetail;
+}
+
+/** An air conditioner that did not get all that was asked. `other_temperature`: the nearest one, that it got instead. */
+export interface ScheduleTargetRunClimate {
+  entity_id: string;
+  name: string;
+  area_name: string | null;
+  no_mode: boolean;
+  other_temperature: number | null;
+  no_temperature: boolean;
+  no_fan: boolean;
 }
 
 /**
@@ -98,6 +133,7 @@ export interface ScheduleTargetRunDetail {
   by_person?: number;
   by_later?: number;
   not_sent?: number;
+  climate?: ScheduleTargetRunClimate[];
   away_from?: string | null;
   away_to?: string | null;
 }
@@ -108,6 +144,7 @@ export interface ScheduleTargetSaved {
   left_out: ScheduleTargetLeftOut[];
   places: ScheduleTargetPlace[];
   slots: ScheduleTargetSlot[];
+  climate: ScheduleTargetClimateOptions | null;
   kinds: ScheduleTargetKind[];
   excluded: ScheduleTargetExcluded[];
   saved_by: string | null;
@@ -115,11 +152,19 @@ export interface ScheduleTargetSaved {
   runs: ScheduleTargetRun[];
 }
 
-/** `count`: the devices the slot acts for. `send`: those not in the asked state now. */
+/**
+ * `count`: the devices the slot acts for. `send`: those not in the asked state now. Air conditioners: `no_mode` do not have the mode and are not turned on (they are not in
+ * `count`); `other_temperature` get the nearest one they take; `no_temperature` and `no_fan` are turned on without it.
+ */
 export interface ScheduleTargetSlot {
   action: "off" | "on";
+  climate: ScheduleTargetClimate | null;
   count: number;
   send: number;
+  no_mode: number;
+  other_temperature: number;
+  no_temperature: number;
+  no_fan: number;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

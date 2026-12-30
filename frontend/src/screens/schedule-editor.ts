@@ -121,7 +121,7 @@ import { TEMPLATES, templateById, withPreset, type TemplateDraft } from './sched
 import { dateInputLang } from '../api/day-format';
 import { conflictMove, conflictSlotIndex, draftConflicts, warningsHeading, type ConflictRow } from '../api/automations-ext';
 import './automation-ext-dialogs';
-import { getScheduleTarget, getTargetPlaces, isMine, placeKey, previewTarget, sameTarget, type PlaceRef, type SavedTargetNow, type TargetChoice, type TargetKind, type TargetNow, type TargetSpec } from '../api/schedule-targets';
+import { getScheduleTarget, getTargetPlaces, isMine, placeKey, previewTarget, sameTarget, type PlaceRef, type SavedTargetNow, type TargetChoice, type TargetKind, type TargetNow, type ClimateWish, type TargetSpec } from '../api/schedule-targets';
 import './schedule-target-section';
 import {
   askedOf,
@@ -131,6 +131,7 @@ import {
   membersIn,
   nextTurn,
   offAtEnd,
+  onlyAir,
   onlyOff,
   pairedOffTurn,
   placeUnknown,
@@ -145,7 +146,7 @@ import {
   targetLine,
   targetProblems,
   turnOf,
-  turnWord,
+  turnWords,
   withTurns, standsStill,
   type KnownPlace,
   type Takeover,
@@ -250,6 +251,8 @@ export class ScheduleEditor extends LitElement {
   @state() private kinds: TargetKind[] = [];
   /** Who the target holds now, for the draft of `whoFor`. */
   @state() private who: TargetNow | null = null;
+  /** The answer before it: the choices of the air conditioners stay on the screen while the next one is on its way. */
+  private whoBefore: TargetNow | null = null;
   @state() private whoFailed = false;
   /** Why the server refused the choice of the draft. */
   @state() private whoRefused = '';
@@ -1482,7 +1485,7 @@ export class ScheduleEditor extends LitElement {
     this.who = null;
     this.whoFailed = false;
     this.whoRefused = '';
-    if (!target?.places.length || !target.kinds.length) return;
+    if (!target?.places.length || !target.kinds.length) return void (this.whoBefore = null);
     this.whoTimer = window.setTimeout(() => void this.readWho(target, saved, token), 250);
   }
 
@@ -1499,7 +1502,7 @@ export class ScheduleEditor extends LitElement {
       const held = await this.readSaved();
       if (token !== this.whoToken) return;
       const who = saved && held ? held : await previewTarget(askedOf(target, this.kinds), this.creating ? null : this.scheduleId);
-      if (token === this.whoToken) this.who = who;
+      if (token === this.whoToken) this.who = this.whoBefore = who;
     } catch (e) {
       if (token !== this.whoToken) return;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
@@ -1522,6 +1525,15 @@ export class ScheduleEditor extends LitElement {
     const states = new Map(now.places.map((p) => [placeKey(p), p.state]));
     this.places = this.places.map((p) => ({ ...p, state: states.get(placeKey(p)) ?? p.state }));
     return now;
+  }
+
+  /** What each of these hours asks of the air conditioners of the place. */
+  private wishes(slots: readonly EditSlot[]): (ClimateWish | null)[] {
+    return this.draft.target ? specOf(this.draft.target, slots).climate ?? [] : [];
+  }
+
+  private turnText(s: EditSlot): string {
+    return turnWords(turnOf(s), this.wishes([s])[0]);
   }
 
   /** What a save of these targets changes when another person saved the place: the schedule acts by the rights of the last one who saved it. Null when nothing changes hands. */
@@ -1639,10 +1651,10 @@ export class ScheduleEditor extends LitElement {
     }
     if (this.override) {
       const same = plainSlots(this.override.slots);
-      const turns = (list: EditSlot[]) => (this.draft.target ? list.map(turnOf).join() : '');
+      const turns = (list: EditSlot[]) => (this.draft.target ? JSON.stringify([list.map(turnOf), this.wishes(list)]) : '');
       if (JSON.stringify(same) === JSON.stringify(plainSlots(this.draft.slots)) && turns(this.override.slots) === turns(this.draft.slots)) this.override = null;
       else {
-        const plan = planSplit(this.currentDraft(), this.baseline, { days: this.override.days, slots: plainSlots(this.override.slots), turns: this.override.slots.map(turnOf) });
+        const plan = planSplit(this.currentDraft(), this.baseline, { days: this.override.days, slots: plainSlots(this.override.slots), turns: this.override.slots.map(turnOf), climate: this.wishes(this.override.slots) });
         await this.askTakeover(plan.ok ? [plan.created, plan.originalUpdate].map((d) => d && this.sent(d).draft.target) : [], true);
         this.splitDialog = { name: `${(this.draft.name ?? '').trim() || tr('תזמון')} · ${this.override.days.map((d) => DAY_SHORT[d]).join(', ')}` };
         return;
@@ -1745,7 +1757,7 @@ export class ScheduleEditor extends LitElement {
   /** "עריכה רק ל…" saved: split first (the server copies the schedule for the chosen days), then write the halves. */
   private async persistSplit(name: string, confirmed = false, alarmCode: string | null = null) {
     if (!this.override) return;
-    const plan = planSplit(this.currentDraft(), this.baseline, { days: this.override.days, slots: plainSlots(this.override.slots), turns: this.override.slots.map(turnOf) });
+    const plan = planSplit(this.currentDraft(), this.baseline, { days: this.override.days, slots: plainSlots(this.override.slots), turns: this.override.slots.map(turnOf), climate: this.wishes(this.override.slots) });
     if (!plan.ok) {
       this.saveError = plan.error;
       this.splitDialog = null;
@@ -1832,7 +1844,7 @@ export class ScheduleEditor extends LitElement {
     const g = groupActions(s.actions);
     const locked = !!this.lockedUids[s.uid];
     const first = g[0];
-    const title = this.draft.target ? turnWord(turnOf(s)) : !first ? tr('בחרו פעולה') : `${actionLabel({ service: first.service, data: first.data })}${g.length > 1 ? ` +${g.length - 1}` : ''}`;
+    const title = this.draft.target ? this.turnText(s) : !first ? tr('בחרו פעולה') : `${actionLabel({ service: first.service, data: first.data })}${g.length > 1 ? ` +${g.length - 1}` : ''}`;
     const st = parseTime(s.start);
     const sp = s.stop ? parseTime(s.stop) : null;
     // "שקיעה +00:30" keeps its sign after the offset: an LRM in front of the sign (the word before it is right-to-left)
@@ -2026,6 +2038,7 @@ export class ScheduleEditor extends LitElement {
             .pairOf=${this.pairOf}
             .onPlace=${this.placeName()}
             .offOnly=${onlyOff(this.draft.target?.kinds ?? [], this.kinds)}
+            .air=${this.draft.target?.kinds.includes('climate') ? { now: this.who ?? this.whoBefore, required: onlyAir(this.draft.target.kinds, this.kinds) } : null}
             @slots-change=${(e: CustomEvent<{ slots: EditSlot[]; uid: string }>) => this.setWork(e.detail.slots, e.detail.uid)}
             @slot-change=${(e: CustomEvent<{ slot: EditSlot }>) => this.onSlotChange(e.detail.slot)}
             @slot-select=${(e: CustomEvent<{ uid: string }>) => (this.selected = e.detail.uid)}
@@ -2075,6 +2088,7 @@ export class ScheduleEditor extends LitElement {
         .canPair=${!!this.offFor(i)}
         .onPlace=${this.placeName()}
         .kinds=${this.draft.target ? this.targetWords(this.draft.target).kinds : []}
+        .who=${this.who ?? this.whoBefore}
         .canCopyDays=${!!resolveDays(this.draft.weekdays)}
         @slot-change=${(e: CustomEvent<{ slot: EditSlot }>) => this.onSlotChange(e.detail.slot)}
         @slot-delete=${() => this.removeAt(i)}
@@ -2215,7 +2229,7 @@ export class ScheduleEditor extends LitElement {
   private slotSummaryText(index: number): string {
     const s = this.draft.slots[index];
     if (!s) return '';
-    if (this.draft.target) return `${turnWord(turnOf(s))} · ${this.placeName()}`;
+    if (this.draft.target) return `${this.turnText(s)} · ${this.placeName()}`;
     const g = groupActions(s.actions)[0];
     if (g && this.lostPlace) return `${actionLabel({ service: g.service })} · ${placeUnknownText()}`;
     return g ? `${actionLabel({ service: g.service, data: g.data })} · ${g.entities.map((e) => (e ? this.meta.get(e)?.name ?? e : '')).join(', ')}` : '';
@@ -2250,7 +2264,7 @@ export class ScheduleEditor extends LitElement {
   private compareTargets(other: Schedule) {
     const mine = this.draft.target;
     const theirs = draftFromSchedule(other).target;
-    const bare = (t: TargetSpec | null | undefined) => (t ? { ...t, slots: [] } : null);
+    const bare = (t: TargetSpec | null | undefined) => (t ? { ...t, slots: [], climate: [] } : null);
     if (sameTarget(bare(mine), bare(theirs))) return [];
     const words = (places: readonly { name: string }[], kinds: readonly TargetKind[], left: number) => `${targetLine(places, kinds)}${left ? ` · ${tt('הוחרגו {n}', { n: left })}` : ''}`;
     const m = mine ? this.targetWords(mine) : null;

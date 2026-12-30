@@ -1,0 +1,42 @@
+# SCHEDULE-AREA-CLIMATE - a schedule on a whole floor, sub-area or room turns air conditioners on
+
+Over `SCHEDULE-AREA-TARGET-2850` and `SCHEDULE-AREA-SCREEN-2850`. Owner answer of 30.12, which replaces the first answer of 29.12 ("air conditioners: off only"): through a place air
+conditioners are also turned on, with a mode, a temperature and a fan speed. Heating and televisions and players stay off only. No new permission, no migration, no change of the bridge.
+
+## What it does
+
+An hour that turns on asks the air conditioners of the place for a mode and, if the person wants, a temperature and a fan speed. The units are not alike, so when the hour comes:
+
+| The unit | What happens |
+|---|---|
+| does not have the mode | it is not turned on and gets no command; the run says so by name |
+| the temperature is outside its range, or between its steps | it gets the nearest one that it takes |
+| takes no temperature, or counts in Fahrenheit | it is turned on without a temperature |
+| does not have the fan speed | it is turned on and keeps its own speed |
+| is already as asked | it gets nothing; when only a part is missing, only that part |
+
+- An hour that turns on without a mode leaves the air conditioners as they are. When nothing else in the chosen kinds can be turned on, a mode is required.
+- "Dry" and "fan only" take no temperature.
+- A fan that is not an air conditioner belongs to the same kind. It is turned off with the place, and is never turned on by it.
+- Rights, exclusions, protected devices and joining by itself are as they were. A setting is a part of the choice: whoever changes it is the one the schedule acts for.
+
+## How it works
+
+- `services/schedule_target_climate.py` holds the rules without a database: the wish of an hour (`Climate`), what an hour does (`Act`), how a unit takes it (`fit`), what it does not get
+  (`short`), its calls (`steps`), and what a place offers (`options`).
+- The calls are those of a unit's own card: `climate.set_hvac_mode`, `climate.set_temperature`, `climate.set_fan_mode`, each signed and confirmed by itself. They go out as the phases that
+  `device_bulk.run` already has: the mode of all units of the part, then the temperatures, then the fans, with at most 8 seconds between two phases. The mode is first because many units
+  forget a temperature that they get while they are off.
+- `device_bulk.run` got two optional arguments, and nobody else uses them: `settle_s`, the longest wait between phases, and `stop`, asked before each later phase. The next call of a unit is not
+  sent when the one before was refused, or when a person operated the unit meanwhile.
+- A run counts a unit once, whatever its calls. It is confirmed when all of them are.
+- `schedule_targets.slots_json` keeps "on" / "off" as before, or `{"do": "on", "climate": {...}}` for an hour with a setting. A target that was saved before reads the same. A version before
+  this one cannot read an hour with a setting.
+- On the wire `target.climate` is a list beside `slots`, null for an hour that asks nothing; it may be left out. The answer about a place has `climate` (modes and speeds with the number of units
+  that have them, the range of temperatures), and each slot has `no_mode`, `other_temperature`, `no_temperature` and `no_fan`.
+- Screens: `screens/schedule-target-climate.ts` (rules and words), `screens/schedule-air-fields.ts` (the three fields in the hour's panel). The table has the mode and the temperature.
+
+## Tests
+
+`tests/test_schedule_area_climate_on.py`, `tests/test_schedule_area_climate_api.py`; `frontend/tests/unit-schedule-area-climate.spec.ts`, and the last part of
+`unit-schedule-target-logic-2850.spec.ts`.

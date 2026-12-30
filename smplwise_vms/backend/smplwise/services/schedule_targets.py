@@ -32,9 +32,11 @@ from ..rbac import LOCAL_ID_PREFIX, Principal, audited_refusal, permissions_anyw
 from . import device_activity, device_bulk, floor_sub_areas, ha_bridge
 from . import devices as dsvc
 from . import schedule_model as model
+from . import schedule_target_climate as air
 from . import schedule_view as view
 from . import schedules as store
 from .active_users import is_disabled
+from .schedule_target_climate import OFF, Act
 
 PLACE_KINDS = ("floor", "sub_area", "area")
 ACTIONS = ("on", "off")
@@ -66,10 +68,11 @@ class Kind(NamedTuple):
     on: str | None  # ... and on; None: this kind is only turned off through a place
 
 
-# owner 29.12: air conditioners, televisions and players through a place are only turned off
+CLIMATE_ON = "climate_on"  # not a group action of its own: what is asked of each unit is worked out in services/schedule_target_climate.py
+# owner 29.12: heating, televisions and players through a place are only turned off. 30.12: air conditioners are turned on too, with a mode; a fan is not one
 KINDS: dict[str, Kind] = {
     "lighting": Kind(_t("sched_target.lighting"), "light", "lights_off", "lights_on"),
-    "climate": Kind(_t("sched_target.climate"), "climate", "climate_off", None),
+    "climate": Kind(_t("sched_target.climate"), "climate", "climate_off", CLIMATE_ON),
     "heating": Kind(_t("sched_target.heating"), "climate", "heating_off", None),
     "outlets": Kind(_t("sched_target.outlets"), "switch", "switches_off", "switches_on"),
     "switches": Kind(_t("sched_target.switches"), "switch", "switches_off", "switches_on"),
@@ -87,13 +90,17 @@ REASON_LABELS = {r: _t(f"sched_target.{r}") for r in ("not_a_screen", "screen_no
 class Target:
     id: str
     schedule_id: str | None
-    slots: list[str]
+    acts: list[Act]  # what each slot does
     saved_by: str
     saved_by_username: str
     saved_at: str
     places: list[dict[str, Any]]
     kinds: list[str]
     excluded: dict[str, str | None]  # registry id -> its name when it was taken out
+
+    @property
+    def slots(self) -> list[str]:
+        return [a.do for a in self.acts]
 
     @property
     def keys(self) -> list[tuple[str, str]]:
@@ -111,6 +118,12 @@ class Opened:
     left_out: list[dict[str, Any]] = field(default_factory=list)
     lost: list[str] = field(default_factory=list)  # in the place and of the kind, but not the saver's to operate; of a saved target: not any more
     taken: dict[str, dict[str, Any]] = field(default_factory=dict)  # taken out by hand: they would be members otherwise
+    short: dict[str, dict[str, Any]] = field(default_factory=dict)  # the air conditioners that do not get all that was asked (schedule_target_climate.short)
+
+    @property
+    def unfit(self) -> set[str]:
+        """In the place, and without the mode that was asked: they are not turned on."""
+        return {e for e, x in self.short.items() if x.get("mode") is False}
 
     @property
     def send(self) -> list[str]:
@@ -239,12 +252,13 @@ class Opener:
             self._savers[principal.user_id] = view.Ctx(self.conn, principal) if view.MANAGE in permissions_anywhere(self.conn, principal) else None
         return self._savers[principal.user_id]
 
-    def _sort(self, ctx: view.Ctx, kind: str, action: str, rows: list[dict[str, Any]]) -> tuple[device_bulk.Sorted, set[str]]:
-        bulk_kind = KINDS[kind].off if action == "off" else str(KINDS[kind].on)
+    def _sort(self, ctx: view.Ctx, kind: str, act: Act, rows: list[dict[str, Any]]) -> tuple[device_bulk.Sorted, set[str]]:
+        # who an air conditioner's group action leaves out is the same when it is turned on
+        bulk_kind = KINDS[kind].off if act.do == "off" or KINDS[kind].on == CLIMATE_ON else str(KINDS[kind].on)
         if kind == "screens" and bulk_kind not in self._verdicts:
             self._verdicts[bulk_kind] = device_bulk._media_verdicts(self.conn, bulk_kind, MEDIA_KINDS)
         calls = dict(device_bulk.KINDS[bulk_kind])
-        ok = {e["entity_id"] for e in rows if _may_operate(ctx, e["entity_id"], calls[e["domain"]])}
+        ok = {e["entity_id"] for e in rows if _may_operate(ctx, e["entity_id"], "climate.set_hvac_mode" if act.climate and kind == "climate" else calls[e["domain"]])}
 
         known = {e["entity_id"] for e in rows if (ctx.entity(e["entity_id"]) or {}).get("class") is not None}
         verdicts = self._verdicts.get(bulk_kind)
@@ -256,15 +270,31 @@ class Opener:
             done.excluded[:] = [{**x, "reason_label": REASON_LABELS.get(x["reason"], x["reason_label"])} for x in done.excluded]
         return done, ok
 
-    def open(self, saver: Principal | None, places: list[dict[str, Any]], kinds: list[str], excluded: set[str], action: str) -> Opened:
+    def _aim(self, out: Opened, wish: air.Climate, done: device_bulk.Sorted, rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        """The air conditioners that are turned on, each with its own calls; what one of them does not get is noted in `out`."""
+        targets = []
+        for eid in [t["entity_id"] for t in done.targets] + done.already:
+            e = rows[eid]
+            fit = air.fit(e, wish)
+            if less := air.short(wish, fit):
+                out.short[eid] = less
+            if todo := air.steps(e, wish, fit):
+                targets.append({"entity_id": eid, "name": device_bulk._name(e), "domain": "climate", "state": e.get("state"), "area_id": e.get("area_id"), "area_name": e.get("area_name"), **todo[0], "steps": todo})
+        return targets
+
+    def open(self, saver: Principal | None, places: list[dict[str, Any]], kinds: list[str], excluded: set[str], act: Act) -> Opened:
         if not self.there.read:
             return Opened("unread", [{**p, "state": "unread"} for p in places])
         out = Opened("ready")
-        driven = [k for k in kinds if action == "off" or KINDS[k].on]
+        driven = [k for k in kinds if act.do == "off" or (act.climate if KINDS[k].on == CLIMATE_ON else KINDS[k].on)]
+
+        def drives(e: dict[str, Any]) -> bool:
+            return self.kind[e["entity_id"]] in driven and (act.do == "off" or e["domain"] != "fan")
+
         asked: dict[str, dict[str, Any]] = {}  # in one of the places and of one of the kinds, whoever may operate it
         for p in places:
             rooms = self.there.rooms(p["kind"], p["id"])
-            mine = [e for r in rooms or () for e in self.by_room.get(r, ()) if self.kind[e["entity_id"]] in driven]
+            mine = [e for r in rooms or () for e in self.by_room.get(r, ()) if drives(e)]
             live = any(registry_key(e) not in excluded for e in mine)
             out.places.append({"kind": p["kind"], "id": p["id"], "name": self.there.name(p["kind"], p["id"]) or p.get("name"), "state": "gone" if rooms is None else "ready" if live else "empty"})
             asked.update((e["entity_id"], e) for e in mine)
@@ -275,13 +305,15 @@ class Opener:
         ctx.preload(list(asked))
         held: set[str] = set()
         for k in driven:
-            done, ok = self._sort(ctx, k, action, [e for e in asked.values() if self.kind[e["entity_id"]] == k])
+            done, ok = self._sort(ctx, k, act, [e for e in asked.values() if self.kind[e["entity_id"]] == k])
             held |= ok
             taken = {e["entity_id"] for e in asked.values() if registry_key(e) in excluded}
-            out.targets += [t for t in done.targets if t["entity_id"] not in taken]
+            aimed = self._aim(out, act.climate, done, asked) if act.climate and k == "climate" else done.targets
+            out.targets += [t for t in aimed if t["entity_id"] not in taken]
             out.left_out += [x for x in done.excluded if x["entity_id"] not in taken]
             for eid in [t["entity_id"] for t in done.targets] + done.already + done.unavailable + done.not_confirmed:
                 (out.taken if eid in taken else out.rows)[eid] = {**asked[eid], "kind": k}
+        out.short = {eid: x for eid, x in out.short.items() if eid in out.rows}
         order = {eid: n for n, eid in enumerate(asked)}
         out.members = sorted(out.rows, key=lambda eid: order[eid])
         live_ids = [eid for eid, e in asked.items() if registry_key(e) not in excluded]
@@ -299,9 +331,9 @@ class Opener:
         return out
 
     def slot(self, t: Target, slot: int) -> Opened:
-        if not 0 <= slot < len(t.slots):
+        if not 0 <= slot < len(t.acts):
             return Opened("refused")
-        o = self.open(principal_of(self.conn, t.saved_by), t.places, t.kinds, set(t.excluded), t.slots[slot])
+        o = self.open(principal_of(self.conn, t.saved_by), t.places, t.kinds, set(t.excluded), t.acts[slot])
         if o.lost:  # one that never was in the target is not a loss
             had = {r[0] for r in self.conn.execute("SELECT registry_id FROM schedule_target_members WHERE target_id = ?", (t.id,)).fetchall()}
             o.lost = [eid for eid in o.lost if self.key[eid] in had]
@@ -313,7 +345,7 @@ class Opener:
         if ctx is None or principal is None:
             return []
         there = self.there
-        o = self.open(principal, [{"kind": "area", "id": a} for a in there.areas], [k for k in KINDS if KINDS[k].cls in ctx.enabled_classes()], set(), "off")
+        o = self.open(principal, [{"kind": "area", "id": a} for a in there.areas], [k for k in KINDS if KINDS[k].cls in ctx.enabled_classes()], set(), OFF)
         counts: dict[str, dict[str, int]] = {}
         for e in o.rows.values():
             room = counts.setdefault(e["area_id"], {})
@@ -348,7 +380,7 @@ def load(conn: sqlite3.Connection, target_id: str) -> Target | None:
     if r is None:
         return None
     kinds = {x[0] for x in conn.execute("SELECT kind FROM schedule_target_kinds WHERE target_id = ?", (target_id,)).fetchall()}
-    return Target(r["id"], r["schedule_id"], json.loads(r["slots_json"]), r["saved_by"], r["saved_by_username"] or "", r["saved_at"],
+    return Target(r["id"], r["schedule_id"], air.unpack(json.loads(r["slots_json"])), r["saved_by"], r["saved_by_username"] or "", r["saved_at"],
                   [{"kind": p["kind"], "id": p["place_id"], "name": p["name_when_saved"]}
                    for p in conn.execute("SELECT * FROM schedule_target_places WHERE target_id = ? ORDER BY rowid", (target_id,)).fetchall()],
                   [k for k in KINDS if k in kinds],
@@ -397,23 +429,44 @@ def check_spec(conn: sqlite3.Connection, spec: dict[str, Any]) -> dict[str, Any]
     slots = list(spec.get("slots") or [])
     if not slots or any(a not in ACTIONS for a in slots):
         raise _bad("לכל משבצת יש לבחור הדלקה או כיבוי.", "slots")
+    acts = _check_climate(kinds, slots, spec.get("climate"))
     if "on" in slots and not any(KINDS[k].on for k in kinds):
         raise _bad("הסוגים שנבחרו רק נכבים דרך אזור. שנו את ההדלקה לכיבוי, או בחרו סוג נוסף.", "kinds", "slots")
+    if any(a.do == "on" and not a.climate for a in acts) and not any(KINDS[k].on not in (None, CLIMATE_ON) for k in kinds):
+        raise _bad("יש לבחור מצב פעולה למזגנים.", "climate")
     enabled = view.Ctx(conn, None).enabled_classes()
     if any(KINDS[k].cls not in enabled for k in kinds):
         raise _bad("אחד הסוגים שנבחרו סגור לתזמונים בהגדרות המערכת.", "kinds")
     out = [x for x in dict.fromkeys(spec.get("excluded") or []) if isinstance(x, str) and x]
     if len(out) > MAX_DEVICES:
         raise _bad("הוחרגו יותר מדי התקנים.", "excluded")
-    return {"places": places, "kinds": kinds, "slots": slots, "excluded": out}
+    return {"places": places, "kinds": kinds, "slots": slots, "climate": air.as_dicts(acts), "excluded": out}
 
 
-def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None, kept: Iterable[tuple[str, str]] = ()) -> tuple[dict[str, Any], dict[str, Opened]]:
-    """(the checked spec, what it opens to for each action it holds) for the person who is about to save it, or the refusal they would get (its audit row is written).
+def _check_climate(kinds: list[str], slots: list[str], asked: Any) -> list[Act]:
+    """What each slot does, or a 422 for a mode, a temperature or a fan speed that no air conditioner takes."""
+    if asked and len(asked) != len(slots):
+        raise _bad("יש לבחור לכל משבצת מה המזגנים עושים.", "climate")
+    acts = air.acts_of(kinds, slots, asked)
+    for a in acts:
+        c = a.climate
+        if c is None:
+            continue
+        if c.hvac_mode not in air.MODES:
+            raise _bad("מצב הפעולה של המזגנים אינו מוכר.", "climate")
+        if c.temperature is not None and (c.hvac_mode in air.NO_TEMPERATURE or not air.RANGE[0] <= c.temperature <= air.RANGE[1]):
+            raise _bad("הטמפרטורה לא מתאימה למצב הפעולה, או מחוץ לטווח.", "climate")
+        if c.fan_mode and len(c.fan_mode) > air.FAN_MAX:
+            raise _bad("מהירות המאוורר אינה מוכרת.", "climate")
+    return acts
+
+
+def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any], opener: Opener | None = None, kept: Iterable[tuple[str, str]] = ()) -> tuple[dict[str, Any], dict[Act, Opened]]:
+    """(the checked spec, what it opens to for each act it holds) for the person who is about to save it, or the refusal they would get (its audit row is written).
     `kept`: the places of the schedule that is being edited."""
     spec = check_spec(conn, spec)
     opener = opener or Opener(conn)
-    opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in ACTIONS if a in spec["slots"]}
+    opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in sorted(set(acts_in(spec)), key=lambda a: a.do, reverse=True)}
     may = opener.may_choose(principal, spec["places"], kept)
 
     def refusal() -> ApiError:
@@ -435,13 +488,17 @@ def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any]
 
 
 def spec_of(t: Target) -> dict[str, Any]:
-    return {"places": [{"kind": p["kind"], "id": p["id"]} for p in t.places], "kinds": list(t.kinds), "slots": list(t.slots), "excluded": list(t.excluded)}
+    return {"places": [{"kind": p["kind"], "id": p["id"]} for p in t.places], "kinds": list(t.kinds), "slots": list(t.slots), "climate": air.as_dicts(t.acts), "excluded": list(t.excluded)}
+
+
+def acts_in(spec: dict[str, Any]) -> list[Act]:
+    return air.acts_of(spec["kinds"], spec["slots"], spec.get("climate"))
 
 
 def same(t: Target, spec: dict[str, Any]) -> bool:
     """Whether a spec asks for exactly what `t` holds (the order of places, kinds and exclusions says nothing)."""
     def form(s: dict[str, Any]) -> tuple[Any, ...]:
-        return {(p["kind"], p["id"]) for p in s["places"]}, set(s["kinds"]), list(s["slots"]), set(s["excluded"])
+        return {(p["kind"], p["id"]) for p in s["places"]}, set(s["kinds"]), acts_in(s), set(s["excluded"])
 
     return form(spec_of(t)) == form(spec)
 
@@ -449,7 +506,7 @@ def same(t: Target, spec: dict[str, Any]) -> bool:
 def copy_target(conn: sqlite3.Connection, t: Target) -> str:
     """The same place under a new id, still of whoever chose it: a schedule that was split, or came back from the trash."""
     tid = secrets.token_hex(12)
-    conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,NULL,?,?,?,?)", (tid, json.dumps(t.slots), t.saved_by, t.saved_by_username, t.saved_at))
+    conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,NULL,?,?,?,?)", (tid, json.dumps(air.pack(t.acts), ensure_ascii=False), t.saved_by, t.saved_by_username, t.saved_at))
     for table, columns in (("places", "kind, place_id, name_when_saved"), ("kinds", "kind"), ("excluded", "registry_id, name_when_excluded"), ("members", "registry_id, entity_id, joined_at, first, left_at")):
         conn.execute(f"INSERT INTO schedule_target_{table}(target_id, {columns}) SELECT ?, {columns} FROM schedule_target_{table} WHERE target_id = ? ORDER BY rowid", (tid, t.id))
     return tid
@@ -494,7 +551,7 @@ def save_target(conn: sqlite3.Connection, principal: Principal, schedule_id: str
     first = next(iter(opened.values()))
     tid, now = secrets.token_hex(12), store._iso(store.MIRROR.now())
     conn.execute("INSERT INTO schedule_targets(id, schedule_id, slots_json, saved_by, saved_by_username, saved_at) VALUES (?,?,?,?,?,?)",
-                 (tid, schedule_id, json.dumps(spec["slots"]), principal.user_id, principal.username, now))
+                 (tid, schedule_id, json.dumps(air.pack(acts_in(spec)), ensure_ascii=False), principal.user_id, principal.username, now))
     conn.executemany("INSERT INTO schedule_target_places(target_id, kind, place_id, name_when_saved) VALUES (?,?,?,?)", [(tid, p["kind"], p["id"], p["name"]) for p in first.places])
     conn.executemany("INSERT INTO schedule_target_kinds(target_id, kind) VALUES (?,?)", [(tid, k) for k in spec["kinds"]])
     names = {registry_key(e): e.get("name") for e in dsvc.load_entities(conn)} if spec["excluded"] else {}
@@ -558,14 +615,14 @@ def _detail(o: Opened, actor: Principal | None = None) -> dict[str, Any]:
     """What the run knew, by device: whoever reads it is told only about theirs (services/schedule_target_view.py)."""
     gone = [p for p in o.places if p["state"] == "gone"]
     return {"manual": actor is not None, "members": o.members, "left_out": [x["entity_id"] for x in o.left_out], "lost": o.lost,
-            "gone": [p["name"] or "" for p in gone], "gone_ids": [f"{p['kind']}:{p['id']}" for p in gone]}
+            **({"climate": o.short} if o.short else {}), "gone": [p["name"] or "" for p in gone], "gone_ids": [f"{p['kind']}:{p['id']}" for p in gone]}
 
 
 def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> Opened:
     """The slot now. `actor`: a person started it by hand, so only what they may operate themselves is sent."""
     o = opener.slot(t, slot)
     if actor is not None and actor.user_id != t.saved_by and o.targets:
-        mine = set(opener.open(actor, t.places, t.kinds, set(t.excluded), t.slots[slot]).send)
+        mine = set(opener.open(actor, t.places, t.kinds, set(t.excluded), t.acts[slot]).send)
         o.targets = [x for x in o.targets if x["entity_id"] in mine]
     return o
 
@@ -573,7 +630,7 @@ def _slot_for(opener: Opener, t: Target, slot: int, actor: Principal | None) -> 
 def _claims(conn: sqlite3.Connection, opener: Opener, target_id: str, slot: int) -> list[str]:
     t = load(conn, target_id)
     o = opener.slot(t, slot) if t is not None else None
-    return o.members if o is not None and o.state == "ready" else []
+    return [e for e in o.members if e not in o.unfit] if o is not None and o.state == "ready" else []
 
 
 def attempt(db: Database, settings: Settings, target_id: str, slot: int, started_at: str, *, wait_s: float = BUSY_WAIT_S, actor: Principal | None = None, sun: str = "",
@@ -604,12 +661,12 @@ def attempt(db: Database, settings: Settings, target_id: str, slot: int, started
             if o.state == "unread":
                 return Attempt("unread")
             if o.state in ("ready", "empty"):
-                others = [opener.slot(t, t.slots.index(a)).rows for a in set(t.slots) if a != t.slots[slot]]
+                others = [opener.slot(t, t.acts.index(a)).rows for a in set(t.acts) if a != t.acts[slot]]
                 note_members(conn, t.id, {**{k: v for rows in others for k, v in rows.items()}, **o.rows})
             ask = o.send
             if actor is None and o.state == "ready":  # one that is held may be on its way out of the asked state: it is looked at again when it is let go
                 held = device_bulk.RUNNER.held(set(o.members))
-                ask = [e for e in o.members if e in held or e in ask]
+                ask = [e for e in o.members if e in held - o.unfit or e in ask]
             result = "sent" if ask else "nothing" if o.state in ("ready", "empty") else o.state
             if result == "sent" and not wait_s and sender.busy(t.id, set(o.send)):
                 result = "busy"

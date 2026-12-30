@@ -3,10 +3,11 @@
  * the save, and the lines that the editor, the list and the details share. Who is in the place is always the server's answer, never counted here from a saved list.
  */
 import type { DraftSlot, Problem, Schedule, ScheduleDraft } from '../api/schedules';
-import type { PlaceKind, PlaceOption, PlaceRef, ScheduleTarget, TargetChoice, TargetKind, TargetLeftOut, TargetMember, TargetNow, TargetRun, TargetSpec, Turn } from '../api/schedule-targets';
-import { placeKey } from '../api/schedule-targets';
+import type { ClimateWish, PlaceKind, PlaceOption, PlaceRef, ScheduleTarget, TargetChoice, TargetKind, TargetLeftOut, TargetMember, TargetNow, TargetRun, TargetSpec, Turn } from '../api/schedule-targets';
+import { placeKey, sameWish } from '../api/schedule-targets';
 import { byRoomNumber } from '../api/sub-areas';
 import { intentOfAction, type EditSlot, type Intent } from './schedule-edit-logic';
+import { runNotes, wishWords, wishesOf } from './schedule-target-climate';
 import { tr } from '../i18n/msg/schedule-targets';
 
 // ------------------------------------------------------------------------------------------------ places
@@ -104,13 +105,24 @@ export function turnOf(s: EditSlot): Turn {
   return read.every((k) => !!k && OFF.includes(k)) ? 'off' : 'on';
 }
 
-export const slotsForPlace = (slots: readonly EditSlot[]): EditSlot[] => slots.map((s) => ({ uid: s.uid, start: s.start, stop: s.stop, actions: [], turn: turnOf(s) }));
+/** What the hour asked of its air conditioners when it named them; null when it asked nothing, or not the same of all of them. */
+function wishOfActions(s: EditSlot): ClimateWish | null {
+  if (s.turn) return s.climate ?? null;
+  const all = s.actions.filter((a) => a.service === 'climate.set_temperature' || a.service === 'climate.set_hvac_mode').map((a) => ({
+    hvac_mode: typeof a.data.hvac_mode === 'string' ? a.data.hvac_mode : '', temperature: typeof a.data.temperature === 'number' ? a.data.temperature : null, fan_mode: null }));
+  return all.length && !['', 'off'].includes(all[0].hvac_mode) && all.every((c) => sameWish(c, all[0])) ? all[0] : null;
+}
+
+export const slotsForPlace = (slots: readonly EditSlot[]): EditSlot[] => slots.map((s) => ({ uid: s.uid, start: s.start, stop: s.stop, actions: [], turn: turnOf(s), climate: wishOfActions(s) }));
 
 /** Back to devices: each slot keeps what it did, for the devices that are chosen now. */
-export const slotsForDevices = (slots: readonly EditSlot[]): EditSlot[] => slots.map(({ turn, ...s }) => (turn ? { ...s, intent: { kind: turn } } : s));
+export const slotsForDevices = (slots: readonly EditSlot[]): EditSlot[] => slots.map(({ turn, climate, ...s }) => (turn ? { ...s, intent: backTo(turn, climate) } : s));
+
+const backTo = (turn: Turn, c: ClimateWish | null | undefined): Intent =>
+  turn === 'on' && c && c.temperature !== null && (c.hvac_mode === 'cool' || c.hvac_mode === 'heat') ? { kind: 'climate', mode: c.hvac_mode, temp: c.temperature } : { kind: turn };
 
 /** The slots of a draft with what each of them does; a draft on devices is given back as it is. */
-export const withTurns = (slots: readonly DraftSlot[], t: TargetSpec | null | undefined): (DraftSlot & { turn?: Turn })[] => slots.map((s, i) => (t ? { ...s, actions: [], turn: t.slots[i] ?? 'off' } : s));
+export const withTurns = (slots: readonly DraftSlot[], t: TargetSpec | null | undefined): (DraftSlot & Pick<EditSlot, 'turn' | 'climate'>)[] => slots.map((s, i) => (t ? { ...s, actions: [], turn: t.slots[i] ?? 'off', climate: t.climate?.[i] ?? null } : s));
 
 /**
  * The draft as it is sent. The hours are shown by the clock, and that order moves with the sun, while the server reads what each hour does by the order it holds. As long as
@@ -119,12 +131,12 @@ export const withTurns = (slots: readonly DraftSlot[], t: TargetSpec | null | un
 export function asStored(d: ScheduleDraft, held: ScheduleDraft | null): { draft: ScheduleDraft; shown: number[] } {
   const shown = d.slots.map((_, i) => i);
   if (!d.target || !held?.target || held.slots.length !== shown.length) return { draft: d, shown };
-  const keys = (x: ScheduleDraft) => x.slots.map((s, i) => `${s.start}|${s.stop ?? ''}|${x.target?.slots[i] ?? ''}`);
+  const keys = (x: ScheduleDraft) => x.slots.map((s, i) => { const c = x.target?.climate?.[i]; return `${s.start}|${s.stop ?? ''}|${x.target?.slots[i] ?? ''}|${c ? [c.hvac_mode, c.temperature, c.fan_mode].join('|') : ''}`; });
   const mine = keys(d), order: number[] = [];
   for (const k of keys(held)) order.push(mine.findIndex((x, i) => x === k && !order.includes(i)));
   if (order.includes(-1)) return { draft: d, shown };
   const { slots, target } = d;
-  return { draft: { ...d, slots: order.map((i) => slots[i]), target: { ...target, slots: order.map((i) => target.slots[i]) } }, shown: order };
+  return { draft: { ...d, slots: order.map((i) => slots[i]), target: { ...target, slots: order.map((i) => target.slots[i]), ...(target.climate ? { climate: order.map((i) => target.climate![i] ?? null) } : {}) } }, shown: order };
 }
 
 /** What the server said of a sent hour, about the hour as it is shown. */
@@ -149,10 +161,15 @@ export function pairedOffTurn(slots: readonly EditSlot[], i: number): number | n
 }
 
 export const turnWord = (t: Turn): string => (t === 'on' ? tr('הדלקה') : tr('כיבוי'));
+/** "הדלקה · קירור 24°" */
+export const turnWords = (t: Turn, c: ClimateWish | null | undefined): string => (t === 'on' && c ? `${turnWord(t)} · ${wishWords(c)}` : turnWord(t));
 
 // ------------------------------------------------------------------------------------------------ the draft
 
-export const specOf = (c: TargetChoice, slots: readonly EditSlot[]): TargetSpec => ({ places: c.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: [...c.kinds], excluded: [...c.excluded], slots: slots.map(turnOf) });
+export function specOf(c: TargetChoice, slots: readonly EditSlot[]): TargetSpec {
+  const t = { places: c.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: [...c.kinds], excluded: [...c.excluded], slots: slots.map(turnOf), climate: slots.map((s) => s.climate ?? null) };
+  return { ...t, climate: wishesOf(t) };
+}
 
 /** Every chosen kind may only be turned off. */
 export const onlyOff = (chosen: readonly string[], kinds: readonly TargetKind[]): boolean => chosen.length > 0 && chosen.every((v) => !!kinds.find((k) => k.value === v)?.off_only);
@@ -160,7 +177,7 @@ export const onlyOff = (chosen: readonly string[], kinds: readonly TargetKind[])
 export const kindWords = (chosen: readonly string[], kinds: readonly TargetKind[]): string => kinds.filter((k) => chosen.includes(k.value)).map((k) => k.label).join(', ');
 
 /** The kinds that are only turned off, in the words of a sentence; a kind that is new here keeps the server's label. */
-const offWord = (k: TargetKind): string => (k.value === 'climate' ? tr('המזגנים') : k.value === 'heating' ? tr('החימום') : k.value === 'screens' ? tr('הטלוויזיות והנגנים') : k.label);
+const offWord = (k: TargetKind): string => (k.value === 'heating' ? tr('החימום') : k.value === 'screens' ? tr('הטלוויזיות והנגנים') : k.label);
 
 /** The chosen kinds that a slot that turns on leaves as they are; '' when there are none. */
 export function leftOnText(chosen: readonly string[], kinds: readonly TargetKind[]): string {
@@ -170,8 +187,15 @@ export function leftOnText(chosen: readonly string[], kinds: readonly TargetKind
   return tr('באזור שלם אפשר רק לכבות את {kinds} שבו.', { kinds: off.length ? tr('{names} ואת {last}', { names: off.reduce((a, b) => tr('{a}, את {b}', { a, b })), last }) : last });
 }
 
+/** Nothing but air conditioners can be turned on there, so an hour that turns on needs their mode. */
+export const onlyAir = (chosen: readonly string[], kinds: readonly TargetKind[]): boolean => chosen.includes('climate') && chosen.every((v) => v === 'climate' || !!kinds.find((k) => k.value === v)?.off_only);
+
 /** The target as it is asked about. A kind that is only turned off is counted as such also while a slot still turns on; that slot is an error of its own. */
-export const askedOf = (t: TargetSpec, kinds: readonly TargetKind[]): TargetSpec => (!t.slots.length || onlyOff(t.kinds, kinds) ? { ...t, slots: ['off'] } : t);
+export const askedOf = (t: TargetSpec, kinds: readonly TargetKind[]): TargetSpec => {
+  if (!t.slots.length || onlyOff(t.kinds, kinds)) return { ...t, slots: ['off'], climate: [null] };
+  const wishes = wishesOf(t), air = onlyAir(t.kinds, kinds); // the same for an hour whose mode was not chosen yet
+  return { ...t, slots: t.slots.map((s, i) => (air && !wishes[i] ? 'off' : s)), climate: wishes };
+};
 
 /** What is missing in the target of a draft, for the checks before the save. */
 export function targetProblems(t: TargetSpec, kinds: readonly TargetKind[]): Problem[] {
@@ -179,6 +203,7 @@ export function targetProblems(t: TargetSpec, kinds: readonly TargetKind[]): Pro
   if (!t.places.length) out.push({ path: 'target.places', code: 'required', message: tr('עוד לא נבחר מקום.') });
   if (!t.kinds.length) out.push({ path: 'target.kinds', code: 'required', message: tr('בוחרים לפחות סוג אחד.') });
   if (onlyOff(t.kinds, kinds)) t.slots.forEach((s, i) => { if (s === 'on') out.push({ path: `slots[${i}].actions`, code: 'off_only', message: leftOnText(t.kinds, kinds) }); });
+  if (onlyAir(t.kinds, kinds)) wishesOf(t).forEach((c, i) => { if (t.slots[i] === 'on' && !c) out.push({ path: `slots[${i}].actions`, code: 'climate_mode', message: tr('יש לבחור מצב פעולה למזגנים.') }); });
   return out;
 }
 
@@ -273,12 +298,14 @@ export const copyTexts = (before: number | null, after: number | null): string[]
   ...(before === null || after === null || before === after ? [] : [tr('התקנים שנכללים: {a} בתזמון המקורי, {b} בעותק.', { a: before, b: after })]),
 ];
 
-/** What each slot would do if it acted now, once for each action. */
+/** What each slot would do if it acted now, once for each action, and for each thing that is asked of the air conditioners. */
 export function effectLines(now: TargetNow): string[] {
-  const seen = new Set<Turn>();
-  return now.slots.filter((s) => !seen.has(s.action) && !!seen.add(s.action)).map((s) => {
+  const seen = new Set<string>();
+  const key = (s: TargetNow['slots'][number]) => (s.climate ? wishWords(s.climate) : s.action);
+  return now.slots.filter((s) => !seen.has(key(s)) && !!seen.add(key(s))).map((s) => {
     const v = { n: s.count, a: s.send, b: s.count - s.send };
     if (!s.count) return s.action === 'on' ? tr('הדלקה: אין כרגע במקום הזה מה להדליק.') : tr('כיבוי: אין כרגע במקום הזה מה לכבות.');
+    if (s.climate) return tr('{what}: {then}', { what: turnWords('on', s.climate), then: s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ישתנה.') : tr('חל על התקן אחד, והוא כבר במצב הזה.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ישתנו, {b} כבר במצב הזה.', v) });
     if (s.action === 'on') return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא יידלק.') : tr('חל על התקן אחד, והוא כבר דולק.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} יידלקו, {b} כבר דולקים.', v);
     return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ייכבה.') : tr('חל על התקן אחד, והוא כבר כבוי.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ייכבו, {b} כבר כבויים.', v);
   });
@@ -310,6 +337,7 @@ export function runText(r: TargetRun): string {
   const d = r.detail ?? {};
   const more: string[] = [];
   if (d.open) more.push(tr('השליחה נמשכת.'));
+  more.push(...runNotes(d));
   if (d.lost) more.push(d.lost === 1 ? tr('התקן אחד דולג, כי למי ששמר אין יותר הרשאה אליו.') : tr('{n} התקנים דולגו, כי למי ששמר אין יותר הרשאה אליהם.', { n: d.lost }));
   if (d.by_person) more.push(d.by_person === 1 ? tr('לא נשלח להתקן אחד: מישהו הפעיל אותו באותו זמן.') : tr('לא נשלח ל־{n} התקנים: מישהו הפעיל אותם באותו זמן.', { n: d.by_person }));
   if (d.by_later) more.push(d.by_later === 1 ? tr('התקן אחד הושאר לתזמון מאוחר יותר.') : tr('{n} התקנים הושארו לתזמון מאוחר יותר.', { n: d.by_later }));

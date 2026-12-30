@@ -40,6 +40,7 @@ import queue
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any, NamedTuple
@@ -923,7 +924,7 @@ def record(conn: Any, principal: Principal, bulk_id: str, plan: dict[str, Any], 
 
 
 UNKNOWN_ERRORS = frozenset({"ha_unavailable", "internal_error"})  # the call may have reached Home Assistant
-NOT_SENT_ERRORS = frozenset({"expired", "interrupted", "ha_unreachable"})
+NOT_SENT_ERRORS = frozenset({"expired", "interrupted", "ha_unreachable", "step_failed", "operated"})
 
 
 def _call(settings: Settings, secret: str, principal: Principal, t: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
@@ -978,14 +979,16 @@ def refresh_pending(conn: Any, bulk_id: str) -> int:
 
 
 def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, targets: list[dict[str, Any]], secret: str, not_after: dt.datetime, request_id: str | None,
-        phases: list[list[dict[str, Any]]] | None = None) -> None:
+        phases: list[list[dict[str, Any]]] | None = None, settle_s: float | None = None, stop: Callable[[list[str]], set[str]] | None = None) -> None:
     """The worker: fan the calls out (bounded), record each answer, wait for the confirmations, write the outcome. `phases` (CR-016: a saved group is
     applied as "leave, then join, then volumes"): the batches are sent IN ORDER, each one settled (confirmed, or its window passed) before the next starts;
-    without it every target is one batch, as before."""
+    without it every target is one batch, as before. `settle_s`: the longest wait between two phases. A target with `after` (another target of an earlier
+    phase) is not sent when that one was refused, nor when `stop` names its device: asked before each of the later phases."""
     try:
         buffer: list[tuple] = []
         answers: queue.Queue = queue.Queue()
         last = time.monotonic()
+        refused: set[str] = set()
 
         def drain(block: bool = False) -> None:
             nonlocal last
@@ -995,15 +998,21 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
                 except queue.Empty:
                     break
                 block = False
+                if status == "failed":
+                    refused.add(t["id"])
                 buffer.append((status, error, t["id"], t.get("_context_id")))
             if buffer and (len(buffer) >= FLUSH_EVERY or time.monotonic() - last > FLUSH_S):
                 _flush(db, buffer)
                 last = time.monotonic()
 
-        def send(batch: list[dict[str, Any]]) -> None:
+        def send(batch: list[dict[str, Any]], stopped: set[str]) -> None:
             with ThreadPoolExecutor(max_workers=BULK_MAX_IN_FLIGHT, thread_name_prefix=f"bulk-{bulk_id}") as pool:
                 futures = []
                 for t in batch:
+                    if t.get("after") and (t["after"]["id"] in refused or t["entity_id"] in stopped):
+                        refused.add(t["id"])
+                        buffer.append(("failed", "operated" if t["entity_id"] in stopped else "step_failed", t["id"], None))
+                        continue
                     # one slot of the global bound per call in flight, taken HERE: this thread is the only writer, and a
                     # record is `sending` (committed) before its call can start
                     while not RUNNER.slots.acquire(timeout=0.2):
@@ -1029,7 +1038,7 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
         def settle(batch: list[dict[str, Any]]) -> None:
             """Between two phases: wait until every record of the batch is confirmed or its window passed (its own window: 8 s for a membership)."""
             ids = [t["id"] for t in batch]
-            deadline = time.monotonic() + ha_actions.CONFIRM_WINDOW_S + 2.0
+            deadline = time.monotonic() + (ha_actions.CONFIRM_WINDOW_S + 2.0 if settle_s is None else settle_s)
 
             def _poll_batch() -> int:
                 with db.write_aside() as w:
@@ -1043,7 +1052,7 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
 
         batches = phases if phases else [targets]
         for n, batch in enumerate(batches):
-            send(batch)
+            send(batch, stop([t["entity_id"] for t in batch]) if stop and n else set())
             if n < len(batches) - 1:
                 settle(batch)
         with db.write_aside() as w:

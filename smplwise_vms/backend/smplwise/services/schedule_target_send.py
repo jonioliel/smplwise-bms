@@ -20,6 +20,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Iterable
+from itertools import zip_longest
 from typing import Any, NamedTuple
 
 from ..audit import audit
@@ -38,6 +39,7 @@ log = logging.getLogger("smplwise.schedule_targets")
 PART = 40
 RUN_S = 120.0  # nothing of a run is sent later than this after it began
 STEP_S = 0.1
+SETTLE_S = 8.0  # an air conditioner is given this long to report its new mode before its temperature goes out, and as long before the fan
 OVER_S = 120.0  # the confirmations of the last part come within this
 
 TIME, BUSY, PERSON, CHANGED, RESTART, UNREACHED = "time", "busy", "person", "changed", "restart", "unreached"
@@ -150,12 +152,14 @@ def _part(run: Run, ids: list[str]) -> str:
             now = {t["entity_id"]: t for t in o.targets}
             send = [now[e] for e in mine if e in now and e not in out]
             rest = [e for e in mine if e not in now and e not in out]
-            out.update((e, CHANGED) for e in rest if e not in o.members)
-            detail["already"] += [e for e in rest if e in o.members]
+            left = set(o.members) - o.unfit
+            out.update((e, CHANGED) for e in rest if e not in left)
+            detail["already"] += [e for e in rest if e in left]
             if send:
                 left_s = max(0.0, run.until - time.monotonic())
-                not_after = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=min(left_s, device_bulk.SEND_WITHIN_S))
-                code = _record(conn, run, bulk_id, o, send, not_after)
+                calls = _calls(send)
+                not_after = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=min(left_s, device_bulk.SEND_WITHIN_S + SETTLE_S * (len(calls) - 1)))
+                code = _record(conn, run, bulk_id, o, send, calls, not_after)
                 if code:
                     return code
                 detail["bulks"].append(bulk_id)
@@ -163,12 +167,18 @@ def _part(run: Run, ids: list[str]) -> str:
             detail["unsent"].update(out)
             _save(conn, run.key, detail)
         if send:
-            device_bulk.RUNNER.start(bulk_id, lambda: device_bulk.run(run.db, run.settings, run.saver, bulk_id, send, run.secret, not_after, None))
+            device_bulk.RUNNER.start(bulk_id, lambda: device_bulk.run(run.db, run.settings, run.saver, bulk_id, calls[0], run.secret, not_after, None, calls if len(calls) > 1 else None, SETTLE_S,
+                                                                          lambda ids: _operated(run, ids)))
             started = True
         return "sent"
     finally:
         if not started:
             device_bulk.RUNNER.release(bulk_id)
+
+
+def _operated(run: Run, ids: list[str]) -> set[str]:
+    with run.db.connection(mode="read") as conn:
+        return operated(conn, ids, run.began)
 
 
 def _taken(conn: sqlite3.Connection, run: Run, ids: list[str]) -> dict[str, str]:
@@ -178,7 +188,18 @@ def _taken(conn: sqlite3.Connection, run: Run, ids: list[str]) -> dict[str, str]
     return {**dict.fromkeys(order.later(conn, run.started_at, ids), LATER), **dict.fromkeys(operated(conn, ids, run.began), PERSON)}
 
 
-def _record(conn: sqlite3.Connection, run: Run, bulk_id: str, o: Any, send: list[dict[str, Any]], not_after: dt.datetime) -> str | None:
+def _calls(send: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The calls in the order they go out: one for each device, and then the next ones of those that have more (an air conditioner that is turned on)."""
+    chains = []
+    for t in send:
+        chain: list[dict[str, Any]] = []
+        for step in t.get("steps") or [{}]:
+            chain.append({**{k: v for k, v in t.items() if k != "steps"}, **step, **({"after": chain[-1]} if chain else {})})
+        chains.append(chain)
+    return [[t for t in batch if t is not None] for batch in zip_longest(*chains)]
+
+
+def _record(conn: sqlite3.Connection, run: Run, bulk_id: str, o: Any, send: list[dict[str, Any]], calls: list[list[dict[str, Any]]], not_after: dt.datetime) -> str | None:
     """The queued records of a part and its audit row, or the code of the refusal: never half a record."""
     t = run.target
     kind = f"schedule_{t.slots[run.slot]}"
@@ -186,7 +207,7 @@ def _record(conn: sqlite3.Connection, run: Run, bulk_id: str, o: Any, send: list
     for x in send:
         by_domain[x["domain"]] = by_domain.get(x["domain"], 0) + 1
     name = ", ".join(str(p["name"] or "") for p in o.places if p["state"] != "gone")[:200]
-    plan = {"scope": "schedule", "id": t.id, "name": name, "kind": kind, "count": len(send), "targets": send, "origin": "schedule"}
+    plan = {"scope": "schedule", "id": t.id, "name": name, "kind": kind, "count": len(send), "targets": [t for batch in calls for t in batch], "origin": "schedule"}
     conn.execute("SAVEPOINT queue_run")
     try:
         device_bulk.record(conn, run.saver, bulk_id, plan, f"schedule:{t.id}:{run.slot}:{run.started_at}:{bulk_id}", not_after)
@@ -302,11 +323,12 @@ def close(db: Database, key: tuple[str, int, str], left: dict[str, str], rest: s
             return
         if rest:
             left = {**{e: rest for e in _unwritten(detail)}, **left}
-        items: dict[str, dict[str, Any]] = {}
+        items: dict[str, list[dict[str, Any]]] = {}  # an air conditioner may have a few calls: it is done when all of them are
         for b in detail["bulks"]:
-            items.update((i["entity_id"], i) for i in device_bulk.load(conn, b)["items"])
-        late = [e for e, i in items.items() if not i["sent"]]
-        detail["unsent"].update({**left, **{e: REASON_OF.get(items[e]["error"], TIME) for e in late}})
+            for i in device_bulk.load(conn, b)["items"]:
+                items.setdefault(i["entity_id"], []).append(i)
+        late = [e for e, calls in items.items() if not any(i["sent"] for i in calls)]
+        detail["unsent"].update({**left, **{e: REASON_OF.get(items[e][0]["error"], TIME) for e in late}})
         detail["sent"] = [e for e in detail["sent"] if e not in detail["unsent"]]
         detail["open"] = False
         reasons = set(detail["unsent"].values())
@@ -314,7 +336,7 @@ def close(db: Database, key: tuple[str, int, str], left: dict[str, str], rest: s
         t = targets.load(conn, key[0])
         if t is None or not t.schedule_id:
             return
-        bad = sum(i["outcome"] in ("not_confirmed", "refused", "unknown") for e, i in items.items() if e not in detail["unsent"])
+        bad = sum(any(i["outcome"] in ("not_confirmed", "refused", "unknown") and i["error"] != "operated" for i in calls) for e, calls in items.items() if e not in detail["unsent"])
         r = conn.execute("SELECT * FROM schedule_target_runs WHERE target_id = ? AND slot = ? AND started_at = ?", key).fetchone()
         notify_sources.on_schedule_place_over(conn, t.schedule_id, targets.name_of(conn, t.schedule_id), r, t.saved_by, sum(x in SAID for x in detail["unsent"].values()), bad,
                                               len(detail["sent"]) + len(detail["unsent"]))

@@ -152,7 +152,8 @@ def later(conn: sqlite3.Connection, start: str, ids: Iterable[str]) -> set[str]:
     out: set[str] = set()
     for r in conn.execute("SELECT detail_json FROM schedule_target_runs WHERE started_at > ? AND slot >= 0 AND result IN ('sent', 'nothing')", (start,)).fetchall():
         d = json.loads(r["detail_json"] or "{}")
-        out |= left.intersection(d.get("asked") or [] if d.get("manual") else d.get("members") or [])
+        unfit = {e for e, x in (d.get("climate") or {}).items() if x.get("mode") is False}  # it did nothing to these
+        out |= left.intersection(d.get("asked") or [] if d.get("manual") else d.get("members") or []) - unfit
     after, now = parse_utc(start), store.MIRROR.now()
     ctx: view.Ctx | None = None
     for row in store.cache_rows(conn) if after < now else ():
