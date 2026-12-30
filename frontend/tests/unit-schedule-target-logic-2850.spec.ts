@@ -177,6 +177,8 @@ const now = (slots: TargetNow['slots']): TargetNow => ({ state: 'ready', members
 
 test('the lines: what it would do now, who is not in, and what happened in a run', () => {
   expect(effectLines(now([{ action: 'off', count: 34, send: 12 }, { action: 'off', count: 34, send: 12 }]))).toEqual(['חל על 34 התקנים. אילו פעל עכשיו: 12 ייכבו, 22 כבר כבויים.']);
+  expect(effectLines(now([{ action: 'off', count: 3, send: 1 }]))).toEqual(['חל על 3 התקנים. אילו פעל עכשיו: 1 ייכבה, 2 כבר כבויים.']);
+  expect(effectLines(now([{ action: 'on', count: 3, send: 1 }]))).toEqual(['חל על 3 התקנים. אילו פעל עכשיו: 1 יידלק, 2 כבר דולקים.']);
   expect(effectLines(now([{ action: 'on', count: 1, send: 1 }, { action: 'off', count: 0, send: 0 }]))).toEqual(['חל על התקן אחד. אילו פעל עכשיו, הוא יידלק.', 'כיבוי: אין כרגע במקום הזה מה לכבות.']);
   const out = (reason: string) => ({ entity_id: reason, name: 'א', area_name: null, reason, reason_label: 'סיבה' });
   expect(leftOutText([out('protected'), out('protected')])).toBe('2 לא נכללים, כי מנהל סימן אותם כמוגנים.');

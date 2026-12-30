@@ -65,6 +65,8 @@
     "שוחזרו {n}, {k} לא שוחזרו": "automation items (פריטים, masculine)",
     "שוחזרו {n}, {k} לא שוחזרו: {why}": "automation items (פריטים, masculine)",
     "{n} כבר היו מחוברים.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
+    "חל על {n} התקנים. אילו פעל עכשיו: {a} יידלקו, {b} כבר דולקים.": "{a}: devices (התקנים, masculine)",
+    "חל על {n} התקנים. אילו פעל עכשיו: {a} ייכבו, {b} כבר כבויים.": "{a}: devices (התקנים, masculine)",
     "חל על {n} התקנים. אילו פעל עכשיו: {a} ישתנו, {b} כבר במצב הזה.": "{a}: devices (התקנים, masculine)",
     "{n} לא נשמרו.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
     "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
