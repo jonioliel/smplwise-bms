@@ -27,7 +27,7 @@ async function open(page: Page, size: { width: number; height: number }, start: 
   const puts: Record<string, unknown>[] = [];
   await page.setViewportSize(size);
   if (o.dark) await page.addInitScript(() => localStorage.setItem('sw.ui.scheme', 'dark')); // the choice of this browser, as the settings write it
-  await openForms(page, ["import '../components/notify-whatsapp-section';"], (s: Sent) => {
+  await openForms(page, ["import '../components/notify-whatsapp-section';", "import { applyMediaGlass } from '../styles/media-glass'; window.__glass = applyMediaGlass;"], (s: Sent) => {
     if (s.path === 'me/prefs') return { body: { prefs: o.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: [], updated_at: null } };
     if (s.path !== 'notify/whatsapp') return undefined;
     if (s.method === 'PUT') {
@@ -45,7 +45,7 @@ async function open(page: Page, size: { width: number; height: number }, start: 
   }, ['notify.manage', 'system.configure']);
   if (o.lang === 'en') await page.evaluate(() => Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' })); // the words of the language are fetched, and what is on the page is drawn again
   await mount(page, 'notify-whatsapp-section', {});
-  await page.locator('notify-whatsapp-section').evaluate((e, dark) => { e.setAttribute('data-devices-style', 'glass'); if (dark) e.setAttribute('data-devices-scheme', 'dark'); }, !!o.dark); // as the settings screen gives it
+  await page.locator('notify-whatsapp-section').evaluate((e) => (window as unknown as { __glass: (h: Element) => Promise<unknown> }).__glass(e).then(() => undefined)); // as the settings screen gives it
   await expect(page.locator('[data-wa-section]')).toHaveAttribute('data-wa-phase', 'ready');
   return { puts };
 }
@@ -106,6 +106,8 @@ for (const [name, size] of [['desktop', WIDE], ['small phone', SMALL]] as const)
     await expect(sum(page)).toBeInViewport({ ratio: 1 });
     const [r, g, b] = (await sum(page).evaluate((e) => getComputedStyle(e).backgroundColor)).match(/^rgb\((\d+), (\d+), (\d+)\)$/)!.slice(1).map(Number);
     expect(Math.max(r, g, b), 'a dark surface').toBeLessThan(110);
+    const name = (await page.locator('.who b').first().evaluate((e) => getComputedStyle(e).color)).match(/\d+/g)!.slice(0, 3).map(Number);
+    expect(Math.min(...name), 'a light name on the dark window').toBeGreaterThan(180);
     expect(await wider(page)).toBeLessThanOrEqual(0);
     await shot(page, `5-dark-${size.width}`);
   });

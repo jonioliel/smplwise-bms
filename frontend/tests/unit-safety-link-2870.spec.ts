@@ -49,6 +49,7 @@ async function open(page: Page, lang: 'he' | 'en' = 'he', enabled = true) {
   });
   await page.goto(`${ORIGIN}/arx/`);
   await page.addScriptTag({ content: await bundle(), type: 'module' });
+  await page.waitForFunction(() => '__ready' in window); // in English the module first waits for its words, and the page made before that has no session and shows the defaults
   await page.evaluate(async () => {
     await (window as unknown as { __ready: Promise<unknown> }).__ready;
     document.body.appendChild(document.createElement('system-notifications'));
