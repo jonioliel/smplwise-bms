@@ -141,3 +141,16 @@ An open line stops the publish (`rel2850.py rows`).
 
 The documents of the rows say what ran on the workstation and on the test server for each branch. The short checks and the full gate run on the test server after this commit; their
 results are section 8. Until it is written, the full gate of this head is NOT_RUN.
+
+## 8. The release gate and the publish (2026-12-30)
+
+* **Run 1, full (`tr2850r1`):** at `45bda15f65`, 29.12, 34 min: **FAIL**, stopped by its early stage. 18 browser tests at the width of a phone in `unit-pick-whole-idle-2850` and `unit-pick-whole-room-2850`, and a type error in a test of a script: the specs, not the product.
+* **Run 2, full (`tr2850r2`):** at `8a256307fd`: **FAIL, 10 browser tests.** The larger keys of the pager on a tablet moved rows, and one spec expected something else. Corrected in `1949f574a2`.
+* **Run 3, full (`tr2850r3`):** at `89d8a426c7`, stopped after 26 min: 25,417 passed, 8 failed, all in `page-access-worst-2770` on a tablet and a phone. The transparent press area of the pager keys went 2 to 5 px below its row. Corrected in `f4659e5657`: the area grows only up and towards the number between the keys.
+* **Before run 4**, the browser tests at the two other sizes: on a tablet 1,065 passed, 726 skipped, none failed; on a phone 1,088 passed, 695 skipped, 1 failed, 7 did not run; on the development server 281 passed, 55 skipped, 2 failed. The three failures: `evidence-camera-card` needs a server of its own, `unit-diagram-all-pages-2830:91` passed alone twice, and `unit-meters-a11y-extreme-2800:399` on a phone in the wide tablet size fails with the pager of 2.83.1 too (the gate runs it on a desktop only).
+* **Run 4, full (`tr2850r4`):** at `038a04c18e`, 30.12 08:19 to 13:04 UTC, 285 min: **PASS**.
+  Server 63,792 passed, none failed, 41 skipped. Screens on the build 41,694 passed, on the development server 2,207, on the fixture server 323; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page, the release check and the build of the add-on. No failure.
+  Ten tests failed once under load and passed when they ran again alone. `bill-catch-up-setting-2820:94` is three of them, one on each device: it has to be made steady in the next version.
+* **NOT_RUN:** what needs a live system or a backend of its own (section 7).
+* **Not measured:** no real site, no real alarm panel, loudspeaker or door, and no real WhatsApp message; they were simulated.
+* Nothing was installed at a site.
