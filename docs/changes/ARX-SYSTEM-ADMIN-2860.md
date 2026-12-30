@@ -22,12 +22,14 @@ decisions below. Amends `CR-USR2-ARX-ONLY-IDENTITY.md` section 1a (items 1 and 3
 6. **Not in this version:** opening doors, running automations, managing the users of the home system. Doors also depend on the extended mode of the service
    user, which this product does not permit yet; whoever permits it decides about this role first (`tests/test_inside_only_rest_2860.py`).
 7. **Another system administrator** is changed from inside only, by anybody and of either kind: the role, blocks, disabling, deletion, details, links,
-   sign-in methods and their rules, outside access, the interface, a wall screen, and the alarm code and rule. A password is the one thing that stays open
-   from outside (`PASSWORD-CHANGE-2860.md`), and only while the person has a sign-in method connected.
+   sign-in methods and their rules, outside access, the interface, a wall screen, the alarm code and rule, and the right to arm doors in automations.
+   Two things stay open from outside: a password (`PASSWORD-CHANGE-2860.md`), only while the person has an authenticator app connected (a passkey alone is
+   not enough), and signing the person out everywhere, which protects the account.
    What a person changes about himself is not limited by this rule.
 8. **A first password for an administrator** is told to the user and to the managers, like a change of one that exists.
 9. **Blocks.** An administrator of the home system who works from inside always sees the blocks on himself and ends them: My account, Security. A block
-   that came through a group ends for the whole group, and the screen says so.
+   that came through a group ends for the whole group, and the screen says so. A block of the system administrator role itself, on the whole
+   installation, is ended by another administrator of the home system; by himself only when no other active one is left.
 
 ## For the release notes
 A change of behaviour for administrators of the home system: whoever works from outside the building no longer changes another system administrator (role,

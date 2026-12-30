@@ -140,6 +140,25 @@ def test_he_sees_the_blocks_on_himself_and_ends_them(lx):  # noqa: F811
     assert len([a for a in lx.audit("rbac.unbind") if a["decision"] == "allowed" and a["reason"] == "own_block"]) == 3
 
 
+@pytest.mark.parametrize("through", ["user", "group"])
+def test_a_block_of_the_role_itself_is_ended_by_another_administrator(lx, through):  # noqa: F811
+    lx.flag("u-viewer")
+    lx.bind("u-viewer", "system_admin")
+    gid = group(lx, "dev-joni")[0]
+    stored(lx, "d1", "dev-joni", "site_admin")
+    stored(lx, "d2", *(("dev-joni", "system_admin") if through == "user" else (gid, "system_admin", "group")))
+    assert own(lx.admin) == ["d1"]
+    assert lx.admin.delete(f"{API}/access/bindings/d2").status_code == 403
+    assert lx.admin.delete(f"{API}/access/bindings/d1").status_code == 200
+    assert lx.admin.delete(f"{API}/access/bindings/d2").status_code == 403
+    assert blocks(lx) == ["d2"] and not _is_admin(lx, "dev-joni")
+    with lx.db.connection() as conn:  # nobody else is left: neither a disabled one nor an Arx user counts
+        conn.execute("UPDATE ha_users SET is_active = 0 WHERE id = 'u-viewer'")
+        conn.execute("UPDATE users SET active = 0 WHERE id = 'u-viewer'")
+    assert own(lx.admin) == ["d2"] and lx.admin.delete(f"{API}/access/bindings/d2").status_code == 200
+    assert _is_admin(lx, "dev-joni")
+
+
 def test_from_outside_there_is_no_such_way(lx):  # noqa: F811
     home = _remote_admin(lx)
     stored(lx, "d1", "u-owner", "site_admin")

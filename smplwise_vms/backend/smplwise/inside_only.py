@@ -135,11 +135,11 @@ def refuse_about(conn: sqlite3.Connection, principal: Any, request: Any, user_id
 
 
 def refuses_password(request: Any, conn: sqlite3.Connection, principal: Any, user_id: str) -> bool:
-    """The password of a system administrator who has no sign-in method besides it. Then the password alone would be the way in, and whoever
-    signs in with it connects a method of his own; so it is changed from inside, the first one as well."""
-    from .services import local_identity as li
+    """The password of a system administrator who has no authenticator app connected: it is changed from inside, the first one as well. A passkey
+    alone is not enough, because whether it counts depends on a setting (the public address)."""
+    from .services import second_factor as sf
 
-    return refuses_about(request, conn, principal, user_id) and not li.has_factor(conn, user_id)
+    return refuses_about(request, conn, principal, user_id) and not sf.is_enrolled(conn, user_id)
 
 
 def is_manager(conn: sqlite3.Connection, user_id: str) -> bool:

@@ -1205,12 +1205,24 @@ def _end_binding(conn: sqlite3.Connection, principal: Principal, request: Reques
 def own_blocks(conn: sqlite3.Connection, principal: Principal, request: Request) -> list[sqlite3.Row]:
     """ARX-SYSTEM-ADMIN-2860: the blocks on an administrator of the home system who works from inside, his own and his groups'. He always sees
     them and may end them, whatever they take away, so nobody locks him out of his own system. The role itself he must have; for anybody else,
-    and from outside: none."""
+    and from outside: none. A block of the role itself is another administrator's decision about him: it is here only when no other active
+    administrator of the home system is left to end it."""
     from .active_users import is_disabled
 
     if arx_admins.is_arx(principal) or is_remote(request) or is_disabled(conn, principal.user_id) or not inside_only.has_the_role(conn, principal.user_id):
         return []
-    return [b for b in _active_bindings(conn, principal) if b["effect"] == "deny"]
+    blocks = [b for b in _active_bindings(conn, principal) if b["effect"] == "deny"]
+    of_role = {b["id"] for b in blocks if b["role_id"] == arx_admins.ROLE and (b["scope_type"], b["scope_id"]) == INSTALLATION}
+    if of_role and _another_administrator(conn, principal.user_id):
+        return [b for b in blocks if b["id"] not in of_role]
+    return blocks
+
+
+def _another_administrator(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Is somebody else an active system administrator of the home system now."""
+    from ..rbac import is_system_admin
+
+    return any(uid != user_id and not uid.startswith(LOCAL_ID_PREFIX) and is_system_admin(conn, uid) for uid in active_user_ids(conn))
 
 
 def end_own_block(conn: sqlite3.Connection, principal: Principal, request: Request, b: sqlite3.Row) -> int:

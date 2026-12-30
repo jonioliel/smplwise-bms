@@ -692,7 +692,7 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
     used: the user's sessions, open links, reset codes and phone credentials end, the failure counters clear. `must_change` (default
     on) sends the user to choose their own password at the next sign-in. An administrative target from the remote channel
     (PASSWORD-CHANGE-2860, owner 29.12): a password that exists may be changed; a first one, like the links, stays on the local channel.
-    ARX-SYSTEM-ADMIN-2860: a system administrator's only while a sign-in method of his is connected (inside_only.refuses_password)."""
+    ARX-SYSTEM-ADMIN-2860: a system administrator's only while an authenticator app of his is connected (inside_only.refuses_password)."""
     _manage(conn, principal)
     _feature_on(conn)
     row = _user_row(conn, user_id)
@@ -1028,6 +1028,7 @@ def unlock_local_user(user_id: str, request: Request, principal: Principal = Dep
 @router.post("/identity/local-users/{user_id}/sessions/revoke", **wire(W.LocalUserSessionsRevoked))
 def revoke_local_user_sessions(user_id: str, request: Request, principal: Principal = Depends(current_principal),
                                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """ARX-SYSTEM-ADMIN-2860: open from outside about a system administrator as well, on purpose. It protects the account, and he signs in again."""
     _manage(conn, principal)
     _user_row(conn, user_id)
     ended = li.revoke_user_sessions(conn, user_id, "admin")

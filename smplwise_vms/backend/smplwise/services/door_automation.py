@@ -748,7 +748,7 @@ def set_feature(conn: sqlite3.Connection, principal: Principal, feature: Any, co
     return set_settings(conn, principal, {"feature": feature, "confirmed": confirmed}, rid)
 
 
-def set_user_removed(conn: sqlite3.Connection, principal: Principal, user_id: str, removed: Any, confirmed: Any, rid: str | None = None) -> dict[str, Any]:
+def set_user_removed(conn: sqlite3.Connection, principal: Principal, user_id: str, removed: Any, confirmed: Any, rid: str | None = None, *, request: Any) -> dict[str, Any]:
     """The per-user removal (owner decision 2026-10-21): a system administrator, or a role administrator (rbac.roles.manage), takes
     the right to arm door steps away from one person - whatever their roles imply - or gives it back. Armed steps of that person
     stop at their next fire (the armer re-check)."""
@@ -765,6 +765,9 @@ def set_user_removed(conn: sqlite3.Connection, principal: Principal, user_id: st
         raise ApiError(409, "confirmation_required", "נדרש אישור מפורש.")
     if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
         raise ApiError(404, "not_found", "המשתמש לא נמצא.")
+    from .. import inside_only
+
+    inside_only.refuse_about(conn, principal, request, user_id, "door_automation.user")  # ARX-SYSTEM-ADMIN-2860
     current = set(removed_users(conn))
     current = current | {user_id} if removed else current - {user_id}
     set_setting(conn, REMOVED_USERS_KEY, json.dumps(sorted(current)))

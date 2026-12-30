@@ -21,6 +21,7 @@ WAYS = {
     "the interface": ("both", "PUT", "home/policies/{uid}", {"default_interface": "home"}),
     "a wall screen": ("home", "POST", "wall/profiles", {"user_id": "{uid}", "title": "Hall", "cameras": []}),
     "the alarm rule": ("both", "PUT", "alarm/users/{uid}/policy", {"disarm_policy": "code_required"}),
+    "steps of doors in automations": ("both", "PUT", "door-automations/users/{uid}", {"removed": True, "confirmed": True}),
     "the alarm code": ("both", "PUT", "alarm/users/{uid}/pin", {"pin": "482915"}),
 }
 
@@ -81,6 +82,12 @@ def test_the_end_of_a_link_to_an_administrator(lx, people):  # noqa: F811
         r = c.put(f"{ARX}/{path}", json={"ha_user_id": "u-plain"})
         assert r.status_code == 403, r.text
     assert lx.admin.delete(f"{API}/{path}").status_code == 200
+
+
+def test_ending_the_sign_ins_of_an_administrator_stays_open(lx, people):  # noqa: F811
+    callers, admins, _others = people
+    for c in callers.values():
+        assert c.post(f"{ARX}/{USER}/{admins['arx']}/sessions/revoke").status_code == 200
 
 
 def test_what_he_changes_about_himself(lx, people):  # noqa: F811
