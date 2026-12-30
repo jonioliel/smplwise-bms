@@ -7,6 +7,7 @@ import sqlite3
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
 
 from ..audit import audit
@@ -14,7 +15,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import now_iso
 from ..errors import conflict
 from ..rbac import Principal, authorize, require
-from ..services import building_scope, catalog_store, ha_sync, place_guard, zones_store
+from ..services import building_scope, catalog_store, ha_sync, page_access, page_routes, place_guard, zones_store
 from ..services import place_names as svc
 from ..wire import place_names as W
 from ..wire import wire
@@ -26,7 +27,8 @@ router = APIRouter()
 
 
 Name = Annotated[str, StringConstraints(min_length=1, max_length=svc.NAME_MAX), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)]
-MapName = Annotated[str, StringConstraints(min_length=1, max_length=200), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)]
+# The editor of the map (routers/catalog.py FloorPatch, routers/zones.py ZonePatch): its route, and the shortest and longest name it takes. A room may have none.
+EDITOR = {"floor": ("/floors", 1, 120), "area": ("/zones", 0, 80)}
 
 
 class PlaceNameIn(BaseModel):
@@ -35,7 +37,7 @@ class PlaceNameIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Name | None
     with_map: bool = False
-    map_name: MapName | None = None
+    map_name: Annotated[str, StringConstraints(strip_whitespace=True)] | None = None
 
     @model_validator(mode="after")
     def _of_the_map(self) -> PlaceNameIn:
@@ -53,6 +55,8 @@ def _require_place(conn: sqlite3.Connection, principal: Principal, kind: svc.Kin
 
 def _doc(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> dict[str, Any]:
     p, m = svc.read(conn, kind, place_id), svc.on_map(conn, kind, place_id)
+    if m is not None and not page_access.routes_open(conn, principal, [EDITOR[kind][0]]):
+        m = None
     if m is not None and kind == "area" and not authorize(conn, principal, "placement.edit", ("floor", m["floor_id"])).allowed:
         m = None
     return {**p, "map": {"name": m["name"], "place": m["place"], "together": bool(m["alone"]) and m["name"] == p["name"]} if m else None}
@@ -69,11 +73,16 @@ def give_place_name(kind: svc.Kind, place_id: str, body: PlaceNameIn, request: R
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The place and the map: both or none."""
     _require_place(conn, principal, kind, place_id)
+    route, shortest, longest = EDITOR[kind]
+    if body.map_name is not None and not shortest <= len(body.map_name) <= longest:
+        raise RequestValidationError([{"type": "value_error", "loc": ("body", "map_name"), "msg": f"{shortest} to {longest} characters", "input": body.map_name}])
+    if body.with_map:
+        page_access.enforce(conn, principal, page_routes.API_PREFIX + route, _rid(request), method="PATCH")
     svc.read(conn, kind, place_id)
     linked = _linked(conn, principal, kind, place_id) if body.with_map else None  # before anything is written: a refusal commits what was
     guard = place_guard.PlaceGuard(conn, principal)
     before, after, source = svc.give(conn, kind, place_id, body.name, principal.user_id)
-    there = body.map_name or after
+    there = after if body.map_name is None else body.map_name
     if linked is not None and kind == "floor":
         catalog_store.patch_row(conn, "floors", linked["id"], {"name": there}, now_iso())
     elif linked is not None:

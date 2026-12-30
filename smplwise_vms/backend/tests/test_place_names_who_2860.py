@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from conftest import as_user, bind, seed_tree
+from test_page_access_2770 import _choose
 from test_place_names_2860 import API, app, c, give, link_floor, refresh, rows, shown, url, zone  # noqa: F401 - fixtures and helpers
 
 from smplwise.rbac import ROLES
@@ -114,4 +115,47 @@ def test_the_way_back_gives_the_map_the_name_it_had(app, c, world):  # noqa: F81
     last = [r[0] for r in rows(app, "SELECT details_json FROM audit_log WHERE action = 'floor.update' ORDER BY rowid DESC LIMIT 1")]
     assert "קומה ב" in last[0]
     assert c.put(url("area", "r12"), json={"name": "א", "map_name": "ב"}).status_code == 422, "a name for the map without the map"
-    assert c.put(url("area", "r12"), json={"name": "א", "with_map": True, "map_name": "\u200f"}).status_code == 422
+    for kind, pid, long in (("floor", "f2", 121), ("floor", "f2", 0), ("area", "r12", 81)):
+        assert c.put(url(kind, pid), json={"name": "א", "with_map": True, "map_name": "א" * long}).status_code == 422, "as the editor of the map"
+    for was in ("", "חדר  ישיבות"):
+        give(c, "area", "r12", "א", with_map=True)
+        give(c, "area", "r12", None, with_map=True, map_name=was)
+        assert names() == ("חדר 12", was), "as it was, and a room of the map may have no name"
+
+
+SETTINGS, HOME, MAP = ["#/system/diagnostics", "#/system/wizard"], ["#/home", "#/devices/building"], ["#/explore/sites", "#/explore/floors/f0"]
+
+
+def limited(c, settings, name: str, closed: list[str]) -> dict[str, str]:  # noqa: F811
+    bind(c, settings, name, "site_admin", "installation", "*")
+    _choose(settings, "user", f"dev-{name}", mode="except", closed=closed)
+    return as_user(name)
+
+
+def test_a_name_belongs_to_the_pages_of_the_home(settings, app, c, world):  # noqa: F811
+    """What is offered is what is taken, whichever pages are open; the order and the floor of a sub-area stay with the pages of the settings."""
+    before, sub = shown(app), f"{API}/sub-areas/{world['sub']}"
+    none = limited(c, settings, "no-home", HOME)
+    assert (offered(c, none), taken(c, none, [world["sub"]]), shown(app)) == (set(), {("sub_area", world["sub"])}, before), "the settings name a sub-area too"
+    him = limited(c, settings, "no-settings", SETTINGS)
+    assert offered(c, him) == {*PLACES, ("area", "tech"), ("area", "hall2"), ("sub_area", world["sub"])}
+    assert taken(c, him, [world["sub"]]) == {*PLACES, ("sub_area", world["sub"])}
+    for more in ({"position": 0}, {"floor_id": "f1"}, {"name": "דרום", "position": 0}):
+        r = c.patch(sub, json=more, headers=him)
+        assert (r.status_code, r.json()["code"]) == (403, "page_closed"), more
+    assert c.delete(sub, headers=him).json()["code"] == "page_closed"
+
+
+def test_the_map_is_named_from_the_pages_of_the_map(settings, app, c, world):  # noqa: F811
+    zone(app, world["floor2"], "חדר 12", "r12")
+    him, on_map = limited(c, settings, "no-map", MAP), lambda: rows(app, "SELECT name FROM spatial_zones UNION ALL SELECT name FROM floors ORDER BY 1")
+    before, names = on_map(), shown(app)
+    for kind, pid in (("floor", "f2"), ("area", "r12")):
+        assert c.get(url(kind, pid)).json()["map"] is not None and c.get(url(kind, pid), headers=him).json()["map"] is None
+        for more in ({}, {"map_name": "אחר"}):
+            r = c.put(url(kind, pid), json={"name": f"חדש {pid}", "with_map": True, **more}, headers=him)
+            assert (r.status_code, r.json()["code"]) == (403, "page_closed")
+        assert (shown(app), on_map()) == (names, before), "both or none"
+        r = c.put(url(kind, pid), json={"name": f"חדש {pid}"}, headers=him)
+        assert (r.status_code, r.json()["map"], on_map()) == (200, None, before)
+        names = shown(app)

@@ -7,7 +7,7 @@ import sqlite3
 from typing import Any
 
 from ..rbac import INSTALLATION, Evaluator, Principal
-from . import building_scope, floor_sub_areas, place_names
+from . import building_scope, floor_sub_areas, page_access, place_names
 from .home_mapping_store import live_site_ids
 
 
@@ -40,7 +40,7 @@ class PlaceRights:
 def offer_names(conn: sqlite3.Connection, principal: Principal, permission: str, floors: list[dict[str, Any]]) -> None:
     """`can_rename` on the floors, the sub-areas and the rooms of an answer, where this person may give a new name; nothing at all elsewhere."""
     may = PlaceRights(conn, principal, permission)
-    if not may.everywhere():
+    if not may.everywhere() or not page_access.routes_open(conn, principal, ["/place-names"]):  # the pages that give a name; a sub-area's too
         return
     known, whole = place_names.known(conn), floor_sub_areas.whole(conn, may)
     for f in floors:

@@ -15,7 +15,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import forbidden
 from ..rbac import Principal, audited_refusal, require
-from ..services import building_scope
+from ..services import building_scope, page_access, page_routes
 from ..services import floor_sub_areas as svc
 from ..services.place_rights import PlaceRights, every_site
 from ..wire import floor_sub_areas as W
@@ -134,7 +134,10 @@ def detached_seen(body: RoomsSeenIn, request: Request, principal: Principal = De
 
 @router.patch("/sub-areas/{sub_area_id}", **wire(W.SubAreaRef))
 def change_sub_area(sub_area_id: str, body: SubAreaChangeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The home gives it a name; where it stands is the settings' own, as the rest of the division."""
     _require_edit(conn, principal)
+    if body.floor_id is not None or body.position is not None:
+        page_access.enforce(conn, principal, page_routes.API_PREFIX + "/sub-areas", _rid(request))
     _require_sub_area(conn, principal, sub_area_id)
     _require_places(conn, principal, [("floor", body.floor_id)] if body.floor_id else [])
     to, may = body.model_dump(exclude_none=True), _may(conn, principal)

@@ -23,6 +23,8 @@ interface World {
   bulk: boolean;
   sent: { path: string; body: Record<string, unknown> }[];
   refuse: string;
+  /** The next answer about this place waits until it is let go. */
+  hold?: { id: string; until: Promise<void> };
 }
 const world = (over: Partial<World> = {}): World => ({ given: {}, source: {}, sourceWas: {}, map: {}, may: 'all', bulk: true, sent: [], refuse: '', ...over });
 const sourceOf = (w: World, id: string) => w.source[id] ?? FLOORS[id] ?? [S1, S2].find((s) => s.sub_area_id === id)?.name ?? nameOf(id);
@@ -59,8 +61,9 @@ function server(w: World): Extra {
       if (sub) return json(route, { sub_area_id: id, name: body.name });
     }
     const m = w.map[id];
-    return json(route, { kind: place![1], place_id: id, name: nowOf(w, id), source: sourceOf(w, id), source_was: w.sourceWas[id] ?? null, renamed: id in w.given, floor_name: place![1] === 'area' ? nowOf(w, 'f2') : null,
+    const answer = () => json(route, { kind: place![1], place_id: id, name: nowOf(w, id), source: sourceOf(w, id), source_was: w.sourceWas[id] ?? null, renamed: id in w.given, floor_name: place![1] === 'area' ? nowOf(w, 'f2') : null,
       map: m ? { name: m.name, place: m.place, together: m.together ?? m.name === nowOf(w, id) } : null });
+    return w.hold?.id === id ? w.hold.until.then(answer) : answer();
   };
 }
 
@@ -281,6 +284,37 @@ test.describe('the rules of the window', () => {
     await expect(page.locator('[data-place-rename]')).toHaveCount(0);
     await expect(said(page)).toHaveCount(0);
     expect(w.sent).toHaveLength(1);
+  });
+
+  test('a way back that failed can be pressed again, and a room of the map without a name is without one again', async ({ page }) => {
+    const w = world({ map: { r18: { name: '', place: 'קומה 2' } } });
+    await start(page, w);
+    await press(roomRow(page, 'r18'));
+    await expect(page.locator('[data-place-rename] .map')).toContainText('חדר ללא שם');
+    await hit(mark(page));
+    await field(page).fill('משרד');
+    await hit(save(page));
+    await expect(said(page)).toContainText('משרד');
+    w.refuse = 'השמירה לא הצליחה.';
+    await hit(said(page).locator('[data-undo]'));
+    await expect(said(page)).toContainText(w.refuse);
+    w.refuse = '';
+    await hit(said(page).locator('[data-undo]'));
+    await expect(said(page)).toHaveCount(0);
+    expect(w.sent.at(-1)!.body).toEqual({ name: null, with_map: true, map_name: '' });
+    expect([w.given.r18, w.map.r18!.name]).toEqual([undefined, '']);
+  });
+
+  test('the window is of the place that was asked for last', async ({ page }) => {
+    let go = () => {};
+    const w = world({ hold: { id: 'r17', until: new Promise<void>((done) => { go = done; }) } });
+    await start(page, w);
+    await press(roomRow(page, 'r17'));
+    await press(roomRow(page, 'r18'));
+    await expect(field(page)).toHaveValue('חדר 18');
+    go();
+    await page.clock.runFor(500);
+    await expect(field(page)).toHaveValue('חדר 18');
   });
 
   test('the message goes by itself after ten seconds', async ({ page }) => {

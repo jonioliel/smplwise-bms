@@ -23,8 +23,9 @@ The floors and the rooms come from the home system, and every refresh writes the
 | Route | |
 |---|---|
 | `GET /place-names/{floor or area}/{id}` | `name`, `source`, `source_was` (when it changed since), `renamed`, `floor_name`, `map` |
-| `PUT /place-names/{floor or area}/{id}` | `{name or null, with_map, map_name}`; 409 `place_name_taken`, 409 `place_not_on_map`. `map_name` (only with `with_map`): what the map had before, when a change is taken back |
+| `PUT /place-names/{floor or area}/{id}` | `{name or null, with_map, map_name}`; 409 `place_name_taken`, 409 `place_not_on_map`. `map_name` (only with `with_map`): what the map had before, when a change is taken back; as long as the editor of the map takes, and empty for a room |
 | `GET /devices/tree`, `GET /devices/areas/{id}` | `can_rename: true` on a floor, a sub-area or a room that this person may name; absent elsewhere (`services/place_rights.py`, the same question the write asks) |
+| `PATCH /sub-areas/{id}` | a name from the pages of the home as well; the order and the floor from the pages of the settings |
 
 ## What goes by a name
 | | Reads |
@@ -40,7 +41,7 @@ Two rooms may now have one name, so the screens go by the id of a room where the
 ## The window
 `screens/place-rename.ts`, its own chunk. It opens from the menu of a floor, a sub-area or a room in the tree, from the bottom of the card of the floor (or of the sub-area picked in it) and from the menu of the room's screen. Nothing of it is drawn without `can_rename`.
 - It shows the name of the home system, with one press that takes it again, and tells when that name changed since.
-- The mark "change the name on the map too" is there when the place is linked to one place of the map, and is on when the two names are one.
+- The mark "change the name on the map too" is there when the place is linked to one place of the map, and is on when the two names are one. The map is told and changed where its own editor is open to the person.
 - The message after a change stays ten seconds with the way back, which returns the name of the map as well.
 - A sub-area is ours already: one name, no map.
 - A name already used is refused inside the window, and what was typed stays.

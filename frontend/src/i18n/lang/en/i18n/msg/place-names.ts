@@ -15,6 +15,7 @@ export const en = {
   'בזמן שינוי השם הוא היה {name}. מאז הוא הוחלף במערכת הבית.': 'It was {name} when the name was changed here. The home system has changed it since.',
   'לשנות גם את השם במפה': 'Change the name on the map too',
   'במפה כתוב היום: {name}, {place}': 'On the map today: {name}, {place}',
+  'חדר ללא שם': 'Unnamed room',
   'השם משתנה בכל המסכים.': 'The name changes on every screen.',
   'השם משתנה בכל המסכים. במערכת הבית לא משתנה דבר.': 'The name changes on every screen. Nothing changes in the home system.',
   'ביטול': 'Cancel',

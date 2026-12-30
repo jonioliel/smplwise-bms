@@ -118,6 +118,7 @@ export class PlaceRename extends LitElement {
       this.toast.clear();
       this.changed();
     } catch (err) {
+      this.back = back; // still there to press again
       this.toast.show(describeError(err), { tone: 'err' });
     }
     this.busy = false;
@@ -136,7 +137,7 @@ export class PlaceRename extends LitElement {
         ${p.source === null ? nothing : html`<div class="src" data-source><span>${tr('השם במערכת הבית')}<b>${bidi(p.source)}</b></span>
           ${this.text.trim() !== p.source ? html`<sw-button size="sm" data-back @click=${() => (this.text = p.source!)}>${tr('חזרה לשם הזה')}</sw-button>` : nothing}
           ${p.source_was ? html`<p class="was" data-source-was>${tr('בזמן שינוי השם הוא היה {name}. מאז הוא הוחלף במערכת הבית.', { name: bidi(p.source_was) })}</p>` : nothing}</div>`}
-        ${p.map ? html`<div class="map"><sw-checkbox data-with-map label=${tr('לשנות גם את השם במפה')} .checked=${this.withMap} @change=${() => (this.withMap = !this.withMap)}></sw-checkbox><small>${tr('במפה כתוב היום: {name}, {place}', { name: bidi(p.map.name), place: bidi(p.map.place) })}</small></div>` : nothing}
+        ${p.map ? html`<div class="map"><sw-checkbox data-with-map label=${tr('לשנות גם את השם במפה')} .checked=${this.withMap} @change=${() => (this.withMap = !this.withMap)}></sw-checkbox><small>${tr('במפה כתוב היום: {name}, {place}', { name: bidi(p.map.name || tr('חדר ללא שם')), place: bidi(p.map.place) })}</small></div>` : nothing}
         ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
         <p>${p.source === null ? tr('השם משתנה בכל המסכים.') : tr('השם משתנה בכל המסכים. במערכת הבית לא משתנה דבר.')}</p>
       </form>
