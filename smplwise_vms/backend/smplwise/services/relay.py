@@ -17,6 +17,9 @@ UPSTREAM_ERROR = "upstream_error"
 # MAIN-REFUSED-SUB-2840: the same for a recorder that refused a camera's main stream (the player then plays the sub stream)
 RECORDER_REFUSED = "recorder_refused"
 RECORDER_REFUSED_FRAME = json.dumps({"type": "error", "value": RECORDER_REFUSED})
+# MAIN-UNAVAILABLE-2870: the same answer for a camera whose recorder never said that it has a main stream: it may have none at all
+MAIN_UNAVAILABLE_FRAME = json.dumps({"type": "error", "value": "main_unavailable"})
+MAIN_REFUSED_FRAMES = (RECORDER_REFUSED_FRAME, MAIN_UNAVAILABLE_FRAME)
 
 
 def sanitize_upstream_frame(text: str, *, error_value: str = UPSTREAM_ERROR, on_error: Callable[[], None] | None = None) -> str | None:
@@ -43,17 +46,19 @@ def sanitize_upstream_frame(text: str, *, error_value: str = UPSTREAM_ERROR, on_
     return text
 
 
-def sanitize_main_frame(text: str) -> str | None:
+def sanitize_main_frame(text: str, *, has_main: bool) -> str | None:
     """MAIN-REFUSED-SUB-2840: `sanitize_upstream_frame` for the MAIN stream of a recorder camera - the recorder's own refusal
-    (services/live_diag.recorder_refused) gets its own fixed code; the text itself is never forwarded either way."""
+    (services/live_diag.recorder_refused) gets its own fixed code; the text itself is never forwarded either way. `has_main`: the recorder
+    said that the camera has a main stream, so the refusal is about its limit and not about a stream that does not exist."""
     from .live_diag import recorder_refused
 
-    value = UPSTREAM_ERROR
+    refused = False
     with contextlib.suppress(ValueError, TypeError, RecursionError):
         msg = json.loads(text)
-        if isinstance(msg, dict) and isinstance(msg.get("value"), str) and recorder_refused(msg["value"]):
-            value = RECORDER_REFUSED
-    return sanitize_upstream_frame(text, error_value=value)
+        refused = isinstance(msg, dict) and msg.get("type") == "error" and isinstance(msg.get("value"), str) and recorder_refused(msg["value"])
+    if refused:
+        return RECORDER_REFUSED_FRAME if has_main else MAIN_UNAVAILABLE_FRAME
+    return sanitize_upstream_frame(text)
 
 
 async def close_with_error(websocket: WebSocket, frame: str | dict[str, Any], code: int | None, *, close_apart: bool = False) -> None:

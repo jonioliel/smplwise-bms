@@ -14,6 +14,7 @@ import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, Query, Request, WebSocket
@@ -34,12 +35,12 @@ from ..services import camera_cards as cc
 from ..services import ha_camera_streams as hls
 from ..services import go2rtc as g2
 from ..services import live_codec as lc
-from ..services import support_windows
+from ..services import stream_codecs, support_windows
 from ..services.access import camera_decision, require_camera
 from ..services.leases import CameraLease
 from ..services import page_sources
 from ..services.page_sources import SocketGate, Sources
-from ..services.relay import RECORDER_REFUSED, RECORDER_REFUSED_FRAME, close_with_error, relay_ws, sanitize_main_frame, sanitize_upstream_frame
+from ..services.relay import MAIN_REFUSED_FRAMES, RECORDER_REFUSED, close_with_error, relay_ws, sanitize_main_frame, sanitize_upstream_frame
 from .settings import read_settings
 from ..services.settings_store import setting_value
 from ._common import rid as _rid
@@ -692,6 +693,7 @@ async def _live_relay(
 
     started = [False]
     refused = asyncio.Event()  # MAIN-REFUSED-SUB-2840: the recorder refused the main stream; the session ends (below)
+    refused_frame: list[str] = []  # the frame that says so
 
     def observed_text(text: str) -> str | None:
         try:
@@ -705,7 +707,8 @@ async def _live_relay(
         # VIDEO-SECFIX-2520 (deep review V-01): no route forwards go2rtc's error text - a recorder or manual-source camera gets
         # the shared fixed code (services/relay.sanitize_upstream_frame); a route with its own rule passes one built on it
         out = (on_text or sanitize_upstream_frame)(text)
-        if out == RECORDER_REFUSED_FRAME:
+        if out in MAIN_REFUSED_FRAMES:
+            refused_frame[:] = [out]
             refused.set()
             return None  # sent below, once this session is out of the viewing limits: the viewer's sub stream needs the place
         return out
@@ -726,7 +729,7 @@ async def _live_relay(
     try:
         await run_in_threadpool(_audit, "video.live.start", {"session": session.id, "stream": name, **(extra or {})})
         probe_kw: dict[str, Any] = {"on_bytes": colour_probe.feed} if colour_probe.key is not None else {}
-        if on_text is sanitize_main_frame:
+        if getattr(on_text, "func", None) is sanitize_main_frame:
             probe_kw["stop_event"] = refused
         reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text,
                                 on_up=observed_up, **probe_kw)
@@ -751,7 +754,7 @@ async def _live_relay(
                 await websocket.close(code=4403)
             else:
                 if reason == RECORDER_REFUSED:
-                    await websocket.send_text(RECORDER_REFUSED_FRAME)
+                    await websocket.send_text(refused_frame[0])
                 await websocket.close()
         seconds = time.time() - session.started_at
         diag_details = diag.details()
@@ -848,7 +851,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
             # SUPPORT-WINDOW-2670: an installer's picture also ends with the support window itself, from memory (guard_lease)
             lease=support_windows.guard_lease(CameraLease(db, principal, camera_id, "video.live")), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
-            on_text=sanitize_main_frame if profile == choice.profile == "main" else None,  # MAIN-REFUSED-SUB-2840
+            on_text=partial(sanitize_main_frame, has_main=stream_codecs.has_main(cam)) if profile == choice.profile == "main" else None,  # MAIN-REFUSED-SUB-2840
             extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback, principal.user_id)),
         )
     finally:

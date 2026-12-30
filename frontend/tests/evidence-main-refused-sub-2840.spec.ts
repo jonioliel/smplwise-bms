@@ -8,6 +8,7 @@ import { FAKE_MEDIA, type RtcMode } from './live-fake-media';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-main-refused-sub-2840.spec.ts --project=desktop --project=tablet --project=mobile
 
 const SAYS = 'המקליט הגיע למגבלת השידורים באיכות גבוהה';
+const UNKNOWN = 'איכות גבוהה לא זמינה כרגע, מוצגת איכות רגילה'; // MAIN-UNAVAILABLE-2870
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const ENCODING = { main: { codec: 'H.264', webrtc: 'ok', gov_length: 50, fps: 25 }, sub: { codec: 'H.264', webrtc: 'ok', gov_length: 50, fps: 25 } };
 
@@ -18,6 +19,7 @@ interface Setup {
   quality: '' | 'sub' | 'main';
   /** the wall's cameras (default: one, c8) */
   cams?: string[];
+  lang?: 'en';
 }
 
 async function setup(page: Page, o: Setup) {
@@ -29,8 +31,9 @@ async function setup(page: Page, o: Setup) {
       if (x.quality) localStorage.setItem('sw.wall.quality', x.quality);
       else localStorage.removeItem('sw.wall.quality');
       localStorage.removeItem('sw.live.works');
+      if (x.lang) localStorage.setItem('sw.ui.lang', x.lang);
     },
-    { rtc: o.rtc, quality: o.quality, count: o.cams ? 'all' : '4' },
+    { lang: o.lang, rtc: o.rtc, quality: o.quality, count: o.cams ? 'all' : '4' },
   );
   await page.addInitScript(FAKE_MEDIA);
   await page.route('**/api/v1/**', async (route) => {
@@ -87,6 +90,31 @@ test('high quality chosen, WebRTC: the refused main stream becomes the sub strea
   await expect(tag(page)).toHaveText(SAYS);
   await expect(tag(page)).toHaveAttribute('data-sub-fallback', 'main_refused');
   await page.screenshot({ path: test.info().outputPath('main-refused-wall.png') });
+});
+
+for (const lang of [undefined, 'en'] as const) {
+  test(`${lang ?? 'he'} - a camera whose recorder never said that it has a main stream: the other sentence, also after a reload`, async ({ page }, testInfo) => {
+    const words = lang ? 'High quality is not available right now, showing regular quality' : UNKNOWN;
+    await setup(page, { transport: 'webrtc', rtc: { main: 'nomain', sub: 'ok' }, quality: 'main', lang });
+    await wall(page);
+    await expect.poll(() => status(page), { timeout: 20000 }).toBe('playing');
+    await expect(tag(page)).toHaveText(words);
+    const [box, own] = [await tag(page).boundingBox(), await player(page).boundingBox()];
+    expect(box!.x).toBeGreaterThanOrEqual(own!.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(own!.x + own!.width);
+    expect(box!.height, 'one row, or the chip').toBeLessThanOrEqual(24);
+    await page.screenshot({ path: `${process.env.SW_SHOTS ?? testInfo.outputDir}/38-${lang ?? 'he'}-${testInfo.project.name}.png` });
+    await page.reload();
+    await expect.poll(() => entries(page), { timeout: 20000 }).toEqual([{ profile: 'sub', kind: 'webrtc', why: 'main_remembered' }]);
+    await expect(tag(page)).toHaveText(words);
+  });
+}
+
+test('no main stream and a dead sub stream: an ordinary error, nobody says that the regular quality is shown', async ({ page }) => {
+  await setup(page, { transport: 'webrtc', rtc: { sub: 'hang', main: 'nomain' }, quality: '' });
+  await wall(page);
+  await expect(player(page).locator('[data-player-error]')).toBeVisible({ timeout: 40000 });
+  await expect(player(page)).not.toContainText(UNKNOWN);
 });
 
 test('the wall remembers the refusal for the tab: a reload opens the sub stream at once and still says why', async ({ page }) => {

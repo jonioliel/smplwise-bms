@@ -13,24 +13,31 @@ function memStore() {
 
 test('a refusal is remembered per camera, and only for a while', () => {
   const s = memStore();
-  noteMainRefused('c1', 1000, s);
-  expect(mainRefused('c1', 1000 + MAIN_REFUSED_TTL_MS, s)).toBe(true);
-  expect(mainRefused('c1', 1001 + MAIN_REFUSED_TTL_MS, s)).toBe(false);
-  expect(mainRefused('c2', 1000, s)).toBe(false);
+  noteMainRefused('c1', 'recorder_refused', 1000, s);
+  noteMainRefused('c3', 'main_unavailable', 1000, s);
+  expect(mainRefused('c1', 1000 + MAIN_REFUSED_TTL_MS, s)).toBe('recorder_refused');
+  expect(mainRefused('c3', 1000 + MAIN_REFUSED_TTL_MS, s)).toBe('main_unavailable');
+  expect(mainRefused('c1', 1001 + MAIN_REFUSED_TTL_MS, s)).toBe('');
+  expect(mainRefused('c2', 1000, s)).toBe('');
 });
 
 test('an expired camera leaves the memory, and a broken or missing store remembers nothing', () => {
   const s = memStore();
-  noteMainRefused('c1', 1000, s);
-  noteMainRefused('c2', 2000 + MAIN_REFUSED_TTL_MS, s);
+  noteMainRefused('c1', 'recorder_refused', 1000, s);
+  noteMainRefused('c2', 'recorder_refused', 2000 + MAIN_REFUSED_TTL_MS, s);
   expect(Object.keys(JSON.parse(s.raw.get(MAIN_REFUSED_KEY)!))).toEqual(['c2']);
   s.raw.set(MAIN_REFUSED_KEY, '{nope');
-  expect(mainRefused('c2', 2000, s)).toBe(false);
-  expect(mainRefused('c2', 2000, null)).toBe(false);
+  expect(mainRefused('c2', 2000, s)).toBe('');
+  s.raw.set(MAIN_REFUSED_KEY, JSON.stringify({ c2: 2000, c4: { at: 2000, code: 'other' } }));
+  expect(mainRefused('c2', 2000, s)).toBe('');
+  expect(mainRefused('c4', 2000, s)).toBe('');
+  expect(mainRefused('c2', 2000, null)).toBe('');
 });
 
 test('the code has a sentence of its own', () => {
   expect(streamErrorText('recorder_refused')).toBe('המקליט הגיע למגבלת השידורים באיכות גבוהה');
+  // with nothing to show, "showing regular quality" would not be true
+  expect(streamErrorText('main_unavailable')).toBe(streamErrorText('upstream_error'));
 });
 
 leavesNoGlobals();

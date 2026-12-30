@@ -116,6 +116,17 @@ def encoding_of(row: sqlite3.Row) -> dict[str, Any] | None:
     return enc if isinstance(enc, dict) else None
 
 
+# The readings in which the recorder itself lists the camera's streams, the main one by its own number. Not among them: the description of a recording
+# track, a Frigate configuration (it names one stream, whatever its quality), and the test of an address that was typed in.
+_LISTED = ("isapi", "provision_isr")
+
+
+def has_main(row: sqlite3.Row) -> bool:
+    """MAIN-UNAVAILABLE-2870: did the recorder say that this camera has a main stream? False: it did not, or nobody asked it yet."""
+    main = (encoding_of(row) or {}).get("main")
+    return isinstance(main, dict) and main.get("source") in _LISTED
+
+
 def _count() -> dict[str, int]:
     return {"ok": 0, "no": 0, "unknown": 0}
 

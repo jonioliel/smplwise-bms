@@ -18,7 +18,7 @@ from test_video_secfix_2520 import _no_leak, _scripted, live  # noqa: F401 - the
 from test_video_sub_fallback_2402 import _open, _stop_rows
 
 from smplwise.routers import media
-from smplwise.services import live_diag
+from smplwise.services import live_diag, stream_codecs
 
 HOST = "rtsp://fixture-user:fixture-pass@192.0.2.44:554/Streaming/Channels/101"
 REFUSED = f"streams: exec/rtsp: [rtsp] method DESCRIBE failed: 404 Stream Not Found; Error opening input file {HOST}"
@@ -46,6 +46,46 @@ def _frames(c, cam, query: str) -> list[dict]:
             while True:
                 out.append(json.loads(ws.receive_text()))
     return [f for f in out if f["type"] == "error"]
+
+
+LISTED = {"main": {"codec": "H.264", "source": "isapi", "webrtc": "ok"}, "sub": {"codec": "H.264", "source": "isapi", "webrtc": "ok"}}
+
+
+def _encoding(c, cam, enc: dict | None) -> None:
+    with c.app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET capabilities_json = ? WHERE id = ?", (json.dumps({"encoding": enc} if enc is not None else {}), cam["id"]))
+
+
+@pytest.fixture(autouse=True)
+def _listed(request):
+    """The recorder said that the camera has a main stream, unless the test says otherwise."""
+    if "live" in request.fixturenames:
+        c, _s, cam, _media = request.getfixturevalue("live")
+        _encoding(c, cam, LISTED)
+
+
+@pytest.mark.parametrize(("enc", "value"), [
+    (LISTED, "recorder_refused"),
+    ({**LISTED, "main": {**LISTED["main"], "source": "provision_isr"}}, "recorder_refused"),
+    (None, "main_unavailable"),  # nobody asked the recorder yet
+    ({**LISTED, "main": None}, "main_unavailable"),  # it listed only the regular quality
+    ({"main": None, "sub": None, "error": "nvr_unreachable"}, "main_unavailable"),
+    ({"main": {"codec": "H.264", "source": "track"}}, "main_unavailable"),  # the description of a recording says nothing of what it gives now
+    ({"main": {"codec": "H.264", "source": "frigate_config"}}, "main_unavailable"),
+])
+def test_the_limit_is_named_only_when_the_recorder_said_that_there_is_a_main_stream(live, relay, enc, value):  # noqa: F811
+    c, _s, cam, _media = live
+    _encoding(c, cam, enc)
+    assert _frames(c, cam, "profile=main") == [{"type": "error", "value": value}]
+    with c.app.state.db.connection(mode="read") as conn:
+        row = conn.execute("SELECT details_json FROM audit_log WHERE action = 'video.live.stop' ORDER BY rowid DESC").fetchone()
+    assert json.loads(row["details_json"])["reason"] == "recorder_refused", "the recorder did refuse it, whatever the viewer is told"
+
+
+def test_a_camera_with_an_address_of_its_own_is_not_judged_by_the_recorders_list():
+    assert stream_codecs.has_main({"capabilities_json": json.dumps({"encoding": LISTED})}) is True
+    assert stream_codecs.has_main({"capabilities_json": json.dumps({"encoding": {"main": {"codec": "H.264"}}})}) is False  # what with_source leaves
+    assert stream_codecs.has_main({"capabilities_json": "{nope"}) is False
 
 
 @pytest.mark.parametrize(("query", "text", "value"), [

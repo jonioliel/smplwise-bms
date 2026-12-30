@@ -34,7 +34,7 @@ The recorder answers `404 Stream Not Found`, so this is its own limit and nothin
 ## Limits
 
 - A picture that plays is not interrupted to try the main stream again. It is asked for on the next connection after the 5 minutes.
-- A 404 can also mean that the camera has no main stream on the recorder at all. The tile then plays the sub stream with the same sentence.
+- A 404 can also mean that the camera has no main stream on the recorder at all. The tile then plays the sub stream with another sentence: `MAIN-UNAVAILABLE-2870`.
 - A camera the recorder does not have is refused for both streams: the tile shows an error, as before, and retries at the existing growing
   intervals without asking for the main stream again until the 5 minutes pass.
 - A wall does not ask for all its main streams again together: only a tile that connects anew asks, and a tile that plays stays as it is.

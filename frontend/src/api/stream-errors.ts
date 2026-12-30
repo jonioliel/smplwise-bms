@@ -9,6 +9,8 @@
  *   station (services/relay.sanitize_upstream_frame);
  * - `recorder_refused` (MAIN-REFUSED-SUB-2840): the recorder refused a camera's MAIN stream (services/live_diag.recorder_refused); the player
  *   plays the sub stream instead and shows this sentence as its tag, or as the error when there is no sub stream to go to;
+ * - `main_unavailable` (MAIN-UNAVAILABLE-2870): the same answer for a camera whose recorder never said that it has a main stream; the
+ *   player's tag is `MAIN_UNAVAILABLE_HE`, and with no sub stream to go to it is an ordinary failure of the stream;
  * - `upstream_unavailable`: a Home Assistant camera's go2rtc error (services/ha_camera_streams.LIVE_ERROR_VALUE), or the relay could
  *   not reach go2rtc at all (routers/media and routers/playback, with the service's `media` state) - "the video service is down";
  * - `access_lost`: the viewer's permission was removed while watching (routers/media lease check);
@@ -29,6 +31,7 @@ export const DENIAL_CODES: ReadonlySet<string> = new Set(['access_lost', 'presen
 export function streamErrorText(code: string | null | undefined, kind: StreamKind = 'live'): string {
   switch (code) {
     case 'upstream_error':
+    case 'main_unavailable':
       return kind === 'recording' ? tr('שרת הווידאו לא הצליח לקבל את ההקלטה מהמקליט') : tr('שרת הווידאו לא הצליח לקבל את השידור מהמצלמה');
     case 'recorder_refused':
       return tr('המקליט הגיע למגבלת השידורים באיכות גבוהה');

@@ -13,6 +13,7 @@
  *                that never decode (a device that said it decodes H.265 and does not); with `h265=0` the server's H.264 safety
  *                net, which plays as `ok`; either way the socket carries the server's `arx/stream` frame (native / transcode)
  *      refused   MAIN-REFUSED-SUB-2840: the relay answers the player's request (either transport) with `recorder_refused`
+ *      nomain    MAIN-UNAVAILABLE-2870: the same with `main_unavailable`
  *      broken    the same with `upstream_error` (any other go2rtc failure)
  *  - NMC-VIDEO-2632: `window.__answerDelay` (ms, default 20; negative = go2rtc never answers the offer) and `window.__iceDelay` (ms from
  *    the answer to `connected`, default 60) - go2rtc starting the camera's stream before it answers, then ICE; every socket entry
@@ -20,7 +21,7 @@
  * Shared by evidence-webrtc-only.spec.ts (owner bug 2026-10-01) and evidence-webrtc-first.spec.ts (owner decision 2026-10-05).
  * What it does not prove: real go2rtc media.
  */
-export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still' | 'hevc' | 'refused' | 'broken';
+export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still' | 'hevc' | 'refused' | 'nomain' | 'broken';
 
 export interface LiveSocketEntry {
   profile: string;
@@ -78,10 +79,10 @@ export const FAKE_MEDIA = () => {
     private refuses(): boolean {
       const own = modeOf(`${this.entry.camera}:${this.entry.profile}`); // one camera's own outcome, e.g. { 'c10:main': 'refused' }
       const mode = own === 'ok' ? modeOf(this.entry.profile) : own;
-      if (mode !== 'refused' && mode !== 'broken') return false;
-      this.reply({ type: 'error', value: mode === 'refused' ? 'recorder_refused' : 'upstream_error' });
+      if (mode !== 'refused' && mode !== 'nomain' && mode !== 'broken') return false;
+      this.reply({ type: 'error', value: { refused: 'recorder_refused', nomain: 'main_unavailable', broken: 'upstream_error' }[mode] });
       // the server ends a refused session right after saying so (its place is free for the sub stream); any other error leaves it open
-      if (mode === 'refused') setTimeout(() => this.readyState === 1 && ((this.readyState = 3), this.onclose?.(new CloseEvent('close', { code: 1000 }))), 25);
+      if (mode !== 'broken') setTimeout(() => this.readyState === 1 && ((this.readyState = 3), this.onclose?.(new CloseEvent('close', { code: 1000 }))), 25);
       return true;
     }
     send(data: string) {
