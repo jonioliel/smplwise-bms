@@ -14,7 +14,7 @@ function view(over: Partial<WaNotifyView> = {}): WaNotifyView {
   return {
     enabled: false, per_user_hour: 4, dedupe_min: 30, budget_pct: 50, budget_critical_pct: 80, detail: 'type_place', detail_levels: ['generic', 'type_place'], normalized: [], warnings: [], revision: 0,
     ranges: { per_user_hour: [1, 30], dedupe_min: [5, 1440], budget_pct: [10, 90], budget_critical_pct: [10, 90] },
-    account: { mapped: true, label: 'וואטסאפ ····0191', state: 'connected' }, reachable_users: 2, accounts_href: '#/system/messaging-accounts',
+    account: { mapped: true, label: 'וואטסאפ ····0191', state: 'connected' }, reachable_users: 2, people: null, candidates: [], accounts_href: '#/system/messaging-accounts',
     test: { own_number: true, masked: '····0191' }, ...over,
   };
 }

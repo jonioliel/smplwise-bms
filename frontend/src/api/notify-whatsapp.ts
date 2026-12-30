@@ -25,13 +25,19 @@ export interface WaNotifyView {
   revision: number;
   ranges: { per_user_hour: [number, number]; dedupe_min: [number, number]; budget_pct: [number, number]; budget_critical_pct: [number, number] };
   account: { mapped: boolean; label: string | null; state: 'connected' | 'disconnected' | 'unknown' | 'missing' | null };
-  /** how many active users have a number with consent - a count, never names */
+  /** how many active users have a number with consent */
   reachable_users: number;
+  /** WHATSAPP-WHO-GETS-2870: who receives, by user id; null = everybody who confirmed a number */
+  people: string[] | null;
+  /** the active users by name, never a digit of a number */
+  candidates: WaCandidate[];
   accounts_href: string;
   test: { own_number: boolean; masked: string | null };
 }
 export type WaDetail = 'generic' | 'type_place';
-interface WaNotifyPut { enabled?: boolean; per_user_hour?: number; dedupe_min?: number; budget_pct?: number; budget_critical_pct?: number; detail?: WaDetail; revision: number }
+/** `on_shift`: works in the coming week. */
+export interface WaCandidate { id: string; name: string; roles: string[]; number: 'confirmed' | 'waiting' | 'none'; on_shift: boolean }
+interface WaNotifyPut { enabled?: boolean; per_user_hour?: number; dedupe_min?: number; budget_pct?: number; budget_critical_pct?: number; detail?: WaDetail; people?: string[] | null; people_was?: string[] | null; revision: number }
 export interface WaTestResult { ok: boolean; outcome: 'sent' | 'refused' | 'unknown' | 'not_sent'; code: string | null }
 /** The caller's own status (review F1): consent is the user's own opt-in for exactly the number shown; `number_changed` = an earlier opt-in no
  * longer matches the number (someone changed it), so nothing is sent until the user confirms again; `directory_declined` = the contact list
@@ -43,6 +49,8 @@ export interface WaMine {
   confirm: string | null;
   /** second re-review B-5: an opt-in is stored (also for an old / removed number) - it can always be withdrawn */
   stored_opt_in: boolean;
+  /** WHATSAPP-WHO-GETS-2870: false = an administrator chose who receives, and not this person */
+  chosen?: boolean;
 }
 
 interface WaNotifyAdapter {
@@ -72,7 +80,14 @@ function demoWaNotify(): WaNotifyAdapter {
     ranges: { per_user_hour: [1, 30], dedupe_min: [5, 1440], budget_pct: [10, 90], budget_critical_pct: [10, 90] },
     // i18n-keep: demo data: invented names, as the api demo stores
     account: { mapped: true, label: 'וואטסאפ ····0191', state: 'connected' }, reachable_users: 3, accounts_href: '#/system/messaging-accounts',
-    test: { own_number: true, masked: '····0191' },
+    test: { own_number: true, masked: '····0191' }, people: null,
+    // i18n-keep-start: demo data: invented names and roles
+    candidates: [
+      { id: 'd1', name: 'מאיה ברק', roles: ['ניהול המתחם'], number: 'confirmed', on_shift: false }, { id: 'd2', name: 'יונתן שלו', roles: ['ביטחון'], number: 'confirmed', on_shift: true },
+      { id: 'd3', name: 'נועה פרידמן', roles: ['קבלה'], number: 'confirmed', on_shift: true }, { id: 'd4', name: 'רותם כהן־לוי', roles: ['גבייה'], number: 'waiting', on_shift: false },
+      { id: 'd5', name: 'תמר אשכנזי', roles: ['ניהול המתחם'], number: 'none', on_shift: false },
+    ],
+    // i18n-keep-end
   };
   let mine: WaMine = { channel_enabled: false, has_number: true, masked: '····0191', source: 'directory', opted_in: false, number_changed: false, directory_declined: false, consent: 'declined', confirm: 'demo0123456789ab', stored_opt_in: false };
   let tests = 0;
@@ -80,7 +95,7 @@ function demoWaNotify(): WaNotifyAdapter {
   return {
     view: async () => structuredClone(v),
     save: async (body) => {
-      if (body.revision !== v.revision) throw err(412, 'settings_conflict', tr('ההגדרות השתנו בינתיים; טען מחדש.'));
+      if (body.revision !== v.revision && !('people_was' in body)) throw err(412, 'settings_conflict', tr('ההגדרות השתנו בינתיים; טען מחדש.'));
       const [ulo, uhi] = v.ranges.per_user_hour;
       const [dlo, dhi] = v.ranges.dedupe_min;
       if (body.per_user_hour !== undefined && (body.per_user_hour < ulo || body.per_user_hour > uhi)) throw err(422, 'validation', tr('ערך מספרי מחוץ לטווח.'));
@@ -89,7 +104,7 @@ function demoWaNotify(): WaNotifyAdapter {
       const bc = body.budget_critical_pct ?? v.budget_critical_pct;
       if (bp < 10 || bp > 90 || bc < 10 || bc > 90 || bc < bp) throw err(422, 'validation', tr('ערך מספרי מחוץ לטווח.'));
       v = { ...v, ...('enabled' in body ? { enabled: !!body.enabled } : {}), ...(body.per_user_hour !== undefined ? { per_user_hour: body.per_user_hour } : {}),
-        ...(body.dedupe_min !== undefined ? { dedupe_min: body.dedupe_min } : {}), budget_pct: bp, budget_critical_pct: bc, ...(body.detail ? { detail: body.detail } : {}), revision: v.revision + 1 };
+        ...(body.dedupe_min !== undefined ? { dedupe_min: body.dedupe_min } : {}), budget_pct: bp, budget_critical_pct: bc, ...(body.detail ? { detail: body.detail } : {}), ...(body.people !== undefined ? { people: body.people } : {}), revision: v.revision + 1 };
       mine = { ...mine, channel_enabled: v.enabled };
       return structuredClone(v);
     },

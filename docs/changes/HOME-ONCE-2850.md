@@ -35,7 +35,7 @@ The home interface has no emergency action: the emergency announcement stays in 
 - **One tap, no question (a lock, a scene, "run now"):** also held for the settle time of HOME-CONFIRM-DOUBLE-2830 (800 ms) from the press, whatever the answer was.
 - **Another action is never held:** disarming is sent while arming is on its way.
 - **What is seen:** disarming or arming again says "the request was sent, waiting for the panel". The button of a door or a scene says `aria-disabled="true"`; its look
-  does not change.
+  does not change (since 2.87 it does: HOME-SENDING-2870).
 
 Also:
 - An answer that does not say what happened reads as that for a door lock and for arming from the offer after a scene. Both use a sentence the product already has.

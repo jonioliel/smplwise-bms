@@ -50,9 +50,15 @@ export const homeP3Styles = css`
   .bill-fc { display: grid; gap: 2px; margin-block-start: 10px; padding-block-start: 14px; border-block-start: 1px solid var(--hs-border); }
   .blr { grid-template-columns: minmax(0, 1fr) auto; }
   .blr .at { display: grid; gap: 4px; min-inline-size: 0; }
+  .blr .at .clamp1 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } /* BILL-YEAR-2870: two whole dates take a second line on a narrow phone, none of it is cut */
   .blr .at > .clamp1 { unicode-bidi: isolate; text-align: start; } /* a period in digits has no letter to take a direction from: the one of the page */
   /* HOME-V3-FOLLOWUP-A-2431: "הצג חשבון" (the latest bill in the card, an icon per previous bill) */
   .blr:has(.bill-open) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
+  /* BILL-YEAR-2870: on a narrow phone the dates have a line of their own, and under it the state and the sum */
+  @media (max-width: 380px) {
+    .hs .vrow.blr:has(.bill-open) { gap: 2px 10px; align-content: center; min-block-size: auto; } .blr .at { display: contents; } .blr .at > .clamp1 { grid-column: 1 / 3; grid-row: 1; }
+    .blr .at > :nth-child(2) { grid-column: 1; grid-row: 2; } .blr > .mid { grid-column: 2; grid-row: 2; } .blr > .bill-open { grid-column: 3; grid-row: 1 / 3; }
+  }
   .bill-now .bill-open { align-self: flex-start; margin-block-start: 4px; }
   .wbars { flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 10px; }
   .wb { display: grid; grid-template-rows: 20px minmax(0, 1fr) 22px; justify-items: center; gap: 4px; min-block-size: 0; font-size: var(--f-sm); color: var(--hs-text-2); }

@@ -19,6 +19,7 @@ import { homeMockupStyles } from './home-styles';
 import { homeExtraStyles } from './home-styles-extra';
 import { srOnlyStyles } from '../styles/fragments';
 import { hi } from './home-icons';
+import { sendingWord } from './home-sending';
 import '../components/sw-camera-tile';
 import { tr } from '../i18n/msg/home';
 import { HandModal } from '../components/hand-modal';
@@ -123,7 +124,7 @@ export class SwHomeCall extends SwIncomingCall {
       const doors = repeat(offered, (l) => SwIncomingCall.doorKey(c, l.physical_index), (l) => {
         const key = SwIncomingCall.doorKey(c, l.physical_index);
         const held = !this.doorSending.has(key) && this.isHeld(key);
-        return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 ? tr('פתח: {name}', { name: callDoor(c.locks, l.physical_index, ict()) }) : tr('פתח דלת')}</button>`;
+        return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${this.doorSending.has(key) ? sendingWord() : html`${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 ? tr('פתח: {name}', { name: callDoor(c.locks, l.physical_index, ict()) }) : tr('פתח דלת')}`}</button>`;
       });
       side = html`<p class="ring-line">${hi('bell')}${mine ? tr('בשיחה') : tr('מצלצלים עכשיו')} <span class="num">${clockText(sec)}</span></p><h1>${mine ? tr('מדברים עם ') + c.station_name : tr('מישהו ב') + c.station_name.replace(/^ה/, '')}</h1>
         <p class="sub">${mine ? this.voice(s) : this.choices(talkable, offered.length > 0)}</p>

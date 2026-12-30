@@ -120,6 +120,7 @@ export const en = {
   'פרטי ההתחברות שגויים (auth)': 'Wrong sign-in details (auth)',
   'השרת דחה את ההודעה (refused)': 'The server refused the message (refused)',
   'בלי הסכמה לוואטסאפ': 'No consent for WhatsApp',
+  'לא נבחר לקבל בוואטסאפ': 'Not chosen to receive in WhatsApp',
   'המספר השתנה או הוסר': 'The number changed or was removed',
   'כבר נשלח': 'Already sent',
   'חשבון הוואטסאפ מנותק': 'The WhatsApp account is disconnected',

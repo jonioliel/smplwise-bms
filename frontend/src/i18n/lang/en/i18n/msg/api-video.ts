@@ -212,6 +212,7 @@ export const en = {
   'כדי לצפות בווידאו מהאפליקציה יש להפעיל את שיתוף הנתונים הנדרש': 'To watch video from the app, turn on the required data sharing',
   'חשבון שירות אינו יכול לצפות בווידאו': 'A service account cannot watch video',
   'שגיאה בזרם הווידאו': 'Video stream error',
+  'המקליט הגיע למגבלת השידורים באיכות גבוהה': 'The recorder has reached its limit of high quality streams',
   'ננסה שוב אוטומטית; אם זה נמשך, בדקו שהמצלמה מחוברת ופועלת': 'We will try again automatically; if it continues, check that the camera is connected and working',
   'נסו שוב בעוד רגע; אם זה נמשך, בדקו שהמצלמה מחוברת ופועלת': 'Try again in a moment; if it continues, check that the camera is connected and working',
   'ננסה שוב אוטומטית; אם זה נמשך, בדקו שהמקליט מחובר ופועל': 'We will try again automatically; if it continues, check that the recorder is connected and working',

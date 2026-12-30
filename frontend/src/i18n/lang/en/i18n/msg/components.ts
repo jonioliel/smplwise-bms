@@ -925,6 +925,7 @@ export const en = {
   'אפשר להגדיל בהגדרות ‹ מערכת ‹ גישה מרחוק': 'It can be increased in Settings ‹ System ‹ Remote access',
   'פנה למנהל המערכת': 'Contact the system administrator',
   'עבר לזרם הראשי': 'Switched to the main stream',
+  'איכות גבוהה לא זמינה כרגע, מוצגת איכות רגילה': 'High quality is not available right now, showing regular quality',
   'הזרם המשני לא מגיע מהמצלמה': 'The sub stream is not arriving from the camera',
   'הזרם הראשי לא מגיע מהמצלמה': 'The main stream is not arriving from the camera',
   'הווידאו נעצר · מתחבר מחדש': 'Video stopped · reconnecting',

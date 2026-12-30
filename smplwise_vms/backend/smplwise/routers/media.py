@@ -7,12 +7,14 @@
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, Query, Request, WebSocket
@@ -33,12 +35,12 @@ from ..services import camera_cards as cc
 from ..services import ha_camera_streams as hls
 from ..services import go2rtc as g2
 from ..services import live_codec as lc
-from ..services import support_windows
+from ..services import stream_codecs, support_windows
 from ..services.access import camera_decision, require_camera
 from ..services.leases import CameraLease
 from ..services import page_sources
 from ..services.page_sources import SocketGate, Sources
-from ..services.relay import close_with_error, relay_ws, sanitize_upstream_frame
+from ..services.relay import MAIN_REFUSED_FRAMES, RECORDER_REFUSED, close_with_error, relay_ws, sanitize_main_frame, sanitize_upstream_frame
 from .settings import read_settings
 from ..services.settings_store import setting_value
 from ._common import rid as _rid
@@ -463,11 +465,18 @@ def _live_plan(conn: sqlite3.Connection, principal: Principal, request: Request,
 
 # VIDEO-SUB-FALLBACK-2402: why a player opened the MAIN stream of a tile whose quality is automatic (sw-live-player `subFallback`)
 PROFILE_FALLBACKS = ("sub_no_media", "sub_connect", "sub_error", "sub_remembered")
-PROFILE_FALLBACK_PATTERN = "^(" + "|".join(PROFILE_FALLBACKS) + ")$"
+# MAIN-REFUSED-SUB-2840: why a player opened the SUB stream of a tile that asked for the main one - the recorder refused it just now, or
+# the tab remembers that it did
+MAIN_FALLBACKS = ("main_refused", "main_remembered")
+PROFILE_FALLBACK_PATTERN = "^(" + "|".join(PROFILE_FALLBACKS + MAIN_FALLBACKS) + ")$"
 
 
 def profile_fallback_details(profile: str, fallback: str | None) -> dict[str, Any] | None:
-    """The audit details of a sub -> main fallback socket (only a main-profile socket can be one); None otherwise."""
+    """The audit details of a sub -> main fallback socket (only a main-profile socket can be one), or of a main -> sub one
+    (MAIN-REFUSED-SUB-2840: only a sub-profile socket); None otherwise."""
+    if fallback in MAIN_FALLBACKS and profile == "sub":
+        log.info("live stream: main -> sub fallback (%s)", fallback)
+        return {"profile_fallback": {"from": "main", "to": "sub", "reason": fallback}}
     if not fallback or fallback not in PROFILE_FALLBACKS or profile != "main":
         return None
     log.info("live stream: sub -> main fallback (%s)", fallback)
@@ -683,6 +692,8 @@ async def _live_relay(
         video_watch.media()
 
     started = [False]
+    refused = asyncio.Event()  # MAIN-REFUSED-SUB-2840: the recorder refused the main stream; the session ends (below)
+    refused_frame: list[str] = []  # the frame that says so
 
     def observed_text(text: str) -> str | None:
         try:
@@ -695,7 +706,12 @@ async def _live_relay(
             pass
         # VIDEO-SECFIX-2520 (deep review V-01): no route forwards go2rtc's error text - a recorder or manual-source camera gets
         # the shared fixed code (services/relay.sanitize_upstream_frame); a route with its own rule passes one built on it
-        return (on_text or sanitize_upstream_frame)(text)
+        out = (on_text or sanitize_upstream_frame)(text)
+        if out in MAIN_REFUSED_FRAMES:
+            refused_frame[:] = [out]
+            refused.set()
+            return None  # sent below, once this session is out of the viewing limits: the viewer's sub stream needs the place
+        return out
 
     # COLOR-FOLLOWUP-2621: the SPS of the MSE init segment go2rtc sends first says whether this viewer receives the bad colour flag
     # (services/colour_evidence.py; a recorder camera's stream only, read once, a few KB, never a frame kept)
@@ -712,11 +728,15 @@ async def _live_relay(
     reason = "ended"
     try:
         await run_in_threadpool(_audit, "video.live.start", {"session": session.id, "stream": name, **(extra or {})})
-        probe_kw = {"on_bytes": colour_probe.feed} if colour_probe.key is not None else {}
+        probe_kw: dict[str, Any] = {"on_bytes": colour_probe.feed} if colour_probe.key is not None else {}
+        if getattr(on_text, "func", None) is sanitize_main_frame:
+            probe_kw["stop_event"] = refused
         reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text,
                                 on_up=observed_up, **probe_kw)
         if lease.lost:
             reason = "access_lost"
+        elif refused.is_set():
+            reason = RECORDER_REFUSED
         # T074: `answer N ms` appended (WebRTC media flows outside this socket, so its first media is "-"; the answer is the
         # server-side time-to-camera proxy). scripts/gate/video_timing.py parses this line; keep the prefix stable.
         log.info("live session %s ended: %s (transport %s, first media %s ms, answer %s ms)", session.id, reason, diag.transport or "-",
@@ -733,6 +753,8 @@ async def _live_relay(
                 await websocket.send_text('{"type":"error","value":"access_lost"}')
                 await websocket.close(code=4403)
             else:
+                if reason == RECORDER_REFUSED:
+                    await websocket.send_text(refused_frame[0])
                 await websocket.close()
         seconds = time.time() - session.started_at
         diag_details = diag.details()
@@ -761,7 +783,8 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
     """`h265` (LIVE-H265-2341): whether this browser decodes H.265 over the transport the player is about to use; absent =
     an older player, the stream as it is. `fallback` (VIDEO-SUB-FALLBACK-2402): this main-profile socket replaces a sub stream that
     gave no media (`sub_no_media`), never connected (`sub_connect`), was refused by go2rtc (`sub_error`) or is remembered as such for
-    this browser session (`sub_remembered`); recorded on the session's audit rows as `profile_fallback` (a closed set: anything else is
+    this browser session (`sub_remembered`), or (MAIN-REFUSED-SUB-2840) this sub-profile socket replaces a main stream the recorder
+    refused (`main_refused` / `main_remembered`); recorded on the session's audit rows as `profile_fallback` (a closed set: anything else is
     refused by the route's validation). `transport_fallback` (WEBRTC-REACH-2590): this MSE socket replaces a WebRTC attempt whose ICE never
     connected (`ice_timeout`) or that the tab remembers as such (`ice_remembered`); recorded on the audit rows as `transport_fallback`."""
     settings: Settings = websocket.app.state.settings
@@ -828,6 +851,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
             # SUPPORT-WINDOW-2670: an installer's picture also ends with the support window itself, from memory (guard_lease)
             lease=support_windows.guard_lease(CameraLease(db, principal, camera_id, "video.live")), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
+            on_text=partial(sanitize_main_frame, has_main=stream_codecs.has_main(cam)) if profile == choice.profile == "main" else None,  # MAIN-REFUSED-SUB-2840
             extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback, principal.user_id)),
         )
     finally:

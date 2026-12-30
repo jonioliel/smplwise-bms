@@ -258,7 +258,7 @@ export interface ShiftPersonDetail {
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
   app: boolean | null;
-  whatsapp: "connected" | "none" | "off" | "waiting" | null;
+  whatsapp: "connected" | "none" | "not_chosen" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
   reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;
@@ -280,7 +280,7 @@ export interface ShiftPersonRow {
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
   app: boolean | null;
-  whatsapp: "connected" | "none" | "off" | "waiting" | null;
+  whatsapp: "connected" | "none" | "not_chosen" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
   reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;

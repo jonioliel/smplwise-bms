@@ -9,7 +9,7 @@ import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
-import { badgeLabel, aheadInRange, DECODE_HEALTH_POLL_MS, MSE_DRY_S, decodedShare, decodeHealth, decodeLadder, mseFreezeStarved, mseHealth, mseShare, NO_STREAK, NOT_SEEN, seenStep, streakStep, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type DecodeHealth, type DecodeSeen, type DecodeStreak, type FreezeMark, type MseMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type TurnSeen, type VideoStep } from '../api/video-policy';
+import { badgeLabel, aheadInRange, DECODE_HEALTH_POLL_MS, MSE_DRY_S, decodedShare, decodeHealth, decodeLadder, mseFreezeStarved, mseHealth, mseShare, NO_STREAK, NOT_SEEN, seenStep, streakStep, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, isMainRefusal, mainRefused, mseFirst, noteMainRefused, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type DecodeHealth, type DecodeSeen, type DecodeStreak, type FreezeMark, type MainRefusal, type MainRefusedReason, type MseMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type TurnSeen, type VideoStep } from '../api/video-policy';
 import { RETRY_MAX_MS, liveWaits, retryDelayMs } from '../api/live-waits';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Decoding, h265DecodingElsewhere, h265EncodingSeen, h265EncodingToken, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, mseConstructor, primeH265Support, resetH265Failures, rtcH265Verdict, waitH265Probe, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
@@ -66,6 +66,11 @@ import { pipActive, pipAvailable, togglePip, type PipDocumentLike } from './play
  * transport because of it) and the tile says "עבר לזרם הראשי"; the camera is remembered for the tab (`subDown`, 10 minutes) so a
  * reconnect opens main directly. The main socket names why (`fallback=`) for the session's audit rows. An explicit quality never
  * switches: the tile says the stream does not arrive. A cap refusal (4429), a denial or the video server being down is never a reason.
+ *
+ * MAIN-REFUSED-SUB-2840 (owner 28.12): the one exception to "an explicit quality never switches". A recorder that has no main stream left
+ * to give (relay code `recorder_refused`, or `main_unavailable` when it never said the camera has one) leaves the viewer with nothing, so the same step plays the SUB stream (`mainHeld`: only the
+ * profile is replaced, never the transport) and the tile says why. A wall tile remembers it for the tab (`mainRefused`, 5 minutes); a
+ * camera opened on its own always asks for the main stream first. A tile that came to main from its dead sub stream does not go back.
  */
 export type PlayerStatus = 'idle' | 'connecting' | 'playing' | 'ended' | 'error';
 
@@ -126,6 +131,14 @@ export const STILL_REFRESH_MS = 10000;
 export const SUB_FALLBACK_HE = tr('עבר לזרם הראשי');
 /** SKIN-QA-FOLLOWUP-2404: below this player width (px) the fallback tag is a 20 px chip at the bottom-end corner (see .subtag). */
 export const SUB_CHIP_MAX = 160;
+/** MAIN-REFUSED-SUB-2840 / MAIN-UNAVAILABLE-2870: the tag of a tile whose recorder refused the main stream. The second one is true whatever the
+ * reason was: the recorder never said that the camera has a main stream. */
+const MAIN_REFUSED_TEXT: Record<MainRefusal, string> = {
+  recorder_refused: streamErrorText('recorder_refused'),
+  main_unavailable: tr('איכות גבוהה לא זמינה כרגע, מוצגת איכות רגילה'),
+};
+/** These sentences are longer, so they are a chip already below the width that holds them in one row. */
+const mainChipMax = (words: string) => Math.max(280, Math.round(words.length * 5.6) + 32);
 /** The chip's long press, with the wall phone bar's timings (wall-phone-bar.ts KEY_HINT_*): the hold, how long the words show, and the
  * movement that makes it a scroll. */
 const SUB_HINT_PRESS_MS = 450;
@@ -301,7 +314,9 @@ export class SwLivePlayer extends LitElement {
   /** VIDEO-SUB-FALLBACK-2402: why the current attempt failed (set where the failure is seen; '' = not a media / connect failure yet) */
   private failKind: SubFallbackReason | '' = '';
   /** why a main socket of an automatic-quality tile replaces its sub stream (its `fallback=` parameter) */
-  private fallbackWhy: SubFallbackReason | '' = '';
+  private fallbackWhy: SubFallbackReason | MainRefusedReason | '' = '';
+  /** MAIN-REFUSED-SUB-2840: the recorder refused the main stream: every main step plays the sub stream on its own transport */
+  private mainHeld: MainRefusal | '' = '';
   /** this tab remembers the camera's sub stream as giving nothing: the ladder starts on main */
   private subRemembered = false;
   /** True once fragments were dropped because the look-ahead buffer was full: the media after the buffer is gone. */
@@ -960,6 +975,8 @@ export class SwLivePlayer extends LitElement {
   @state() private showNotices = false;
   /** SKIN-QA-FOLLOWUP-2404: the player is narrower than SUB_CHIP_MAX (the fallback tag is drawn as a chip there). */
   @state() private narrow = false;
+  /** MAIN-REFUSED-SUB-2840: the same for the longer sentences (mainChipMax) */
+  @state() private narrowLong: Record<MainRefusal, boolean> = { recorder_refused: false, main_unavailable: false };
   /** SKIN-QA-FOLLOWUP-2404: the chip's words are shown (a long press). */
   @state() private subHint = false;
   private sizeRo: ResizeObserver | null = null;
@@ -972,8 +989,11 @@ export class SwLivePlayer extends LitElement {
     this.sizeRo?.disconnect(); // a player moved to the picture-in-picture dock connects again
     if (typeof ResizeObserver === 'function') {
       this.sizeRo = new ResizeObserver(() => {
-        const narrow = this.getBoundingClientRect().width < SUB_CHIP_MAX;
+        const width = this.getBoundingClientRect().width;
+        const narrow = width < SUB_CHIP_MAX;
         if (narrow !== this.narrow) this.narrow = narrow;
+        const long = { recorder_refused: width < mainChipMax(MAIN_REFUSED_TEXT.recorder_refused), main_unavailable: width < mainChipMax(MAIN_REFUSED_TEXT.main_unavailable) };
+        if (long.recorder_refused !== this.narrowLong.recorder_refused || long.main_unavailable !== this.narrowLong.main_unavailable) this.narrowLong = long;
       });
       this.sizeRo.observe(this);
     }
@@ -1010,7 +1030,7 @@ export class SwLivePlayer extends LitElement {
 
   /** SKIN-QA-FOLLOWUP-2404: the fallback is drawn as the chip (reflected as `data-subchip`; sw-camera-tile keeps the name clear of it). */
   private get subChip(): boolean {
-    return this.narrow && this.subFellBack && this.status !== 'error';
+    return (this.mainHeld ? this.narrowLong[this.mainHeld] : this.narrow && this.subFellBack) && this.status !== 'error';
   }
 
   private endHintPress() {
@@ -1214,10 +1234,34 @@ export class SwLivePlayer extends LitElement {
     if (this.subRemembered) this.chain = mainFirst(this.chain); // VIDEO-SUB-FALLBACK-2402: no sub attempt while it is remembered dead
   }
 
-  /** VIDEO-SUB-FALLBACK-2402: does this tab remember the camera's sub stream as giving nothing (automatic quality only)? */
+  /** What this tab remembers of the camera: a sub stream that gives nothing (VIDEO-SUB-FALLBACK-2402, automatic quality only), or - a wall
+   * tile - a main stream its recorder refused (MAIN-REFUSED-SUB-2840). */
   private noteSubRemembered() {
     this.subRemembered = this.subFallbackApplies() && subDown(this.cameraId);
-    this.fallbackWhy = this.subRemembered ? 'sub_remembered' : '';
+    if (this.walkRestart && this.mainHeld) return; // the same walk again (an H.265 step-down): the refusal still stands
+    this.mainHeld = this.patient && this.mainRefusalApplies() ? mainRefused(this.cameraId) : '';
+    this.fallbackWhy = this.subRemembered ? 'sub_remembered' : this.mainHeld ? 'main_remembered' : '';
+  }
+
+  /** MAIN-REFUSED-SUB-2840: a live catalogue camera asked for its main stream (not a sub tile that fell back to it). */
+  private mainRefusalApplies(): boolean {
+    return !!this.cameraId && !this.wsUrl && ((this.laddered ? this.decodeLadderFirst() : null) ?? this.profile) === 'main';
+  }
+
+  /** MAIN-REFUSED-SUB-2840: the recorder refused this main stream - the sub stream on the same step. True when it was taken. */
+  private takeSubForRefusedMain(code: MainRefusal): boolean {
+    if (this.mainHeld || !this.mainRefusalApplies() || this.effectiveProfile !== 'main') return false;
+    noteMainRefused(this.cameraId, code);
+    this.mainHeld = code;
+    this.fallbackWhy = 'main_refused';
+    console.info('sw-live-player: the recorder refused the main stream, sub stream on the same transport', this.cameraId);
+    this.connect(); // a fresh socket, the same step
+    return true;
+  }
+
+  /** The step as it is really played (MAIN-REFUSED-SUB-2840: a refused main stream is replaced by the sub one, the transport stays). */
+  private played(step: VideoStep | null | undefined): VideoStep | null {
+    return step && this.mainHeld ? { ...step, profile: 'sub' } : (step ?? null);
   }
 
   /** The automatic quality of a live catalogue camera whose own profile is sub (the wall's default quality). */
@@ -1251,7 +1295,7 @@ export class SwLivePlayer extends LitElement {
 
   /** The LAN chain step being played or tried. */
   get lanStep(): VideoStep | null {
-    return this.lanChained ? (this.chain[this.chainIndex] ?? null) : null;
+    return this.lanChained ? this.played(this.chain[this.chainIndex]) : null;
   }
 
   /** Another step of the LAN chain is left after the current one. */
@@ -1315,7 +1359,7 @@ export class SwLivePlayer extends LitElement {
 
   /** The step being played or tried (null outside a plan, or when the plan has none left). */
   get currentStep(): VideoStep | null {
-    return this.steps()[this.step] ?? null;
+    return this.played(this.steps()[this.step]);
   }
 
   /** VIDEO-SUB-FALLBACK-2402: an automatic-quality tile of a sub profile plays (or tries) its main stream. */
@@ -1387,7 +1431,7 @@ export class SwLivePlayer extends LitElement {
     this.h265Retry = this.h265Sent !== '' && h265RememberedFor(h265Entry, this.cameraId);
     let ws: WebSocket;
     try {
-      ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath, this.transportWhy) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Sent, this.subFellBack ? this.fallbackWhy || 'sub_error' : '', this.transportWhy)));
+      ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath, this.transportWhy) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Sent, this.mainHeld || this.subFellBack ? this.fallbackWhy || 'sub_error' : '', this.transportWhy)));
     } catch (err) {
       this.fail(tr('לא ניתן לפתוח חיבור'));
       return;
@@ -1821,7 +1865,7 @@ export class SwLivePlayer extends LitElement {
     this.noteSubRemembered(); // VIDEO-SUB-FALLBACK-2402: a sub stream found dead meanwhile is not tried again on the reconnect
     if (this.laddered) {
       // VIDEO-TRANSPORT-2400: a plan restarts from the step that played last (lab audit: it restarted on WebRTC every time)
-      this.step = retryIndex(this.steps(), this.lastGood);
+      this.step = retryIndex(this.steps().map((s) => this.played(s) ?? s), this.lastGood);
       this.decodeFailed = false;
     }
     if (this.lanChained) {
@@ -2352,6 +2396,7 @@ export class SwLivePlayer extends LitElement {
       this.fail(this.streamErrorSentence(msg.value), false, msg.value);
       return;
     }
+    if (msg.type === 'error' && isMainRefusal(msg.value) && this.takeSubForRefusedMain(msg.value)) return; // MAIN-REFUSED-SUB-2840
     // VIDEO-SUB-FALLBACK-2402: go2rtc refused this stream (not the cap, not a denial, not the video server being down)
     if (msg.type === 'error' && !['remote_live_cap', 'access_lost', 'upstream_unavailable', 'h265_unsupported', 'transcode_cap'].includes(msg.value ?? '')) this.failKind = 'sub_error';
     if (msg.type === 'error' && msg.value === 'remote_live_cap') {
@@ -2678,7 +2723,7 @@ export class SwLivePlayer extends LitElement {
     this.stopFreezeWatch();
     this.freezes += 1;
     if (this.freezes >= FREEZE_FALLBACK_AFTER && this.mode === 'auto') {
-      const ladder = this.laddered ? this.steps() : this.lanChained ? this.chain : [];
+      const ladder = (this.laddered ? this.steps() : this.lanChained ? this.chain : []).map((s) => this.played(s) ?? s);
       const alt = freezeFallback(ladder, this.currentStep ?? this.lanStep, this.mode);
       if (alt) {
         this.lastGood = alt;
@@ -2695,6 +2740,7 @@ export class SwLivePlayer extends LitElement {
   /** CR-008 D7: the announcement when the plan fell back (another profile, or MSE through the tunnel). */
   private fallbackNotice(step: VideoStep): string {
     const pref = (this.preferred || this.decodeLadderFirst() || step.profile) as Profile;
+    if (this.mainHeld) return ''; // MAIN-REFUSED-SUB-2840: the tag says it - the stream is not undecodable
     if (step.profile !== pref) return tr('{undecodableMessage} · מוצג הזרם {v}', { undecodableMessage: undecodableMessage(pref), v: step.profile === 'sub' ? tr('המשני') : tr('הראשי') });
     if (step.transport === 'mse') return tr('WebRTC לא זמין לזרם הזה · הווידאו עובר ב־MSE דרך המנהרה (מוצא אחרון)');
     return '';
@@ -2891,6 +2937,7 @@ export class SwLivePlayer extends LitElement {
     const video = html`<video class=${showPoster ? 'hidden' : ''} autoplay playsinline muted @playing=${this.onPlaying} @waiting=${this.onWaiting} @error=${this.onVideoError} @timeupdate=${this.onTimeUpdate} @enterpictureinpicture=${this.onPipEnter} @leavepictureinpicture=${this.onPipLeave}></video>`;
     const statusPill = html`<span class="status ${this.status}"><i></i><span class="t">${this.status === 'playing' ? (this.arrival ? (this.wsUrl ? tr('הקלטה') : tr('חי')) : `${this.wsUrl ? tr('הקלטה') : tr('חי')} · ${this.transport === 'webrtc' ? 'WebRTC' : 'MSE'}`) : this.status === 'connecting' ? tr('מתחבר') : this.status === 'error' ? (this.stillShown && this.arrival ? tr('תמונה') : this.capped ? tr('מכסה') : tr('לא זמין')) : this.status === 'ended' ? tr('הסתיים') : tr('תמונה')}</span></span>`;
     const mute = this.status === 'playing' && !this.noMute ? html`<button class="mute" title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} @click=${this.toggleMute}><sw-icon name=${this.muted ? 'volume' : 'mic'} size=${13}></sw-icon></button>` : nothing;
+    const moved = this.mainHeld ? MAIN_REFUSED_TEXT[this.mainHeld] : SUB_FALLBACK_HE;
     return html`
       ${this.zoomable
         ? html`<sw-zoom-surface .thumb=${showPoster ? (this.renderRoot?.querySelector?.('img.poster') as HTMLImageElement | null) ?? null : this.video ?? null} label=${tr('תמונת המצלמה')} data-player-zoom>${poster}${video}</sw-zoom-surface>`
@@ -2908,11 +2955,11 @@ export class SwLivePlayer extends LitElement {
       ${this.zoomable ? html`<div class="hudrow">${statusPill}${mute}</div>` : statusPill}
       ${this.arrival ? this.renderArrival() : this.laddered ? this.renderPlan() : nothing}
       ${this.renderServed()}
-      ${this.subFellBack && this.status !== 'error'
-        ? html`<span class="subtag" data-sub-fallback=${this.fallbackWhy || 'sub_error'} title=${SUB_FALLBACK_HE} @pointerdown=${this.onChipDown} @pointermove=${this.onChipMove}
+      ${(this.mainHeld || this.subFellBack) && this.status !== 'error'
+        ? html`<span class="subtag" data-sub-fallback=${this.fallbackWhy || 'sub_error'} title=${moved} @pointerdown=${this.onChipDown} @pointermove=${this.onChipMove}
               @pointerup=${this.onChipUp} @pointercancel=${this.onChipUp} @pointerleave=${this.onChipUp} @click=${this.onChipClick} @contextmenu=${this.onChipMenu}
-              ><sw-icon class="subico" name="arrowUp" size=${12} aria-hidden="true"></sw-icon><span class="subtxt">${SUB_FALLBACK_HE}</span></span
-            >${this.subHint && this.subChip ? html`<span class="subhint" role="status" data-sub-fallback-hint>${SUB_FALLBACK_HE}</span>` : nothing}`
+              ><sw-icon class="subico" name=${this.mainHeld ? 'arrowDown' : 'arrowUp'} size=${12} aria-hidden="true"></sw-icon><span class="subtxt">${moved}</span></span
+            >${this.subHint && this.subChip ? html`<span class="subhint" role="status" data-sub-fallback-hint>${moved}</span>` : nothing}`
         : nothing}
       ${this.needsTap && this.status !== 'playing' ? html`<button class="tap" data-tap-to-play @click=${this.tapToPlay}><sw-icon name="live" size=${18}></sw-icon>${tr('הקש להפעלה')}</button>` : nothing}
       ${this.zoomable ? nothing : mute}

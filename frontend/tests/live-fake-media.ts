@@ -12,13 +12,16 @@
  *      hevc      H265-FIRST-2640: a socket opened with `h265=1` gets an H.265 answer, and frames arrive (bytes, framesReceived)
  *                that never decode (a device that said it decodes H.265 and does not); with `h265=0` the server's H.264 safety
  *                net, which plays as `ok`; either way the socket carries the server's `arx/stream` frame (native / transcode)
+ *      refused   MAIN-REFUSED-SUB-2840: the relay answers the player's request (either transport) with `recorder_refused`
+ *      nomain    MAIN-UNAVAILABLE-2870: the same with `main_unavailable`
+ *      broken    the same with `upstream_error` (any other go2rtc failure)
  *  - NMC-VIDEO-2632: `window.__answerDelay` (ms, default 20; negative = go2rtc never answers the offer) and `window.__iceDelay` (ms from
  *    the answer to `connected`, default 60) - go2rtc starting the camera's stream before it answers, then ICE; every socket entry
  *    records the `transport_fallback` it was opened with (`fallback`).
  * Shared by evidence-webrtc-only.spec.ts (owner bug 2026-10-01) and evidence-webrtc-first.spec.ts (owner decision 2026-10-05).
  * What it does not prove: real go2rtc media.
  */
-export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still' | 'hevc';
+export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still' | 'hevc' | 'refused' | 'nomain' | 'broken';
 
 export interface LiveSocketEntry {
   profile: string;
@@ -32,11 +35,13 @@ export interface LiveSocketEntry {
   fallback: string;
   /** H265-FIRST-2640: the socket's `h265` query ('' when none) */
   h265: string;
+  /** MAIN-REFUSED-SUB-2840: the socket's `fallback` query ('' when none) */
+  why: string;
 }
 
 export const FAKE_MEDIA = () => {
   const w = window as unknown as Record<string, unknown>;
-  w.__liveSockets = [] as { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string }[];
+  w.__liveSockets = [] as { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string; why: string }[];
   const delayOf = (key: string, fallback: number) => (typeof w[key] === 'number' ? (w[key] as number) : fallback);
   const modeOf = (profile: string) => ((w.__rtc as Record<string, string>) ?? {})[profile] ?? 'ok';
   const RealWS = window.WebSocket;
@@ -44,7 +49,7 @@ export const FAKE_MEDIA = () => {
     url: string;
     readyState = 0;
     binaryType = 'blob';
-    entry: { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string };
+    entry: { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string; why: string };
     onopen: ((e: Event) => void) | null = null;
     onmessage: ((e: MessageEvent) => void) | null = null;
     onclose: ((e: CloseEvent) => void) | null = null;
@@ -53,7 +58,7 @@ export const FAKE_MEDIA = () => {
       this.url = url;
       const u = new URL(url);
       const profile = u.searchParams.get('profile') || 'sub';
-      this.entry = { profile, camera: (/\/media\/live\/([^/]+)\/ws/.exec(u.pathname) ?? [])[1] ?? '', kind: '', at: performance.now(), negotiatedAt: 0, fallback: u.searchParams.get('transport_fallback') ?? '', h265: u.searchParams.get('h265') ?? '' };
+      this.entry = { profile, camera: (/\/media\/live\/([^/]+)\/ws/.exec(u.pathname) ?? [])[1] ?? '', kind: '', at: performance.now(), negotiatedAt: 0, fallback: u.searchParams.get('transport_fallback') ?? '', h265: u.searchParams.get('h265') ?? '', why: u.searchParams.get('fallback') ?? '' };
       (w.__liveSockets as unknown[]).push(this.entry);
       w.__lastProfile = profile;
       w.__lastH265 = this.entry.h265;
@@ -71,11 +76,21 @@ export const FAKE_MEDIA = () => {
     private reply(body: unknown, ms = 20) {
       setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(body) })), ms);
     }
+    private refuses(): boolean {
+      const own = modeOf(`${this.entry.camera}:${this.entry.profile}`); // one camera's own outcome, e.g. { 'c10:main': 'refused' }
+      const mode = own === 'ok' ? modeOf(this.entry.profile) : own;
+      if (mode !== 'refused' && mode !== 'nomain' && mode !== 'broken') return false;
+      this.reply({ type: 'error', value: { refused: 'recorder_refused', nomain: 'main_unavailable', broken: 'upstream_error' }[mode] });
+      // the server ends a refused session right after saying so (its place is free for the sub stream); any other error leaves it open
+      if (mode !== 'broken') setTimeout(() => this.readyState === 1 && ((this.readyState = 3), this.onclose?.(new CloseEvent('close', { code: 1000 }))), 25);
+      return true;
+    }
     send(data: string) {
       const msg = JSON.parse(data) as { type: string };
       if (msg.type === 'webrtc/offer') {
         this.entry.kind = 'webrtc';
         this.entry.negotiatedAt = performance.now();
+        if (this.refuses()) return;
         const delay = delayOf('__answerDelay', 20);
         const hevc = modeOf(this.entry.profile) === 'hevc' && this.entry.h265 === '1';
         const answer = hevc ? 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 97\r\na=rtpmap:96 H265/90000\r\na=rtpmap:97 rtx/90000\r\n' : 'v=0 fake-answer';
@@ -83,6 +98,7 @@ export const FAKE_MEDIA = () => {
       } else if (msg.type === 'mse') {
         this.entry.kind = 'mse';
         this.entry.negotiatedAt = performance.now();
+        if (this.refuses()) return;
         this.reply({ type: 'mse', value: 'video/mp4; codecs="avc1.640029"' });
       }
     }

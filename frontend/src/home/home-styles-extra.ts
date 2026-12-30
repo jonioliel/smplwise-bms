@@ -164,4 +164,16 @@ export const homeExtraStyles = css`
   .call-mic > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
   .call-mic > .hi, .call-mic .call-cut { flex: none; }
   .ovl .call-mic .hbtn.call-cut, .ovl .call-mic .hbtn.call-cut:not(.strong):not(.quiet):hover { background: var(--hs-danger-soft); color: var(--hs-danger-text); }
+  /* HOME-SENDING-2870: a command on its way, on the button that was pressed */
+  .turning { display: inline-block; flex: none; inline-size: 18px; block-size: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-block-start-color: currentColor; animation: hs-turning 1s linear infinite; }
+  @keyframes hs-turning { to { transform: rotate(1turn); } }
+  .hs .hbtn[aria-disabled="true"]:has(.turning), .ovl .hbtn:disabled:has(.turning) { gap: var(--sw-s-2); padding-inline: var(--sw-s-3) !important; opacity: 1; cursor: default; }
+  .hs .hbtn[aria-disabled="true"]:has(.turning) { inline-size: auto; border-radius: var(--r-ctl); color: var(--hs-text-2); } /* the round button of a favourite makes room for the word */
+  .hs .lamp.go .turning, .hs .wg-btn.scene .turning { inline-size: 24px; block-size: 24px; color: var(--hs-accent-text); }
+  .hs .wg-btn.scene .going { max-inline-size: 100%; font-size: var(--f-sm); font-weight: 400; color: var(--hs-text-2); line-height: 1.2; }
+  /* a low phone has 40 px for a favourite: the ring and the word stand side by side, over the name */
+  @media (max-width: 700px) and (max-height: 760px) {
+    .hs .wg-btn.scene:has(.turning) { display: grid; grid-template-columns: auto auto; place-content: center; place-items: center; gap: 0 6px; padding-block: 0 !important; line-height: 1.2; }
+    .hs .wg-btn.scene .turning { inline-size: 16px; block-size: 16px; } .hs .wg-btn.scene:has(.turning) .sn { grid-column: 1 / 3; grid-row: 2; max-inline-size: 100%; }
+  }
 `;
