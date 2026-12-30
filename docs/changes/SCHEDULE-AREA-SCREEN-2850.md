@@ -107,7 +107,7 @@ again: how many are on is said also for one device and for none, and the green "
 
 Workstation, 30.12, after the review of the screen:
 
-- the new tests were seen red on the screens before the fixes, 26 of them, and pass on the fixed ones: the two unit files of the change, 71 of 71, now also at 1024 by 768;
+- the new tests were seen red on the screens before the fixes (21 failures), and pass on the fixed ones: the two unit files of the change, 71 of 71, now also at 1024 by 768;
 - types, the types of the tests and the lint of the changed files are clean; 13 other unit files one by one passed, and `unit-schedule-editor-logic.spec.ts` skips its 8 by itself;
 - the build passed; the entry file is 699,582 B gzip (the budget is 707,000);
 - the files of the schedule target, the sub-areas and the schedules of the server: 326 passed;
