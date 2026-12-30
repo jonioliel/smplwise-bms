@@ -415,16 +415,22 @@ def preview(conn: sqlite3.Connection, principal: Principal, spec: dict[str, Any]
     opener = opener or Opener(conn)
     opened = {a: opener.open(principal, spec["places"], spec["kinds"], set(spec["excluded"]), a) for a in ACTIONS if a in spec["slots"]}
     may = opener.may_choose(principal, spec["places"], kept)
+
+    def refusal() -> ApiError:
+        return audited_refusal(conn, principal, ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE}),
+                               action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"])
+
     for o in opened.values():
         if o.state == "unread":
             raise ApiError(503, "ha_unavailable", "רשימת החדרים עוד לא נקראה. נסו שוב בעוד רגע.", retryable=True)
+        if not may:
+            raise refusal()
         if any(p["state"] == "gone" for p in o.places):
             raise _bad("אחד המקומות שנבחרו לא נמצא.", "places")
         if o.state == "too_many":
             raise _bad(tpl("במקום הזה יש יותר מ־{max_devices} התקנים מהסוגים שנבחרו. בחרו מקום קטן יותר.", max_devices=MAX_DEVICES), "places")
-        if o.state == "refused" or not may:
-            raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין לך הרשאה לתזמן את ההתקנים במקום הזה.", details={"permission": view.MANAGE}),
-                                  action=view.MANAGE, resource_type="schedule_target", resource_id=spec["places"][0]["id"])
+        if o.state == "refused":
+            raise refusal()
     return spec, opened
 
 

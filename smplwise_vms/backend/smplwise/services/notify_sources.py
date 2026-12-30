@@ -30,7 +30,7 @@ import queue
 import sqlite3
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from ..config import Settings
 from ..db import Database, retry_locked
@@ -801,9 +801,11 @@ def _emit_once(conn: sqlite3.Connection, s: notify.Signal) -> None:
         notify.emit_full(conn, s)
 
 
-def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str) -> None:
+def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str, but: Iterable[str] = ()) -> None:
+    """`but`: the dedupe keys of those that still hold."""
     for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND subject_kind = 'schedule' AND subject_id = ? AND state != 'resolved'", (source, schedule_id)).fetchall():
-        notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": resolution}))
+        if r["dedupe_key"] not in but:
+            notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": resolution}))
 
 
 PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late", "unsure": "bell.place_unsure"}
@@ -852,7 +854,7 @@ def on_schedule_place_unknown(conn: sqlite3.Connection, schedule_id: str, name: 
 def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
     """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
     not confirmed. Said once to the managers, and not after every run: that the place was deleted, each place of several that was, and that whoever chose
-    the place may not operate some of it any more. It is over when a run is whole again."""
+    the place may not operate some of it any more. Each is over when a run finds that it does not hold any more."""
     detail = json.loads(run["detail_json"] or "{}")
     params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
     origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
@@ -865,13 +867,14 @@ def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str,
     elif why:
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
     else:
-        for key, called in zip(detail.get("gone_ids") or (), detail.get("gone") or ()):
-            _emit_once(conn, notify.Signal("schedule.partial", "schedule", schedule_id, dedupe_key=f"schedule.partial:schedule:{schedule_id}:gone:{key}",
-                                           params={**params, "detail": sysnote("bell.place_part_gone", gone=called)}, origin={"run_id": origin["run_id"]}))
+        hold = [notify.Signal("schedule.partial", "schedule", schedule_id, dedupe_key=f"schedule.partial:schedule:{schedule_id}:gone:{key}",
+                              params={**params, "detail": sysnote("bell.place_part_gone", gone=called)}, origin={"run_id": origin["run_id"]})
+                for key, called in zip(detail.get("gone_ids") or (), detail.get("gone") or ())]
         if detail.get("lost"):
-            _emit_once(conn, notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
-        if not detail.get("lost") and not detail.get("gone_ids"):
-            _resolve_all(conn, "schedule.partial", schedule_id, "next_run_whole")
+            hold.append(notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
+        _resolve_all(conn, "schedule.partial", schedule_id, "condition_ended" if hold else "next_run_whole", [notify.dedupe_key_of(s) for s in hold])
+        for s in hold:
+            _emit_once(conn, s)
 
 
 def _automation_link(automation_id: str, run_id: str | None = None) -> str:

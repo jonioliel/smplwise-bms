@@ -178,6 +178,8 @@ def test_only_the_places_that_are_offered_can_be_chosen(world):  # noqa: F811
                 r = post_json(c, "/schedules/preview", {"draft": draft}, as_user("dana"))
                 assert not r.json()["valid"] and not any(u["summary"] for u in r.json()["upcoming"])
                 assert post_json(c, "/schedules", {"draft": draft, "client_request_id": rid()}, as_user("dana")).status_code == 403
+    for kind in ("floor", "sub_area", "area"):
+        assert ask(c, spec((kind, "nowhere")), "dana").status_code == 403 and ask(c, spec((kind, "nowhere"))).status_code == 422
     for kinds in (("heating",), ("climate",)):
         assert [p["name"] for p in ask(c, spec(mine, kinds=kinds), "dana").json()["places"]] == ["East wing"]
     r = post_json(c, "/schedules/preview", {"draft": on_place("x", aim(mine))}, as_user("dana"))
