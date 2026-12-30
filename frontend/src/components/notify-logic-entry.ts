@@ -48,7 +48,7 @@ export function placeText(n: Pick<Notification, 'subject' | 'category'> & { plac
 
 const OPEN_LABEL: Record<SubjectKind, string> = {
   camera: tr('פתח את המצלמה'), entity: tr('פתח את ההתקן'), area: tr('פתח את האזור'), alarm_panel: tr('פתח את האזעקה'), door: tr('פתח את העמדה'), schedule: tr('פתח את התזמון'), automation: tr('פתח את האוטומציה'),
-  bulk_job: tr('פתח את התוצאה'), system: tr('פתח את הבריאות'), session: tr('פתח את הכניסות'), generator: tr('פתח את הגנרטור'), elevator: tr('פתח את המעליות'), temperature: tr('פתח את הטמפרטורות'), maintenance: tr('פתח את המשימה'), notice: tr('פתח את לוח ההודעות'),
+  bulk_job: tr('פתח את התוצאה'), system: tr('פתח את הבריאות'), session: tr('פתח את הכניסות'), generator: tr('פתח את הגנרטור'), elevator: tr('פתח את המעליות'), temperature: tr('פתח את הטמפרטורות'), maintenance: tr('פתח את המשימה'), notice: tr('פתח את לוח ההודעות'), safety_link: tr('פתח את הבריאות'),
   get ticket() { return boardText('openTicket'); }, // CR-038 D33
   get rfq() { return rnt('open'); }, // TKRFQ5
 };

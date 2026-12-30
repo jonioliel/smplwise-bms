@@ -110,7 +110,7 @@ def _default_link(s: Signal) -> str:
     return {
         "entity": f"#/devices?entity={s.subject_id}" if s.subject_id else "#/devices", "area": "#/devices", "alarm_panel": "#/security/alarm", "door": "#/wiskey/overview",
         "schedule": f"#/devices/schedules/{s.subject_id}" if s.subject_id else "#/devices/schedules", "automation": "#/devices/schedules", "bulk_job": "#/devices",
-        "system": "#/system/diagnostics", "session": "#/system/security",
+        "system": "#/system/diagnostics", "safety_link": "#/system/diagnostics", "session": "#/system/security",
         "ticket": f"#/tickets/{s.subject_id}" if s.subject_id else "#/tickets",  # CR-038: the ticket (one-tap "received" for its assignee)
         "rfq": f"#/tickets/rfqs?rfq={s.subject_id}" if s.subject_id else "#/tickets/rfqs",  # TKRFQ5: the request on the manager's board
         "notice": "#/devices/notices",  # NOTICEPUSH-295: the notice board page
@@ -214,6 +214,7 @@ RECIPIENT_RULES: dict[str, RecipientRule] = {
     "scenario": _scenario_rule,  # XSCENARIO109-295: the people the scenario's notify action addressed for this row (detailed or generic audience)
     "rfq_managers": _lazy(".tickets.rfq_notify"),  # TKRFQ5: the RFQ manager rule (creator, internal owner, department managers - with tickets.external)
     "intake_managers": _lazy(".tickets.intake_managers"),  # INTAKE-URGENT-MANAGERS-2820: the managers of the waiting request's department
+    "safety_link": _lazy(".safety_link"),  # SAFETY-LINK-SHIFT-2870: the administrators and the people chosen by name; the shift is told by its own rule
     "bridge_key_owner": _lazy(".bridge_key_notice"),  # WXH-LEFTOVERS-2405 (CR-034 section 7): the owner contacts first, then every other system administrator
 }
 

@@ -93,6 +93,10 @@ def own_mark(db: Database) -> str:
     if iid is None:
         with db.write_aside(label="offbox.owner") as conn:
             iid = installation_id(conn, create=True)
+    return mark_of(iid)
+
+
+def mark_of(iid: str) -> str:
     return hashlib.sha256(f"arx off-box copies {iid}".encode()).hexdigest()[:12]
 
 

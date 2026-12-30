@@ -639,6 +639,7 @@ test.describe('notifications client: scope-aware visibility', () => {
       temperature: 'devices.read', // CR-INFRA-TEMPERATURE 2.9.1
       maintenance: 'maintenance.view', // CR-MAINT215
       notice: null, // NOTICEPUSH-295: the server filters by the notice's audience; the client trusts its rows
+      safety_link: null, // SAFETY-LINK-SHIFT-2870: the same, whoever is told
     });
     const v = viewerWith({ 'events.read': ['parking'], 'devices.read': ['kitchen'], 'alarm.view': '*' });
     expect(canSeeNotification(subj('camera', 'parking'), v)).toBe(true);

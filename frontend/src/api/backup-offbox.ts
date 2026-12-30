@@ -267,6 +267,8 @@ interface OffboxRestored {
   tables: Record<string, number>;
   files: number;
   not_included?: string[] | null;
+  /** RESTORE-SIGNIN-NOTICE-2870: settings about signing in that did not come back and were never chosen here; null when the backup does not say. */
+  sign_in_to_choose?: string[] | null;
   payments_lost?: PaymentsLost;
 }
 

@@ -38,6 +38,7 @@ export interface BackupBackupManifest {
   without_files?: boolean;
   measured_from?: string[];
   access_rules?: Record<string, unknown>;
+  sign_in_not_included?: string[];
   energy: BackupBackupManifestEnergy;
   water: BackupBackupManifestEnergy;
   sensitive: BackupBackupManifestSensitive;
@@ -294,6 +295,7 @@ export interface BackupRestoreBackup {
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
   mail_recipients: BackupRestoreMailRecipients;
+  sign_in_to_choose: string[] | null;
   held_admins: number;
   shifts: BackupRestoreBackupShifts;
   payments_lost: BackupPaymentsLost;

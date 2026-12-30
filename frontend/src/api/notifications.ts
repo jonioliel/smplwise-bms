@@ -47,7 +47,7 @@ export type Category = 'safety' | 'alerts' | 'doors' | 'device_faults' | 'automa
 /** inbox, webpush, email, app (CR-027), whatsapp (NOTIFWA: the user's own number; sends only while its master switch is on), announce (ANN2: spoken in a
  * room; RESPONSE-HINTS-2480 put it in the channel lists). Reserved (enum value only): ha_mobile (Companion step). */
 export type Channel = 'inbox' | 'webpush' | 'email' | 'ha_mobile' | 'whatsapp' | 'app' | 'announce';
-export type SubjectKind = 'camera' | 'entity' | 'area' | 'alarm_panel' | 'door' | 'schedule' | 'automation' | 'bulk_job' | 'system' | 'session' | 'generator' | 'ticket' | 'rfq' | 'elevator' | 'temperature' | 'maintenance' | 'notice'; // notice: NOTICEPUSH-295; maintenance: CR-MAINT215; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
+export type SubjectKind = 'camera' | 'entity' | 'area' | 'alarm_panel' | 'door' | 'schedule' | 'automation' | 'bulk_job' | 'system' | 'session' | 'generator' | 'ticket' | 'rfq' | 'elevator' | 'temperature' | 'maintenance' | 'notice' | 'safety_link'; // safety_link: SAFETY-LINK-SHIFT-2870; notice: NOTICEPUSH-295; maintenance: CR-MAINT215; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 export type NotifyState = 'open' | 'acknowledged' | 'resolved';
 export type { Weekday } from './types'; // CR-API-PATHS-2439 (07:F21): one definition (the same seven values)
 
@@ -161,7 +161,7 @@ export interface NotifyPolicy extends Omit<Wire.NotifyPolicy, 'category' | 'reci
   /** A quiet "resolved" update (default false; true for critical). */
   resolve_notice: boolean;
   /** `initiator` = the bulk starter / the account's owner. */
-  recipients: { rule: 'scope' | 'managers' | 'initiator' | 'users' | 'generator' | 'ticket_managers' | 'ticket_assignee' | 'rfq_managers' | 'elevator' | 'temperature' | 'energy_bills' | 'water' | 'maintenance' | 'scenario' | 'notice' | 'calendar_attendee' | 'bridge_key_owner' | 'intake_managers'; user_ids?: string[] }; // bridge_key_owner: WXH-LEFTOVERS-2405; elevator: CR-INFRA-ELEVATORS 2.8.0; energy_bills: ELECBILL77; maintenance: CR-MAINT215
+  recipients: { rule: 'scope' | 'managers' | 'initiator' | 'users' | 'generator' | 'ticket_managers' | 'ticket_assignee' | 'rfq_managers' | 'elevator' | 'temperature' | 'energy_bills' | 'water' | 'maintenance' | 'scenario' | 'notice' | 'calendar_attendee' | 'bridge_key_owner' | 'intake_managers' | 'safety_link'; user_ids?: string[]; /** with `safety_link`, beside `user_ids`; one of them at least */ targets?: string[] }; // bridge_key_owner: WXH-LEFTOVERS-2405; elevator: CR-INFRA-ELEVATORS 2.8.0; energy_bills: ELECBILL77; maintenance: CR-MAINT215
   /** inbox is fixed on; ha_mobile is fixed false (reserved); whatsapp is a real channel since NOTIFWA (off by default). */
   channels: { inbox: true; webpush: boolean; email: boolean; app?: boolean; announce?: boolean; ha_mobile: false; whatsapp: boolean };
   /** always sent (the catalogue's label, subject kind, whether the source resolves); optional for the demo store */
@@ -490,6 +490,7 @@ export const BILL_SOURCES: readonly SourceInfo[] = [S('billing.pay_details_chang
 /** ALERTS-REACH-2820: detectors and alarm panels that cannot warn, the morning message and the outage message (services/notify_policy.py, the same labels). */
 export const REACH_SOURCES: readonly SourceInfo[] = [
   S('sensor.offline', tr('גלאי בטיחות לא מדווח'), 'safety', 'alert', 'wifiOff'),
+  S('sensor.link_lost', tr('אין קשר לגלאי הבטיחות'), 'safety', 'critical', 'wifiOff'), // SAFETY-LINK-SHIFT-2870
   S('sensor.offline_many', tr('כמה גלאי בטיחות לא מדווחים'), 'safety', 'alert', 'wifiOff'),
   S('alarm.offline', tr('לוח האזעקה לא מדווח'), 'safety', 'alert', 'siren'),
   S('notify.morning', tr('הודעת בוקר על התראות מהלילה'), 'system', 'alert', 'bell'),
@@ -1063,10 +1064,20 @@ export const RECIPIENT_LABEL: Record<NotifyPolicy['recipients']['rule'], string>
   calendar_attendee: tr('המוזמן לאירוע ביומן'), // CAL-ATTENDEES-2343: exactly the attendee the notice is about
   scenario: tr('הנמענים שנבחרו בתרחיש'), // XSCENARIO109-295: the recipients chosen on the scenario's notify action (or the default list in Settings)
   intake_managers: tr('מנהלי המחלקה שרשאים לאשר את הפנייה'), // INTAKE-URGENT-MANAGERS-2820 (services/tickets/intake_managers.py)
+  safety_link: tr('היעדים שנבחרו'), // SAFETY-LINK-SHIFT-2870: the row shows the targets themselves (SAFETY_LINK_TARGETS)
   bridge_key_owner: tr('אנשי הקשר של הבעלים וכל מנהלי המערכת'), // WXH-LEFTOVERS-2405: the owner contacts first, then every other system administrator (services/bridge_key_notice.py)
 };
 export const RECIPIENT_LABEL_EN: Record<NotifyPolicy['recipients']['rule'], string> = packTable<typeof import('../i18n/lang/en/api/notifications').RECIPIENT_LABEL_EN>('en', 'api/notifications', 'RECIPIENT_LABEL_EN');
 export const recipientsText = (r: NotifyPolicy['recipients']): string => (r.rule === 'users' ? `${RECIPIENT_LABEL.users} (${r.user_ids?.length ?? 0})` : RECIPIENT_LABEL[r.rule]);
+/** SAFETY-LINK-SHIFT-2870: who gets "no connection to the safety detectors" (services/safety_link.py); `people` is not a target of the wire, it stands for `user_ids`. */
+export const SAFETY_LINK = 'sensor.link_lost';
+export const SAFETY_LINK_TARGETS = [{ id: 'managers', label: tr('מנהלי המערכת') }, { id: 'shift', label: tr('מי שבמשמרת') }, { id: 'people', label: tr('אנשים שבוחרים לפי שם') }] as const;
+/** The choice with one target switched; null when that would leave none. `people` alone: the names (none = switched off). */
+export function withTarget(r: NotifyPolicy['recipients'], id: string, on: boolean, people: string[] = []): NotifyPolicy['recipients'] | null {
+  const targets = id === 'people' ? r.targets ?? [] : ['managers', 'shift'].filter((t) => (t === id ? on : r.targets?.includes(t)));
+  const user_ids = id === 'people' ? (on ? people : []) : r.user_ids ?? [];
+  return targets.length || user_ids.length ? { rule: 'safety_link', targets, user_ids } : null;
+}
 interface ChannelCell {
   on: boolean;
   editable: boolean;
@@ -1185,6 +1196,7 @@ export const VISIBILITY_PERMISSION: Record<SubjectKind, string | null> = {
   elevator: 'devices.read', // CR-INFRA-ELEVATORS 2.8.0: the server's rule - devices.read on at least one of the elevator's sensors
   temperature: 'devices.read', // CR-INFRA-TEMPERATURE 2.9.1: devices.read on the unit's sensors
   maintenance: 'maintenance.view', // CR-MAINT215: the server's rule - maintenance.view on the task's place
+  safety_link: null, // SAFETY-LINK-SHIFT-2870: the server's rule (whoever is told, or chosen by name)
   notice: null, // NOTICEPUSH-295: the server's rule (the notice's audience, or notices.manage); viewers hold no notices.view role permission, so the server's rows are trusted
 };
 /** Whether a row may be shown to this viewer NOW (the server re-checks at every read; this mirrors it for a permission change that arrives before the
@@ -1199,7 +1211,7 @@ export const filterVisible = <T extends Pick<Notification, 'subject' | 'source'>
 /** The permission a recipient needs to acknowledge a row (CR §8.2): `events.ack` for camera / rule rows, `alarm.view` for alarm and safety rows, none for
  * personal rows (the recipient itself); kinds §8.2 does not list follow their visibility permission. The server's `can_ack` is authoritative. */
 export function ackPermission(n: Pick<Notification, 'subject' | 'source' | 'category'>): string | null {
-  if (n.subject.kind === 'bulk_job' || n.subject.kind === 'session') return null;
+  if (n.subject.kind === 'bulk_job' || n.subject.kind === 'session' || n.subject.kind === 'safety_link') return null;
   if (n.category === 'safety' || n.subject.kind === 'alarm_panel') return 'alarm.view';
   if (n.subject.kind === 'camera' || n.source === 'rule.alert') return 'events.ack';
   return VISIBILITY_PERMISSION[n.subject.kind];

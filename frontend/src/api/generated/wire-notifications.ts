@@ -306,6 +306,7 @@ export interface PolicyChannels {
 export interface PolicyRecipients {
   rule: string;
   user_ids?: string[];
+  targets?: string[];
   locked_by?: string;
 }
 

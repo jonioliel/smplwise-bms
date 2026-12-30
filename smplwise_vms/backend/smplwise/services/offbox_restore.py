@@ -243,6 +243,15 @@ def load_stage(settings: Settings, stage_id: str) -> tuple[dict[str, Any], Path]
 # ---------------------------------------------------------------- step 2: safety archive + the existing restore
 
 
+def _of_another(conn: sqlite3.Connection, meta: dict[str, Any]) -> bool:
+    """The copy carries the mark of another installation; one without a mark (of before 2.82) does not say."""
+    from .bundle import installation_id
+    from .offbox_runtime import mark_of
+
+    mark, iid = owner_of(str(meta.get("object") or "")), installation_id(conn)
+    return mark is not None and (iid is None or mark != mark_of(iid))
+
+
 def restore_staged(settings: Settings, conn: sqlite3.Connection, stage_id: str, *, mode: str = "replace", scope: str | None = None,
                    actor_user_id: str | None = None, backup_password: str | None = None, skip_sensitive: bool = False,
                    safety_password: str | None = None, process_hooks: bool = True) -> dict[str, Any]:
@@ -264,7 +273,7 @@ def restore_staged(settings: Settings, conn: sqlite3.Connection, stage_id: str, 
         raise OffboxError("safety_failed", f"the pre-restore safety archive could not be written ({type(exc).__name__})") from None
     try:
         result = backup_svc.restore(settings, conn, archive, mode, scope, actor_user_id=actor_user_id, backup_password=backup_password,
-                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks, safety=safety["name"])
+                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks, safety=safety["name"], elsewhere=_of_another(conn, meta))
     except restore_files.RestoreFailed:
         backup_svc.prune(settings)  # RESTORE-SAFE-2820: this safety archive stays, and the older ones do not pile up
         raise

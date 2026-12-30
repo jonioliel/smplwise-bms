@@ -796,7 +796,8 @@ def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
 
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
               backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None,
-              with_files: bool = True, not_included: list[str] | None = None, start_here: bool = False, access_rules: dict[str, str] | None = None) -> Path:
+              with_files: bool = True, not_included: list[str] | None = None, start_here: bool = False, access_rules: dict[str, str] | None = None,
+              sign_in: list[str] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
@@ -856,6 +857,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             **({} if with_files else {"without_files": True}),
             **({} if not_included is None else {"not_included": not_included}),
             **({} if access_rules is None else {backup_access_rules.FIELD: access_rules}),
+            **({} if sign_in is None else {backup_access_rules.NAMES: sign_in}),  # RESTORE-SIGNIN-NOTICE-2870
             **({"measured_from": backup_measured.carried(starts)} if starts else {}),
             "energy": energy,
             "water": water,
@@ -1066,6 +1068,7 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
     energy_history, water_history = energy_backup.include_history(conn), water_backup.include_history(conn)
     return {"data": data, "kind": kind, "schema": schema_version(conn), "note": note,
             "access_rules": backup_access_rules.chosen(conn) if include_access else None,
+            "sign_in": backup_access_rules.differs(conn) if include_access else None,
             "energy_history": energy_history, "water_history": water_history,
             "not_included": backup_left_out.topics(conn, data, energy_history=energy_history, water_history=water_history),
             "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn), "start_here": start_here}
@@ -1076,7 +1079,7 @@ def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, An
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
                     backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"], not_included=p["not_included"],
-                    start_here=p["start_here"], access_rules=p["access_rules"])
+                    start_here=p["start_here"], access_rules=p["access_rules"], sign_in=p["sign_in"])
     return entry(out)
 
 
@@ -1336,21 +1339,23 @@ def payments_a_restore_deletes(conn: sqlite3.Connection, path: Path) -> dict[str
 
 
 def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str = "replace", scope: str = "project", actor_user_id: str | None = None,
-            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True, safety: str | None = None) -> dict[str, Any]:
+            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True, safety: str | None = None, elsewhere: bool = False) -> dict[str, Any]:
     """`_restore`, with everything it changes outside the caller's transaction tied to that transaction (RESTORE-SAFE-2820, restore_files.py).
-    After `restore_files.RestoreFailed` the files are back and the caller rolls its rows back. `safety`: the name of the safety archive, for the words."""
+    After `restore_files.RestoreFailed` the files are back and the caller rolls its rows back. `safety`: the name of the safety archive, for the words. `elsewhere`: the
+    caller knows that another installation made the archive."""
     if mode not in ("replace", "merge"):
         raise ValueError("mode must be replace | merge")
     if scope not in ("project", "project+access"):
         raise ValueError("scope must be project | project+access")
     with restore_files.swap(settings, conn, path.name, mode, safety) as files:
-        out = _restore(settings, conn, path, files, mode, scope, actor_user_id, backup_password, skip_sensitive, process_hooks)
+        out = _restore(settings, conn, path, files, mode, scope, actor_user_id, backup_password, skip_sensitive, process_hooks,
+                       elsewhere or path.name.startswith("upload-"))
         files.done(conn)
         return out
 
 
 def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: restore_files.Swap, mode: str, scope: str, actor_user_id: str | None,
-             backup_password: str | None, skip_sensitive: bool, process_hooks: bool) -> dict[str, Any]:
+             backup_password: str | None, skip_sensitive: bool, process_hooks: bool, elsewhere: bool) -> dict[str, Any]:
     """Load a backup into the current database inside the caller's transaction. `process_hooks=False` (DATASTORE-295, the
     restore drill into a scratch directory): the process-wide capture-lease revocation and stream reset are NOT triggered - the
     live installation's database was not touched, so its live leases stay valid. `replace` empties every table of
@@ -1567,6 +1572,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
     rules_back: list[str] = []
+    sign_in: list[str] | None = []
     held_admins = 0
     if scope == "project+access":
         # ARX-SYSTEM-ADMIN-2860: also in a drill. Who is a system administrator is decided here, never by an archive
@@ -1576,6 +1582,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
             if UPDATE_SWITCH_KEY in rules_back:  # UPDATE-SWITCH-RESTORE-2850: only "off" comes back
                 update_switch = {"kept": False, "archive": False, "differed": False}
+        if process_hooks and mode == "replace":
+            sign_in = backup_access_rules.to_choose(conn, manifest, elsewhere=elsewhere)  # RESTORE-SIGNIN-NOTICE-2870: said, never changed
         if process_hooks:
             from . import support_windows
 
@@ -1642,6 +1650,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
             "kept_current": kept_current, "not_included": backup_left_out.said(manifest), "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
             "access_rules_taken": sorted(rules_back),  # REVIEW-FIXES-2850: the names, for the record of the restore; the routes take them out of the answer
+            "sign_in_to_choose": sign_in,
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
@@ -1926,18 +1935,18 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, Any] | 
             if stored == __version__:
                 return None, None
             data, schema, split = snapshot(conn), schema_version(conn), _energy_backup.split_days(conn)
-            left_out, rules = backup_left_out.topics(conn, data), backup_access_rules.chosen(conn)
+            left_out, rules, sign_in = backup_left_out.topics(conn, data), backup_access_rules.chosen(conn), backup_access_rules.differs(conn)
         finally:
             conn.close()
         note = f"before upgrade {stored or 'unknown'} -> {__version__}"
         try:
-            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, not_included=left_out, access_rules=rules)
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, not_included=left_out, access_rules=rules, sign_in=sign_in)
         except (OSError, sqlite3.Error) as exc:
             if not backup_space.is_full(exc):
                 raise
             # BACKUP-SIZE-2820: the tables alone are still the way back on this installation, whose files stay where they are. It is said like a
             # missing copy, and the older ones, which have their files, all stay
-            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False, not_included=left_out, access_rules=rules)
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False, not_included=left_out, access_rules=rules, sign_in=sign_in)
             log.warning("pre-upgrade backup written without the stored files: %s", exc)
             return out, {"to": __version__, "at": now_iso(), "reason": "no_space", "without_files": True, **backup_space.numbers(exc)}
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
