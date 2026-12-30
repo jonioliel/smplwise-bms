@@ -1279,9 +1279,9 @@ export class SystemNotifications extends LitElement {
       ${isOn('people') ? html`<button type="button" class="edit" data-link-people @click=${() => this.openPicker(p.source)}>${tr('משתמשים נבחרים')}</button>` : nothing}
       ${this.noTarget ? html`<span class="none" role="alert" data-link-none>${tr('צריך לבחור לפחות יעד אחד.')}</span>` : nothing}</div>`;
   }
-  /** Under the name of that row: it is critical, so quiet hours do not hold it. */
+  /** Under the name of that row: it is critical, so quiet hours do not hold it. A row that is off rings at no hour. */
   private linkNote(p: NotifyPolicy) {
-    return p.source === SAFETY_LINK && p.severity === 'critical' ? html`<small class="note" data-link-note>${tr('מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.', { n: Math.round(p.after_s / 60) })}</small>` : nothing;
+    return p.enabled && p.source === SAFETY_LINK && p.severity === 'critical' ? html`<small class="note" data-link-note>${tr('מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.', { n: Math.round(p.after_s / 60) })}</small>` : nothing;
   }
   private whoSel(p: NotifyPolicy) {
     if (p.source === SAFETY_LINK) return this.linkTargets(p);

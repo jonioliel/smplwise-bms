@@ -27,11 +27,11 @@ async function bundle(): Promise<string> {
   return bundled;
 }
 
-async function open(page: Page, lang: 'he' | 'en' = 'he') {
+async function open(page: Page, lang: 'he' | 'en' = 'he', enabled = true) {
   const saved: NotifyPolicy['recipients'][] = [];
   const first = defaultPolicies();
   const lockout = first.find((p) => p.source === 'security.lockout') as NotifyPolicy;
-  const row = { ...lockout, source: KEY, category: 'safety', severity: 'critical', after_s: 900, revision: 1, recipients: { rule: 'safety_link', targets: ['managers', 'shift'], user_ids: [] } } as NotifyPolicy;
+  const row = { ...lockout, source: KEY, category: 'safety', severity: 'critical', enabled, after_s: 900, revision: 1, recipients: { rule: 'safety_link', targets: ['managers', 'shift'], user_ids: [] } } as NotifyPolicy;
   await page.route(`${ORIGIN}/**`, async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -64,7 +64,7 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `${name}.png`) });
 };
 
-for (const [width, height] of [[1280, 720], [390, 844]]) {
+for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]]) {
   test(`the row, its sentence and its targets: ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const saved = await open(page);
@@ -100,6 +100,13 @@ test('people are chosen by name in the dialog, and pressing it off lets them go'
   await shot(page, 'safety-link-people-1280');
   await target(page, 'people').click();
   await expect.poll(() => saved.at(-1)).toEqual({ rule: 'safety_link', targets: ['managers', 'shift'], user_ids: [] });
+});
+
+test('a row that is off does not say that it rings at night', async ({ page }) => {
+  for (const [enabled, notes] of [[true, 1], [false, 0]] as const) {
+    await open(page, 'he', enabled);
+    await expect(page.locator('[data-link-note]')).toHaveCount(notes);
+  }
 });
 
 test('in English', async ({ page }) => {

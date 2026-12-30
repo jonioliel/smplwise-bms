@@ -13,6 +13,7 @@ Status: DRAFT. Target: 2.87. Owner decision of 30.12 (question 4, option A), wit
 - The administrators are told at the same time, as before. A person who belongs to two teams, or is on shift and an administrator, is told once.
 - When only the shift is chosen and there is none, or everybody chosen by name was disabled, the administrators get it.
 - The text names no detector and no place. Whoever is told can take it ("I am handling it").
+- Its row says that it rings at night too only while the row is on.
 - While it is open, the notice "disconnected" of the system's faults is not told beside it.
 
 ## What did not change
