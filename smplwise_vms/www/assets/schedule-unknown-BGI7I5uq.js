@@ -1,0 +1,1 @@
+import{c as o,cr as t}from"./index-XmBryr4V.js";function r(n){return n instanceof o?n.body?.details?.outcome==="unknown":!!n&&typeof n=="object"&&n.status==="unknown"}const s=()=>t("לא ידוע אם התזמון נקבע. כדאי לבדוק ברשימה.");export{r as i,s};
