@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.86.0 (pilot) - DRAFT - Arx users as system administrators, changing a password, names of your own for floors and rooms, and a smaller opening file
+## 2.86.0 (pilot) - 2026-12-31 - Arx users as system administrators, changing a password, names of your own for floors and rooms, and a smaller opening file
 
 תקציר: משתמש Arx יכול להיות מנהל מערכת, עם אימות דו־שלבי בכל כניסה. משתמש Arx מחליף את הסיסמה שלו בעצמו, ומנהל מחליף סיסמה למשתמש אחר. מי שעובד מחוץ לבניין לא משנה מנהל מערכת אחר. הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז. אפשר לתת שם משלכם לקומה, לחדר ולתת אזור.
 
