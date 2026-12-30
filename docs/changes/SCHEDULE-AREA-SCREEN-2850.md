@@ -112,7 +112,9 @@ Workstation, 30.12, after the review of the screen:
 - the build passed; the entry file is 699,582 B gzip (the budget is 707,000);
 - the files of the schedule target, the sub-areas and the schedules of the server: 326 passed;
 - the screens against the server itself over HTTP, as before: 9 of 9. A schedule that a manager of one floor saved holds one device; the question before the save of another person said 1 and
-  3, a cancel left it with the one who saved it, and after the save it held exactly 3. With one of two places deleted, the refusal, the deleted place and its remove key are there.
+  3, a cancel left it with the one who saved it, and after the save it held exactly 3. With one of two places deleted, the refusal, the deleted place and its remove key are there;
+- the page files of the schedules (editor, list, unknown, parity), one project after the other: tablet at 1024 by 768, 89 passed and 5 skipped; phone, 89 and 5; computer, 93 and 1;
+- the end words of an alert of part of a place (`notify_sources.py`): red first in both orders; then the file of the schedule's events and the files of the alerts, 285 passed.
 
 NOT_RUN: a full round on the runner; a real connection component and the lab; pixel baselines. `evidence-notify-live.spec.ts` expects 28 kinds of alerts since November; the server here shows
 40 rows, so that number was old before this change and is left as it is.
