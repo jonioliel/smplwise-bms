@@ -2635,5 +2635,7 @@
 "החדר לא נמצא.": "The room was not found.",
 "הקומה של תת האזור קיימת, ולכן הוא נשאר בה.": "The floor of the sub-area exists, so the sub-area stays on it.",
 "אחד החדרים כבר לא בקומה הזאת. שום חדר לא הועבר.": "One of the rooms is no longer on this floor. No room was moved.",
+"בתת האזור הזה יש גם חדרים שאין לך הרשאה לנהל. מי שמנהל את כל הקומות יכול לשנות אותו.": "This sub-area also has rooms that you have no permission to manage. Whoever manages all the floors can change it.",
+"אחד החדרים שסימנת עדיין רשום בקומה שאין לך הרשאה לנהל. שום חדר לא הועבר.": "One of the rooms you marked is still listed on a floor that you have no permission to manage. No room was moved.",
 "אחד החדרים לא נמצא. שום חדר לא הועבר.": "One of the rooms was not found. No room was moved."
 }

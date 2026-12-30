@@ -14,10 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import forbidden
-from ..rbac import INSTALLATION, Evaluator, Principal, audited_refusal, require
-from ..services import building_scope
+from ..rbac import Principal, audited_refusal, require
+from ..services import building_scope, page_access, page_routes
 from ..services import floor_sub_areas as svc
-from ..services import home_mapping_store as store
+from ..services.place_rights import PlaceRights, every_site
 from ..wire import floor_sub_areas as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -56,7 +56,7 @@ class RoomsSeenIn(BaseModel):
 
 
 def _require_edit(conn: sqlite3.Connection, principal: Principal) -> None:
-    for scope in [("site", s) for s in store.live_site_ids(conn)] or [INSTALLATION]:
+    for scope in every_site(conn):
         require(conn, principal, P_CONTENT, scope)
 
 
@@ -69,18 +69,22 @@ def _require_places(conn: sqlite3.Connection, principal: Principal, places: Iter
 
 def _may(conn: sqlite3.Connection, principal: Principal) -> svc.May:
     """The same question without a refusal: what the person is told of."""
-    of, who = building_scope.PlaceScopes(conn).of, Evaluator(conn, principal)
-    held: dict[tuple[str, str], bool] = {}
+    return PlaceRights(conn, principal, P_CONTENT)
 
-    def may(kind: str, place_id: str) -> bool:
-        for scope in of(kind, place_id):
-            if scope not in held:
-                held[scope] = who.authorize(P_CONTENT, scope).allowed
-            if not held[scope]:
-                return False
-        return True
 
-    return may
+def _require_sub_area(conn: sqlite3.Connection, principal: Principal, sub_area_id: str) -> None:
+    """Its floor and every room it keeps. One that he sees in part is refused in words that say so, and name nothing."""
+    if svc.other_rooms(conn, sub_area_id, _may(conn, principal)):
+        raise audited_refusal(conn, principal, forbidden("בתת האזור הזה יש גם חדרים שאין לך הרשאה לנהל. מי שמנהל את כל הקומות יכול לשנות אותו."), action=P_CONTENT, resource_type="sub_area", resource_id=sub_area_id)
+    _require_places(conn, principal, svc.places_of(conn, sub_area_id))
+
+
+def _require_rooms(conn: sqlite3.Connection, principal: Principal, area_ids: list[str], sub_area_id: str | None) -> None:
+    """The rooms, the floor they go to, and the floors of the sub-areas that keep them: a room that he sees may still be kept by one that he does not."""
+    _require_places(conn, principal, [("area", a) for a in sorted(set(area_ids))] + (svc.places_of(conn, sub_area_id)[:1] if sub_area_id else []))
+    may = _may(conn, principal)
+    if not all(may(*p) for p in svc.places_of_rooms(conn, area_ids, sub_area_id)):
+        raise audited_refusal(conn, principal, forbidden("אחד החדרים שסימנת עדיין רשום בקומה שאין לך הרשאה לנהל. שום חדר לא הועבר."), action=P_CONTENT, resource_type="sub_area", resource_id=sub_area_id or "*")
 
 
 def _require_name(conn: sqlite3.Connection, principal: Principal, floor_id: str, name: str, may: svc.May) -> None:
@@ -112,7 +116,7 @@ def create_sub_area(body: SubAreaIn, request: Request, principal: Principal = De
 def move_rooms(body: RoomsIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """All of them or none."""
     _require_edit(conn, principal)
-    _require_places(conn, principal, svc.places_of_rooms(conn, body.area_ids, body.sub_area_id))
+    _require_rooms(conn, principal, body.area_ids, body.sub_area_id)
     moved = svc.move(conn, body.sub_area_id, body.area_ids, principal.user_id)
     _wrote(conn, principal, request, "rooms", body.sub_area_id, {"rooms": moved, "area_ids": body.area_ids[:50]})
     return {"moved": moved}
@@ -130,8 +134,12 @@ def detached_seen(body: RoomsSeenIn, request: Request, principal: Principal = De
 
 @router.patch("/sub-areas/{sub_area_id}", **wire(W.SubAreaRef))
 def change_sub_area(sub_area_id: str, body: SubAreaChangeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The home gives it a name; where it stands is the settings' own, as the rest of the division."""
     _require_edit(conn, principal)
-    _require_places(conn, principal, svc.places_of(conn, sub_area_id) + ([("floor", body.floor_id)] if body.floor_id else []))
+    if body.floor_id is not None or body.position is not None:
+        page_access.enforce(conn, principal, page_routes.API_PREFIX + "/sub-areas", _rid(request))
+    _require_sub_area(conn, principal, sub_area_id)
+    _require_places(conn, principal, [("floor", body.floor_id)] if body.floor_id else [])
     to, may = body.model_dump(exclude_none=True), _may(conn, principal)
     if body.name or body.floor_id:
         floor_id, name = svc.named(conn, sub_area_id)
@@ -145,7 +153,7 @@ def change_sub_area(sub_area_id: str, body: SubAreaChangeIn, request: Request, p
 def delete_sub_area(sub_area_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Its rooms stay, in no sub-area."""
     _require_edit(conn, principal)
-    _require_places(conn, principal, svc.places_of(conn, sub_area_id))
+    _require_sub_area(conn, principal, sub_area_id)
     before = svc.remove(conn, sub_area_id)
     _wrote(conn, principal, request, "delete", sub_area_id, {"name": before["name"], "floor_id": before["floor_id"]})
     return {"ok": True}

@@ -42,6 +42,11 @@ def settle(conn: sqlite3.Connection) -> None:
         conn.execute(f"UPDATE ha_entities SET {col} = t.name FROM {table} t WHERE t.{key} = ha_entities.{ref} AND ha_entities.{col} IS NOT t.name")
 
 
+def known(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """Every place that can take a name: a room that only a device names is none."""
+    return {("floor", r[0]) for r in conn.execute("SELECT floor_id FROM ha_floors")} | {("area", r[0]) for r in conn.execute("SELECT area_id FROM ha_areas")}
+
+
 def _get(conn: sqlite3.Connection, kind: Kind, place_id: str) -> dict[str, Any]:
     if kind == "floor":
         r = conn.execute("SELECT name, COALESCE(source_name, name) AS source, NULL AS floor_id, NULL AS floor_name FROM ha_floors WHERE floor_id = ?", (place_id,)).fetchone()

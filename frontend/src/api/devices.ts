@@ -34,7 +34,7 @@ export type DeviceCounts = Omit<Wire.DeviceCounts, OptionalCounts> & Partial<Pic
  * area's own climate.* units, the room temperature (null = unknown) and the open doors / windows. K88 `map`: the plan room linked to this
  * area - "הצג על המפה"; null = not linked. */
 export interface DeviceArea extends Pick<Wire.DeviceTreeArea, 'area_id' | 'name' | 'icon' | 'floor_id' | 'has_camera'>,
-  Partial<Pick<Wire.DeviceTreeArea, 'can_bulk' | 'climate' | 'temperature' | 'open_count' | 'map'>> {
+  Partial<Pick<Wire.DeviceTreeArea, 'can_bulk' | 'can_rename' | 'climate' | 'temperature' | 'open_count' | 'map'>> {
   counts: DeviceCounts;
 }
 
@@ -42,7 +42,7 @@ export interface DeviceArea extends Pick<Wire.DeviceTreeArea, 'area_id' | 'name'
 export type ClimateSummary = Wire.DeviceClimateSummary;
 
 /** `floor_id` is an HA floor id, or `none` for the "ללא קומה" bucket of areas that belong to no floor. */
-export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'sub_areas' | 'map_floors'>> {
+export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'can_rename' | 'sub_areas' | 'map_floors'>> {
   areas: DeviceArea[];
   counts: DeviceCounts;
 }
@@ -91,7 +91,7 @@ export interface DeviceCard extends Omit<Wire.DeviceCard, 'id' | 'entities'> {
 /** One area's cards. `floor_areas`: the areas of the same floor (this one included) for the chip row, empty for the unassigned bucket.
  * `can_bulk` (CR-007 slice 3), `can_mark_bulk_protected` (CR-019, system.configure; only for a bulk holder), `can_assign_area` (CR-007
  * slice 4: the unassigned bucket itself, system.configure). */
-export interface DeviceAreaDetail extends Pick<Wire.DeviceArea, 'area' | 'scoped'>, Partial<Pick<Wire.DeviceArea, 'can_bulk' | 'can_mark_bulk_protected' | 'can_assign_area'>> {
+export interface DeviceAreaDetail extends Pick<Wire.DeviceArea, 'area' | 'scoped'>, Partial<Pick<Wire.DeviceArea, 'can_bulk' | 'can_rename' | 'can_mark_bulk_protected' | 'can_assign_area'>> {
   floor_areas: (Omit<Wire.DeviceAreaSibling, 'counts'> & { counts: DeviceCounts })[];
   cards: Record<CardId, DeviceCard>;
   counts: DeviceCounts;

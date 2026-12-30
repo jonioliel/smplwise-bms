@@ -26,6 +26,8 @@ import type { BulkKind } from '../api/device-bulk';
 // CR-G1-HOME-AREA-2440 (06:DUP-10): the shared pieces come from devices-shared.ts (this screen no longer pulls in the home module for them)
 import { alarmTone, areaEntityIds, FIT_MIN_WIDTH, fitStep, Memo2, presenceWho, REFRESH_WINDOW_MS, ReloadThrottle, routeDevicePush, rowIndexOf, scrollParentOf, sensorValueText, SKELETON_CSS, STRUCTURE_FLASH_MS, withConnected, type RowIndex } from './devices-shared';
 import './devices-bulk';
+import { whenScreen } from '../shell/lazy-screens';
+import type { PlaceRename } from './place-rename'; // RENAME-PLACES-2860: its own chunk, fetched when it is asked for
 import './devices-camera-card';
 import type { BulkRequest, DevicesBulkDialog } from './devices-bulk';
 import { bidi, ltrNum } from '../i18n/bidi';
@@ -1062,6 +1064,18 @@ export class DevicesArea extends LitElement {
     return isApi() && canAnywhere('devices.control_bulk') && this.detail?.can_bulk === true;
   }
 
+  /** RENAME-PLACES-2860: the server's word that this person may give the room another name. */
+  private get renameAllowed(): boolean {
+    return isApi() && this.detail?.can_rename === true;
+  }
+
+  private onRename = async (e: Event) => {
+    e.stopPropagation();
+    const id = this.detail?.area.area_id;
+    await whenScreen('place-rename');
+    if (id) await this.renderRoot.querySelector<PlaceRename>('place-rename')?.show?.({ kind: 'area', id });
+  };
+
   private onBulkRequest = (e: CustomEvent<BulkRequest>) => {
     e.stopPropagation();
     void this.renderRoot.querySelector<DevicesBulkDialog>('devices-bulk-dialog')?.show(e.detail);
@@ -1758,12 +1772,13 @@ export class DevicesArea extends LitElement {
         ${this.bandCount > 1 && this.bandsOn() ? html`<sw-pager data-area-pager .page=${this.bandPage + 1} .pages=${this.bandCount} @page-change=${(e: CustomEvent<{ page: number }>) => this.goBand(e.detail.page)}></sw-pager>` : nothing}
         ${slots && slots.pages > 1 ? html`<sw-pager data-area-cam-pager .page=${slots.page + 1} .pages=${slots.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.goCamPage(e.detail.page - 1)}></sw-pager>` : nothing}
         ${d.area.map && canOpen('#/explore/floors/f0') ? html`<sw-button size="sm" variant="ghost" icon="map" data-show-on-map @click=${() => { location.hash = mapHrefForArea(d.area.map) ?? location.hash; }}>${tr('הצג על המפה')}</sw-button>` : nothing}
-        ${bulk ? html`<devices-bulk-menu scope="area" .targetId=${d.area.area_id} .targetName=${d.area.name} .counts=${d.counts} variant="popover" label=${tr('פעולות לאזור')} mapHref=${mapHrefForArea(d.area.map) ?? ''} data-bulk-area=${d.area.area_id}></devices-bulk-menu>` : nothing}
+        ${bulk || this.renameAllowed ? html`<devices-bulk-menu scope="area" .targetId=${d.area.area_id} .targetName=${d.area.name} .counts=${d.counts} variant="popover" .actions=${bulk} .rename=${this.renameAllowed ? 'area' : ''} @place-rename=${this.onRename} label=${tr('פעולות לאזור')} mapHref=${mapHrefForArea(d.area.map) ?? ''} data-bulk-area=${d.area.area_id}></devices-bulk-menu>` : nothing}
         ${d.counts.alarm && !bubble ? html`<sw-badge data-area-alarm kind=${alarmTone(d.counts.alarm)} label=${`${tr('אזעקה')}: ${ALARM_HE[d.counts.alarm] ?? d.counts.alarm}`}></sw-badge>` : nothing}
         ${bubble && connected ? nothing : html`<sw-badge data-devices-sync kind=${connected ? 'live' : 'stale'} label=${connected ? tr('מסונכרן') : tr('לא מסונכרן')}></sw-badge>`}
         ${this.structureFlash ? html`<sw-badge data-structure-changed kind="live" label=${tr('מבנה עודכן')}></sw-badge>` : nothing}
       </div>
       ${this.error ? html`<sw-state-panel compact state="error" heading=${tr('הרענון האחרון נכשל')} hint=${this.error}></sw-state-panel>` : nothing}
+      ${this.renameAllowed ? html`<place-rename @place-renamed=${() => void this.load()}></place-rename>` : nothing}
       ${bubble ? this.renderBubbleHead(d) : nothing}
       ${this.lay.renderBar()}
       ${this.lay.editing ? nothing : this.renderPresenceLine()}

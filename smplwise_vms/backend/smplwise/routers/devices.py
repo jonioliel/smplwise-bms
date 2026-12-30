@@ -41,11 +41,12 @@ from ..services import device_bulk as bulk
 from ..services import device_types
 from ..services import devices as svc
 from ..services import devices_store as store
-from ..services import building_scope, door_authority, floor_sub_areas, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, switch_protection, user_prefs
+from ..services import building_scope, door_authority, floor_sub_areas, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, place_rights, switch_protection, user_prefs
 from ..services import service_identity
 from ..services.timeutil import parse_utc
 from ..wire import devices as W
 from ..wire import wire
+from .catalog import P_CONTENT
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from ..test_reset import register_reset
 from ..error_text import tpl
@@ -114,6 +115,7 @@ def tree(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Con
         f["can_bulk"] = flags["all"] or f["floor_id"] in flags["floors"]
         for a in f["areas"]:
             a["can_bulk"] = flags["all"] or a["area_id"] in flags["areas"]
+    place_rights.offer_names(conn, principal, P_CONTENT, body["floors"])
     body["sync"] = ha_sync.STATE.as_dict()
     # owner 2026-09-30 (home redesign): the home screen's direction, widget configuration and what the widgets show - read-only
     # values of the entities the owner picked. The caller's personal override applies only while they hold
@@ -255,6 +257,10 @@ def area(area_id: str, principal: Principal = Depends(current_principal_ro), con
                 r["can_control"] = False
     flags = _bulk_flags(conn, principal, reads)
     body["can_bulk"] = area_id != svc.UNASSIGNED and (flags["all"] or area_id in flags["areas"])
+    one = {"area_id": area_id}
+    place_rights.offer_names(conn, principal, P_CONTENT, [{"areas": [one]}])
+    if "can_rename" in one:
+        body["can_rename"] = True
     # CR-019: whether each switch is protected from group actions and why it would or would not be included (protected,
     # not judged yet, the door layer, alarm-managed) - shown to bulk holders, editable with system.configure
     # (PUT /devices/entities/{id}/bulk-protected)

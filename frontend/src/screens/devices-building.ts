@@ -26,6 +26,9 @@ import type { LiveSummaryItem } from '../api/generator';
 import '../components/sw-state-panel';
 import '../components/sw-button';
 import './devices-bulk';
+import { tr as trn } from '../i18n/msg/place-names'; // RENAME-PLACES-2860
+import type { PlaceKind } from '../api/place-names';
+import type { PlaceRename } from './place-rename'; // its own chunk, fetched when it is asked for
 import type { IconName } from '../components/sw-icon';
 import { canAnywhere, isApi, session } from '../api/session';
 import { pl } from '../i18n/polish';
@@ -828,6 +831,18 @@ export class DevicesBuilding extends LitElement {
   private get bulkAllowed(): boolean {
     return isApi() && canAnywhere('devices.control_bulk');
   }
+
+  /** RENAME-PLACES-2860: another name for a floor, a sub-area or a room; offered only where the server says so (`can_rename`). */
+  private async askName(kind: PlaceKind, id: string) {
+    const floor = kind === 'sub_area' ? this.tree?.floors.find((f) => f.sub_areas?.some((s) => s.sub_area_id === id)) : undefined;
+    const name = floor?.sub_areas?.find((s) => s.sub_area_id === id)?.name;
+    await whenScreen('place-rename');
+    await this.renderRoot.querySelector<PlaceRename>('place-rename')?.show?.({ kind, id, name, floor: floor?.name });
+  }
+  private onRename = (e: CustomEvent<{ kind: PlaceKind; id: string }>) => {
+    e.stopPropagation();
+    void this.askName(e.detail.kind, e.detail.id);
+  };
 
   private get dialog(): DevicesBulkDialog | null {
     return this.renderRoot.querySelector('devices-bulk-dialog');
@@ -2052,6 +2067,7 @@ export class DevicesBuilding extends LitElement {
       </div>
       ${this.bulkAllowed ? html`<devices-bulk-dialog .building=${this.ctlBuilding} @bulk-done=${() => void this.load()}></devices-bulk-dialog>` : nothing}
       ${site ? html`<home-site-off @bulk-done=${() => void this.load()}></home-site-off>` : nothing}
+      ${t.floors.some((f) => f.can_rename || f.areas.some((a) => a.can_rename) || f.sub_areas?.some((s) => s.can_rename)) ? html`<place-rename @place-renamed=${() => void this.load()}></place-rename>` : nothing}
       ${this.lay.editing ? this.renderEditDrawer(t) : this.lay.renderPanel()}
       ${this.renderSheets(t)}
       ${this.renderQuickSheet()}
@@ -2338,11 +2354,11 @@ export class DevicesBuilding extends LitElement {
             ${f.areas.length
               ? html`<button type="button" class="tfold" data-tree-fold=${f.floor_id} aria-expanded=${String(!folded)} aria-label=${folded ? tr('הרחב קומה') : tr('כווץ קומה')} title=${folded ? tr('הרחב קומה') : tr('כווץ קומה')} @click=${() => this.setCollapsed(f.floor_id, !folded)}>${chev(folded)}</button>`
               : html`<span class="tfold" aria-hidden="true"></span>`}
-            <button class=${classMap({ 'tree-row': true, nomenu: !(this.bulkAllowed && f.can_bulk), selected: this.selected === f.floor_id && !this.sub })} data-tree-select=${f.floor_id} aria-current=${this.selected === f.floor_id && !this.sub ? 'true' : 'false'} @click=${() => this.pick(f.floor_id)}>
+            <button class=${classMap({ 'tree-row': true, nomenu: !((this.bulkAllowed && f.can_bulk) || f.can_rename), selected: this.selected === f.floor_id && !this.sub })} data-tree-select=${f.floor_id} aria-current=${this.selected === f.floor_id && !this.sub ? 'true' : 'false'} @click=${() => this.pick(f.floor_id)}>
               <sw-icon name="floor" size=${14}></sw-icon><span class="nm" title=${f.name}>${bidi(f.name)}</span>${lit(f.counts)}
             </button>
-            ${this.bulkAllowed && f.can_bulk
-              ? html`<devices-bulk-menu scope="floor" .targetId=${f.floor_id} .targetName=${f.name} .counts=${f.counts} variant="menu" label=${tr('פעולות לקומה')} data-bulk-floor=${f.floor_id}></devices-bulk-menu>`
+            ${(this.bulkAllowed && f.can_bulk) || f.can_rename
+              ? html`<devices-bulk-menu scope="floor" .targetId=${f.floor_id} .targetName=${f.name} .counts=${f.counts} variant="menu" .actions=${this.bulkAllowed && f.can_bulk === true} .rename=${f.can_rename ? 'floor' : ''} @place-rename=${this.onRename} label=${tr('פעולות לקומה')} data-bulk-floor=${f.floor_id}></devices-bulk-menu>`
               : nothing}
           </div>
           ${folded ? nothing : html`<div class="tree-areas">${this.renderTreeRooms(f)}</div>`}
@@ -2416,7 +2432,8 @@ export class DevicesBuilding extends LitElement {
       const fold = open ? trs('כווץ {name}', { name: sub.name }) : trs('הרחב {name}', { name: sub.name });
       return html`<div class="tree-floor tree-sub" data-tree-sub=${id}>
           <button type="button" class="tfold" data-tree-sub-fold=${id} aria-expanded=${String(open)} aria-label=${fold} title=${fold} @click=${() => this.toggleSub(id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon></button>
-          <button type="button" class=${classMap({ 'tree-row': true, nomenu: true, selected: on })} data-tree-select=${id} aria-current=${on ? 'true' : 'false'} @click=${() => this.pick(f.floor_id, id)}><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+          <button type="button" class=${classMap({ 'tree-row': true, nomenu: !sub.can_rename, selected: on })} data-tree-select=${id} aria-current=${on ? 'true' : 'false'} @click=${() => this.pick(f.floor_id, id)}><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+          ${sub.can_rename ? html`<devices-bulk-menu scope="area" .targetId=${id} .targetName=${sub.name} variant="menu" .actions=${false} rename="sub_area" @place-rename=${this.onRename} label=${trn('פעולות לתת אזור')} data-sub-menu=${id}></devices-bulk-menu>` : nothing}
         </div>
         ${open ? html`<div class="tree-areas tree-deep">${rows(areas)}</div>` : nothing}`;
     })}${g.loose.length ? html`<div class="sub-none" data-tree-sub-none>${trs('בלי תת אזור')}</div><div class="tree-areas tree-deep">${rows(g.loose)}</div>` : nothing}`;
@@ -2472,8 +2489,15 @@ export class DevicesBuilding extends LitElement {
       </div>
       ${this.selected !== f.floor_id
         ? html`<footer><sw-button size="sm" icon="floor" data-open-floor=${f.floor_id} @click=${() => this.pick(f.floor_id)}>${tr('פתח קומה')}</sw-button></footer>`
-        : html`<footer><sw-button size="sm" variant="ghost" data-open-floor="all" @click=${() => (this.selected = 'all')}>${tr('כל המבנה')}</sw-button></footer>`}
+        : html`<footer><sw-button size="sm" variant="ghost" data-open-floor="all" @click=${() => (this.selected = 'all')}>${tr('כל המבנה')}</sw-button>${this.renderCardRename(whole, part?.sub)}</footer>`}
     </section>`;
+  }
+
+  /** The open card names what it shows: the floor, or the sub-area that is picked in it. */
+  private renderCardRename(f: DeviceFloor, sub?: FloorSubArea) {
+    if (!(sub ?? f).can_rename) return nothing;
+    const id = sub?.sub_area_id ?? f.floor_id;
+    return html`<sw-button size="sm" variant="ghost" icon="edit" data-card-rename=${id} @click=${() => void this.askName(sub ? 'sub_area' : 'floor', id)}>${trn('שינוי שם')}</sw-button>`;
   }
 
   /** What sits after an area's name on its row (release 0.1.149): the indicators of the installation's / the user's list, on ONE line
@@ -2529,7 +2553,7 @@ export class DevicesBuilding extends LitElement {
     if (unassigned) {
       return html`<a class=${where === 'tree' ? 'tree-row' : 'arow'} href=${href} data-area-row=${attrs.area} data-on=${attrs.on} data-counts=${attrs.counts} style="text-decoration:none">${body}</a>`;
     }
-    const menu = html`<devices-bulk-menu block hover scope="area" .targetId=${a.area_id} .targetName=${a.name} .counts=${c} variant="popover" align="start" .actions=${bulk} openHref=${href} mapHref=${mapHrefForArea(a.map) ?? ''} label=${tr('סיכום האזור')}
+    const menu = html`<devices-bulk-menu block hover scope="area" .targetId=${a.area_id} .targetName=${a.name} .counts=${c} variant="popover" align="start" .actions=${bulk} .rename=${a.can_rename ? 'area' : ''} @place-rename=${this.onRename} openHref=${href} mapHref=${mapHrefForArea(a.map) ?? ''} label=${tr('סיכום האזור')}
         data-tree-area=${where === 'tree' ? a.area_id : nothing} data-card-area=${where === 'card' ? a.area_id : nothing}>
         <a slot="trigger" class=${where === 'tree' ? 'tree-row' : 'arow'} href=${href} data-area-row=${attrs.area} data-on=${attrs.on} data-counts=${attrs.counts} style=${hueStyle || nothing} @click=${(e: MouseEvent) => this.onAreaLink(e, a.area_id)}>${body}<span class="sr">${spoken}</span></a>
       </devices-bulk-menu>`;
