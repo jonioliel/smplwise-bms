@@ -15,6 +15,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 4 | WALL-ALARM-STATE-2870 | `2ab3f0cee5` | merge 3f57967909 |
 | 5 | BILL-CARD-LOW-2870 | made on the train | 830ba61ba8 |
 | 6 | After the review of the draft: LIMIT-TAG-ENDS-2870 (in `MAIN-UNAVAILABLE-2870.md`), a sentence of the safety row, a long name in the WhatsApp window | made on the train | fe88d4af71, 806256c2b7, 79b1318182 |
+| 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13` | merge 432074cad1 |
 <!-- end of the rows in the train -->
 
 One conflict, in WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes). Changed by the first two and merged by git: `frontend/src/api/notifications.ts` and `frontend/src/i18n/lang/en/i18n/msg/api-notify.ts`. `error_text_en.json` was changed by
@@ -30,6 +31,7 @@ the first one and by the wall, in different lines.
 - RESTORE-SIGNIN-NOTICE-2870: after a restore on another installation, the page says that sign-in settings are to be chosen again
 - SAFETY-LINK-SHIFT-2870: "no connection to the safety detectors" is an alert of its own and reaches whoever is on shift
 - EMERGENCY-UNLOCK-FIRST-2870: an emergency open that cancels an active emergency lock leaves at once, with no wait and no limit
+- EMERGENCY-SENDING-FIX-2870: a lock that is on its way stays "sending" when the question of the open is cancelled, and its failure is always told
 - WALL-ALARM-STATE-2870: a wall screen can show the state of the alarm, as a small tag or as a large bar; off by default
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
@@ -40,7 +42,8 @@ the first one and by the wall, in different lines.
 |---|---|---|
 | 0285 | RENAME-PLACES-2860 | the last one of 2.86.0 |
 | 0286 | WALL-ALARM-STATE-2870 | in; two columns in `wall_profiles`; guarded in `db.py` |
-| 0287 | the schedule on a place itself | not merged yet; 0284 on its branch, changed there or here before it boards |
+| 0287 | the schedule on a place itself | not merged yet; 0284 on its branch, changed when it boards |
+| 0288 | PLATFORM-PASSWORD-2870 | not merged yet |
 
 ## 3. Trial merges, not in the train
 
