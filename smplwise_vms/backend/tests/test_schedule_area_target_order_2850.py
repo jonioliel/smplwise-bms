@@ -457,6 +457,93 @@ def test_once_that_is_stopped_through_arx_between_the_look_and_the_act_is_not_do
     assert waiting and home == [] and ran(app) == []
 
 
+NEXT = "2026-10-01T10:05:00Z"  # 13:05 of the next day
+
+
+def ran_and_turned_itself_off(world, home, start: str = "13:05:00", after: int = 300) -> str:  # noqa: F811
+    """A schedule that runs once ran at its hour and is off since. Arx read that, and a person turned the light on again."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = made(c, on_place("Once", aim(LIVING, kinds=L), (start,), repeat="pause"))["id"]
+    fake.tick(after + 1)
+    sent()
+    fake.tick(120)
+    assert fake.items[sid]["enabled"] is False
+    read_again(app, fake)
+    switch_as_reported(app, fake, sid, fake.now().isoformat())
+    late(app, s)
+    assert home == [(LIGHT, "turn_off")] and [r for _at, r in ran(app)] == ["sent"]
+    light(app, "on")
+    home.clear()
+    return sid
+
+
+def platform_restarts(app, fake, sid: str) -> None:
+    """The state machine of the home platform is new: every `last_changed` is the time of its start."""
+    switch_as_reported(app, fake, sid, fake.now().isoformat())
+
+
+@pytest.mark.parametrize("deaf", [False, True])
+@pytest.mark.parametrize("start,after", [("13:05:00", 300), ("sunset+00:00:00", 5 * 3600 + 15 * 60)])
+def test_once_that_ran_yesterday_is_not_done_again_when_the_platform_restarts_at_its_hour(world, home, start, after, deaf):  # noqa: F811
+    app, s, _c, fake, _tr = world
+    sid = ran_and_turned_itself_off(world, home, start, after)
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = json_set(attributes_json, '$.next_setting', ?) WHERE entity_id = 'sun.sun'", ("2026-10-01T15:15:00+00:00",))
+    fake.tick(86400 - 121)  # its hour, a day later
+    left = fake.now().isoformat()
+    fake.tick(80)
+    platform_restarts(app, fake, sid)
+    if deaf:
+        ha_history.note_connect_gap(app.state.db, left, fake.now().isoformat())
+        read_again(app, fake)
+    fake.tick(90)
+    late(app, s)
+    assert home == [] and light(app) == "on" and len(ran(app)) == 1 and notices(app, "schedule.not_confirmed") == []
+
+
+def test_once_at_a_sunset_that_is_computed_later_than_it_was_is_still_made_up_for(world, home):  # noqa: F811
+    """The component turned it off a minute after the sunset, and the sunset of today is computed 90 seconds later since: that is not "off before its hour"."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    sid = made(c, on_place("Once", aim(LIVING, kinds=L), ("sunset+00:00:00",), repeat="pause"))["id"]
+    fake.on_target = None  # its message was lost
+    fake.tick(5 * 3600 + 15 * 60 + 1)
+    fake.tick(60)
+    assert fake.items[sid]["enabled"] is False
+    read_again(app, fake)
+    switch_as_reported(app, fake, sid, fake.now().isoformat())
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = json_set(attributes_json, '$.next_setting', ?) WHERE entity_id = 'sun.sun'", ("2026-10-01T15:16:30+00:00",))
+    fake.tick(180)
+    late(app, s)
+    assert home == [(LIGHT, "turn_off")] and [r for _at, r in ran(app)] == ["sent"]
+
+
+@pytest.mark.parametrize("minutes,result", [(0, "sent"), (3, "sent"), (11, "late")])
+def test_once_that_a_person_turned_off_and_on_again_before_its_hour_acts_and_is_made_up_for(world, home, minutes, result):  # noqa: F811
+    """`minutes`: how late Arx is back after a restart that covered the hour; 0: it heard the hour."""
+    app, s, _c, fake, _tr = world
+    sid = ran_and_turned_itself_off(world, home)
+    fake.tick(86400 - 421)  # 13:00 of the next day
+    for on in (True, False, True):  # on the home platform, not through Arx
+        fake.items[sid]["enabled"] = on
+        fake.states[sid]["state"] = "on" if on else "off"
+        fake.tick(20)
+        read_again(app, fake)
+    if minutes:
+        away(app, fake, 240 + minutes * 60, 90)
+        platform_restarts(app, fake, sid)
+        read_again(app, fake)
+        fake.tick(61)
+    else:
+        fake.tick(241)
+        sent()
+    late(app, s)
+    late(app, s)
+    assert ran(app) == [(HOUR, "sent"), (NEXT, result)] and len(home) == (result == "sent")
+
+
 def test_a_schedule_that_was_turned_on_again_outside_arx_is_still_made_up_for(world, home):  # noqa: F811
     """The last thing Arx was asked is to turn it off, days ago; it is on now, so its missed hour counts."""
     app, s, c, fake, _tr = world

@@ -140,6 +140,10 @@ def once(conn: sqlite3.Connection, core: dict[str, Any], left: dict[str, Any], d
     if left.get("stopped") or stopped(conn, core["id"], due):
         return False
     result = seen(conn, core["id"], due)
+    # off or gone already before this hour (a sun time may be computed a little later than it was). Looked at before the switch: after a restart of the home platform
+    # the switch says "off since a minute ago" also of a schedule that ran yesterday
+    if result is None and at < due.start - (due.near if due.sun else dt.timedelta(0)):
+        return False
     if result is not None or started(conn, core, due):
         return result != "skipped"
     if at < due.start:
