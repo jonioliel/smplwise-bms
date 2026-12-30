@@ -5,7 +5,7 @@ decisions below. Amends `CR-USR2-ARX-ONLY-IDENTITY.md` section 1a (items 1 and 3
 
 ## Rules
 1. **The role.** A local identity may hold `system_admin`, at the whole installation only. It is an ordinary binding together with a row of
-   `arx_system_admins` (migration 0285) that names the same binding; a binding without such a row grants nothing.
+   `arx_system_admins` (migration 0284) that names the same binding; a binding without such a row grants nothing.
 2. **Who appoints.** Only an administrator of the home system, from inside the building's network. The same holds for adding a person to a group that has the
    role: an Arx administrator makes nobody a system administrator. Every refusal is audited. The managers are told of every appointment, without names.
 3. **Signing in.** The second factor is required once at every sign-in: an authenticator app such as Google Authenticator, or a passkey. There are no repeated

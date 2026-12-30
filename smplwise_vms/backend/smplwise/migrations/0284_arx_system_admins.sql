@@ -5,8 +5,10 @@
 --              the home system and a group (`kind`), when an Arx-only user restored.
 -- Never exported and never read from an archive (services/backup.NEVER_EXPORTED_TABLES). Rollback: an older version ignores the table and
 -- grants an Arx-only user nothing for that role.
+--
+-- 0285 on its branch; the train of 2.86 gave 0284. Guarded: db.GUARDED_MIGRATIONS.
 
-CREATE TABLE arx_system_admins (
+CREATE TABLE IF NOT EXISTS arx_system_admins (
   user_id    TEXT PRIMARY KEY,                                                  -- the group's id with kind = 'group'
   kind       TEXT NOT NULL DEFAULT 'user' CHECK (kind IN ('user', 'group')),
   state      TEXT NOT NULL CHECK (state IN ('appointed', 'held')),
