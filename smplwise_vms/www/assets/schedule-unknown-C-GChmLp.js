@@ -1,0 +1,1 @@
+import{c as o,co as t}from"./index-quW4A4Qy.js";function s(n){return n instanceof o?n.body?.details?.outcome==="unknown":!!n&&typeof n=="object"&&n.status==="unknown"}const r=()=>t("לא ידוע אם התזמון נקבע. כדאי לבדוק ברשימה.");export{s as i,r as s};
