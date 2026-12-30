@@ -51,7 +51,18 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
 | 500 air conditioners, the same | 0.3 s | 2 s | all complete, 114 s |
 | 500 air conditioners, the same | 1 s | 5 s | 200 got a call within the two minutes of a run and 160 got all of theirs; the notices say 300 without a call and 40 not confirmed |
 
-## Joining the next release
+## Joined with 2.86 and with SCHEDULE-ONCE-MISSED-2870 (30.12)
 
-The files 0284 and 0285 are in the next release, so `test_migration_numbers_2750`, `test_migration_numbers_2820`, `test_migrations_263_upgrade` and `test_water_meters_s1` are red on this branch by itself: they ask for a
-sequence without a gap. `db.GUARDED_MIGRATIONS` needs all of 0284, 0285 and 0286, and `schedules-logic.ts` needs both the places of a schedule and the rooms by their ids.
+- The migration follows 0284 and 0285 without a gap and is guarded with them. It is `IF NOT EXISTS`, so a database that ran it under another number starts and keeps its schedules
+  (`tests/test_schedule_area_target_numbers_2870.py`).
+- Rooms go by their ids (RENAME-PLACES-2860), also the rooms that are the place of a schedule: two rooms of one name are two groups and two choices, they are told apart by their floors when
+  one schedule holds both, and the list of who is in has a part for each. A device of that list has `floor_name` on the wire.
+- An hour that turns air conditioners on in a schedule that runs once, and that Arx missed, is done as any other within ten minutes, with the mode, the temperature and the fan speed; later
+  than that nothing is sent and the managers are told (`tests/test_schedule_area_climate_once_2870.py`).
+- A schedule that an Arx system administrator saved acts by that role at its hour. There is no sign-in then, so no second factor either; operating devices never asked for one.
+
+## Arabic and Russian
+
+The texts of `i18n/msg/schedule-targets` have an Arabic and a Russian table, registered as an initial translation that needs a native review (`devMarked`, as in the other four-language modules).
+A text table of `i18n/msg/` may have the two since this change (`msgCatalogue`, its third argument). Numbers stand after their words, because the word would have to follow the number. The rest of
+the schedules screens, the refusals of the server and the notices have Hebrew and English only, and the language switch of the management screens offers these two.
