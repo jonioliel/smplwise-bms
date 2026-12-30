@@ -1,5 +1,50 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.86.0 (pilot) - DRAFT - Arx users as system administrators, changing a password, and a smaller opening file
+
+תקציר: משתמש Arx יכול להיות מנהל מערכת, עם אימות דו־שלבי בכל כניסה. משתמש Arx מחליף את הסיסמה שלו בעצמו, ומנהל מחליף סיסמה למשתמש אחר. מי שעובד מחוץ לבניין לא משנה מנהל מערכת אחר. הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז.
+
+Summary: An Arx user can be a system administrator, with two-step verification at every sign-in. An Arx user changes their own password, and an administrator changes the password of another user. Whoever works from outside the building does not change another system administrator. The file that is loaded before the first screen is about 10 percent smaller.
+
+### חדש ומשופר - New and improved
+- משתמש Arx כמנהל מערכת: אפשר למנות משתמש Arx למנהל מערכת, במסך משתמשי Arx. ממנה רק מנהל של מערכת הבית, מתוך הרשת של הבניין. שאר מנהלי המערכת מקבלים הודעה על כל מינוי. - An Arx user as a system administrator: an Arx user can be appointed as a system administrator, on the Arx users screen. Only an administrator of the home system appoints, from the building's own network. The other system administrators are told of every appointment.
+- כניסה של מנהל כזה: אימות דו־שלבי חובה, פעם אחת בכל כניסה, עם אפליקציית אימות, למשל Google Authenticator, או עם מפתח גישה. מי שעוד לא חיבר אפליקציה עושה זאת בכניסה הראשונה אחרי המינוי, ומקבל קודי שחזור. המינוי מנתק את הכניסות הקודמות שלו. - How such an administrator signs in: two-step verification is required, once at every sign-in, with an authenticator app such as Google Authenticator or with a passkey. Whoever has not connected an app yet does so at the first sign-in after the appointment, and gets recovery codes. The appointment ends that user's earlier sign-ins.
+- החלפת הסיסמה שלך: משתמש Arx מחליף את הסיסמה שלו בעצמו, ב"החשבון שלי", תחת "אבטחה". המסך אומר כמה מכשירים אחרים נותקו. - Changing your own password: an Arx user changes their own password in "My account", under "Security". The screen says how many other devices were signed out.
+- החלפת סיסמה למשתמש אחר: מנהל לוחץ "החלפת סיסמה" במסך משתמשי Arx. המשתמש מקבל הודעה שהסיסמה הוחלפה, וגם מייל אם יש לו כתובת ודואר יוצא מוגדר. הסיסמה עצמה לא כתובה בהודעה. - Changing another user's password: an administrator presses "Change password" on the Arx users screen. The user is told that the password was changed, also by mail when there is an address and outgoing mail is set up. The password itself is not in the message.
+- חסימות על המשתמש שלך: מנהל של מערכת הבית שעובד מתוך הבניין רואה את החסימות שעליו ב"החשבון שלי", תחת "אבטחה", ויכול לבטל אותן שם. חסימה של תפקיד מנהל המערכת עצמו מבטל מנהל אחר. - Blocks on your user: an administrator of the home system who works inside the building sees their own blocks in "My account", under "Security", and can end them there. A block of the system administrator role itself is ended by another administrator.
+- שחזור מגיבוי: שחזור לא ממנה מנהלי מערכת ולא מסיר אותם. משתמש Arx שהיה מנהל מערכת בגיבוי ולא במערכת היום מחכה לאישור במסך משתמשי Arx. - Restoring a backup: a restore neither appoints system administrators nor removes them. An Arx user who was a system administrator in the backup and is not one today waits for approval on the Arx users screen.
+- העלאת קובץ מחוץ לבניין: תוכנית קומה או גיבוי גדולים מ־64 קילובייט עולים גם אחרי הפסקה בעבודה. קודם העלאה כזאת נדחתה, אצל משתמשי Arx ובאפליקציית הטלפון. - Uploading a file from outside the building: a floor plan or a backup larger than 64 KB goes up also after a pause in the work. Before, such an upload was refused, for Arx users and in the phone app.
+- פתיחה קלה יותר: הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז. שאר הקוד נטען עם המסך שצריך אותו. - A lighter opening: the file that is loaded before the first screen is about 10 percent smaller. The rest of the code is loaded with the screen that needs it.
+
+### מה משתנה לבד אחרי השדרוג - What changes by itself after the upgrade
+- מי שעובד מחוץ לבניין כבר לא משנה מנהל מערכת אחר: תפקיד, חסימות, השבתה, מחיקה, פרטים, קישורים, דרכי כניסה וגישה מבחוץ. עושים את זה מתוך הרשת של הבניין. מבחוץ עדיין אפשר לנתק את כל הכניסות שלו, ולהחליף לו סיסמה אם חיבר אפליקציית אימות. - Whoever works from outside the building no longer changes another system administrator: role, blocks, disabling, deletion, details, links, sign-in methods and outside access. It is done from the building's own network. From outside it is still possible to end all of that person's sign-ins, and to change their password if they connected an authenticator app.
+- ניהול של כל שאר המשתמשים מבחוץ נשאר כמו קודם. - Managing all other users from outside stays as before.
+- אף משתמש Arx לא הופך למנהל מערכת מעצמו. צריך למנות אותו. - No Arx user becomes a system administrator by itself. He has to be appointed.
+- שתי הודעות אבטחה תמיד פעילות: "מנהל החליף סיסמה של מנהל אחר" ו"שינוי בדרכי האימות של החשבון". אתר שכיבה בעבר את השנייה יקבל אותה שוב, ואי אפשר לכבות אותה. - Two security notices are always on: "An administrator changed another administrator's password" and "A change to the account's sign-in methods". A site that turned the second one off gets it again, and it cannot be turned off.
+- הודעה על כך שאדם אחר החליף סיסמה, או איפס או הסיר דרכי כניסה, נשלחת גם בשעות השקט. מה שאדם עושה בחשבון שלו ממשיך לחכות לסוף שעות השקט. - A notice that another person changed a password, or reset or removed sign-in methods, is sent in quiet hours too. What people do on their own account still waits for the end of the quiet hours.
+- כתובת של שרת המוזיקה מחליפים יחד עם מפתח הגישה שלו. - The address of the music server is changed together with its access key.
+
+### מגבלות ידועות - Known limits
+- מנהל מערכת שהוא משתמש Arx לא פותח דלתות, לא מפעיל אוטומציות ולא מנהל את המשתמשים של מערכת הבית. - A system administrator who is an Arx user does not open doors, run automations or manage the users of the home system.
+- הוא נחשב תמיד כמי שעובד מבחוץ, ולכן כמה פעולות סגורות בפניו, למשל מפתחות וסיסמאות שמורים, ייצוא וייבוא של מפתח הגיבוי ושיוך התקן לחדר. מנהל של מערכת הבית עושה אותן. - Such an administrator always counts as working from outside, so some actions are closed, for example stored keys and passwords, export and import of the backup key, and giving a device a room. An administrator of the home system does them.
+- תמיד צריך להישאר לפחות מנהל פעיל אחד של מערכת הבית. - At least one active administrator of the home system always has to remain.
+- סיסמה של משתמש במערכת הבית עוד לא מחליפים מתוך Arx. - The password of a user of the home system cannot be changed from Arx yet.
+- אם משתמש השתיק סוג הודעות באפליקציית הטלפון, ההשתקה נשארת גם להודעות האלה. - When a user muted a kind of notice in the phone app, it stays muted for these notices too.
+- חלק מהמשפטים החדשים עוד לא תורגמו לערבית ולרוסית, ומוצגים שם בעברית. - Some of the new sentences are not translated to Arabic and Russian yet, and are shown there in Hebrew.
+- שאר המגבלות של 2.85.0 נשארו. - The other limits of 2.85.0 remain.
+- הבדיקות לפני הפרסום נעשות על נתונים מומצאים, ולא באתר אמיתי. - The tests before the release are made on invented data, and not at a real site.
+
+### התקנה - Install
+- המערכת מגבה את עצמה לפני העדכון. לפני העדכון מורידים גם גיבוי ידני ובודקים שיש מקום פנוי. - The system makes a backup before the update. Before the update also download a manual backup and check that there is free space.
+- מי שכבר ב־2.85.0: אין עדכון גשר, ולא צריך להפעיל מחדש את מערכת הבית. מבנה הנתונים מתעדכן לבד: נוספת טבלה אחת, והנתונים הקיימים לא משתנים. - From 2.85.0: there is no bridge update, and the home system does not need a restart. The structure of the data is updated by itself: one table is added, and the existing data does not change.
+- חזרה לגרסה קודמת אפשרית רק בשחזור הגיבוי שנוצר לפני השדרוג. מורידים אותו למחשב. - Going back to an earlier version is possible only by restoring the backup that was made before the upgrade. Download it to a computer.
+- מי שמשדרג מגרסה קודמת מקבל גם את כל מה שבגרסאות שבדרך. קוראים קודם את ההודעה של 2.85.0, ובמיוחד את "מה משתנה לבד". - Whoever upgrades from an earlier version also gets everything in the versions between. First read the note of 2.85.0, and especially "What changes by itself".
+- מרעננים כל דף של המערכת שנשאר פתוח, גם במסכים קבועים ובטלפונים. - Refresh every page of the system that was left open, also on fixed screens and phones.
+- יוצרים גיבוי חדש ומורידים אותו. - Make a new backup and download it.
+- מתוך הבניין, מנהל של מערכת הבית נכנס ופותח את מסך משתמשי Arx. - From inside the building, an administrator of the home system signs in and opens the Arx users screen.
+- אם ממנים מנהל מערכת: נכנסים איתו פעם אחת, מחברים אפליקציית אימות ושומרים את קודי השחזור. - If you appoint a system administrator: sign in once as that user, connect an authenticator app and keep the recovery codes.
+- משתמש Arx אחד מחליף את הסיסמה שלו ונכנס שוב. - One Arx user changes their password and signs in again.
+
 ## 2.85.0 (pilot) - 2026-12-29 - Sub-areas of a floor, a whole room or floor with one press, a backup of any size, and actions that are sent once
 
 תקציר: קומה גדולה מחולקת לתתי אזורים. חדר או קומה שלמה מסומנים בלחיצה אחת בתזמון, באוטומציה ובסצנה. גיבוי בכל גודל עולה בחלקים. לחיצה כפולה נשלחת פעם אחת, ופקודה בלי תשובה נעצרת ואומרת שלא ידוע אם בוצעה. רשימות בחירה מציגות תמיד את מה ששמור.

@@ -14,7 +14,13 @@ Branch `local/TRAIN-2860-DRAFT`, on the head of 2.85.0 that went to its full gat
 
 No merge had a conflict. Changed on both sides and merged by git: `error_text_en.json`, `routers/devices.py`, `services/backup.py`.
 
-## 1. Migrations
+## 1. What each one is
+
+- PASSWORD-CHANGE-2860: an Arx user changes their own password in the account page, an administrator changes the password of another Arx user, and the user is told
+- ARX-SYSTEM-ADMIN-2860: an Arx user can be appointed as a system administrator, signs in with two-step verification every time, and another system administrator is changed from inside the building's network only; a file above 64 KB goes up from outside also after a pause
+- ENTRY-SLIM-2860: the file that is loaded before the first screen is about 10 percent smaller; the rest of the code comes with the screen that uses it
+
+## 2. Migrations
 
 | Number | Row | State |
 |---|---|---|
@@ -23,20 +29,20 @@ No merge had a conflict. Changed on both sides and merged by git: `error_text_en
 | 0285 | RENAME-PLACES-2860 | only when it boards; 0287 on its branch |
 | the next free one | the schedule on a place itself | 0284 on its branch: it has to change there or here before it boards |
 
-## 2. Trial merges, not in the train
+## 3. Trial merges, not in the train
 
 | Row | Head | Conflicts |
 |---|---|---|
 | RENAME-PLACES-2860 | `0635db0a09` | two. `smplwise/db.py`: the guarded numbers and the note above them; both numbers stay, 0287 becomes 0285. `frontend/src/screens/devices-layout.ts`, the import lines only: `getEntityPool` from `../api/devices-entry`, the type `PoolEntity` from `../api/devices`, and `roomLabels` from `../api/room-labels` all stay |
 | the schedule on a place itself | `b4dd0844bb` | one, the same lines of `smplwise/db.py`; and the number of its migration is taken |
 
-## 3. The scope of the gate
+## 4. The scope of the gate
 
 Full. New in the short checks: the page specs that meet a changed shared component also run on the tablet project, and the ones that need the dev server run there.
 
-## 4. Before the cut
+## 5. Before the cut
 
 - [ ] 2.85.0 is published, and this branch holds `v2.85.0`
 - [ ] the rows are registered
-- [ ] the section of 2.86.0 in the changelog
+- [x] the section of 2.86.0 in the changelog, a draft until the version commit
 - [ ] the choice about RENAME-PLACES-2860
