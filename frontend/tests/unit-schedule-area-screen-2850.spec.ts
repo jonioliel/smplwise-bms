@@ -249,6 +249,7 @@ test('one that does not answer is not counted with those that are off', async ({
   await expect(p.locator('[data-area-line]')).toHaveText('5 התקנים נכללים עכשיו · אחד מהם דולק · 2 לא עונים');
   await shot(page, 'no-answer-choice', DESKTOP);
   await p.locator('[data-picker-ok]').click();
+  await ed.locator('[data-editor-name]').fill('ערב');
   await expect(ed.locator('[data-target-effect]')).toContainText('2 כבר');
   await expect(ed.locator('[data-target-effect]')).toContainText('2 התקנים לא עונים עכשיו.');
   await shot(page, 'no-answer-editor', DESKTOP);
@@ -271,6 +272,7 @@ test('the open details show a run right after "run now", and after an update of 
   const runs = d.locator('[data-target-run]');
   await expect(d.locator('[data-section="runs"]')).toContainText('אין הרצות');
   await d.locator('[data-drawer-run]').click();
+  await d.locator('[data-run-confirm]').click();
   await expect(runs).toHaveCount(1);
   await expect(runs.first()).toContainText('נשלח ל־5 התקנים');
 

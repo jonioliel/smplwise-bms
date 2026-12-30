@@ -23,7 +23,7 @@ for (const [lang, table, letters] of LANGS) {
     expect(Object.keys(table)).toEqual(Object.keys(en));
     for (const [he, words] of Object.entries(table)) {
       expect(words, he).not.toMatch(/[֐-׿]/);
-      if (/[֐-׿]/.test(he)) expect(words, he).toMatch(letters);
+      if (/[a-z]/i.test(en[he as keyof typeof en].replace(/\{\w+\}/g, ''))) expect(words, he).toMatch(letters);
     }
   });
 
