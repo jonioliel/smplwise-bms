@@ -3,7 +3,7 @@ import { devicesStyleTokens } from './devices-style';
 import { TREE_UNASSIGNED_CSS } from './tree-unassigned';
 import { HOME_SCREEN_CSS } from './home-screen-css';
 import { HOME_DRAWER_CSS } from './home-edit-drawer';
-import { SKELETON_CSS } from './devices-shared';
+import { SKELETON_CSS } from './devices-shared-entry';
 
 /**
  * CR-STRUCT-CSS-SPLIT-2442 (code review 06:STRUCT-1 step 1): the style sheets of `devices-building` (screens/devices-building.ts), moved here as they

@@ -4,7 +4,7 @@ import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-icon';
 // PERF-2490: <media-remote> (the remote / player drawer, ~190 KB with the player panel and the editor) is a chunk of its own - see loadRemote
-import { ALARM_HE } from '../api/devices';
+import { ALARM_HE } from '../api/devices-entry';
 import { createClockSubscription } from '../api/clock-ticker';
 import {
   calendarText, clockParts, forecastIsDaily, sinceText, untilText, forecastLabel, forecastShown, hasValue, hebrewDate, NO_DATA, QUICK_ACTION_LABEL, SIZE_LABEL, SIZES, valueText, WEATHER_FIELD_LABEL, WEATHER_HE, weatherGlyph,
@@ -12,8 +12,10 @@ import {
 } from '../api/home-config';
 import { ltrNum, bidi } from '../i18n/bidi';
 import { canAnywhere, isApi } from '../api/session';
-import { isOn, media, type MediaDevice } from '../api/media-screens';
-import { isPlaying, players, type PlayerDevice } from '../api/media-players';
+import { isOn, media } from '../api/media-screens-entry';
+import type { MediaDevice } from '../api/media-screens';
+import { isPlaying, players } from '../api/media-players-entry';
+import type { PlayerDevice } from '../api/media-players';
 import { hwf } from '../i18n/home-widget-failure'; // UXREST2-295: a widget whose own read failed says so, with a retry
 import '../components/sw-state-panel';
 import { PollController } from '../components/poll-controller'; // CR-HOME-RELOAD-2436: the media poll (visible-only, no overlap)

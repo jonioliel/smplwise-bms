@@ -9,7 +9,8 @@
 import type { IconName } from '../components/sw-icon';
 import { canAnywhere, isApi } from './session';
 import { getMyPrefs, putMyPrefs } from './me-prefs';
-import { ALARM_HE, alarmKnown, alarmWarm, HVAC_HE, type ClimateSummary, type DeviceArea, type DeviceCounts } from './devices';
+import { ALARM_HE, alarmKnown, alarmWarm, HVAC_HE } from './devices-entry';
+import type { ClimateSummary, DeviceArea, DeviceCounts } from './devices';
 import { tr } from '../i18n/msg/api-home';
 
 export const AREA_ITEMS = ['climate', 'temperature', 'lights', 'switches', 'covers', 'media', 'openings', 'locks', 'alarm'] as const;

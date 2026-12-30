@@ -9,7 +9,7 @@ import {
 import { mediaGlassStyles } from '../styles/media-glass';
 import { nIcon } from './notify-icons';
 import { notifyControls, notifyKnobs } from './notify-css';
-import { filterCounts, menuArrow, sourceOptions, subtitleText, visibleRows } from './notify-logic';
+import { filterCounts, menuArrow, sourceOptions, subtitleText, visibleRows } from './notify-logic-entry';
 import { applyNotifyGlass, notifyStore, type NotifyState } from './notify-store';
 import './sw-dialog';
 import './sw-segmented';

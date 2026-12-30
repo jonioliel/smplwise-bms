@@ -13,15 +13,16 @@ import { can, canAnywhere, cap, isApi } from '../api/session';
 import { visibleRecorderGroups } from '../api/camera-visibility';
 import { CARD_QUALITIES, CARD_QUALITY_LABEL, cameraSources, isCardQuality, type CardQuality } from '../api/camera-card';
 import { cameraCardDefinition, layoutTitle } from './devices-camera-card';
-import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, camerasFirst, placeBatch } from './area-cam-pages';
+import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, camerasFirst, placeBatch } from './area-cam-pages-entry';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { phoneRestricted } from '../shell/phone';
 import type { CameraSource } from '../api/camera-card';
 import { LAYOUT_ROLE_IDS, type LayoutRoleId } from '../styles/devices-palettes';
 import { BULK_LOOK_LABEL, BULK_LOOKS, SECTION_BULK, type BulkLook } from './devices-area-design';
-import { getEntityPool, type PoolEntity } from '../api/devices';
+import { getEntityPool } from '../api/devices-entry';
+import type { PoolEntity } from '../api/devices';
 import { tr } from '../i18n/msg/devices';
-import { gridsKey, jsonClone } from './devices-shared'; // CR-G1-HOME-AREA-2440 (06:PERF-6, 06:DUP-10)
+import { gridsKey, jsonClone } from './devices-shared-entry'; // CR-G1-HOME-AREA-2440 (06:PERF-6, 06:DUP-10)
 import { loadCameraPicker } from './camera-picker-lazy'; // RELEASE-2600-ALL: the camera dialog's picker is a chunk of its own
 import { bulkSelect, CARD_TYPES, CARDS_VERSION, findSlot, groupPicks, isCardType, libraryTypes, newCardKey, nextTitle, type AreaEntity, type PickEntity } from './devices-layout-cards';
 

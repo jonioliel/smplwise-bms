@@ -5,10 +5,10 @@ import './sw-icon';
 import './sw-cast-stop';
 import { castExtend, castSwitch } from '../api/cast';
 import { describeError } from '../api/client';
-import { listCameras } from '../api/maps';
+import { listCameras } from '../api/maps-entry';
 import type { Camera } from '../api/types';
 import { CastWatch, castStore } from './cast-store';
-import { canExtend, extendLimitReached, isLow, leftText, openSessions, pillLabel } from '../screens/cast-logic';
+import { canExtend, extendLimitReached, isLow, leftText, openSessions, pillLabel } from '../screens/cast-logic-entry';
 import { t } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
 

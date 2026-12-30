@@ -15,7 +15,8 @@
  *  - entryLevel(): where the home opens (installation default + per-user override; a fixed / last building that no longer exists = site).
  *  - offSelection(): the "כבה הכל באתר" dialog's initial checks (shared unchecked unless the installation says include).
  */
-import { mergeAlarm, type ClimateSummary, type DeviceArea, type DeviceCounts, type DeviceFloor, type DeviceTree } from './devices';
+import { mergeAlarm } from './devices-entry';
+import type { ClimateSummary, DeviceArea, DeviceCounts, DeviceFloor, DeviceTree } from './devices';
 import type { Building, Floor } from './types';
 import { matchFloors, type MatchLinks } from '../xsection/xs-model';
 import { tr } from '../i18n/msg/api-home';

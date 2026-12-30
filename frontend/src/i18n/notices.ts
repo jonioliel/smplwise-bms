@@ -5,7 +5,9 @@
  */
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
+import { HE_ENTRY } from './notices-entry';
 const he = {
+  ...HE_ENTRY,
   title: 'לוח הודעות',
   subtitle: '{n} פעילות · הודעות לבניין',
   subtitleMgr: '{n} פעילות · {s} מתוזמנות · {d} טיוטות',
@@ -36,9 +38,6 @@ const he = {
   colBoards: 'לוחות תצוגה',
   colWindow: 'בתוקף',
   colReads: 'נקראה',
-  sevInfo: 'רגיל',
-  sevAlert: 'חשוב',
-  sevCritical: 'דחוף',
   stActive: 'פעילה',
   stScheduled: 'מתוזמנת',
   stExpired: 'פגה',
@@ -393,10 +392,6 @@ const he = {
   colName: 'שם',
   colPlace: 'מקום',
   colReadAt: 'נקרא',
-  widgetAll: 'הכול',
-  widgetEmpty: 'אין הודעות פעילות',
-  widgetNew: 'חדש',
-  widgetUntil: 'עד {d}',
   dHomeEmpty: 'ווידג׳ט בבית כשאין הודעות',
   dHomeEmptyHide: 'להסתיר את הווידג׳ט',
   dHomeEmptyLine: 'להציג שורה "אין הודעות פעילות"',

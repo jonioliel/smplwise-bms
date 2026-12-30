@@ -2,14 +2,14 @@
   "_comment": "CR-FE-GATES-ENFORCE-2442: the baselines of the blocking frontend checks (docs/changes/CR-FE-GATES-ENFORCE-2442.md). bundle: the entry chunk of `vite build` (dist) measured by scripts/bundle-budget.mjs; budget = measured x (1 + marginPct/100), rounded up to 1000 B. unusedExports: the exports scripts/unused-exports.mjs may still report (module#name); a new one fails, the lists only shrink (--update-baseline prunes).",
   "bundle": {
     "measured": {
-      "gzip": 699532,
-      "raw": 2382069,
-      "on": "2026-12-29, vite build (dist) of pilot/TRAIN-2850 a0140a6330 (2.85.0 with all 48 rows), Linux runner. 695111 in 2.83.1; the rows of 2.85.0 add 4421 B. The margin is 1 % only: the next version has to move code out of the entry, not raise this again."
+      "gzip": 629892,
+      "raw": 2185479,
+      "on": "2026-12-29, vite build (dist) of local/ENTRY-SLIM-2860 54e27b135f, on the workstation (Windows). 699532 in 2.85.0: ENTRY-SLIM-2860 moved 70 KB gzip out of the entry (docs/changes/ENTRY-SLIM-2860.md). Margin 1 %."
     },
     "marginPct": 1,
     "budget": {
-      "gzip": 707000,
-      "raw": 2406000
+      "gzip": 637000,
+      "raw": 2208000
     },
     "mocksInEntry": 0
   },
@@ -21,7 +21,6 @@
       "src/api/access.ts#listBindings",
       "src/api/announcements.ts#announceHistory",
       "src/api/announcements.ts#announceStopScreens",
-      "src/api/announcements.ts#announceTemplates",
       "src/api/bakes.ts#deleteBakes",
       "src/api/bulk-people.ts#getJob",
       "src/api/door-windows.ts#foreignHandled",
@@ -35,7 +34,6 @@
       "src/api/ha.ts#getEntity",
       "src/api/home.ts#resetHomeWidgets",
       "src/api/media.ts#liveInfo",
-      "src/api/notices.ts#getNewsSources",
       "src/api/notices.ts#issueBoardLink",
       "src/api/notices.ts#listSlides",
       "src/api/notices.ts#noticesModule",
@@ -86,11 +84,6 @@
       "src/api/intercom.ts#getIntercomPeople",
       "src/api/intercom.ts#getIntercomPerson",
       "src/api/launcher.ts#LAUNCH_KINDS",
-      "src/api/mapping-engine.ts#LEVEL_MAX",
-      "src/api/mapping-engine.ts#LEVEL_MIN",
-      "src/api/mapping-engine.ts#RULE_KINDS",
-      "src/api/mapping-engine.ts#TOKEN_KINDS",
-      "src/api/mapping-engine.ts#TOKEN_MAX",
       "src/api/screen-display.ts#PAGE_SIZE_MIN",
       "src/design/palette.ts#TEXT_MIN",
       "src/design/palette.ts#UI_MIN",

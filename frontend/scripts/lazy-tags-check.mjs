@@ -168,6 +168,30 @@ const NOT_IN_ENTRY = [
   'api/incidents.ts', // the pages' calls and the demo data
   'i18n/incidents.ts', // its words (the pill's are in i18n/msg/shell.ts)
   'incidents/jump.ts', // the station's automatic jump (incidents/store.ts fetches it as soon as the module is on)
+  // ENTRY-SLIM-2860 (docs/changes/ENTRY-SLIM-2860.md): modules that the entry chunk uses a small part of. That part is in <module>-entry.ts
+  'temperature/model.ts',
+  'notices/model.ts',
+  'api/media-players.ts',
+  'api/media-screens.ts',
+  'api/frigate.ts',
+  'screens/wall-paging.ts',
+  'screens/area-cam-pages.ts',
+  'screens/devices-shared.ts',
+  'generator/gen-logic.ts',
+  'api/mapping-engine.ts',
+  'api/ha.ts',
+  'api/maps.ts',
+  'api/alarm.ts',
+  'components/device-activity-press.ts',
+  'components/notify-logic.ts',
+  'api/readiness.ts',
+  'api/setup.ts',
+  'door-windows/logic.ts',
+  'screens/cast-logic.ts',
+  'api/devices.ts',
+  'i18n/temperature.ts',
+  'i18n/notices.ts',
+  'fixtures/demo.ts',
 ];
 for (const m of NOT_IN_ENTRY) {
   const f = path.join(ROOT, ...m.split('/'));

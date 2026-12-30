@@ -5,7 +5,7 @@ import { foldLabel, isUnread, relativeTime, rowActions, type Notification } from
 import { mediaGlassControls } from '../styles/media-glass';
 import { nIcon } from './notify-icons';
 import { notifyControls } from './notify-css';
-import { iconOf, menuArrow, openLabel, placeText, rowTag } from './notify-logic';
+import { iconOf, menuArrow, openLabel, placeText, rowTag } from './notify-logic-entry';
 import { tr } from '../i18n/msg/components';
 
 export type RowAction = 'read' | 'snooze' | 'snooze_morning' | 'ack' | 'open';

@@ -21,7 +21,8 @@ import { loadOnboardingDismissal, onboardingLoaded } from '../api/onboarding'; /
 import { navigate, parseRoute, replaceRoute } from '../router';
 import { settingsStyles } from '../styles/settings';
 import { TabsModeController, settingsNavOf } from '../shell/tabs-mode';
-import { bridgePairing, haStatus, fmtTime, installBridge, regenHint, regenMessage, type BridgePairing, type HaIntegrationStatus, type HaStatus } from '../api/ha';
+import { bridgePairing, haStatus, fmtTime, installBridge, regenHint, regenMessage, type BridgePairing } from '../api/ha-bridge';
+import type { HaIntegrationStatus, HaStatus } from '../api/ha';
 import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';

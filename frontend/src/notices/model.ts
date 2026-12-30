@@ -7,12 +7,10 @@ import { commandId } from '../api/request-id';
 import type { EditFields } from '../components/shared-edit';
 import { nt, type NtKey } from '../i18n/notices';
 import { inPlace, type AreaOpt, type FloorOpt } from './places-model';
+export { SEV_KEY, SEV_LOOK } from './model-entry';
 
 export type Kpi = 'all' | 'urgent' | 'scheduled' | 'expired' | 'drafts' | 'unread';
 export type Seg = 'all' | 'mine' | 'tv';
-
-export const SEV_KEY: Record<Severity, NtKey> = { info: 'sevInfo', alert: 'sevAlert', critical: 'sevCritical' };
-export const SEV_LOOK: Record<Severity, 'acc' | 'warn' | 'alarm'> = { info: 'acc', alert: 'warn', critical: 'alarm' };
 export const STATE_KEY: Record<Notice['state'], NtKey> = { active: 'stActive', scheduled: 'stScheduled', expired: 'stExpired', draft: 'stDraft', archived: 'stArchived' };
 
 export function kpiCounts(list: Notice[]): Record<Kpi, number> {
