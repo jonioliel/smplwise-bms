@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from schedules_fixture import *  # noqa: F401,F403
-from schedules_fixture import act, draft_of, post_json, rid, slot
+from schedules_fixture import act, draft_of, post_json, put_draft, rid, slot
 from test_schedule_area_target_events_2850 import LIVING, late, mirror_switch, notices, runs, send, world  # noqa: F401 - fixture
 from test_schedule_area_target_writes_2850 import aim, edit, info, made, on_place, one, sent, target_of
 
@@ -615,3 +615,45 @@ def test_a_message_in_the_middle_of_a_slot_that_was_just_saved_is_not_a_late_run
     sent()
     assert notices(app, "schedule.not_confirmed") == [] and home == []
     assert [r for _at, r in runs(c, sid)] == ["before_save"]
+
+
+@pytest.mark.parametrize("change,acts", [("another place", False), ("devices", False), ("off outside", False), ("another name", True), ("ran and went", True)])
+def test_a_missed_start_acts_only_for_the_place_that_its_schedule_still_holds(world, home, monkeypatch, change, acts):  # noqa: F811
+    """What changed between the look and the act: the missed starts before it took their time."""
+    app, s, c, fake, _tr = world
+    light(app, "on")
+    went = change == "ran and went"
+    sid = made(c, on_place("Evening", aim(LIVING, kinds=L), ("13:05:00",), **({"repeat": "single"} if went else {})))["id"]
+    fake.on_target = None  # its message was lost
+    if went:
+        fake.tick(301)
+        mirror_switch(app, fake, sid)
+        gone = {sid: dict(fake.items[sid])}
+        fake.tick(60)
+        with app.state.db.connection() as conn:
+            schedules.MIRROR.apply_items(conn, list(gone.values()), full=True)
+        fake.tick(90)
+    else:
+        away(app, fake, 420)
+        fake.tick(1)
+        read_again(app, fake)
+        fake.tick(61)
+    waiting: list[Any] = []
+    monkeypatch.setattr(schedule_target_events, "DISPATCH", waiting.append)
+    assert late(app, s) == 1 and len(waiting) == 1
+    if change == "another place":
+        assert edit(c, sid, target=aim(("area", "sch_bedrooms"))).status_code == 200
+    elif change == "devices":
+        r = put_draft(c, sid, draft_of("Evening", [slot("13:05:00", None, act("light.turn_off", LIGHT))]), one(c, sid)["revision"])
+        assert r.status_code == 200, r.text
+    elif change == "another name":
+        assert edit(c, sid, name="Renamed").status_code == 200
+    elif went:
+        schedules.MIRROR.on_component_event({"event": {"event": "scheduler_item_removed", "schedule_id": sid}})
+    else:
+        fake.items[sid]["enabled"] = False
+        read_again(app, fake)
+    waiting[0]()
+    sent()
+    assert (home, ran(app)) == (([(LIGHT, "turn_off")], [(HOUR, "sent")]) if acts else ([], []))
+    assert notices(app, "schedule.not_confirmed") == []

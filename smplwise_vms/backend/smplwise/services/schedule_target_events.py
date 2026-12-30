@@ -301,6 +301,16 @@ def _stopped(conn: sqlite3.Connection, m: Missed) -> bool:
     return order.stopped(conn, m.schedule, m.due) or bool((targets.left(conn, m.schedule) or {}).get("stopped"))
 
 
+def _held(conn: sqlite3.Connection, m: Missed) -> bool:
+    """Whether the schedule still acts on this place: it may have been given another one since, or have been turned off outside Arx. One that runs once is off or
+    gone after its hour, and is judged by what it was then."""
+    found = _in_use(conn, m.target)
+    if not isinstance(found, str):
+        return True
+    left = targets.left(conn, m.schedule) if found in ("disabled", "no_schedule") else None
+    return left is not None and model.target_id(model.normalize(left["item"])) == m.target
+
+
 def _make_up(db: Database, settings: Any, found: list[Missed], now: dt.datetime) -> None:
     """One after another, by the hour: each knows what comes after it."""
     try:
@@ -309,7 +319,7 @@ def _make_up(db: Database, settings: Any, found: list[Missed], now: dt.datetime)
                 continue
             try:
                 with db.connection(mode="read", label="schedule target stopped") as conn:
-                    if _stopped(conn, m):
+                    if _stopped(conn, m) or not _held(conn, m):
                         continue
                 _logged(db, m.schedule, m.due, now)
                 result = m.result or ("late" if (store.MIRROR.now() - m.due.start).total_seconds() > LATE_S + 3 * SETTLE_S else "")  # the ones before it took long
