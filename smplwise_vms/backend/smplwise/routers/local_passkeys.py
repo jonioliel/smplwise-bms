@@ -60,7 +60,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..remote_channel import is_remote
-from ..services import factor_reset, notify_sources
+from ..services import factor_reset, notify_parting, notify_sources
 from ..services import ha_user_auth as hua
 from ..services import local_identity as li
 from ..services import local_passkeys as lpk
@@ -410,11 +410,12 @@ def admin_remove(user_id: str, pk_id: str, request: Request, body: AdminRemoveBo
                               limit=factor_reset.RATE_MAX, window_s=factor_reset.RATE_WINDOW_S)
     proof = require_step_up(conn, request, principal, body.code if body else None, action=factor_reset.PASSKEY_ONCE_ACTION, target=user_id)
     last = factor_reset.passkey_removal_leaves_no_factor(conn, user_id, pk_id)
+    parting = notify_parting.devices_of(conn, user_id)  # PASSWORD-CHANGE-2860: the removal signs them out, the notice still reaches them
     out = lpk.remove(conn, user_id, pk_id, actor=principal, by="admin", keep_chain=None, request_id=_rid(request))
     if last:  # the user's last sign-in factor went: as after a reset, the next sign-in enrols again (cleared by any new factor)
         factor_reset.mark_must_enroll(conn, user_id, by=principal.user_id)
         step_up.forget_user(user_id)  # no step-up proof outlives the last factor (as the reset and the own removal)
-    notify_sources.second_factor_changed(conn, user_id, "removed:passkey")  # MFA-FACTOR-HARDEN-2520 N-6: the user is told
+    notify_sources.second_factor_changed(conn, user_id, "removed:passkey", by_other=True, parting=parting)  # MFA-FACTOR-HARDEN-2520 N-6: the user is told
     notify_sources.second_factor_reset_by_admin(conn, user_id, remote=bool(is_remote(request)))  # and so are the managers (as the reset)
     left = max(factor_reset.resets_left(conn, principal.user_id) - 1, 0)  # this removal's own audit row is written just below
     audit(conn, actor=principal, action=factor_reset.PASSKEY_ACTION, decision="allowed", resource_type="user", resource_id=user_id,

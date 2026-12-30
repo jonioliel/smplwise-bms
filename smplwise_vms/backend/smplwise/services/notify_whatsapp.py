@@ -43,6 +43,7 @@ from . import messaging_runtime as mr
 from . import notify
 from .delayed_worker import DelayedWorker
 from .notify_channels import Channel, Dispatch, Target, record_outcome, register
+from .notify_policy import passes_quiet, still_on
 from .notify_visibility import Reach, principal_of
 from .tickets.channel import LANGS, NOT_SENT, REFUSED, SENT, UNKNOWN, AccountRef, OutboundMessage, Recipient, SendResult, one_line, phone_digits
 from .tickets.channel_whatsapp import TransportReply, WhatsAppChannel
@@ -692,12 +693,7 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
     n = notify._row_note(row)
     if (n["state"] == "resolved") != (job.mode == "resolved") or (job.mode == "escalate" and n["state"] != "open" and not job.in_care):
         return "no_reach"
-    pol = conn.execute("SELECT enabled, channels_json FROM notify_policies WHERE source = ?", (n["source"],)).fetchone()
-    try:
-        on = bool(pol) and bool(pol["enabled"]) and bool(json.loads(pol["channels_json"] or "{}").get(CHANNEL))
-    except ValueError:
-        on = False
-    if not on:
+    if not still_on(conn, n["source"], CHANNEL):
         from .shifts.alerts import was_told
 
         if job.mode != "escalate" or not was_told(conn, job.nid, job.user_id):  # SHIFT-ALERT-2820: the people of a shift get it on a confirmed WhatsApp
@@ -716,7 +712,7 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
         from . import notify_settings as nsettings
 
         st = nsettings.load(conn)
-        if nsettings.in_quiet_hours(st["quiet"], notify.now_utc(), setting_value(conn, "time.zone")) \
+        if not passes_quiet(n) and nsettings.in_quiet_hours(st["quiet"], notify.now_utc(), setting_value(conn, "time.zone")) \
                 and not st["pass_through"].get(n["severity"], {}).get(CHANNEL):
             return "quiet_hours"
         from . import quiet_windows  # CR-QUIET103: a window that began while the job waited (never for critical / safety, see its rule)

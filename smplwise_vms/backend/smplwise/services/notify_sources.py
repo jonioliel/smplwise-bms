@@ -887,11 +887,12 @@ def code_lockout(conn: sqlite3.Connection, user_id: str) -> None:
 
 
 @safe
-def second_factor_reset(conn: sqlite3.Connection, user_id: str) -> None:
+def second_factor_reset(conn: sqlite3.Connection, user_id: str, *, parting: dict[str, Any] | None = None) -> None:
     """An administrator reset this user's second factor (routers/second_factor.admin_reset, inside its transaction): the ACCOUNT'S OWN user gets
-    `security.second_factor_reset` in the inbox (and the channels of its policy). No actor, no secret, no code in it."""
+    `security.second_factor_reset` in the inbox (and the channels of its policy). No actor, no secret, no code in it.
+    `parting` as in `second_factor_changed`."""
     notify.emit_full(conn, notify.Signal("security.second_factor_reset", "session", user_id, dedupe_key=f"security.second_factor_reset:session:{user_id}:{notify.new_id()}",
-                                         initiator_user_id=user_id, link="#/system/notifications", origin={"kind": "second_factor"}))
+                                         initiator_user_id=user_id, link="#/system/notifications", origin={"kind": "second_factor"}, parting=parting))
 
 
 # I18N-FOLLOWUP-2632: notes (the Hebrew as before; the English template of the source says "({channel})")
@@ -907,6 +908,16 @@ def second_factor_reset_by_admin(conn: sqlite3.Connection, user_id: str, *, remo
                                          dedupe_key=f"security.second_factor_reset_by_admin:{notify.new_id()}",
                                          params={"channel": CHANNEL_NAMES_HE["remote" if remote else "local"]},
                                          link="#/system/notifications", origin={"kind": "second_factor"}))
+
+
+@safe
+def password_changed_by_admin(conn: sqlite3.Connection, *, remote: bool) -> None:
+    """PASSWORD-CHANGE-2860: an administrator changed another administrator's password, in the caller's transaction: the MANAGERS are told, as of a
+    reset of the authentication methods above. Content-free: the channel only (the audit row carries who and whom)."""
+    notify.emit_full(conn, notify.Signal("security.password_changed_by_admin", "system", "installation",
+                                         dedupe_key=f"security.password_changed_by_admin:{notify.new_id()}",
+                                         params={"channel": CHANNEL_NAMES_HE["remote" if remote else "local"]},
+                                         link="#/system/notifications", origin={"kind": "password"}))
 
 
 FACTOR_NAMES_HE = {"totp": sysnote("bell.factor.totp"), "passkey": sysnote("bell.factor.passkey")}  # I18N-FOLLOWUP-2632: notes
@@ -948,23 +959,25 @@ FACTOR_CHANGES_HE = {
     "removed:device_key": "מפתח טלפון הוסר מהחשבון שלך",
     "recovery_batch": "נוצרו לחשבון שלך קודי שחזור חדשים, והקודים הקודמים כבר לא עובדים",
     "recovery_sign_in": "בוצעה כניסה לחשבון שלך עם קוד שחזור",
+    "password_by_admin": "מנהל המערכת החליף את הסיסמה שלך",  # PASSWORD-CHANGE-2860 (routers/local_identity.set_local_password)
 }
 
 
 @safe
-def second_factor_changed(conn: sqlite3.Connection, user_id: str, change: str) -> None:
+def second_factor_changed(conn: sqlite3.Connection, user_id: str, change: str, *, by_other: bool = False, parting: dict[str, Any] | None = None) -> None:
     """MFA-FACTOR-HARDEN-2520 (review MFA-REVIEW-2520 N-6): one of the account's factors was removed (`removed:totp` /
     `removed:passkey` / `removed:device_key`), a new batch of recovery codes was made (`recovery_batch`) or a sign-in was answered with a
     recovery code (`recovery_sign_in`) - inside the caller's transaction, the ACCOUNT'S OWN user gets `security.second_factor_changed`
     on every device, so a change a stolen session made (or a leaked recovery code used) does not go unseen. Content-free: the kind of
-    change only - never a code, a label, a key, an address or the actor (the audit row carries them). An unknown `change` sends nothing."""
+    change only - never a code, a label, a key, an address or the actor (the audit row carries them). An unknown `change` sends nothing.
+    `by_other` (PASSWORD-CHANGE-2860): another person did it, so it is told in quiet hours too. `parting`: the devices the change signs out, taken down before it (services/notify_parting.devices_of)."""
     text = FACTOR_CHANGES_HE.get(change)
     if text is None:
         return
     notify.emit_full(conn, notify.Signal("security.second_factor_changed", "session", user_id,
                                          dedupe_key=f"security.second_factor_changed:session:{user_id}:{notify.new_id()}",
                                          params={"change": text}, initiator_user_id=user_id, link="#/system/notifications",
-                                         origin={"kind": change.split(":")[0]}))
+                                         origin={"kind": change.split(":")[0], **({"by_other": True} if by_other else {})}, parting=parting))
 
 
 def _reset_all_for_tests() -> None:

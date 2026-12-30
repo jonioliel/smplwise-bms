@@ -799,6 +799,7 @@ export class SystemLocalUsers extends LitElement {
     const manage = this.data?.can_manage ?? false;
     const adminLocked = u.admin && this.remote;
     const self = isSelf(u); // SCR-07: one's own row offers neither disable nor delete (the server refuses both)
+    const pwLocked = self || (adminLocked && u.status === 'pending_first_login'); // PASSWORD-CHANGE-2860: an existing password is changed from anywhere; one's own in My account > Security
     const roles = localRoles(this.roles);
     const edit = this.roleEdit;
     return html`<sw-card flush data-local-user=${u.id}>
@@ -817,27 +818,29 @@ export class SystemLocalUsers extends LitElement {
           ? html`<div class="actions">
               ${adminLocked
                 ? html`<span class="muted" data-local-only>${lit('localOnly')}</span>`
+                : self
+                ? nothing
                 : u.status === 'pending_first_login'
                 ? html`<sw-button @click=${() => this.issue(u, 'first_login')} ?disabled=${this.busy || !u.active} data-local-issue="first_login">${lit('issueFirst')}</sw-button>`
                 : html`<sw-button @click=${() => this.issue(u, 'reset')} ?disabled=${this.busy || !u.active} data-local-issue="reset">${lit('issueReset')}</sw-button>
                     <sw-button variant="ghost" @click=${() => this.issue(u, 'reset', true)} ?disabled=${this.busy || !u.active}>${lit('temporary')}</sw-button>`}
               ${u.status === 'delayed' ? html`<sw-button @click=${() => this.simple(u, 'unlock')} ?disabled=${this.busy}>${lit('unlock')}</sw-button>` : nothing}
-              ${adminLocked
+              ${pwLocked
                 ? nothing
-                : html`<sw-button @click=${() => { this.pwEdit = this.pwEdit ? null : { ...PW_EMPTY }; this.pwError = ''; }} ?disabled=${this.busy || !u.active} data-local-pw-set>${lit('pwSet')}</sw-button>`}
+                : html`<sw-button @click=${() => { this.pwEdit = this.pwEdit ? null : { ...PW_EMPTY }; this.pwError = ''; }} ?disabled=${this.busy || !u.active} data-local-pw-set>${lit(u.status === 'pending_first_login' ? 'pwSet' : 'pwChange')}</sw-button>`}
               <sw-button @click=${() => this.simple(u, 'sessions/revoke')} ?disabled=${this.busy || !u.sessions}>${lit('endSessions')}</sw-button>
               ${self ? nothing : html`<sw-button @click=${() => void this.setActive(u, !u.active)} ?disabled=${this.busy} data-local-active=${u.active ? 'disable' : 'enable'}>${u.active ? lit('disable') : lit('enable')}</sw-button>`}
               <sw-button @click=${() => (this.roleEdit = this.withRole({ role_id: '', scope: `${u.scope_type ?? 'installation'}:${u.scope_id ?? '*'}` }, u.role_id ?? 'viewer'))} ?disabled=${this.busy}>${lit('changeRole')}</sw-button>
-              ${self ? html`<span class="muted end" data-local-self-note>${lit('selfNote')}</span>` : html`<sw-button class="end" variant="danger" @click=${() => this.removeUser(u)} ?disabled=${this.busy} data-local-remove>${lit('remove')}</sw-button>`}
+              ${self ? html`<span class="muted end" data-local-self-note>${lit('selfNote')} ${lit('pwSelfNote')}</span>` : html`<sw-button class="end" variant="danger" @click=${() => this.removeUser(u)} ?disabled=${this.busy} data-local-remove>${lit('remove')}</sw-button>`}
             </div>
-            ${this.pwEdit && !adminLocked
+            ${this.pwEdit && !pwLocked
               ? html`<form class="full pwform" @submit=${(e: Event) => void this.savePassword(u, e)} novalidate data-local-pw-form>
-                  <div class="full"><strong>${lit('pwSetTitle', { name: u.display_name })}</strong></div>
+                  <div class="full"><strong>${lit(u.status === 'pending_first_login' ? 'pwSetTitle' : 'pwChangeTitle', { name: u.display_name })}</strong></div>
                   <div class="muted full">${lit('pwSetHelp')}</div>
                   ${this.renderPwFields(this.pwEdit, (next) => (this.pwEdit = next), 'user')}
                   ${this.pwError ? html`<div class="note err full" role="alert" data-local-pw-error>${this.pwError}</div>` : nothing}
                   <div class="actions">
-                    <sw-button variant="primary" type="submit" ?disabled=${this.busy} data-local-pw-save>${lit('pwSet')}</sw-button>
+                    <sw-button variant="primary" type="submit" ?disabled=${this.busy} data-local-pw-save>${lit(u.status === 'pending_first_login' ? 'pwSet' : 'pwChange')}</sw-button>
                     <sw-button variant="ghost" @click=${() => (this.pwEdit = null)}>${lit('cancel')}</sw-button>
                   </div>
                   <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
