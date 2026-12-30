@@ -36,6 +36,9 @@ The floors and the rooms come from the home system, and every refresh writes the
 
 Two rooms may now have one name, so the screens go by the id of a room where they went by its name: the air conditioners of a building and of a floor (`home-site.ts`, `xs-model.ts`), the groups, the filter and the line of the schedules, the quick schedule, the devices of the layout editor and the filter of the meter picker. A list that holds two rooms of one name puts the floor before the name (`api/room-labels.ts`); any other list reads as before.
 
+## The sub-areas
+The division of a floor goes by the same rule as its name: the content of every floor of the map the place stands on (`building_scope.PlaceScopes`). A write asks for each place it touches: the floor and the rooms of the sub-area, the rooms that move and the floors of the sub-areas that keep them, the floor it goes to. `tests/test_floor_sub_areas_places_2860.py`.
+
 ## Later
 Many names on one screen; writing the name to the home system.
 

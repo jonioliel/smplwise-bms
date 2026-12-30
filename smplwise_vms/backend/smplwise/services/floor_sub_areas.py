@@ -11,9 +11,10 @@ Every read goes through this module:
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from ..db import new_id, now_iso
@@ -143,20 +144,43 @@ def settle(conn: sqlite3.Connection) -> None:
     conn.executemany("UPDATE area_sub_areas SET detached_seen_at = NULL WHERE area_id = ? AND detached_seen_at IS NOT NULL", [(a,) for ids in inside.values() for a in ids])
 
 
-def overview(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Every floor with its rooms and sub-areas, the rooms that left theirs and nobody read it yet, and the sub-areas whose floor is gone."""
-    floors, rooms, subs = _floors(conn), _rooms(conn), _subs(conn)
+def _holds(conn: sqlite3.Connection, subs: list[dict[str, Any]], floors: dict[str, str], rooms: dict[str, dict[str, Any]]) -> tuple[dict[str, list[str]], dict[str, list[str]], list[dict[str, Any]]]:
+    """(the rooms that count now, the rooms a sub-area stands for, the assignments that do not count): it stands for the ones that count now, and when its
+    floor is gone for all that it is kept for."""
     inside, away = _members(conn, subs, rooms)
+    gone = {s["sub_area_id"] for s in subs if s["floor_id"] not in floors}
+    return inside, {s: ids + [a["area_id"] for a in away if s in gone and a["sub_area_id"] == s] for s, ids in inside.items()}, away
+
+
+def places_of(conn: sqlite3.Connection, sub_area_id: str) -> list[tuple[str, str]]:
+    """("floor" | "area", id) of every place a sub-area stands on; [] when there is no such sub-area."""
+    subs = [s for s in _subs(conn) if s["sub_area_id"] == sub_area_id]
+    return [("floor", s["floor_id"]) for s in subs] + [("area", a) for ids in _holds(conn, subs, _floors(conn), _rooms(conn))[1].values() for a in ids]
+
+
+def places_of_rooms(conn: sqlite3.Connection, area_ids: Iterable[str], sub_area_id: str | None = None) -> list[tuple[str, str]]:
+    """The rooms, the floors of the sub-areas that keep them, and the floor of the one they go to."""
+    asked = set(area_ids)
+    into = {r[0] for r in conn.execute("SELECT sub_area_id FROM area_sub_areas WHERE area_id IN (SELECT value FROM json_each(?))", (json.dumps(sorted(asked)),))} | {sub_area_id}
+    return [("floor", s["floor_id"]) for s in _subs(conn) if s["sub_area_id"] in into] + [("area", a) for a in sorted(asked)]
+
+
+def overview(conn: sqlite3.Connection, may: Callable[[str, str], bool] = lambda kind, place_id: True) -> dict[str, Any]:
+    """Every floor with its rooms and sub-areas, the rooms that left theirs and nobody read it yet, and the sub-areas whose floor is gone: of the floors
+    and the rooms that `may` ("floor" | "area", id) says. A sub-area is told with its floor, unless it holds rooms and none of them is told."""
+    floors, rooms, subs = _floors(conn), _rooms(conn), _subs(conn)
+    inside, holds, away = _holds(conn, subs, floors, rooms)
+    subs = [s for s in subs if may("floor", s["floor_id"]) and (not holds[s["sub_area_id"]] or any(may("area", a) for a in holds[s["sub_area_id"]]))]
     lost: dict[str, list[dict[str, str]]] = {}
     for s in subs:
         if s["floor_id"] not in floors:
             lost.setdefault(s["floor_id"], []).append({"sub_area_id": s["sub_area_id"], "name": s["name"]})
     return {
         "floors": [{"floor_id": f, "name": name,
-                    "rooms": [{"area_id": r["area_id"], "name": r["name"]} for r in rooms.values() if r["floor_id"] == f],
-                    "sub_areas": [{"sub_area_id": s["sub_area_id"], "name": s["name"], "area_ids": inside[s["sub_area_id"]]} for s in subs if s["floor_id"] == f]}
-                   for f, name in floors.items()],
-        "detached": [{k: v for k, v in a.items() if k != "seen"} for a in _left(subs, away, floors) if not a["seen"]],
+                    "rooms": [{"area_id": r["area_id"], "name": r["name"]} for r in rooms.values() if r["floor_id"] == f and may("area", r["area_id"])],
+                    "sub_areas": [{"sub_area_id": s["sub_area_id"], "name": s["name"], "area_ids": [a for a in inside[s["sub_area_id"]] if may("area", a)]} for s in subs if s["floor_id"] == f]}
+                   for f, name in floors.items() if may("floor", f)],
+        "detached": [{k: v for k, v in a.items() if k != "seen"} for a in _left(subs, away, floors) if not a["seen"] and may("area", a["area_id"])],
         "lost_floors": [{"floor_id": f, "sub_areas": rows} for f, rows in lost.items()],
     }
 
