@@ -1203,6 +1203,9 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       gap: var(--sw-s-1);
       font-weight: var(--sw-fw-medium);
     }
+    .tree-sub .sub-dot {
+      margin-inline-end: var(--sw-s-1);
+    }
     .tree-deep .tree-area {
       padding-inline-start: var(--sw-s-10);
     }
@@ -1256,8 +1259,6 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       display: inline-flex;
       align-items: center;
       gap: var(--sw-s-1);
-      min-inline-size: 2.5em;
-      justify-content: flex-end;
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
       font-variant-numeric: tabular-nums;
@@ -1267,6 +1268,15 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     }
     .sub-head .lit.warm sw-icon {
       color: var(--sw-warning);
+    }
+    /* every kind of the sub-area; on a narrow row they go to a second line and the name stays whole */
+    .sub-counts {
+      display: flex;
+      flex: 0 1 auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--sw-s-1) var(--sw-s-3);
+      max-inline-size: 60%;
     }
     .sub-rooms {
       display: grid;
@@ -1314,7 +1324,8 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
     .tree-row .nm[title] {
       cursor: inherit;
     }
-    .sdot {
+    .sdot,
+    .sub-dot {
       inline-size: 8px;
       block-size: 8px;
       border-radius: 50%;
@@ -1322,7 +1333,8 @@ export const devicesBuildingStyles = [devicesStyleTokens, css`
       flex: none;
     }
     /* something is on: the warm dot carries a soft halo, so the state reads from across the room and in both schemes */
-    .sdot.on {
+    .sdot.on,
+    .sub-dot.on {
       background: var(--sw-warning);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--sw-warning) 22%, transparent);
     }

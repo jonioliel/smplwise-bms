@@ -2432,7 +2432,7 @@ export class DevicesBuilding extends LitElement {
       const fold = open ? trs('כווץ {name}', { name: sub.name }) : trs('הרחב {name}', { name: sub.name });
       return html`<div class="tree-floor tree-sub" data-tree-sub=${id}>
           <button type="button" class="tfold" data-tree-sub-fold=${id} aria-expanded=${String(open)} aria-label=${fold} title=${fold} @click=${() => this.toggleSub(id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon></button>
-          <button type="button" class=${classMap({ 'tree-row': true, nomenu: !sub.can_rename, selected: on })} data-tree-select=${id} aria-current=${on ? 'true' : 'false'} @click=${() => this.pick(f.floor_id, id)}><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
+          <button type="button" class=${classMap({ 'tree-row': true, nomenu: !sub.can_rename, selected: on })} data-tree-select=${id} aria-current=${on ? 'true' : 'false'} @click=${() => this.pick(f.floor_id, id)}>${this.renderSubDot(areas)}<span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span>${this.renderSubLit(areas)}</button>
           ${sub.can_rename ? html`<devices-bulk-menu scope="area" .targetId=${id} .targetName=${sub.name} variant="menu" .actions=${false} rename="sub_area" @place-rename=${this.onRename} label=${trn('פעולות לתת אזור')} data-sub-menu=${id}></devices-bulk-menu>` : nothing}
         </div>
         ${open ? html`<div class="tree-areas tree-deep">${rows(areas)}</div>` : nothing}`;
@@ -2444,9 +2444,20 @@ export class DevicesBuilding extends LitElement {
     return c.lights ? html`<span class=${classMap({ lit: true, warm: c.lights_on > 0 })} title=${trs('תאורה דולקת')}><sw-icon name="light" size=${12}></sw-icon>${ltrNum(c.lights_on)}</span>` : html`<span class="lit" aria-hidden="true"></span>`;
   }
 
+  /** SUBAREA-STATE-2860: something in the sub-area is on: the dot of a room's row, for all its kinds and not for the lights alone. */
+  private renderSubDot(areas: DeviceArea[]) {
+    return html`<span class=${classMap({ 'sub-dot': true, on: areas.some((a) => anythingOn(a.counts)) })} data-sub-on=${String(areas.some((a) => anythingOn(a.counts)))}></span>`;
+  }
+
+  /** How many are on out of how many, kind by kind: the same kinds and the same order as the chips of the floor's header. */
+  private renderSubCounts(areas: DeviceArea[]) {
+    const pills = this.floorPills(sumCounts(areas.map((a) => a.counts))).filter((p) => PILL_KIND[p.key] && p.on !== null);
+    return pills.length ? html`<span class="sub-counts">${pills.map((p) => html`<span class=${classMap({ lit: true, warm: p.warm })} data-sub-count=${p.key} title=${p.label}><sw-icon .name=${p.icon} size=${12}></sw-icon><span class="sr">${p.label} </span>${ltrNum(`${p.on}/${p.total}`)}</span>`)}</span>` : nothing;
+  }
+
   /** A sub-area as one row of the card or of the tiles; a press opens or closes it. */
   private renderSubHead(sub: FloorSubArea, areas: DeviceArea[], open: boolean) {
-    return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(sub.sub_area_id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon><span class="sub-name"><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></span>${this.renderSubLit(areas)}</button>`;
+    return html`<button type="button" class="arow sub-head" data-card-sub=${sub.sub_area_id} aria-expanded=${String(open)} @click=${() => this.toggleSub(sub.sub_area_id)}><sw-icon class=${classMap({ chev: true, folded: !open })} name="chevronDown" size=${14}></sw-icon>${this.renderSubDot(areas)}<span class="sub-name"><span class="nm" title=${sub.name}>${bidi(sub.name)}</span><span class="rn">${trs('{n} חדרים', { n: areas.length })}</span></span>${this.renderSubCounts(areas)}</button>`;
   }
 
   /** The same division inside the floor's card. */
