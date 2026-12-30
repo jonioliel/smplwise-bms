@@ -68,6 +68,7 @@
   {"path": "/views", "pages": ["#/live/views"]},
   {"path": "/views", "methods": ["GET"], "pages": ["#/live/wall", "#/live/views"]},
   {"path": "/wall", "pages": ["#/system/wall"]},
+  {"path": "/wall/alarm", "pages": ["#/live/wall"]},
   {"path": "/wall/alerts", "pages": ["#/live/wall"]},
   {"path": "/wall/announcement", "pages": ["#/live/wall"]},
   {"path": "/wall/config", "pages": ["#/live/wall"]},

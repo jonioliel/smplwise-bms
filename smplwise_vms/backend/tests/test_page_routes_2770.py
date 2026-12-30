@@ -277,6 +277,8 @@ INCIDENTAL = {
     ("services.schedule_view.media_reasons", "media.read"): "the media player among the devices of a schedule",
     ("services.tickets.device_context.readable_entity", "alarm.view"): "the alarm panel as the device of a ticket",
     ("services.ha_scope.alarm_hidden", "alarm.view"): "the alarm's own rows inside a list, a map or an event: without the permission they are left out, everywhere alike",
+    ("services.wall_alarm.may_view", "alarm.view"): "the alarm beside the cameras of a wall display: without the permission nothing of it is shown",
+    ("services.wall_alarm.panels", "alarm.view"): "the alarms an administrator may choose for a wall display: those the administrator may see",
     ("services.ha_scope.entity_allowed", "entity.state.read"): "a comparison with the permission its caller asks for, not a check of its own: the caller names it",
     ("services.ha_scope.map_item_hidden", "entity.state.read"): "the mark a ticket stands on: it only leaves out what the caller is not shown; the route keeps its own checks",
     ("routers.ha.get_entity", "alarm.view"): "the page of one of the alarm's own rows; every other device needs the reading of its state alone",

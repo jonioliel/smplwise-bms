@@ -7,6 +7,29 @@ export interface WallAcknowledged {
   acknowledged: boolean;
 }
 
+/** `poll_s` 0 = this display shows no state of the alarm. */
+export interface WallAlarm {
+  poll_s: number;
+  alarm: WallAlarmShown | null;
+}
+
+export interface WallAlarmChoices {
+  panels: WallAlarmPanel[];
+}
+
+export interface WallAlarmPanel {
+  id: string;
+  name: string;
+  display_may_view: boolean;
+}
+
+/** WALL-ALARM-STATE-2870: the name and one word. `offline`: whether it is armed is not known. */
+export interface WallAlarmShown {
+  show: "bar" | "chip";
+  name: string;
+  state: "alarm" | "armed" | "disarmed" | "offline" | "partial";
+}
+
 /** An open notification the display shows (services/wall_alerts.alerts_for): critical first, then newest. */
 export interface WallAlert {
   id: string;
@@ -130,6 +153,8 @@ export interface WallProfile {
   enabled: boolean;
   remote_allowed: boolean;
   desktop: boolean;
+  alarm_show: "bar" | "chip" | "off";
+  alarm_panel_id: string | null;
   version: number;
   config: Record<string, unknown>;
   status: "connected" | "disabled" | "never" | "not_connected";
@@ -177,6 +202,7 @@ export interface WallStates {
 export interface WallRoutes {
   "GET /api/v1/wall/alerts": WallAlerts;
   "GET /api/v1/wall/announcement": WallAnnouncement;
+  "GET /api/v1/wall/alarm": WallAlarm;
   "POST /api/v1/wall/alerts/{alert_id}/ack": WallAcknowledged;
   "POST /api/v1/wall/alerts/{alert_id}/seen": WallSeen;
   "GET /api/v1/wall/frame/list": WallPhotos;
@@ -187,6 +213,7 @@ export interface WallRoutes {
   "PATCH /api/v1/wall/settings": WallSettings;
   "GET /api/v1/wall/candidates": WallCandidates;
   "GET /api/v1/wall/profiles/{user_id}": WallProfile;
+  "GET /api/v1/wall/profiles/{user_id}/alarm": WallAlarmChoices;
   "POST /api/v1/wall/profiles": WallProfile;
   "PATCH /api/v1/wall/profiles/{user_id}": WallProfile;
   "DELETE /api/v1/wall/profiles/{user_id}": WallProfileRemoved;

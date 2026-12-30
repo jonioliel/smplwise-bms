@@ -383,6 +383,13 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       '--sw-video-scrim-strong': same('rgba(0, 0, 0, 0.72)'), // a HUD panel's backdrop (controls bar, the error card)
       '--sw-video-line': same('rgba(255, 255, 255, 0.18)'), // a hairline on video (tile borders, dividers in the HUD)
       '--sw-video-hover': same('rgba(255, 255, 255, 0.14)'), // a hovered HUD button
+      // WALL-ALARM-STATE-2870: the state of the alarm on a wall screen; read from across a room, so each has a hue of its own
+      '--sw-alarm-armed': same('#4d8dff'),
+      '--sw-alarm-partial': same('#a78bfa'),
+      '--sw-alarm-disarmed': same('#34d399'),
+      '--sw-alarm-ringing': same('#c81e1e'), // the fill of an active alarm
+      '--sw-alarm-ringing-line': same('#ff8a80'),
+      '--sw-alarm-offline': same('#f5b043'),
       '--sw-on-image-bg': lt('rgba(255, 255, 255, 0.92)', 'rgba(21, 28, 44, 0.88)'), // a badge sitting on a thumbnail (text = --sw-text)
     },
   },
