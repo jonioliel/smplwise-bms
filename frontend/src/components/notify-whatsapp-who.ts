@@ -131,6 +131,11 @@ export class NotifyWhatsappWho extends LitElement {
         white-space: nowrap;
       }
       .who b {
+        display: -webkit-box; /* a long name takes a second line on a narrow phone */
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
         font-size: var(--sw-fs-md);
         font-weight: 600;
       }

@@ -12,7 +12,8 @@ Approved by the owner on 30.12.2026 (questions 19 and 20), from the pictures of 
 
 ## The window
 The first choice opens with everybody who receives today marked. Before the save it says how many people stop receiving and how many of them work in the coming week; when nobody of
-the chosen confirmed a number it says that nobody will receive. A choice of nobody cannot be saved. Search by name; 12 people on a page, 6 on a phone.
+the chosen confirmed a number it says that nobody will receive. A choice of nobody cannot be saved. Search by name; 12 people on a page, 6 on a phone. A long name
+takes a second line.
 
 ## The server
 - `notify.whatsapp` in the settings gains `people`: `null` = everybody, or a list of user ids. **No migration.** What cannot be read counts as nobody, never as everybody, and is
@@ -24,7 +25,8 @@ the chosen confirmed a number it says that nobody will receive. A choice of nobo
 - `whatsapp` of a person in the shift area has the new value `not_chosen`.
 
 ## Tests
-`tests/test_whatsapp_who_gets_2870.py` (server, with the shift area) and `frontend/tests/unit-whatsapp-who-gets-2870.spec.ts` (the real section at 1440, 390 and 320 wide, and in English).
+`tests/test_whatsapp_who_gets_2870.py` (server, with the shift area) and `frontend/tests/unit-whatsapp-who-gets-2870.spec.ts` (the real section at 1440, 1024, 768, 390 and 320 wide, dark, and in English); `unit-shift-not-chosen-2870.spec.ts`
+(the worker's line on the team screen).
 No real WhatsApp message was sent.
 
 ## Not in the pictures

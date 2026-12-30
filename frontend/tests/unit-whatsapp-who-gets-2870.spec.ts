@@ -21,11 +21,12 @@ const WIDE = { width: 1440, height: 900 };
 const SMALL = { width: 320, height: 568 };
 
 /** A server that holds one view; `clash`: somebody else changed the same before the first save. */
-async function open(page: Page, size: { width: number; height: number }, start: Partial<WaNotifyView> = {}, o: { lang?: 'he' | 'en'; clash?: Partial<WaNotifyView>; fails?: boolean } = {}) {
+async function open(page: Page, size: { width: number; height: number }, start: Partial<WaNotifyView> = {}, o: { lang?: 'he' | 'en'; dark?: boolean; clash?: Partial<WaNotifyView>; fails?: boolean } = {}) {
   let v = view(start);
   let clash = o.clash;
   const puts: Record<string, unknown>[] = [];
   await page.setViewportSize(size);
+  if (o.dark) await page.addInitScript(() => localStorage.setItem('sw.ui.scheme', 'dark')); // the choice of this browser, as the settings write it
   await openForms(page, ["import '../components/notify-whatsapp-section';"], (s: Sent) => {
     if (s.path === 'me/prefs') return { body: { prefs: o.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: [], updated_at: null } };
     if (s.path !== 'notify/whatsapp') return undefined;
@@ -44,7 +45,7 @@ async function open(page: Page, size: { width: number; height: number }, start: 
   }, ['notify.manage', 'system.configure']);
   if (o.lang === 'en') await page.evaluate(() => Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' })); // the words of the language are fetched, and what is on the page is drawn again
   await mount(page, 'notify-whatsapp-section', {});
-  await page.locator('notify-whatsapp-section').evaluate((e) => e.setAttribute('data-devices-style', 'glass')); // as the settings screen gives it
+  await page.locator('notify-whatsapp-section').evaluate((e, dark) => { e.setAttribute('data-devices-style', 'glass'); if (dark) e.setAttribute('data-devices-scheme', 'dark'); }, !!o.dark); // as the settings screen gives it
   await expect(page.locator('[data-wa-section]')).toHaveAttribute('data-wa-phase', 'ready');
   return { puts };
 }
@@ -70,7 +71,7 @@ test('the rules: who receives, who stops, and the words of it', () => {
   expect([waLogic.mineState(mine), waLogic.mineState({ ...mine, chosen: true }), waLogic.mineState({ ...mine, chosen: false })]).toEqual(['on', 'on', 'not_chosen']);
 });
 
-for (const [name, size] of [['desktop', WIDE], ['phone', PHONE], ['small phone', SMALL]] as const)
+for (const [name, size] of [['desktop', WIDE], ['tablet on its side', { width: 1024, height: 768 }], ['tablet', { width: 768, height: 1024 }], ['phone', PHONE], ['small phone', SMALL]] as const)
   test(`${name}: the first choice starts with everybody who receives today, and says who stops`, async ({ page }) => {
     const { puts } = await open(page, size);
     await expect(line(page)).toHaveText('5 אנשים אישרו את המספר שלהם');
@@ -94,6 +95,30 @@ for (const [name, size] of [['desktop', WIDE], ['phone', PHONE], ['small phone',
     await page.locator('notify-whatsapp-who').scrollIntoViewIfNeeded();
     await shot(page, `3-saved-${size.width}`);
   });
+
+for (const [name, size] of [['desktop', WIDE], ['small phone', SMALL]] as const)
+  test(`${name}, dark: the window and its warning are dark, and no name shows through`, async ({ page }) => {
+    await open(page, size, {}, { dark: true });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.evaluate(() => { document.body.style.background = 'var(--sw-bg)'; });
+    await page.locator('[data-who-mode="some"]').click();
+    for (const id of ['1', '3']) await box(page, id).click();
+    await expect(sum(page)).toBeInViewport({ ratio: 1 });
+    const [r, g, b] = (await sum(page).evaluate((e) => getComputedStyle(e).backgroundColor)).match(/^rgb\((\d+), (\d+), (\d+)\)$/)!.slice(1).map(Number);
+    expect(Math.max(r, g, b), 'a dark surface').toBeLessThan(110);
+    expect(await wider(page)).toBeLessThanOrEqual(0);
+    await shot(page, `5-dark-${size.width}`);
+  });
+
+test('small phone: a long name takes a second line and is whole', async ({ page }) => {
+  await open(page, SMALL, { candidates: [person('1', 'אלכסנדרה קונסטנטינובה'), person('2', 'יונתן שלו', 'confirmed', true)] });
+  await page.locator('[data-who-mode="some"]').click();
+  const name = page.locator('.who b').first();
+  await expect(name).toHaveText('אלכסנדרה קונסטנטינובה');
+  expect(await name.evaluate((e) => [e.scrollHeight <= e.clientHeight + 1, e.scrollWidth <= e.clientWidth + 1])).toEqual([true, true]);
+  expect(await wider(page)).toBeLessThanOrEqual(0);
+  await shot(page, '6-long-name-320');
+});
 
 test('a phone turns pages, and what was marked on one page stays', async ({ page }) => {
   const { puts } = await open(page, PHONE);
