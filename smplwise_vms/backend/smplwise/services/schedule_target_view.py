@@ -141,7 +141,7 @@ def _listing(ctx: view.Ctx, opened: dict[Act, targets.Opened], acts: list[Act], 
     by_id = {e["entity_id"]: e for e in op.entities}
     rank = {p: n for n, p in enumerate(targets.KINDS)}
     members = [{"entity_id": eid, "registry_id": targets.registry_key(e), "name": e.get("name") or eid, "kind": e["kind"], "area_id": e.get("area_id"), "area_name": e.get("area_name"),
-                "on": _is_on(e), "joined_at": joined.get(targets.registry_key(e)), "excluded": eid in out} for eid, e in rows.items()]
+                "floor_name": e.get("ha_floor_name"), "on": _is_on(e), "joined_at": joined.get(targets.registry_key(e)), "excluded": eid in out} for eid, e in rows.items()]
     members.sort(key=lambda m: (m["area_name"] or "", rank[m["kind"]], m["name"], m["entity_id"]))
     first = next(iter(opened.values()))
     states = [o.state for o in opened.values()]

@@ -33,6 +33,7 @@ class ScheduleTargetMember(ExactModel):
     kind: Kind
     area_id: str | None
     area_name: str | None
+    floor_name: str | None
     on: bool | None
     joined_at: str | None
     excluded: bool

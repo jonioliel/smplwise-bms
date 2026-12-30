@@ -3,4 +3,7 @@
 import { msgCatalogue } from '../msg';
 import { packTable } from '../lang-packs';
 
-export const tr = msgCatalogue('msg/schedule-targets', packTable<typeof import('../lang/en/i18n/msg/schedule-targets').en>('en', 'i18n/msg/schedule-targets', 'en'));
+export const tr = msgCatalogue('msg/schedule-targets', packTable<typeof import('../lang/en/i18n/msg/schedule-targets').en>('en', 'i18n/msg/schedule-targets', 'en'), {
+  ar: packTable<typeof import('../lang/ar/i18n/msg/schedule-targets').ar>('ar', 'i18n/msg/schedule-targets', 'ar'), // initial translation - needs a native review (dev-marked)
+  ru: packTable<typeof import('../lang/ru/i18n/msg/schedule-targets').ru>('ru', 'i18n/msg/schedule-targets', 'ru'), // initial translation - needs a native review (dev-marked)
+});

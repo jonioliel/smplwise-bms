@@ -149,8 +149,9 @@ function unescape(s) {
 }
 function msgRows(catalogues) {
   const tables = new Map(catalogues.filter((c) => c.name.startsWith('msg/')).map((c) => [c.name, flatten(c.tables[LANG] ?? {})]));
-  // I18N-ARRU-2550: a source-text table without a table of LANG (every one has English; none has Arabic / Russian) says so
+  // I18N-ARRU-2550: a source-text table without a table of LANG (every one has English, a few have Arabic / Russian) says so
   const withTable = new Set(catalogues.filter((c) => c.name.startsWith('msg/') && c.tables[LANG]).map((c) => c.name));
+  const marked = new Set(catalogues.filter((c) => c.devMarked.includes(LANG)).map((c) => c.name));
   const used = new Map([...tables.keys()].map((k) => [k, new Set()]));
   for (const p of files) {
     const src = readFileSync(p, 'utf8');
@@ -171,7 +172,7 @@ function msgRows(catalogues) {
     const unused = Object.keys(en).filter((k) => !used.get(name).has(k));
     // every entry of the table, used or not (a key read through a variable is not seen by the scan above)
     const placeholderKeys = Object.keys(en).filter((k) => placeholders(en[k]) !== placeholders(k));
-    return { name, keys: keys.length, missing: missing.length, identical: 0, hebrew: hebrew.length, gap: missing.length + hebrew.length, placeholder: placeholderKeys.length, hasTable: withTable.has(name), devMarked: false, scriptKeys: [], gapKeys: [...missing, ...hebrew], missingKeys: missing, placeholderKeys, unused: unused.length, unusedKeys: unused };
+    return { name, keys: keys.length, missing: missing.length, identical: 0, hebrew: hebrew.length, gap: missing.length + hebrew.length, placeholder: placeholderKeys.length, hasTable: withTable.has(name), devMarked: marked.has(name), scriptKeys: FOREIGN ? Object.keys(en).filter((k) => FOREIGN.test(en[k])) : [], gapKeys: [...missing, ...hebrew], missingKeys: missing, placeholderKeys, unused: unused.length, unusedKeys: unused };
   });
 }
 

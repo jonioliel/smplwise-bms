@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test';
 import { roomLabels } from '../src/api/room-labels';
 import { scopeTree, type SiteBuilding } from '../src/api/home-site';
 import type { ClimateSummary, DeviceArea, DeviceCounts, DeviceFloor, DeviceTree } from '../src/api/devices';
+import type { TargetMember } from '../src/api/schedule-targets';
 import type { Schedule } from '../src/api/schedules';
 import { floorKeyOf } from '../src/electricity/unit-name';
+import { membersByRoom } from '../src/screens/schedule-target-logic';
 import { devicesLine, groupSchedules, placeOptions } from '../src/screens/schedules-logic';
 import { areasOfFloor, matchFloors } from '../src/xsection/xs-model';
 
@@ -67,4 +69,33 @@ test('a meter is listed under the floor the server says, and by itself when its 
   expect(floorKeyOf({ ...place, home_floor_id: null }, named)).toBe('place:p2');
   expect(floorKeyOf(place, named)).toBe('f1');
   expect(floorKeyOf(place, new Map())).toBe('place:p2');
+});
+
+// SCHEDULE-AREA-CLIMATE: the same for a schedule whose target is a place.
+const onPlaces = (id: string, ...places: { kind: 'floor' | 'sub_area' | 'area'; id: string; name: string; floor: string; state?: string }[]) => ({
+  id, name: id, tags: [], enabled: true, entities: [],
+  target: { kinds: [{ value: 'climate', label: 'מיזוג', off_only: false }], places: places.map((p) => ({ state: 'ready', area_ids: [], ...p, floor_id: p.floor, floor_name: `קומה ${p.floor}` })) },
+}) as unknown as Schedule;
+const corridor = (id: string, floor: string) => ({ kind: 'area' as const, id, name: NAME, floor });
+
+test('two rooms of one name that are the places of schedules are two groups and two choices, together with the rooms of devices', () => {
+  const items = [onPlaces('p1', corridor('a', '1')), schedule('s1', room('a', '1')), onPlaces('p2', corridor('b', '2')), onPlaces('p3', corridor('a', '1'), corridor('b', '2'))];
+  expect(groupSchedules(items, 'area').map((g) => [g.label, g.items.map((s) => s.id)])).toEqual([[`קומה 1 · ${NAME}`, ['p1', 's1']], [`קומה 2 · ${NAME}`, ['p2']], ['כמה אזורים', ['p3']]]);
+  expect(placeOptions(items, 'area')).toEqual([{ value: 'a', label: `קומה 1 · ${NAME}` }, { value: 'b', label: `קומה 2 · ${NAME}` }]);
+  expect(placeOptions(items, 'floor')).toEqual([{ value: '1', label: 'קומה 1' }, { value: '2', label: 'קומה 2' }]);
+  expect(devicesLine(items[0])).toBe(`${NAME} · מיזוג`);
+  expect(devicesLine(items[3])).toBe(`קומה 1 · ${NAME}, קומה 2 · ${NAME} · מיזוג`);
+});
+
+test('a floor or a sub-area that has the id of a room keeps its own name, and a place that is gone is no choice', () => {
+  const items = [onPlaces('f', { kind: 'floor', id: 'a', name: 'קומה 1', floor: '1' }), onPlaces('w', { kind: 'sub_area', id: 'a', name: 'אגף מערב', floor: '1' }), onPlaces('r', corridor('a', '1')), onPlaces('g', { ...corridor('z', '1'), name: 'ישן', state: 'gone' })];
+  expect(groupSchedules(items, 'area').map((g) => [g.label, g.items.map((s) => s.id)])).toEqual([['אגף מערב', ['w']], ['ישן', ['g']], [NAME, ['r']], ['קומה 1', ['f']]]);
+  expect(placeOptions(items, 'area')).toEqual([{ value: 'a', label: NAME }]);
+});
+
+test('who is in a place is listed by the rooms, and two rooms of one name are two parts', () => {
+  const member = (entity_id: string, id: string | null, floor: string | null) => ({ entity_id, area_id: id, area_name: id ? NAME : null, floor_name: floor && `קומה ${floor}` }) as unknown as TargetMember;
+  const parts = (...m: TargetMember[]) => membersByRoom(m).map((r) => [r.name, r.members.map((x) => x.entity_id)]);
+  expect(parts(member('1', 'a', '1'), member('2', 'b', '2'), member('3', 'a', '1'), member('4', null, null))).toEqual([[`קומה 1 · ${NAME}`, ['1', '3']], [`קומה 2 · ${NAME}`, ['2']], ['', ['4']]]);
+  expect(parts(member('1', 'a', '1'))).toEqual([[NAME, ['1']]]);
 });

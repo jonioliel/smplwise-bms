@@ -7,7 +7,7 @@ import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-icon';
 import type { PlaceRef, TargetChoice, TargetKind, TargetMember, TargetNow, TargetPlaces } from '../api/schedule-targets';
-import { apartText, closedKinds, devicesWord, emptiedPlaces, isPlayer, joinedOf, kindWords, leftOnText, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type KnownPlace, type PlaceNode } from './schedule-target-logic';
+import { apartText, closedKinds, devicesWord, emptiedPlaces, isPlayer, joinedOf, kindWords, leftOnText, membersByRoom, missingPlaces, openAtFirst, placeMark, placeTree, pressPlace, type KnownPlace, type PlaceNode } from './schedule-target-logic';
 import { tr } from '../i18n/msg/schedule-targets';
 
 /**
@@ -275,16 +275,15 @@ export class ScheduleTargetPanel extends LitElement {
   private renderMembers() {
     const now = this.now;
     const fresh = now ? joinedOf(now) : [];
-    const rooms = new Map<string, TargetMember[]>();
     const players = (now?.members ?? []).filter((m) => isPlayer(m) && !m.joined_at);
-    for (const m of now?.members ?? []) if (!m.joined_at && !isPlayer(m)) rooms.set(m.area_name ?? '', [...(rooms.get(m.area_name ?? '') ?? []), m]);
+    const rooms = membersByRoom((now?.members ?? []).filter((m) => !m.joined_at && !isPlayer(m)));
     const count = (list: TargetMember[]) => list.filter((m) => !this.isOut(m)).length; // those left out stay in the list, and are not counted
     const group = (name: string, n: number, body: unknown, hook = '') => html`<section data-group=${hook || name}><h4 class="grp">${name}<span>${n}</span></h4>${body}</section>`;
     return html`${this.readOnly ? nothing : html`<button class="back" type="button" data-members-back @click=${() => this.dispatchEvent(new CustomEvent('members-close', { bubbles: true, composed: true }))}><sw-icon name="chevronBack" size="16"></sw-icon>${tr('חזרה לבחירה')}</button>`}
       ${fresh.length ? group(tr('הצטרפו מאז השמירה'), count(fresh), fresh.map((m) => this.device(m, m.area_name ?? '')), 'joined') : nothing}
       ${players.length ? group(tr('טלוויזיות, מגברים, רמקולים ונגנים'), count(players), html`<p class="loud" data-players-note><sw-icon name="warning" size="14"></sw-icon>${tr('ייכבו בכיבוי, ולא נכללים בהדלקה. אפשר להחריג כל אחד.')}</p>${players.map((m) => this.device(m, m.area_name ?? ''))}`, 'players') : nothing}
       ${now?.left_out.length ? group(tr('לא נכללים'), now.left_out.length, now.left_out.map((x) => html`<div class="dev" data-left-out=${x.entity_id}><span><span class="nm">${x.name}</span> <small>${x.area_name ?? ''}</small></span><small><sw-icon name="lock" size="12"></sw-icon> ${x.reason_label}</small></div>`), 'left-out') : nothing}
-      ${[...rooms].map(([name, list]) => group(name || tr('ללא חדר'), count(list), list.map((m) => this.device(m))))}
+      ${rooms.map((r) => group(r.name || tr('ללא חדר'), count(r.members), r.members.map((m) => this.device(m))))}
       ${now && !now.members.length && !now.left_out.length ? html`<p class="none">${tr('אין כרגע מי שנכלל.')}</p>` : nothing}`;
   }
 

@@ -67,6 +67,7 @@ export interface ScheduleTargetMember {
   kind: "climate" | "heating" | "lighting" | "outlets" | "screens" | "switches";
   area_id: string | null;
   area_name: string | null;
+  floor_name: string | null;
   on: boolean | null;
   joined_at: string | null;
   excluded: boolean;

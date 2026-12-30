@@ -99,6 +99,7 @@ export interface TargetMember {
   kind: string;
   area_id: string | null;
   area_name: string | null;
+  floor_name?: string | null;
   /** null: the device does not answer now. */
   on: boolean | null;
   /** When it joined after the target was saved; null for one that was there. */

@@ -70,7 +70,7 @@ function placeOf(p: PlaceRef, devices: readonly DemoDevice[]): TargetPlace {
 
 function membersOf(t: TargetChoice, devices: readonly DemoDevice[]): TargetMember[] {
   return devices.filter((e) => t.kinds.includes(kindOf(e)) && !PROTECTED.has(e.entity_id) && t.places.some((p) => inside(e, p))).map((e, i) => ({
-    entity_id: e.entity_id, registry_id: registryId(e), name: e.name, kind: kindOf(e), area_id: e.area_id, area_name: e.area_name, on: i % 3 === 0, joined_at: null,
+    entity_id: e.entity_id, registry_id: registryId(e), name: e.name, kind: kindOf(e), area_id: e.area_id, area_name: e.area_name, floor_name: e.floor_name, on: i % 3 === 0, joined_at: null,
     excluded: t.excluded.includes(registryId(e)),
   }));
 }

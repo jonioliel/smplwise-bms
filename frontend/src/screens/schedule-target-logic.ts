@@ -5,6 +5,7 @@
 import type { DraftSlot, Problem, Schedule, ScheduleDraft } from '../api/schedules';
 import type { ClimateWish, PlaceKind, PlaceOption, PlaceRef, ScheduleTarget, TargetChoice, TargetKind, TargetLeftOut, TargetMember, TargetNow, TargetRun, TargetSpec, Turn } from '../api/schedule-targets';
 import { placeKey, sameWish } from '../api/schedule-targets';
+import { roomLabels } from '../api/room-labels';
 import { byRoomNumber } from '../api/sub-areas';
 import { intentOfAction, type EditSlot, type Intent } from './schedule-edit-logic';
 import { runNotes, wishWords, wishesOf } from './schedule-target-climate';
@@ -216,7 +217,21 @@ export function targetLine(places: readonly { name: string }[], kinds: readonly 
   return [placeWords(places.map((p) => p.name)), kinds.map((k) => k.label).join(', ')].filter(Boolean).join(' · ');
 }
 
-export const scheduleTargetLine = (t: ScheduleTarget): string => targetLine(t.places, t.kinds);
+/** The names of the places. Two rooms of one name are told apart by their floors (RENAME-PLACES-2860). */
+function named(t: Pick<ScheduleTarget, 'places'>): { name: string }[] {
+  const rooms = roomLabels(t.places.filter((p) => p.kind === 'area').map((p) => ({ area_id: p.id, area_name: p.name, floor_name: p.floor_name })));
+  return t.places.map((p) => ({ name: (p.kind === 'area' ? rooms.get(p.id) : null) ?? p.name }));
+}
+
+export const scheduleTargetLine = (t: ScheduleTarget): string => targetLine(named(t), t.kinds);
+
+/** The devices by their rooms, each room with the name that tells it apart. No room: the last part, without a name. */
+export function membersByRoom(members: readonly TargetMember[]): { name: string; members: TargetMember[] }[] {
+  const names = roomLabels(members);
+  const rooms = new Map<string, TargetMember[]>();
+  for (const m of members) rooms.set(m.area_id ?? '', [...(rooms.get(m.area_id ?? '') ?? []), m]);
+  return [...rooms].map(([id, list]) => ({ name: names.get(id) ?? '', members: list }));
+}
 
 /** The one action of a slot of a schedule on a place, as the component holds it. It is seen here only when the place itself is not in the system. */
 export const isPlaceAction = (a: { service: string }): boolean => a.service === 'smplwise_bridge.run_target';
@@ -228,7 +243,7 @@ export const placeUnknownMark = (): string => tr('המקום לא נמצא');
 export const placeUnknownText = (): string => tr('המקום לא נמצא במערכת');
 
 /** The names of the places alone, for a slot of the list. */
-export const targetPlaceNames = (t: Pick<ScheduleTarget, 'places'>): string => placeWords(t.places.map((p) => p.name));
+export const targetPlaceNames = (t: Pick<ScheduleTarget, 'places'>): string => placeWords(named(t).map((p) => p.name));
 
 /** The floor of a target when all its places are on one, and it is not said already by the place itself. */
 export function targetFloor(t: ScheduleTarget): string {

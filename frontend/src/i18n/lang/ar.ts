@@ -33,6 +33,7 @@ import * as t28 from './ar/i18n/station-permissions';
 import * as t29 from './ar/i18n/tab-sections';
 import * as t30 from './ar/i18n/temperature';
 import * as t36 from './ar/i18n/urgent-types';
+import * as t2850s from './ar/i18n/msg/schedule-targets'; // SCHEDULE-AREA-CLIMATE
 import * as t31 from './ar/i18n/vendor-reports';
 import * as t32 from './ar/i18n/wa-installed';
 import * as t33 from './ar/i18n/wiskey-embed';
@@ -72,6 +73,7 @@ export const PACK: LangPack = {
   'i18n/tab-sections': t29,
   'i18n/temperature': t30,
   'i18n/urgent-types': t36,
+  'i18n/msg/schedule-targets': t2850s,
   'i18n/vendor-reports': t31,
   'i18n/wa-installed': t32,
   'i18n/wiskey-embed': t33,
