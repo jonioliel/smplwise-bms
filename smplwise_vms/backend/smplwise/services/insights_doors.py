@@ -24,9 +24,12 @@ from __future__ import annotations
 import bisect
 import hashlib
 import sqlite3
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import insights_common as ic
+
+if TYPE_CHECKING:
+    from .floor_sub_areas import Names
 
 OPEN_ON, CLOSED_ON = frozenset({"on", "open"}), frozenset({"off", "closed"})
 LOCK_OPEN = frozenset({"unlocked", "unlocking", "open", "opening"})
@@ -148,18 +151,19 @@ def _lock_unknown(segs: list[ic.Segment], a: float, b: float) -> bool:
     return not touching or any(s.state is None for s in touching)
 
 
-def report(conn: sqlite3.Connection, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Every door pair the caller sees (`scope` None = everything: the building report, whose caller holds the installation permission)."""
+def report(conn: sqlite3.Connection, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any] | None = None, names: Names | None = None) -> dict[str, Any]:
+    """Every door pair the caller sees (`scope` None = everything: the building report, whose caller holds the installation permission).
+    `names`: the sub-areas this caller is told, beside the room of a door (the report has no such level)."""
     settings = ic.load(conn)
     cfg = cfg or settings["doors"]
     pairs = [p for p in cfg.get("pairs") or [] if scope is None or scope.sees(p["sensor_entity_id"])]
-    names = ic.entity_names(conn, [p["sensor_entity_id"] for p in pairs])
+    entities = ic.entity_names(conn, [p["sensor_entity_id"] for p in pairs])
     doors = []
     for p in pairs:
-        row = names.get(p["sensor_entity_id"])
+        row = entities.get(p["sensor_entity_id"])
         out = judge_pair(conn, p, cfg, lo, hi)
         doors.append({"key": door_key(p["sensor_entity_id"]), "name": ic.friendly(row, "דלת"), "area": row["area_name"] if row is not None else None,
-                      "floor": row["floor_name"] if row is not None else None, **out})
+                      "floor": row["floor_name"] if row is not None else None, **(names.beside(row["area_id"]) if names and row is not None else {}), **out})
     doors.sort(key=lambda d: (-d["unexplained"], d["name"]))
     tot = {k: sum(d[k] for d in doors) for k in ("openings", "explained", "unexplained", "unverifiable")}
     ranking = [{"key": d["key"], "name": d["name"], "unexplained": d["unexplained"]} for d in doors if d["unexplained"] > 0][:RANK]

@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-29T03:45:31.963357+00:00
+Generated: 2026-12-30T13:13:15.081954+00:00
 
-Tasks: 1467 | Requirements: 1583 | Tests: 1600 | Screens: 32
+Tasks: 1517 | Requirements: 1633 | Tests: 1650 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 39
+- BACKLOG: 40
 - BLOCKED: 27
-- DONE: 568
+- DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 830
+- REVIEW: 878
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 498
+- V2: 548
 - V3: 3
 
 ## Blockers
@@ -1522,3 +1522,53 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [UPGRADE-NOTICE-2850](tasks/UPGRADE-NOTICE-2850.md) | V2 | REVIEW | The notices after an upgrade count from the right release | — |
 | [DISARM-NOT-CURRENT-2850](tasks/DISARM-NOT-CURRENT-2850.md) | V2 | REVIEW | Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md) | — |
 | [TESTS-SILENT-STALE-2850](tasks/TESTS-SILENT-STALE-2850.md) | V2 | REVIEW | Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day | — |
+| [RELEASE-2850-TRAIN](tasks/RELEASE-2850-TRAIN.md) | V2 | DONE | Release 2.85.0: the train, its full gate and its publish | RELEASE-2831-TRAIN |
+| [ALARM-SINCE-NOW-2850](tasks/ALARM-SINCE-NOW-2850.md) | V2 | REVIEW | The alarm screen says since when, with a time | — |
+| [ALARM-USER-CLEAN-2850](tasks/ALARM-USER-CLEAN-2850.md) | V2 | REVIEW | The alarm card of a user opens clean | — |
+| [ALERT-TYPES-ROWS-2850](tasks/ALERT-TYPES-ROWS-2850.md) | V2 | REVIEW | Every alert that can go to a shift has its row on the page of the notifications | — |
+| [AUTOMATIONS-WRITE-UNKNOWN-2850](tasks/AUTOMATIONS-WRITE-UNKNOWN-2850.md) | V2 | REVIEW | A change of an automation whose answer was lost is not recorded as failed | — |
+| [BACKUP-SIGNIN-CHOICES-2850](tasks/BACKUP-SIGNIN-CHOICES-2850.md) | V2 | REVIEW | The narrower choices about signing in come back on a new computer | — |
+| [BACKUP-UPLOAD-NAME-2850](tasks/BACKUP-UPLOAD-NAME-2850.md) | V2 | REVIEW | Two backup files uploaded in the same second are both kept | — |
+| [BACKUP-UPLOAD-PARTS-2850](tasks/BACKUP-UPLOAD-PARTS-2850.md) | V2 | REVIEW | A backup of any size is uploaded in parts | — |
+| [BILLS-LIST-GUESS-2850](tasks/BILLS-LIST-GUESS-2850.md) | V2 | REVIEW | The first page of the electricity bills fits the window of a computer | — |
+| [CALENDAR-REST-2850](tasks/CALENDAR-REST-2850.md) | V2 | REVIEW | What the calendar rooms work of 2.83 left for later | — |
+| [CAMERA-BIG-CSP-2850](tasks/CAMERA-BIG-CSP-2850.md) | V2 | REVIEW | The enlarged picture of a camera card keeps its look under the strict policy | — |
+| [CAMERAS-OFF-ZERO-2850](tasks/CAMERAS-OFF-ZERO-2850.md) | V2 | REVIEW | The tile of the disconnected cameras is red only while there is one | — |
+| [CONTACT-COMPANY-2850](tasks/CONTACT-COMPANY-2850.md) | V2 | REVIEW | The company of a person, in the list and for the manager of a department | — |
+| [CUSTOMER-NEW-SPEC-2850](tasks/CUSTOMER-NEW-SPEC-2850.md) | V2 | REVIEW | The pictures of a new resident answer like the server | — |
+| [FIRE-BAR-ON-TOP-2850](tasks/FIRE-BAR-ON-TOP-2850.md) | V2 | REVIEW | The red bar of a fire alarm over every open window | — |
+| [FLOOR-LISTS-2850](tasks/FLOOR-LISTS-2850.md) | V2 | REVIEW | The lists of the plan editor show the selected item as it is saved | — |
+| [FLOOR-MAP-UNIT-NUMBERS-2850](tasks/FLOOR-MAP-UNIT-NUMBERS-2850.md) | V2 | REVIEW | Every unit's number in the building's picture is read | — |
+| [FLOOR-MAP-UNITS-REST-2850](tasks/FLOOR-MAP-UNITS-REST-2850.md) | V2 | REVIEW | The payments' picture reads every unit's number too | — |
+| [FLOOR-SUBAREAS-2850](tasks/FLOOR-SUBAREAS-2850.md) | V2 | REVIEW | A level between a floor and its rooms | — |
+| [FORM-LISTS-2850](tasks/FORM-LISTS-2850.md) | V2 | REVIEW | More lists of forms show the value of the form | — |
+| [HOME-BILL-PERIOD-2850](tasks/HOME-BILL-PERIOD-2850.md) | V2 | REVIEW | The electricity bill of the home app names a month only when the period is all of it | — |
+| [HOME-ONCE-2850](tasks/HOME-ONCE-2850.md) | V2 | REVIEW | One press in the home interface sends a physical action once | — |
+| [INTAKE-LIST-2850](tasks/INTAKE-LIST-2850.md) | V2 | REVIEW | A waiting request shows the category that is saved on it | — |
+| [INTAKE-SAVE-LIMIT-2850](tasks/INTAKE-SAVE-LIMIT-2850.md) | V2 | REVIEW | A save in the approval queue ends, and says what is known | — |
+| [LIST-RATCHET-2850](tasks/LIST-RATCHET-2850.md) | V2 | REVIEW | No new list in the writing that can show another value | — |
+| [MAP-STATION-DOOR-2850](tasks/MAP-STATION-DOOR-2850.md) | V2 | REVIEW | A station's door on the floor map waits as long as everywhere else | — |
+| [NIGHTLY-SPECS-2850](tasks/NIGHTLY-SPECS-2850.md) | V2 | REVIEW | The browser specs that run only on request get a place to run | — |
+| [OPERATE-ONCE-2850](tasks/OPERATE-ONCE-2850.md) | V2 | REVIEW | One press in the full interface sends a physical action once | — |
+| [PAGER-TOUCH-2850](tasks/PAGER-TOUCH-2850.md) | V2 | REVIEW | The keys that turn the pages of a list have the size a finger needs | — |
+| [PICK-WHOLE-ROOM-2850](tasks/PICK-WHOLE-ROOM-2850.md) | V2 | REVIEW | A whole room or floor is marked with one press, in a schedule and in an automation | — |
+| [PRESENCE-COUNT-2850](tasks/PRESENCE-COUNT-2850.md) | V2 | REVIEW | "who is in the building": the people in a place that is closed to the viewer are counted | — |
+| [RED-SPECS-2850](tasks/RED-SPECS-2850.md) | V2 | REVIEW | The specs that fell in the round of the draft of 2.85 | — |
+| [REPORT-PAGE-PLACES-2850](tasks/REPORT-PAGE-PLACES-2850.md) | V2 | REVIEW | The public report page keeps its places free | — |
+| [RESIDENT-CARD-LOW-PHONE-2850](tasks/RESIDENT-CARD-LOW-PHONE-2850.md) | V2 | REVIEW | The card of a resident is whole on a low phone | — |
+| [REVIEW-FIXES-2850](tasks/REVIEW-FIXES-2850.md) | V2 | REVIEW | Four small corrections after the review of the draft of 2.85 | — |
+| [REVIEW-FIXES-UI-2850](tasks/REVIEW-FIXES-UI-2850.md) | V2 | REVIEW | Three findings of the review of the 2.85 screens | — |
+| [ROLE-LISTS-2850](tasks/ROLE-LISTS-2850.md) | V2 | REVIEW | A list whose options change shows the value of the form | — |
+| [SELECT-REFUSED-2850](tasks/SELECT-REFUSED-2850.md) | V2 | REVIEW | A list that saves at once shows the value that is saved | — |
+| [SELECT-SAVED-REST-2850](tasks/SELECT-SAVED-REST-2850.md) | V2 | REVIEW | Three more lists show the value that is saved | — |
+| [SELECT-SELECTED-2850](tasks/SELECT-SELECTED-2850.md) | V2 | REVIEW | A list shows the value that is saved | — |
+| [SEND-ONCE-2820](tasks/SEND-ONCE-2820.md) | V2 | REVIEW | A send pressed again after a lost answer leaves once | — |
+| [SHIFT-AREA-SWITCH-2850](tasks/SHIFT-AREA-SWITCH-2850.md) | V2 | REVIEW | The page access screen reads the switch of the shift area | — |
+| [SIGN-OUT-WAIT-2850](tasks/SIGN-OUT-WAIT-2850.md) | V2 | REVIEW | What the user sees while a sign-out waits for the server | — |
+| [SPEC-LANE-CHECK-2850](tasks/SPEC-LANE-CHECK-2850.md) | V2 | REVIEW | What the full gate of 2.83 said after four hours, said in seconds | — |
+| [STEP-UP-LOCAL-METHOD-2850](tasks/STEP-UP-LOCAL-METHOD-2850.md) | V2 | REVIEW | Asking on the local network also needs an authenticator code | — |
+| [UPDATE-SWITCH-RESTORE-2850](tasks/UPDATE-SWITCH-RESTORE-2850.md) | V2 | REVIEW | "install updates from Arx" that was off is off on a new computer | — |
+| [UPGRADE-REHEARSAL-2850](tasks/UPGRADE-REHEARSAL-2850.md) | V2 | BACKLOG | The upgrade rehearsal knows a backup that holds the shift teams | — |
+| [ISSUE-DIALOG-EN-2850](tasks/ISSUE-DIALOG-EN-2850.md) | V2 | REVIEW | The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`) | — |
+| [RESTORE-ONE-MESSAGE-2850](tasks/RESTORE-ONE-MESSAGE-2850.md) | V2 | REVIEW | A restore that failed or was refused is told in one message on the page of the backups and not in two | — |
+| [TESTS-YEAR-TURN-2850](tasks/TESTS-YEAR-TURN-2850.md) | V2 | REVIEW | The customer specs have a clock of their own, so the turn of the year does not change them. Tests only | — |

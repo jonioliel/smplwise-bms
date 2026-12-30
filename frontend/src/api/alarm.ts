@@ -3,7 +3,7 @@
  * the code settings. A code the user types travels only in the body of the one request that needs it - never in a URL,
  * never kept in memory after the request (the keypad dialog clears it), never logged.
  */
-import { del, get, patch, post, put } from './client';
+import { COMMAND_MS, del, get, patch, post, put } from './client';
 import { commandId } from './request-id';
 import { tr } from '../i18n/msg/api-devices';
 import { isoZ } from './day-format';
@@ -94,13 +94,14 @@ type AlarmActionRecord = Pick<Wire.AlarmAction, 'id' | 'entity_id' | 'action_id'
 export function panelAction(entityId: string, action: AlarmAction, opts: { confirmed?: boolean; code?: string } = {}) {
   const body: Record<string, unknown> = { action, confirmed: !!opts.confirmed, ...envelope() };
   if (opts.code) body.code = opts.code;
-  return post<AlarmActionRecord>(`alarm/panels/${encodeURIComponent(entityId)}/actions`, body);
+  // disarming has a shorter limit of its own on the screens (home/home-once.ts)
+  return post<AlarmActionRecord>(`alarm/panels/${encodeURIComponent(entityId)}/actions`, body, action === 'disarm' ? undefined : { timeoutMs: COMMAND_MS });
 }
 
 export function zoneBypass(zoneEntityId: string, bypassed: boolean, opts: { confirmed?: boolean; code?: string } = {}) {
   const body: Record<string, unknown> = { bypassed, confirmed: !!opts.confirmed, ...envelope() };
   if (opts.code) body.code = opts.code;
-  return post<AlarmActionRecord>(`alarm/zones/${encodeURIComponent(zoneEntityId)}/bypass`, body);
+  return post<AlarmActionRecord>(`alarm/zones/${encodeURIComponent(zoneEntityId)}/bypass`, body, { timeoutMs: COMMAND_MS });
 }
 
 // ---- the caller's own code settings

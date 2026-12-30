@@ -11,7 +11,8 @@ import { isApi } from './session';
 import type { SnoozeSettings } from './water-billing';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
-import { spotOf } from '../electricity/unit-name';
+import type { SubAreaRef } from './sub-areas';
+import { spotOf, subAreaOf } from '../electricity/unit-name';
 import { zonedInstant, zonedParts } from '../water/zone-time';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water.py), generated into
@@ -267,7 +268,7 @@ export interface AreaNode {
   floor_id: string;
   name: string;
   count: number;
-  areas: { area_id: string; name: string; count: number }[];
+  areas: { area_id: string; name: string; count: number; sub?: SubAreaRef }[];
 }
 
 /** The tree's key of where a meter is: its unit, the shared meters of its floor, or its device's area ('_none' for a meter without one). */
@@ -282,7 +283,10 @@ export function buildWaterAreaTree(meters: Meter[], noFloor = tr('ללא קומ�
     const aid = areaKey(m);
     const a = f.areas.find((x) => x.area_id === aid);
     if (a) a.count++;
-    else f.areas.push({ area_id: aid, name: spotOf(m).name ?? noArea, count: 1 });
+    else {
+      const sub = subAreaOf(m);
+      f.areas.push({ area_id: aid, name: spotOf(m).name ?? noArea, count: 1, ...(sub ? { sub } : {}) });
+    }
     floors.set(fid, f);
   }
   return [...floors.values()];

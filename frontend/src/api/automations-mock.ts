@@ -611,7 +611,7 @@ export class AutomationsMockStore implements AutomationsAdapter {
     const entities: CatalogEntity[] = Object.entries(ENT).filter(([id]) => !id.startsWith('scene.') && !id.startsWith('script.')).filter(([id]) => entityInScope(placeOf(id) ?? { floor: null, area: null }, u.scope, 'watch')).map(([id, e]) => {
       const dom = catalogDomain(id);
       const controllable = !!actionsByDomain[dom] && (wide || !!placeOf(id));
-      return { entity_id: id, name: e.name, domain: dom, floor: entFloor(e.area), area: entArea(e.area), class: e.cls ?? null, state: e.st ?? null, missing: !!e.missing,
+      return { entity_id: id, name: e.name, domain: dom, floor: entFloor(e.area), area: entArea(e.area), class: e.cls ?? null, one_by_one: !!e.cls || !['light', 'switch', 'cover', 'climate', 'fan', 'media_player'].includes(dom), ...(id === 'climate.salon' ? { hvac_modes: ['off', 'cool'] } : id === 'climate.bed' ? { hvac_modes: ['off', 'heat'] } : {}), state: e.st ?? null, missing: !!e.missing,
         triggers: ['binary_sensor', 'sensor', 'person', 'light', 'switch', 'climate', 'alarm_control_panel', 'lock', 'cover', 'zone', 'media_player'].includes(dom) ? (dom === 'sensor' || dom === 'zone' || dom === 'climate' ? ['state', 'numeric_state'] : ['state']) : [],
         actions: controllable ? (actionsByDomain[dom] ?? []).map((s) => s.action) : [] } as CatalogEntity;
     });
@@ -1145,6 +1145,7 @@ function sensitiveClassesOf(draft: AnyDraft): SensitiveClass[] {
 const ARGS: Record<string, ActionSpec['args']> = {
   'light.turn_on': [{ key: 'brightness_pct', label: 'בהירות', kind: 'number', min: 1, max: 100, step: 1, unit: '%' }, { key: 'color_temp_kelvin', label: 'טמפרטורת צבע', kind: 'number', min: 2000, max: 6500, step: 100, unit: 'K' }],
   'climate.set_temperature': [{ key: 'temperature', label: 'טמפרטורה', kind: 'number', required: true, min: 16, max: 30, step: 0.5, unit: '°' }],
+  'climate.set_hvac_mode': [{ key: 'hvac_mode', label: 'מצב פעולה', kind: 'select', required: true, options: [{ value: 'cool', label: 'קירור' }, { value: 'heat', label: 'חימום' }] }],
   'cover.set_cover_position': [{ key: 'position', label: 'מיקום', kind: 'number', required: true, min: 0, max: 100, step: 5, unit: '%' }],
   'media_player.volume_set': [{ key: 'volume_level', label: 'עוצמה', kind: 'number', required: true, min: 0, max: 1, step: 0.05 }],
   'fan.set_percentage': [{ key: 'percentage', label: 'מהירות', kind: 'number', required: true, min: 0, max: 100, step: 10, unit: '%' }],

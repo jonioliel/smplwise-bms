@@ -35,7 +35,7 @@ from ..config import Settings
 from ..db import Database, is_storage_full, log_storage_full, now_iso, retry_locked
 from ..errors import ApiError
 from ..test_reset import register_reset
-from . import ha_client, ha_state_worker, loop_thread_stop, site_location
+from . import floor_sub_areas, ha_client, ha_state_worker, loop_thread_stop, site_location
 
 log = logging.getLogger("smplwise.ha")
 
@@ -545,6 +545,8 @@ def apply_structure(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None
             for j, lid in enumerate(raw if isinstance(raw, list) else []):
                 if isinstance(lid, str) and lid:
                     conn.execute("INSERT OR IGNORE INTO ha_area_labels(area_id, label_id, position) VALUES (?, ?, ?)", (a["area_id"], lid, j))
+    if floors is not None or areas is not None:
+        floor_sub_areas.settle(conn)  # FLOOR-SUBAREAS-2850
 
 
 def _listing(reply: dict[str, Any] | None) -> list[dict[str, Any]] | None:

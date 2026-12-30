@@ -137,7 +137,7 @@ def test_every_placeholder_in_the_json_is_known_and_the_ports_fit():
     for gname, g in GROUPS.items():
         for benv, penv in fj.stages(g):
             for v in list(benv.values()) + list(penv.values()):
-                left = re.sub(r"\{port(\+\d+)?\}|\{out\}", "", str(v))
+                left = re.sub(r"\{port(\+\d+)?\}|\{out\}|\{data\}", "", str(v))   # {data}: the job alone, see NIGHTLY-SPECS-2850 below
                 assert "{" not in left, f"{gname}: unknown placeholder in {v!r}"
                 for n in re.findall(r"\{port\+(\d+)\}", str(v)):
                     assert int(n) <= int(g.get("extra_ports", 1)), f"{gname}: {v!r} is above its extra_ports"
@@ -195,3 +195,62 @@ def test_the_list_names_the_groups_without_a_backend(monkeypatch, capsys):
     assert fj.main(["--list"]) == 0
     listed = capsys.readouterr().out
     assert "shots_devpolish (no backend)" in listed and "wiskey frontend/tests/fixtures/wiskey_fake_ha.py" in listed
+
+
+# ---------------------------------------------------------------- NIGHTLY-SPECS-2850: the specs that run only on request
+
+
+def test_the_nightly_specs_are_never_in_a_gate():
+    """The gate reads "gate" only; the keys and the placeholder that this job alone knows stay out of every group the gate runs."""
+    gate = _load("release_gate_night", "scripts/gate/release_gate.py")
+    night = fj.only(GROUPS, "nightly")
+    assert sum(len(g["specs"]) for g in night.values()) == 16
+    assert not {n for g in night.values() for n in g["specs"]} & fj.gate_specs(GROUPS)
+    assert not set(night) & set(gate.fixture_groups(ROOT / "frontend"))
+    for name, g in fj.only(GROUPS, "gate").items():
+        assert not {"server", "script_args"} & set(g) and "{data}" not in json.dumps(g), name
+    for g in night.values():   # one size each: a picture in three sizes is three times the night
+        assert all(len(s["projects"]) == 1 and s["gate"] is False for s in g["specs"].values())
+
+
+def test_the_data_folder_is_known_to_the_job_only():
+    assert fj.expand("{data}/smplwise.db", 1, "/o", "/d") == "/d/smplwise.db"
+    assert fj.expand_env({"A": "{port}", "B": "{data}/x", "C": "{out}"}, 7, "/o", "/d") == {"A": "7", "B": "/d/x", "C": "/o"}
+
+
+def test_the_list_of_the_files_nobody_runs_only_gets_shorter():
+    """frontend/scripts/on-request-rule.mjs reports a new one; a file that is gone or in a group is not on the list."""
+    known = json.loads((ROOT / "frontend" / "tests" / "on-request-known.json").read_text(encoding="utf-8"))["files"]
+    assert known == sorted(set(known)) and len(known) <= 109
+    assert not [n for n in known if not (ROOT / "frontend" / "tests" / n).is_file()]
+    assert not set(known) & {n for g in GROUPS.values() for n in g["specs"]}
+
+
+def _main_with(monkeypatch, tmp_path, run_group, secs: str) -> int:
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(fj, "FE", tmp_path)
+    monkeypatch.setattr(fj, "load_specs", lambda: GROUPS)
+    monkeypatch.setattr(fj, "run_group", run_group)
+    monkeypatch.setattr(fj.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(fj.tempfile, "mkdtemp", lambda **_: str(tmp_path))
+    monkeypatch.setenv("FIXTURE_TOTAL_SECS", secs)
+    return fj.main(["--nightly", "--no-build"])
+
+
+def test_an_interrupted_run_ends_the_browsers_it_started(monkeypatch, tmp_path):
+    stopped = []
+
+    def cut(*_):
+        fj.STARTED.append(4242)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(fj, "STARTED", [])
+    monkeypatch.setattr(fj, "stop_group", stopped.append)
+    assert _main_with(monkeypatch, tmp_path, cut, "3000") == 1 and stopped == [4242]
+
+
+def test_a_group_that_has_no_time_left_is_said_and_fails(monkeypatch, tmp_path, capsys):
+    ran = []
+    assert _main_with(monkeypatch, tmp_path, lambda name, *_: ran.append(name) or True, "0") == 1
+    assert ran == [] and capsys.readouterr().out.count("FAIL (not run, out of time)") == 5

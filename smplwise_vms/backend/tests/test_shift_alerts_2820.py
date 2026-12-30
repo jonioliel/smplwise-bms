@@ -355,10 +355,11 @@ def test_the_alerts_of_a_generator_are_offered_only_where_there_is_one(w):
     assert "generator" not in kinds()
 
 
-def test_the_screens_are_tested_with_every_critical_alert_of_a_shift():
+def test_the_screens_are_tested_with_every_alert_of_a_shift():
     """The page of the notifications gives each of them a row with its mark (frontend/tests/evidence-shift-screens-2820.spec.ts reads this file)."""
-    file = Path(__file__).resolve().parents[3] / "frontend" / "tests" / "fixtures" / "shift-critical-alerts.json"
-    want = [{"key": s.key, "label": str.__str__(s.label), "category": s.category, "kind": shift_alerts.kind_of(s.key)} for s in CRITICAL]
+    file = Path(__file__).resolve().parents[3] / "frontend" / "tests" / "fixtures" / "shift-alerts.json"
+    want = [{"key": s.key, "label": str.__str__(s.label), "category": s.category, "severity": s.severity, "kind": shift_alerts.kind_of(s.key)}
+            for s in notify_policy.SOURCES if shift_alerts.kind_of(s.key) and s.key != "rule.alert"]  # the rules are marked one by one
     assert json.loads(file.read_text(encoding="utf-8")) == want, "write the list of the server into the file"
 
 

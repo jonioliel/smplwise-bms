@@ -25,6 +25,7 @@ WEEK = [[{"begin": "00:00:00", "end": "24:00:00"}] for _ in range(7)]
 @pytest.fixture()
 def world(settings, monkeypatch):
     from smplwise.main import create_app
+    from smplwise.services import wiskey_feed  # noqa: F401  its client is a subclass of httpx.Client: it has to be read before the name is replaced below
 
     pisr.clear_auth_cache()
     fake = FakeProvision()

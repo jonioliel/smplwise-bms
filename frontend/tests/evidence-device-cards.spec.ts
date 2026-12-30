@@ -16,6 +16,7 @@ import { appBoots } from './helpers/app-ready';
 //      nothing, a 1.1 s hold sends; a valve entity gets open_valve WITH the grant, close_valve without); the vacuum's start / pause /
 //      dock, battery and last cleaning; no controls without can_control; no platform name anywhere.
 // Needs the Vite DEV server (the dials go through /src/design/look.ts).
+//   --project=desktop --project=tablet --project=mobile
 const EVIDENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/device-cards');
 
 async function open(page: Page, query = '') {
@@ -232,6 +233,7 @@ test.describe('device cards: water heater, tap, robot vacuum', () => {
     await c.locator('[data-card-hold]').focus();
     await page.keyboard.press('Enter');
     await expect(c.locator('[data-card-hold]')).toContainText('לאשר?');
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await page.keyboard.press('Enter');
     await expect.poll(() => st.actions.length).toBe(3);
     expect(st.actions[2].action_id).toBe('switch.turn_on');

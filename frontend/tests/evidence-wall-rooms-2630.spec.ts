@@ -102,7 +102,7 @@ test.describe('WALL-ROOMS-2630: the rooms on the wall', () => {
     await expect(tree(page).locator('[data-place-fold="f1"]')).toHaveAttribute('aria-expanded', 'false');
     await expect(tree(page).locator('[data-place-row="room:f1:lobby"]')).toHaveCount(0);
     await expect(tree(page).locator('[data-place-row="room:f2:office"]')).toHaveCount(1);
-    expect(await page.evaluate(() => localStorage.getItem('sw.wall.tree_folded'))).toBe('f1');
+    expect(await page.evaluate(() => localStorage.getItem('sw.wall.tree_folded.u'))).toBe('["f1"]'); // FLOOR-SUBAREAS-2850: each person's own
     await page.reload();
     await expect(tree(page).locator('[data-place-fold="f1"]')).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 });
     await settle(page);

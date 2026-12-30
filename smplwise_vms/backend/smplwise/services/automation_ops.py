@@ -28,6 +28,7 @@ from . import automation_model as model
 from . import automation_ext as ext
 from . import automation_policy as pol
 from . import automation_scope as scope
+from . import automation_settle as settle
 from . import automation_text as text
 from . import automation_transport as tr
 from . import automation_view as view
@@ -284,7 +285,7 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
                 config: dict[str, Any] | None = None, preserved: list[str] | None = None, sensitive: bool = False, variables: dict[str, Any] | None = None,
                 skip_condition: bool | None = None, entity_id: str | None = None, run_entity: str | None = None) -> dict[str, Any]:
     """One signed `smplwise_bridge.config_item` call, made with the request's write lock released. Never retried. A transport failure or `ok: false` settles the op
-    and raises (504 `config_timeout` leaves it `unknown`)."""
+    and raises (a write or a run that may have been carried out leaves it `unknown`: 504 `config_timeout`, `outcome: unknown`)."""
     secret = ha_bridge.signing_key(w.conn)
     try:
         body = bridge_body(w, op, op_id, kind=kind, item_id=item_id, base_revision=base_revision, profile=profile, config=config, preserved=preserved, sensitive=sensitive,
@@ -303,29 +304,30 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
             store_finish(w.conn, op_id, "unknown")
             exc.details = {**(exc.details or {}), "outcome": "unknown"}  # VD2-03: may have been applied - audited allowed / unknown, the run gap stays
             raise
-        if op in RUN_OUTCOME_OPS and exc.code == "ha_unavailable" and isinstance(sent_err, str) and sent_err not in NOT_SENT_TRANSPORT_ERRORS:
+        if op in OUTCOME_OPS and exc.code == "ha_unavailable" and isinstance(sent_err, str) and sent_err not in NOT_SENT_TRANSPORT_ERRORS:
             # VD2-03: the link dropped after the request left (a read error, a closed socket): the run may have started - unknown, never "failed"
             store_finish(w.conn, op_id, "unknown")
-            raise run_outcome_unknown(sent_err) from None
-        if op in RUN_OUTCOME_OPS and exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500:
+            raise outcome_unknown(op, sent_err) from None
+        if op in OUTCOME_OPS and exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500:
             # FIX-AUTOMATION3-2571 (VD3-07): a 5xx status after the request left (a proxy 502 / 504, HA's 500 from inside the service) - unknown
             store_finish(w.conn, op_id, "unknown")
-            raise run_outcome_unknown(f"http_{int(exc.details['status'])}") from None
+            raise outcome_unknown(op, f"http_{int(exc.details['status'])}") from None
         store_finish(w.conn, op_id, "failed", error=exc.code)
-        if exc.code in NOT_SENT_CODES and (exc.code != "ha_unavailable" or op in RUN_OUTCOME_OPS or not isinstance(sent_err, str) or sent_err in NOT_SENT_TRANSPORT_ERRORS):
-            # FIX-FE4-2572 (FE4-01): what is left of these three here never reached Home Assistant (a run whose request may have left was
-            # turned into the 504 above); a save whose link dropped after the send keeps the plain answer (it may have been applied)
+        if exc.code in NOT_SENT_CODES and (exc.code != "ha_unavailable" or op in OUTCOME_OPS or not isinstance(sent_err, str) or sent_err in NOT_SENT_TRANSPORT_ERRORS):
+            # FIX-FE4-2572 (FE4-01): what is left of these three here never reached Home Assistant (a request that may have left was turned
+            # into the 504 above); only a stop whose link dropped after the send keeps the plain answer
             raise marked_not_sent(exc) from None
         raise
     finally:
         signed = None  # noqa: F841
     if not isinstance(resp, dict) or not resp.get("ok"):
         raw = str(resp.get("error") or "") if isinstance(resp, dict) else ""
-        if op in RUN_OUTCOME_OPS and _raised_mid_run(raw):
+        if op in OUTCOME_OPS and (_raised_mid_run(raw) or not raw):
             # VD2-03: the bridge's service call raised AFTER it started (the bridge answers the exception's class name): a scene's first members,
-            # a script's first steps may have run - unknown, never "failed"; a policy refusal (lower-case code) stays "failed"
+            # a script's first steps may have run - unknown, never "failed"; a policy refusal (lower-case code) stays "failed". An answer
+            # with no code at all could not be read (services/ha_client.py): the request was taken, what became of it is not said
             store_finish(w.conn, op_id, "unknown")
-            raise run_outcome_unknown(re.sub(r"[^A-Za-z0-9_.\-]", "", raw)[:60])
+            raise outcome_unknown(op, re.sub(r"[^A-Za-z0-9_.\-]", "", raw)[:60] or "bad_answer")
         err = bridge_error(resp if isinstance(resp, dict) else {"error": "bad_answer"}, op)
         store_finish(w.conn, op_id, "failed", error=err.details.get("error") or err.code)
         raise err
@@ -334,6 +336,9 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
 
 # VD2-03: the runtime ops whose lost / partial outcome is "may have run"; the transport errors that prove nothing was sent (routers/ha.py)
 RUN_OUTCOME_OPS = frozenset({"trigger", "run_script", "apply_scene"})
+# AUTOMATIONS-WRITE-UNKNOWN-2850: a write may have been carried out in the same way; its caller reads the item once (services/automation_settle.py)
+OUTCOME_OPS = RUN_OUTCOME_OPS | {"upsert", "delete", "enable", "disable"}
+WRITE_UNKNOWN_TEXT = "תשתית המערכת לא ענתה בזמן; ייתכן שהשינוי נשמר. רעננו לפני ניסיון נוסף."
 NOT_SENT_TRANSPORT_ERRORS = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout"})
 RUN_UNKNOWN_TEXT = "לא ידוע אם ההפעלה בוצעה: הקשר עם תשתית המערכת נפסק אחרי שהבקשה נשלחה. בדקו את מצב ההתקנים לפני הפעלה חוזרת."
 
@@ -344,9 +349,9 @@ def _raised_mid_run(error: str) -> bool:
     return bool(re.match(r"^[A-Z][A-Za-z0-9_]*$", error))
 
 
-def run_outcome_unknown(error: str | None) -> ApiError:
+def outcome_unknown(op: str, error: str | None) -> ApiError:
     """504 `config_timeout` (the code the automations client already reads as "may have happened"), never retryable, `outcome: unknown`."""
-    return ApiError(504, "config_timeout", RUN_UNKNOWN_TEXT, retryable=False, details={"outcome": "unknown", "error": error})
+    return ApiError(504, "config_timeout", RUN_UNKNOWN_TEXT if op in RUN_OUTCOME_OPS else WRITE_UNKNOWN_TEXT, retryable=False, details={"outcome": "unknown", "error": error})
 
 
 # FIX-FE4-2572 (deep review 2.57 fourth pass, FE4-01): the 503 answers after which nothing left the add-on - the bridge is missing, not
@@ -671,8 +676,28 @@ def _write_new(w: W, kind: str, item_id: str, j: Judgement, enabled: bool, clien
     op_id, again = begin_op(w, client_request_id, op, kind, item_id)
     if again is not None:
         return replay(w, again, "create", op, kind)
-    resp = bridge_call(w, "upsert", op_id, kind=kind, item_id=item_id, base_revision=None, profile=j.profile, config=j.config, preserved=j.preserved, sensitive=j.sensitive)
+    try:
+        twin = settle.lost_twin(w.conn, w.principal.user_id, op, op_id, kind, j.config)
+    except ApiError as exc:
+        store_finish(w.conn, op_id, "failed", error=exc.code)  # nothing was sent
+        raise
+    if twin is not None:
+        store_finish(w.conn, twin[0], "ok")
+        item_id, resp = twin[1], twin[2]
+    else:
+        resp = _send_upsert(w, op_id, kind, item_id, None, j)
     return _after_write(w, kind, item_id, resp, op_id, j, enabled=enabled, created=True, action=action, revision_before=None, status=201, trash_id=trash_id)
+
+
+def _send_upsert(w: W, op_id: str, kind: str, item_id: str, base_revision: str | None, j: Judgement) -> dict[str, Any]:
+    """The one write of an item. When its answer was lost and a read finds the item exactly as it was sent, that is the answer."""
+    try:
+        return bridge_call(w, "upsert", op_id, kind=kind, item_id=item_id, base_revision=base_revision, profile=j.profile, config=j.config, preserved=j.preserved, sensitive=j.sensitive)
+    except ApiError as exc:
+        resp = settle.written(w.conn, kind, item_id, j.config) if settle.is_unknown(exc) else None
+        if resp is None:
+            raise
+        return resp
 
 
 def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str, j: Judgement, *, enabled: bool, created: bool, action: str, revision_before: str | None,
@@ -693,8 +718,10 @@ def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str
         try:
             bridge_call(w, "disable", f"{op_id}d", kind="automation", item_id=item_id)
         except ApiError as exc:
-            warnings.append({"path": "enabled", "code": "not_disabled", "message": "האוטומציה נוצרה אך לא הושבתה; השביתו אותה ידנית."})
-            w.audit("automation.disable", "denied", kind, item_id, exc.code)
+            lost = settle.is_unknown(exc)
+            if not (lost and settle.switched(w.conn, kind, item_id, entity_id, False)):
+                warnings.append({"path": "enabled", "code": "not_disabled", "message": "האוטומציה נוצרה אך לא הושבתה; השביתו אותה ידנית."})
+                w.audit("automation.disable", "allowed" if lost else "denied", kind, item_id, exc.code, **({"outcome": "unknown"} if lost else {}))
     try:
         store.MIRROR.fetch_item(kind, item_id, w.conn, entity_id=entity_id)
     except ApiError:
@@ -793,7 +820,7 @@ def _send_update(w: W, kind: str, item_id: str, stored: dict[str, Any], revision
     op_id, again = begin_op(w, client_request_id, "update", kind, item_id)
     if again is not None:
         return replay(w, again, "update", "update", kind, item_id)
-    resp = bridge_call(w, "upsert", op_id, kind=kind, item_id=item_id, base_revision=revision, profile=j.profile, config=j.config, preserved=j.preserved, sensitive=j.sensitive)
+    resp = _send_upsert(w, op_id, kind, item_id, revision, j)
     return _after_write(w, kind, item_id, resp, op_id, j, enabled=True, created=False, action=action, revision_before=revision, status=200)
 
 
@@ -895,13 +922,18 @@ def delete(w: W, kind: str, item_id: str, base_revision: str, confirm: bool, cli
         if again is not None:
             return replay(w, again, "delete", "delete", kind, item_id)
         meta = store.meta_rows(w.conn).get((kind, item_id))
+        w.conn.execute("DELETE FROM automation_trash WHERE kind = ? AND item_id = ? AND restored_at LIKE '~deleting:%'", (kind, item_id))  # the item is here: an older delete did not happen
         trash_id, expires = trash_put(w, kind, item_id, stored, meta, facts)
         try:
             bridge_call(w, "delete", op_id, kind=kind, item_id=item_id, base_revision=revision, profile="builder", sensitive=facts["sensitive"])
         except ApiError as exc:
-            if exc.code != "config_timeout":  # a definite refusal: nothing was removed, the snapshot goes too (a timeout keeps it)
+            if not settle.is_unknown(exc):  # a definite refusal: nothing was removed, the snapshot goes too
                 w.conn.execute("DELETE FROM automation_trash WHERE id = ?", (trash_id,))
-            raise
+                raise
+            if settle.read_back(w.conn, kind, item_id)[0] != "gone":
+                # it may still be there: the copy waits out of the trash, and comes into it when the item is gone (services/automations.py)
+                w.conn.execute("UPDATE automation_trash SET restored_at = ? WHERE id = ?", (f"~deleting:{store.stamp()}", trash_id))
+                raise
         store.MIRROR.drop(w.conn, kind, item_id)
         store_finish(w.conn, op_id, "ok", item_id=item_id)
         store.publish([kind])
@@ -990,7 +1022,8 @@ def restore_trash(w: W, trash_id: str, client_request_id: str, confirm: bool = F
             # CD2-04: a restored automation comes back DISABLED - it goes live only through the enable route (confirmation, door guard, review)
             status, body = _write_new(w, kind, item_id, j, False, client_request_id, "restore", "automation.restore", trash_id=trash_id)
         except ApiError as exc:
-            w.conn.execute("UPDATE automation_trash SET restored_at = ? WHERE id = ?", (None if exc.code != "config_timeout" else f"~unknown:{store.stamp()}", trash_id))
+            lost = settle.is_unknown(exc)
+            w.conn.execute("UPDATE automation_trash SET restored_at = ?, restored_item_id = ? WHERE id = ?", (f"~unknown:{store.stamp()}" if lost else None, item_id if lost else None, trash_id))
             raise
         w.conn.execute("UPDATE automation_trash SET restored_at = ?, restored_item_id = ? WHERE id = ?", (store.stamp(), item_id, trash_id))
         if isinstance(body, dict):
@@ -1148,7 +1181,7 @@ def restore_version(w: W, kind: str, item_id: str, version_id: int, base_revisio
         op_id, again = begin_op(w, client_request_id, "update", kind, item_id)
         if again is not None:
             return replay(w, again, "update", "restore_version", kind, item_id)
-        resp = bridge_call(w, "upsert", op_id, kind=kind, item_id=item_id, base_revision=revision, profile=j.profile, config=j.config, preserved=j.preserved, sensitive=j.sensitive)
+        resp = _send_upsert(w, op_id, kind, item_id, revision, j)
         return _after_write(w, kind, item_id, resp, op_id, j, enabled=True, created=False, action="automation.restore", revision_before=revision, status=200)
 
 
@@ -1200,7 +1233,11 @@ def set_enabled(w: W, item_id: str, enable: bool, confirm: bool, client_request_
         op_id, again = begin_op(w, client_request_id, "enable" if enable else "disable", "automation", item_id)
         if again is not None:
             return replay(w, again, "toggle", "enable" if enable else "disable", "automation", item_id)
-        bridge_call(w, "enable" if enable else "disable", op_id, kind="automation", item_id=row.config_id, sensitive=facts["sensitive"])
+        try:
+            bridge_call(w, "enable" if enable else "disable", op_id, kind="automation", item_id=row.config_id, sensitive=facts["sensitive"])
+        except ApiError as exc:
+            if not (settle.is_unknown(exc) and settle.switched(w.conn, "automation", item_id, row.entity_id, enable)):
+                raise
         store.refresh_entity_state(w.conn, row.entity_id)
         store_finish(w.conn, op_id, "ok", item_id=item_id)
         store.publish(["automation"])

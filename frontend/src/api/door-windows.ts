@@ -4,7 +4,7 @@
  * the screen only shapes itself from what these answers say. Every write carries `confirmed: true` from the screen's own confirmation
  * step; the emergency start / release also carry the single-use token the server's `prepare` step returned.
  */
-import { get, post, put } from './client';
+import { COMMAND_MS, get, post, put } from './client';
 import { commandId } from './request-id';
 import type * as Wire from './generated/wire-door-windows';
 
@@ -92,7 +92,7 @@ export type RuleSaved = Omit<Wire.DwRuleSaved, 'rule'> & { rule: Rule };
 export const armRule = (id: string, armed: boolean) => post<{ rule: Rule }>(`${W}/rules/${encodeURIComponent(id)}/arm`, { armed, confirmed: true });
 export const newToken = (id: string) => post<Wire.DwToken>(`${W}/rules/${encodeURIComponent(id)}/token`, { confirmed: true });
 export const openFor = (station: string, relay: number, durationS: number) =>
-  post<Wire.DwOpenFor>(`${W}/doors/${encodeURIComponent(station)}/${relay}/open-for`, { duration_s: durationS, confirmed: true });
+  post<Wire.DwOpenFor>(`${W}/doors/${encodeURIComponent(station)}/${relay}/open-for`, { duration_s: durationS, confirmed: true }, { timeoutMs: COMMAND_MS });
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by DOORWIN2 (door windows).
 export const foreignHandled = (station: string, relay: number) => post<Wire.DwDoorHandled>(`${W}/doors/${encodeURIComponent(station)}/${relay}/foreign-handled`, { confirmed: true });
 
@@ -156,7 +156,7 @@ export const prepareRelease = (incident: Pick<Incident, 'id' | 'kind' | 'drill'>
 export const startIncident = (token: string, reason = '') =>
   post<{ incident: Incident }>(`${E}/incidents`, { confirm_token: token, confirmed: true, reason, client_request_id: commandId() });
 export const releaseIncident = (id: string, token: string) =>
-  post<{ incident: Incident }>(`${E}/incidents/${encodeURIComponent(id)}/release`, { confirm_token: token, confirmed: true, client_request_id: commandId() });
+  post<{ incident: Incident }>(`${E}/incidents/${encodeURIComponent(id)}/release`, { confirm_token: token, confirmed: true, client_request_id: commandId() }, { timeoutMs: COMMAND_MS });
 export const getIncident = (id: string) => get<{ incident: Incident }>(`${E}/incidents/${encodeURIComponent(id)}`);
 
 /** SPLITSWITCH2-297 `doors.emergency.engine_switch`: the emergency-buttons master switch (absent = on); EMROLE-295: the grant expiry
@@ -174,7 +174,7 @@ export const attest = (version: number) => post<Wire.DwAttested>(`${E}/attestati
 
 /** WKOPENUNK-295: one explicit new OPEN attempt for ONE door whose OPEN ended unknown; the person types the door's name (the server checks it) - never automatic. */
 export const retryOpenDoor = (incidentId: string, stationId: string, relay: number, confirmDoor: string) =>
-  post<{ incident: Incident }>(`${E}/incidents/${encodeURIComponent(incidentId)}/retry-open`, { station_id: stationId, relay, confirm_door: confirmDoor });
+  post<{ incident: Incident }>(`${E}/incidents/${encodeURIComponent(incidentId)}/retry-open`, { station_id: stationId, relay, confirm_door: confirmDoor }, { timeoutMs: COMMAND_MS });
 
 // ---------------------------------------------------------------- EMROLE-295: who holds the emergency-open role
 

@@ -11,8 +11,10 @@
  *   - the area tree's rows (question 4: a side panel on a wide screen, a dropdown on a laptop and a phone);
  *   - the event marks on a tile (question 8: an orange ring and a small tag for a fresh event).
  */
+import type { SubAreaRef } from '../api/sub-areas';
+import { withSubAreas, type RoomRow } from '../components/sub-area-rows';
 import { COUNT_ALL } from './wall-count';
-import { roomKey } from './wall-filter';
+import { roomKey, subKey } from './wall-filter';
 import type { PlaceRow } from './wiskey-stations-logic';
 
 /** The density keys of the regular wall (owner question 5: 42 by default on a large screen). */
@@ -221,6 +223,8 @@ interface WallRoom {
   id: string;
   name: string;
   floor_id?: string | null;
+  /** FLOOR-SUBAREAS-2850: the sub-area the room is in, on the floor of the home system. */
+  sub_area?: SubAreaRef | null;
 }
 
 const dotOf = (list: readonly TreeCamera[]): PlaceRow['dot'] => (!list.length ? null : list.every((c) => c.status === 'online') ? 'live' : list.some((c) => c.status === 'online') ? 'mixed' : 'off');
@@ -229,8 +233,10 @@ const dotOf = (list: readonly TreeCamera[]): PlaceRow['dot'] => (!list.length ? 
  * WALL-ROOMS-2630: a floor whose cameras are in rooms is a foldable row with one row per room under it (the cameras of that room placed
  * on that floor; a camera of the floor in no room is counted on the floor only); a floor without rooms stays the flat row it was.
  * After the floors: one top-level row per room that has cameras on no listed floor (a site whose cameras are not on the map gets its
- * tree from these). `collapsed` = the floors the viewer folded. A room row's id is its filter value (wall-filter.ts `roomKey`). */
-export function wallTreeRows(cams: readonly TreeCamera[], floors: readonly { id: string; name: string }[], allName: string, rooms: readonly WallRoom[] = [], collapsed: ReadonlySet<string> = new Set()): PlaceRow[] {
+ * tree from these). `collapsed` = the rows the viewer turned over (a folded floor, an opened sub-area); 'open' = all of them open, for a picker.
+ * A room row's id is its filter value (wall-filter.ts `roomKey`).
+ * FLOOR-SUBAREAS-2850: rooms of a sub-area stand under it, on each of our floors they fall on (`subKey`). */
+export function wallTreeRows(cams: readonly TreeCamera[], floors: readonly { id: string; name: string }[], allName: string, rooms: readonly WallRoom[] = [], collapsed: ReadonlySet<string> | 'open' = new Set()): PlaceRow[] {
   const rows: PlaceRow[] = [{ id: 'all', kind: 'all', name: allName, depth: 0, count: cams.length, dot: null }];
   const floorIds = new Set(floors.map((f) => f.id));
   for (const f of floors) {
@@ -241,15 +247,16 @@ export function wallTreeRows(cams: readonly TreeCamera[], floors: readonly { id:
       rows.push({ id: f.id, kind: 'area', name: f.name, depth: 0, count: inF.length, dot: dotOf(inF) });
       continue;
     }
-    const open = !collapsed.has(f.id);
+    const open = collapsed === 'open' || !collapsed.has(f.id);
     rows.push({ id: f.id, kind: 'floor', name: f.name, depth: 0, count: inF.length, dot: dotOf(inF), open });
-    if (open) for (const { r, list } of inRooms) rows.push({ id: roomKey(f.id, r.id), kind: 'area', name: r.name, depth: 1, count: list.length, dot: dotOf(list) });
+    if (open) rows.push(...withSubAreas(inRooms.map(({ r, list }) => ({ row: { id: roomKey(f.id, r.id), kind: 'area', name: r.name, depth: 1, count: list.length, dot: dotOf(list) }, sub: r.sub_area })), collapsed, (s) => subKey(f.id, s.sub_area_id)));
   }
+  const offFloor: RoomRow[] = [];
   for (const r of rooms) {
     const list = cams.filter((c) => c.room_id === r.id && !(c.floor_ids ?? []).some((id) => floorIds.has(id)));
-    if (list.length) rows.push({ id: roomKey('', r.id), kind: 'area', name: r.name, depth: 0, count: list.length, dot: dotOf(list) });
+    if (list.length) offFloor.push({ row: { id: roomKey('', r.id), kind: 'area', name: r.name, depth: 0, count: list.length, dot: dotOf(list) }, sub: r.sub_area });
   }
-  return rows;
+  return [...rows, ...withSubAreas(offFloor, collapsed, (s) => subKey('', s.sub_area_id))];
 }
 
 /** The tree / the area dropdown are worth showing: two or more floors, two or more recorders, or (WALL-ROOMS-2630) two or more rooms -

@@ -143,7 +143,7 @@ export class DevicesProtectedSwitches extends DevicesOverrideListAdmin<Protected
     if (this.error) return this.errorCard(tr('לא ניתן לטעון את המתגים'));
     if (!rows) return this.loadingCard();
     const f = this.f;
-    const list = applyFilters(rows, f);
+    const list = applyFilters(...this.narrowed(rows));
     const page = list.slice(0, this.shown);
     const floors = this.floorOptions(rows);
     const areas = this.areaOptions(rows);

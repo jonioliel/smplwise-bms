@@ -361,6 +361,7 @@ class Mirror:
         st = tr.mirror_state(conn)
         baseline = st.get("last_sync_at") is None and full
         existing = {(r["kind"], r["item_id"]): r for r in conn.execute("SELECT * FROM ha_config_items").fetchall()}
+        waiting = {(r["kind"], r["item_id"]) for r in conn.execute("SELECT kind, item_id FROM automation_trash WHERE restored_at LIKE '~deleting:%'").fetchall()}
         changed = False
         seen: set[tuple[str, str]] = set()
         for c in cands:
@@ -371,6 +372,8 @@ class Mirror:
                 conn.execute("UPDATE ha_config_items SET seen_at = ? WHERE kind = ? AND item_id = ?", (now, c.kind, c.item_id))
                 continue
             cfg = res["config"] if isinstance(res["config"], dict) else None
+            if c.key in waiting and res["status"] in ("ok", "yaml"):  # "yaml": the editor's file no longer has it
+                _settle_delete(conn, *c.key, gone=res["status"] == "yaml", now=self.now())
             if res["status"] == "ok":
                 source, reason = "ui", None
             elif res["status"] == "yaml":
@@ -386,6 +389,7 @@ class Mirror:
             for key, row in existing.items():
                 if key not in seen:
                     conn.execute("DELETE FROM ha_config_items WHERE kind = ? AND item_id = ?", key)
+                    _settle_delete(conn, *key, gone=True, now=self.now())
                     conn.execute("UPDATE automation_meta SET gone_at = COALESCE(gone_at, ?) WHERE kind = ? AND item_id = ?", (now, *key))
                     changed = True
         return changed
@@ -428,6 +432,7 @@ class Mirror:
     def drop(self, conn: sqlite3.Connection, kind: str, item_id: str) -> bool:
         now = self.stamp()
         cur = conn.execute("DELETE FROM ha_config_items WHERE kind = ? AND item_id = ?", (kind, item_id))
+        _settle_delete(conn, kind, item_id, gone=True, now=self.now())
         conn.execute("UPDATE automation_meta SET gone_at = COALESCE(gone_at, ?) WHERE kind = ? AND item_id = ?", (now, kind, item_id))
         return cur.rowcount > 0
 
@@ -612,6 +617,16 @@ MIRROR = Mirror()
 _STORM_AUDITED: dict[str, dt.datetime] = {}  # item -> when its storm was last audited (one audit row per window)
 
 
+def _settle_delete(conn: sqlite3.Connection, kind: str, item_id: str, *, gone: bool, now: dt.datetime) -> None:
+    """AUTOMATIONS-WRITE-UNKNOWN-2850: a read says what became of a delete whose answer was lost. The item is gone: its copy is in the trash. It is still
+    here an hour later: it was not deleted, and the copy is dropped. Only a read decides, never the time alone: the copy may be the only one left."""
+    if gone:
+        conn.execute("UPDATE automation_trash SET restored_at = NULL WHERE kind = ? AND item_id = ? AND restored_at LIKE '~deleting:%'", (kind, item_id))
+    else:
+        conn.execute("DELETE FROM automation_trash WHERE kind = ? AND item_id = ? AND restored_at LIKE '~deleting:%' AND substr(restored_at, instr(restored_at, ':') + 1) < ?",
+                     (kind, item_id, _iso(now - dt.timedelta(hours=1))))
+
+
 def publish(kinds: list[str]) -> None:
     ha_sync.publish({"type": "automations_changed", "kinds": sorted(set(kinds)), "ids": []})
 
@@ -739,7 +754,12 @@ def janitor(db: Database, settings: dict[str, Any]) -> dict[str, int]:
         out["runs"] = conn.execute("DELETE FROM automation_runs WHERE at < ?", (_iso(now - dt.timedelta(days=RUN_KEEP_DAYS)),)).rowcount
         out["ops"] = conn.execute("DELETE FROM automation_ops WHERE requested_at < ? AND status != 'pending'", (_iso(now - dt.timedelta(days=OP_KEEP_DAYS)),)).rowcount
         out["expired"] = expire_pending_ops(conn, now, "automation_ops")  # CD2-05: after the prune - a settled op is pruned on a later pass, never in this one
-        conn.execute("UPDATE automation_trash SET restored_at = NULL WHERE restored_at LIKE '~%' AND substr(restored_at, instr(restored_at, ':') + 1) < ?", (_iso(now - dt.timedelta(hours=1)),))
+        # AUTOMATIONS-WRITE-UNKNOWN-2850: an unanswered restore whose item is here by now was done. A waiting delete is settled by a read (_settle_delete)
+        hour = _iso(now - dt.timedelta(hours=1))
+        old = "substr(restored_at, instr(restored_at, ':') + 1) < ?"
+        conn.execute("UPDATE automation_trash SET restored_at = ? WHERE restored_at LIKE '~unknown:%' AND " + old + " AND EXISTS (SELECT 1 FROM ha_config_items c "
+                     "WHERE c.kind = automation_trash.kind AND c.item_id = automation_trash.restored_item_id)", (_iso(now), hour))
+        conn.execute("UPDATE automation_trash SET restored_at = NULL WHERE restored_at LIKE '~%' AND restored_at NOT LIKE '~deleting:%' AND " + old, (hour,))
     return out
 
 

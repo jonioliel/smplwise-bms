@@ -39,7 +39,7 @@ from ..services import energy_billing as eb
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
-from ..services import final_reading
+from ..services import final_reading, floor_sub_areas
 from ..services import meter_gaps
 from ..services import meter_places as mp
 from ..services import opening_reading
@@ -308,7 +308,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), principa
     cursors = store.cursor_info([r["id"] for r in rows])
     now, stale, manage, places = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal)
     used, began = _used(store, tz, rows, now), wstore.measured_from(conn)
-    return {"items": [_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used, began) for r in rows], "stale_after_minutes": stale // 60}
+    names = floor_sub_areas.Names(conn, principal, ws.VIEW)
+    return {"items": [{**_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used, began), **names.beside(r["eff_area_id"])} for r in rows], "stale_after_minutes": stale // 60}
 
 
 @router.get(f"{API}/meters/{{meter_id}}", **wire(W.WaterMeter))

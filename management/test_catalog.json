@@ -41570,5 +41570,1325 @@
     ],
     "executed_at": "2026-12-29",
     "notes": "Registered 2026-12-29 for 2.83.1. | 2026-12-29: PASS recorded from the release gate at 2dcb6ef5d."
+  },
+  {
+    "id": "AT-RELEASE-2850-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2850-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2850-TRAIN"
+    ],
+    "title": "The full release gate of 2.85.0 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2850 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-ALARM-SINCE-NOW-2850-1",
+    "requirement_ids": [
+      "R-ALARM-SINCE-NOW-2850-1"
+    ],
+    "task_ids": [
+      "ALARM-SINCE-NOW-2850"
+    ],
+    "title": "The alarm screen says since when, with a time",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-fix-util3-2571-ui.spec.ts tests/unit-physical-press-2830.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-ALARM-USER-CLEAN-2850-1",
+    "requirement_ids": [
+      "R-ALARM-USER-CLEAN-2850-1"
+    ],
+    "task_ids": [
+      "ALARM-USER-CLEAN-2850"
+    ],
+    "title": "The alarm card of a user opens clean",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-ALERT-TYPES-ROWS-2850-1",
+    "requirement_ids": [
+      "R-ALERT-TYPES-ROWS-2850-1"
+    ],
+    "task_ids": [
+      "ALERT-TYPES-ROWS-2850"
+    ],
+    "title": "Every alert that can go to a shift has its row on the page of the notifications",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_shift_alerts_2820.py",
+      "cd frontend && npx playwright test tests/evidence-notifications.spec.ts tests/evidence-notify-live.spec.ts tests/evidence-shift-screens-2820.spec.ts tests/lost-edits-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-AUTOMATIONS-WRITE-UNKNOWN-2850-1",
+    "requirement_ids": [
+      "R-AUTOMATIONS-WRITE-UNKNOWN-2850-1"
+    ],
+    "task_ids": [
+      "AUTOMATIONS-WRITE-UNKNOWN-2850"
+    ],
+    "title": "A change of an automation whose answer was lost is not recorded as failed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_automation_write_unknown_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-BACKUP-SIGNIN-CHOICES-2850-1",
+    "requirement_ids": [
+      "R-BACKUP-SIGNIN-CHOICES-2850-1"
+    ],
+    "task_ids": [
+      "BACKUP-SIGNIN-CHOICES-2850"
+    ],
+    "title": "The narrower choices about signing in come back on a new computer",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-BACKUP-UPLOAD-NAME-2850-1",
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-NAME-2850-1"
+    ],
+    "task_ids": [
+      "BACKUP-UPLOAD-NAME-2850"
+    ],
+    "title": "Two backup files uploaded in the same second are both kept",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_upload_name_2850.py smplwise_vms/backend/tests/test_backup.py smplwise_vms/backend/tests/test_backup_honest_2820.py smplwise_vms/backend/tests/test_backup_size_2820.py smplwise_vms/backend/tests/test_bkpfix_295.py smplwise_vms/backend/tests/test_body_limit.py smplwise_vms/backend/tests/test_once_rest_2830.py smplwise_vms/backend/tests/test_singletons_registered.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-BACKUP-UPLOAD-PARTS-2850-1",
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-PARTS-2850-1"
+    ],
+    "task_ids": [
+      "BACKUP-UPLOAD-PARTS-2850"
+    ],
+    "title": "A backup of any size is uploaded in parts",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_upload_name_2850.py smplwise_vms/backend/tests/test_backup_uploads_2820.py smplwise_vms/backend/tests/test_singletons_registered.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-backup-upload-2820.spec.ts",
+      "cd frontend && npx playwright test tests/backup-upload-parts-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-BILLS-LIST-GUESS-2850-1",
+    "requirement_ids": [
+      "R-BILLS-LIST-GUESS-2850-1"
+    ],
+    "task_ids": [
+      "BILLS-LIST-GUESS-2850"
+    ],
+    "title": "The first page of the electricity bills fits the window of a computer",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/bills-list-guess-2850.spec.ts tests/bills-pages-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-CALENDAR-REST-2850-1",
+    "requirement_ids": [
+      "R-CALENDAR-REST-2850-1"
+    ],
+    "task_ids": [
+      "CALENDAR-REST-2850"
+    ],
+    "title": "What the calendar rooms work of 2.83 left for later",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_calendar_rest_2850.py smplwise_vms/backend/tests/test_calendar_count_split_2830.py smplwise_vms/backend/tests/test_calendar_room_move_2830.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-calendar-rest-2850.spec.ts tests/unit-screens-fix-b-2520.spec.ts",
+      "cd frontend && npx playwright test tests/home-v3-p2.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-CAMERA-BIG-CSP-2850-1",
+    "requirement_ids": [
+      "R-CAMERA-BIG-CSP-2850-1"
+    ],
+    "task_ids": [
+      "CAMERA-BIG-CSP-2850"
+    ],
+    "title": "The enlarged picture of a camera card keeps its look under the strict policy",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-camera-big-csp-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-CAMERAS-OFF-ZERO-2850-1",
+    "requirement_ids": [
+      "R-CAMERAS-OFF-ZERO-2850-1"
+    ],
+    "task_ids": [
+      "CAMERAS-OFF-ZERO-2850"
+    ],
+    "title": "The tile of the disconnected cameras is red only while there is one",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-kiosk-cameras-off-2850.spec.ts tests/unit-kiosk-wall-2641.spec.ts tests/unit-medium-rest-2540.spec.ts",
+      "cd frontend && npx playwright test tests/pixel-medium-rest-2540.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-CONTACT-COMPANY-2850-1",
+    "requirement_ids": [
+      "R-CONTACT-COMPANY-2850-1"
+    ],
+    "task_ids": [
+      "CONTACT-COMPANY-2850"
+    ],
+    "title": "The company of a person, in the list and for the manager of a department",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_tickets_dept_handlers.py smplwise_vms/backend/tests/test_tickets_dept_handlers_decisions.py smplwise_vms/backend/tests/test_tickets_directory_permission.py smplwise_vms/backend/tests/test_tickets_handlers_page.py smplwise_vms/backend/tests/test_tickets_s4_directory.py smplwise_vms/backend/tests/test_vendmark_295.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-contact-company-2850.spec.ts tests/unit-select-saved-rest-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-CUSTOMER-NEW-SPEC-2850-1",
+    "requirement_ids": [
+      "R-CUSTOMER-NEW-SPEC-2850-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-NEW-SPEC-2850"
+    ],
+    "title": "The pictures of a new resident answer like the server",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_new_resident_line_2850.py",
+      "cd frontend && npx playwright test tests/evidence-customer-card-today-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FIRE-BAR-ON-TOP-2850-1",
+    "requirement_ids": [
+      "R-FIRE-BAR-ON-TOP-2850-1"
+    ],
+    "task_ids": [
+      "FIRE-BAR-ON-TOP-2850"
+    ],
+    "title": "The red bar of a fire alarm over every open window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-fire-bar-on-top-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FLOOR-LISTS-2850-1",
+    "requirement_ids": [
+      "R-FLOOR-LISTS-2850-1"
+    ],
+    "task_ids": [
+      "FLOOR-LISTS-2850"
+    ],
+    "title": "The lists of the plan editor show the selected item as it is saved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-lists-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FLOOR-MAP-UNIT-NUMBERS-2850-1",
+    "requirement_ids": [
+      "R-FLOOR-MAP-UNIT-NUMBERS-2850-1"
+    ],
+    "task_ids": [
+      "FLOOR-MAP-UNIT-NUMBERS-2850"
+    ],
+    "title": "Every unit's number in the building's picture is read",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-map-numbers-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FLOOR-MAP-UNITS-REST-2850-1",
+    "requirement_ids": [
+      "R-FLOOR-MAP-UNITS-REST-2850-1"
+    ],
+    "task_ids": [
+      "FLOOR-MAP-UNITS-REST-2850"
+    ],
+    "title": "The payments' picture reads every unit's number too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-map-numbers-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FLOOR-SUBAREAS-2850-1",
+    "requirement_ids": [
+      "R-FLOOR-SUBAREAS-2850-1"
+    ],
+    "task_ids": [
+      "FLOOR-SUBAREAS-2850"
+    ],
+    "title": "A level between a floor and its rooms",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_floor_sub_areas_2850.py smplwise_vms/backend/tests/test_floor_sub_areas_review_2850.py smplwise_vms/backend/tests/test_floor_sub_areas_rows_2850.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-sub-areas-filters-2850.spec.ts tests/unit-floor-sub-areas-home-2850.spec.ts tests/unit-floor-sub-areas-layout-2850.spec.ts tests/unit-floor-sub-areas-logic-2850.spec.ts tests/unit-floor-sub-areas-screens-2850.spec.ts tests/unit-floor-sub-areas-trees-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-FORM-LISTS-2850-1",
+    "requirement_ids": [
+      "R-FORM-LISTS-2850-1"
+    ],
+    "task_ids": [
+      "FORM-LISTS-2850"
+    ],
+    "title": "More lists of forms show the value of the form",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-form-lists-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-HOME-BILL-PERIOD-2850-1",
+    "requirement_ids": [
+      "R-HOME-BILL-PERIOD-2850-1"
+    ],
+    "task_ids": [
+      "HOME-BILL-PERIOD-2850"
+    ],
+    "title": "The electricity bill of the home app names a month only when the period is all of it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-bill-period-2850.spec.ts",
+      "cd frontend && npx playwright test tests/home-bill-period-2850.spec.ts tests/home-v3-p3.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-HOME-ONCE-2850-1",
+    "requirement_ids": [
+      "R-HOME-ONCE-2850-1"
+    ],
+    "task_ids": [
+      "HOME-ONCE-2850"
+    ],
+    "title": "One press in the home interface sends a physical action once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_home_once_2850.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-once-2850.spec.ts tests/unit-home-confirm-double-2830.spec.ts tests/unit-release-2570-home-scene.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-INTAKE-LIST-2850-1",
+    "requirement_ids": [
+      "R-INTAKE-LIST-2850-1"
+    ],
+    "task_ids": [
+      "INTAKE-LIST-2850"
+    ],
+    "title": "A waiting request shows the category that is saved on it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-intake-list-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-INTAKE-SAVE-LIMIT-2850-1",
+    "requirement_ids": [
+      "R-INTAKE-SAVE-LIMIT-2850-1"
+    ],
+    "task_ids": [
+      "INTAKE-SAVE-LIMIT-2850"
+    ],
+    "title": "A save in the approval queue ends, and says what is known",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-intake-save-limit-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-LIST-RATCHET-2850-1",
+    "requirement_ids": [
+      "R-LIST-RATCHET-2850-1"
+    ],
+    "task_ids": [
+      "LIST-RATCHET-2850"
+    ],
+    "title": "No new list in the writing that can show another value",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_build_guards_2438.py smplwise_vms/backend/tests/test_release_check.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-MAP-STATION-DOOR-2850-1",
+    "requirement_ids": [
+      "R-MAP-STATION-DOOR-2850-1"
+    ],
+    "task_ids": [
+      "MAP-STATION-DOOR-2850"
+    ],
+    "title": "A station's door on the floor map waits as long as everywhere else",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_map_station_door_2850.py smplwise_vms/backend/tests/test_wire_plans_anchors_2450.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-operate-once-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-NIGHTLY-SPECS-2850-1",
+    "requirement_ids": [
+      "R-NIGHTLY-SPECS-2850-1"
+    ],
+    "task_ids": [
+      "NIGHTLY-SPECS-2850"
+    ],
+    "title": "The browser specs that run only on request get a place to run",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_nightly_on_request_2850.py smplwise_vms/backend/tests/test_fixture_job.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-OPERATE-ONCE-2850-1",
+    "requirement_ids": [
+      "R-OPERATE-ONCE-2850-1"
+    ],
+    "task_ids": [
+      "OPERATE-ONCE-2850"
+    ],
+    "title": "One press in the full interface sends a physical action once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_operate_once_2850.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-once-2850.spec.ts tests/unit-operate-once-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-PAGER-TOUCH-2850-1",
+    "requirement_ids": [
+      "R-PAGER-TOUCH-2850-1"
+    ],
+    "task_ids": [
+      "PAGER-TOUCH-2850"
+    ],
+    "title": "The keys that turn the pages of a list have the size a finger needs",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/pager-touch-2850.spec.ts tests/layout-electricity.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-PICK-WHOLE-ROOM-2850-1",
+    "requirement_ids": [
+      "R-PICK-WHOLE-ROOM-2850-1"
+    ],
+    "task_ids": [
+      "PICK-WHOLE-ROOM-2850"
+    ],
+    "title": "A whole room or floor is marked with one press, in a schedule and in an automation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_pick_whole_room_2850.py smplwise_vms/backend/tests/test_switch_protection_reach_guard.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-pick-whole-idle-2850.spec.ts tests/unit-pick-whole-room-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-PRESENCE-COUNT-2850-1",
+    "requirement_ids": [
+      "R-PRESENCE-COUNT-2850-1"
+    ],
+    "task_ids": [
+      "PRESENCE-COUNT-2850"
+    ],
+    "title": "\"who is in the building\": the people in a place that is closed to the viewer are counted",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_presence_count_2850.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-presence-count-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-RED-SPECS-2850-1",
+    "requirement_ids": [
+      "R-RED-SPECS-2850-1"
+    ],
+    "task_ids": [
+      "RED-SPECS-2850"
+    ],
+    "title": "The specs that fell in the round of the draft of 2.85",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-operate-once-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-REPORT-PAGE-PLACES-2850-1",
+    "requirement_ids": [
+      "R-REPORT-PAGE-PLACES-2850-1"
+    ],
+    "task_ids": [
+      "REPORT-PAGE-PLACES-2850"
+    ],
+    "title": "The public report page keeps its places free",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_report_page_places_2850.py smplwise_vms/backend/tests/test_sticker_flood_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-RESIDENT-CARD-LOW-PHONE-2850-1",
+    "requirement_ids": [
+      "R-RESIDENT-CARD-LOW-PHONE-2850-1"
+    ],
+    "task_ids": [
+      "RESIDENT-CARD-LOW-PHONE-2850"
+    ],
+    "title": "The card of a resident is whole on a low phone",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/bills-new-number-2800.spec.ts tests/customer-strip-one-frame-2820.spec.ts tests/evidence-tenants-residents-2690.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-REVIEW-FIXES-2850-1",
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2850-1"
+    ],
+    "task_ids": [
+      "REVIEW-FIXES-2850"
+    ],
+    "title": "Four small corrections after the review of the draft of 2.85",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py smplwise_vms/backend/tests/test_backup_upload_name_2850.py smplwise_vms/backend/tests/test_report_page_places_2850.py smplwise_vms/backend/tests/test_review_fixes_2850.py smplwise_vms/backend/tests/test_update_switch_restore_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-REVIEW-FIXES-UI-2850-1",
+    "requirement_ids": [
+      "R-REVIEW-FIXES-UI-2850-1"
+    ],
+    "task_ids": [
+      "REVIEW-FIXES-UI-2850"
+    ],
+    "title": "Three findings of the review of the 2.85 screens",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-backup-upload-end-2850.spec.ts tests/unit-disarm-two-panels-2850.spec.ts tests/unit-emergency-never-waits-2850.spec.ts tests/unit-media-save-two-2850.spec.ts tests/unit-operate-once-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-ROLE-LISTS-2850-1",
+    "requirement_ids": [
+      "R-ROLE-LISTS-2850-1"
+    ],
+    "task_ids": [
+      "ROLE-LISTS-2850"
+    ],
+    "title": "A list whose options change shows the value of the form",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-role-lists-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SELECT-REFUSED-2850-1",
+    "requirement_ids": [
+      "R-SELECT-REFUSED-2850-1"
+    ],
+    "task_ids": [
+      "SELECT-REFUSED-2850"
+    ],
+    "title": "A list that saves at once shows the value that is saved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts tests/unit-select-refused-2850.spec.ts tests/unit-select-refused-rest-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SELECT-SAVED-REST-2850-1",
+    "requirement_ids": [
+      "R-SELECT-SAVED-REST-2850-1"
+    ],
+    "task_ids": [
+      "SELECT-SAVED-REST-2850"
+    ],
+    "title": "Three more lists show the value that is saved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_energy_tou_billing.py smplwise_vms/backend/tests/test_tickets_s4_directory.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts tests/unit-select-refused-2850.spec.ts tests/unit-select-refused-rest-2850.spec.ts tests/unit-select-saved-rest-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SELECT-SELECTED-2850-1",
+    "requirement_ids": [
+      "R-SELECT-SELECTED-2850-1"
+    ],
+    "task_ids": [
+      "SELECT-SELECTED-2850"
+    ],
+    "title": "A list shows the value that is saved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-select-selected-2850.spec.ts",
+      "cd frontend && npx playwright test tests/select-shows-saved-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SEND-ONCE-2820-1",
+    "requirement_ids": [
+      "R-SEND-ONCE-2820-1"
+    ],
+    "task_ids": [
+      "SEND-ONCE-2820"
+    ],
+    "title": "A send pressed again after a lost answer leaves once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_send_once_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-send-once-2820.spec.ts",
+      "cd frontend && npx playwright test tests/lost-edits-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SHIFT-AREA-SWITCH-2850-1",
+    "requirement_ids": [
+      "R-SHIFT-AREA-SWITCH-2850-1"
+    ],
+    "task_ids": [
+      "SHIFT-AREA-SWITCH-2850"
+    ],
+    "title": "The page access screen reads the switch of the shift area",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-screens-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SIGN-OUT-WAIT-2850-1",
+    "requirement_ids": [
+      "R-SIGN-OUT-WAIT-2850-1"
+    ],
+    "task_ids": [
+      "SIGN-OUT-WAIT-2850"
+    ],
+    "title": "What the user sees while a sign-out waits for the server",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-fe-safety-fix-2520.spec.ts",
+      "cd frontend && npx playwright test tests/sign-out-wait-2850.spec.ts tests/evidence-arx-sessions.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-SPEC-LANE-CHECK-2850-1",
+    "requirement_ids": [
+      "R-SPEC-LANE-CHECK-2850-1"
+    ],
+    "task_ids": [
+      "SPEC-LANE-CHECK-2850"
+    ],
+    "title": "What the full gate of 2.83 said after four hours, said in seconds",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_gate_spec_lane_2850.py smplwise_vms/backend/tests/test_gate_always_run.py",
+      "cd frontend && npx playwright test tests/evidence-plan-package.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-STEP-UP-LOCAL-METHOD-2850-1",
+    "requirement_ids": [
+      "R-STEP-UP-LOCAL-METHOD-2850-1"
+    ],
+    "task_ids": [
+      "STEP-UP-LOCAL-METHOD-2850"
+    ],
+    "title": "Asking on the local network also needs an authenticator code",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_step_up_local_method_2850.py smplwise_vms/backend/tests/test_settings_patch_audit_order.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-local-code-note-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-UPDATE-SWITCH-RESTORE-2850-1",
+    "requirement_ids": [
+      "R-UPDATE-SWITCH-RESTORE-2850-1"
+    ],
+    "task_ids": [
+      "UPDATE-SWITCH-RESTORE-2850"
+    ],
+    "title": "\"install updates from Arx\" that was off is off on a new computer",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py smplwise_vms/backend/tests/test_update_switch_restore_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-UPGRADE-REHEARSAL-2850-1",
+    "requirement_ids": [
+      "R-UPGRADE-REHEARSAL-2850-1"
+    ],
+    "task_ids": [
+      "UPGRADE-REHEARSAL-2850"
+    ],
+    "title": "The upgrade rehearsal knows a backup that holds the shift teams",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The rehearsal of an upgrade (scripts/upgrade_rehearsal.py of its own branch) from 2.81.2 and from 2.82.0"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-29 for 2.85.0. 2026-12-29: moved to 2.86."
+  },
+  {
+    "id": "AT-ISSUE-DIALOG-EN-2850-1",
+    "requirement_ids": [
+      "R-ISSUE-DIALOG-EN-2850-1"
+    ],
+    "task_ids": [
+      "ISSUE-DIALOG-EN-2850"
+    ],
+    "title": "The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/bill-no-pay-details-2830.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-RESTORE-ONE-MESSAGE-2850-1",
+    "requirement_ids": [
+      "R-RESTORE-ONE-MESSAGE-2850-1"
+    ],
+    "task_ids": [
+      "RESTORE-ONE-MESSAGE-2850"
+    ],
+    "title": "A restore that failed or was refused is told in one message on the page of the backups and not in two",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/backup-restore-stopped-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-TESTS-YEAR-TURN-2850-1",
+    "requirement_ids": [
+      "R-TESTS-YEAR-TURN-2850-1"
+    ],
+    "task_ids": [
+      "TESTS-YEAR-TURN-2850"
+    ],
+    "title": "The customer specs have a clock of their own, so the turn of the year does not change them. Tests only",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-amounts-2790.spec.ts tests/customer-figures-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   }
 ]

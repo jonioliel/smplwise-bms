@@ -6,6 +6,15 @@ import { editorShared } from './automation-editor-css';
 import { entityIcon, sensitiveLabel, type EditorEnv } from './automation-editor-logic';
 import { tr } from '../i18n/msg/automation';
 import { countHtml } from '../i18n/count-html';
+import { pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
+
+/** PICK-WHOLE-ROOM-2850: a press on a heading marks its devices. `fits`: the ones this request can hold together with what is chosen already; `note`: that rule in words. */
+export interface WholeRule {
+  fits: (e: CatalogEntity, selected: readonly string[]) => boolean;
+  note?: (selected: readonly string[]) => string;
+  /** A device that fits, and that a press on a whole place still leaves for a press of its own. */
+  alone?: (e: CatalogEntity, selected: readonly string[]) => boolean;
+}
 
 /**
  * CR-017 S4: "בחירת מכשירים" - the picker of the builder (floor -> area -> device, search), scoped to what the caller may use. The list is the
@@ -26,6 +35,11 @@ export class AutomationEntityPicker extends LitElement {
   @property({ attribute: false }) where: ((e: CatalogEntity) => boolean) | null = null;
   @property({ attribute: false }) selected: string[] = [];
   @property({ type: Boolean }) multi = true;
+  /** The headings mark a whole room or floor; null = plain headings (a trigger, a condition). */
+  @property({ attribute: false }) whole: WholeRule | null = null;
+  /** Why the choice does not fit (the editor counts); shown beside "done". */
+  @property() over = '';
+  @state() private wholeUsed = false;
   @state() private q = '';
 
   static styles = [
@@ -115,6 +129,39 @@ export class AutomationEntityPicker extends LitElement {
       .prow:hover {
         background: var(--dv-surface-3);
       }
+      /* the heading as a row of the menu: its box stands in the column of the devices' own */
+      .prow.whole {
+        min-block-size: var(--sw-check-touch);
+        font: inherit;
+        color: inherit;
+      }
+      .prow.whole .n {
+        color: var(--dv-text-2);
+        font-weight: var(--sw-fw-regular);
+      }
+      .prow.whole[aria-checked='mixed'] .ck {
+        background: var(--dv-accent);
+        border-color: var(--dv-accent);
+      }
+      h5:has(.whole) {
+        margin: 0;
+      }
+      .left,
+      .note {
+        margin: 0;
+        padding-inline: calc(var(--sw-s-1) + var(--sw-s-1h));
+        font-size: var(--sw-fs-xs);
+        color: var(--dv-text-2);
+      }
+      .pf small {
+        display: block;
+        font-size: var(--sw-fs-xs);
+      }
+      .pf .over {
+        display: block;
+        color: var(--sw-danger);
+        font-size: var(--sw-fs-sm);
+      }
       .prow .rg {
         display: grid;
         place-items: center;
@@ -184,6 +231,40 @@ export class AutomationEntityPicker extends LitElement {
     if (!this.multi) this.done();
   }
 
+  private setAll(ids: string[]) {
+    this.selected = ids;
+    this.dispatchEvent(new CustomEvent('picker-change', { detail: { ids }, bubbles: true, composed: true }));
+  }
+
+  private markOf(rule: WholeRule, list: CatalogEntity[]): WholeMark {
+    return wholeMark(list, new Set(this.selected), (e) => rule.fits(e, this.selected), (e) => e.class !== null || e.one_by_one || !!rule.alone?.(e, this.selected));
+  }
+
+  private press(m: WholeMark) {
+    if (m.on < m.ids.length) this.wholeUsed = true;
+    this.setAll(pressWhole(this.selected, m));
+  }
+
+  /** The heading of a room or a floor. With `whole` it is a row of the menu that marks its devices; without devices to mark, or without a place, it is a plain one. */
+  private heading(id: string | null, name: unknown, label: string, list: CatalogEntity[], floor = false) {
+    const cls = floor ? 'floor' : '';
+    const pre = floor ? icon('layers') : nothing;
+    const rule = this.multi && id !== null ? this.whole : null;
+    const m = rule ? this.markOf(rule, list) : null;
+    const lines = m && !floor ? this.leftLine(m) : nothing;
+    if (!m?.ids.length) return html`<h5 class=${cls}>${pre}${name}</h5>${lines}`;
+    const all = m.on === m.ids.length;
+    return html`<h5 class=${cls}><button class="prow whole" type="button" role="menuitemcheckbox" aria-label=${label} aria-checked=${all ? 'true' : m.on ? 'mixed' : 'false'} data-whole=${id ?? ''} @click=${() => this.press(m)}>
+        ${pre}<span class="nm">${name}</span><span class="n">${tr('{n} מתוך {count}', { n: m.on, count: m.ids.length })}</span><span class="ck">${all ? icon('check') : m.on ? icon('minus') : nothing}</span>
+      </button></h5>
+      ${lines}`;
+  }
+
+  /** What a press on the place leaves for a press of their own. */
+  private leftLine(m: WholeMark) {
+    return m.left ? html`<p class="left" data-whole-left>${m.left === 1 ? tr('התקן אחד לא נכלל. מסמנים אותו בנפרד.') : tr('{n} התקנים לא נכללו. מסמנים אותם אחד אחד.', { n: m.left })}</p>` : nothing;
+  }
+
   private done() {
     this.dispatchEvent(new CustomEvent('picker-done', { bubbles: true, composed: true }));
   }
@@ -209,17 +290,19 @@ export class AutomationEntityPicker extends LitElement {
     let list = pickerEntities(env.catalog.entities, env.scope, { purpose: 'target', ...this.filter, q: this.q });
     if (this.where) list = list.filter(this.where);
     const groups = groupPicker(list);
-    const manyFloors = groups.filter((g) => g.floor).length > 1;
+    const named = groups.filter((g) => g.floor).length;
+    const wide = (rooms: number) => (this.whole ? showsFloor(named, rooms) : named > 1);
     return html`<div class="ph">
         <label class="search">${icon('search')}<input type="search" data-picker-search placeholder=${tr('חיפוש מכשיר')} aria-label=${tr('חיפוש מכשיר')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
         ${env.scoped ? html`<span class="tag acc">${icon('layers')}${env.catalog.floors[0]?.name ?? ''}</span>` : nothing}
       </div>
       <div class="pb" role="menu" aria-label=${tr('בחירת מכשירים')}>
-        ${groups.map((g) => html`${manyFloors && g.floor ? html`<h5 class="floor">${icon('layers')}${g.floor.name}</h5>` : nothing}
-          ${g.areas.map((a) => html`<div><h5>${a.area ? a.area.name : html`${icon('home')}${tr('כל הבית')}`}</h5>${a.entities.map((e) => this.row(e))}</div>`)}`)}
+        ${this.whole?.note && this.markOf(this.whole, list).ids.length ? html`<p class="note" data-kind>${this.whole.note(this.selected)}</p>` : nothing}
+        ${groups.map((g) => html`${g.floor && wide(g.areas.length) ? this.heading(g.floor.id, g.floor.name, tr('כל ההתקנים: {name}', { name: g.floor.name }), g.areas.flatMap((a) => a.entities), true) : nothing}
+          ${g.areas.map((a) => html`<div>${a.area ? this.heading(a.area.id, a.area.name, tr('כל ההתקנים: {name}', { name: a.area.name }), a.entities) : this.heading(null, html`${icon('home')}${tr('כל הבית')}`, '', a.entities)}${!a.area && g.floor && this.whole && this.multi && wide(g.areas.length) ? this.leftLine(this.markOf(this.whole, a.entities)) : nothing}${a.entities.map((e) => this.row(e))}</div>`)}`)}
         ${list.length ? nothing : html`<div class="none">${tr('לא נמצאו מכשירים')}</div>`}
       </div>
-      <div class="pf"><span class="cnt">${countHtml(this.selected.length, tr('נבחרו'), (v) => html`<em>${v}</em>`)}</span><button class="btn primary sm" type="button" data-picker-done @click=${this.done}>${icon('check')}${tr('סיום')}</button></div>`;
+      <div class="pf"><span class="cnt">${countHtml(this.selected.length, tr('נבחרו'), (v) => html`<em>${v}</em>`)}${this.over ? html`<span class="over" role="alert" data-over>${this.over}</span>` : this.wholeUsed ? html`<small data-fixed-list>${tr('נבחרו ההתקנים שיש שם עכשיו. התקן חדש לא יצטרף לבד.')}</small>` : nothing}</span><button class="btn primary sm" type="button" data-picker-done @click=${this.done}>${icon('check')}${tr('סיום')}</button></div>`;
   }
 }
 

@@ -70,7 +70,7 @@ for (const lost of ['202', '504'] as const) {
   test(`the quick create stays open and says that it is not known (${lost}); the next press makes it`, async ({ page }) => {
     const st = await open(page, '/devices/schedules', lost);
     const scr = page.locator('sw-app devices-schedules');
-    await expect(scr.locator('[data-sched-grid]')).toBeVisible();
+    await expect(scr.locator('[data-sched-grid]')).toBeVisible({ timeout: 20_000 }); // the first draw of the page, on a busy machine
     await scr.locator('[data-new-schedule]').first().click();
     const dlg = scr.locator('schedule-create-dialog');
     await dlg.locator('[data-create-tab="quick"]').click();

@@ -319,6 +319,7 @@ LEFT_OUT = {
     ("#/system/infra", "events.read"): "the events section of the test report",
     ("#/system/infra", "tickets.view"): "the tickets section of the test report",
     ("#/system/access", "energy.view"): "the meters named beside an area",
+    ("#/system/unmapped", "energy.view"): "the list of the meters, which asks for it at its entrance: this page only adds one",
     ("#/tenants/inquiries", "devices.read"): "the device of a ticket opened from an inquiry",
     **{(f"#/infra/generator/{tab}", "devices.read"): "the device of a maintenance task" for tab in ("live", "alerts", "charts", "history", "log")},
     ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",

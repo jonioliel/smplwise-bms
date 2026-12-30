@@ -17,7 +17,8 @@ test('SCR-04: home "my bookings" - one date of a series sends its local key; onl
   expect(occurrenceKey({ recurring: true }), 'a date without a key cannot be cancelled alone').toBeNull();
   expect(occurrenceKey({ recurring: false, local_start: '2026-12-03T18:00' }), 'a single booking is itself').toBeNull();
   expect(cancelBody('confirmed', 'r3', '2026-12-03T18:00')).toEqual({ revision: 'r3', scope: 'occurrence', occurrence_start: '2026-12-03T18:00' });
-  expect(cancelBody('confirmed', 'r3', null), 'the whole series (chosen): no scope, the server default').toEqual({ revision: 'r3' });
+  expect(cancelBody('confirmed', 'r3', null, true), 'the whole series (chosen) is named: a date that was moved has an entry of its own').toEqual({ revision: 'r3', scope: 'series' });
+  expect(cancelBody('confirmed', 'r3', null), 'a single booking: no scope').toEqual({ revision: 'r3' });
   expect(cancelBody('pending', 'r3', '2026-12-03T18:00'), 'a withdrawal is the whole request').toEqual({ revision: 'r3' });
 });
 

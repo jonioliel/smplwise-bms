@@ -94,7 +94,7 @@ test.describe('MULTI-BUILDING-HOME-2500 home interface', () => {
       if (BEFORE) return;
       // Q65: nothing set and no device choice -> the first building; the chip names it
       await openHome(page, 'r/home');
-      expect(await text(page, '.tb-bld')).toEqual(['מגדל א']);
+      await expect.poll(() => text(page, '.tb-bld')).toEqual(['מגדל א']);
       // Q66: the house-wide off names the building
       expect((await text(page, '.nowbar .nb-off')).join(' ')).toContain('כבה הכל במגדל א');
       // the building sheet (Q64: "כל הבניינים" hidden by default)

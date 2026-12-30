@@ -12,6 +12,7 @@ import { appBoots } from './helpers/app-ready';
 //   - RTL and phone width on every project: the page and the card are right-to-left, nothing overflows horizontally, the buttons are
 //     inside the viewport and tall enough to press.
 // Shots -> docs/design/evidence/device-cards-verify/. Needs the Vite DEV server; run through run_smart spec.
+//   --project=desktop --project=tablet --project=mobile
 const EVIDENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/device-cards-verify');
 
 async function open(page: Page, query = '') {

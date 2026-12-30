@@ -162,12 +162,12 @@ def status(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
 def doors(range: str = Query("7d", max_length=8), start: str | None = Query(None, alias="from", max_length=40), end: str | None = Query(None, alias="to", max_length=40),  # noqa: A002
           principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Door openings without a matching entry event, per door the caller sees (insights.read; door and time only)."""
-    from ..services import insights_doors
+    from ..services import floor_sub_areas, insights_doors
 
     _off(conn, ic.SW_DOORS)
     scope = ic.Scope(conn, principal, ic.READ)
     lo, hi = _range(range, start, end)
-    out = insights_doors.report(conn, scope, lo, hi)
+    out = insights_doors.report(conn, scope, lo, hi, names=floor_sub_areas.Names(conn, principal, ic.READ))
     audit(conn, actor=principal, action="insights.doors.read", decision="allowed", resource_type="insights", resource_id="doors",
           details={"doors": len(out["doors"]), "unexplained": out["total"]["unexplained"], "range_s": hi - lo})
     return out
@@ -178,12 +178,12 @@ def waste(request: Request, range: str = Query("7d", max_length=8), start: str |
           end: str | None = Query(None, alias="to", max_length=40), principal: Principal = Depends(current_principal_ro),
           conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Lights / air conditioning on in empty rooms or at night, and night consumption anomalies (insights.read; room level only)."""
-    from ..services import insights_waste
+    from ..services import floor_sub_areas, insights_waste
 
     _off(conn, ic.SW_WASTE)
     scope = ic.Scope(conn, principal, ic.READ)
     lo, hi = _range(range, start, end)
-    out = insights_waste.report(conn, _store(request), scope, lo, hi)
+    out = insights_waste.report(conn, _store(request), scope, lo, hi, names=floor_sub_areas.Names(conn, principal, ic.READ))
     audit(conn, actor=principal, action="insights.waste.read", decision="allowed", resource_type="insights", resource_id="waste",
           details={"items": len(out["devices"]["items"]), "anomalies": len(out["energy"]["items"]), "range_s": hi - lo})
     return out

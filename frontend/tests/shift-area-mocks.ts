@@ -82,7 +82,7 @@ export interface AreaOpts {
   /** the shift ended for the reader after this many saved answers */
   endsAfter?: number;
   /** alerts that the server knows and the page of the notifications has no controls for */
-  sources?: readonly { key: string; label: string; category: string; kind: string }[];
+  sources?: readonly { key: string; label: string; category: string; severity: string; kind: string }[];
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 /** `over`: the time to end the shift has gone by. `more`: alerts that came after the first; `teams`: what the server holds, for a save by somebody else. */
@@ -126,7 +126,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         { key: 'opening.left_open', name: 'דלת / חלון נשארו פתוחים', kind: 'doors', severity: 'alert', rule: false, on: false }] }, // one that the page of the notifications has a row for
   };
   for (const s of o.sources ?? []) {
-    if (!st.settings.alert_choices.some((c) => c.key === s.key)) st.settings.alert_choices.push({ key: s.key, name: s.label, kind: s.kind as AlertKind, severity: 'critical', rule: false, on: false });
+    if (!st.settings.alert_choices.some((c) => c.key === s.key)) st.settings.alert_choices.push({ key: s.key, name: s.label, kind: s.kind as AlertKind, severity: s.severity as 'critical', rule: false, on: false });
   }
   let race = !!o.race;
   let losing = !!o.lostAnswer;
@@ -206,7 +206,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   const demo = resetNotifyMock();
   const policies = async () => {
     const own = await demo.policies();
-    return [...own, ...(o.sources ?? []).filter((s) => !own.some((p) => p.source === s.key)).map((s) => ({ ...own[0], source: s.key, label: s.label, category: s.category, severity: 'critical' }))];
+    return [...own, ...(o.sources ?? []).filter((s) => !own.some((p) => p.source === s.key)).map((s) => ({ ...own[0], source: s.key, label: s.label, category: s.category, severity: s.severity }))];
   };
   await page.route('**/api/v1/notify/**', async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/notify\//, '');

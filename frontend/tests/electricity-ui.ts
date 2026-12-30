@@ -89,6 +89,15 @@ export function watchErrors(page: Page): { expectNone: () => void } {
   return { expectNone: () => expect(errs, 'page / console errors').toEqual([]) };
 }
 
+/** ISSUE-DIALOG-EN-2850: a press without a reason issues nothing, and the field is marked. That the press also goes to the field is in unit-issue-reason-2850.spec.ts. */
+export async function notWithoutReason(page: Page, dialog: Locator): Promise<void> {
+  await dialog.locator('[data-confirm]').click();
+  await expect(dialog.locator('[data-issue-reason]')).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('[data-issue-reason-error]')).toBeVisible();
+  await expect(dialog.locator('[data-confirm]')).toBeVisible();
+  await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+}
+
 export const phone = (info: TestInfo): boolean => info.project.name === 'mobile';
 
 /** Clicks a visually hidden control (the radio / checkbox of a row, opacity 0) the way a tap on its row does, whatever the viewport. */

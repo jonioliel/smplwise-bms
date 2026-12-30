@@ -9,7 +9,7 @@ import { seen } from '../../components/seen';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
 import { billPager, BillPages, billsOfOne } from '../../electricity/bill-pages';
-import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
+import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, longest, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import '../../electricity/bills-not-made';
@@ -92,6 +92,7 @@ export class WaterBillsPage extends LitElement {
   @state() private events: BillEvent[] = [];
   @state() private dlg: Dlg = '';
   @state() private reason = '';
+  @state() private reasonAsked = false;
   @state() private how: How = 'email';
   @state() private busy = false;
   /** the last PDF request of this bill failed */
@@ -209,6 +210,7 @@ export class WaterBillsPage extends LitElement {
     this.dlg = d;
     this.error = '';
     this.reason = '';
+    this.reasonAsked = false;
     this.how = 'email';
   }
 
@@ -248,6 +250,10 @@ export class WaterBillsPage extends LitElement {
   }
 
   private issue(b: Bill) {
+    if (lacksReason(this.told, this.reason)) {
+      this.reasonAsked = true;
+      return;
+    }
     void this.act(async () => {
       const done = await waterBilling.issue(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
       this.about = await this.readAbout(done);
@@ -443,9 +449,9 @@ export class WaterBillsPage extends LitElement {
     const ask = asks(this.told);
     const empty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${asksToPay(b.snapshot.paid_before, b.snapshot.credit) ? wt('pTotal') : billSum}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}${creditRows(b.snapshot.credit)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : this.issue(b))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
+      <elec-dialog heading=${wt('dIssueTitle')} row ?tight=${longest(this.told)} ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${asksToPay(b.snapshot.paid_before, b.snapshot.credit) ? wt('pTotal') : billSum}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}${creditRows(b.snapshot.credit)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text), this.reasonAsked)}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : this.issue(b))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dIssued')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => (this.dlg = '')}>
         ${this.alsoOf(b)}${err}

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { build } from 'esbuild';
-import { readFileSync } from 'node:fs';
+import { build, type Plugin } from 'esbuild';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRONT_SETTLE_MS } from '../../src/components/incoming-call-logic';
@@ -9,13 +9,26 @@ import { FRONT_SETTLE_MS } from '../../src/components/incoming-call-logic';
 const TESTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ORIGIN = 'http://arx.test';
 
+/** `import.meta.glob('...', { eager: true })` belongs to Vite: here it becomes the imports it stands for (the pages of electricity and water). */
+const globs: Plugin = {
+  name: 'eager-globs',
+  setup: (b) =>
+    b.onLoad({ filter: /[\\/]src[\\/]screens[\\/][a-z-]+\.ts$/ }, ({ path: file }) => {
+      const text = readFileSync(file, 'utf8');
+      if (!text.includes('import.meta.glob(')) return undefined;
+      const contents = text.replace(/import\.meta\.glob\('([^']+)', \{ eager: true \}\);/g, (_, pattern: string) =>
+        globSync(pattern, { cwd: path.dirname(file) }).sort().map((f) => `import './${f.replaceAll('\\', '/')}';`).join(' '));
+      return { contents, loader: 'ts' };
+    }),
+};
+
 const bundled = new Map<string, string>();
 /** The files of the application by address; in parts, because modules that wait for one another do not start inside one file. */
 async function bundle(): Promise<Map<string, string>> {
   if (!bundled.size)
     for (const f of (await build({
       entryPoints: { app: path.join(TESTS, '../src/main.ts') },
-      bundle: true, splitting: true, outdir: TESTS, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(TESTS, '../tsconfig.json'), logLevel: 'error',
+      bundle: true, plugins: [globs], splitting: true, outdir: TESTS, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(TESTS, '../tsconfig.json'), logLevel: 'error',
       loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
       define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
     })).outputFiles) bundled.set(`/${path.basename(f.path)}`, f.text);

@@ -442,6 +442,7 @@ test.describe('CU3-08: the alarm screen never shows the last read as current', (
     await expect(page.locator('security-alarm [data-alarm-stale-note]')).toHaveCount(0); // one miss is not yet "not current"
     await call(page, 'security-alarm', 'load', true);
     await expect(page.locator('security-alarm [data-alarm-stale-note="server"]')).toBeVisible();
+    await expect(page.locator('security-alarm [data-alarm-stale-note="server"]')).toContainText(/אין קשר לשרת מאז \d{2}:\d{2}\./); // ALARM-SINCE-NOW-2850: a time, not "now"
     a.down = false;
     await call(page, 'security-alarm', 'load', true);
     await expect(page.locator('security-alarm [data-alarm-stale-note]')).toHaveCount(0);

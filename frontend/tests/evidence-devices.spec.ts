@@ -681,8 +681,9 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     // DEVICES-LIVE-REDS-2670: six tabs (ראשי, אבטחה, מפה, מולטימדיה, WisKey and - since CR-023, 3199b4c9e 04.10 - תשתיות for a holder of
     // energy.view who may manage meters, as this admin) and the user avatar share the bar; 7d9cd1581 (04.10) made seven items fit
     // (nav.bottom.crowded). No item may be pushed out of the viewport, overlap its neighbour, or make the bar scroll.
+    // SHIFT-NAV-2820: the shift is an area beside security, and the bar shows the first five areas, "more" and the avatar.
     const items = bottom.locator(':scope > a, :scope > button');
-    expect(await bottom.locator(':scope > a').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav')))).toEqual(['devices', 'security', 'explore', 'multimedia', 'wiskey', 'infra']);
+    expect(await bottom.locator(':scope > a').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav')))).toEqual(['devices', 'security', 'shift', 'explore', 'multimedia']);
     await expect(items).toHaveCount(7);
     await expect(bottom).toHaveClass(/\bcrowded\b/);
     await expect(bottom.locator(':scope > :last-child')).toHaveAttribute('data-nav-me', '');
@@ -850,6 +851,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await row.locator('sw-button[data-control="open"]').click();
     await expect(row.locator('sw-button[data-control="open"]')).toHaveText('לאשר פתיחה?');
     expect(bodies).toEqual([]); // the first tap only arms
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await row.locator('sw-button[data-control="open"]').click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toMatchObject({ allowed_action_id: 'cover.open_cover', confirmation_grant: 'confirmed' });
@@ -1354,6 +1356,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     // state (tilt, not position) - honestly "sent", never "confirmed"
     await row.locator('sw-button[data-control="open-tilt"]').click();
     await expect(row.locator('sw-button[data-control="open-tilt"]')).toHaveText('לאשר פתיחת הטיה?');
+    await page.waitForTimeout(600); // OPERATE-ONCE-2850: a second tap sooner than half a second is a double tap
     await row.locator('sw-button[data-control="open-tilt"]').click();
     await expect(row.locator('[data-cmd-status="sent"]')).toContainText('נשלח', { timeout: 8000 });
     // the top position is untouched by any of this

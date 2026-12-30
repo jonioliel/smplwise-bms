@@ -18,7 +18,8 @@ import { waterCss } from '../../water/styles';
 import { alertOf, kindLabel, lateMark, m3OfL, meterChip, METER_KINDS, nightText, type Late } from '../../water/ui';
 import { wt } from '../../water/i18n';
 import { fmtM3 } from '../../water/billing-format';
-import { spotOf, spotText } from '../../electricity/unit-name';
+import { SUB_PREFIX } from '../../components/sub-area-rows';
+import { spotOf, spotText, subAreaOf } from '../../electricity/unit-name';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
 
@@ -151,6 +152,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected inArea(m: Meter, area: string): boolean {
+    if (area.startsWith(SUB_PREFIX)) return subAreaOf(m)?.sub_area_id === area.slice(SUB_PREFIX.length);
     const floor = area.startsWith('floor:') ? area.slice(6) : null;
     return floor !== null ? (m.floor_id ?? '') === floor : areaKey(m) === area;
   }

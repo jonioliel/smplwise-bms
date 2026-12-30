@@ -25,6 +25,7 @@ LOCAL_PURGE_WORD = confirm_words.he("privacy_local_purge")  # REL2140 M-1: typed
 LOCAL_ONLY_IDENTITY_KEYS = ("security.local_public_url", "security.local_passkey_first", "security.local_passkey_android")
 LOCAL_ONLY_HE = "שינוי ההגדרה הזו אפשרי רק בגישה מקומית: פתחו את המערכת מתוך Home Assistant או ברשת המקומית."
 
+STEP_UP_LOCAL_HE = "כדי לבקש אישור גם ברשת המקומית צריך קוד מאפליקציית אימות. מוסיפים אותו ב״החשבון שלי״. עד אז ״גם ברשת המקומית״ נשאר כבוי, כי מפתח טלפון ומפתח גישה לא תמיד עובדים שם."
 
 def _local_only_identity_key(conn: sqlite3.Connection, request: Request, principal: Principal, key: str) -> None:
     """USR2 review RELEASE_264 F4 (and the P2B/P3 review's F9): the settings that shape WHO can sign in to an Arx-only identity - the
@@ -213,6 +214,22 @@ def factor_reset_channel(patch: Patch) -> None:
         raise field_error(LOCAL_ONLY_HE, [key], code="local_only", status=403, legacy={"field": key})
     audit(conn, actor=principal, action="security.factor_reset_channel", decision="allowed", resource_type="installation", resource_id="*",
           request_id=_rid(request), details={"to": changes[key]})
+
+
+def step_up_on_the_local_network(patch: Patch) -> None:
+    """STEP-UP-LOCAL-METHOD-2850: asking again on the local network begins only when the person who begins it has an authenticator code,
+    the method that answers from every browser (a phone key answers in the app, a passkey at the public address). The two switches are
+    read together, as they will be stored: it begins when the second of them goes on. What is on already, and switching off, pass."""
+    from ...services import second_factor, step_up
+
+    changes, conn, request, principal = patch.changes, patch.conn, patch.request, patch.principal
+    on = changes.get(step_up.STEP_UP_KEY, "on" if step_up.enabled(conn) else "off") != "off"
+    local = changes.get(step_up.LOCAL_KEY, "on" if step_up.local_channel(conn) else "off") == "on"
+    if not (on and local) or (step_up.enabled(conn) and step_up.local_channel(conn)) or second_factor.is_enrolled(conn, principal.user_id):
+        return
+    audit(conn, actor=principal, action=step_up.LOCAL_KEY, decision="denied", resource_type="installation", resource_id="*",
+          reason="no_code", request_id=_rid(request), details={"to": "on"})
+    raise field_error(STEP_UP_LOCAL_HE, [step_up.LOCAL_KEY], code="step_up_local_needs_code", status=409)
 
 
 def local_purge(patch: Patch) -> None:

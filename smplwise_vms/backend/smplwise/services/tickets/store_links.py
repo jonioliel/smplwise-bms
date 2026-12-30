@@ -121,6 +121,13 @@ def erase_contact(conn: sqlite3.Connection, contact_id: str, tombstone: str) -> 
     )
 
 
+def contact_names(conn: sqlite3.Connection, contact_ids: list[str]) -> dict[str, str]:
+    if not contact_ids:
+        return {}
+    marks, vals = _in(contact_ids)
+    return {r[0]: r[1] for r in conn.execute(f"SELECT id, display_name FROM ticket_contacts WHERE id IN ({marks})", vals).fetchall()}
+
+
 def persons_of(conn: sqlite3.Connection, vendor_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(
         "SELECT * FROM ticket_contacts WHERE vendor_id = ? AND erased_at IS NULL ORDER BY display_name", (vendor_id,)).fetchall()]

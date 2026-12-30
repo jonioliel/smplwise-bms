@@ -4,11 +4,12 @@
  * shell exactly as under Ingress (same API, same principal model, same screens).
  */
 import { setUnauthorizedHandler } from '../api/client';
-import { ArxAuthError, dropOrphanSeed, loadRemoteConfig, nativeReasonOf, refreshOutcome, remoteConfig, resume, startBackground, takeSignOutReason, type RefreshOutcome } from './auth';
+import { ArxAuthError, dropOrphanSeed, endSession, loadRemoteConfig, nativeReasonOf, noteUnconfirmed, refreshOutcome, remoteConfig, resume, signOutUnconfirmed, startBackground, takeSignOutReason, type RefreshOutcome } from './auth';
 import type { ArxReconnect } from './arx-reconnect';
 import './arx-reconnect'; // in the start-up chunk itself: it is shown exactly when nothing more can be fetched
 import { notifyNativeSignedOut } from './native-app';
 import { mountShell } from './pre-gate';
+import { signingOut } from './signing-out';
 import { inAndroidApp } from './android-app';
 import { localMe, welcomeToken, welcomeUser } from './local-auth';
 import { lit } from '../i18n/local-identity';
@@ -49,7 +50,7 @@ async function startApp(me?: Awaited<ReturnType<typeof localMe>>): Promise<void>
   // platform restarts) the sign-in is kept, the request fails like an offline one and the refresh retries by itself
   setUnauthorizedHandler(async () => {
     const r = await refreshOutcome();
-    if (r === 'ended') window.location.reload();
+    if (r === 'ended' && !signingOut()) window.location.reload(); // SIGN-OUT-WAIT-2850: a sign-out in progress loads the page itself, with its own words
     return r === 'retry' ? 'unreachable' : r === 'ok';
   });
   startBackground((reason) => {
@@ -74,6 +75,7 @@ function showLogin(notice: string, kind: 'info' | 'error', mode: '' | 'local' = 
   login.recoveryReenrol = remoteConfig().recovery_reenrol === true; // MFA-SCREENS-2510: the Q14 hook, off unless a server says on
   login.addEventListener('arx-signed-in', (e) => {
     login.remove();
+    noteUnconfirmed(false);
     // FLAKES-2700: a sign-in through the platform's own login is never a local user's (null = no lookup); only a local sign-in is looked up
     void startApp((e as CustomEvent<{ platform?: boolean } | null>).detail?.platform ? null : undefined);
   });
@@ -156,8 +158,11 @@ async function startFromStored(): Promise<void> {
       showReconnect();
       return;
     }
-    // USR2: an Arx-only identity keeps no tokens in this page - its HttpOnly cookie is the session
-    if (remoteConfig().local_identity) {
+    // SIGN-OUT-WAIT-2850: the user signed out here and the server did not confirm it: ask once more, and never walk back in by the cookie
+    if (signOutUnconfirmed()) {
+      if ((await endSession()) && notice === 'logout_unconfirmed') notice = 'logout';
+    } else if (remoteConfig().local_identity) {
+      // USR2: an Arx-only identity keeps no tokens in this page - its HttpOnly cookie is the session
       const me = await localMe();
       if (me && !me.local_identity?.gate) {
         stopReconnect();

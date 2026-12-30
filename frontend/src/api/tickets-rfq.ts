@@ -15,6 +15,7 @@
  * (attachments, per-vendor channel / code choice at invite time, the invitation preview, the created order's link).
  */
 import { ApiError, api, del, get, patch, post, put, resourceUrl, upload } from './client';
+import { sendOnce } from './request-memo';
 import { isApi } from './session';
 import type { LineInput, LineKind, StoredLine, VatMode } from './tickets-costs';
 import { lazy, lazyAdapter } from './demo-load';
@@ -693,7 +694,11 @@ const rest: RfqBackend = {
   cancel: (id, revision, reason, notify) => post<RfqDetail>(`${R}/${enc(id)}/cancel`, { revision, notify, ...(reason ? { reason } : {}) }),
   close: (id, revision) => post<RfqDetail>(`${R}/${enc(id)}/close`, { revision }),
   messages: (id, vendorId) => get<{ items: RfqMessage[] }>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/messages`),
-  writeMessage: (id, vendorId, text, notify, source) => post<RfqMessageAnswer>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/messages`, { text, notify, ...(source ? { source } : {}) }),
+  writeMessage: (id, vendorId, text, notify, source) => {
+    const route = `${R}/${enc(id)}/vendors/${enc(vendorId)}/messages`;
+    const body = { text, notify, ...(source ? { source } : {}) };
+    return sendOnce(route, body, (client_request_id) => post<RfqMessageAnswer>(route, { ...body, client_request_id })); // SEND-ONCE-2820
+  },
   setThreshold: (departmentId, minor) => put(`${R}/departments/${enc(departmentId)}`, { second_approval_minor: minor }),
   createOrder: (id, awardId, body) => post<RfqOrderAnswer>(`${R}/${enc(id)}/awards/${enc(awardId)}/order`, body),
   orderPreview: (id, awardId, window) => get<RfqOrderPreview>(`${R}/${enc(id)}/awards/${enc(awardId)}/order/preview${window?.work_from

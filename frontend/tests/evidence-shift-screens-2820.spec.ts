@@ -1297,14 +1297,14 @@ test.describe('an alert that goes on waking everybody', () => {
     await expect.poll(() => placed(page)).toEqual(['opening.left_open']);
     await shot(page, 'ring-alert');
   });
-  /** The critical alerts that can go to a shift, as the server lists them: tests/test_shift_alerts_2820.py of the backend fails when this file is behind. */
-  const critical = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/shift-critical-alerts.json', import.meta.url)), 'utf8')) as NonNullable<AreaOpts['sources']>;
+  /** The alerts that can go to a shift, of every severity, as the server lists them: tests/test_shift_alerts_2820.py of the backend fails when this file is behind. */
+  const all = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/shift-alerts.json', import.meta.url)), 'utf8')) as NonNullable<AreaOpts['sources']>;
   const bare = (page: Page) => page.locator('sw-app system-notifications [data-mark-row]');
   for (const en of [false, true]) {
-    test(`every critical alert of a shift can be marked, and a row without controls has its name and its mark: ${en ? 'en' : 'he'}`, async ({ page }) => {
-      const st = await open(page, '/system/notifications', { sources: critical, en, dark: en });
-      await expect.poll(async () => [...new Set(await placed(page))].sort()).toEqual([...critical.map((s) => s.key), 'opening.left_open'].sort());
-      expect(await bare(page).count()).toBeGreaterThan(20);
+    test(`every alert of a shift can be marked, and a row without controls has its name and its mark: ${en ? 'en' : 'he'}`, async ({ page }) => {
+      const st = await open(page, '/system/notifications', { sources: all, en, dark: en });
+      await expect.poll(async () => [...new Set(await placed(page))].sort()).toEqual(all.map((s) => s.key).sort());
+      expect(await bare(page).count(), 'the page has its own controls for some of them').toBeGreaterThan(50);
       await expect(bare(page).locator('sw-toggle, sw-segmented, sw-field, select, .ch')).toHaveCount(0);
       const row = bare(page).filter({ has: page.locator('shift-ring-mark[key="door.emergency.started"]') });
       await expect(row).toContainText('מצב חירום בדלתות');
@@ -1325,7 +1325,7 @@ test.describe('an alert that goes on waking everybody', () => {
     });
   }
   test('without a team no row is added for a mark', async ({ page }) => {
-    await open(page, '/system/notifications', { sources: critical, teams: 0 });
+    await open(page, '/system/notifications', { sources: all, teams: 0 });
     await expect(page.locator('sw-app system-notifications [data-pol-row]').first()).toBeVisible();
     await expect(bare(page).first()).toBeAttached();
     await expect.poll(() => bare(page).evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);

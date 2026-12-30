@@ -21,10 +21,13 @@ export const asks = (found: BeforeIssue | null): boolean => !!found?.revision;
 export const REASON_MAX = 300;
 export const lacksReason = (found: BeforeIssue | null, reason: string): boolean => !!found?.reason_required && !reason.trim();
 
-export function reasonField(found: BeforeIssue | null, reason: string, write: (text: string) => void): TemplateResult | typeof nothing {
+/** `asked`: the bill was to be issued without the reason. The field is then marked, and components/first-fault.ts goes to it. */
+export function reasonField(found: BeforeIssue | null, reason: string, write: (text: string) => void, asked: boolean): TemplateResult | typeof nothing {
   if (!found?.reason_required) return nothing;
+  const bad = asked && lacksReason(found, reason);
   return html`<div class="fld"><label for="ir">${tr('למה מנפיקים בכל זאת')}</label>
-    <textarea id="ir" data-issue-reason rows="2" maxlength=${REASON_MAX} aria-required="true" placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${reason} @input=${(e: Event) => write((e.target as HTMLTextAreaElement).value)}></textarea></div>`;
+    <textarea id="ir" data-issue-reason class=${bad ? 'err' : ''} rows="2" maxlength=${REASON_MAX} aria-required="true" aria-invalid=${bad ? 'true' : 'false'} placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${reason} @input=${(e: Event) => write((e.target as HTMLTextAreaElement).value)}></textarea>
+    ${bad ? html`<div class="msg" role="alert" data-issue-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>`;
 }
 
 /** Opens the correction of an issued bill: the draft that is there, or a new one. */
@@ -68,6 +71,9 @@ function payMissingNotice(): TemplateResult {
   const may = energyAccess().manage && canOpen(href.settings('business'));
   return html`<div data-pay-missing>${alertBox('warn', html`<div class="row"><span class="grow">${tr('הדייר לא יראה איך לשלם, כי פרטי התשלום עוד לא מולאו.')}</span>${may ? html`<sw-button size="sm" data-pay-missing-go @click=${() => go(route.settings('business'))}>${tr('לפרטי התשלום')}</sw-button>` : nothing}</div>`)}</div>`;
 }
+
+/** Everything that is long at once: other bills, readings, and no payment details. The dialog then stands its parts closer. */
+export const longest = (found: BeforeIssue | null): boolean => !!found && found.pay_missing && found.billed.length > 0 && found.readings.length > 0;
 
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {

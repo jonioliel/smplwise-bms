@@ -238,7 +238,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
     cameras = {r["id"]: dict(camera_row(r), recorder_enabled=not is_disabled(r["recorder_id"]))
                for r in store.cameras_in_order(conn)
                if r["id"] not in hidden and (cam_scope.allows(r["id"]) or (placeable is not None and placeable.allows(r["id"])))}
-    from ..services import ha_bridge, ha_history, ha_sync
+    from ..services import ha_bridge, ha_history, ha_sync, intercom_doors
 
     # CR-009: the members of a shared room anchored on another floor are read like the floor's own
     entity_ids = sorted({a["resource_id"] for a in [*anchors, *(m[0] for m in mirrored)] if a["resource_type"] == "ha_entity"} - map_hidden)
@@ -270,11 +270,14 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
             # CR-TIMESCRUB101 section 6: with the time scrub on, the past of presence sensors needs history.presence - the bundle
             # at an instant must not hand out what the snapshot locks (flag off: exactly today's bundle)
             hide_past_presence = timescrub.enabled(read_settings(conn)) and not authorize(conn, principal, "history.presence", ("floor", floor_id)).allowed
+        station_doors = intercom_doors.wiskey_lock_ids(conn)
         for r in store.entities(conn, entity_ids):
             e = ha_sync.entity_row(r)
             if hide_past_presence and timescrub.layer_of(r["domain"], r["device_class"], r["entity_id"], None) == "presence":
                 states_at[r["entity_id"]] = {"state": None, "changed_at": None, "known": False, "reason": "לא מורשה", "source": "vms"}
             e["alarm_managed"] = e["entity_id"] in managed
+            if e["entity_id"] in station_doors:
+                e["wiskey_door"] = True  # MAP-STATION-DOOR-2850: as in the devices list - display only, the map waits longer for its answer
             e["actions"] = ha_bridge.actions_for(e["domain"]) if (can_control and not at_iso and not e["alarm_managed"] and e["entity_id"] not in refused) else []
             if at_iso:
                 # historical bundle: the live state is not the answer; state_at is (known only when the history covers t)

@@ -10,13 +10,12 @@ import { html, nothing } from 'lit';
 import { registerScreen, type ExtOvl, type HomeHost } from './home-ext';
 import { hi } from './home-icons';
 import { loadScenes, type HDoor, type HScene } from './home-api';
-import { lockDoor } from './home-actions';
 import { ARM_WORD } from './home-v3-words';
-import { followAlarmAction } from './home-alarm-follow';
+import { sendAlarm } from './home-alarm-follow';
 import { sw } from './home-p2-ui';
 import { rid } from './home-p2-api';
 import { armNeedsCode, sceneSuggestions, type Suggestion } from './home-favgrid';
-import { CODE_ERROR_LABEL, panelAction, type AlarmPanel } from '../api/alarm';
+import type { AlarmAction, AlarmPanel } from '../api/alarm';
 import { httpAutomations, type ItemDetail, type SceneDraft } from '../api/automations';
 import { ApiError, describeError } from '../api/client';
 import { canAnywhere } from '../api/session';
@@ -37,13 +36,6 @@ export async function afterScene(h: HomeHost, s: HScene): Promise<void> {
   if (!list.length || h.ovl) return;
   nx.list = list;
   h.ovl = { type: 'ext', mod: 'scene2500', kind: 'next' } as ExtOvl;
-}
-
-function arm(h: HomeHost, p: AlarmPanel, mode: string, code?: string) {
-  h.ovl = null;
-  void panelAction(p.entity_id, mode as never, { confirmed: true, code })
-    .then((rec) => followAlarmAction(h, rec, mode)) // SCREENS-FIX-A-2520 (SCR-06): "sent" until the panel confirms
-    .catch((err) => h.toast(err instanceof ApiError && CODE_ERROR_LABEL[err.code] ? CODE_ERROR_LABEL[err.code] : describeError(err)));
 }
 
 /** The next offer, or the dialog closes. */
@@ -119,14 +111,14 @@ registerScreen((h: HomeHost) => ({
       const n = nx.list[0];
       if (!n) { h.ovl = null; return; }
       if (n.kind === 'lock') {
-        for (const d of n.doors) void lockDoor(d).then((o) => { if (!o.ok) h.toast(o.note || tr('הדלת לא ננעלה.')); });
+        for (const d of n.doors) void h.lockDoor(d)?.then((o) => { if (!o.ok && !o.superseded) h.toast(o.note || tr('הדלת לא ננעלה.'), null, o.unknown ? 'warn' : ''); });
         h.toast(n.doors.length === 1 ? tr('{name} ננעלת', { name: n.doors[0].name }) : tr('הדלתות ננעלות'));
         step(h);
         return;
       }
       nx.list = [];
-      if (armNeedsCode(n.panel)) { h.ovl = { type: 'code', title: `${ARM_WORD[n.mode]}: ${n.panel.name}`, code: '', error: '', run: (c: string) => arm(h, n.panel, n.mode, c) }; return; }
-      arm(h, n.panel, n.mode);
+      if (armNeedsCode(n.panel)) { h.ovl = { type: 'code', title: `${ARM_WORD[n.mode]}: ${n.panel.name}`, code: '', error: '', run: (c: string) => sendAlarm(h, n.panel, n.mode as AlarmAction, c) }; return; }
+      sendAlarm(h, n.panel, n.mode as AlarmAction);
     },
     scSuggest: () => { h.saveMyLayout({ scene_suggest: !suggestOn(h) }); },
     scEdit: (el) => {

@@ -70,7 +70,7 @@ function accessChoice(h: SystemDiagnostics, s: WiskeyScreen, saved = false): 'wi
 function rowHideWiskey(h: SystemDiagnostics, api: boolean) {
   return html`<div class="row"><span class="lbl">${tr('הצג את WisKey במערכת')}<span class="muted">${tr('הסתרה מסירה את כל אזור WisKey מהניווט לכל המשתמשים, ללא תלות בתפקיד; הבחירות למסכים הבודדים למטה חלות רק כשהאזור מוצג')}</span></span>
         <sw-field class="ctl"><select data-set-hide-wiskey ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('ui.hide_wiskey', (e.target as HTMLSelectElement).value)}>
-          <option value="false" ?selected=${String(h.value('ui.hide_wiskey') ?? 'false') !== 'true'}>${tr('מוצג')}</option><option value="true" ?selected=${String(h.value('ui.hide_wiskey') ?? 'false') === 'true'}>${tr('מוסתר')}</option>
+          <option value="false" .selected=${String(h.value('ui.hide_wiskey') ?? 'false') !== 'true'}>${tr('מוצג')}</option><option value="true" .selected=${String(h.value('ui.hide_wiskey') ?? 'false') === 'true'}>${tr('מוסתר')}</option>
         </select></sw-field></div>`;
 }
 
@@ -78,8 +78,8 @@ function rowsScreens(h: SystemDiagnostics, api: boolean) {
   return ACCESS_SCREENS.map(
     (a) => html`<div class="row"><span class="lbl">${a.label}<span class="muted">${a.detail} · <span class="ltr">${a.href}</span></span></span>
           <sw-field class="ctl"><select data-set-access-ui=${a.screen} ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set(`access.ui.${a.screen}`, (e.target as HTMLSelectElement).value as 'wiskey' | 'smplwise')}>
-            <option value="wiskey" ?selected=${accessChoice(h, a.screen) === 'wiskey'}>${tr('WisKey (מוטמע)')}</option>
-            <option value="smplwise" ?selected=${accessChoice(h, a.screen) === 'smplwise'}>Arx</option>
+            <option value="wiskey" .selected=${accessChoice(h, a.screen) === 'wiskey'}>${tr('WisKey (מוטמע)')}</option>
+            <option value="smplwise" .selected=${accessChoice(h, a.screen) === 'smplwise'}>Arx</option>
           </select></sw-field></div>`,
   );
 }
@@ -87,7 +87,7 @@ function rowsScreens(h: SystemDiagnostics, api: boolean) {
 function rowPhoneEmbed(h: SystemDiagnostics, api: boolean) {
   return html`<div class="row"><span class="lbl">${tr('הטמעה גם באפליקציית הטלפון (ניסיוני)')}<span class="muted">${tr('כבוי: באפליקציית הטלפון WisKey לא מוטמע - מוצג המסך של Arx או הערה, עם "פתח ב-WisKey". מופעל: Arx מעביר את ההזדהות של האפליקציה לתשתית המערכת שבתוך המסגרת. אם ההזדהות לא מצליחה, המסך חוזר לבד להתנהגות הרגילה.')}</span></span>
         <sw-field class="ctl"><select data-set-phone-embed ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('access.phone_embed', (e.target as HTMLSelectElement).value)}>
-          <option value="false" ?selected=${String(h.value('access.phone_embed') ?? 'false') !== 'true'}>${tr('כבוי')}</option><option value="true" ?selected=${String(h.value('access.phone_embed') ?? 'false') === 'true'}>${tr('מופעל')}</option>
+          <option value="false" .selected=${String(h.value('access.phone_embed') ?? 'false') !== 'true'}>${tr('כבוי')}</option><option value="true" .selected=${String(h.value('access.phone_embed') ?? 'false') === 'true'}>${tr('מופעל')}</option>
         </select></sw-field></div>`;
 }
 
@@ -97,7 +97,7 @@ function rowLayout(h: SystemDiagnostics, api: boolean) {
   const v = parseAccessLayout(h.value(ACCESS_LAYOUT_KEY));
   return html`<div class="row" data-access-layout-row><span class="lbl">${t.label}<span class="muted">${t.text}</span></span>
         <sw-field class="ctl"><select data-set-access-layout aria-label=${t.label} ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set(ACCESS_LAYOUT_KEY, parseAccessLayout((e.target as HTMLSelectElement).value))}>
-          ${ACCESS_LAYOUTS.map((l) => html`<option value=${l} ?selected=${v === l}>${l === ACCESS_LAYOUT_DEFAULT ? `${t[l]} ${t.defaultMark}` : t[l]}</option>`)}
+          ${ACCESS_LAYOUTS.map((l) => html`<option value=${l} .selected=${v === l}>${l === ACCESS_LAYOUT_DEFAULT ? `${t[l]} ${t.defaultMark}` : t[l]}</option>`)}
         </select></sw-field></div>`;
 }
 

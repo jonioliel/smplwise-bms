@@ -144,6 +144,7 @@ export class ExplorePresence extends LitElement {
     .who small { color: var(--sw-text-2); font-size: var(--sw-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .src { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-text-3); font-size: var(--sw-fs-xs); flex: none; text-align: end; }
     .muted { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+    .closed { flex: none; margin: 0; color: var(--sw-text); font-size: var(--sw-fs-sm); }
     .counts { display: grid; gap: 6px; overflow: auto; flex: 1; min-block-size: 0; }
     .counts div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 4px; border-block-end: 1px solid var(--sw-border); }
     .counts b { font-variant-numeric: tabular-nums; }
@@ -293,6 +294,12 @@ export class ExplorePresence extends LitElement {
     </div>`;
   }
 
+  /** PRESENCE-COUNT-2850: the people in a place that is closed to the viewer - in the total above, and here without a name or a floor. */
+  private closedNote(d: PeopleResponse) {
+    const n = d.totals.closed ?? 0;
+    return n ? html`<p class="closed" data-presence-closed>${pt('closedNote', { n })}</p>` : nothing;
+  }
+
   private mapPanel(d: PeopleResponse) {
     const f = d.floors.find((x) => x.floor_id === this.floor);
     const zones = occupancyZones(this.bundle, f);
@@ -305,7 +312,7 @@ export class ExplorePresence extends LitElement {
         : nothing}
       <div class="stage">
         ${!d.floors.length
-          ? html`<div class="center">${pt('noFloors')}</div>`
+          ? html`<div class="center">${d.totals.closed ? '' : pt('noFloors')}</div>`
           : this.mapError
             ? html`<div class="center">${this.mapError}</div>`
             : !this.bundle
@@ -379,7 +386,7 @@ export class ExplorePresence extends LitElement {
       return page(html`<div class="empty" data-state="no-places"><div class="art"><sw-icon name="map" size="34"></sw-icon></div><h2>${pt('noPlacesTitle')}</h2><p>${pt('noPlacesBody')}</p>
         ${manage ? html`<a href=${PRESENCE_PLACES_HREF} data-presence-places-empty>${pt('noPlacesLink')}</a>` : nothing}</div>`);
     }
-    return page(html`${this.kpis(d)}
+    return page(html`${this.kpis(d)}${this.closedNote(d)}
       <sw-segmented data-presence-seg label=${`${pt('mapView')} / ${pt('listView')}`} value=${this.phoneView} @change=${(e: CustomEvent<SegmentedChange>) => { this.phoneView = e.detail.value as 'map' | 'list'; }}
         .options=${[{ value: 'map', label: pt('mapView') }, { value: 'list', label: pt('listView') }]}></sw-segmented>
       <div class="body" data-view=${this.phoneView}>${this.mapPanel(d)}${this.listPanel(d)}</div>`);

@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { customersOf } from '../src/customer-card/fixtures';
 import type { Customer } from '../src/customer-card/model';
 import { residents } from './customer-card-residents-mock';
+import { previewWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { ADMIN } from './page-access-fixtures';
 import { at, installPageAccessMock } from './page-access-mock';
@@ -87,6 +88,13 @@ async function newResident(page: Page, project: string, unit: string, look: Look
   return form;
 }
 
+/** CUSTOMER-NEW-SPEC-2850: who may put another customer in the place of the one there is comes from the server (`turns`), and whoever keeps only the residents may not. */
+const residentsAlone = (page: Page) => page.route('**/api/v1/customers/preview', (route) => {
+  const body = route.request().postDataJSON() as { unit_id?: string; customer: { accounts?: unknown[] } };
+  const answer = previewWire(body.unit_id ?? '', body.customer);
+  return route.fulfill({ json: { ...answer, customers: answer.customers.map((c) => ({ ...c, turns: false })) } });
+});
+
 /** On a desktop the whole form is seen at once: nothing of it is under a scroll. */
 const seenWhole = async (form: Locator, project: string) => {
   if (project !== 'desktop') return;
@@ -107,6 +115,7 @@ for (const look of LOOKS) {
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await residents(page, true, look[0]);
+    await residentsAlone(page);
     await page.reload();
     const free = await newResident(page, project, 'u407', look, 'תמר ניב');
     await expect(free.locator('customer-of-card [data-makes]')).toHaveAttribute('data-makes', /customer/);

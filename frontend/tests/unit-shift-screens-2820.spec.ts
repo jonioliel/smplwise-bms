@@ -4,7 +4,7 @@ import { fitRows, type FitCap } from '../src/components/fit-rows';
 import { heightOf, linesOf, packTeams, partsOf } from '../src/shift/board-fit';
 import { inOrder, instantOf, offText, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
 import { draftOf, emptyDraft, moved, patternOf, peopleOf } from '../src/shift/team-draft';
-import { AREA_TABS, SHIFT_HREF, applyShift, applyShiftAccess, areaDot, shiftModuleOn, visibleAreas, visibleTabs, type Can } from '../src/shell/nav';
+import { AREA_TABS, SHIFT_HREF, applyShift, applyShiftAccess, areaDot, pageSwitchedOff, shiftModuleOn, visibleAreas, visibleTabs, type Can } from '../src/shell/nav';
 
 // SHIFT-SCREENS-2820: the pure parts of the shift area, and what the shell shows by GET /shift/access.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-shift-screens-2820.spec.ts --workers=1
@@ -18,13 +18,13 @@ test.afterEach(() => { applyShiftAccess(null); applyShift(false); });
 
 test('the server says who has the area and which tabs: a member of a team needs no role', () => {
   expect(ids(visibleAreas(true, NONE))).not.toContain('shift');
-  applyShiftAccess({ tabs: ['now', 'board', 'team'], waiting: '' });
+  applyShiftAccess({ enabled: true, tabs: ['now', 'board', 'team'], waiting: '' });
   expect(shiftModuleOn()).toBe(true);
   expect(ids(visibleAreas(true, NONE))).toContain('shift');
   expect(ids(visibleTabs(AREA_TABS.shift, true, NONE))).toEqual(['now', 'board', 'team']);
-  applyShiftAccess({ tabs: ['now'], waiting: '' });
+  applyShiftAccess({ enabled: true, tabs: ['now'], waiting: '' });
   expect(ids(visibleTabs(AREA_TABS.shift, true, NONE))).toEqual(['now']);
-  applyShiftAccess({ tabs: [], waiting: '' });
+  applyShiftAccess({ enabled: true, tabs: [], waiting: '' });
   expect(ids(visibleAreas(true, () => true))).not.toContain('shift');
 });
 
@@ -35,10 +35,29 @@ test('a server without the area: the summary alone, by its switch and its permis
   expect(visibleAreas(true, () => true).find((a) => a.id === 'shift')?.href).toBe(SHIFT_HREF);
 });
 
+test('SHIFT-AREA-SWITCH-2850: the switches of the installation say whether a page of the area is on; the menu follows the person', () => {
+  const pages = ['#/shift/now', '#/shift/board', '#/shift/team'];
+  const off = () => pages.map((h) => pageSwitchedOff(h));
+  const menu = () => ids(visibleTabs(AREA_TABS.shift, true, NONE));
+  expect(off(), 'a server without the area, and no summary').toEqual([true, true, true]);
+  applyShift(true);
+  expect(off(), 'a server without the area: the summary alone').toEqual([false, true, true]);
+  applyShiftAccess({ enabled: false, tabs: [], waiting: '' });
+  expect(off(), 'the area is off, the summary is on').toEqual([false, true, true]);
+  applyShift(false);
+  expect(off(), 'both are off').toEqual([true, true, true]);
+  for (const tabs of [[], ['now'], ['now', 'board', 'team']]) {
+    applyShiftAccess({ enabled: true, tabs, waiting: '' });
+    expect(off(), `the area is on, tabs: ${tabs.join()}`).toEqual([false, false, false]);
+    expect(menu()).toEqual(tabs);
+    expect(ids(visibleAreas(true, NONE)).includes('shift')).toBe(tabs.length > 0);
+  }
+});
+
 test('the area carries a dot while an alert or a swap waits', () => {
-  applyShiftAccess({ tabs: ['now'], waiting: '' });
+  applyShiftAccess({ enabled: true, tabs: ['now'], waiting: '' });
   expect(areaDot('shift')).toBe(false);
-  applyShiftAccess({ tabs: ['now'], waiting: 'warn' });
+  applyShiftAccess({ enabled: true, tabs: ['now'], waiting: 'warn' });
   expect(areaDot('shift')).toBe(true);
 });
 

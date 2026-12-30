@@ -213,7 +213,7 @@ export class MaintTagsPage extends LitElement {
           const task = this.tasks.find((x) => `task:${x.id}` === v);
           this.draft = { ...this.draft, target: v, label: this.draft.label || task?.title || '' };
         }}>
-          <option value="" ?selected=${!this.draft.target} disabled>${mt('tagFor')}</option>
+          <option value="" .selected=${!this.draft.target} disabled>${mt('tagFor')}</option>
           <optgroup label=${mt('tagTask')}>${this.tasks.map((t) => html`<option value=${`task:${t.id}`}>${t.title} · ${kindText(t.kind)}</option>`)}</optgroup>
           ${devices.length ? html`<optgroup label=${mt('tagDevice')}>${devices.map(([id, name]) => html`<option value=${`entity:${id}`}>${name}</option>`)}</optgroup>` : nothing}
         </select></div>

@@ -1224,9 +1224,9 @@ export class SystemNotifications extends LitElement {
     // NN1: the recorder's own sources (recorder offline, recorder storage, camera lost) are not offered without an NVR
     const shown = cap('nvr') ? this.policies : this.policies.filter((p) => !needsNvrSource(p.source));
     const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...REACH_SOURCES, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES, ...BILL_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
-    // SHIFT-FIXES-2820: a critical alert that this page has no controls for can still be marked for everybody. Its name comes from the server; it is chosen elsewhere who gets it
+    // SHIFT-FIXES-2820, ALERT-TYPES-ROWS-2850: an alert that this page has no controls for can still be marked for everybody, whatever its severity. Its name comes from the server
     const listed = new Set(groups.flatMap((g) => g.rows.map((x) => x.policy.source)));
-    const bare = shown.filter((p) => p.severity === 'critical' && !listed.has(p.source));
+    const bare = shown.filter((p) => !listed.has(p.source));
     const marks = (g: MatrixGroup) => bare.filter((p) => (groups.find((x) => x.category === p.category) ?? groups[groups.length - 1]) === g);
     const mark = (p: NotifyPolicy) => html`<shift-ring-mark key=${p.source} name=${p.label ?? p.source}></shift-ring-mark>`;
     const total = shown.length;

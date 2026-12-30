@@ -63,6 +63,8 @@ export interface CommandOptions {
   /** BUILDING-SCOPE-CONTROL-2351: the building whose view the control is in (a multi-building site) - the server refuses a device of another
    * building. ''/absent = the request exactly as before. */
   building?: string;
+  /** OPERATE-ONCE-2850: a door that a station opens (the row's `wiskey_door`): its answer is waited for longer. */
+  stationDoor?: boolean;
 }
 
 /** DomusUI's own per-domain optimistic timeouts (extraction s7), recorded here in code as the task asks. */
@@ -223,7 +225,7 @@ export async function runCommand<T>(
     : () => undefined;
   const deadline = Date.now() + domainTimeoutMs(domain);
   try {
-    let a = await runAction(entityId, actionId, args, opts.confirmed === true, opts.building ?? '');
+    let a = await runAction(entityId, actionId, args, opts.confirmed === true, opts.building ?? '', opts.stationDoor === true);
     answerMs = Math.round(performance.now() - t0);
     if (done) {
       // DOOR-RESULT-2630: a WisKey door's lock entity can report "unlocked" before the door path answers - the answer still words the

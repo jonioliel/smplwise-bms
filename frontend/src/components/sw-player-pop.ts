@@ -102,7 +102,7 @@ export class SwPlayerPop extends LitElement {
       inset-inline: 0;
       inset-block-end: 0;
       inline-size: 100%;
-      max-block-size: 86dvh;
+      max-block-size: min(86dvh, calc(100dvh - var(--sw-fire-room)));
       border-radius: var(--sw-r-xl) var(--sw-r-xl) 0 0;
       border-block-end: 0;
       padding-block-end: calc(var(--sw-s-4) + env(safe-area-inset-bottom, 0rem));

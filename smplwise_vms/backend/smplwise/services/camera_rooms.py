@@ -22,10 +22,13 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..db import now_iso
 from ..errors import ApiError
+
+if TYPE_CHECKING:
+    from .floor_sub_areas import Names
 
 STANDALONE = "standalone"  # services/camera_sources.STANDALONE (not imported: that module pulls go2rtc and the source sealing)
 
@@ -147,11 +150,11 @@ def resolve(conn: sqlite3.Connection, camera_ids: Iterable[str] | None = None, *
 
 # ---------------------------------------------------------------- the list's rooms
 
-def room_refs(conn: sqlite3.Connection, area_ids: Iterable[str], floor_ids: Iterable[str], known: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+def room_refs(conn: sqlite3.Connection, area_ids: Iterable[str], floor_ids: Iterable[str], known: dict[str, dict[str, Any]] | None = None, names: Names | None = None) -> list[dict[str, Any]]:
     """The rooms of the listed cameras in the area registry's order: {id, name, floor_id}. `floor_id` is our floor the home mapping puts
     the room on (services/building_scope.area_targets: a plan room linked to the area, the area's row, the platform floor's row) and
     only when it is one of `floor_ids` - the floors the caller was already given; otherwise null (never the name or id of a floor the
-    caller does not read)."""
+    caller does not read). `names`: the sub-areas this caller is told (FLOOR-SUBAREAS-2850)."""
     known = known_areas(conn) if known is None else known
     ids = sorted({a for a in area_ids if a in known}, key=lambda a: (known[a]["position"], known[a]["name"], a))
     if not ids:
@@ -168,7 +171,7 @@ def room_refs(conn: sqlite3.Connection, area_ids: Iterable[str], floor_ids: Iter
     out = []
     for a in ids:
         floor = (targets.get(a) or (None, None))[1]
-        out.append({"id": a, "name": known[a]["name"], "floor_id": floor if floor in allowed else None})
+        out.append({"id": a, "name": known[a]["name"], "floor_id": floor if floor in allowed else None, **(names.beside(a) if names else {})})
     return out
 
 

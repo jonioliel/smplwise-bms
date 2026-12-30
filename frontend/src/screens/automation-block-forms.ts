@@ -6,8 +6,9 @@ import {
 import type { Block } from '../api/automations';
 import { icon } from './automation-builder-icons';
 import {
-  PRESENCE_ZONE, WEEKDAY_LABEL, entityIcon, lockedWhy, personIds, presenceOf, stateChoices, type Choice, type EditorEnv, type Presence, type Section,
+  PRESENCE_ZONE, WEEKDAY_LABEL, domainWord, entityIcon, lockedWhy, personIds, presenceOf, startsRoom, stateChoices, type Choice, type EditorEnv, type Presence, type Section,
 } from './automation-editor-logic';
+import type { WholeRule } from './automation-entity-picker';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/automation';
 
@@ -24,6 +25,8 @@ export interface PickerRequest {
   where?: (e: CatalogEntity) => boolean;
   selected: string[];
   multi?: boolean;
+  /** PICK-WHOLE-ROOM-2850: the headings mark a whole room or floor (an action, a scene). */
+  whole?: WholeRule;
   apply: (ids: string[]) => void;
 }
 
@@ -91,7 +94,7 @@ function durationFields(d: Duration | null | undefined, on: (d: Duration | undef
 }
 const durText = (d: Duration | null | undefined): string => (d ? [d.hours ? tr('{n} שע׳', { n: d.hours }) : '', d.minutes ? tr('{n} דק׳', { n: d.minutes }) : '', d.seconds ? tr('{n} שנ׳', { n: d.seconds }) : ''].filter(Boolean).join(' ') : '');
 
-function entityChips(fc: FormCtx, ids: string[], o: { filter: PickerFilter; where?: (e: CatalogEntity) => boolean; apply: (ids: string[]) => void; multi?: boolean; add?: string }): TemplateResult {
+function entityChips(fc: FormCtx, ids: string[], o: { filter: PickerFilter; where?: (e: CatalogEntity) => boolean; apply: (ids: string[]) => void; multi?: boolean; add?: string; whole?: WholeRule }): TemplateResult {
   const names = fc.env.ctx.names!;
   return html`<div class="entpick" data-entity-chips>
     ${ids.map((id) => {
@@ -99,7 +102,7 @@ function entityChips(fc: FormCtx, ids: string[], o: { filter: PickerFilter; wher
       return html`<span class="ent ${e?.class ? 'sens' : ''}" title=${names(id)} data-entity=${id}>${icon(entityIcon(id))}<span>${names(id)}</span>${e?.area ? html`<small>${e.area.name}</small>` : nothing}${e?.missing ? html`<small class="bad">${tr('לא נמצא')}</small>` : nothing}
         <button class="rm" type="button" aria-label=${tr('הסרת {name}', { name: names(id) })} data-entity-remove=${id} @click=${() => o.apply(ids.filter((x) => x !== id))}>${icon('close')}</button></span>`;
     })}
-    <button class="ent add" type="button" data-entity-add @click=${() => fc.pick({ uid: fc.block.uid, filter: o.filter, where: o.where, selected: ids, multi: o.multi ?? true, apply: o.apply })}>${icon('plus')}${ids.length ? tr('עוד') : o.add ?? tr('בחרו מכשיר')}</button>
+    <button class="ent add" type="button" data-entity-add @click=${() => fc.pick({ uid: fc.block.uid, filter: o.filter, where: o.where, selected: ids, multi: o.multi ?? true, whole: o.whole, apply: o.apply })}>${icon('plus')}${ids.length ? tr('עוד') : o.add ?? tr('בחרו מכשיר')}</button>
   </div>`;
 }
 
@@ -289,13 +292,19 @@ function deviceService(fc: FormCtx, b: Service): TemplateResult {
   const spec = specs.find((s) => s.action === b.action);
   const sensitiveStart = !b.entity_ids.length && sensitiveClassOf(b.action, null) !== null;
   const filter: PickerFilter = { purpose: 'target', controllable: true, ...(b.entity_ids.length ? { domains: [domainOf(first)] } : {}), ...(sensitiveStart ? { sensitive: true } : {}) };
+  let now = { action: b.action, data: b.data }; // the open picker keeps these functions while its first device changes the action
   const apply = (ids: string[]) => fc.patch((x) => {
     x.entity_ids = ids;
     const d = domainOf(ids[0]);
     if (d && domainOf(x.action) !== d) { const acts = fc.env.catalog.actions[d]; if (acts?.length) { x.action = acts[0].action; x.data = {}; } }
+    now = { action: x.action, data: x.data };
   });
+  // one action drives one kind of device: a whole room gives this action the devices of the kind chosen first, or of the action itself
+  const kindOf = (ids: readonly string[]) => domainOf(ids[0]) || domainOf(now.action);
+  // one press must not start an air conditioner or move shutters that nobody chose: an action that does not turn off, and holds no device yet, takes only lights and switches. Heating is not cooling
+  const whole: WholeRule = { fits: (e, ids) => e.domain === kindOf(ids), alone: (e, ids) => (!now.action.endsWith('.turn_off') && !ids.length && !startsRoom(e.domain)) || (typeof now.data.hvac_mode === 'string' && !!e.hvac_modes && !e.hvac_modes.includes(now.data.hvac_mode)), note: (ids) => tr('סימון של חדר או קומה כולל סוג אחד בכל פעם: {kind}. לסוג אחר מוסיפים פעולה נוספת.', { kind: domainWord(kindOf(ids)) }) };
   const opts: Choice[] = specs.length ? specs.map((s) => ({ value: s.action, label: s.label || s.action })) : [{ value: b.action, label: b.action }];
-  return html`${errLine(fc)}${entityChips(fc, b.entity_ids, { filter, apply })}
+  return html`${errLine(fc)}${entityChips(fc, b.entity_ids, { filter, apply, whole })}
     <div class="frow"><div class="fld">${fld(tr('פעולה'), sel(b.action, opts, (v) => fc.patch((x) => { x.action = v; x.data = {}; }), 'action'))}</div></div>
     ${argInputs(fc, b, spec?.args ?? [])}${sensitiveRow(fc, b)}`;
 }

@@ -125,7 +125,7 @@ test.describe('TKUI3 costs tab evidence', () => {
     await expect(t.locator('sw-dialog[data-dialog="send-vendor"]')).toHaveCount(0);
     const posts = vendorPosts(m);
     expect(posts).toHaveLength(1);
-    expect(posts[0].body).toEqual({ text: 'שלום, אושרו העבודה והמדחס. אפשר מחר מ-08:00.', notify: false, source: { kind: 'quote', id: 'q-2' } });
+    expect(posts[0].body).toEqual({ text: 'שלום, אושרו העבודה והמדחס. אפשר מחר מ-08:00.', notify: false, source: { kind: 'quote', id: 'q-2' }, client_request_id: expect.any(String) });
     await expect(t.locator('[data-quote="q-2"]')).toHaveAttribute('data-quote-state', 'partially_approved');
     await expect(t.locator('[data-quote-line="2"]')).toHaveAttribute('data-line-mark', 'not');
   });

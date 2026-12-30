@@ -147,6 +147,8 @@ const DEMO_CONDITION_ENTITIES: ConditionCandidate[] = [
   { entity_id: 'sun.sun', name: 'השמש', domain: 'sun', device_class: null, state: 'above_horizon', unit: null, numeric: false, suggested_shabbat: false },
 ];
 
+/** What a group action reaches (the server: device_bulk.GROUP_DOMAINS). */
+const GROUP_CLASSES = new Set<ScheduleClass>(['light', 'switch', 'cover', 'climate', 'fan', 'media']);
 const ENTITY = new Map(DEMO_ENTITIES.map((e) => [e.entity_id, e]));
 const COND_ENTITY = new Map(DEMO_CONDITION_ENTITIES.map((e) => [e.entity_id, e]));
 
@@ -758,6 +760,7 @@ export class ScheduleDemoStore {
           domain: e.domain,
           class: e.class,
           sensitive,
+          one_by_one: sensitive || !GROUP_CLASSES.has(e.class),
           area_id: e.area_id,
           area_name: e.area_name,
           floor_id: e.floor_id,

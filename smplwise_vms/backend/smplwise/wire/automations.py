@@ -106,11 +106,13 @@ class AutomationsCatalogEntity(ExactModel):
     floor: AutomationsAutomationsStatusScopeFloor | None
     area: AutomationsAutomationsStatusScopeFloor | None
     class_: str | None = Field(alias='class')
+    one_by_one: bool
     device_class: str | None
     state: str
     missing: bool
     triggers: list[str]
     actions: list[str]
+    hvac_modes: list[str] = None
 
 
 class AutomationsCatalogNotifyTarget(ExactModel):

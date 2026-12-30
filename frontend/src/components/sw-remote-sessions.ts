@@ -3,7 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
 import './sw-icon';
-import { describeError } from '../api/client';
+import { ApiError, ApiUnreachable, describeError } from '../api/client';
+import { SIGN_OUT_WAIT_MS, beginSignOut, cancelSignOut } from '../arx/auth';
 import { listRemoteSessions, revokeAllRemoteSessions, revokeRemoteSession, whenLabel, whereLabel, type RemoteSession, type RevokeResult } from '../api/remote';
 import { tr } from '../i18n/msg/components';
 
@@ -14,7 +15,8 @@ const CHANNEL_LABEL: Record<RemoteSession['channel'], string> = { cookie: tr('ד
  * system), where from (country, or the address masked to /24), when it signed in and was last seen, how many live
  * streams it has open. `scope="own"`: the viewer's own, with "התנתק מכל המקומות"; `scope="all"` (system
  * administrators, הגדרות › גישה מרחוק): everyone's, per-row revoke. Ending the sign-in of THIS page fires
- * `remote-signed-out` (the shell then signs out locally).
+ * `remote-signed-out` (the shell then signs out locally: arx/auth.ts logoutAfterRevoke). SIGN-OUT-WAIT-2850: such a press says "signing
+ * out…" over the page at once, and with no answer in SIGN_OUT_WAIT_MS the event says `unanswered` instead of what ended.
  */
 @customElement('sw-remote-sessions')
 export class SwRemoteSessions extends LitElement {
@@ -63,20 +65,33 @@ export class SwRemoteSessions extends LitElement {
     if (result.current_ended) this.dispatchEvent(new CustomEvent('remote-signed-out', { bubbles: true, composed: true, detail: { ...result, everywhere } }));
   }
 
-  private async revoke(row: RemoteSession) {
+  private revoke(row: RemoteSession) {
+    return this.end((ms) => revokeRemoteSession(row.id, ms), () => (row.current ? tr('יצאת מהמכשיר הזה.') : tr('הכניסה נותקה.')), false, row.current);
+  }
+
+  /** One revoke. `here`: it ends the sign-in of this very page, which is then left for the sign-in page. */
+  private async end(ask: (timeoutMs: number) => Promise<RevokeResult>, what: (r: RevokeResult) => string, everywhere: boolean, here: boolean) {
     this.busy = true;
     this.message = '';
     let failed = '';
+    if (here) beginSignOut();
     try {
-      this.announce(await revokeRemoteSession(row.id), row.current ? tr('יצאת מהמכשיר הזה.') : tr('הכניסה נותקה.'), false);
+      const r = await ask(here ? SIGN_OUT_WAIT_MS : 0);
+      this.announce(r, what(r), everywhere);
+      if (here && r.current_ended) return;
     } catch (err) {
+      // no answer in time - or this sign-in is already over (401), which says nothing about the others
+      if (here && ((err instanceof ApiUnreachable && err.reason === 'timeout') || (err instanceof ApiError && err.status === 401))) {
+        this.dispatchEvent(new CustomEvent('remote-signed-out', { bubbles: true, composed: true, detail: { everywhere, unanswered: true } }));
+        return;
+      }
       failed = describeError(err);
       this.error = failed;
-    } finally {
-      this.busy = false;
-      await this.load();
-      if (failed && !this.error) this.error = failed; // FLAKY-FIX-2520: the reload must not wipe the refusal's reason
     }
+    this.busy = false;
+    if (here) cancelSignOut();
+    await this.load();
+    if (failed && !this.error) this.error = failed; // FLAKY-FIX-2520: the reload must not wipe the refusal's reason
   }
 
   private async revokeAll() {
@@ -85,20 +100,7 @@ export class SwRemoteSessions extends LitElement {
       return;
     }
     this.armed = false;
-    this.busy = true;
-    this.message = '';
-    let failed = '';
-    try {
-      const r = await revokeAllRemoteSessions();
-      this.announce(r, tr('נותקו {n} כניסות.', { n: r.sessions_ended }), true);
-    } catch (err) {
-      failed = describeError(err);
-      this.error = failed;
-    } finally {
-      this.busy = false;
-      await this.load();
-      if (failed && !this.error) this.error = failed; // FLAKY-FIX-2520: the reload must not wipe the refusal's reason
-    }
+    await this.end((ms) => revokeAllRemoteSessions(undefined, ms), (r) => tr('נותקו {n} כניסות.', { n: r.sessions_ended }), true, !!this.rows?.some((s) => s.current));
   }
 
   private renderRow(s: RemoteSession) {

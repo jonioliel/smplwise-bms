@@ -1,4 +1,4 @@
-import { expect, type Page, type Request } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { mapBundle } from '../k88-mocks';
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src');
 const ORIGIN = 'http://arx.test';
 const SCREENS = ['screens/wiskey-stations', 'screens/wiskey-overview', 'screens/devices-tiles-panel', 'screens/explore-floor-map', 'screens/security-alarm', 'screens/devices-announce',
-  'screens/scenes-panel', 'screens/scripts-panel', 'screens/area-quick-sheet', 'components/sw-incoming-call', 'door-windows/emergency'];
+  'screens/scenes-panel', 'screens/scripts-panel', 'screens/area-quick-sheet', 'components/sw-incoming-call', 'components/device-activity', 'door-windows/emergency'];
 
 let files: Map<string, string> | null = null;
 /** In parts, because modules that wait for one another do not start inside one file. */
@@ -91,10 +91,10 @@ export type Sent = { what: string; rid: string }[];
 /** How a physical request is answered: at once, held until `go`, never, lost on the way, or an error of the server. */
 export type How = 'now' | 'held' | 'never' | 'lost' | { status: number; code: string };
 export interface World { sent: Sent; go: () => void; how: (h: How) => void }
-export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] } }
+export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] }; /** more fields of the lock on the floor map */ mapLock?: Record<string, unknown> }
 
-/** The page with one screen on it, its clock standing still. */
-export async function openScreen(page: Page, m: Mount, first: string, how: How = 'now'): Promise<World> {
+/** The page with one screen on it, its clock standing still. `panels`: more alarm panels, each like `panel` but for what it names. */
+export async function openScreen(page: Page, m: Mount & { panels?: Record<string, unknown>[] }, first: string, how: How = 'now', state: 'visible' | 'attached' = 'visible'): Promise<World> {
   const parts = await bundle();
   const sent: Sent = [];
   let mode = how;
@@ -135,10 +135,11 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
     if (p === 'access-control/stations') return json({ ...HEAD, default_zone: null, stations: [{ id: 'gate', name: 'שער ראשי', online: true, call_state: 'idle', sync_state: 'synced', lock_enabled: true, locks: LOCKS, has_camera: false, camera_entity: null, last_seen: AT, zone: ZONE, technical: null, errors: null }] });
     if (p === 'devices/items') return json({ kind: m.rows?.kind, scope: 'building', id: '*', name: 'המבנה', floor_name: null, counts: { total: 1, active: 0, unavailable: 0 }, truncated: false, scoped: false, can_bulk: false, sync: SYNC,
       floors: [{ floor_id: 'g', name: 'קרקע', level: 0, areas: [{ area_id: 'a1', name: 'לובי', items: m.rows?.items ?? [] }] }] });
+    if (p === 'devices/entities') return json({ entities: m.rows?.items ?? [] });
     if (p === 'automations') return json({ items: [runItem('scene')], total: 1, counts: {} });
     if (p === 'devices/areas/a1') return json({ ...areaDetail(), cards: [] });
     if (p === 'sites') { const b = mapBundle(); return json({ sites: [b.site], can_create_site: false }); }
-    if (p === 'floors/f-plan/map') return json(floorWithLock());
+    if (p === 'floors/f-plan/map') return json(floorWithLock(m.mapLock));
     if (/\/image\.png$/.test(p)) return route.fulfill({ contentType: 'image/png', body: PNG });
     if (/^doors\/emergency\/incidents\//.test(p)) return json({ incident: INCIDENT_LOCK });
     return no(404, 'not_found');
@@ -150,18 +151,19 @@ export async function openScreen(page: Page, m: Mount, first: string, how: How =
     await S.loadSession();
     return JSON.parse(JSON.stringify(DEMO_ALARM)) as { panels: Record<string, unknown>[] };
   });
-  alarm = { ...demo, sync: { connected: true }, panels: [{ ...demo.panels[0], state: 'disarmed', available: true, can: { arm: true, disarm: true, bypass: true }, code: { arm: 'none', disarm: 'none', bypass: 'none' }, ...m.panel }] };
+  const panel = { ...demo.panels[0], state: 'disarmed', available: true, can: { arm: true, disarm: true, bypass: true }, code: { arm: 'none', disarm: 'none', bypass: 'none' }, ...m.panel };
+  alarm = { ...demo, sync: { connected: true }, panels: [panel, ...(m.panels ?? []).map((x) => ({ ...panel, ...x }))] };
   await page.evaluate(([tag, props]) => document.body.append(Object.assign(document.createElement(tag as string), props)), [m.tag, m.props ?? {}] as const);
-  await expect(page.locator(first).first()).toBeVisible({ timeout: 30_000 });
+  await page.locator(first).first().waitFor({ state, timeout: 30_000 });
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);
   return { sent, go: () => go(), how: (h) => { mode = h; } };
 }
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHwyBFIjN8B/EBgA5UQjPY8YfnQAAAABJRU5ErkJggg==', 'base64');
 /** The floor of k88-mocks with a lock on it instead of the light. */
-function floorWithLock() {
+function floorWithLock(more: Record<string, unknown> = {}) {
   const b = mapBundle();
   const action = (id: string, label: string, sensitive: boolean) => ({ id, label, sensitive, risk: sensitive ? 'sensitive' : 'routine', risk_label: 'רגישה', arguments: [], argument_specs: [], grant: null, granted: true, reason: null });
   return { ...b, anchors: b.anchors.map((a) => ({ ...a, resource_id: 'lock.front', label: 'דלת כניסה', entity: { ...a.entity, entity_id: 'lock.front', domain: 'lock', name: 'דלת כניסה', state: 'locked',
-    actions: [action('lock.lock', 'נעילה', false), action('lock.unlock', 'פתיחה', true)] } })) };
+    actions: [action('lock.lock', 'נעילה', false), action('lock.unlock', 'פתיחה', true)], ...more } })) };
 }

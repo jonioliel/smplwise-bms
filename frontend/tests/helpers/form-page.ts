@@ -56,14 +56,14 @@ export type Answer = { status?: number; body: unknown };
 export type Sent = { method: string; path: string; body: Record<string, unknown> | null };
 
 /** A page with the forms that `lines` import, signed in; `handler` answers the API. A module that this code does not have yet is left out. */
-export async function openForms(page: Page, lines: string[], handler: (s: Sent) => Answer | undefined): Promise<void> {
+export async function openForms(page: Page, lines: string[], handler: (s: Sent) => Answer | undefined, perms: string[] = PERMS): Promise<void> {
   await page.routeWebSocket(/.*/, () => undefined);
   await page.route(`${ORIGIN}/**`, async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title></head><body></body></html>' });
     const p = url.pathname.replace('/app/api/v1/', '');
-    if (p === 'me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
+    if (p === 'me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...ME, permissions_installation: perms, permissions_any: perms }) });
     const a = handler({ method: req.method(), path: p, body: req.postData() ? (req.postDataJSON() as Record<string, unknown>) : null });
     return route.fulfill({ status: a ? (a.status ?? 200) : 404, contentType: 'application/json', body: JSON.stringify(a?.body ?? { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'c', details: {} }) });
   });

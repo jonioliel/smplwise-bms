@@ -4,6 +4,9 @@
  */
 import { localeFor } from '../i18n/locale';
 import type { DeliveryLogRow, DoorItem, DoorsAnswer, InsightSettings, OmitReason, RangeId, ReportModel, SectionId, WasteAnswer, WasteItem } from '../api/insights';
+import type { SubAreaRef } from '../api/sub-areas';
+import { SUB_PREFIX, withSubAreas, type RoomRow } from '../components/sub-area-rows';
+import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
 
 // ---------------------------------------------------------------- months
@@ -261,20 +264,14 @@ export function timelineSpan(beforeS: number, afterS: number, durationS: number)
 
 // ---------------------------------------------------------------- the places tree of the lists
 
-export interface PlaceNode {
-  id: string;
-  kind: 'all' | 'floor' | 'area' | 'none';
-  name: string;
-  depth: 0 | 1;
-  count: number;
-  dot: null;
-  open?: boolean;
-}
-interface Placed {
+export type PlaceNode = PlaceRow;
+export interface Placed {
   /** How much the row weighs in the tree's counts (default 1). */
   w?: number;
   floor: string | null;
   area: string | null;
+  /** FLOOR-SUBAREAS-2850: the sub-area of the room; absent when it is in none. */
+  sub_area?: SubAreaRef | null;
 }
 const cnt = (xs: readonly Placed[]): number => xs.reduce((n, r) => n + (r.w ?? 1), 0);
 export const ALL_PLACES = 'all';
@@ -282,19 +279,24 @@ const NONE = 'none';
 const floorId = (f: string) => `floor:${f}`;
 const areaId = (f: string | null, a: string) => `area:${f ?? ''}|${a}`;
 
-/** The tree of the list: "all", then the floors (collapsible) with their areas, then rows with no place. Places that hold no row are left out. */
-export function placeTree(rows: readonly Placed[], collapsed: ReadonlySet<string> = new Set(), allLabel = ix('allBuilding'), noneLabel = ix('noPlace')): PlaceNode[] {
+/** The tree of the list: "all", then the floors (collapsible) with their areas, then rows with no place. Places that hold no row are left out.
+ * FLOOR-SUBAREAS-2850: the sub-areas of a floor between it and its rooms. `collapsed` = the rows the viewer turned over (a folded floor, an opened
+ * sub-area); 'open' = all of them open, for a picker. */
+export function placeTree(rows: readonly Placed[], collapsed: ReadonlySet<string> | 'open' = new Set(), allLabel = ix('allBuilding'), noneLabel = ix('noPlace')): PlaceNode[] {
   if (!rows.length) return [];
   const out: PlaceNode[] = [{ id: ALL_PLACES, kind: 'all', name: allLabel, depth: 0, count: cnt(rows), dot: null }];
   const floors = [...new Set(rows.filter((r) => r.floor).map((r) => r.floor as string))];
   for (const f of floors) {
     const inFloor = rows.filter((r) => r.floor === f);
     const id = floorId(f);
-    out.push({ id, kind: 'floor', name: f, depth: 0, count: cnt(inFloor), dot: null, open: !collapsed.has(id) });
-    if (collapsed.has(id)) continue;
-    for (const a of [...new Set(inFloor.filter((r) => r.area).map((r) => r.area as string))]) {
-      out.push({ id: areaId(f, a), kind: 'area', name: a, depth: 1, count: cnt(inFloor.filter((r) => r.area === a)), dot: null });
-    }
+    const open = collapsed === 'open' || !collapsed.has(id);
+    out.push({ id, kind: 'floor', name: f, depth: 0, count: cnt(inFloor), dot: null, open });
+    if (!open) continue;
+    const rooms = [...new Set(inFloor.filter((r) => r.area).map((r) => r.area as string))].map((a): RoomRow => {
+      const here = inFloor.filter((r) => r.area === a);
+      return { row: { id: areaId(f, a), kind: 'area', name: a, depth: 1, count: cnt(here), dot: null }, sub: here[0]!.sub_area };
+    });
+    out.push(...withSubAreas(rooms, collapsed));
   }
   const noFloor = rows.filter((r) => !r.floor);
   for (const a of [...new Set(noFloor.filter((r) => r.area).map((r) => r.area as string))]) {
@@ -308,6 +310,7 @@ export function placeTree(rows: readonly Placed[], collapsed: ReadonlySet<string
 export function inPlace(r: Placed, place: string): boolean {
   if (place === ALL_PLACES) return true;
   if (place === NONE) return !r.floor && !r.area;
+  if (place.startsWith(SUB_PREFIX)) return r.sub_area?.sub_area_id === place.slice(SUB_PREFIX.length);
   if (place.startsWith('floor:')) return r.floor === place.slice(6);
   if (place.startsWith('area:')) return areaId(r.floor, r.area ?? '') === place;
   return true;

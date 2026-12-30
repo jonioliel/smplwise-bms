@@ -22,7 +22,8 @@ interface Answer<B> {
 }
 
 /** A row as it was measured in a wide window (57), and the lower guess that a narrow one keeps until its rows are measured (BILLS-MEASURED-2830). */
-const rowPx = (): number => (window.innerWidth >= 1280 ? 57 : 45);
+const isWide = (): boolean => window.innerWidth >= 1280;
+const rowPx = (): number => (isWide() ? 57 : 45);
 const TYPING_MS = 250;
 
 /**
@@ -43,11 +44,12 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   private typing = 0;
   private readonly lists: LongListsController;
 
-  /** `beside`: how many pixels of the window are not rows of the list. */
+  /** `beside`: how many pixels of the window are not rows of the list; `besideWide`: the same in a wide window, where it was measured. */
   constructor(
     private host: ReactiveControllerHost & HTMLElement,
     private ask: (o: Partial<BillsFilter<S>> & { limit: number; offset?: number; after?: string }) => Promise<R>,
     private beside: number,
+    private besideWide = beside,
   ) {
     this.lists = new LongListsController(host, () => this.shown && this.set({}));
     host.addController(this);
@@ -134,7 +136,7 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   /** On a desktop the rows that the window has room for, so that the page does not scroll. */
   private fits(): number {
     if (!this.lists.paged) return 200;
-    return window.matchMedia(FIT_MQ).matches ? Math.min(100, Math.max(5, Math.floor((window.innerHeight - this.beside) / rowPx()))) : 25;
+    return window.matchMedia(FIT_MQ).matches ? Math.min(100, Math.max(5, Math.floor((window.innerHeight - (isWide() ? this.besideWide : this.beside)) / rowPx()))) : 25;
   }
 }
 

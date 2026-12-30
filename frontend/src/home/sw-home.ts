@@ -22,20 +22,22 @@ import {
 } from './home-logic';
 import * as act from './home-actions';
 import { PushRefresh, PUSH_QUIET_MS, homeDraws, keepLocal } from './home-refresh';
-import { api, apiUrl, post, describeError } from '../api/client';
+import { api, apiUrl, post, describeError, STATION_DOOR_MS } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { GALLERY, galleryCss, switchUserMode } from './home-wall';
 import { notify } from '../api/notifications';
 import { snapshotUrl } from '../api/media';
 import { stillIntervalMs } from '../api/frigate';
 import { callResult, securityChip } from './home-v3-words';
-import { followAlarmAction } from './home-alarm-follow';
+import { sendAlarm } from './home-alarm-follow';
+import { SendOnce } from './home-once';
+import { doorUnknownText } from '../api/door-result';
 import { diffWords, fixedTariffPrice, kwhText, num1 } from './home-p3-logic';
 import type { EnergyTariffList } from '../api/generated/wire-consumption';
 import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { subscribeHa } from '../api/ha';
 import { relTime, scaleStep } from './home-api';
-import { alarmPanels, alarmRetryMs, homeAlarmRead, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
+import { alarmPanels, alarmRetryMs, homeAlarmRead, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { getIntercomOverview } from '../api/intercom';
 import { keyedDebounce } from './keyed-debounce';
@@ -216,6 +218,8 @@ export class SwHome extends LitElement implements P3Host {
   private down = { x: 0, y: 0 };
   /** The question on the screen: a new one is a new value of `ovl`. A code pad is no question - each digit is a new value there. */
   readonly asked = new QuestionSettle(this, () => { const o = this.ovl; return o?.type === 'ask' || o?.type === 'confirm' || o?.type === 'guard' || (o?.type === 'ext' && o.kind === 'next') ? o : null; });
+  /** HOME-ONCE-2850: the doors, the alarm and the scenes leave once for each press (home-once.ts). */
+  readonly once = new SendOnce(() => this.requestUpdate());
   /** Review 08:F21: the favourites saves, debounced per list - two lists changed within the delay are both sent. */
   private favSaves = keyedDebounce<Fav[]>(
     (key, list) => void putHomePrefs({ favourites: { [key]: list } }).catch((err) => { if (this.isConnected) this.toast(describeError(err)); }),
@@ -707,6 +711,7 @@ export class SwHome extends LitElement implements P3Host {
 
   private async outcome(p: Promise<act.Outcome>, okText?: string) {
     const o = await p;
+    if (o.superseded) return; // a newer command of the same device tells the screen
     if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'), null, o.unknown ? 'warn' : 'err');
     else if (okText) this.toast(okText);
     this.scheduleRefresh(900);
@@ -966,7 +971,9 @@ export class SwHome extends LitElement implements P3Host {
   a_undo() { this.toastMsg?.undo?.(); }
   a_scene(el: HTMLElement) {
     const s = this.d.scenes.find((x) => x.id === el.dataset.scene);
-    if (!s) return;
+    const key = `scene ${el.dataset.scene}`;
+    if (!s || this.once.busy(key)) return;
+    const unknown = () => this.toast(tr('לא ידוע אם הסצנה הופעלה · בדקו במקום'), null, 'warn');
     // RELEASE-2570-TRAIN (FIX-FE2-2570 rule): asked here first for a sensitive scene; a 409 `confirmation_required` asks the same question
     const ask = () => new Promise<boolean>((resolve) => {
       this.ovl = { type: 'ask', title: tr('להפעיל את {name}?', { name: s.name }), text: tr('הסצנה הזו משנה גם דברים רגישים.'), yes: tr('כן, הפעל'), run: () => resolve(true), no: () => resolve(false) };
@@ -977,9 +984,12 @@ export class SwHome extends LitElement implements P3Host {
       this.lastScene = s.id;
       try { sessionStorage.setItem('home.lastScene', s.id); } catch { /* storage unavailable: this page only */ }
       // FE2-04: 202 = the request was accepted, the devices' outcome is not known; VD2-05: a lost answer is amber "unknown", never "did not run"
-      void act.applyScene(s, () => (asked ? Promise.resolve(true) : ask())).then((o) => {
+      let tap = true; // a scene whose question was answered is not run by one tap
+      const answer = () => { tap = false; return asked ? Promise.resolve(true) : ask(); };
+      void act.applyScene(s, answer, (send) => this.once.run(key, send, { tap, late: unknown })).then((o) => {
         if (!o.sent) return;
-        if (o.unknown) { this.toast(tr('לא ידוע אם הסצנה הופעלה · בדקו במקום'), null, 'warn'); this.scheduleRefresh(900); return; }
+        if (o.unknown) { unknown(); this.scheduleRefresh(900); return; }
+        if (o.ranNow) { this.toast(o.note ?? ''); this.scheduleRefresh(900); return; }
         void this.outcome(Promise.resolve(o), tr('הבקשה להפעלת {name} נשלחה', { name: s.name }));
         // HOME-FAVORITES-2500 (Q79): once it ran, a leaving / night scene may suggest locking the doors or arming (always asked, with the code)
         if (o.ok) void afterScene(this, s);
@@ -1087,12 +1097,14 @@ export class SwHome extends LitElement implements P3Host {
     this.ovl = { type: 'ask', title: v === 'open' ? tr('לפתוח את כל התריסים?') : tr('לסגור את כל התריסים?'), text: `${list.length === 1 ? tr('תריס אחד') : list.length + tr(' תריסים')} ${this.scopeWord()}.`, yes: v === 'open' ? tr('כן, פתח') : tr('כן, סגור'),
       run: () => { list.forEach((s) => { s.moving = true; void act.moveShade(s, v); }); this.toast(v === 'open' ? tr('התריסים נפתחים') : tr('התריסים נסגרים')); this.scheduleRefresh(1500); } };
   }
-  a_doorAsk(el: HTMLElement) { this.ovl = { type: 'confirm', door: el.dataset.door ?? '' }; }
+  a_doorAsk(el: HTMLElement) { if (!this.once.busy(`${el.dataset.door} open`)) this.ovl = { type: 'confirm', door: el.dataset.door ?? '' }; }
   a_doorOpen(el: HTMLElement) {
     const d = this.findIn((r) => r.doors, el.dataset.door ?? '');
     this.ovl = null;
-    if (!d) return;
-    void act.openDoor(d).then((o) => {
+    const key = `${d?.id} open`;
+    if (!d || this.once.busy(key)) return;
+    void this.once.run(key, () => act.openDoor(d), { answerMs: d.wiskey ? STATION_DOOR_MS : undefined, late: () => this.toast(doorUnknownText(), null, 'warn') }).then((o) => {
+      if (o.superseded) return;
       // DOOR-RESULT-2630: a door opened through the door path (a WisKey door), or any door whose opening failed, reads as the stations
       // screen's door - accepted / completed / received, amber when it is not known, the server's reason when refused; never "opened"
       if (o.door) this.toast(`${d.name} · ${o.door.text}`, null, o.door.tone === 'warn' ? 'warn' : o.door.tone === 'err' ? 'err' : '');
@@ -1103,8 +1115,14 @@ export class SwHome extends LitElement implements P3Host {
   }
   a_doorLock(el: HTMLElement) {
     const d = this.findIn((r) => r.doors, el.dataset.door ?? '');
-    if (!d) return;
-    void this.outcome(act.lockDoor(d), tr('{name} ננעלה', { name: d.name }));
+    const sent = d && this.lockDoor(d);
+    if (sent) void this.outcome(sent, tr('{name} ננעלה', { name: d.name }));
+  }
+  /** Locks a door, once for each press; null while that lock is on its way. */
+  lockDoor(d: HDoor): Promise<act.Outcome> | null {
+    const key = `${d.id} lock`;
+    if (this.once.busy(key)) return null;
+    return this.once.run(key, () => act.lockDoor(d), { tap: true, late: () => this.toast(act.lockUnknownText(), null, 'warn') });
   }
   a_cam(el: HTMLElement) { this.ovl = { type: 'cam', id: el.dataset.cam ?? '' }; }
   a_camStep(el: HTMLElement) {
@@ -1162,14 +1180,8 @@ export class SwHome extends LitElement implements P3Host {
     if (!p) return;
     const prompt = action === 'disarm' ? p.code.disarm : p.code.arm;
     if (prompt === 'unverifiable' || prompt === 'pin_missing') return this.toast(prompt === 'pin_missing' ? tr('צריך קוד אישי לאזעקה. מגדירים אותו בממשק המלא.') : tr('אי אפשר לאמת קוד לפעולה הזו מכאן.'));
-    const send = (code?: string) => {
-      this.ovl = null;
-      void panelAction(p.entity_id, action, { confirmed: true, code })
-        .then((rec) => followAlarmAction(this, rec, action)) // SCREENS-FIX-A-2520 (SCR-06): "sent" until the panel confirms
-        .catch((err) => this.toast(describeError(err)));
-    };
-    if (prompt === 'pin' || prompt === 'panel') this.ovl = { type: 'code', title: `${ARM_LABEL[action]}: ${p.name}`, code: '', error: '', run: (c) => send(c) };
-    else this.ovl = { type: 'ask', title: `${ARM_LABEL[action]}?`, text: p.name, yes: tr('כן'), run: () => send() };
+    if (prompt === 'pin' || prompt === 'panel') this.ovl = { type: 'code', title: `${ARM_LABEL[action]}: ${p.name}`, code: '', error: '', run: (c) => sendAlarm(this, p, action, c) };
+    else this.ovl = { type: 'ask', title: `${ARM_LABEL[action]}?`, text: p.name, yes: tr('כן'), run: () => sendAlarm(this, p, action) };
   }
   a_codeKey(el: HTMLElement) {
     const o = this.ovl;
@@ -1417,7 +1429,7 @@ export class SwHome extends LitElement implements P3Host {
     let body: unknown = nothing;
     if (f.t === 'scene') {
       const s = this.d.scenes.find((x) => x.id === f.id) as HScene;
-      body = html`<button class="wg-btn scene${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-pressed=${String(this.activeScene() === s.id)}>${hi(s.icon)}<span class="sn clamp2">${s.name}</span></button>`;
+      body = html`<button class="wg-btn scene${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)}>${hi(s.icon)}<span class="sn clamp2">${s.name}</span></button>`;
     } else if (f.t === 'light') {
       const l = this.findLight(f.id ?? '') as HLight;
       const far = this.room !== l.room;
@@ -1455,7 +1467,12 @@ export class SwHome extends LitElement implements P3Host {
   private doorBody(d: HDoor, withStar: boolean) {
     // HONEST-STATES-2540 (SCR-10): an offline / unknown lock draws neutral with the door icon and says so (doorState), never "פתוחה"
     const tone = doorTone(d);
-    return html`<span class="di" data-tone=${tone}>${hi(!d.known ? 'door' : d.locked ? 'lock' : 'unlock')}</span><span class="dn"><b class="clamp2">${d.name}</b><span class="dst" data-tone=${tone} data-door-known=${d.known ? 'yes' : 'no'}><i class="dot"></i>${doorState(d)}</span></span>${(d.locked || d.wiskey) && d.noOpen ? html`<span class="dno clamp2" data-door-reason=${d.noOpen}>${doorNoOpenText(d.noOpen)}</span>` : d.locked || d.wiskey ? html`<button class="hbtn" data-act="doorAsk" data-door=${d.id} ?disabled=${!d.can}>${tr('פתח')}</button>` : html`<button class="hbtn" data-act="doorLock" data-door=${d.id} ?disabled=${!d.can}>${tr('נעל')}</button>`}${withStar ? this.star({ t: 'door', id: d.id }) : nothing}`;
+    return html`<span class="di" data-tone=${tone}>${hi(!d.known ? 'door' : d.locked ? 'lock' : 'unlock')}</span><span class="dn"><b class="clamp2">${d.name}</b><span class="dst" data-tone=${tone} data-door-known=${d.known ? 'yes' : 'no'}><i class="dot"></i>${doorState(d)}</span></span>${(d.locked || d.wiskey) && d.noOpen ? html`<span class="dno clamp2" data-door-reason=${d.noOpen}>${doorNoOpenText(d.noOpen)}</span>` : d.locked || d.wiskey ? html`<button class="hbtn" data-act="doorAsk" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} open`)}>${tr('פתח')}</button>` : html`<button class="hbtn" data-act="doorLock" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} lock`)}>${tr('נעל')}</button>`}${withStar ? this.star({ t: 'door', id: d.id }) : nothing}`;
+  }
+
+  /** HOME-ONCE-2850: said to a screen reader while this action is on its way; the look does not change. */
+  private waits(key: string) {
+    return this.once.busy(key) ? 'true' : nothing;
   }
 
   private loadIcon(x: HLoad): string {
@@ -1564,7 +1581,7 @@ export class SwHome extends LitElement implements P3Host {
   }
 
   private sceneCard(s: HScene, big: boolean) {
-    return html`<div class="tile lcard sc${big ? ' big' : ''}" data-ft="scene" data-fid=${s.id}><button class="lamp go${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-pressed=${String(this.activeScene() === s.id)} aria-label=${tr('הפעל: ') + s.name}>${hi(s.icon)}</button><span class="ln"><b class="clamp1">${s.name}</b><span class="muted clamp1">${s.does || (s.rooms.length === 1 ? tr('רק ב') + (this.roomById(s.rooms[0])?.name ?? tr('חדר אחד')) : tr('סצנה של הבית'))}</span></span>${this.star({ t: 'scene', id: s.id })}</div>`;
+    return html`<div class="tile lcard sc${big ? ' big' : ''}" data-ft="scene" data-fid=${s.id}><button class="lamp go${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)} aria-label=${tr('הפעל: ') + s.name}>${hi(s.icon)}</button><span class="ln"><b class="clamp1">${s.name}</b><span class="muted clamp1">${s.does || (s.rooms.length === 1 ? tr('רק ב') + (this.roomById(s.rooms[0])?.name ?? tr('חדר אחד')) : tr('סצנה של הבית'))}</span></span>${this.star({ t: 'scene', id: s.id })}</div>`;
   }
 
   private dial(z: HZone) {

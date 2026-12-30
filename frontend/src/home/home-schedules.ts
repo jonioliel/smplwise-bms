@@ -57,7 +57,12 @@ function openNewSchedule(h: HomeHost) {
 }
 
 function op(h: HomeHost, s: SceneSchedule, what: 'enable' | 'disable' | 'run', confirm = false) {
-  void sceneScheduleOp(s.id, what, confirm).then(() => {
+  // HOME-ONCE-2850: "run now" runs the scene, so it leaves once for each press; a pause or a resume has no such rule
+  const key = `run ${s.id}`;
+  if (what === 'run' && h.once.busy(key)) return;
+  const unknown = () => h.toast(tr('{name}: לא ידוע אם הסצנה הופעלה. בדקו לפני שמפעילים שוב.', { name: s.name }), null, 'warn');
+  const send = () => sceneScheduleOp(s.id, what, confirm);
+  void (what === 'run' ? h.once.run(key, send, { tap: true, late: unknown }) : send()).then(() => {
     h.toast(what === 'run' ? tr('{name}: הופעל עכשיו', { name: s.name }) : what === 'enable' ? tr('{name}: פועל', { name: s.name }) : tr('{name}: מושהה', { name: s.name }));
     load(h, true);
   }).catch((e) => {
@@ -67,7 +72,7 @@ function op(h: HomeHost, s: SceneSchedule, what: 'enable' | 'disable' | 'run', c
     }
     if (what !== 'run') s.enabled = what === 'disable';
     // FIX-MH4-2572 (MH4-07): a "run now" with no answer may have run the scene - unknown (amber), never a plain failure
-    if (what === 'run' && physicalOutcome(e) === 'unknown') h.toast(tr('{name}: לא ידוע אם הסצנה הופעלה. בדקו לפני שמפעילים שוב.', { name: s.name }), null, 'warn');
+    if (what === 'run' && physicalOutcome(e) === 'unknown') unknown();
     else h.toast(errText(e));
     h.requestUpdate();
   });

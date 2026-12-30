@@ -233,6 +233,10 @@ export function intentOfAction(a: DraftAction): Intent | null {
     case 'switch.turn_off':
     case 'fan.turn_off':
     case 'climate.turn_off':
+    case 'media_player.turn_off':
+    case 'input_boolean.turn_off':
+    case 'humidifier.turn_off':
+    case 'vacuum.return_to_base':
       return { kind: 'off' };
     case 'cover.open_cover':
       return { kind: 'open' };
@@ -261,7 +265,7 @@ export interface IntentSlot extends DraftSlot {
 
 /**
  * Add devices to every slot: a slot with an intent gets that intent's action, a slot with actions gets the mirror of its
- * first action (same service for the same kind of device), an empty slot without an intent stays as it is.
+ * first action that has one (same service for the same kind of device), an empty slot without an intent stays as it is.
  */
 export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: EntityMeta[]): S[] {
   return slots.map((s) => {
@@ -276,11 +280,55 @@ export function addEntitiesToSlots<S extends IntentSlot>(slots: S[], adds: Entit
         const same = s.actions.find((x) => x.entity_id && x.service.split('.')[0] === e.domain);
         a = same ? { service: same.service, entity_id: e.entity_id, data: { ...same.data } } : null;
       }
-      if (!a && s.actions[0]) a = mirrorAction(s.actions[0], e);
+      for (const x of a ? [] : s.actions) if ((a = mirrorAction(x, e))) break; // the first action that says something for this kind of device
       if (a) extra.push(a);
     }
     return extra.length ? { ...s, actions: [...s.actions, ...extra] } : s;
   });
+}
+
+/**
+ * PICK-WHOLE-ROOM-2850: whether a schedule with these slots does anything with a device that is chosen for it. Without a slot yet it is what the first
+ * one would do, the plain "on" (`newSlotActions`). A device that no slot operates may still be given an action by hand, in the panel of a slot.
+ */
+export function actsOn(slots: readonly IntentSlot[], e: EntityMeta): boolean {
+  const list: IntentSlot[] = slots.length ? [...slots] : [{ start: '', stop: null, actions: [] }];
+  return addEntitiesToSlots(list, [e]).some((s, i) => s !== list[i] || s.actions.some((a) => a.entity_id === e.entity_id));
+}
+
+/** Every action turns something off, and at least one does more than close: a slot that only closes shutters says nothing about the other devices. */
+function turnsOff(s: IntentSlot): boolean {
+  const read = s.actions.length ? s.actions.map((a) => intentOfAction(a)?.kind) : [s.intent?.kind];
+  return read.every((k) => k === 'off' || k === 'close') && read.includes('off');
+}
+
+/**
+ * PICK-WHOLE-ROOM-2850: whether a press on a whole room or floor may bring this device. One press must not start an air conditioner or move shutters that nobody
+ * chose: a slot that turns off takes every kind but shutters, unless it holds one; one that turns on or sets a value takes only the kinds it holds already. While it
+ * is empty it takes the kind that its template is about, or only lights and switches. Every slot has to agree, because a chosen device joins them all.
+ * A choice of one device is not asked.
+ */
+export function joinsWithRoom(slots: readonly IntentSlot[], e: EntityMeta): boolean {
+  const list: readonly IntentSlot[] = slots.length ? slots : [{ start: '', stop: null, actions: [] }];
+  return list.every((s) => {
+    if (!actsOn([s], e)) return false;
+    const same = s.actions.filter((a) => a.service.split('.')[0] === e.domain);
+    if (turnsOff(s)) return e.domain !== 'cover' || same.length > 0;
+    const modes = e.attributes.hvac_modes;
+    const can = (mode: unknown) => mode === undefined || !Array.isArray(modes) || modes.includes(mode); // heating is not cooling
+    if (s.actions.length) return same.length > 0 && same.every((a) => can(a.data.hvac_mode));
+    if (s.intent?.kind === 'climate') return e.domain === 'climate' && can(s.intent.mode);
+    if (s.intent?.kind === 'open' || s.intent?.kind === 'close' || s.intent?.kind === 'cover_pos') return e.domain === 'cover';
+    return e.domain === 'light' || e.domain === 'switch';
+  });
+}
+
+/** One line about the chosen devices, or those of a room, that the schedule does nothing with; '' when there are none. */
+export function notIncludedText(list: readonly { class: ScheduleClass | null }[]): string {
+  const n = list.length;
+  if (!n) return '';
+  if (list.every((e) => e.class === 'media')) return n === 1 ? tr('טלוויזיה או נגן אחד לא נכלל בתזמון.') : tr('{n} טלוויזיות ונגנים לא נכללים בתזמון.', { n });
+  return n === 1 ? tr('התקן אחד לא נכלל בתזמון.') : tr('{n} התקנים לא נכללים בתזמון.', { n });
 }
 
 export function removeEntityFromSlots<S extends DraftSlot>(slots: S[], entityId: string): S[] {
@@ -465,6 +513,18 @@ function actionProblems(a: DraftAction, path: string, ctx: ValidationCtx, err: R
   deviceProblems(a, m, path, ctx, err, warn);
 }
 
+/** The server's limits (services/schedule_model.py): the actions of one slot, the devices of one schedule. */
+const MAX_SLOT_ACTIONS = 20;
+const MAX_DEVICES = 50;
+
+/** PICK-WHOLE-ROOM-2850: why these slots, or a slot that is still to be drawn, hold more than a schedule can; '' when they fit. `chosen`: the devices that the slots operate, or that the first one will. */
+export function tooMuch(slots: readonly DraftSlot[], chosen: readonly string[]): string {
+  const n = slots.length ? Math.max(...slots.map((s) => s.actions.length)) : chosen.length;
+  if (n > MAX_SLOT_ACTIONS) return tr('עד {max} פעולות במשבצת אחת, ועם הבחירה הזו יהיו {n}. אפשר לחלק את ההתקנים לכמה תזמונים.', { max: MAX_SLOT_ACTIONS, n });
+  const devices = new Set([...entitiesOf([...slots]), ...chosen]).size;
+  return devices > MAX_DEVICES ? tr('עד {max} התקנים בתזמון אחד, ונבחרו {n}. אפשר לחלק את ההתקנים לכמה תזמונים.', { max: MAX_DEVICES, n: devices }) : '';
+}
+
 /** The client-side checks of a draft. Messages are the server's, in Hebrew, so a refusal reads the same either way. */
 export function validateDraft(draft: ScheduleDraft, ctx: ValidationCtx): { errors: Problem[]; warnings: Problem[] } {
   const errors: Problem[] = [];
@@ -488,7 +548,7 @@ export function validateDraft(draft: ScheduleDraft, ctx: ValidationCtx): { error
     if (sl.stop && !stop) err(`slots[${i}].stop`, 'time', tr('שעת סיום לא תקינה.'));
     if (start && stop && sl.stop !== '00:00:00' && timeMinutes(stop, ctx.sun) <= timeMinutes(start, ctx.sun)) err(`slots[${i}].stop`, 'order', tr('שעת הסיום לפני שעת ההתחלה.'));
     if (!sl.actions.length) err(`slots[${i}].actions`, 'required', tr('לכל משבצת נדרשת פעולה.'));
-    if (sl.actions.length > 20) err(`slots[${i}].actions`, 'too_many', tr('יותר מדי פעולות במשבצת אחת.'));
+    if (sl.actions.length > MAX_SLOT_ACTIONS) err(`slots[${i}].actions`, 'too_many', tr('יותר מדי פעולות במשבצת אחת.'));
     sl.actions.forEach((a, j) => actionProblems(a, `slots[${i}].actions[${j}]`, ctx, err, warn));
   });
 
