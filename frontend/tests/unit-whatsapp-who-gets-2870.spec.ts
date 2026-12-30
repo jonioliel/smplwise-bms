@@ -84,6 +84,7 @@ for (const [name, size] of [['desktop', WIDE], ['phone', PHONE], ['small phone',
     for (const id of ['1', '3']) await box(page, id).click();
     await expect(sum(page)).toHaveText('שני אנשים יפסיקו לקבל בוואטסאפ, אחד מהם במשמרת בשבוע הקרוב. באפליקציה ובמייל לא משתנה דבר.');
     await expect(sum(page), 'seen without scrolling').toBeInViewport({ ratio: 1 });
+    expect(await sum(page).evaluate((e) => getComputedStyle(e).backgroundColor), 'no name shows through it').toMatch(/^rgb\(/);
     expect(await wider(page)).toBeLessThanOrEqual(0);
     await shot(page, `2-window-${size.width}`);
     await page.locator('[data-who-save]').click();

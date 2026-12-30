@@ -146,7 +146,7 @@ export class NotifyWhatsappWho extends LitElement {
         padding: 10px 14px;
         position: sticky; /* seen before the save on a low screen too, where the list is longer than the window */
         inset-block-end: 0;
-        background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-surface);
+        background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-surface-solid);
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-base);
         font-weight: 600;
