@@ -51,9 +51,11 @@ Workstation, mocked data and the test engine only.
 - `smplwise_vms/backend/tests/test_emergency_unlock_first_2870.py`: 30 cases pass. On the code before, 19 of them fail; the rest are the starts that keep the limits.
 - `frontend/tests/unit-emergency-unlock-first-2870.spec.ts`: 8 cases in each of three sizes (phone, tablet, desktop, set by the spec): 24 pass. On the code before, in the
   phone size, 5 of the 8 fail, all of them while the lock was still being sent.
-- 11 more server files of the doors and the emergency (187 cases), and 6 more specs of the emergency and the door windows: pass.
+- 83 more server files that touch the emergency, the doors, the limits or the alerts of an emergency: 81 pass. `test_mfa_stepup_gates_2490.py` and
+  `test_gate_always_run.py` have one failure each, about routes and files of 2.86 that the base of this branch did not list yet; both lists are corrected in the 2.86 train.
+- 9 more specs of the emergency, the door windows and physical presses: 164 pass. The type check and the lint of the two changed files pass.
 
-NOT RUN: the whole server set, the type check, a build, and the page and picture specs on a built application.
+NOT RUN: the whole server set, a build, and the page and picture specs on a built application.
 
 ## For the register
 EMERGENCY-UNLOCK-FIRST-2870. To REVIEW once merged.
