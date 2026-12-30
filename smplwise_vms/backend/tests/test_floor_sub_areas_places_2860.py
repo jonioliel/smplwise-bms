@@ -171,3 +171,33 @@ def test_a_name_that_is_not_free_is_answered_by_what_the_person_is_told(w):
     assert w["c"].post(URL, json={"floor_id": "f2", "name": "מעורב"}, headers=HIM).status_code == 409
     refused(w, "POST", "", {"floor_id": "f2", "name": "דרום"})
     refused(w, "PATCH", f"/{s['north']}", {"name": "דרום"})
+
+
+OTHER_ROOMS = "בתת האזור הזה יש גם חדרים שאין לך הרשאה לנהל. מי שמנהל את כל הקומות יכול לשנות אותו."
+STILL_THERE = "אחד החדרים שסימנת עדיין רשום בקומה שאין לך הרשאה לנהל. שום חדר לא הועבר."
+
+
+def said(w, method: str, path: str, body: dict[str, Any] | None = None) -> str:
+    before = held(w)
+    r = w["c"].request(method, f"{URL}{path}", json=body, headers=HIM)
+    assert (r.status_code, r.json()["code"], held(w) == before) == (403, "forbidden", True), r.text
+    if r.json()["user_message"] in (OTHER_ROOMS, STILL_THERE):
+        assert r.json()["details"] == {} and not [x for x in ("קומה 3", "חדר 18", "חדר 19", "חדר 20", w["floor3"], "r18", "r20") if x in r.text]
+    return r.json()["user_message"]
+
+
+def test_a_refusal_says_why_where_the_person_sees_the_sub_area_or_the_room(w):
+    s = w["subs"]
+    for method, body in (("PATCH", {"name": "אחר"}), ("PATCH", {"position": 0}), ("DELETE", None)):
+        assert said(w, method, f"/{s['mixed']}", body) == OTHER_ROOMS
+        for sid in (s["south"], s["other"]):
+            assert said(w, method, f"/{sid}", body) not in (OTHER_ROOMS, STILL_THERE), "nothing is said of one that he is not told of"
+    for areas in (["r19"], ["r12", "r20"]):
+        assert said(w, "PUT", "/rooms", {"sub_area_id": s["north"], "area_ids": areas}) not in (OTHER_ROOMS, STILL_THERE)
+    sync(w["app"], rooms((20, "f2")))
+    for sid in (s["north"], None):
+        assert said(w, "PUT", "/rooms", {"sub_area_id": sid, "area_ids": ["r12", "r20"]}) == STILL_THERE
+    assert said(w, "PUT", "/rooms", {"sub_area_id": s["other"], "area_ids": ["r12"]}) not in (OTHER_ROOMS, STILL_THERE)
+    en = {"Accept-Language": "en", **HIM}
+    r = w["c"].put(f"{URL}/rooms", json={"sub_area_id": s["north"], "area_ids": ["r20"]}, headers=en)
+    assert r.status_code == 403
