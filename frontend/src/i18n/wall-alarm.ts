@@ -30,7 +30,7 @@ const ar: Record<Key, string> = packTable<typeof import('./lang/ar/i18n/wall-ala
 const ru: Record<Key, string> = packTable<typeof import('./lang/ru/i18n/wall-alarm').ru>('ru', 'i18n/wall-alarm', 'ru');
 
 type Lang = 'he' | 'en' | 'ar' | 'ru';
-export const WA_TABLES: Record<Lang, Partial<Record<Key, string>>> = { he, en, ar, ru };
+const WA_TABLES: Record<Lang, Partial<Record<Key, string>>> = { he, en, ar, ru };
 
 export function wax(key: Key, lang: Lang = docLang(['en', 'ar', 'ru'])): string {
   return fill(WA_TABLES[lang][key] ?? he[key], {});

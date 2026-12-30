@@ -8,10 +8,10 @@ import { wax } from '../i18n/wall-alarm';
 const IDLE_MS = 60_000;
 const RETRY_MS = 5_000;
 /** An answer older than this is not the state any more: the display says that there is no connection. */
-export const STALE_MS = 15_000;
+const STALE_MS = 15_000;
 
 /** What a display may draw now: nothing without an answer, and never an old state as if it were current. */
-export function alarmNow(last: WallAlarmShown | null, at: number, now: number): WallAlarmShown | null {
+function alarmNow(last: WallAlarmShown | null, at: number, now: number): WallAlarmShown | null {
   return last && now - at > STALE_MS ? { ...last, state: 'offline' } : last;
 }
 
