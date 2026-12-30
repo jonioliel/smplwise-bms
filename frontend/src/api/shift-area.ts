@@ -94,7 +94,7 @@ export type NextShift = ShiftNextSlot;
 export type Absence = ShiftAbsence;
 /** `app`, `whatsapp`, `reach`: null for a reader who is not told how alerts reach this person. */
 export interface TeamPerson extends Person {
-  teams: string[]; roles: ('member' | 'manager' | 'backup')[]; app: boolean | null; whatsapp: 'connected' | 'waiting' | 'none' | 'off' | null; whatsapp_masked: string | null; reach: Reach | null;
+  teams: string[]; roles: ('member' | 'manager' | 'backup')[]; app: boolean | null; whatsapp: 'connected' | 'waiting' | 'none' | 'off' | 'not_chosen' | null; whatsapp_masked: string | null; reach: Reach | null;
   shifts_14_days: number; next: NextShift | null; absence: Absence | null; manage: boolean; can_call: boolean;
 }
 export interface PersonDetail extends TeamPerson { next_shifts: NextShift[]; absences: Absence[] }

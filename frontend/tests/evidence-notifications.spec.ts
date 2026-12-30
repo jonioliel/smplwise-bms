@@ -528,7 +528,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await expect(wa).toHaveAttribute('data-wa-enabled', 'false'); // the master switch is OFF by default
     await expect(wa.locator('[data-wa-tone]')).toHaveAttribute('data-wa-tone', 'off');
     await expect(wa.locator('[data-wa-account-state]')).toHaveAttribute('data-wa-account-state', 'connected');
-    await expect(wa.locator('[data-wa-reach]')).toHaveText('3');
+    await expect(wa.locator('[data-who-line]')).toHaveText('3 אנשים אישרו את המספר שלהם');
     await expect(wa.locator('[data-wa-test-hint]')).toContainText('····0191'); // re-review R2: the caller's own last four
     await expect(wa).not.toContainText(/\d{7,}/); // never a whole number
     await shot(page, `notifwa-section-off-${vp(info)}-light`);

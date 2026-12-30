@@ -736,7 +736,7 @@ const DELIVERY_REASON_LABEL: Record<string, string> = {
   quiet_hours: tr('שעות שקט'), category_off: tr('ערוץ כבוי למקור'), rate_limited: tr('הוגבל בקצב'), no_reach: tr('אין מכשיר רשום'), muted: tr('מושתק'), channel_unavailable: tr('הערוץ לא מוגדר'),
   timeout: tr('שירות הדחיפה לא ענה (timeout)'), dns: tr('שם השרת לא נמצא (dns)'), connect: tr('החיבור נדחה (connect)'), tls: tr('כשל בהצפנה (tls)'), auth: tr('פרטי ההתחברות שגויים (auth)'), refused: tr('השרת דחה את ההודעה (refused)'),
   // NOTIFWA (WhatsApp)
-  no_consent: tr('בלי הסכמה לוואטסאפ'), no_address: tr('המספר השתנה או הוסר'), no_mail_address: tr('אין כתובת מתאימה'), deduped: tr('כבר נשלח'), snoozed: tr('מושתק'), channel_down: tr('חשבון הוואטסאפ מנותק'), provider_refused: tr('וואטסאפ דחה את ההודעה'),
+  no_consent: tr('בלי הסכמה לוואטסאפ'), not_chosen: tr('לא נבחר לקבל בוואטסאפ'), no_address: tr('המספר השתנה או הוסר'), no_mail_address: tr('אין כתובת מתאימה'), deduped: tr('כבר נשלח'), snoozed: tr('מושתק'), channel_down: tr('חשבון הוואטסאפ מנותק'), provider_refused: tr('וואטסאפ דחה את ההודעה'),
   unknown_outcome: tr('לא ידוע אם נשלח'), interrupted: tr('נקטע בהפעלה מחדש'), ha_unavailable: tr('תשתית המערכת לא זמינה'), service_not_found: tr('רכיב הוואטסאפ לא נמצא'), account_not_found: tr('חשבון הוואטסאפ לא נמצא'),
 };
 /** "שעות שקט", "ההרשמה פגה (410)", "שירות הדחיפה סירב (500)". */

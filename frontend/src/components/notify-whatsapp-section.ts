@@ -8,6 +8,7 @@ import { mediaGlassStyles } from '../styles/media-glass';
 import { notifyControls, notifyKnobs } from './notify-css';
 import { nIcon } from './notify-icons';
 import { waLogic } from './notify-whatsapp-logic';
+import './notify-whatsapp-who';
 import './sw-toggle';
 import { switchPress } from './sw-toggle';
 import './sw-segmented';
@@ -18,7 +19,7 @@ const DEDUPE_CHOICES = [5, 15, 30, 60] as const; // review F4: never without de-
 
 /**
  * NOTIFWA: the WhatsApp section of Settings › התראות - the master switch (OFF by default), the sending account (picked in Settings › ערוץ
- * ההודעות; shown here with its state), how many users can be reached (a count), the per-user hourly cap, the no-repeat window and the
+ * ההודעות; shown here with its state), who receives (everybody who confirmed a number, or people chosen by name), the per-user hourly cap, the no-repeat window and the
  * own-number test. ONE separable element (the module's look is being redesigned): the screen places `<notify-whatsapp-section>` and
  * passes nothing; the element loads and saves through api/notify-whatsapp.ts by itself. Settings only - never an operator screen.
  */
@@ -175,6 +176,11 @@ export class NotifyWhatsappSection extends LitElement {
     }
   }
 
+  private readonly onWho = (e: CustomEvent<{ view: WaNotifyView; saved: boolean }>) => {
+    this.view = e.detail.view;
+    if (e.detail.saved) this.dispatchEvent(new CustomEvent('notify-saved', { bubbles: true, composed: true, detail: { text: nwt('saved') } }));
+  };
+
   private async test() {
     this.busy = true;
     this.result = null;
@@ -213,7 +219,7 @@ export class NotifyWhatsappSection extends LitElement {
       ${v.warnings?.includes('messaging_key_unreadable') ? html`<div class="warn" role="alert" data-wa-key-warning>${nIcon('warning')}${nwt('keyUnreadable')}</div>` : nothing}
       ${v.normalized?.length ? html`<div class="warn" role="status" data-wa-normalized=${v.normalized.join(',')}>${nIcon('warning')}${nwt('normalized')}</div>` : nothing}
       <div class="frow"><div class="l"><b>${nwt('account')}</b>${v.account.mapped && v.account.label ? html`<small data-wa-account-label>${v.account.label}</small>` : nothing}</div><div class="r">${this.stateTag(v)}<a class="lnk" href=${v.accounts_href} data-wa-accounts-link>${nwt('accountPick')}</a></div></div>
-      <div class="frow"><div class="l"><b>${nwt('reach')}</b><small>${nwt('reachHint')}</small></div><div class="r"><span class="tag" data-wa-reach><span class="n">${v.reachable_users}</span></span></div></div>
+      <notify-whatsapp-who .view=${v} ?disabled=${this.busy} @who-saved=${this.onWho}></notify-whatsapp-who>
       <div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt('cap')}</b><small>${nwt('capHint')}</small></div><div class="r"><span class="stp"><button type="button" data-wa-cap-step="-1" aria-label=${nwt('less')} ?disabled=${this.busy} @click=${() => void this.save({ per_user_hour: waLogic.stepCap(v, -1) })}>${nIcon('minus')}</button><span class="vv" data-wa-cap><span class="n">${v.per_user_hour}</span></span><button type="button" data-wa-cap-step="1" aria-label=${nwt('more')} ?disabled=${this.busy} @click=${() => void this.save({ per_user_hour: waLogic.stepCap(v, 1) })}>${nIcon('plus')}</button></span></div></div>
       <div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt('dedupe')}</b></div><div class="r"><sw-segmented size="sm" label=${nwt('dedupe')} value=${String(v.dedupe_min)} ?disabled=${this.busy} @change=${(e: CustomEvent<SegmentedChange>) => void this.save({ dedupe_min: Number(e.detail.value) })}
         .options=${DEDUPE_CHOICES.map((m) => ({ value: String(m), label: counted(m, nwt('minutes')), attrs: { 'data-wa-dedupe': String(m) } }))}></sw-segmented></div></div>

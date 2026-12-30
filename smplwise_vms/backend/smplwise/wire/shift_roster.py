@@ -371,7 +371,7 @@ class ShiftPersonRow(ShiftPerson):
     teams: list[str]
     roles: list[Literal["member", "backup", "manager"]]
     app: bool | None
-    whatsapp: Literal["connected", "waiting", "none", "off"] | None
+    whatsapp: Literal["connected", "waiting", "none", "off", "not_chosen"] | None
     whatsapp_masked: str | None
     reach: Reach | None
     shifts_14_days: int
