@@ -68,8 +68,8 @@ import {
   type TimeSpec,
   type TrashItem,
 } from './schedules';
-import { demoNow, demoPlaces, demoSaved, demoTarget } from './schedule-targets-mock';
-import type { SavedTargetNow, TargetNow, TargetPlaces, TargetSpec } from './schedule-targets';
+import { demoNow, demoPlaces, demoRefusal, demoSaved, demoTarget } from './schedule-targets-mock';
+import { DEMO_ME, sameTarget, type SavedTargetNow, type TargetNow, type TargetPlaces, type TargetSpec } from './schedule-targets';
 
 const DEMO_CONTROL_KEY = 'sw.demo.schedules';
 type DemoPersona = 'admin' | 'manager' | 'viewer' | 'none';
@@ -236,7 +236,7 @@ interface Seed {
   pinned: boolean;
 }
 
-const JONI: PersonRef = { user_id: 'u_demo_admin', username: 'joni', display_name: 'יוני' };
+const JONI: PersonRef = { user_id: 'u_demo_admin', username: DEMO_ME, display_name: 'יוני' };
 const DANA: PersonRef = { user_id: 'u_demo_site', username: 'dana', display_name: 'דנה' };
 const ONLY_HOLY: DraftConditions = { items: [{ entity_id: DEMO_SHABBAT_SENSOR, attribute: 'state', match_type: 'is', value: 'on' }], type: 'or', track: false };
 const NOT_HOLY: DraftConditions = { items: [{ entity_id: DEMO_SHABBAT_SENSOR, attribute: 'state', match_type: 'is', value: 'off' }], type: 'or', track: false };
@@ -783,11 +783,13 @@ export class ScheduleDemoStore {
 
   async targetPlaces(): Promise<TargetPlaces> {
     await delay();
-    return clone(demoPlaces(DEMO_ENTITIES));
+    return clone(demoPlaces(DEMO_ENTITIES, this.settings.classes));
   }
 
   async targetPreview(t: TargetSpec): Promise<TargetNow> {
     await delay();
+    const no = demoRefusal(t, DEMO_ENTITIES, this.settings.classes);
+    if (no) fail(422, 'validation', no.message);
     return demoNow(t, DEMO_ENTITIES);
   }
 
@@ -795,7 +797,7 @@ export class ScheduleDemoStore {
     await delay();
     const s = this.find(id);
     if (!s.target) fail(404, 'schedule_not_found', 'התזמון לא נמצא.');
-    return demoSaved(s.target, DEMO_ENTITIES, s.owner?.display_name ?? null, s.updated_at);
+    return demoSaved(s.target, DEMO_ENTITIES, s.owner?.username ?? null, s.updated_at);
   }
 
   async conditionCandidates(q: { q?: string; domain?: ConditionCandidate['domain'] }): Promise<{ entities: ConditionCandidate[]; truncated: boolean }> {
@@ -807,8 +809,8 @@ export class ScheduleDemoStore {
     return { entities: clone(list), truncated: false };
   }
 
-  /** The demo's version of the server's draft validation (a subset of §5). */
-  private validate(draft: ScheduleDraft, creating: boolean): { errors: Problem[]; warnings: Problem[]; sensitive: boolean; lowering: boolean } {
+  /** The demo's version of the server's draft validation (a subset of §5). `held`: the target of the saved schedule; one that is left as it is is not judged again. */
+  private validate(draft: ScheduleDraft, creating: boolean, held?: TargetSpec): { errors: Problem[]; warnings: Problem[]; sensitive: boolean; lowering: boolean } {
     const errors: Problem[] = [];
     const warnings: Problem[] = [];
     let sensitive = false;
@@ -818,6 +820,8 @@ export class ScheduleDemoStore {
     if (!draft.slots.length) errors.push({ path: 'slots', code: 'required', message: 'נדרשת לפחות משבצת אחת.' });
     if (draft.start_date && draft.end_date && draft.start_date > draft.end_date) errors.push({ path: 'end_date', code: 'order', message: 'תאריך הסיום לפני תאריך ההתחלה.' });
     if (draft.repeat === 'single') warnings.push({ path: 'repeat', code: 'single_deletes', message: 'התזמון יימחק אחרי ההרצה האחרונה.' });
+    const no = draft.target && !(held && sameTarget(draft.target, held)) ? demoRefusal(draft.target, DEMO_ENTITIES, this.settings.classes) : null;
+    if (no) errors.push({ ...no, code: 'validation' });
     draft = canonicalDraft(draft);
     draft.slots.forEach((sl, i) => {
       if (!parseTime(sl.start)) errors.push({ path: `slots[${i}].start`, code: 'time', message: 'שעת התחלה לא תקינה.' });
@@ -865,7 +869,7 @@ export class ScheduleDemoStore {
 
   async preview(draft: ScheduleDraft, _scheduleId: string | null, count: number): Promise<PreviewResult> {
     await delay(80);
-    const v = this.validate(draft, _scheduleId === null);
+    const v = this.validate(draft, _scheduleId === null, this.items.find((x) => x.id === _scheduleId)?.target);
     const upcoming = approximateUpcoming(draft, new Date(), DEMO_SUN)
       .slice(0, count)
       .map((u) => ({ ...u, summary: this.slotSummary(draft.slots[u.slot_index]) }));
@@ -881,8 +885,8 @@ export class ScheduleDemoStore {
     };
   }
 
-  private accept(draft: ScheduleDraft, creating: boolean, confirmLowering: boolean): void {
-    const v = this.validate(draft, creating);
+  private accept(draft: ScheduleDraft, creating: boolean, confirmLowering: boolean, held?: TargetSpec): void {
+    const v = this.validate(draft, creating, held);
     if (v.errors.length) {
       const first = v.errors[0];
       if (first.code === 'sensitive_permission_required') fail(403, first.code, first.message);
@@ -936,7 +940,7 @@ export class ScheduleDemoStore {
       const kept = draft.conditions.items.some((d) => d.entity_id === c.entity_id && d.attribute === c.attribute && d.match_type === c.match_type && d.value === c.value);
       if (!kept) fail(403, 'condition_locked', `התנאי "${c.name}" מחוץ להרשאתך ואי אפשר לשנות או להסיר אותו.`, { entity_id: c.entity_id });
     }
-    this.accept(draft, false, confirmLowering);
+    this.accept(draft, false, confirmLowering, s.target);
     Object.assign(s, {
       name: draft.name,
       weekdays: [...draft.weekdays],

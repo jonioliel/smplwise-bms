@@ -40,9 +40,9 @@ import {
   type LoweringSummary,
   scheduleErrorText,
 } from './schedules-logic';
-import { getScheduleTarget, type SavedTargetNow } from '../api/schedule-targets';
+import { getScheduleTarget, isMine, type SavedTargetNow } from '../api/schedule-targets';
 import './schedule-target-section';
-import { notDoneText, placeUnknown, runText } from './schedule-target-logic';
+import { notDoneText, placeUnknown, rightsText, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -603,7 +603,8 @@ export class ScheduleDrawer extends LitElement {
       </section>
       ${s.target
         ? html`<section class="sect" data-section="target"><h4>${aIcon('layers')}${tr('התקנים')}</h4>
-            <schedule-target-section readonly .places=${s.target.places} .kinds=${s.target.kinds} .now=${this.targetNow} ?failed=${this.targetFailed}></schedule-target-section></section>`
+            <schedule-target-section readonly .places=${s.target.places} .kinds=${s.target.kinds} .now=${this.targetNow} ?failed=${this.targetFailed} .by=${this.targetNow ? rightsText(this.targetNow.saved_by, isMine(this.targetNow.saved_by)) : ''}
+              @retry=${() => { this.targetFor = ''; void this.loadTarget(); }}></schedule-target-section></section>`
         : nothing}
       <section class="sect" data-section="slots">
         <h4>${aIcon('play')}${tr('משבצות')} <span class="num">${s.slots.length}</span></h4>

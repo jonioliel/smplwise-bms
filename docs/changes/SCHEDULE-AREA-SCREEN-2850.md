@@ -49,6 +49,26 @@ The same 93 px were a flaw of the screen, on the train too: after a tap the end 
 now aimed one frame later. On a phone where the panel is taller than the screen its head, with the keys to copy, delete and close, is in view. On a tablet and a computer the page still does
 not move under the pointer. Seen red first at 390 and 412 px; the tests open the editor in the app itself, with its bars.
 
+## After the review of the screen (30.12)
+
+- **Who the schedule acts for.** The server resolves the place by the rights of the person who saved it, and a change of the place, the kinds, what is left out or the hours replaces that
+  person. The details and the editor now say whose rights count. When a save would replace another person, the side says so with the number of devices now and after it, and the save asks
+  first; a split says it in its own dialog. A new name, days, dates or a moved hour do not replace anybody and are not asked about. After "keep mine" on a conflict the comparison is with the
+  version that the server holds. When the numbers cannot be read, the question says that and shows none.
+- **The choice of a whole area** always says that the schedule acts only on what the person may operate, with no number and no hint of other devices.
+- **A refusal keeps what is known.** With one of two places deleted and an hour added, the server refuses the check. The side shows the words of the refusal, the deleted place and its remove
+  key. The demo refuses in the same case.
+- **A kind that was closed in the settings since** is shown in the picker by its name and can only be removed.
+- **Not offered is not the same as not found.** A place that the server knows and does not offer stays chosen: a sub-area without rooms, a room without devices, or a place that is not in
+  this person's list. Only one that is gone or not known is called not found.
+- After the only place was removed the side says that no place is chosen, and the hour stays one of a place.
+- While the server answers, "checking" is shown in place of the number of the choice before, in the picker and in the editor.
+- In the list of who is in, the number beside a room does not count those that were left out.
+- A connection component that is not connected is not called an old one.
+- After a check that failed there is a key to try again, in the editor, the picker and the details.
+
+A copy that is made from the list belongs to whoever copies, as before; it is not asked about.
+
 ## Checks
 
 Status on 2026-12-29: not final. A full round on the final head, together with the final server head, is still due.
@@ -86,4 +106,4 @@ Two things that the pictures of that run showed were corrected after it, each wi
 again: how many are on is said also for one device and for none, and the green "valid and ready to save" is not shown above a place that was deleted or that the schedule does nothing in.
 
 NOT_RUN: a full round on the runner; a real connection component and the lab; pixel baselines. `evidence-notify-live.spec.ts` expects 28 kinds of alerts since November; the server here shows
-40 rows, so that number was old before this change and is left as it is. `evidence-notify-live.spec.ts` expects 28 alert sources and needs 29 once the server part is merged.
+40 rows, so that number was old before this change and is left as it is.

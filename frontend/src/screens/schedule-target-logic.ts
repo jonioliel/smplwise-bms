@@ -53,13 +53,24 @@ const notOffered = (list: readonly PlaceOption[], chosen: readonly PlaceRef[]): 
   const keys = new Set(list.map(placeKey));
   return chosen.filter((p) => !keys.has(placeKey(p)));
 };
-const isEmptied = (p: PlaceRef, known: readonly KnownPlace[]): boolean => p.kind === 'sub_area' && known.some((k) => k.state === 'empty' && placeKey(k) === placeKey(p));
+const stateIn = (p: PlaceRef, known: readonly KnownPlace[]): string => known.find((k) => !!k.state && placeKey(k) === placeKey(p))?.state ?? '';
+const isThere = (p: PlaceRef, known: readonly KnownPlace[]): boolean => !['', 'gone'].includes(stateIn(p, known));
 
-/** The chosen sub-areas that have no rooms now. The server offers only those that have, but such a one is still there, and a room that is put into it joins. */
-export const emptiedPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[]): PlaceRef[] => notOffered(list, chosen).filter((p) => isEmptied(p, known));
+/** The chosen places that are there and are not offered: a sub-area without rooms, a room without devices, or one that this person does not choose from. They stay in the
+ * schedule until they are taken off. */
+export const emptiedPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[]): PlaceRef[] => notOffered(list, chosen).filter((p) => isThere(p, known));
 
-/** The chosen places that cannot be chosen any more: deleted, or taken out of the caller's reach. */
-export const missingPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[] = []): PlaceRef[] => notOffered(list, chosen).filter((p) => !isEmptied(p, known));
+/** The chosen places that are not found: deleted, or never known here. */
+export const missingPlaces = (list: readonly PlaceOption[], chosen: readonly PlaceRef[], known: readonly KnownPlace[] = []): PlaceRef[] => notOffered(list, chosen).filter((p) => !isThere(p, known));
+
+/** Why a place that is there is not among those to choose from. */
+export function apartText(p: PlaceRef, known: readonly KnownPlace[]): string {
+  if (stateIn(p, known) !== 'empty') return tr('המקום לא מופיע עכשיו ברשימה.');
+  return p.kind === 'sub_area' ? tr('אין בו כרגע חדרים שאפשר לבחור. חדר שיתווסף אליו ייכלל בתזמון.') : tr('אין בו כרגע התקנים שאפשר לבחור.');
+}
+
+/** The chosen kinds that are not offered any more: closed in the settings after the save. */
+export const closedKinds = (chosen: readonly string[], offered: readonly TargetKind[]): string[] => chosen.filter((v) => !offered.some((k) => k.value === v));
 
 /** How a place stands: chosen itself, covered by a chosen place above it, or with a chosen place inside. */
 export function placeMark(n: PlaceNode, above: readonly PlaceNode[], chosen: readonly PlaceRef[]): 'on' | 'covered' | 'some' | 'off' {
@@ -221,6 +232,21 @@ export const joinedText = (n: number): string => (n === 0 ? '' : n === 1 ? tr('�
 
 /** The schedule on a place does nothing now, and the place itself says why (deleted, no right, too many, not read). */
 export const standsStill = (now: TargetNow | null): boolean => !!now && now.state !== 'ready' && now.state !== 'empty';
+
+/** What a save changes when another person saved the target before. A null number could not be read. */
+export interface Takeover {
+  by: string | null;
+  before: number | null;
+  after: number | null;
+}
+
+/** Whose rights the schedule acts by. */
+export const rightsText = (by: string | null, mine: boolean): string => (mine ? tr('פועל לפי ההרשאות שלך.') : tr('פועל לפי ההרשאות של {name}.', { name: by || tr('מי ששמר אותו') }));
+
+export const takeoverTexts = (t: Takeover): string[] => [
+  tr('עכשיו הוא פועל לפי ההרשאות של {name}. אחרי השמירה הוא יפעל לפי ההרשאות שלך.', { name: t.by || tr('מי ששמר אותו') }),
+  t.before === null || t.after === null ? tr('לא הצלחנו לבדוק כמה התקנים ייכללו אחרי השמירה.') : tr('התקנים שנכללים: {a} עכשיו, {b} אחרי השמירה.', { a: t.before, b: t.after }),
+];
 
 /** What each slot would do if it acted now, once for each action. */
 export function effectLines(now: TargetNow): string[] {

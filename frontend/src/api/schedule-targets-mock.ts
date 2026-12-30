@@ -32,7 +32,16 @@ const kindOf = (e: DemoDevice) => KIND_OF[e.class];
 const registryId = (e: DemoDevice) => `reg_${e.entity_id}`;
 const inside = (e: DemoDevice, p: PlaceRef) => (p.kind === 'floor' ? e.floor_id : p.kind === 'sub_area' ? e.sub_area_id : e.area_id) === p.id;
 
-export function demoPlaces(devices: readonly DemoDevice[]): TargetPlaces {
+/** The kinds whose class is open in the settings; one without devices in the demo is always open. */
+export const openKinds = (classes: readonly string[]): TargetKind[] => KINDS.filter((k) => Object.entries(KIND_OF).every(([cls, kind]) => kind !== k.value || classes.includes(cls)));
+
+/** Why the server would refuse a target; null when it would not. */
+export function demoRefusal(t: TargetSpec, devices: readonly DemoDevice[], classes: readonly string[]): { path: string; message: string } | null {
+  if (t.kinds.some((k) => !openKinds(classes).some((o) => o.value === k))) return { path: 'target.kinds', message: 'אחד הסוגים שנבחרו סגור לתזמונים בהגדרות המערכת.' };
+  return t.places.some((p) => placeOf(p, devices).state === 'gone') ? { path: 'target.places', message: 'אחד המקומות שנבחרו לא נמצא.' } : null;
+}
+
+export function demoPlaces(devices: readonly DemoDevice[], classes: readonly string[]): TargetPlaces {
   const floors = new Map<string, PlaceOption>();
   const subs = new Map<string, PlaceOption>();
   const rooms = new Map<string, PlaceOption>();
@@ -44,7 +53,7 @@ export function demoPlaces(devices: readonly DemoDevice[]): TargetPlaces {
     const k = kindOf(e);
     if (k && !PROTECTED.has(e.entity_id)) room.counts[k] = (room.counts[k] ?? 0) + 1;
   }
-  return { places: [...floors.values(), ...subs.values(), ...rooms.values()], kinds: KINDS };
+  return { places: [...floors.values(), ...subs.values(), ...rooms.values()], kinds: openKinds(classes) };
 }
 
 function placeOf(p: PlaceRef, devices: readonly DemoDevice[]): TargetPlace {

@@ -5,7 +5,7 @@
  */
 import { get, post } from './client';
 import { lazy } from './demo-load';
-import { isApi } from './session';
+import { isApi, session } from './session';
 
 /** What a slot of such a schedule does. */
 export type Turn = 'on' | 'off';
@@ -131,6 +131,11 @@ export interface SavedTargetNow extends TargetNow {
   saved_at: string | null;
   runs: TargetRun[];
 }
+
+/** The person of the demo. */
+export const DEMO_ME = 'joni';
+/** Whether the one who saved a target is the person who is here now. */
+export const isMine = (savedBy: string | null): boolean => !!savedBy && savedBy === (isApi() ? session.me?.user.username : DEMO_ME);
 
 export const placeKey = (p: PlaceRef): string => `${p.kind}:${p.id}`;
 

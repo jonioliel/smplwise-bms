@@ -10,12 +10,12 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { CLASS_LABEL, getScheduleCatalog, type CatalogEntity, type ScheduleClass } from '../api/schedules';
 import { ApiError, describeError } from '../api/client';
-import { getTargetPlaces, previewTarget, type PlaceRef, type TargetChoice, type TargetNow, type TargetPlaces, type Turn } from '../api/schedule-targets';
+import { getTargetPlaces, previewTarget, type PlaceRef, type TargetChoice, type TargetKind, type TargetNow, type TargetPlaces, type Turn } from '../api/schedule-targets';
 import { tr } from '../i18n/msg/automation';
 import { tr as tt } from '../i18n/msg/schedule-targets';
 import { notIncludedText } from './schedule-edit-logic';
 import './schedule-target-panel';
-import { askedOf, countNow, membersIn, missingPlaces, onNow, playersText, stateText, type KnownPlace } from './schedule-target-logic';
+import { askedOf, closedKinds, countNow, membersIn, missingPlaces, onNow, playersText, stateText, type KnownPlace } from './schedule-target-logic';
 import { groupByPlace, pressWhole, showsFloor, wholeMark, type WholeMark } from './pick-whole';
 
 /**
@@ -49,6 +49,7 @@ interface Shown {
 }
 
 /** A new choice starts with the lights, as in the approved picture. */
+const NOT_CONNECTED = ['ha_unavailable', 'component_missing', 'bridge_missing', 'bridge_unpaired'];
 const NO_CHOICE: TargetChoice = { places: [], kinds: ['lighting'], excluded: [] };
 
 @customElement('schedule-entity-picker')
@@ -63,9 +64,12 @@ export class ScheduleEntityPicker extends LitElement {
   /** SCHEDULE-AREA-SCREEN-2850: the switch "devices / a whole area" is offered (the schedule editor), and the bridge can do it. */
   @property({ type: Boolean }) areaOffered = false;
   @property({ type: Boolean }) areaAble = false;
+  /** Why nothing can be saved now, as the server names it: a component that is not connected is not an old one. */
+  @property() areaBlock = '';
   /** The place that the schedule is on now; null for a schedule on devices. */
   @property({ attribute: false }) target: TargetChoice | null = null;
   @property({ attribute: false }) placeNames: readonly KnownPlace[] = [];
+  @property({ attribute: false }) kindNames: readonly TargetKind[] = [];
   /** What the slots of the schedule do, for the count. */
   @property({ attribute: false }) turns: Turn[] = [];
   @property() scheduleId = '';
@@ -492,7 +496,7 @@ export class ScheduleEntityPicker extends LitElement {
     const off = !this.areaAble && this.mode === 'devices';
     return html`<div class="how"><sw-segmented label=${tt('איך בוחרים')} value=${this.mode} data-pick-mode @change=${(e: CustomEvent<SegmentedChange>) => this.setMode(e.detail.value === 'area' ? 'area' : 'devices')}
         .options=${[{ value: 'devices', label: tt('התקנים'), attrs: { 'data-mode': 'devices' } }, { value: 'area', label: tt('אזור שלם'), disabled: off, attrs: { 'data-mode': 'area' } }]}></sw-segmented>
-      ${off ? html`<p class="note" data-area-why>${tt('נדרש עדכון של רכיב החיבור כדי לתזמן אזור שלם. עד אז בוחרים התקנים.')}</p>` : nothing}</div>`;
+      ${off ? html`<p class="note" data-area-why>${NOT_CONNECTED.includes(this.areaBlock) ? tt('רכיב החיבור לא מחובר, ולכן אי אפשר עכשיו לתזמן אזור שלם.') : tt('נדרש עדכון של רכיב החיבור כדי לתזמן אזור שלם. עד אז בוחרים התקנים.')}</p>` : nothing}</div>`;
   }
 
   private setMode(mode: 'devices' | 'area') {
@@ -528,7 +532,7 @@ export class ScheduleEntityPicker extends LitElement {
     this.nowError = '';
     this.refused = false;
     const { places, kinds } = this.choice;
-    if (!places.length || !kinds.length || this.lost.length) {
+    if (!places.length || !kinds.length || this.lost.length || this.closed.length) {
       this.now = null;
       this.asking = false;
       return;
@@ -555,6 +559,10 @@ export class ScheduleEntityPicker extends LitElement {
     return this.places ? missingPlaces(this.places.places, this.choice.places, this.placeNames) : [];
   }
 
+  private get closed(): string[] {
+    return this.places ? closedKinds(this.choice.kinds, this.places.kinds) : [];
+  }
+
   private showWho(on: boolean) {
     this.who = on;
     void this.updateComplete.then(() => {
@@ -568,8 +576,9 @@ export class ScheduleEntityPicker extends LitElement {
     if (!this.choice.places.length) return tt('עוד לא נבחר מקום');
     if (!this.choice.kinds.length) return tt('בוחרים לפחות סוג אחד.');
     if (this.lost.length) return html`<span class="bad" data-area-lost>${tt('מסירים קודם את המקום שלא נמצא.')}</span>`;
+    if (this.closed.length) return html`<span class="bad" data-area-closed>${tt('מסירים קודם את הסוג שנסגר.')}</span>`;
     if (this.nowError) return html`<span class="bad" role="alert" data-area-error>${this.nowError}</span>`;
-    if (!this.now) return tt('בודקים מי נכלל…');
+    if (!this.now || this.asking) return tt('בודקים מי נכלל…');
     const list = membersIn(this.now);
     const on = list.filter((m) => m.on).length;
     return stateText(this.now) || html`<b>${countNow(list.length)}</b> · ${onNow(on, list.length)}`;
@@ -591,13 +600,14 @@ export class ScheduleEntityPicker extends LitElement {
         ? html`<div class="state err"><p>${this.placesError}</p><sw-button size="sm" @click=${() => void this.loadPlaces()}>${tt('ניסיון נוסף')}</sw-button></div>`
         : !this.places
           ? html`<div class="state">${tr('טוען…')}</div>`
-          : html`<schedule-target-panel .places=${this.places} .value=${c} .now=${this.now} .names=${this.placeNames} ?members=${this.who} aria-busy=${this.asking ? 'true' : 'false'}
+          : html`<schedule-target-panel .places=${this.places} .value=${c} .now=${this.now} .names=${this.placeNames} .kindNames=${this.kindNames} ?members=${this.who} aria-busy=${this.asking ? 'true' : 'false'}
               @target-change=${(e: CustomEvent<{ value: TargetChoice }>) => this.setChoice(e.detail.value)} @members-close=${() => this.showWho(false)}></schedule-target-panel>`}`, foot: html`<div slot="footer" class="areafoot">
         ${ready && this.now && !this.who && playersText(this.now) ? html`<p class="loud" data-area-players><sw-icon name="warning" size="14"></sw-icon>${playersText(this.now)}</p>` : nothing}
         <div class="sum"><span role="status" data-area-line>${this.areaLine()}</span>
-          ${ready && this.now && !this.who && (this.now.members.length || this.now.left_out.length) ? html`<sw-button size="sm" data-area-members @click=${() => this.showWho(true)}>${tt('מי נכלל')}</sw-button>` : nothing}</div>
+          ${ready && this.now && !this.who && (this.now.members.length || this.now.left_out.length) ? html`<sw-button size="sm" data-area-members @click=${() => this.showWho(true)}>${tt('מי נכלל')}</sw-button>` : nothing}
+          ${ready && this.nowError && !this.refused ? html`<sw-button size="sm" data-area-retry @click=${() => this.askNow(0)}>${tt('ניסיון נוסף')}</sw-button>` : nothing}</div>
         <div class="btns"><sw-button data-picker-cancel @click=${this.close}>${tr('ביטול')}</sw-button>
-          <sw-button variant="primary" data-picker-ok ?disabled=${!ready || this.refused || !this.places || this.lost.length > 0} @click=${() => this.confirmArea()}>${tt('אישור')}</sw-button></div>
+          <sw-button variant="primary" data-picker-ok ?disabled=${!ready || this.refused || !this.places || this.lost.length > 0 || this.closed.length > 0} @click=${() => this.confirmArea()}>${tt('אישור')}</sw-button></div>
       </div>` };
   }
 
@@ -605,7 +615,7 @@ export class ScheduleEntityPicker extends LitElement {
     const area = this.mode === 'area';
     const { body, foot } = area ? this.renderArea() : this.renderDevices();
     return html`<sw-drawer modal ?open=${this.open} heading=${area && this.who ? tt('מי נכלל בתזמון') : tr('בחירת התקנים')}
-      subheading=${area ? '' : tr('התקנים ברשותכם בלבד. התקנים שאינם ניתנים לתזמון מסומנים עם הסיבה.')} data-entity-picker @close=${this.close}>
+      subheading=${area ? tt('התזמון יפעל רק על התקנים שמותר לך להפעיל.') : tr('התקנים ברשותכם בלבד. התקנים שאינם ניתנים לתזמון מסומנים עם הסיבה.')} data-entity-picker @close=${this.close}>
       ${area && this.who ? nothing : this.renderTabs()}
       ${body}${foot}
     </sw-drawer>`;

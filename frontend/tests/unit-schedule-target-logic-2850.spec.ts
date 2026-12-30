@@ -3,8 +3,8 @@ import { normalTarget, sameTarget, type PlaceOption, type ScheduleTarget, type T
 import { draftFromSchedule, emptyDraft, type Schedule } from '../src/api/schedules';
 import { planSplit, sameDraft, validateDraft, type EditSlot } from '../src/screens/schedule-edit-logic';
 import {
-  askedOf, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, runText, slotsForDevices, slotsForPlace,
-  targetFloor, targetLine, targetProblems, turnOf, withTurns,
+  apartText, askedOf, closedKinds, effectLines, emptiedPlaces, findPlace, leftOnText, leftOutText, missingPlaces, nextTurn, offAtEnd, onNow, onlyOff, openAtFirst, pairedOffTurn, placeMark, placeTree, pressPlace, rightsText, runText, slotsForDevices, slotsForPlace,
+  takeoverTexts, targetFloor, targetLine, targetProblems, turnOf, withTurns,
 } from '../src/screens/schedule-target-logic';
 import { NO_FILTERS, devicesLine, filterSchedules, groupSchedules, placeOptions, slotChips, slotSegments } from '../src/screens/schedules-logic';
 
@@ -38,8 +38,22 @@ test('a sub-area without rooms is not offered, and is not a place that is gone',
   const west = { kind: 'sub_area', id: 'w' } as const, known = { ...west, name: 'אגף מערב', state: 'empty' };
   expect(emptiedPlaces(PLACES, [west], [known])).toEqual([west]);
   expect(missingPlaces(PLACES, [west], [known])).toEqual([]);
-  for (const k of [[], [{ ...known, state: 'gone' }], [{ ...known, state: 'ready' }]]) expect([emptiedPlaces(PLACES, [west], k), missingPlaces(PLACES, [west], k)]).toEqual([[], [west]]);
-  expect(missingPlaces(PLACES, [{ kind: 'area', id: 'zz' }], [{ kind: 'area', id: 'zz', name: '', state: 'empty' }]), 'only a sub-area can be without rooms').toHaveLength(1);
+  for (const k of [[], [{ ...known, state: undefined }], [{ ...known, state: 'gone' }]]) expect([emptiedPlaces(PLACES, [west], k), missingPlaces(PLACES, [west], k)]).toEqual([[], [west]]);
+});
+
+test('a place that is there and is not offered is not called missing, and says what is known of it', () => {
+  const room = { kind: 'area', id: 'zz' } as const, sub = { kind: 'sub_area', id: 'w' } as const;
+  for (const p of [room, sub]) for (const state of ['empty', 'ready', 'unread']) expect([emptiedPlaces(PLACES, [p], [{ ...p, name: '', state }]), missingPlaces(PLACES, [p], [{ ...p, name: '', state }])]).toEqual([[p], []]);
+  expect(apartText(sub, [{ ...sub, name: '', state: 'empty' }])).toContain('אין בו כרגע חדרים');
+  expect(apartText(room, [{ ...room, name: '', state: 'empty' }])).toBe('אין בו כרגע התקנים שאפשר לבחור.');
+  expect(apartText(room, [{ ...room, name: '', state: 'ready' }]), 'perhaps out of the reach of this person, perhaps deleted a moment ago').toBe('המקום לא מופיע עכשיו ברשימה.');
+});
+
+test('a kind that was closed since is found, and whose rights count is said with the number before and after', () => {
+  expect(closedKinds(['lighting', 'heating'], KINDS)).toEqual(['heating']);
+  expect([rightsText('dana', false), rightsText('dana', true), rightsText(null, false)]).toEqual(['פועל לפי ההרשאות של dana.', 'פועל לפי ההרשאות שלך.', 'פועל לפי ההרשאות של מי ששמר אותו.']);
+  expect(takeoverTexts({ by: 'dana', before: 1, after: 3 })[1]).toBe('התקנים שנכללים: 1 עכשיו, 3 אחרי השמירה.');
+  for (const t of [{ by: null, before: null, after: 3 }, { by: null, before: 1, after: null }]) expect(takeoverTexts(t)[1], 'no number is made up').toBe('לא הצלחנו לבדוק כמה התקנים ייכללו אחרי השמירה.');
 });
 
 test('a chosen place covers those inside it and takes their place in the choice', () => {

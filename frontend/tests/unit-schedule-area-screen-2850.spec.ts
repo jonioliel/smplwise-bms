@@ -11,7 +11,7 @@ test.setTimeout(90_000);
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const ORIGIN = 'http://arx.test';
 const SHOTS = process.env.SW_SHOTS || '';
-const SIZES = [{ name: 'phone', width: 390, height: 844 }, { name: 'tablet', width: 820, height: 1180 }, { name: 'desktop', width: 1440, height: 900 }];
+const SIZES = [{ name: 'phone', width: 390, height: 844 }, { name: 'tablet', width: 820, height: 1180 }, { name: 'tablet-wide', width: 1024, height: 768 }, { name: 'desktop', width: 1440, height: 900 }];
 type Size = (typeof SIZES)[number];
 
 let code: Promise<string> | null = null;
@@ -110,6 +110,7 @@ for (const size of SIZES) {
       await expect(p.locator('[data-group="אולם"] [data-member]')).toHaveCount(4);
       await p.locator('[data-member="light.hall_2"] [data-leave-out]').click();
       await expect(p.locator('[data-member="light.hall_2"]')).toHaveClass(/out/);
+      await expect(p.locator('[data-group="אולם"] .grp span'), 'the one that was left out is not counted').toHaveText('3');
       await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
       await shot(page, 'members', size);
       await p.locator('[data-members-back]').click();
@@ -185,7 +186,7 @@ for (const size of SIZES) {
   });
 }
 
-const DESKTOP = SIZES[2];
+const DESKTOP = SIZES[3];
 
 for (const size of SIZES)
   test(`${size.name}: a schedule that does nothing now is not called valid above the words that say so`, async ({ page }) => {
@@ -239,6 +240,14 @@ test('a bridge that cannot do it yet: the key waits and the reason is written', 
   await expect(p.locator('[data-mode="area"]')).toBeDisabled();
   await expect(p.locator('[data-area-why]')).toHaveText('נדרש עדכון של רכיב החיבור כדי לתזמן אזור שלם. עד אז בוחרים התקנים.');
   await shot(page, 'old-bridge', DESKTOP);
+});
+
+test('a bridge that is not connected is not called an old one', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.evaluate(() => { const { store } = window as unknown as { store: { status: () => Promise<{ capabilities: object }> } }; const was = store.status.bind(store); store.status = async () => { const s = await was(); return { ...s, write_block: 'bridge_unpaired', capabilities: { ...s.capabilities, area_target: false } }; }; });
+  const ed = await edit(page);
+  await ed.locator('[data-open-picker]').click();
+  await expect(ed.locator('schedule-entity-picker [data-area-why]')).toHaveText('רכיב החיבור לא מחובר, ולכן אי אפשר עכשיו לתזמן אזור שלם.');
 });
 
 test('only what may be turned off: a slot that turns on is an error, and cannot be chosen again', async ({ page }) => {
@@ -454,7 +463,7 @@ test('a saved sub-area: named with its floor in the list, found by its room, and
     const get = w.store.get.bind(w.store), now = w.store.targetNow.bind(w.store), ask = w.store.targetPreview.bind(w.store);
     w.store.get = async (x) => { const s = await get(x); return s.id === id ? { ...s, target: { ...s.target, places: [place] } } : s; };
     w.store.targetNow = async (x) => ({ ...(await now(x)), state: 'empty', places: [place] });
-    w.store.targetPreview = async (t) => ({ ...(await ask(t)), state: 'empty', places: [place] });
+    w.store.targetPreview = async (t) => ({ ...(await ask({ ...t, places: [{ kind: 'floor', id: 'f1' }] })), state: 'empty', members: [], places: [place] });
   }, id);
   const ed = await edit(page, id);
   await expect(ed.locator('[data-target-line]')).toHaveText(/אגף מערב/);
@@ -471,4 +480,185 @@ test('a saved sub-area: named with its floor in the list, found by its room, and
   await expect(p.locator('[data-emptied="west"]'), 'and it is not lost when the list opens again').toBeVisible();
   await p.locator('[data-emptied="west"]').getByRole('button').click();
   await expect(p.locator('[data-area-line]')).toHaveText('עוד לא נבחר מקום');
+});
+
+// ---- the review of the screen (30.12): whose rights the schedule acts by, a refusal that is not hidden, and a check that can be asked for again
+
+type Demo = { store: Record<string, (...a: unknown[]) => Promise<Record<string, unknown>>>; hold?: () => void };
+/** The one who saved it reaches one device there; whoever is here now reaches all five. */
+const BY_DANA = "now.saved_by = 'dana'; now.members = now.members.slice(0, 1)";
+const details = (page: Page, id: string) => page.evaluate(async (id) => {
+  const { store } = window as unknown as Demo;
+  document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true }));
+}, id);
+
+for (const size of SIZES) {
+  test(`${size.name}: a change of the place by another person says before the save whose rights will count, and how many devices before and after`, async ({ page }) => {
+    await boot(page, size);
+    const id = await save(page, draft(FLOOR, [time('22:00:00')]), BY_DANA);
+    const ed = await edit(page, id);
+    await tab(ed, size, 'settings');
+    await expect(ed.locator('[data-target-by]')).toHaveText('פועל לפי ההרשאות של dana.');
+    await expect(ed.locator('[data-target-now]')).toContainText('התקן אחד נכלל עכשיו');
+    await ed.locator('[data-editor-name]').fill('שם אחר');
+    await ed.locator('[data-editor-save]').click();
+    await expect.poll(() => sent(page), 'a new name leaves it with the one who saved it, so nothing is asked').toHaveLength(1);
+    await page.locator('schedule-editor').evaluate((el) => el.remove());
+
+    const again = await edit(page, id);
+    await tab(again, size, 'board');
+    await again.locator('[data-add-slot]').click();
+    await tab(again, size, 'settings');
+    await expect(again.locator('[data-target-takes]')).toHaveText(/אחרי השמירה הוא יפעל לפי ההרשאות שלך\.\s*התקנים שנכללים: 1 עכשיו, 5 אחרי השמירה\./);
+    await again.locator('[data-editor-save]').click();
+    const ask = again.locator('[data-takes-dialog]');
+    await expect(ask).toContainText('עכשיו הוא פועל לפי ההרשאות של dana. אחרי השמירה הוא יפעל לפי ההרשאות שלך.');
+    await expect(ask).toContainText('התקנים שנכללים: 1 עכשיו, 5 אחרי השמירה.');
+    expect(await sent(page), 'nothing was saved yet').toHaveLength(1);
+    expect(await fits(page)).toBe(true);
+    await shot(page, 'takes', size);
+    await ask.locator('[data-takes-cancel]').click();
+    expect(await sent(page)).toHaveLength(1);
+    await again.locator('[data-editor-save]').click();
+    await ask.locator('[data-takes-ok]').click();
+    await expect.poll(() => sent(page)).toHaveLength(2);
+  });
+
+  test(`${size.name}: one of two places was deleted, and a change is refused: the deleted one is still named and can be removed`, async ({ page }) => {
+    await boot(page, size);
+    const id = await save(page, draft({ ...FLOOR, places: [...FLOOR.places, { kind: 'area', id: 'west' }] }, [time('22:00:00')]));
+    const ed = await edit(page, id);
+    await tab(ed, size, 'board');
+    await ed.locator('[data-add-slot]').click();
+    await tab(ed, size, 'settings');
+    const side = ed.locator('[data-target]');
+    await expect(side.locator('[data-target-failed]'), 'the words of the refusal').toHaveText('אחד המקומות שנבחרו לא נמצא.');
+    await expect(side.locator('[data-target-gone="west"]')).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await shot(page, 'refused', size);
+    await side.locator('[data-remove-place="west"]').click();
+    await expect(side.locator('[data-target-now]')).toContainText('5 התקנים נכללים עכשיו');
+    await expect(side.locator('[data-target-failed]')).toHaveCount(0);
+  });
+}
+
+test('the details say whose rights the schedule acts by, and a check that failed can be asked for again', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]), BY_DANA);
+  await page.evaluate(() => {
+    const { store } = window as unknown as Demo;
+    const was = store.targetNow.bind(store);
+    let n = 0;
+    store.targetNow = async (x) => { if (!n++) throw new Error('no connection'); return was(x); };
+  });
+  await details(page, id);
+  const d = page.locator('schedule-drawer');
+  await expect(d.locator('[data-target-failed]')).toBeVisible();
+  await d.locator('[data-target-retry]').click();
+  await expect(d.locator('[data-target-by]')).toHaveText('פועל לפי ההרשאות של dana.');
+  await expect(d.locator('[data-target-failed]')).toHaveCount(0);
+});
+
+test('the editor asks again after a check that failed', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]));
+  await page.evaluate(() => {
+    const { store } = window as unknown as Demo;
+    const was = store.targetNow.bind(store);
+    let n = 0;
+    store.targetNow = async (x) => { if (!n++) throw new Error('no connection'); return was(x); };
+  });
+  const ed = await edit(page, id);
+  await ed.locator('[data-target-retry]').click();
+  await expect(ed.locator('[data-target-now]')).toContainText('5 התקנים נכללים עכשיו');
+  await expect(ed.locator('[data-target-by]')).toHaveText('פועל לפי ההרשאות שלך.');
+});
+
+test('the choice of a whole area always says that it acts only on what the person may operate', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const p = await area(await edit(page));
+  await expect(p.locator('sw-drawer')).toContainText('התזמון יפעל רק על התקנים שמותר לך להפעיל.');
+});
+
+test('a type that was closed in the settings after the save is named and can only be removed', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft({ ...FLOOR, kinds: ['lighting', 'switches'] }, [time('22:00:00')]));
+  await page.evaluate(() => {
+    const { settings } = (window as unknown as { store: { settings: { classes: string[] } } }).store;
+    settings.classes = settings.classes.filter((c) => c !== 'switch');
+  });
+  const ed = await edit(page, id);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker'), ok = p.locator('[data-picker-ok]').getByRole('button');
+  await expect(p.locator('[data-kind-closed="switches"]')).toContainText('מתגים');
+  await expect(p.locator('[data-kind="switches"]')).toHaveCount(0);
+  await expect(p.locator('[data-area-line]')).toHaveText('מסירים קודם את הסוג שנסגר.');
+  await expect(ok).toBeDisabled();
+  await p.locator('[data-kind-closed="switches"]').getByRole('button').click();
+  await expect(p.locator('[data-kind-closed]')).toHaveCount(0);
+  await expect(p.locator('[data-area-line]')).toContainText('התקנים נכללים עכשיו');
+  await expect(ok).toBeEnabled();
+});
+
+test('a room that is there and is not offered is not called missing', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft({ ...FLOOR, places: [...FLOOR.places, { kind: 'area', id: 'store' }] }, [time('22:00:00')]));
+  await page.evaluate((id) => {
+    const { store } = window as unknown as Demo;
+    const known = (list: unknown) => (list as { id: string }[]).map((p) => (p.id === 'store' ? { ...p, name: 'מחסן', state: 'empty' } : p));
+    const get = store.get.bind(store), now = store.targetNow.bind(store), ask = store.targetPreview.bind(store);
+    store.get = async (x) => { const s = await get(x); const t = s.target as { places: unknown } | null; return s.id === id && t ? { ...s, target: { ...t, places: known(t.places) } } : s; };
+    store.targetNow = async (x) => { const r = await now(x); return { ...r, places: known(r.places) }; };
+    store.targetPreview = async (t) => { const x = t as { places: { id: string }[] }; return ask({ ...x, places: x.places.filter((p) => p.id !== 'store') }); };
+  }, id);
+  const ed = await edit(page, id);
+  await ed.locator('[data-open-picker]').click();
+  const p = ed.locator('schedule-entity-picker');
+  await expect(p.locator('[data-emptied="store"]')).toContainText('מחסן');
+  await expect(p.locator('[data-emptied="store"]')).toContainText('אין בו כרגע התקנים שאפשר לבחור.');
+  await expect(p.locator('[data-missing]')).toHaveCount(0);
+  await expect(p.locator('[data-picker-ok]').getByRole('button')).toBeEnabled();
+});
+
+test('after the only place was removed nothing is being checked, and the hour stays one of a place', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft({ ...FLOOR, places: [{ kind: 'area', id: 'west' }] }, [time('22:00:00')]));
+  const ed = await edit(page, id);
+  await ed.locator('[data-remove-place="west"]').click();
+  await expect(ed.locator('[data-target]')).toContainText('עוד לא נבחר מקום');
+  await expect(ed.locator('[data-target]')).not.toContainText('בודקים מי נכלל');
+  await ed.locator('[data-view-btn="table"]').click();
+  await expect(ed.locator('schedule-table-view [data-cell="turn"]')).toHaveValue('off');
+});
+
+test('while the server answers, the number is not the one of the choice before', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const ed = await edit(page);
+  await ed.locator('[data-add-slot]').click();
+  const p = await area(ed);
+  await box(p, 'floor:f1').click();
+  await expect(p.locator('[data-area-line]')).toContainText('5 התקנים נכללים עכשיו');
+  await page.evaluate(() => {
+    const w = window as unknown as Demo;
+    const was = w.store.targetPreview.bind(w.store);
+    w.store.targetPreview = async (t) => { await new Promise<void>((r) => (w.hold = r)); return was(t); };
+  });
+  await p.locator('[data-place="floor:f1"] .x').click();
+  await box(p, 'floor:f1').click();
+  await box(p, 'area:hall').click();
+  await expect(p.locator('[data-area-line]')).toHaveText('בודקים מי נכלל…');
+  await page.waitForFunction(() => !!(window as unknown as Demo).hold);
+  await page.evaluate(() => (window as unknown as Demo).hold!());
+  await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
+  await page.evaluate(() => { (window as unknown as Demo).hold = undefined; });
+  await p.locator('[data-picker-ok]').click();
+  await expect(ed.locator('[data-target]')).toContainText('בודקים מי נכלל…');
+  await page.waitForFunction(() => !!(window as unknown as Demo).hold);
+  await page.evaluate(() => (window as unknown as Demo).hold!());
+  await expect(ed.locator('[data-target-effect]')).toContainText('חל על 4 התקנים');
+
+  // another change: the answer for the choice before is not shown in its place
+  await ed.locator('[data-add-slot]').click();
+  await expect(ed.locator('[data-target]')).toContainText('בודקים מי נכלל…');
+  await expect(ed.locator('[data-target-effect]')).toHaveCount(0);
 });
