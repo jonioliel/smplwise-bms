@@ -63,11 +63,19 @@ def test_every_built_in_role_is_offered_a_name_exactly_where_it_is_taken(setting
 
 
 def test_who_manages_one_building_or_one_floor_is_not_offered_it(settings, app, c, world):  # noqa: F811
+    """He sees the floor, its sub-area and its rooms, and is offered no name for any of them."""
     before = shown(app)
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO plan_assets(id, floor_id, original_name, mime, sha256, bytes, page_count, storage_path, created_at) VALUES ('pa', ?, 'p.png', 'image/png', 'x', 1, 1, 'x', 'now')", (world["floor2"],))
+        conn.execute("INSERT INTO plan_versions(id, floor_id, asset_id, width_px, height_px, image_path, status, created_at, published_at) VALUES ('pv', ?, 'pa', 100, 100, 'x', 'published', 'now', 'now')", (world["floor2"],))
+        conn.execute("INSERT INTO map_anchors(id, floor_id, plan_version_id, resource_type, resource_id, x, y, layer_id, effective_from, updated_at) "
+                     "SELECT 'a-' || area_id, ?, 'pv', 'ha_entity', MIN(entity_id), 0.4, 0.4, 'sensors', 'now', 'now' FROM ha_entities WHERE area_id IN ('r12', 'r9') GROUP BY area_id", (world["floor2"],))
     for scope, where in (("building", world["building"]), ("floor", world["floor2"])):
         bind(c, settings, f"m-{scope}", "site_admin", scope, where)
         who = as_user(f"m-{scope}")
-        assert (not offered(c, who), taken(c, who, [world["sub"]]), shown(app)) == (True, set(), before), scope
+        f = next(f for f in c.get(f"{API}/devices/tree", headers=who).json()["floors"] if f["floor_id"] == "f2")
+        assert ({a["area_id"] for a in f["areas"]}, [x["name"] for x in f["sub_areas"]]) == ({"r12", "r9"}, ["צפון"]), scope
+        assert (offered(c, who), taken(c, who, [world["sub"]]), shown(app)) == (set(), set(), before), scope
 
 
 def test_a_place_on_a_floor_that_is_not_his_is_not_offered(settings, app, c, world):  # noqa: F811

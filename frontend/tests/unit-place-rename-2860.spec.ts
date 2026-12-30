@@ -75,6 +75,9 @@ const shot = async (page: Page, name: string) => {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${OUT}/${name}.png` });
 };
+/** A finger where the screen takes one: a mouse would stay over the tree and open a summary there. */
+let touch = false;
+const hit = (l: Locator) => (touch ? l.tap() : l.click());
 const field = (page: Page) => page.locator('[data-place-rename] input[data-name]');
 const save = (page: Page) => page.locator('[data-place-rename] [data-save]');
 const mark = (page: Page) => page.locator('[data-place-rename] [data-with-map]');
@@ -84,12 +87,12 @@ const subMenu = (page: Page, id: string): Locator => page.locator(`[data-sub-men
 const floorMenu = (page: Page, id: string): Locator => page.locator(`[data-bulk-floor="${id}"]:visible`);
 /** The tree itself, or the sheet that holds it on a phone. */
 const showTree = async (page: Page) => {
-  if (!(await page.locator('[data-devices-tree]:visible').count())) await page.locator('[data-phone-tree]').click();
+  if (!(await page.locator('[data-devices-tree]:visible').count())) await hit(page.locator('[data-phone-tree]'));
   await expect(page.locator('[data-devices-tree]:visible')).toBeVisible();
 };
 const press = async (menu: Locator) => {
-  await menu.locator('[data-area-more], [data-bulk-trigger]').first().click();
-  await menu.locator('[data-rename-place]').click();
+  await hit(menu.locator('[data-area-more], [data-bulk-trigger]').first());
+  await hit(menu.locator('[data-rename-place]'));
 };
 /** Nothing of a window is cut, and the page did not grow. */
 async function fits(page: Page) {
@@ -104,22 +107,23 @@ async function fits(page: Page) {
 for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]] as const) {
   test.describe(name, () => {
     test.use(use);
+    test.beforeEach(() => { touch = 'hasTouch' in use; });
 
     test('a room, a sub-area and a floor take a name from the tree', async ({ page }) => {
       const w = world({ map: { r17: { name: 'חדר 17', place: 'קומה 2' }, f2: { name: 'קומה 2', place: 'בניין המשרדים' } } });
       await start(page, w);
       await showTree(page);
       const row = roomRow(page, 'r17');
-      await row.locator('[data-area-more]').click();
+      await hit(row.locator('[data-area-more]'));
       await expect(row.locator('.title')).toContainText('חדר · ');
       await shot(page, `${name}-1-room-menu`);
-      await row.locator('[data-rename-place]').click();
+      await hit(row.locator('[data-rename-place]'));
       await expect(field(page)).toHaveValue('חדר 17');
       await expect(field(page)).toBeFocused();
       await field(page).fill('משרד הנהלה');
       await fits(page);
       await shot(page, `${name}-2-room-window`);
-      await save(page).click();
+      await hit(save(page));
       await expect(said(page)).toContainText('השם שונה ל');
       await expect(said(page)).toContainText('משרד הנהלה');
       await expect(page.locator('[data-place-rename]')).toHaveCount(0);
@@ -127,11 +131,11 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
       await showTree(page);
       await expect(roomRow(page, 'r17')).toContainText('משרד הנהלה');
 
-      await subMenu(page, 's2').locator('[data-bulk-trigger]').click();
+      await hit(subMenu(page, 's2').locator('[data-bulk-trigger]'));
       await expect(subMenu(page, 's2').locator('[data-bulk-kind]')).toHaveCount(0);
       await shot(page, `${name}-3-sub-area-menu`);
-      await subMenu(page, 's2').locator('[data-rename-place]').click();
-      await expect(page.locator('[data-place-rename="sub_area"]')).toBeVisible();
+      await hit(subMenu(page, 's2').locator('[data-rename-place]'));
+      await expect(page.locator('[data-place-rename="sub_area"] .box')).toBeVisible();
       await expect(field(page)).toHaveValue(S2.name);
       await expect(page.locator('[data-place-rename] [data-source], [data-place-rename] [data-with-map]')).toHaveCount(0);
       await field(page).fill('אגף מזרח');
@@ -144,10 +148,10 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
       await expect(page.locator('[data-place-rename="floor"]')).toContainText('בניין המשרדים');
       await field(page).fill('קומת ההנהלה');
       await fits(page);
-      await save(page).click();
+      await hit(save(page));
       await expect(said(page)).toContainText('קומת ההנהלה');
       await shot(page, `${name}-4-floor-renamed`);
-      await said(page).locator('[data-undo]').click();
+      await hit(said(page).locator('[data-undo]'));
       await expect(said(page)).toHaveCount(0);
       expect(w.sent.slice(2).map((x) => x.body)).toEqual([{ name: 'קומת ההנהלה', with_map: true }, { name: null, with_map: true, map_name: 'קומה 2' }]);
       expect([w.given.f2, w.map.f2!.name]).toEqual([undefined, 'קומה 2']);
@@ -157,10 +161,10 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
       const w = world({ given: { r17: 'משרד הנהלה' }, source: { r17: 'חדר 17 מזרח' }, sourceWas: { r17: 'חדר 17' }, map: { r17: { name: 'משרד הנהלה', place: 'קומה 2' } } });
       await start(page, w);
       await showTree(page);
-      await page.locator('[data-tree-select="f2"]:visible').click();
+      await hit(page.locator('[data-tree-select="f2"]:visible'));
       if (await page.locator('[data-card-rename="f2"]').count()) {
-        await page.locator('[data-card-rename="f2"]').click();
-        await expect(page.locator('[data-place-rename="floor"]')).toBeVisible();
+        await hit(page.locator('[data-card-rename="f2"]'));
+        await expect(page.locator('[data-place-rename="floor"] .box')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('[data-place-rename]')).toHaveCount(0);
       } else expect(name, 'only a phone may show the floor another way').toBe('phone');
@@ -172,13 +176,13 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
       await expect(page.locator('[data-source-was]')).toContainText('בזמן שינוי השם הוא היה');
       await fits(page);
       await shot(page, `${name}-5-original-name`);
-      await page.locator('[data-back]').click();
+      await hit(page.locator('[data-back]'));
       await expect(field(page)).toHaveValue('חדר 17 מזרח');
       await expect(page.locator('[data-back]')).toHaveCount(0);
-      await save(page).click();
+      await hit(save(page));
       await expect(said(page)).toContainText('חדר 17 מזרח');
       expect(w.sent).toEqual([{ path: 'place-names/area/r17', body: { name: null, with_map: true } }]);
-      await said(page).locator('[data-undo]').click();
+      await hit(said(page).locator('[data-undo]'));
       await expect.poll(() => w.sent[1]?.body).toEqual({ name: 'משרד הנהלה', with_map: true, map_name: 'משרד הנהלה' });
     });
 
@@ -190,19 +194,19 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
         await expect(roomRow(page, 'r17')).toBeVisible();
         await expect(page.locator('[data-sub-menu]')).toHaveCount(0);
         await expect(page.locator('[data-bulk-floor]:visible')).toHaveCount(bulk ? 2 : 0);
-        await roomRow(page, 'r17').locator('[data-area-more]').click();
+        await hit(roomRow(page, 'r17').locator('[data-area-more]'));
         await expect(roomRow(page, 'r17').locator('.panel')).toBeVisible();
         await expect(roomRow(page, 'r17').locator('.title')).toContainText('אזור · ');
         await expect(page.locator('[data-rename-place]')).toHaveCount(0);
         await page.keyboard.press('Escape');
         await showTree(page);
-        await page.locator('[data-tree-select="f2"]:visible').click();
+        await hit(page.locator('[data-tree-select="f2"]:visible'));
         await expect(page.locator('[data-card-rename], place-rename')).toHaveCount(0);
         await page.evaluate(() => { location.hash = '/devices/areas/r17'; });
         await page.clock.runFor(1500);
         await expect(page.locator('devices-area [data-devices-sync]')).toBeVisible();
         await expect(page.locator('[data-bulk-area="r17"]')).toHaveCount(bulk ? 1 : 0);
-        if (bulk) await page.locator('[data-bulk-area="r17"] [data-bulk-trigger]').click();
+        if (bulk) await hit(page.locator('[data-bulk-area="r17"] [data-bulk-trigger]'));
         await expect(page.locator('[data-rename-place], place-rename')).toHaveCount(0);
       }
     });
@@ -211,15 +215,16 @@ for (const [name, use] of [['desktop', PC], ['tablet', TABLET], ['phone', PHONE]
 
 test.describe('the rules of the window', () => {
   test.use(PC);
+  test.beforeEach(() => { touch = false; });
 
   test('only the places the server names are offered, and without the right to turn off there is nothing else in the menu', async ({ page }) => {
     await start(page, world({ may: ['f2', 's2', 'r17'], bulk: false }));
     await expect(page.locator('[data-bulk-floor]')).toHaveCount(1);
     await expect(page.locator('[data-sub-menu]')).toHaveCount(1);
-    await floorMenu(page, 'f2').locator('[data-bulk-trigger]').click();
+    await hit(floorMenu(page, 'f2').locator('[data-bulk-trigger]'));
     await expect(floorMenu(page, 'f2').locator('[role="menuitem"]')).toHaveCount(1);
     await page.keyboard.press('Escape');
-    await roomRow(page, 'r18').locator('[data-area-more]').click();
+    await hit(roomRow(page, 'r18').locator('[data-area-more]'));
     await expect(roomRow(page, 'r18').locator('.panel')).toBeVisible();
     await expect(page.locator('[data-rename-place]')).toHaveCount(0);
   });
@@ -231,12 +236,12 @@ test.describe('the rules of the window', () => {
     await press(roomRow(page, 'r17'));
     await expect(mark(page)).toBeVisible();
     expect(await checked()).toBe(true);
-    await mark(page).click();
+    await hit(mark(page));
     await field(page).fill('משרד');
-    await save(page).click();
+    await hit(save(page));
     await expect(said(page)).toBeVisible();
     expect(w.sent[0]!.body).toEqual({ name: 'משרד', with_map: false });
-    await said(page).locator('[data-undo]').click();
+    await hit(said(page).locator('[data-undo]'));
     await expect.poll(() => w.sent[1]?.body).toEqual({ name: null, with_map: false });
     for (const menu of [roomRow(page, 'r18'), floorMenu(page, 'f2')]) {
       await press(menu);
@@ -253,11 +258,11 @@ test.describe('the rules of the window', () => {
     const w = world({ map: { r18: { name: 'חדר ישיבות', place: 'קומה 2' } } });
     await start(page, w);
     await press(roomRow(page, 'r18'));
-    await mark(page).click();
-    await save(page).click();
+    await hit(mark(page));
+    await hit(save(page));
     await expect(said(page)).toBeVisible();
     expect(w.sent[0]!.body).toEqual({ name: null, with_map: true });
-    await said(page).locator('[data-undo]').click();
+    await hit(said(page).locator('[data-undo]'));
     await expect.poll(() => w.map.r18!.name).toBe('חדר ישיבות');
   });
 
@@ -268,11 +273,11 @@ test.describe('the rules of the window', () => {
     await field(page).fill('   ');
     await expect(save(page).locator('button')).toBeDisabled();
     await field(page).fill('חדר 18');
-    await save(page).click();
+    await hit(save(page));
     await expect(page.locator('[data-place-rename] [role="alert"]')).toHaveText(w.refuse);
     await expect(field(page)).toHaveValue('חדר 18');
     await field(page).fill('חדר 17');
-    await save(page).click();
+    await hit(save(page));
     await expect(page.locator('[data-place-rename]')).toHaveCount(0);
     await expect(said(page)).toHaveCount(0);
     expect(w.sent).toHaveLength(1);
@@ -282,7 +287,7 @@ test.describe('the rules of the window', () => {
     await start(page, world());
     await press(roomRow(page, 'r17'));
     await field(page).fill('משרד');
-    await save(page).click();
+    await hit(save(page));
     await expect(said(page)).toBeVisible();
     await page.clock.runFor(9_000);
     await expect(said(page)).toBeVisible();
@@ -292,8 +297,8 @@ test.describe('the rules of the window', () => {
 
   test('the card of a picked sub-area names the sub-area', async ({ page }) => {
     await start(page, world());
-    await page.locator('[data-tree-select="s2"]').click();
-    await page.locator('[data-card-rename="s2"]').click();
+    await hit(page.locator('[data-tree-select="s2"]'));
+    await hit(page.locator('[data-card-rename="s2"]'));
     await expect(page.locator('[data-place-rename="sub_area"]')).toContainText('קומה 2');
   });
 });
