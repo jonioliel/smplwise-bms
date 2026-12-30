@@ -580,9 +580,8 @@ export class KioskWall extends LitElement {
       display: block;
       color: var(--sw-on-video-2);
       font-size: var(--sw-fs-sm);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: break-word; /* a longer language takes a second line on a tablet: a label is never cut */
+      text-wrap: balance;
     }
     @keyframes k-in {
       from {

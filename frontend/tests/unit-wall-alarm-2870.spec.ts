@@ -169,8 +169,8 @@ for (const tag of SCREENS) for (const lang of ['en', 'ar', 'ru'] as const) {
     const server = await open(page, tag, [1024, 768], null, { lang });
     const el = page.locator('[data-wall-alarm]');
     await page.clock.runFor(2_000);
-    const without = await fit(page); // the counters' own long words in this language, with no alarm on the screen
-    expect([without.over, without.scroll, without.bad.filter((x) => x !== 'SPAN')]).toEqual([[], 0, []]);
+    const without = await fit(page);
+    expect(without).toEqual({ bad: [], over: [], scroll: 0 });
     server.alarm = { show: 'chip', name: 'Main building', state: 'partial' };
     await page.clock.runFor(61_000);
     await expect(el.locator('b')).toHaveText(OTHER[lang][0]);
@@ -185,6 +185,26 @@ for (const tag of SCREENS) for (const lang of ['en', 'ar', 'ru'] as const) {
     await page.clock.runFor(6_000);
     await expect(el).toContainText(OTHER[lang][1]);
     expect(await fit(page)).toEqual(without);
+  });
+}
+
+for (const lang of [undefined, 'en', 'ar', 'ru'] as const) {
+  test(`kiosk-wall: the labels of the counters are whole in ${lang ?? 'he'}, from a tablet to a wall`, async ({ page }) => {
+    await open(page, 'kiosk-wall', [1024, 768], null, { lang });
+    await page.clock.runFor(2_000);
+    for (const [w, h] of [[1024, 768], [1100, 800], [1280, 800], [800, 1280], [1920, 1080]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.clock.runFor(500);
+      expect(await fit(page), `${w}x${h}`).toEqual({ bad: [], over: [], scroll: 0 });
+      const lines = await page.locator('.stat span').evaluateAll((all) => all.map((x) => { const r = document.createRange(); r.selectNodeContents(x); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size; }));
+      expect(lines).toHaveLength(4);
+      if (!lang || w === 1920) expect(lines, `${w}x${h}`).toEqual([1, 1, 1, 1]); // the second line is only where a label needs it
+      else expect(Math.max(...lines), `${w}x${h}`).toBeLessThanOrEqual(2);
+    }
+    if (lang === 'en') {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await picture(page, 'cameras_en_labels');
+    }
   });
 }
 
