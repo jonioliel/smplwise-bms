@@ -60,6 +60,21 @@ export const homeP3Styles = css`
     .blr .at > :nth-child(2) { grid-column: 1; grid-row: 2; } .blr > .mid { grid-column: 2; grid-row: 2; } .blr > .bill-open { grid-column: 3; grid-row: 1 / 3; }
   }
   .bill-now .bill-open { align-self: flex-start; margin-block-start: 4px; }
+  /* BILL-CARD-LOW-2870: a low phone shows the whole card of the running period; when it does not fit all the same, the sum is not what is cut */
+  .hs .bill-now { justify-content: safe center; }
+  @media (max-width: 700px) and (max-height: 760px) { .hs .en-body:has(.bill-now) .pane > .bar:not(:has(button)) { min-block-size: 0; } }
+  @media (max-width: 700px) and (max-height: 700px) {
+    .hs .bill-now { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-content: safe center; align-items: center; gap: 4px 10px; padding-block: 8px; }
+    .hs .bill-now > h2 { grid-area: 1 / 1; font-size: 15px; line-height: 1.2; } .hs .bill-now > .muted { grid-area: 2 / 1; } .hs .bill-now > .huge { grid-area: 1 / 2 / 3 / 4; font-size: 36px; }
+    .hs .bill-now > .mprog, .hs .bill-now > .bill-fc, .hs .bill-now > .bill-open { grid-column: 1 / -1; } .hs .bill-now > .bill-open { justify-self: start; margin: 0; }
+    .hs .bill-now > .bill-fc { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; margin: 0; padding-block-start: 4px; } .hs .bill-now .bill-fc > :last-child { grid-column: 1 / -1; }
+  }
+  /* the lowest: the button of the last bill is its icon, beside the forecast; the comparison has the whole line under them */
+  @media (max-width: 700px) and (max-height: 600px) {
+    .hs .bill-now { row-gap: 2px; padding-block: 6px; } .hs .bill-now > h2 { font-size: 14px; } .hs .bill-now > .huge { font-size: 32px; } .hs .bill-now > .mprog { block-size: 6px; } .hs .bill-now > .bill-fc { display: contents; }
+    .hs .bill-now .bill-fc > * { grid-column: 1 / 3; line-height: 1.25; } .hs .bill-now .bill-fc > :first-child { grid-row: 4; align-self: end; font-size: 13px; } .hs .bill-now .bill-fc > .mid { grid-row: 5; align-self: start; } .hs .bill-now .bill-fc > :last-child { grid-area: 6 / 1 / 7 / 4; }
+    .hs .bill-now > .bill-open { grid-area: 4 / 3 / 6 / 4; inline-size: 44px; block-size: 44px; min-block-size: 0; padding: 0 !important; border-radius: 50%; } .hs .bill-now > .bill-open .bt { display: none; }
+  }
   .wbars { flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 10px; }
   .wb { display: grid; grid-template-rows: 20px minmax(0, 1fr) 22px; justify-items: center; gap: 4px; min-block-size: 0; font-size: var(--f-sm); color: var(--hs-text-2); }
   .wb i { inline-size: min(64%, 56px); align-self: end; border-radius: 8px 8px 3px 3px; background: var(--viz-today); } .wb.future i { background: var(--hs-surface-3); block-size: 4px !important; }

@@ -57,7 +57,7 @@ export function sBills(p: P3) {
   const file = !h.kioskLocked();
   const show = (id: string, name: string, label: string, icon = false) => icon
     ? html`<button class="rb bill-open" data-p3-bill-open=${id} aria-label=${label} title=${label} @click=${() => void openBillFile(p, id, name)}>${ic('bill')}</button>`
-    : html`<button class="hbtn bill-open" data-p3-bill-open=${id} @click=${() => void openBillFile(p, id, name)}>${ic('bill')}<span class="bt">${label}</span></button>`;
+    : html`<button class="hbtn bill-open" data-p3-bill-open=${id} aria-label=${label} title=${label} @click=${() => void openBillFile(p, id, name)}>${ic('bill')}<span class="bt">${label}</span></button>`;
   const latest = prev[0]?.bill;
   return html`${h.head(tr('חשבון חשמל'), per ? periodName(per.from, per.to) : '', html`${pick}${back}`)}
     <div class="en-body" data-p3-bills>
