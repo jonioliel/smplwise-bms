@@ -31,6 +31,13 @@ for (const w of WINDOWS) {
         const drawn = await pager.locator('.key').first().evaluate((el) => (el as HTMLElement).offsetHeight);
         expect(drawn).toBeLessThanOrEqual(40);
         expect(await pager.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeLessThanOrEqual(drawn + 1);
+        // what is pressed does not go below the pager or out at its sides, where a list that ends with it would be cut off, and the two keys do not meet
+        const out = await pager.evaluate((el) => {
+          const p = el.getBoundingClientRect(), b = [...el.shadowRoot!.querySelectorAll('button')].map((x) => x.getBoundingClientRect());
+          const [l, r] = b.sort((x, y) => x.left - y.left) as [DOMRect, DOMRect];
+          return [Math.max(l.bottom, r.bottom) - p.bottom, p.left - l.left, r.right - p.right, l.right - r.left].map((n) => Math.round(n * 10) / 10);
+        });
+        for (const n of out) expect(n).toBeLessThanOrEqual(0.5);
         await next.click();
         await expect(pager.locator('[data-pager-at]')).toHaveText(/^2 \/ \d+$/);
       });
