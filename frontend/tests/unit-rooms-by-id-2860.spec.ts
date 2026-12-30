@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { roomLabels } from '../src/api/room-labels';
 import { scopeTree, type SiteBuilding } from '../src/api/home-site';
-import type { ClimateSummary, DeviceArea, DeviceCounts, DeviceTree } from '../src/api/devices';
+import type { ClimateSummary, DeviceArea, DeviceCounts, DeviceFloor, DeviceTree } from '../src/api/devices';
 import type { Schedule } from '../src/api/schedules';
 import { floorKeyOf } from '../src/electricity/unit-name';
 import { devicesLine, groupSchedules, placeOptions } from '../src/screens/schedules-logic';
@@ -33,7 +33,7 @@ const unit = (id: string, target: number): ClimateSummary => ({ entity_id: `clim
 const area = (id: string, floor: string, target: number): DeviceArea => ({ area_id: id, name: NAME, icon: null, floor_id: floor, has_camera: false, counts: ZERO, climate: [unit(id, target)] });
 const [ONE, TWO] = [area('a', '1', 20), area('b', '1', 28)];
 const floorOf = (id: string, areas: DeviceArea[]) => ({ floor_id: id, name: `קומה ${id}`, level: Number(id), icon: null, areas, counts: ZERO, climate: areas.flatMap((a) => a.climate ?? []) });
-const tree = (...floors: ReturnType<typeof floorOf>[]) => ({ floors, building: ZERO, building_climate: floors.flatMap((f) => f.climate), scoped: false, sync: { connected: true }, unassigned: { area_id: 'unassigned', name: '', counts: ZERO } }) as unknown as DeviceTree;
+const tree = (...floors: (ReturnType<typeof floorOf> & Pick<DeviceFloor, 'map_floors'>)[]) => ({ floors, building: ZERO, building_climate: floors.flatMap((f) => f.climate), scoped: false, sync: { connected: true }, unassigned: { area_id: 'unassigned', name: '', counts: ZERO } }) as unknown as DeviceTree;
 
 test('a building has the air conditioners of its own rooms, not of a room of the same name in another building', () => {
   const b = { id: 'b', floors: [{ name: 'קומה 1', level: 1, areas: [ONE] }], areaIds: new Set(['a']) } as unknown as SiteBuilding;
