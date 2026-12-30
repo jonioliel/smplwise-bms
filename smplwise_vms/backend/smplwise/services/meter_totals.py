@@ -15,7 +15,7 @@ from typing import Any
 
 from ..errors import ApiError
 from ..rbac import Principal
-from . import building_filter, meter_tree
+from . import building_filter, floor_sub_areas, meter_tree
 from . import energy_meters as em
 from . import energy_settings as es
 from . import meter_alerts as ma
@@ -81,7 +81,7 @@ class Scope:
     def __init__(self, conn: sqlite3.Connection, principal: Principal, building: str | None, *, retired_since: str | None = None) -> None:
         rows = em.list_rows(conn, include_retired=retired_since is not None)
         rows = [r for r in rows if r["status"] != "retired" or (r["retired_at"] or "") >= (retired_since or "")]
-        self.reader = Reader(conn, principal)
+        self.principal, self.reader = principal, Reader(conn, principal)
         self.places = {r["id"]: self.reader.out(r["place_floor_id"], r["place_unit_id"]) for r in rows}
         self.extra: dict[str, Any] = {}               # `building_filter`, when the answer carries it
         self.buildings: dict[str, list[str]] = {}
@@ -127,7 +127,11 @@ def kind_of(row: Mapping[str, Any], place: Mapping[str, Any] | None, tree: meter
 
 
 def standing(conn: sqlite3.Connection, scope: Scope, area: str, tree: meter_tree.Tree) -> set[str]:
-    """The meters that stand in a chosen place: a floor (`floor:<id>`), one kind of meters on it (`floor:<id>|<kind>`), or a spot."""
+    """The meters that stand in a chosen place: a floor (`floor:<id>`), one kind of meters on it (`floor:<id>|<kind>`), a sub-area of a floor of the home
+    platform (`sub:<id>`), or a spot."""
+    if area.startswith("sub:"):  # FLOOR-SUBAREAS-2850: as the list says it, of the rooms; a meter with a place of its own is in none. One that is gone holds nothing
+        names = floor_sub_areas.Names(conn, scope.principal, es.VIEW)
+        return {r["id"] for r in scope.known if scope.places[r["id"]] is None and names.beside(r["eff_area_id"]).get("sub_area", {}).get("sub_area_id") == area[4:]}
     if not area.startswith("floor:"):
         return {r["id"] for r in scope.known if spot_of(r, scope.places[r["id"]]) == area}
     # METERS-LIST-SLOW-2820: the meters page knows the floors from the meters alone, so it may have a floor of the building by its own id

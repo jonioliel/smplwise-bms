@@ -14,10 +14,13 @@ entities and HA's config / diagnostic entities are left out, as HA's own area da
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from . import device_types, ha_sync, home_screen, plan_area_links
 from .device_activity import ACTIVITY_DOMAINS, SECURITY_PERMISSIONS, activity_kind
+
+if TYPE_CHECKING:
+    from .floor_sub_areas import Names
 
 ControlChecker = Callable[[str], bool]
 
@@ -63,6 +66,8 @@ SCHEDULER_PLATFORM = "scheduler"
 SCHEDULER_SWITCH_PREFIX = "switch.schedule_"
 IS_SCHEDULER_SQL = "(COALESCE(platform, '') = 'scheduler' OR (platform IS NULL AND entity_id LIKE 'switch.schedule\\_%' ESCAPE '\\'))"
 NOT_SCHEDULER_SQL = f"NOT {IS_SCHEDULER_SQL}"  # both terms are never NULL, so NOT is safe in a WHERE clause
+# what the devices area shows, and so what a group action starts from (load_entities)
+LISTED_SQL = "removed_at IS NULL AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND " + NOT_SCHEDULER_SQL
 UNASSIGNED = "unassigned"  # the pseudo area id of "ללא שיוך"
 NO_FLOOR = "none"  # the pseudo floor id of "ללא קומה"
 UNASSIGNED_NAME = "ללא שיוך"
@@ -336,7 +341,7 @@ def count_into(counts: dict[str, Any], e: dict[str, Any]) -> None:
 def load_entities(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every entity this area can show, in a stable order (domain, name)."""
     rows = conn.execute(
-        "SELECT * FROM ha_entities WHERE removed_at IS NULL AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND " + NOT_SCHEDULER_SQL + " ORDER BY domain, name, entity_id"
+        "SELECT * FROM ha_entities WHERE " + LISTED_SQL + " ORDER BY domain, name, entity_id"
     ).fetchall()
     overrides = climate_kind_overrides(conn)
     types = device_types.overrides(conn)  # DEVTYPE: an administrator's fixed type of a switch-wired device
@@ -413,9 +418,10 @@ def _area_indicators(climate: list[dict[str, Any]], temps: list[float], open_cou
     return {"climate": climate, "temperature": temperature, "open_count": open_count}
 
 
-def build_tree(conn: sqlite3.Connection, entities: list[dict[str, Any]], *, scoped: bool) -> dict[str, Any]:
+def build_tree(conn: sqlite3.Connection, entities: list[dict[str, Any]], *, scoped: bool, names: Names | None = None) -> dict[str, Any]:
     """Floors → areas with counts over `entities` (already filtered to what the caller may see). A scoped caller gets
-    only the floors and areas that hold something visible - an empty area would say more than they may know."""
+    only the floors and areas that hold something visible - an empty area would say more than they may know. `names`: the
+    sub-areas as this caller is told them (FLOOR-SUBAREAS-2850); without it, and on a floor that is not divided, the answer says nothing about them."""
     floors, areas = load_structure(conn, entities)
     area_counts: dict[str, dict[str, Any]] = {}
     area_has_camera: dict[str, bool] = {}
@@ -463,7 +469,8 @@ def build_tree(conn: sqlite3.Connection, entities: list[dict[str, Any]], *, scop
         fl_areas = by_floor.pop(f["floor_id"], [])
         if scoped and not fl_areas:
             continue
-        out_floors.append({"floor_id": f["floor_id"], "name": f["name"], "level": f.get("level"), "icon": f.get("icon"), "areas": fl_areas, "counts": _sum_counts([a["counts"] for a in fl_areas]), "climate": _climate_strip(fl_areas)})
+        out_floors.append({"floor_id": f["floor_id"], "name": f["name"], "level": f.get("level"), "icon": f.get("icon"), "areas": fl_areas, "counts": _sum_counts([a["counts"] for a in fl_areas]), "climate": _climate_strip(fl_areas),
+                           **(names.on_floor(f["floor_id"], (a["area_id"] for a in fl_areas)) if names else {})})
     loose = by_floor.pop(None, [])
     for fid, rest in by_floor.items():  # an area whose floor id names no floor: shown as "ללא קומה" rather than dropped
         loose.extend(rest)
@@ -757,7 +764,7 @@ def build_items(conn: sqlite3.Connection, entities: list[dict[str, Any]], kind: 
     }
 
 
-def build_area(conn: sqlite3.Connection, entities: list[dict[str, Any]], area_id: str, *, scoped: bool, control_of: ControlChecker) -> dict[str, Any] | None:
+def build_area(conn: sqlite3.Connection, entities: list[dict[str, Any]], area_id: str, *, scoped: bool, control_of: ControlChecker, names: Names | None = None) -> dict[str, Any] | None:
     """One area's cards, plus the areas of the same floor for the chip row. None when the area is unknown (or holds
     nothing the caller may see, for a scoped caller). `control_of` (CR-007 slice 2) is the devices.control /
     ha.entity.control floor check (services/ha_scope.control_checker), evaluated once per row so a card can render
@@ -781,9 +788,10 @@ def build_area(conn: sqlite3.Connection, entities: list[dict[str, Any]], area_id
         return None
     mine = [e for e in entities if e.get("area_id") == area_id]
     body = build_cards(mine, control_of)
-    siblings = [{"area_id": a["area_id"], "name": a["name"], "icon": a["icon"], "counts": a["counts"]} for a in floor["areas"]]
+    beside = names.beside if names else lambda _area_id: {}
+    siblings = [{"area_id": a["area_id"], "name": a["name"], "icon": a["icon"], "counts": a["counts"], **beside(a["area_id"])} for a in floor["areas"]]
     return {
-        "area": {"area_id": area["area_id"], "name": area["name"], "icon": area["icon"], "floor_id": floor["floor_id"], "floor_name": floor["name"], "level": floor["level"], "map": area.get("map")},
+        "area": {"area_id": area["area_id"], "name": area["name"], "icon": area["icon"], "floor_id": floor["floor_id"], "floor_name": floor["name"], "level": floor["level"], "map": area.get("map"), **beside(area_id)},
         "floor_areas": siblings,
         **body,
         "scoped": scoped,

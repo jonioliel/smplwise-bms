@@ -147,15 +147,15 @@ def _camera_floors(conn: sqlite3.Connection, principal: Principal, cam_ids: set[
     return by_cam, [{"id": r["floor_id"], "name": f"{r['building_name']} · {r['floor_name']}" if multi and r["building_name"] else r["floor_name"]} for r in order]
 
 
-def _camera_rooms(conn: sqlite3.Connection, cam_ids: list[str], standalone: dict[str, str | None], floor_ids: list[str]) -> tuple[dict[str, str], list[dict[str, Any]]]:
+def _camera_rooms(conn: sqlite3.Connection, principal: Principal, cam_ids: list[str], standalone: dict[str, str | None], floor_ids: list[str]) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """WALL-ROOMS-2630: the wall's rooms - camera id -> its room (services/camera_rooms: the manual choice, the area of a camera without a
     recorder, the area of its home-platform camera entity), and those rooms in the area registry's order, each with our floor when the
     caller was given that floor. Never fails the list."""
-    from ..services import camera_rooms
+    from ..services import camera_rooms, floor_sub_areas
 
     known = camera_rooms.known_areas(conn)
     room_of = {cid: area for cid, (area, _source) in camera_rooms.resolve(conn, cam_ids, standalone=standalone, known=known).items()}
-    return room_of, camera_rooms.room_refs(conn, room_of.values(), floor_ids, known=known)
+    return room_of, camera_rooms.room_refs(conn, room_of.values(), floor_ids, known=known, names=floor_sub_areas.Names(conn, principal, "map.read"))
 
 
 @router.get("/cameras", **wire(W.CameraList))
@@ -186,7 +186,7 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
     manual = camera_sources.manual_ids(conn)  # CAMERA-STREAM-SOURCES-2410: `video_source` and `standalone` are added, nothing renamed
     areas = camera_sources.areas(conn)
     floor_of, floors = _camera_floors(conn, principal, {r["id"] for r in visible}, ids is None)
-    room_of, rooms = _camera_rooms(conn, [r["id"] for r in visible], areas, [f["id"] for f in floors])
+    room_of, rooms = _camera_rooms(conn, principal, [r["id"] for r in visible], areas, [f["id"] for f in floors])
     return {
         "cameras": disambiguate([dict(camera_row(r), can_view_live=live_ok[r["id"]] and r["recorder_id"] not in off, recorder_enabled=r["recorder_id"] not in off,
                                       recorder_name=names.get(r["recorder_id"]) if multi else None, **({"live_kind": kinds[r["id"]] if r["id"] not in manual else "stream"} if r["id"] in kinds else {}),

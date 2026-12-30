@@ -196,6 +196,7 @@
   {"path": "/ha-users", "pages": ["#/system/access"]},
   {"path": "/home", "pages": ["#/home"]},
   {"path": "/home/multi-building", "pages": ["#/system/diagnostics", "#/system/wizard"]},
+  {"path": "/sub-areas", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/home/area-rule", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/home/area-rule-doors", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/home/building-reach", "pages": ["#/system/diagnostics", "#/system/wizard"]},

@@ -28,6 +28,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import messaging_runtime as mr
+from ..services import sent_once
 from ..services.tickets import access, handler_links, messaging, model, outbox_store as obs, settings_doc, sla, store, store_links
 from ..services.tickets import message_templates as mt
 from ..services.tickets.access import Viewer, text
@@ -183,16 +184,24 @@ def resend(request: Request, ticket_id: str = Path(..., pattern=ID), outbox_id: 
     try:
         with obs.bound(conn):
             assert rt.outbox is not None
-            new = rt.outbox.resend(outbox_id, requested_by=principal.user_id, now=rt.clock())
+            made = rt.outbox.p.store.resent(outbox_id)
+            new = made or rt.outbox.resend(outbox_id, requested_by=principal.user_id, now=rt.clock())
     except OutboxError as exc:
         raise ApiError(409, "not_resendable", text(conn, "את ההודעה הזו אי אפשר לשלוח שוב."), details={"reason": exc.code}) from None
+    if made is not None:  # SEND-ONCE-2820: pressed again after a lost answer - it was sent again already, once
+        return _detail(conn, viewer, ticket_id)
     audit(conn, actor=principal, action="ticket.message.resend", decision="allowed", resource_type="ticket", resource_id=ticket_id,
           request_id=rid, details={"number": seen.row["number"], "outbox_id": outbox_id, "new_outbox_id": new.id, "purpose": row.purpose})
     return _detail(conn, viewer, ticket_id)
 
 
+class PressBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_request_id: str | None = sent_once.request_id_field()
+
+
 @router.post("/tickets/{ticket_id}/send-update")
-def send_update(request: Request, ticket_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+def send_update(request: Request, ticket_id: str = Path(..., pattern=ID), body: PressBody | None = None, principal: Principal = Depends(current_principal),
                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """"שלח עדכון" (11.3): the current text to the current outside handler after an edit ("נשלח לפני השינוי"); clears the flag.
     Held by the send hours like every non-urgent vendor message."""
@@ -204,6 +213,9 @@ def send_update(request: Request, ticket_id: str = Path(..., pattern=ID), princi
         raise _refuse(conn, viewer, "ticket.message.update", row, "not_manager", rid)
     if not viewer.holds(access.EXTERNAL, row):
         raise _refuse(conn, viewer, "ticket.message.update", row, "external_permission_missing", rid, permission=access.EXTERNAL)
+    press = body.client_request_id if body else None
+    if sent_once.earlier(conn, viewer.uid, press, "ticket.send_update", {"ticket": ticket_id}) is not None:
+        return _detail(conn, viewer, ticket_id)
     if row["status"] in model.FINAL:
         raise ApiError(409, "ticket_closed", text(conn, "{ticket} זו {f:סגורה|m:סגור}."))
     current = row.get("current_assignment_id") if not row.get("asg_ended_at") else None
@@ -221,6 +233,7 @@ def send_update(request: Request, ticket_id: str = Path(..., pattern=ID), princi
                         department_id=row["department_id"], params=messaging.message_params(conn, row, contact), channel=channel,
                         requested_by=principal.user_id)
     store.update_ticket(conn, ticket_id, {"external_stale": 0}, bump=False)
+    sent_once.keep(conn, viewer.uid, press, "ticket.send_update", {"ticket": ticket_id}, {"ticket_id": ticket_id, "outbox_id": queued.id})
     audit(conn, actor=principal, action="ticket.message.update", decision="allowed", resource_type="ticket", resource_id=ticket_id,
           request_id=rid, details={"number": row["number"], "outbox_id": queued.id, "channel": channel})
     return _detail(conn, viewer, ticket_id)

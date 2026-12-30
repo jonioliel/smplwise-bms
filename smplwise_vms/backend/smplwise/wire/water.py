@@ -11,6 +11,7 @@ from pydantic import Field
 from . import WireModel
 from .energy_connect import MeterPlace
 from .energy_meters import MeterCaughtUp, OtherBill
+from .floor_sub_areas import SubAreaRef
 
 NO_JSON: frozenset[str] = frozenset({"GET /infra/water/consumption.csv", "GET /infra/water/events.csv"})  # files
 
@@ -109,6 +110,7 @@ class WaterMeter(WireModel):
     area_name: str | None
     floor_id: str | None
     floor_name: str | None
+    sub_area: SubAreaRef = None  # FLOOR-SUBAREAS-2850: the list only
     status: Literal["active", "paused", "retired"]
     status_reason: str | None
     max_flow_lph: float

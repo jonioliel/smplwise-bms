@@ -282,6 +282,10 @@ def list_for(viewer: Viewer, *, query: str = "", kind: str | None = None, depart
     dmap = store_links.departments_map(conn, [r["id"] for r in rows])
     counts = store_links.open_ticket_counts(conn, [r["id"] for r in rows])
     vendors = {r["id"]: r["display_name"] for r in rows if r["kind"] == "vendor"}
+    # CONTACT-COMPANY-2850: persons only, or a search, leaves their companies out of the rows: the names of those the caller reads
+    elsewhere = sorted({r["vendor_id"] for r in rows if r.get("vendor_id")} - set(vendors))
+    vmap = store_links.departments_map(conn, elsewhere)
+    vendors.update({i: n for i, n in store_links.contact_names(conn, elsewhere).items() if configure or readable(viewer, vmap.get(i, []), managed)})
     unmask = not configure and managers_unmask(conn)
     from . import dept_handlers  # CR-DEPT-MANAGER-HANDLERS: what a department manager may do with each row
 

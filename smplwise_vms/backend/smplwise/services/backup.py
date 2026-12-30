@@ -90,6 +90,9 @@ PROJECT_TABLES = PROJECT_TABLES + ["home_notify_quiet"]
 # WALL-ROOMS-2630 (migration 0232): the rooms of cameras chosen by hand (the automatic room is never stored). Travels with `cameras`;
 # an archive written before the table keeps the current choices (KEEP_WHEN_ABSENT below) - a row of a camera the archive lacks is ignored.
 PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
+# FLOOR-SUBAREAS-2850 (migration 0283): the sub-areas of the floors and the rooms in them, kept by the ids of the home platform. In another
+# installation those ids may be others: the assignments are then shown as detached, with the names, and never given to another room.
+PROJECT_TABLES = PROJECT_TABLES + ["floor_sub_areas", "area_sub_areas"]
 # SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
 # like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
 PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
@@ -199,6 +202,7 @@ KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "devi
 KEPT_AS_THEY_ARE = frozenset({"report_stickers"})
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"bill_payments"}  # BILL-PAID-AMOUNT-2830: an older archive does not say what was paid, so it does not empty it
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"floor_sub_areas", "area_sub_areas"}  # FLOOR-SUBAREAS-2850: an older archive does not forget the division
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
@@ -726,7 +730,7 @@ def _whole(out: Path, *, read_back: bool = False) -> Iterator[Path]:
 
 
 # ONCE-REST-2830: the archives being written now, in the order they came, each with what its files weigh. Two that run together (the daily one and a
-# manual one) never share a name, and each leaves room for what those before it have still to write.
+# manual one, or two uploads: BACKUP-UPLOAD-NAME-2850) never share a name, and each leaves room for what those before it have still to write.
 _WRITING: dict[Path, int] = {}
 _WRITING_LOCK = threading.Lock()
 register_reset(__name__, ("_WRITING",), _WRITING.clear)  # tests/test_singletons_registered.py
@@ -746,10 +750,11 @@ def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> No
 @contextlib.contextmanager
 def _named(settings: Settings, kind: str, stamp: str, heavy: int, reserve: int) -> Iterator[Path]:
     """A name that no archive has, in the folder or in the making, held until the block ends. The room is asked for in the same step, so of two
-    that start together the first one gets it."""
+    that start together the first one gets it. Nothing to write and nothing to leave (a file that is on the disk already): no room is asked for."""
     folder = backups_dir(settings)
     with _WRITING_LOCK:
-        _room(folder, heavy, reserve)
+        if heavy or reserve:
+            _room(folder, heavy, reserve)
         out = folder / f"{kind}-{stamp}.zip"
         n = 1
         while out.exists() or out in _WRITING:
@@ -1188,6 +1193,15 @@ def _insert_rows(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]
     return n
 
 
+def _rooms_to_the_sub_areas_here(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
+    """FLOOR-SUBAREAS-2850, a merge: a sub-area of the archive whose floor has one of that name already is not written (the name is unique on
+    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE)."""
+    here = {(r[0], r[1]): r[2] for r in conn.execute("SELECT ha_floor_id, name, id FROM floor_sub_areas").fetchall()}
+    moved = {str(r.get("id")): here[key] for r in data.get("floor_sub_areas", []) if (key := (str(r.get("ha_floor_id")), str(r.get("name")))) in here}
+    for r in data.get("area_sub_areas", []):
+        r["sub_area_id"] = moved.get(str(r.get("sub_area_id")), r.get("sub_area_id"))
+
+
 # CR-PATH-CONFINE-2438 (code review 2026-11-13, 05:P3-06): the restored ids that name a folder besides the floors' (`skins/<floor
 # id>/`): `cases/<case id>/`, `plans/<asset id>/`, `thumbs/frames/<camera id>/`. {table: the column other tables point at it with}.
 FOLDER_ID_TABLES = {"cases": "case_id", "plan_assets": "asset_id", "cameras": "camera_id"}
@@ -1441,6 +1455,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             skipped["settings"] = skipped.get("settings", 0) + len(settings_invalid)
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
+        if mode == "merge":
+            _rooms_to_the_sub_areas_here(conn, data)
         counts: dict[str, int] = {}
         kept_pictures = _pictures_here(settings, conn, data) if mode == "merge" else set()
         from .tenants import unit_types
@@ -1533,10 +1549,13 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             allowed_w = {r[0] for r in conn.execute("SELECT id FROM water_meters").fetchall()}
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
+    rules_back: list[str] = []
     if scope == "project+access":
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
             log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
+            if UPDATE_SWITCH_KEY in rules_back:  # UPDATE-SWITCH-RESTORE-2850: only "off" comes back
+                update_switch = {"kept": False, "archive": False, "differed": False}
         if process_hooks:
             from . import support_windows
 
@@ -1596,6 +1615,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         log.warning("restore skipped %s archive file(s) outside the restorable set", files_skipped)
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
             "kept_current": kept_current, "not_included": backup_left_out.said(manifest), "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
+            "access_rules_taken": sorted(rules_back),  # REVIEW-FIXES-2850: the names, for the record of the restore; the routes take them out of the answer
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
@@ -1778,7 +1798,7 @@ def _lease_settings_report(conn: sqlite3.Connection, data: dict[str, list[dict[s
 
 
 def _update_switch(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    """SEC246 L4: the self-update switch a restore keeps (the current value, never the archive's) and what the archive held
+    """SEC246 L4: the self-update switch a restore keeps (the current value, never a row of the archive) and what the archive held
     (None when the archive has no row - every archive written since this rule, and every one from before 2.4.4)."""
     from .self_update import apply_enabled
 
@@ -1841,23 +1861,12 @@ def _uploaded_manifest(f: Any) -> Any:
         return json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
 
 
-def upload_name(settings: Settings) -> Path:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    out = backups_dir(settings) / f"upload-{stamp}.zip"
-    n = 1
-    while out.exists():
-        n += 1
-        out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
-    return out
-
-
 def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
     if len(content) > MAX_UPLOAD:
         raise ValueError("backup file too large")
     check_upload(io.BytesIO(content))
-    out = upload_name(settings)
-    backup_space.require(out.parent, len(content))
-    with _whole(out) as tmp:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    with _named(settings, "upload", stamp, len(content), backup_space.RESERVE) as out, _whole(out) as tmp:
         tmp.write_bytes(content)
     return entry(out)
 
@@ -2054,8 +2063,9 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
     daily backup when the last one is `interval_s` old (or there is none), then hands it to the off-box copies; hands the newest daily
     archive to the off-box copies when that did not happen (a restart between the two), and again to the targets it failed at (OFFBOX_RETRY_S). A failed backup notifies the administrators
     and is tried again at the next look; the record moves only on success. Returns what it did."""
-    from . import notify_sources, offbox_runtime
+    from . import backup_upload, notify_sources, offbox_runtime
 
+    backup_upload.purge(settings)
     state = daily_state(db, settings)
     did: dict[str, Any] = {"backup": None, "offbox": None, "failed": False}
     if state["last_at"] is None or now - state["last_at"] >= interval_s or now < state["last_at"] - 3600:  # a clock set far back counts as due

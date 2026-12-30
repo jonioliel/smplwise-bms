@@ -10,6 +10,7 @@ from pydantic import Field
 from . import WireModel
 from .building_filter import BuildingFilter
 from .energy_connect import MeterPlace, MeterState
+from .floor_sub_areas import SubAreaRef
 
 Coverage = Literal["full", "partial", "none"]
 MeterStatus = Literal["active", "paused", "retired"]
@@ -128,6 +129,7 @@ class EnergyMeter(WireModel):
     area_name: str | None
     floor_id: str | None
     floor_name: str | None
+    sub_area: SubAreaRef = None  # FLOOR-SUBAREAS-2850: the list only
     status: MeterStatus
     status_reason: str | None
     max_kw: float

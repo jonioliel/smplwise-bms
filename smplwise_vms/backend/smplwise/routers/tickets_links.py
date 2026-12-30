@@ -22,6 +22,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
+from ..services import sent_once
 from ..services.tickets import access, address_probe, attachments, external, handler_links, links, settings_doc, store_links
 from ..services.tickets.access import Viewer, text
 from ..services.tickets.keyring import KEYS
@@ -48,8 +49,14 @@ def assign_preview(body: PreviewBody, ticket_id: str = Path(..., pattern=ID), pr
     return external.preview(conn, viewer, seen, body.contact_id, require_code=body.require_code, location_nav=body.location_nav)
 
 
+class LinkBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_request_id: str | None = sent_once.request_id_field()  # SEND-ONCE-2820: read by `resend`, the only one that sends by itself
+
+
 @router.post("/tickets/{ticket_id}/link/{action}")
 def link_action(request: Request, ticket_id: str = Path(..., pattern=ID), action: Literal["copy", "new", "revoke", "resend"] = Path(...),
+                body: LinkBody | None = None,
                 principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Any:
     viewer = Viewer(conn, principal)
     seen = access.require_visible(viewer, ticket_id)
@@ -62,7 +69,11 @@ def link_action(request: Request, ticket_id: str = Path(..., pattern=ID), action
     elif action == "revoke":
         external.revoke_link(conn, viewer, seen, rid)
     else:
+        press = body.client_request_id if body else None
+        if sent_once.earlier(conn, viewer.uid, press, "ticket.link.resend", {"ticket": ticket_id}) is not None:
+            return _detail(conn, viewer, ticket_id)
         external.resend(conn, viewer, seen, rid)
+        sent_once.keep(conn, viewer.uid, press, "ticket.link.resend", {"ticket": ticket_id}, {"ticket_id": ticket_id})
     return _detail(conn, viewer, ticket_id)
 
 

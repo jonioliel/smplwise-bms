@@ -30,7 +30,7 @@ from . import schedules as store
 VIEW, MANAGE, SENSITIVE = "schedule.view", "schedule.manage", "schedule.sensitive"
 PERMS = (VIEW, MANAGE, SENSITIVE, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock", "alarm.view", "alarm.arm", "alarm.disarm",
          "alarm.bypass")  # alarm.bypass: FIX-AUTOMATION3-2571 (CD3-22)
-CATALOG_LIMIT = 500
+CATALOG_LIMIT = 2000  # as the automations' (PICK-WHOLE-ROOM-2850: a whole floor is marked from this list)
 CANDIDATE_LIMIT = 500
 CATALOG_DOMAINS = ("light", "switch", "cover", "climate", "fan", "alarm_control_panel", "lock", "button", "script", "scene", "input_boolean", "input_number", "input_select",
                    "humidifier", "vacuum", "siren", "media_player", "number", "select")
@@ -1284,6 +1284,9 @@ def catalog_payload(ctx: Ctx, q: str | None, floor: str | None, area: str | None
         f"SELECT entity_id FROM ha_entities WHERE removed_at IS NULL AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND domain IN ({','.join('?' * len(CATALOG_DOMAINS))}) ORDER BY domain, name, entity_id",
         list(CATALOG_DOMAINS)).fetchall()
     ctx.preload([r[0] for r in rows])
+    from .device_bulk import SwitchPolicy
+
+    group = SwitchPolicy(ctx.conn)
     out: list[dict[str, Any]] = []
     truncated = False
     needle = (q or "").strip().casefold()
@@ -1323,7 +1326,8 @@ def catalog_payload(ctx: Ctx, q: str | None, floor: str | None, area: str | None
             if blocked:
                 why = {"code": blocked[0]["code"], "message": blocked[0]["message"]}
         entry = {
-            "entity_id": eid, "name": info["name"], "domain": info["domain"], "class": cls or "switch", "sensitive": policy.is_sensitive(cls, info), "area_id": info["area_id"], "area_name": info["area_name"],
+            "entity_id": eid, "name": info["name"], "domain": info["domain"], "class": cls or "switch", "sensitive": policy.is_sensitive(cls, info),
+            "one_by_one": policy.is_sensitive(cls, info) or group.one_by_one(info), "area_id": info["area_id"], "area_name": info["area_name"],
             "floor_id": info["floor_id"], "floor_name": info["floor_name"], "available": info["available"], "selectable": why is None, "reason": why, "attributes": _catalog_attrs(info), "actions": actions if why is None or cls else [],
         }
         if cls == "script":

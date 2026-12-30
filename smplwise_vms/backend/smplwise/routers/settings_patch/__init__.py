@@ -55,6 +55,7 @@ VALIDATORS: dict[str, Handler] = {
     "security.local_passkey_": identity.passkey_settings,  # security.local_passkey_first, security.local_passkey_android
     "security.passkeys_all_users": identity.passkeys_all_users,  # MFA-PASSKEYS-2490
     "security.factor_reset_channel": identity.factor_reset_channel,  # MFA-RESET-HARDENING-2510
+    "security.step_up": identity.step_up_on_the_local_network,  # STEP-UP-LOCAL-METHOD-2850: security.step_up, security.step_up_local
     "privacy.local_purge": identity.local_purge,  # and privacy.local_purge_confirm, privacy.local_purge_days
     "tickets.enabled": modules.tickets_switch,
     "maintenance.enabled": modules.maintenance_switch,

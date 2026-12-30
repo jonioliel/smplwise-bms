@@ -22,13 +22,16 @@ import datetime as dt
 import hashlib
 import sqlite3
 import statistics
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from . import energy_calibration as ecal
 from . import insights_common as ic
 from . import meter_gaps
 from .natural_name import by_name
+
+if TYPE_CHECKING:
+    from .floor_sub_areas import Names
 
 PRESENCE_CLASSES = ("motion", "occupancy", "presence")
 OFF_CLIMATE = frozenset({"off"})
@@ -85,7 +88,7 @@ def empty_intervals(conn: sqlite3.Connection, sensors: list[str], lo: float, hi:
     return ic.intersect(ic.subtract(known_off, occupied), [(lo, hi)])
 
 
-def devices(conn: sqlite3.Connection, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any], tz: ZoneInfo) -> dict[str, Any]:
+def devices(conn: sqlite3.Connection, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any], tz: ZoneInfo, names: Names | None = None) -> dict[str, Any]:
     rows = _devices(conn, list(cfg["domains"]))
     truncated = len(rows) > MAX_DEVICES
     rows = rows[:MAX_DEVICES]
@@ -114,7 +117,8 @@ def devices(conn: sqlite3.Connection, scope: ic.Scope | None, lo: float, hi: flo
             kind, hits = "after_hours", [x for x in ic.merge(ic.intersect(on, night)) if x[1] - x[0] >= min_night]
         if not hits:
             continue
-        items.append({"key": item_key(kind, eid), "kind": kind, "name": ic.friendly(r, "התקן"), "area": r["area_name"], "floor": r["floor_name"], "domain": r["domain"],
+        items.append({"key": item_key(kind, eid), "kind": kind, "name": ic.friendly(r, "התקן"), "area": r["area_name"], "floor": r["floor_name"],
+                      **(names.beside(r["area_id"]) if names else {}), "domain": r["domain"],
                       "minutes": int(ic.total(hits) // 60), "segments": len(hits), "longest_min": int(max(b - a for a, b in hits) // 60),
                       "first_at": ic.iso(hits[0][0]), "last_at": ic.iso(hits[-1][1])})
     items.sort(key=lambda x: (-x["minutes"], x["name"]))
@@ -199,8 +203,9 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
     return {"available": True, "items": items[:MAX_ITEMS], "items_more": max(0, len(items) - MAX_ITEMS), "meters": shown}
 
 
-def report(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+def report(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: float, hi: float, cfg: dict[str, Any] | None = None, names: Names | None = None) -> dict[str, Any]:
+    """`names`: the sub-areas this caller is told, beside the room of a device (the building report has no such level)."""
     cfg = cfg or ic.load(conn)["waste"]
     tz = ic.site_zone(conn)
     return {"from": ic.iso(lo), "to": ic.iso(hi), "zone": str(tz), "night": {"from": cfg["night_from"], "to": cfg["night_to"]},
-            "devices": devices(conn, scope, lo, hi, cfg, tz), "energy": energy(conn, store, scope, lo, hi, cfg, tz)}
+            "devices": devices(conn, scope, lo, hi, cfg, tz, names), "energy": energy(conn, store, scope, lo, hi, cfg, tz)}
