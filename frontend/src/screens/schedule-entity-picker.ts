@@ -580,8 +580,8 @@ export class ScheduleEntityPicker extends LitElement {
     if (this.nowError) return html`<span class="bad" role="alert" data-area-error>${this.nowError}</span>`;
     if (!this.now || this.asking) return tt('בודקים מי נכלל…');
     const list = membersIn(this.now);
-    const on = list.filter((m) => m.on).length;
-    return stateText(this.now) || html`<b>${countNow(list.length)}</b> · ${onNow(on, list.length)}`;
+    const on = list.filter((m) => m.on).length, silent = list.filter((m) => m.on === null).length;
+    return stateText(this.now) || html`<b>${countNow(list.length)}</b> · ${onNow(on, list.length, silent)}`;
   }
 
   private confirmArea() {

@@ -154,14 +154,16 @@ export interface ScheduleTargetSaved {
 }
 
 /**
- * `count`: the devices the slot acts for. `send`: those not in the asked state now. Air conditioners: `no_mode` do not have the mode and are not turned on (they are not in
- * `count`); `other_temperature` get the nearest one they take; `no_temperature` and `no_fan` are turned on without it.
+ * `count`: the devices the slot acts for. `send`: those not in the asked state now. `no_answer`: those that do not answer now; the rest are as asked already.
+ * Air conditioners: `no_mode` do not have the mode and are not turned on (they are not in `count`); `other_temperature` get the nearest one they take; `no_temperature`
+ * and `no_fan` are turned on without it.
  */
 export interface ScheduleTargetSlot {
   action: "off" | "on";
   climate: ScheduleTargetClimate | null;
   count: number;
   send: number;
+  no_answer: number;
   no_mode: number;
   other_temperature: number;
   no_temperature: number;

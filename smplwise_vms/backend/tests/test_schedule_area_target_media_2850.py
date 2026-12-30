@@ -123,3 +123,18 @@ def test_they_are_never_turned_on(world):
     assert r.status_code == 422, r.text
     body = ask(c, spec(("area", "living"), slots=("on", "off"), kinds=("lighting", "screens")))
     assert body["slots"][0]["count"] == body["slots"][1]["count"] - 2
+
+
+def test_a_screen_that_did_not_report_since_its_last_command_is_not_called_off(world, monkeypatch):
+    from smplwise.services import media_store
+
+    _app, c, _s = world
+    seed.install(c)
+    seed.approve_all(c)
+    on(c)
+    before = ask(c, spec(("area", "living")))["slots"][0]
+    assert (before["send"], before["no_answer"]) == (before["count"], 0)
+    was = media_store.live_of
+    monkeypatch.setattr(media_store, "live_of", lambda *a, **kw: {**was(*a, **kw), "confirmed": False})
+    after = ask(c, spec(("area", "living")))["slots"][0]
+    assert (after["count"], after["send"], after["no_answer"]) == (before["count"], 0, before["count"])

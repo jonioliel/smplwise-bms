@@ -33,7 +33,7 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
 - `schedule_targets.slots_json` keeps "on" / "off" as before, or `{"do": "on", "climate": {...}}` for an hour with a setting. A target that was saved before reads the same. A version before
   this one cannot read an hour with a setting.
 - On the wire `target.climate` is a list beside `slots`, null for an hour that asks nothing; it may be left out. The answer about a place has `climate` (modes and speeds with the number of units
-  that have them, the range of temperatures), and each slot has `no_mode`, `other_temperature`, `no_temperature` and `no_fan`.
+  that have them, the range of temperatures), and each slot has `no_answer`, `no_mode`, `other_temperature`, `no_temperature` and `no_fan`.
 - Screens: `screens/schedule-target-climate.ts` (rules and words), `screens/schedule-air-fields.ts` (the three fields in the hour's panel). The table has the mode and the temperature.
 
 ## Tests
@@ -61,6 +61,24 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
   than that nothing is sent and the managers are told (`tests/test_schedule_area_climate_once_2870.py`).
 - A schedule that an Arx system administrator saved acts by that role at its hour. There is no sign-in then, so no second factor either; operating devices never asked for one. As every
   Arx-only user, they need the installation to let such users operate devices (the service identity); without it the run is refused.
+
+## Faults that two reviews found (30.12)
+
+- A copy of an hour kept "turn on" and lost the mode, the temperature and the fan speed, so it left the air conditioners as they were, and nothing said so. A copy, and the second half of an hour
+  that is split, now start from all that the hour holds (`schedule-grid-logic.ts`, `heldBy`).
+- A device that does not answer was counted as already off (or already on) before the save, and as not on in the choice of the place. Each slot of the answer about a place has `no_answer`: the
+  members whose state is not known now, and the screens that reported nothing since their last command. The screens say that number by itself, and "already" is what is left without it.
+- The open details did not show a run after "run now", because the place was read once for each version of the schedule. They are read again after an action and at each update of the schedules;
+  what is shown stays until the answer, and an older answer never replaces a newer one. One reading runs at a time, and all that is asked meanwhile shares one more.
+
+- A schedule that runs once, ran, and turned itself off acted on its place again on another day, when the home platform restarted about a minute after its hour: the restart makes the switch say
+  "off since a minute ago", as after a run. A schedule that Arx saw off or gone before the hour is now left alone before the switch is looked at (`schedule_target_order.once`); for a sun time
+  with the few minutes that its computation moves. One that a person turned off and on again before the hour acts, and is made up for within ten minutes, as before. Not known, and then neither
+  done nor said: Arx saw it off, and the person turned it on again while Arx was disconnected, in a disconnection that also covers the hour.
+
+Tests: `test_one_that_does_not_answer_is_counted_by_itself`, `test_a_screen_that_did_not_report_since_its_last_command_is_not_called_off`, `test_once_that_ran_yesterday_...`,
+`test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, and new ones in `unit-schedule-area-climate.spec.ts`,
+`unit-schedule-area-screen-2850.spec.ts` and `unit-schedule-target-logic-2850.spec.ts`.
 
 ## Arabic and Russian
 

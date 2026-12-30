@@ -119,6 +119,7 @@ class Opened:
     lost: list[str] = field(default_factory=list)  # in the place and of the kind, but not the saver's to operate; of a saved target: not any more
     taken: dict[str, dict[str, Any]] = field(default_factory=dict)  # taken out by hand: they would be members otherwise
     short: dict[str, dict[str, Any]] = field(default_factory=dict)  # the air conditioners that do not get all that was asked (schedule_target_climate.short)
+    silent: list[str] = field(default_factory=list)  # members that do not answer now, or a screen that said nothing since its last command: neither sent to nor known to be as asked
 
     @property
     def unfit(self) -> set[str]:
@@ -311,7 +312,9 @@ class Opener:
             aimed = self._aim(out, act.climate, done, asked) if act.climate and k == "climate" else done.targets
             out.targets += [t for t in aimed if t["entity_id"] not in taken]
             out.left_out += [x for x in done.excluded if x["entity_id"] not in taken]
-            for eid in [t["entity_id"] for t in done.targets] + done.already + done.unavailable + done.not_confirmed:
+            silent = done.unavailable + done.not_confirmed
+            out.silent += [eid for eid in silent if eid not in taken]
+            for eid in [t["entity_id"] for t in done.targets] + done.already + silent:
                 (out.taken if eid in taken else out.rows)[eid] = {**asked[eid], "kind": k}
         out.short = {eid: x for eid, x in out.short.items() if eid in out.rows}
         order = {eid: n for n, eid in enumerate(asked)}

@@ -263,9 +263,14 @@ export const devicesWord = (n: number): string => (n === 0 ? tr('אין התקנ
 /** "34 התקנים נכללים עכשיו". */
 export const countNow = (n: number): string => (n === 1 ? tr('התקן אחד נכלל עכשיו') : tr('{n} התקנים נכללים עכשיו', { n }));
 
-/** "2 מהם דולקים", said after `countNow`. */
-export const onNow = (on: number, all: number): string =>
-  all === 1 ? (on ? tr('הוא דולק') : tr('הוא לא דולק')) : on === 0 ? tr('אף אחד מהם לא דולק') : on === 1 ? tr('אחד מהם דולק') : tr('{n} מהם דולקים', { n: on });
+/** "2 מהם דולקים · 3 לא עונים", said after `countNow`. `silent`: those that do not answer; they are never said to be off. */
+export function onNow(on: number, all: number, silent = 0): string {
+  if (all === 1) return silent ? tr('הוא לא עונה') : on ? tr('הוא דולק') : tr('הוא לא דולק');
+  if (silent >= all) return tr('אף אחד מהם לא עונה');
+  if (!on && silent) return silent === 1 ? tr('אחד מהם לא עונה, ואף אחד אחר לא דולק') : tr('{n} מהם לא עונים, ואף אחד אחר לא דולק', { n: silent });
+  const lit = !on ? tr('אף אחד מהם לא דולק') : on === 1 ? tr('אחד מהם דולק') : tr('{n} מהם דולקים', { n: on });
+  return silent ? `${lit} · ${silent === 1 ? tr('אחד לא עונה') : tr('{n} לא עונים', { n: silent })}` : lit;
+}
 
 /** Why the target holds nobody, or cannot be read; '' while it is ready. */
 export function stateText(now: TargetNow): string {
@@ -318,11 +323,16 @@ export function effectLines(now: TargetNow): string[] {
   const seen = new Set<string>();
   const key = (s: TargetNow['slots'][number]) => (s.climate ? wishWords(s.climate) : s.action);
   return now.slots.filter((s) => !seen.has(key(s)) && !!seen.add(key(s))).map((s) => {
-    const v = { n: s.count, a: s.send, b: s.count - s.send };
+    const silent = Math.min(s.no_answer ?? 0, s.count), v = { n: s.count, a: s.send, b: s.count - s.send - silent };
+    const said = (line: string) => (silent ? `${line} ${silent === 1 ? tr('התקן אחד לא עונה עכשיו.') : tr('{n} התקנים לא עונים עכשיו.', { n: silent })}` : line);
     if (!s.count) return s.action === 'on' ? tr('הדלקה: אין כרגע במקום הזה מה להדליק.') : tr('כיבוי: אין כרגע במקום הזה מה לכבות.');
-    if (s.climate) return tr('{what}: {then}', { what: turnWords('on', s.climate), then: s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ישתנה.') : tr('חל על התקן אחד, והוא כבר במצב הזה.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ישתנו, {b} כבר במצב הזה.', v) });
-    if (s.action === 'on') return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא יידלק.') : tr('חל על התקן אחד, והוא כבר דולק.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} יידלקו, {b} כבר דולקים.', v);
-    return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ייכבה.') : tr('חל על התקן אחד, והוא כבר כבוי.')) : tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ייכבו, {b} כבר כבויים.', v);
+    if (silent === s.count) {
+      const none = s.count === 1 ? tr('חל על התקן אחד, והוא לא עונה עכשיו.') : tr('חל על {n} התקנים, ואף אחד מהם לא עונה עכשיו.', v);
+      return s.climate ? tr('{what}: {then}', { what: turnWords('on', s.climate), then: none }) : none;
+    }
+    if (s.climate) return tr('{what}: {then}', { what: turnWords('on', s.climate), then: s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ישתנה.') : tr('חל על התקן אחד, והוא כבר במצב הזה.')) : said(tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ישתנו, {b} כבר במצב הזה.', v)) });
+    if (s.action === 'on') return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא יידלק.') : tr('חל על התקן אחד, והוא כבר דולק.')) : said(tr('חל על {n} התקנים. אילו פעל עכשיו: {a} יידלקו, {b} כבר דולקים.', v));
+    return s.count === 1 ? (s.send ? tr('חל על התקן אחד. אילו פעל עכשיו, הוא ייכבה.') : tr('חל על התקן אחד, והוא כבר כבוי.')) : said(tr('חל על {n} התקנים. אילו פעל עכשיו: {a} ייכבו, {b} כבר כבויים.', v));
   });
 }
 

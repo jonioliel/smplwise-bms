@@ -235,6 +235,53 @@ test('a run that is still being sent is read again', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { reads: number }).reads), 'a run that ended is not read again').toBe(2);
 });
 
+test('one that does not answer is not counted with those that are off', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.evaluate(() => {
+    const { store } = window as unknown as { store: { targetPreview: (t: unknown) => Promise<{ members: { on: boolean | null }[]; slots: { count: number; send: number; no_answer?: number }[] }> } };
+    const was = store.targetPreview.bind(store);
+    store.targetPreview = async (t) => { const now = await was(t); now.members.forEach((m, i) => (m.on = i < 2 ? null : i === 2)); now.slots = now.slots.map((s) => ({ ...s, send: 1, no_answer: 2 })); return now; };
+  });
+  const ed = await edit(page);
+  await ed.locator('[data-add-slot]').click();
+  const p = await area(ed);
+  await box(p, 'floor:f1').click();
+  await expect(p.locator('[data-area-line]')).toHaveText('5 התקנים נכללים עכשיו · אחד מהם דולק · 2 לא עונים');
+  await shot(page, 'no-answer-choice', DESKTOP);
+  await p.locator('[data-picker-ok]').click();
+  await expect(ed.locator('[data-target-effect]')).toContainText('2 כבר');
+  await expect(ed.locator('[data-target-effect]')).toContainText('2 התקנים לא עונים עכשיו.');
+  await shot(page, 'no-answer-editor', DESKTOP);
+});
+
+test('the open details show a run right after "run now", and after an update of the schedules', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]), "now.runs = Array.from({ length: window.ran || 0 }, (_, i) => ({ started_at: new Date(Date.now() - i * 60000).toISOString(), slot: 0, result: 'sent', detail: { sent: 5 - i, manual: true } }))");
+  await page.evaluate(async (id) => {
+    const w = window as unknown as { ran: number; store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown>; run: (...a: unknown[]) => Promise<unknown> } };
+    const was = w.store.run.bind(w.store);
+    w.ran = 0;
+    w.store.run = async (...a) => { const r = await was(...a); w.ran += 1; return r; };
+    const el = Object.assign(document.createElement('schedule-drawer'), { schedule: await w.store.get(id), status: await w.store.status(), open: true });
+    // as the list screen does: the answer of the details becomes the schedule of the window
+    el.addEventListener('changed', (e) => { const s = (e as CustomEvent<{ schedule: never }>).detail.schedule; if (s) el.schedule = s; });
+    document.body.append(el);
+  }, id);
+  const d = page.locator('schedule-drawer');
+  const runs = d.locator('[data-target-run]');
+  await expect(d.locator('[data-section="runs"]')).toContainText('אין הרצות');
+  await d.locator('[data-drawer-run]').click();
+  await expect(runs).toHaveCount(1);
+  await expect(runs.first()).toContainText('נשלח ל־5 התקנים');
+
+  await page.evaluate(async (id) => {
+    const w = window as unknown as { ran: number; store: { get: (id: string) => Promise<unknown> } };
+    w.ran = 2;
+    Object.assign(document.querySelector('schedule-drawer')!, { schedule: await w.store.get(id) }); // the same version, read again
+  }, id);
+  await expect(runs).toHaveCount(2);
+});
+
 test('a bridge that cannot do it yet: the key waits and the reason is written', async ({ page }) => {
   await boot(page, DESKTOP);
   await page.evaluate(() => { const { store } = window as unknown as { store: { status: () => Promise<{ capabilities: object }> } }; const was = store.status.bind(store); store.status = async () => { const s = await was(); return { ...s, capabilities: { ...s.capabilities, area_target: false } }; }; });

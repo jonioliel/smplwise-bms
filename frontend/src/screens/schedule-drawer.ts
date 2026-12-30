@@ -44,6 +44,7 @@ import { getScheduleTarget, isMine, previewTarget, type SavedTargetNow } from '.
 import './schedule-target-section';
 import { copyTexts, membersIn, notDoneText, placeUnknown, rightsText, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
+import { SingleFlight } from './editor-guards';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
 
@@ -374,7 +375,10 @@ export class ScheduleDrawer extends LitElement {
   @state() private targetFailed = false;
   private targetFor = '';
   private targetTimer = 0;
+  private targetRead = 0;
   private runsFor = '';
+  /** What changes without a new version of the schedule: the runs, and who is in the place. */
+  private readonly rereads = new SingleFlight(async () => { await Promise.all([this.runsFor ? this.loadRuns(this.runsFor) : null, this.loadTarget(true)]); });
 
 
   static styles = [...automationsStyles, css`
@@ -518,30 +522,39 @@ export class ScheduleDrawer extends LitElement {
       this.conflict = false;
       if (this.runsFor) void this.loadRuns(this.runsFor);
     }
-    if (changed.has('schedule')) void this.loadTarget();
+    if (changed.has('schedule')) {
+      const was = changed.get('schedule') as Schedule | null | undefined;
+      // the list screen reads the schedule again at each update of the schedules: the same version may have a new run
+      if (this.schedule && was?.id === this.schedule.id && was.revision === this.schedule.revision) void this.rereads.run();
+      else {
+        void this.loadTarget();
+        if (this.runsFor && was?.id === this.runsFor) void this.loadRuns(this.runsFor);
+      }
+    }
     if (changed.has('open') && !this.open) {
       this.note = null;
       this.conflict = false;
     }
   }
 
-  /** SCHEDULE-AREA-SCREEN-2850: who is in the place now, read again for each version of the schedule. */
+  /** SCHEDULE-AREA-SCREEN-2850: who is in the place now and its last runs. `again`: also for a version that was read, and what is shown stays until the answer. */
   private async loadTarget(again = false) {
     const s = this.schedule;
     const key = s?.target ? `${s.id}|${s.revision}` : '';
-    if (key === this.targetFor) return;
+    if (key === this.targetFor && !again) return;
+    if (key !== this.targetFor) this.targetNow = null;
     this.targetFor = key;
+    const read = ++this.targetRead;
     window.clearTimeout(this.targetTimer);
-    if (!again) this.targetNow = null;
     this.targetFailed = false;
     if (!s?.target) return;
     try {
       const now = await getScheduleTarget(s.id);
-      if (this.targetFor !== key) return;
+      if (this.targetRead !== read) return;
       this.targetNow = now;
-      if (now.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetFor === key && this.isConnected && this.open) { this.targetFor = ''; void this.loadTarget(true); } }, 10_000); // a large place goes out in parts
+      if (now.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetRead === read && this.isConnected && this.open) void this.loadTarget(true); }, 10_000); // a large place goes out in parts
     } catch {
-      if (this.targetFor === key) this.targetFailed = true;
+      if (this.targetRead === read) this.targetFailed = true;
     }
   }
 
@@ -582,7 +595,7 @@ export class ScheduleDrawer extends LitElement {
         this.emit('changed', { schedule: null });
       }
     }
-    if (id) void this.loadRuns(id);
+    if (id) void this.rereads.run();
   };
 
   private onDeleted = (e: CustomEvent) => {

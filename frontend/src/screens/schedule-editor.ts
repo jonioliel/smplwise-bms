@@ -1214,7 +1214,10 @@ export class ScheduleEditor extends LitElement {
   /** A new slot starts with something to do: the opposite of the last one. */
   private filled(s: EditSlot, work: EditSlot[]): EditSlot {
     const startOf = (x: DraftSlot) => spanOf(x, this.sunNow)?.start ?? 0;
-    if (this.draft.target) return { ...s, actions: [], turn: nextTurn(work, startOf, onlyOff(this.draft.target.kinds, this.kinds)) };
+    if (this.draft.target) {
+      const turn = nextTurn(work, startOf, onlyOff(this.draft.target.kinds, this.kinds));
+      return { ...s, actions: [], turn, climate: turn === 'on' && s.turn === 'on' ? s.climate : null }; // the second half of an hour that was split keeps its setting while it still turns on
+    }
     return s.actions.length ? s : { ...s, actions: newSlotActions(plainSlots(work), this.meta, startOf, this.chosen) };
   }
 
@@ -1296,9 +1299,7 @@ export class ScheduleEditor extends LitElement {
     if (i < 0) return;
     const r = duplicateSlot(this.work, i, this.opts, withUid);
     if (!r) return this.say(tr('אין מקום לשכפול.'));
-    const made = r.slots[r.index].uid;
-    const { turn } = this.work[i];
-    this.setWork(turn ? r.slots.map((s) => (s.uid === made ? { ...s, turn } : s)) : r.slots, made);
+    this.setWork(r.slots, r.slots[r.index].uid);
   }
 
   /** The slot that turns off at the end of slot `i`, when there is one. */

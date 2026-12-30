@@ -124,9 +124,10 @@ export interface TargetNow {
   left_out: TargetLeftOut[];
   /** The name is null for a place that is not there any more. */
   places: (PlaceRef & { name: string | null; state: PlaceState })[];
-  /** For each slot: how many devices it applies to, and how many of them are not yet as it leaves them. Air conditioners: `no_mode` do not have the mode, so they are not
+  /** For each slot: how many devices it applies to, and how many of them are not yet as it leaves them. `no_answer`: those that do not answer now, so nobody knows how they are.
+   * Air conditioners: `no_mode` do not have the mode, so they are not
    * turned on and not counted; `other_temperature` get the nearest one they take; `no_temperature` and `no_fan` are turned on without it. */
-  slots: { action: Turn; climate?: ClimateWish | null; count: number; send: number; no_mode?: number; other_temperature?: number; no_temperature?: number; no_fan?: number }[];
+  slots: { action: Turn; climate?: ClimateWish | null; count: number; send: number; no_answer?: number; no_mode?: number; other_temperature?: number; no_temperature?: number; no_fan?: number }[];
   /** null: there are no air conditioners among them. */
   climate?: ClimateOptions | null;
 }

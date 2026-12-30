@@ -61,6 +61,19 @@ def test_a_slot_that_turns_on_counts_only_what_may_be_turned_on(sched_app):
     assert r.status_code == 422, "air conditioners are turned on only with a mode"
 
 
+def test_one_that_does_not_answer_is_counted_by_itself(sched_app):
+    app, _s, c, _fake, _tr = sched_app
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET state = 'unavailable' WHERE entity_id = 'climate.bedroom_1'")
+        conn.execute("UPDATE ha_entities SET state = 'unknown' WHERE entity_id = 'climate.study'")
+    asked = {**spec(("floor", "sch_upper"), ("area", "sch_living"), kinds=("climate",), slots=("on", "off")), "climate": [{"hvac_mode": "cool", "temperature": None, "fan_mode": None}, None]}
+    body = ask(c, asked).json()
+    assert {m["entity_id"] for m in body["members"] if m["on"] is None} == {"climate.bedroom_1", "climate.study"}
+    assert [(x["count"], x["send"], x["no_answer"]) for x in body["slots"]] == [(4, 1, 2), (4, 1, 2)], "one is as asked already, not three"
+    out = ask(c, {**asked, "excluded": ["reg-climate.study"]}).json()["slots"][1]
+    assert (out["count"], out["send"], out["no_answer"]) == (3, 1, 1), "one that was taken out is not counted"
+
+
 @pytest.mark.parametrize("bad", [spec(("area", "nowhere")), spec(("floor", "nowhere")), spec(("sub_area", "nowhere")), spec(kinds=("lighting",)), spec(("area", "sch_living"), kinds=("locks",)),
                                  spec(("area", "sch_living"), kinds=()), spec(("area", "sch_living"), slots=("toggle",))])
 def test_what_cannot_be_saved_is_refused_already_here(sched_app, bad):

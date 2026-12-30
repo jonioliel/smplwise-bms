@@ -117,7 +117,7 @@ def _is_on(e: dict[str, Any]) -> bool | None:
 
 def _slot(act: Act, o: targets.Opened, seen: set[str]) -> dict[str, Any]:
     short = {e: x for e, x in o.short.items() if e in seen}
-    return {"action": act.do, "climate": act.climate._asdict() if act.climate else None, "count": len(seen.intersection(o.members) - o.unfit), "send": len(seen.intersection(o.send)),
+    return {"action": act.do, "climate": act.climate._asdict() if act.climate else None, "count": len(seen.intersection(o.members) - o.unfit), "send": len(seen.intersection(o.send)), "no_answer": len(seen.intersection(o.silent)),
             "no_mode": sum(x.get("mode") is False for x in short.values()), "other_temperature": sum(x.get("temperature") is not None for x in short.values()),
             "no_temperature": sum("temperature" in x and x["temperature"] is None for x in short.values()), "no_fan": sum("fan" in x for x in short.values())}
 

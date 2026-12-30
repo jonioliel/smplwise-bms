@@ -207,6 +207,19 @@ test('how many are on, also for one device and for none', () => {
   expect([[1, 0], [1, 1], [5, 0], [5, 1], [5, 2]].map(([all, on]) => onNow(on, all))).toEqual(['הוא לא דולק', 'הוא דולק', 'אף אחד מהם לא דולק', 'אחד מהם דולק', '2 מהם דולקים']);
 });
 
+test('a device that does not answer is said by itself, and is never called off or on already', () => {
+  const line = (s: object) => effectLines(now([{ action: 'off', count: 0, send: 0, ...s } as Parameters<typeof now>[0][number]]))[0];
+  expect(line({ count: 5, send: 2, no_answer: 1 })).toBe('חל על 5 התקנים. אילו פעל עכשיו: 2 ייכבו, 2 כבר כבויים. התקן אחד לא עונה עכשיו.');
+  expect(line({ action: 'on', count: 9, send: 2, no_answer: 3 })).toBe('חל על 9 התקנים. אילו פעל עכשיו: 2 יידלקו, 4 כבר דולקים. 3 התקנים לא עונים עכשיו.');
+  expect(line({ action: 'on', climate: { hvac_mode: 'cool', temperature: 24, fan_mode: null }, count: 6, send: 2, no_answer: 2 })).toBe('הדלקה · קירור 24°: חל על 6 התקנים. אילו פעל עכשיו: 2 ישתנו, 2 כבר במצב הזה. 2 התקנים לא עונים עכשיו.');
+  expect(line({ count: 1, no_answer: 1 })).toBe('חל על התקן אחד, והוא לא עונה עכשיו.');
+  expect(line({ action: 'on', climate: { hvac_mode: 'cool', temperature: null, fan_mode: null }, count: 1, no_answer: 1 })).toBe('הדלקה · קירור: חל על התקן אחד, והוא לא עונה עכשיו.');
+  expect(line({ count: 4, no_answer: 4 })).toBe('חל על 4 התקנים, ואף אחד מהם לא עונה עכשיו.');
+  expect(line({ count: 5, send: 2 }), 'a server that does not count them').toBe('חל על 5 התקנים. אילו פעל עכשיו: 2 ייכבו, 3 כבר כבויים.');
+  expect([[1, 0, 1], [5, 0, 5], [5, 0, 1], [5, 0, 3], [5, 1, 1], [5, 2, 3], [5, 2, 0]].map(([all, on, silent]) => onNow(on, all, silent))).toEqual([
+    'הוא לא עונה', 'אף אחד מהם לא עונה', 'אחד מהם לא עונה, ואף אחד אחר לא דולק', '3 מהם לא עונים, ואף אחד אחר לא דולק', 'אחד מהם דולק · אחד לא עונה', '2 מהם דולקים · 3 לא עונים', '2 מהם דולקים']);
+});
+
 test('a schedule whose place is not in the system says so, and never the name of the action behind it', () => {
   const action = { service: 'smplwise_bridge.run_target', entity_id: null, data: { target_id: 't1' }, lowering: false };
   const s = { entities: [], target: null, warnings: [{ path: 'target', code: 'place_unknown', message: '' }], slots: [] } as never;

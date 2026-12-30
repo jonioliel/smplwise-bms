@@ -106,7 +106,7 @@ export function demoNow(t: TargetSpec, devices: readonly DemoDevice[]): TargetNo
       const climate = action === 'on' ? t.climate?.[i] ?? null : null;
       const able = new Set(units.filter((u) => climate && words(u, 'hvac_modes').includes(climate.hvac_mode)).map((u) => u.entity_id));
       const mine = live.filter((m) => action === 'off' || (m.kind === 'climate' ? able.has(m.entity_id) : !KINDS.find((k) => k.value === m.kind)?.off_only));
-      return { action, climate, count: mine.length, send: mine.filter((m) => m.on !== (action === 'on')).length, ...(climate ? airShort(units, climate) : { no_mode: 0, other_temperature: 0, no_temperature: 0, no_fan: 0 }) };
+      return { action, climate, count: mine.length, send: mine.filter((m) => m.on !== null && m.on !== (action === 'on')).length, no_answer: mine.filter((m) => m.on === null).length, ...(climate ? airShort(units, climate) : { no_mode: 0, other_temperature: 0, no_temperature: 0, no_fan: 0 }) };
     }),
     climate: airOptions(units),
   };

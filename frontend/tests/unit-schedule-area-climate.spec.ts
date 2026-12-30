@@ -172,3 +172,17 @@ test('the table shows the mode and the temperature of an hour that turns on', as
   await expect.poll(() => sent(page)).toHaveLength(1);
   expect((await sent(page))[0].target).toMatchObject({ slots: ['on', 'off'], climate: [{ hvac_mode: 'cool', temperature: 22, fan_mode: null }, null] });
 });
+
+test('a copy of an hour asks the same of the air conditioners, and the copy is saved with it', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const wish = { hvac_mode: 'cool', temperature: 24, fan_mode: 'high' };
+  const ed = await edit(page, await save(page, draft({ ...AIR, climate: [wish, null] }, [{ start: '08:00:00', stop: '10:00:00', actions: [] }, time('20:00:00')])));
+  await ed.locator('[data-view-btn="table"]').click();
+  await ed.locator('schedule-table-view [data-row] .n').first().click();
+  await ed.locator('[data-slot-duplicate]').first().click();
+  await expect(ed.locator('schedule-slot-panel .sum')).toHaveText('הדלקה · קירור 24° · מאוורר גבוה · קומה 1');
+  await expect(field(ed, 'mode')).toHaveValue('cool');
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0].target).toMatchObject({ slots: ['on', 'on', 'off'], climate: [wish, wish, null] });
+});
