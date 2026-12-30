@@ -34,7 +34,7 @@ const registryId = (e: DemoDevice) => `reg_${e.entity_id}`;
 const inside = (e: DemoDevice, p: PlaceRef) => (p.kind === 'floor' ? e.floor_id : p.kind === 'sub_area' ? e.sub_area_id : e.area_id) === p.id;
 
 /** The kinds whose class is open in the settings; one without devices in the demo is always open. */
-export const openKinds = (classes: readonly string[]): TargetKind[] => KINDS.filter((k) => Object.entries(KIND_OF).every(([cls, kind]) => kind !== k.value || classes.includes(cls)));
+const openKinds = (classes: readonly string[]): TargetKind[] => KINDS.filter((k) => Object.entries(KIND_OF).every(([cls, kind]) => kind !== k.value || classes.includes(cls)));
 
 /** Why the server would refuse a target; null when it would not. */
 export function demoRefusal(t: TargetSpec, devices: readonly DemoDevice[], classes: readonly string[]): { path: string; message: string } | null {

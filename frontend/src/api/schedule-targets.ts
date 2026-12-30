@@ -114,7 +114,7 @@ export interface TargetLeftOut {
   reason_label: string;
 }
 
-export type TargetState = 'ready' | 'empty' | 'gone' | 'refused' | 'unread' | 'too_many';
+type TargetState = 'ready' | 'empty' | 'gone' | 'refused' | 'unread' | 'too_many';
 
 /** Who the target holds now. */
 export interface TargetNow {
