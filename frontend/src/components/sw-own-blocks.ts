@@ -44,8 +44,13 @@ export class SwOwnBlocks extends LitElement {
     }
   }
 
+  /** An element without a box: an empty one would still take the space between the blocks of the page. */
+  protected willUpdate() {
+    this.hidden = !this.blocks.length && !this.error;
+  }
+
   render() {
-    if (!this.blocks.length && !this.error) return nothing;
+    if (this.hidden) return nothing;
     return html`<section aria-labelledby="h-blocks">
       <h3 id="h-blocks">${tr('חסימות על המשתמש שלך')}</h3>
       <p>${tr('חסימה מונעת פעולות גם ממנהל מערכת. אפשר לבטל אותה כאן, כל עוד עובדים מתוך הרשת של הבניין.')}</p>

@@ -100,7 +100,10 @@ test('tickets table: a change made while the preferences were not read removes n
   await list.locator('tickets-table-toolbar [data-density]').click();
   await expect.poll(() => mock.prefs()?.density).toBe('compact');
   expect(mock.prefs()).toEqual({ ...stored, density: 'compact' });
-  expect(mock.calls.filter((c) => c.path === 'me/prefs' && c.method === 'PUT')).toHaveLength(1);
+  // the read of the first click may still be on its way when the reads work again: then it is stored too, one write more. No write drops a stored value
+  const writes = mock.calls.filter((c) => c.path === 'me/prefs' && c.method === 'PUT').map((c) => (c.body as Record<string, unknown>)['tickets.board']);
+  expect(writes.length).toBeGreaterThan(0);
+  for (const w of writes) expect(w).toMatchObject(stored);
 });
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');

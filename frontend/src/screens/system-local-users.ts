@@ -790,13 +790,15 @@ export class SystemLocalUsers extends LitElement {
 
   /** The scopes this role can be given for. A scope that is not among them is named as it is, or waits for a choice. */
   private scopeOptions(roleId: string, scope: string, name = ''): TemplateResult {
-    const own = scopesFor(forCustomers(this.roleOf(roleId)), this.scopes);
+    const own = roleId === SYSTEM_ADMIN ? this.scopes.filter((s) => s.type === 'installation') : scopesFor(forCustomers(this.roleOf(roleId)), this.scopes);
     return html`${own.some((s) => `${s.type}:${s.id}` === scope) ? nothing : html`<option value="" disabled selected>${scope && name ? name : lit('chooseScope')}</option>`}
       ${own.map((s) => html`<option value=${`${s.type}:${s.id}`} .selected=${live(`${s.type}:${s.id}` === scope)}>${s.name}</option>`)}`;
   }
 
   private withRole<T extends { role_id: string; scope: string }>(f: T, roleId: string): T {
-    return { ...f, role_id: roleId, scope: keptScope(forCustomers(this.roleOf(roleId)), f.scope) };
+    // a system administrator is one of the whole system (check_delegation): a smaller scope waits for a choice, as with the role of the customers
+    const kept = roleId === SYSTEM_ADMIN && !f.scope.startsWith('installation:') ? '' : keptScope(forCustomers(this.roleOf(roleId)), f.scope);
+    return { ...f, role_id: roleId, scope: kept };
   }
 
   private renderCreate(): TemplateResult {

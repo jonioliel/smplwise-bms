@@ -95,6 +95,19 @@ test('the screens know an Arx user who is a system administrator', () => {
   expect(systemAdminOf(me(role('system_admin', 'allow'), role('system_admin', 'deny')))).toBe(false);
 });
 
+test('the role is given for the whole system only, and a smaller scope is not widened by itself', async ({ page }) => {
+  await open(page);
+  await page.evaluate((tab) => {
+    (document.querySelector(tab) as HTMLElement & { scopes: unknown[] }).scopes = [{ type: 'installation', id: '*', name: 'כל ההתקנה' }, { type: 'floor', id: 'f1', name: 'קומה 1' }];
+  }, TAB);
+  await page.locator(`${TAB} [data-local-add]`).click();
+  const scope = page.locator(`${TAB} [data-local-scope]`);
+  await scope.selectOption('floor:f1');
+  await page.locator(`${TAB} [data-local-role]`).selectOption('system_admin');
+  await expect(scope).toHaveValue('');
+  await expect(scope.locator('option:not([disabled])')).toHaveText(['כל ההתקנה']);
+});
+
 test('whoever may not appoint is not offered the role', async ({ page }) => {
   await open(page, { can_appoint: false, channel: 'remote' });
   await page.locator(`${TAB} [data-local-add]`).click();
