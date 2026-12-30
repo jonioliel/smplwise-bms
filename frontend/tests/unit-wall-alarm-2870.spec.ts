@@ -67,7 +67,7 @@ async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly 
 const fit = (page: Page) => page.evaluate(() => {
   const host = document.querySelector('sw-wall, kiosk-wall') as HTMLElement;
   const root = host.shadowRoot as ShadowRoot;
-  const bad = [...root.querySelectorAll('.al, .al b, .albar, .alw b, .alw .more, .stat span, .place, h1, .clock, .exit, .strip, .band, .stats, .grid, .stat')].filter((x) => {
+  const bad = [...root.querySelectorAll('.al, .al b, .albar, .alw b, .alw .unsure, .stat span, .place, h1, .clock, .exit, .strip, .band, .stats, .grid, .stat')].filter((x) => {
     const r = x.getBoundingClientRect();
     return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1 || (!x.matches('.place, .grid') && x.scrollWidth > x.clientWidth + 2);
   }).map((x) => x.className || x.tagName);
@@ -99,6 +99,7 @@ for (const tag of SCREENS) for (const [size, w, h] of SIZES) for (const show of 
       await expect(el).toHaveAttribute('data-al', state);
       await expect(el.locator('b')).toHaveText(WORDS[state]);
       await expect(el).toContainText(NAME);
+      if (show === 'bar' && state === 'offline') expect(await el.locator('.unsure').evaluate((x) => { const c = getComputedStyle(x); return [c.backgroundColor, c.paddingInlineStart, x.getBoundingClientRect().top === x.previousElementSibling?.getBoundingClientRect().top]; })).toEqual(['rgba(0, 0, 0, 0)', '0px', true]); // no style of the screen's own on it
       expect(await fit(page), state).toEqual({ bad: [], over: [], scroll: 0 });
       const look = await el.evaluate((x) => { const c = getComputedStyle(x); return [c.borderTopStyle, c.backgroundImage === 'none' ? 'plain' : 'stripes', c.backgroundColor, c.borderTopColor].join(); });
       expect(look.startsWith(state === 'offline' ? 'dashed,stripes' : 'solid,plain'), look).toBe(true);
@@ -249,8 +250,10 @@ test('the setting with two alarms: chosen by name; a screen whose user may not s
   expect(await panel.locator('option').allTextContents()).toEqual(['בחירת אזעקה', NAME, 'אזעקת מחסן']);
   await panel.selectOption('p1');
   await expect(sec.locator('[data-wall-alarm-not-allowed]')).toBeVisible();
+  await expect(panel.locator('option:checked')).toHaveText(NAME); // what is written is what was chosen
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/settings_not-allowed.png` });
   await panel.selectOption('p2');
+  await expect(panel.locator('option:checked')).toHaveText('אזעקת מחסן');
   await expect(sec.locator('[data-wall-alarm-not-allowed]')).toHaveCount(0);
   await page.locator('[data-wall-save]').click();
   await expect.poll(() => sent.length).toBe(1);

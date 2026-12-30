@@ -481,7 +481,8 @@ export class SystemWall extends LitElement {
     const list = this.alarms;
     const on = d.alarm !== 'off';
     const chosen = list?.find((x) => x.id === d.panel);
-    const options: [string, string][] = [...(chosen ? [] : [['', d.panel ? wax('gone') : wax('choose')] as [string, string]]), ...(list ?? []).map((x): [string, string] => [x.id, x.name])];
+    // the first line stays after a choice: a shorter list would move the browser's own choice to the next alarm
+    const options: [string, string][] = [['', d.panel && !chosen ? wax('gone') : wax('choose')], ...(list ?? []).map((x): [string, string] => [x.id, x.name])];
     return html`<div class="sec" data-wall-section="alarm"><h3>${wax('title')}</h3>
         ${sel(wax('show'), d.alarm, [['off', wax('off')], ['chip', wax('chip')], ['bar', wax('bar')]], (v) => {
           d.alarm = v as WallProfile['alarm_show'];

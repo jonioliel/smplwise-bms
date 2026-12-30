@@ -75,7 +75,7 @@ export const alarmChip = (a: WallAlarmShown | null) =>
 export const alarmBar = (a: WallAlarmShown | null) =>
   a?.show !== 'bar'
     ? nothing
-    : html`<div class="albar" data-wall-alarm="bar" data-al=${a.state} role="status"><sw-icon name=${ICON[a.state]}></sw-icon><span class="alw"><b>${wax(a.state)}</b><span class="nm"><bdi>${a.name || wax('noName')}</bdi>${a.state === 'offline' ? html`<span class="more"> · ${wax('offlineMore')}</span>` : nothing}</span></span></div>`;
+    : html`<div class="albar" data-wall-alarm="bar" data-al=${a.state} role="status"><sw-icon name=${ICON[a.state]}></sw-icon><span class="alw"><b>${wax(a.state)}</b><span class="nm"><bdi>${a.name || wax('noName')}</bdi>${a.state === 'offline' ? html`<span class="unsure"> · ${wax('offlineMore')}</span>` : nothing}</span></span></div>`;
 
 /** The five looks. Read from across a room, so each state has a colour, an icon and a word of its own. No connection has no fill: a broken
  * outline and stripes, so nobody takes it for a disarmed alarm. `--u` is one pixel at the scale of the wall display (`--s`); the camera screen has none. */
@@ -177,7 +177,7 @@ export const alarmStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .alw .more {
+  .alw .unsure {
     flex: none;
   }
 `;
