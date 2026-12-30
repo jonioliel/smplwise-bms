@@ -27,6 +27,8 @@ import {
 } from '../api/device-bulk';
 import { bidi, ltrNum } from '../i18n/bidi';
 import { tr } from '../i18n/msg/devices';
+import { tr as trn } from '../i18n/msg/place-names'; // RENAME-PLACES-2860
+import type { PlaceKind } from '../api/place-names';
 
 /** What a screen asks the dialog to do: the scope, its id and display name, and the kind. `position` (CR-007 slice
  * 4): covers_position's own argument - the area's "כל התריסים" group control (devices-area.ts). */
@@ -146,6 +148,9 @@ export class DevicesBulkMenu extends LitElement {
   @property({ type: Boolean, reflect: true }) block = false;
   /** The slotted row navigates; the popover is the hover / focus summary (and the row's own "⋯" on touch). */
   @property({ type: Boolean, reflect: true }) hover = false;
+  /** RENAME-PLACES-2860: the place can be given another name by this person (the server's `can_rename`): the last item asks its screen to
+   * (`place-rename`: the kind and the id). '' = no such item. */
+  @property() rename: PlaceKind | '' = '';
   @state() private open = false;
   /** What opened the panel: a hover summary closes when the pointer leaves, a focus one when focus leaves. */
   private how: 'click' | 'hover' | 'focus' = 'click';
@@ -274,6 +279,12 @@ export class DevicesBulkMenu extends LitElement {
       border-start-end-radius: 0;
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-danger-text);
+      margin-block-start: 2px;
+    }
+    button.item.ren:not(.title + *) {
+      border-block-start: 1px solid var(--sw-border);
+      border-start-start-radius: 0;
+      border-start-end-radius: 0;
       margin-block-start: 2px;
     }
     button.item.all:disabled {
@@ -478,10 +489,17 @@ export class DevicesBulkMenu extends LitElement {
     return html`<slot name="trigger" @click=${this.toggle}>${fallback}</slot>${this.open ? this.renderPanel() : nothing}`;
   }
 
+  private askName() {
+    this.open = false;
+    this.dispatchEvent(new CustomEvent('place-rename', { detail: { kind: this.rename, id: this.targetId }, bubbles: true, composed: true }));
+  }
+
   private renderPanel() {
     const c = this.counts;
-    return html`<div class="panel" popover="manual" role="menu" data-bulk-panel=${this.variant} data-open-how=${this.how} aria-label=${`${BULK_SCOPE_LABEL[this.scope]} ${this.targetName}`} @click=${(e: Event) => e.stopPropagation()}>
-      <div class="title">${BULK_SCOPE_LABEL[this.scope]} · ${bidi(this.targetName)}</div>
+    // the menu that names a room calls it a room, as its window does
+    const noun = this.rename === 'area' ? trn('חדר') : this.rename === 'sub_area' ? trn('תת אזור') : BULK_SCOPE_LABEL[this.scope];
+    return html`<div class="panel" popover="manual" role="menu" data-bulk-panel=${this.variant} data-open-how=${this.how} aria-label=${`${noun} ${this.targetName}`} @click=${(e: Event) => e.stopPropagation()}>
+      <div class="title">${noun} · ${bidi(this.targetName)}</div>
       ${this.variant === 'popover' && c ? this.renderChips(c) : nothing}
       ${this.actions
         ? html`${BULK_MENU_KINDS.filter((k) => !c || presentFor(k, c)).map((k) => {
@@ -496,6 +514,7 @@ export class DevicesBulkMenu extends LitElement {
         : nothing}
       ${this.openHref ? html`<a class="open" href=${this.openHref} data-open-area role="menuitem" @click=${() => (this.open = false)}>${tr('פתח אזור')}<span aria-hidden="true">${tr('‹')}</span></a>` : nothing}
       ${this.mapHref ? html`<a class="open" href=${this.mapHref} data-open-map role="menuitem" @click=${() => (this.open = false)}>${tr('הצג על המפה')}<span aria-hidden="true">${tr('‹')}</span></a>` : nothing}
+      ${this.rename ? html`<button class="item ren" role="menuitem" data-rename-place @click=${() => this.askName()}><sw-icon name="edit" size=${14}></sw-icon>${trn('שינוי שם')}</button>` : nothing}
     </div>`;
   }
 

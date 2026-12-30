@@ -1,6 +1,6 @@
 # RENAME-PLACES-2860 - a name of our own for a floor or a room of the home system
 
-Owner request of 29.12.2026. This branch is the server and the part of the screens that changes nothing in sight. The window and the buttons wait for the approval of the mockup.
+Owner request of 29.12.2026; the window, its buttons and who may use them were approved by the owner on 30.12.2026.
 
 ## What was
 The floors and the rooms come from the home system, and every refresh writes them again with its names. Only a sub-area could be renamed here.
@@ -23,7 +23,8 @@ The floors and the rooms come from the home system, and every refresh writes the
 | Route | |
 |---|---|
 | `GET /place-names/{floor or area}/{id}` | `name`, `source`, `source_was` (when it changed since), `renamed`, `floor_name`, `map` |
-| `PUT /place-names/{floor or area}/{id}` | `{name or null, with_map}`; 409 `place_name_taken`, 409 `place_not_on_map` |
+| `PUT /place-names/{floor or area}/{id}` | `{name or null, with_map, map_name}`; 409 `place_name_taken`, 409 `place_not_on_map`. `map_name` (only with `with_map`): what the map had before, when a change is taken back |
+| `GET /devices/tree`, `GET /devices/areas/{id}` | `can_rename: true` on a floor, a sub-area or a room that this person may name; absent elsewhere (`services/place_rights.py`, the same question the write asks) |
 
 ## What goes by a name
 | | Reads |
@@ -36,11 +37,21 @@ The floors and the rooms come from the home system, and every refresh writes the
 
 Two rooms may now have one name, so the screens go by the id of a room where they went by its name: the air conditioners of a building and of a floor (`home-site.ts`, `xs-model.ts`), the groups, the filter and the line of the schedules, the quick schedule, the devices of the layout editor and the filter of the meter picker. A list that holds two rooms of one name puts the floor before the name (`api/room-labels.ts`); any other list reads as before.
 
+## The window
+`screens/place-rename.ts`, its own chunk. It opens from the menu of a floor, a sub-area or a room in the tree, from the bottom of the card of the floor (or of the sub-area picked in it) and from the menu of the room's screen. Nothing of it is drawn without `can_rename`.
+- It shows the name of the home system, with one press that takes it again, and tells when that name changed since.
+- The mark "change the name on the map too" is there when the place is linked to one place of the map, and is on when the two names are one.
+- The message after a change stays ten seconds with the way back, which returns the name of the map as well.
+- A sub-area is ours already: one name, no map.
+- A name already used is refused inside the window, and what was typed stays.
+
+At an installation of several buildings the title of a floor on the home screen comes from the map, so there it changes with the mark.
+
 ## The sub-areas
-The division of a floor goes by the same rule as its name: the content of every floor of the map the place stands on (`building_scope.PlaceScopes`). A write asks for each place it touches: the floor and the rooms of the sub-area, the rooms that move and the floors of the sub-areas that keep them, the floor it goes to. `tests/test_floor_sub_areas_places_2860.py`.
+The division of a floor goes by the same rule as its name: the content of every floor of the map the place stands on (`building_scope.PlaceScopes`). A write asks for each place it touches: the floor and the rooms of the sub-area, the rooms that move and the floors of the sub-areas that keep them, the floor it goes to. A refusal says in one sentence what stands in the way, where the person sees the sub-area or the room anyway; otherwise it is the general one. `tests/test_floor_sub_areas_places_2860.py`.
 
 ## Later
 Many names on one screen; writing the name to the home system.
 
 ## Checks
-`tests/test_place_names_2860.py`, and of the screens `unit-rooms-by-id-2860`.
+`tests/test_place_names_2860.py`, `tests/test_place_names_who_2860.py` (every built-in role), and of the screens `unit-rooms-by-id-2860`, `unit-place-rename-2860` (a desktop, a tablet of 1024 by 768, a phone).
