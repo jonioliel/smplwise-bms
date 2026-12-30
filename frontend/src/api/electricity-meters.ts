@@ -259,7 +259,7 @@ export function wireMeter(w: WireMeter, floors = floorsOf([w])): Meter {
     entity_name: w.entity_name ?? null,
     area_id: w.area_id,
     area_name: w.area_name,
-    floor_id: w.place ? (floors.get(w.place.floor_name) ?? `place:${w.place.floor_id}`) : (w.floor_id ?? null),
+    floor_id: w.place ? (w.place.home_floor_id ?? floors.get(w.place.floor_name) ?? `place:${w.place.floor_id}`) : (w.floor_id ?? null),
     floor_name: w.place ? w.place.floor_name : (w.floor_name ?? null),
     ...(w.sub_area ? { sub_area: w.sub_area } : {}),
     status: st === 'paused' ? 'paused' : st === 'not_reporting' ? 'stale' : 'reporting',

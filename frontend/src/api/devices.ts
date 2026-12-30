@@ -39,7 +39,7 @@ export interface DeviceArea extends Pick<Wire.DeviceTreeArea, 'area_id' | 'name'
 export type ClimateSummary = Wire.DeviceClimateSummary;
 
 /** `floor_id` is an HA floor id, or `none` for the "ללא קומה" bucket of areas that belong to no floor. */
-export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'sub_areas'>> {
+export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'sub_areas' | 'map_floors'>> {
   areas: DeviceArea[];
   counts: DeviceCounts;
 }

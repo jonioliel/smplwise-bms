@@ -75,7 +75,7 @@ const EVENTS_MAX = 1000;
  * the devices of other meters are on is the same one, so the areas tree shows it once. */
 function onFloors<T extends Pick<Meter, 'floor_id' | 'floor_name' | 'place'>>(meters: T[]): T[] {
   const known = new Map(meters.filter((m) => m.floor_id && m.floor_name).map((m) => [m.floor_name, m.floor_id]));
-  return meters.map((m) => (m.place ? { ...m, floor_id: known.get(m.place.floor_name) ?? `place:${m.place.floor_id}`, floor_name: m.place.floor_name } : m));
+  return meters.map((m) => (m.place ? { ...m, floor_id: m.place.home_floor_id ?? known.get(m.place.floor_name) ?? `place:${m.place.floor_id}`, floor_name: m.place.floor_name } : m));
 }
 
 export const water = {

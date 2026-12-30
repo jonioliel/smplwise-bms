@@ -182,7 +182,8 @@ function nameRule(floors: MatchFloor[], st: MatchState): void {
     if (!open(f)) continue;
     const key = norm(f.name);
     if (!key) continue;
-    const cands = haFloors.filter((h) => norm(h.name) === key);
+    // RENAME-PLACES-2860: a floor under a name of ours still is the floor of the map that has the platform's name
+    const cands = haFloors.filter((h) => norm(h.name) === key || h.map_floors?.includes(f.id));
     const twins = floors.filter((g) => norm(g.name) === key);
     if (cands.length === 1 && twins.length === 1 && free(cands[0].floor_id)) {
       // every building's floors are matched on their own: on a site of several buildings a name could be claimed twice - offered only
@@ -259,12 +260,11 @@ export function areasOfFloor(floor: MatchFloor, tree: DeviceTree | null, buildin
   const all = building.some((f) => f.id === floor.id) ? building : [...building, floor];
   const m = matchFloors(all, tree, ctx).get(floor.id);
   const areas = m?.areas.map((x) => x.area) ?? [];
-  return { areas, climateTargets: tree ? climateTargetsOf(areas, tree) : [] };
+  return { areas, climateTargets: climateTargetsOf(areas) };
 }
 
-/** The available climate targets of the areas: the area's own units, and the platform floor's list matched by area name (older trees). */
-function climateTargetsOf(areas: DeviceArea[], tree: DeviceTree): number[] {
-  const names = new Set(areas.map((a) => a.name));
+/** The available climate targets of the areas' own units. */
+function climateTargetsOf(areas: DeviceArea[]): number[] {
   const seen = new Set<string>();
   const targets: number[] = [];
   const take = (c: { entity_id: string; available: boolean; target_temperature: number | null }) => {
@@ -273,7 +273,6 @@ function climateTargetsOf(areas: DeviceArea[], tree: DeviceTree): number[] {
     targets.push(c.target_temperature as number);
   };
   for (const a of areas) for (const c of a.climate ?? []) take(c);
-  for (const f of tree.floors) for (const c of f.climate) if (c.area_name && names.has(c.area_name)) take(c);
   return targets;
 }
 
@@ -297,7 +296,7 @@ export function areaLights(a: Pick<DeviceArea, 'counts'>, opts: LightCountOption
 function signalOf(floor: Floor, tree: DeviceTree | null, people: PeopleResponse | null, match?: FloorMatchInfo | null, opts: LightCountOptions = {}): FloorSignal {
   const m = match === undefined ? matchFloors([floor], tree).get(floor.id) ?? null : match;
   const areas = m?.areas.map((x) => x.area) ?? [];
-  const climateTargets = tree ? climateTargetsOf(areas, tree) : [];
+  const climateTargets = climateTargetsOf(areas);
   const connected = !!tree && tree.sync?.connected !== false;
   const lights = areas.reduce((n, a) => n + areaLights(a, opts).lights, 0);
   const lit = areas.reduce((n, a) => n + areaLights(a, opts).lit, 0);

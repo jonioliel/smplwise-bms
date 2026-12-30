@@ -7,6 +7,7 @@ import { candidateMessage, listMeters, meterCandidates, type Meter, type MeterCa
 import { SkinController } from '../design/skin';
 import { fmtKwh } from './format';
 import { meterNames, meterSearchText } from './meter-name';
+import { roomLabels } from '../api/room-labels';
 import { elecCss } from './styles';
 import { tr } from '../i18n/msg/electricity';
 
@@ -18,6 +19,8 @@ interface Pick {
   device: string;
   entity: string;
   area: string;
+  area_id: string | null;
+  floor_name: string | null;
   value: string;
   verdict: 'ok' | 'warn' | 'rejected' | 'added';
   message: string;
@@ -46,6 +49,7 @@ export class ElecMeterPicker extends LitElement {
 
   @state() private q = '';
   @state() private area = '';
+  private areaName = '';
   @state() private items: Pick[] = [];
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
@@ -156,7 +160,7 @@ export class ElecMeterPicker extends LitElement {
   }
 
   private fromCandidates(list: MeterCandidate[]): Pick[] {
-    return list.map((c) => ({ id: c.entity_id, name: c.name, device: c.device_name ?? '', entity: c.entity_name ?? '', area: c.area_name ?? '', value: c.value ?? '', verdict: c.already_added ? 'added' : c.verdict, message: c.already_added ? '' : candidateMessage(c), sensor: false }));
+    return list.map((c) => ({ id: c.entity_id, name: c.name, device: c.device_name ?? '', entity: c.entity_name ?? '', area: c.area_name ?? '', area_id: c.area_id, floor_name: c.floor_name, value: c.value ?? '', verdict: c.already_added ? 'added' : c.verdict, message: c.already_added ? '' : candidateMessage(c), sensor: false }));
   }
 
   private fromMeters(list: Meter[]): Pick[] {
@@ -165,7 +169,7 @@ export class ElecMeterPicker extends LitElement {
       name: m.name,
       device: m.device_name ?? '',
       entity: m.entity_name ?? '',
-      area: m.area_name ?? '',
+      area: m.area_name ?? '', area_id: m.area_id, floor_name: m.floor_name,
       value: m.reading_kwh === null ? '' : `${fmtKwh(m.reading_kwh)} kWh`,
       verdict: m.status === 'reporting' ? 'ok' : 'warn',
       message: m.status === 'stale' ? tr('המונה לא מדווח כרגע') : m.status === 'paused' ? tr('המונה מושהה') : '',
@@ -183,7 +187,7 @@ export class ElecMeterPicker extends LitElement {
         name: c.name,
         device: c.device_name ?? '',
         entity: c.entity_name ?? '',
-        area: c.area_name ?? '',
+        area: c.area_name ?? '', area_id: c.area_id, floor_name: c.floor_name,
         value: c.value ?? '',
         verdict: c.verdict === 'warn' ? 'warn' : 'rejected',
         message: c.verdict === 'warn' ? `${candidateMessage(c)} ${tr('צריך להוסיף אותו קודם במסך המונים.')}` : candidateMessage(c),
@@ -196,7 +200,7 @@ export class ElecMeterPicker extends LitElement {
     if (this.phase !== 'ready') return [];
     if (this.mode !== 'choose') return this.items;
     const needle = this.q.trim().toLowerCase();
-    return this.items.filter((p) => (!this.area || p.area === this.area) && (!needle || meterSearchText({ name: p.name, device_name: p.device, entity_name: p.entity }).includes(needle) || p.area.toLowerCase().includes(needle)));
+    return this.items.filter((p) => (!this.area || p.area_id === this.area) && (!needle || meterSearchText({ name: p.name, device_name: p.device, entity_name: p.entity }).includes(needle) || p.area.toLowerCase().includes(needle)));
   }
 
   private onSearch(e: Event) {
@@ -207,7 +211,9 @@ export class ElecMeterPicker extends LitElement {
   }
 
   private onArea(e: Event) {
-    this.area = (e.target as HTMLSelectElement).value;
+    const to = (e.target as HTMLSelectElement).selectedOptions[0];
+    this.area = to?.value ?? '';
+    this.areaName = to?.textContent ?? '';
     if (this.mode !== 'choose') void this.load();
   }
 
@@ -241,7 +247,8 @@ export class ElecMeterPicker extends LitElement {
 
   render() {
     const choose = this.mode === 'choose';
-    const areas = [...new Set(this.items.map((i) => i.area).filter(Boolean))];
+    const rooms = roomLabels(this.items.map((i) => ({ ...i, area_name: i.area })));
+    if (this.area && !rooms.has(this.area)) rooms.set(this.area, this.areaName); // the server's list is narrowed to it, or holds nothing now
     const listed = this.listed();
     return html`
       <div class="head">
@@ -252,7 +259,7 @@ export class ElecMeterPicker extends LitElement {
         <label class="inp">
           <select data-picker-area aria-label=${tr('אזור')} @change=${this.onArea}>
             <option value="" ?selected=${!this.area}>${tr('כל האזורים')}</option>
-            ${[...new Set([...areas, this.area].filter(Boolean))].map((a) => html`<option value=${a} ?selected=${a === this.area}>${a}</option>`)}
+            ${[...rooms].map(([id, name]) => html`<option value=${id} ?selected=${id === this.area}>${name}</option>`)}
           </select>
         </label>
       </div>

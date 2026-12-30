@@ -119,6 +119,9 @@ export function shownBuildings(m: SiteModel, hideShared: boolean): SiteBuilding[
   return hideShared ? m.buildings.filter((b) => !b.shared) : m.buildings;
 }
 
+/** The air conditioners of the areas, by the device: another building may have an area of the same name. */
+const unitsOf = (areas: readonly DeviceArea[]): Set<string> => new Set(areas.flatMap((a) => (a.climate ?? []).map((c) => c.entity_id)));
+
 /** The tree narrowed to one building: its areas only, the platform floors that keep at least one area, the counts added up again. A
  * floor split between buildings keeps only this building's areas and no floor-wide bulk menu; the building-wide bulk (= the whole
  * installation on the server) is off - the home's "כבה הכל" acts per building through bulkTargets(). */
@@ -130,22 +133,22 @@ export function scopeTree(tree: DeviceTree, b: SiteBuilding): DeviceTree {
     const areas = f.areas.filter((a) => b.areaIds.has(a.area_id));
     if (!areas.length) continue;
     const whole = areas.length === f.areas.length;
+    const units = unitsOf(areas);
     // the floor reads as OUR floor when every kept area resolves to the same one of our floors ("קומה 1", not "א · קומה 1")
     const ours = new Set(areas.map((a) => ourName.get(a.area_id)?.name));
     const one = ours.size === 1 ? ourName.get(areas[0].area_id) : undefined;
-    const names = new Set(areas.map((a) => a.name));
     floors.push({
       ...f,
       name: one?.name ?? f.name,
       level: one?.level ?? f.level,
       areas,
       counts: whole ? f.counts : sumCounts(areas.map((a) => a.counts)),
-      climate: whole ? f.climate : f.climate.filter((c) => c.area_name !== null && names.has(c.area_name)),
+      climate: whole ? f.climate : f.climate.filter((c) => units.has(c.entity_id)),
       can_bulk: whole ? f.can_bulk : false,
     });
   }
-  const names = new Set(floors.flatMap((f) => f.areas.map((a) => a.name)));
-  const climate: ClimateSummary[] = tree.building_climate.filter((c) => c.area_name !== null && names.has(c.area_name));
+  const units = unitsOf(floors.flatMap((f) => f.areas));
+  const climate: ClimateSummary[] = tree.building_climate.filter((c) => units.has(c.entity_id));
   return {
     ...tree,
     floors,
