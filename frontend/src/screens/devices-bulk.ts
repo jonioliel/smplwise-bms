@@ -233,12 +233,12 @@ export class DevicesBulkMenu extends LitElement {
       gap: 4px 6px;
       padding: 4px 6px 8px;
       border-block-end: 1px solid var(--sw-border);
-      margin-block-end: 4px;
+      margin-block-end: var(--sw-s-1);
     }
     .chip {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: var(--sw-s-1);
       padding: 2px 8px;
       border-radius: 999px;
       background: var(--sw-surface-2);
@@ -253,7 +253,7 @@ export class DevicesBulkMenu extends LitElement {
     button.item {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       inline-size: 100%;
       padding: 8px 10px;
       border: 0;
@@ -567,7 +567,7 @@ export class DevicesBulkDialog extends LitElement {
     .what {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-size: var(--sw-fs-base);
     }
     .big {
@@ -619,10 +619,10 @@ export class DevicesBulkDialog extends LitElement {
     .actions {
       display: flex;
       justify-content: flex-end;
-      gap: 8px;
+      gap: var(--sw-s-2);
       padding-block-start: 6px;
       border-block-start: 1px solid var(--sw-border);
-      margin-block-start: 4px;
+      margin-block-start: var(--sw-s-1);
     }
     .bar {
       block-size: 12px;
@@ -642,7 +642,7 @@ export class DevicesBulkDialog extends LitElement {
       letter-spacing: -0.02em;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
     }
     .headline.ok {
       color: var(--sw-success-text, var(--sw-success));

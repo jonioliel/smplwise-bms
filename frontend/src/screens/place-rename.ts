@@ -50,11 +50,11 @@ export class PlaceRename extends LitElement {
     .map small, p { margin: 0; font-size: var(--sw-fs-sm); line-height: 1.45; color: var(--sw-text-2); overflow-wrap: anywhere; }
     .map small { padding-inline-start: 1.9rem; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
-    .toast { position: fixed; inset-block-end: calc(24px + env(safe-area-inset-bottom, 0px)); inset-inline: 0; margin-inline: auto; inline-size: fit-content; z-index: var(--sw-z-toast); display: flex; align-items: center; gap: var(--sw-s-3); padding: 8px 16px; border-radius: var(--sw-r-md); background: var(--sw-toast-bg); color: var(--sw-toast-text); font-size: var(--sw-fs-sm); box-shadow: var(--sw-shadow-3); max-inline-size: calc(100vw - 32px); box-sizing: border-box; }
+    .toast { position: fixed; inset-block-end: calc(var(--sw-s-6) + env(safe-area-inset-bottom, 0px)); inset-inline: 0; margin-inline: auto; inline-size: fit-content; z-index: var(--sw-z-toast); display: flex; align-items: center; gap: var(--sw-s-3); padding: var(--sw-s-2) var(--sw-s-4); border-radius: var(--sw-r-md); background: var(--sw-toast-bg); color: var(--sw-toast-text); font-size: var(--sw-fs-sm); box-shadow: var(--sw-shadow-3); max-inline-size: calc(100vw - var(--sw-s-8)); box-sizing: border-box; }
     .toast span { min-inline-size: 0; overflow-wrap: anywhere; }
-    .toast button { flex: none; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; min-block-size: 32px; cursor: pointer; }
+    .toast button { flex: none; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; min-block-size: var(--sw-s-8); cursor: pointer; }
     .toast button:focus-visible { outline: var(--sw-focus-w) solid currentColor; outline-offset: 2px; }
-    @media (max-width: 767px) { .toast { inset-block-end: calc(var(--sw-bottomnav-h) + 16px + env(safe-area-inset-bottom, 0px)); } .toast button { min-block-size: 44px; } }
+    @media (max-width: 767px) { .toast { inset-block-end: calc(var(--sw-bottomnav-h) + var(--sw-s-4) + env(safe-area-inset-bottom, 0px)); } .toast button { min-block-size: 2.75rem; } }
   `];
 
   async show(t: RenameTarget): Promise<void> {
