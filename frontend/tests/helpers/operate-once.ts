@@ -88,8 +88,8 @@ const DONE: [RegExp, unknown, number][] = [
 ];
 
 export type Sent = { what: string; rid: string }[];
-/** How a physical request is answered: at once, held until `go`, never, lost on the way, or an error of the server. */
-export type How = 'now' | 'held' | 'never' | 'lost' | { status: number; code: string };
+/** How a physical request is answered: at once, held until `go`, never, lost on the way, or an error of the server (`held`: that too only at `go`). */
+export type How = 'now' | 'held' | 'never' | 'lost' | { status: number; code: string; held?: boolean };
 export interface World { sent: Sent; go: () => void; how: (h: How) => void }
 export interface Mount { tag: string; props?: Record<string, unknown>; panel?: Record<string, unknown>; rows?: { kind: string; items: unknown[] }; /** more fields of the lock on the floor map */ mapLock?: Record<string, unknown> }
 
@@ -119,8 +119,8 @@ export async function openScreen(page: Page, m: Mount & { panels?: Record<string
         const mine = mode;
         if (mine === 'never') return; // no answer comes, and the connection stays open
         if (mine === 'lost') return route.abort('connectionreset');
+        if (mine === 'held' || (typeof mine === 'object' && mine.held)) await gate;
         if (typeof mine === 'object') return no(mine.status, mine.code);
-        if (mine === 'held') await gate;
         const [, done, status] = DONE.find(([re]) => re.test(p))!;
         return json(done, status);
       }

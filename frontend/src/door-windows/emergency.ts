@@ -130,6 +130,8 @@ function errorText(err: unknown): string {
   return describeError(err);
 }
 
+interface Sent { turn: number; kind: EmergencyKind }
+
 @customElement('door-emergency-sheet')
 export class DoorEmergencySheet extends LitElement {
   static styles = [dwCss, css`
@@ -160,7 +162,12 @@ export class DoorEmergencySheet extends LitElement {
   /** EMERGENCY-NEVER-WAITS-2850: the newest hold or opening of the sheet; an answer to an older one never takes its place. */
   private turn = 0;
   /** EMERGENCY-UNLOCK-FIRST-2870: what is being sent, while `step` is 'sending'. A lock that is on its way never holds the open back. */
-  @state() private sending: { turn: number; kind: EmergencyKind } | null = null;
+  @state() private sending: Sent | null = null;
+  /** EMERGENCY-SENDING-FIX-2870: the lock that is on its way, whatever the sheet shows meanwhile; null once it was answered, or got no answer in time. */
+  @state() private lockGoing: Sent | null = null;
+  /** The last lock that was sent, and what went wrong with it while something newer was on the sheet. */
+  private lastLock: Sent | null = null;
+  @state() private lockError = '';
   private readonly once = new SendOnce(() => this.requestUpdate());
   /** CR-POLL-FEATURES-2439 (08:F06): the incident follow-up read every 1.5 s - one read at a time (a slow answer is never overtaken by
    * a second read, so an older answer cannot overwrite a newer state), paused while the tab is hidden, caught up on resume. */
@@ -169,10 +176,11 @@ export class DoorEmergencySheet extends LitElement {
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('open') && this.open) {
       this.turn += 1;
-      this.step = 'choose';
+      this.rest('choose');
       this.prepared = null;
       this.incident = null;
       this.error = '';
+      this.lockError = '';
       this.reason = '';
       this.drill = !this.data?.enabled;
       this.scopeKey = this.firstScopeKey();
@@ -199,8 +207,22 @@ export class DoorEmergencySheet extends LitElement {
   private armIdle(): void {
     clearTimeout(this.idle);
     this.idle = window.setTimeout(() => {
-      if (this.step === 'choose' || this.step === 'confirm') this.close();
+      if (this.lockGoing) this.armIdle();
+      else if (this.step === 'choose' || this.step === 'confirm') this.close();
     }, AUTO_CLOSE_MS);
+  }
+
+  /** Nothing is asked any more: back to the buttons, and to "sending" while a lock is still on its way (its button stays shut, the open is free). */
+  private rest(step: 'choose' | 'error'): void {
+    if (this.lockGoing) this.sending = this.lockGoing;
+    this.step = this.lockGoing ? 'sending' : step;
+  }
+
+  private cancelQuestion(): void {
+    this.prepared = null;
+    if (this.lockGoing) this.lockGoing.turn = this.turn; // the question is gone: the answer to the lock may be shown again
+    this.rest('choose');
+    this.armIdle();
   }
 
   private close(): void {
@@ -226,6 +248,7 @@ export class DoorEmergencySheet extends LitElement {
     const sc = this.scope(kind);
     if (!sc) return;
     this.error = '';
+    this.lockError = '';
     // SCR-01: a new hold never keeps an older token - only this hold's fresh prepare can reach the confirm step
     this.prepared = null;
     clearInterval(this.tick);
@@ -244,7 +267,7 @@ export class DoorEmergencySheet extends LitElement {
         this.left = Math.max(0, Math.round((until - serverNow()) / 1000));
         if (this.left <= 0 && this.step === 'confirm') {
           clearInterval(this.tick);
-          this.step = 'choose';
+          this.rest('choose');
           this.prepared = null;
           this.error = dwt('emExpired');
         }
@@ -253,7 +276,7 @@ export class DoorEmergencySheet extends LitElement {
       if (turn !== this.turn) return;
       this.prepared = null;
       this.error = errorText(err);
-      this.step = nextStep(this.step, 'failed');
+      this.rest('error');
     }
   }
 
@@ -266,24 +289,35 @@ export class DoorEmergencySheet extends LitElement {
     const token = this.prepared?.confirm_token;
     if (!token) return;
     const turn = this.turn;
-    this.sending = { turn, kind: this.prepared!.kind };
+    const mine: Sent = { turn, kind: this.prepared!.kind };
+    const isLock = mine.kind === 'lock_secure';
+    this.sending = mine;
+    if (isLock) this.lockGoing = this.lastLock = mine;
     this.prepared = null;
     /** The sheet still shows that THIS one is being sent (an open that was held meanwhile has its own question). */
-    const showing = () => this.step === 'sending' && this.sending?.turn === turn;
-    const back = (error: string) => {
-      this.error = error;
-      this.step = nextStep(this.step, 'failed');
+    const showing = () => this.step === 'sending' && this.sending === mine;
+    const over = () => { if (this.lockGoing === mine) this.lockGoing = null; };
+    /** The failure of a lock is always told, and beside something newer it is told by name; it never closes a question or a result. */
+    const failed = (text: string) => {
+      const shown = showing();
+      over();
+      if (turn === this.turn) this.error = text;
+      else if (isLock && this.lastLock === mine) this.lockError = `${dwt('emLock')}: ${text}`;
+      if (shown) this.rest('error');
     };
     this.step = nextStep(this.step, 'confirm');
     clearTimeout(this.idle);
     clearInterval(this.tick);
     try {
-      const r = await this.once.run(`start ${turn}`, () => startIncident(token, this.reason), { answerMs: ANSWER_MS, late: () => { if (showing()) back(dwt('emUnknown')); } });
+      const r = await this.once.run(`start ${turn}`, () => startIncident(token, this.reason), { answerMs: ANSWER_MS, late: () => failed(dwt('emUnknown')) });
+      const shown = showing();
+      over();
+      if (this.lastLock === mine) this.lockError = '';
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
       // a new press is never taken away by the answer to an older one
       if (!this.open) return;
-      if (turn !== this.turn || [...this.renderRoot.querySelectorAll('door-hold-button')].some((b) => b.holding)) {
-        if (showing()) this.step = 'choose';
+      if (mine.turn !== this.turn || [...this.renderRoot.querySelectorAll('door-hold-button')].some((b) => b.holding)) {
+        if (shown) this.rest('choose');
         return;
       }
       this.error = '';
@@ -292,7 +326,7 @@ export class DoorEmergencySheet extends LitElement {
       clearTimeout(this.idle);
       this.follow();
     } catch (err) {
-      if (turn === this.turn || showing()) back(answerLost(err) ? dwt('emUnknown') : errorText(err));
+      failed(answerLost(err) ? dwt('emUnknown') : errorText(err));
     }
   }
 
@@ -314,6 +348,10 @@ export class DoorEmergencySheet extends LitElement {
     } catch {
       /* the next poll tries again */
     }
+  }
+
+  private renderLockError() {
+    return this.lockError ? html`<div class="callout" data-tone="err" role="alert" data-em-lock-error><sw-icon name="warning"></sw-icon><span>${this.lockError}</span></div>` : nothing;
   }
 
   private renderChoose() {
@@ -341,6 +379,7 @@ export class DoorEmergencySheet extends LitElement {
           sub=${!openUsable ? dwt('emOpenUnavailable') : open ? `${dwt('emDoors', { n: open.doors })} · ${dwt('emOpenSub')}` : dwt('emScopeOtherKind')} @held=${() => this.held('open')}></door-hold-button>` : nothing}
       ${sending ? html`<div class="head" role="status" data-em-sending>${dwt('emSending')}</div>` : nothing}
       ${this.error ? html`<div class="callout" data-tone="err" data-em-error><sw-icon name="warning"></sw-icon><span>${this.error}</span></div>` : nothing}
+      ${this.renderLockError()}
     </div>`;
   }
 
@@ -355,8 +394,9 @@ export class DoorEmergencySheet extends LitElement {
         <input id="reason" type="text" maxlength="200" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLInputElement).value)}></div>
       <div class="actions">
         <sw-button variant="danger" size="lg" data-em-confirm @click=${() => this.confirm()}>${dwt('emConfirmBtn')}</sw-button>
-        <sw-button variant="ghost" data-em-cancel @click=${() => { this.step = 'choose'; this.prepared = null; this.armIdle(); }}>${dwt('cancel')}</sw-button>
+        <sw-button variant="ghost" data-em-cancel @click=${() => this.cancelQuestion()}>${dwt('cancel')}</sw-button>
       </div>
+      ${this.renderLockError()}
     </div>`;
   }
 
@@ -369,6 +409,7 @@ export class DoorEmergencySheet extends LitElement {
       <ul class="lines">${lines.map((l) => html`<li data-em-door=${l.door}><span>${l.label}</span>
         <span class="chip" data-tone=${RESULT_TONE[l.state]}>${dwtDynamic(`dr_${l.state}`, 'dr_unknown')}</span>
         ${l.state === 'refused' || l.state === 'unknown' ? html`<small>${dwt('drNextCamera')}</small>` : nothing}</li>`)}</ul>
+      ${this.renderLockError()}
       <div class="actions"><sw-button variant="secondary" @click=${() => this.close()}>${dwt('close')}</sw-button></div>
     </div>`;
   }
@@ -377,10 +418,10 @@ export class DoorEmergencySheet extends LitElement {
     if (!this.open) return nothing;
     let body;
     if (this.step === 'confirm' && this.prepared) body = this.renderConfirm();
-    else if (this.step === 'sending' && !this.lockSending) body = html`<div class="em" data-em-step="sending"><div class="head">${dwt('emSending')}</div></div>`;
+    else if (this.step === 'sending' && !this.lockSending) body = html`<div class="em" data-em-step="sending"><div class="head">${dwt('emSending')}</div>${this.renderLockError()}</div>`;
     else if (this.step === 'result' && this.incident) body = this.renderResult();
     else body = this.renderChoose();
-    return html`<sw-sheet open heading=${dwt('emTitle')} kind="sheet" ?locked=${this.step === 'sending'} @close=${() => this.close()}>${body}</sw-sheet>`;
+    return html`<sw-sheet open heading=${dwt('emTitle')} kind="sheet" ?locked=${this.step === 'sending' || !!this.lockGoing} @close=${() => this.close()}>${body}</sw-sheet>`;
   }
 }
 
