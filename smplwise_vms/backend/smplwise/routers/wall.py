@@ -23,7 +23,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import Database, get_setting, now_iso, set_setting
 from ..errors import ApiError, conflict, field_error, forbidden, not_found, validation_payload
 from ..rbac import INSTALLATION, Principal, permissions_anywhere, require
-from ..services import revocation, wall, wall_alerts, wall_photos
+from ..services import ha_scope, revocation, wall, wall_alarm, wall_alerts, wall_photos
 from ..services import wall_store as store
 from ..services.access import visible_camera_ids
 from ._common import rid as _rid
@@ -68,7 +68,7 @@ def _scope_of(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row, 
 
 def _alerts_now(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row, cfg: dict[str, Any]) -> list[dict[str, Any]]:
     cams = {c["id"] for c in _scope_of(conn, principal, row, cfg)}
-    return wall_alerts.alerts_for(conn, cfg, cams, row["area_id"])
+    return wall_alerts.alerts_for(conn, cfg, cams, row["area_id"], lambda panel: wall_alarm.may_view(conn, principal, panel))
 
 
 @router.get("/wall/alerts", **wire(W.WallAlerts))
@@ -93,6 +93,14 @@ def wall_announcement(principal: Principal = Depends(current_principal_ro), conn
             "announcement": None if shown is None else {"id": shown["id"], "critical": shown["critical"], "until": shown["until"], "texts": shown["texts"]}}
 
 
+@router.get("/wall/alarm", **wire(W.WallAlarm))
+def wall_alarm_state(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """WALL-ALARM-STATE-2870: the alarm this display shows (its name and one of five words), or null; asked every `poll_s` seconds. Needs the
+    display's own setting and `alarm.view` of its user where the panel stands."""
+    shown = wall_alarm.for_display(conn, principal, _wall_user(conn, principal))
+    return {"poll_s": wall_alarm.POLL_S if shown else 0, "alarm": shown}
+
+
 @router.post("/wall/alerts/{alert_id}/ack", **wire(W.WallAcknowledged))
 def wall_alert_ack(alert_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Acknowledge in the core like a person's acknowledge, with the wall user as the actor. Only when the profile allows it
@@ -102,7 +110,7 @@ def wall_alert_ack(alert_id: str, request: Request, principal: Principal = Depen
     if not cfg["alerts"]["ack_allowed"]:
         raise ApiError(403, "wall_ack_not_allowed", "אישור התראה לא מופעל במסך הזה.")
     cams = {c["id"] for c in _scope_of(conn, principal, row, cfg)}
-    if wall_alerts.ack(conn, principal.user_id, alert_id, cfg, cams, row["area_id"]) != "ok":
+    if wall_alerts.ack(conn, principal.user_id, alert_id, cfg, cams, row["area_id"], lambda panel: wall_alarm.may_view(conn, principal, panel)) != "ok":
         raise not_found("ההתראה לא נמצאה.")
     audit(conn, actor=principal, action="wall.alert.ack", decision="allowed", resource_type="notification", resource_id=alert_id, request_id=_rid(request),
           details={"notification_id": alert_id, "via": "wall", "title": row["title"]})
@@ -161,6 +169,9 @@ def wall_states(ids: str = Query("", max_length=1000), principal: Principal = De
     allowed = set(wall.config_of(row)["state_entities"])
     wanted = [i for i in (s.strip() for s in ids.split(",")) if i and i in allowed]
     out = []
+    if any(e.split(".", 1)[0] in ha_scope.ALARM_DOMAINS for e in wanted):  # the alarm's own rows need alarm.view here as in every list
+        hidden = ha_scope.alarm_hidden(conn, principal)
+        wanted = [e for e in wanted if e not in hidden]
     for eid in wanted:
         r = store.entity_state(conn, eid)
         if r is not None:
@@ -188,6 +199,9 @@ class ProfilePatch(BaseModel):
     # `remote_allowed`. Strict: "yes" or 1 is a 422, never a silent true. Presentation only: the role and its bindings are the same on
     # every device.
     desktop: StrictBool | None = None
+    # WALL-ALARM-STATE-2870 (migration 0286): how this display shows the state of the alarm, and which alarm
+    alarm_show: Literal["off", "chip", "bar"] | None = None
+    alarm_panel_id: str | None = Field(default=None, min_length=1, max_length=255)
     config: dict[str, Any] | None = None  # a partial WallConfig, merged and validated in full
     # FIX-MAPS2-2570 (deep review 2.57 MH2-05): the profile version the dialog loaded. Sent -> a profile saved meanwhile is a 409
     # `stale_version` and nothing is written; absent -> exactly as before (additive).
@@ -286,6 +300,16 @@ def get_profile(user_id: str, principal: Principal = Depends(current_principal_r
     return wall.profile_dict(conn, row, _names(conn))
 
 
+@router.get("/wall/profiles/{user_id}/alarm", **wire(W.WallAlarmChoices))
+def alarm_choices(user_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The alarms the administrator may choose for this display, and whether the display's own user may see each of them."""
+    _need_admin(conn, principal)
+    if wall.profile_row(conn, user_id) is None:
+        raise not_found("מסך הקיר לא נמצא.")
+    display = wall_alarm.principal_of(user_id)
+    return {"panels": [{**p, "display_may_view": wall_alarm.may_view(conn, display, p["id"])} for p in wall_alarm.panels(conn, principal)]}
+
+
 @router.post("/wall/profiles", status_code=201, **wire(W.WallProfile))
 def create_profile(body: ProfileCreate, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """One transaction: the kiosk binding(s), the profile with defaults, the audit row. A failure rolls all of it back."""
@@ -329,6 +353,32 @@ def _diff(old: dict[str, Any], new: dict[str, Any], prefix: str = "") -> list[st
         elif a != b:
             keys.append(f"{prefix}{k}")
     return keys
+
+
+def _alarm_choice(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row, body: ProfilePatch) -> tuple[str, str | None]:
+    """(how, which alarm) after this change. A new choice must be an alarm the administrator may see; with one alarm nobody has to name it."""
+    old = (wall_alarm.show_of(row), row["alarm_panel_id"])
+    show = body.alarm_show or old[0]
+    panel = body.alarm_panel_id if "alarm_panel_id" in body.model_fields_set else old[1]
+    if (show, panel) == old or (show == "off" and panel in (None, old[1])):
+        return show, panel
+    known = [p["id"] for p in wall_alarm.panels(conn, principal)]
+    if panel is None and len(known) == 1:
+        panel = known[0]
+    if panel not in known:
+        message = "יש לבחור איזו אזעקה המסך יציג." if panel is None else "האזעקה לא נמצאה."
+        raise field_error(message, problems=[{"field": "alarm_panel_id", "code": "required" if panel is None else "not_found", "message": message}])
+    return show, panel
+
+
+def _alarm_audit(conn: sqlite3.Connection, principal: Principal, request: Request, user_id: str, title: str, old: tuple[str, str | None], new: tuple[str, str | None]) -> None:
+    """Turning it on or off, and another alarm, have a row of their own: whoever stands in front of the display learns whether the place is armed."""
+    on = new[0] != "off"
+    if not on and old[0] == "off" or (on and old[0] != "off" and old[1] == new[1]):
+        return
+    panel = store.alarm_panel(conn, new[1]) if new[1] else None
+    audit(conn, actor=principal, action="wall.alarm_state.on" if on else "wall.alarm_state.off", decision="allowed", resource_type="wall_profile", resource_id=user_id,
+          request_id=_rid(request), details={"title": title, "alarm": (panel["name"] or panel["original_name"]) if panel is not None else None, "show": new[0]})
 
 
 def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
@@ -381,13 +431,16 @@ def patch_profile(user_id: str, body: ProfilePatch, request: Request, principal:
     remote = int(body.remote_allowed) if body.remote_allowed is not None else int(row["remote_allowed"])
     old_desktop = wall.desktop_of(row)
     desktop = body.desktop if body.desktop is not None else old_desktop
+    old_alarm, alarm = (row["alarm_show"], row["alarm_panel_id"]), _alarm_choice(conn, principal, row, body)
     floor_id = row["floor_id"]
     if cfg["scope"] == "cameras":
         floor_id = None
     elif floor_id is None:
         raise ApiError(422, "validation", "בחירת 'כל הקומה' דורשת קומה שנבחרה בהוספה.")
-    changed = _diff({"title": row["title"], "area_id": row["area_id"], "enabled": bool(row["enabled"]), "remote_allowed": bool(row["remote_allowed"]), "desktop": old_desktop, "config": old_cfg},
-                    {"title": title, "area_id": area_id, "enabled": bool(enabled), "remote_allowed": bool(remote), "desktop": desktop, "config": cfg})
+    changed = _diff({"title": row["title"], "area_id": row["area_id"], "enabled": bool(row["enabled"]), "remote_allowed": bool(row["remote_allowed"]), "desktop": old_desktop, "alarm_show": old_alarm[0],
+                     "alarm_panel_id": old_alarm[1], "config": old_cfg},
+                    {"title": title, "area_id": area_id, "enabled": bool(enabled), "remote_allowed": bool(remote), "desktop": desktop, "alarm_show": alarm[0],
+                     "alarm_panel_id": alarm[1], "config": cfg})
     if not changed:
         return wall.profile_dict(conn, row, _names(conn))
     store.savepoint(conn, "wall_patch")
@@ -395,6 +448,9 @@ def patch_profile(user_id: str, body: ProfilePatch, request: Request, principal:
         if "config.cameras" in changed or "config.scope" in changed:
             _sync_bindings(conn, principal, request, user_id, floor_id=floor_id, cameras=cfg["cameras"])
         store.update_profile(conn, user_id, title, area_id, floor_id, enabled, remote, int(desktop), wall.dumps(cfg), now_iso(), principal.user_id)
+        if alarm != old_alarm:
+            store.set_alarm(conn, user_id, *alarm)
+            _alarm_audit(conn, principal, request, user_id, title, old_alarm, alarm)
         if "enabled" in changed:
             audit(conn, actor=principal, action="wall.profile.enable" if enabled else "wall.profile.disable", decision="allowed", resource_type="wall_profile", resource_id=user_id, request_id=_rid(request),
                   details={"title": title})

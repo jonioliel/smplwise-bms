@@ -6,7 +6,7 @@ import '../components/sw-badge';
 import '../components/sw-icon';
 import '../components/sw-incoming-call';
 import { demoScene, demoWall } from '../fixtures/catalog';
-import { isApi, onSession } from '../api/session';
+import { isApi, onSession, session } from '../api/session';
 import { snapshotUrl, type ProductSettings } from '../api/media';
 import { listCameras } from '../api/maps';
 import { effectiveTransport, productSettings } from '../api/prefs';
@@ -29,6 +29,7 @@ import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
 import { DisplayShortage } from './wall-shortage';
 import { remoteVideo } from '../api/video-policy';
 import { addressOpen } from '../shell/page-gate';
+import { WallAlarm, alarmBar, alarmChip, alarmStyles } from '../wall/alarm-state';
 
 /** Saved view = the URL: #/kiosk/all?cameras=a,b,c&cols=3&rows=2&rotate=30 (seconds per page; 0 = no rotation).
  * CAMWALL-SCALE-2590 (owner 08.12): or by reference - `view=<id>` (a saved view: its cameras and layout come from the server),
@@ -84,6 +85,8 @@ function viewParams(def = defaultLayout(), settings?: ProductSettings | null, sa
 @customElement('kiosk-wall')
 export class KioskWall extends LitElement {
   private readonly phone = new PhoneWidth(this);
+  /** WALL-ALARM-STATE-2870: only the user of a wall display has one */
+  private readonly alarm = new WallAlarm(this, () => isApi() && !!session.me?.wall);
   @state() private cams: Camera[] | null = null;
   /** CAMWALL-FOLLOWUP-2631: the floors and rooms of the same camera list - an `area=` address (a floor, `room:<floor>:<room>`,
    * `room::<room>`) is read against them exactly as the wall reads its filter (wall-filter.ts `resolveArea`) */
@@ -206,7 +209,7 @@ export class KioskWall extends LitElement {
    * counters) recedes to 70 % - the video itself never dims - and a touch brings it back; the tiles fade in when they appear.
    * Nothing on the screen explains itself (clean operator screens): the former footnote is gone.
    */
-  static styles = css`
+  static styles = [alarmStyles, css`
     :host {
       display: flex;
       flex-direction: column;
@@ -727,7 +730,35 @@ export class KioskWall extends LitElement {
         transition: none !important;
       }
     }
-  `;
+    /* WALL-ALARM-STATE-2870: the bar of the alarm leads the counters; where five do not fit it has a row of its own */
+    .stats[data-alarm-bar] {
+      grid-template-columns: 1.7fr repeat(4, 1fr);
+    }
+    @media (max-width: 1199px) {
+      .stats[data-alarm-bar] {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .albar {
+        grid-column: 1 / -1;
+      }
+    }
+    @media (max-width: 1023px) {
+      .stats[data-alarm-bar] {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 767px) {
+      .stats[data-alarm-bar] {
+        flex-wrap: wrap;
+      }
+      .albar {
+        flex: 1 0 100%;
+      }
+      .stats[data-alarm-bar] .stat {
+        flex: 1 1 40%;
+      }
+    }
+  `];
 
   connectedCallback() {
     super.connectedCallback();
@@ -737,6 +768,7 @@ export class KioskWall extends LitElement {
     this.timer = window.setInterval(() => this.tick(), 1000);
     // The kiosk renders outside the session gate, so wait for the backend answer instead of assuming demo.
     this.unsubscribe = onSession((s) => {
+      if (s.mode === 'api') void this.alarm.refresh();
       if (s.mode === 'api' && this.cams === null) void this.load();
       else if (s.mode !== 'loading') this.requestUpdate();
     });
@@ -988,6 +1020,7 @@ export class KioskWall extends LitElement {
     // CAMWALL-FOLLOWUP-2631: an `area=` address names its floor / room in the title; one that names nothing of the list says so
     const area = api && this.cams !== null ? this.area : null;
     const areaGone = !!area?.missing;
+    const alarm = this.alarm.now;
     return html`
       <header>
         <sw-brand kind="product" scheme="dark" .h=${24} data-kiosk-product-logo></sw-brand>
@@ -1004,6 +1037,7 @@ export class KioskWall extends LitElement {
           ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} .selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
         </select>` : nothing}
         <div class="end">
+          ${alarmChip(alarm)}
           ${api && this.health ? this.renderHealth(this.health) : nothing}
           <span class="clock" data-kiosk-clock><b>${this.clock.time || '—'}</b><span>${this.clock.date}</span></span>
           <a class="exit" href=${addressOpen('#/live/wall') || !this.view.view ? '#/live/wall' : wallHref({ id: this.view.view })} data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
@@ -1018,7 +1052,8 @@ export class KioskWall extends LitElement {
           ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?data-kiosk-still=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback patient transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
       </div>
-      <div class="stats">
+      <div class="stats" ?data-alarm-bar=${alarm?.show === 'bar'}>
+        ${alarmBar(alarm)}
         <div class="stat"><div class="ic"><sw-icon name="camera" size=${16}></sw-icon></div><div><b>${api ? `${online}/${real.length}` : '7/9'}</b><span>${tr('מצלמות מחוברות')}</span></div></div>
         <div class="stat"><div class=${`ic ${off ? 'red' : ''}`}><sw-icon name="warning" size=${16}></sw-icon></div><div><b>${off}</b><span>${api ? tr('מצלמות מנותקות') : tr('התראות פתוחות')}</span></div></div>
         <div class="stat"><div class="ic"><sw-icon name="building" size=${16}></sw-icon></div><div><b data-kiosk-live-count>${api ? running ?? Math.min(real.length, cap) : 2}</b><span>${api ? tr('זרמים חיים במקביל') : tr('מבנים')}</span></div></div>

@@ -150,6 +150,7 @@ import * as t133 from './en/i18n/transit';
 import * as t134 from './en/i18n/tts-default';
 import * as t135 from './en/i18n/unmapped';
 import * as t2820u from './en/i18n/urgent-types';
+import * as t2870w from './en/i18n/wall-alarm';
 import * as t136 from './en/i18n/vendor-reports';
 import * as t137 from './en/i18n/viewing-report';
 import * as t138 from './en/i18n/wa-installed';
@@ -347,6 +348,7 @@ export const PACK: LangPack = {
   'i18n/tts-default': t134,
   'i18n/unmapped': t135,
   'i18n/urgent-types': t2820u,
+  'i18n/wall-alarm': t2870w,
   'i18n/vendor-reports': t136,
   'i18n/viewing-report': t137,
   'i18n/wa-installed': t138,

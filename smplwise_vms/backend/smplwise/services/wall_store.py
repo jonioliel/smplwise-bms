@@ -29,6 +29,10 @@ def entity_state(conn: sqlite3.Connection, entity_id: str) -> sqlite3.Row | None
     return conn.execute("SELECT entity_id, state, unit, original_name, available FROM ha_entities WHERE entity_id = ?", (entity_id,)).fetchone()
 
 
+def alarm_panel(conn: sqlite3.Connection, entity_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM ha_entities WHERE entity_id = ? AND domain = 'alarm_control_panel'", (entity_id,)).fetchone()
+
+
 def kiosk_bindings(conn: sqlite3.Connection, user_id: str, kiosk_role: str) -> Rows:
     return conn.execute(
         "SELECT * FROM bindings WHERE subject_kind = 'user' AND subject_id = ? AND role_id = ? AND effect = 'allow' AND revoked_at IS NULL", (user_id, kiosk_role)
@@ -73,6 +77,11 @@ def update_profile(conn: sqlite3.Connection, user_id: str, title: str, area_id: 
         "UPDATE wall_profiles SET title = ?, area_id = ?, floor_id = ?, enabled = ?, remote_allowed = ?, desktop = ?, config_json = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE user_id = ?",
         (title, area_id, floor_id, enabled, remote, desktop, config_json, at, by, user_id),
     )
+
+
+def set_alarm(conn: sqlite3.Connection, user_id: str, show: str, panel_id: str | None) -> None:
+    """WALL-ALARM-STATE-2870. Beside `update_profile`, which moves the version."""
+    conn.execute("UPDATE wall_profiles SET alarm_show = ?, alarm_panel_id = ? WHERE user_id = ?", (show, panel_id, user_id))
 
 
 def set_profile_config(conn: sqlite3.Connection, user_id: str, config_json: str, at: str, by: str | None) -> None:
