@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-30T13:13:15.081954+00:00
+Generated: 2026-12-30T15:42:46.614427+00:00
 
-Tasks: 1517 | Requirements: 1633 | Tests: 1650 | Screens: 32
+Tasks: 1522 | Requirements: 1638 | Tests: 1655 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 878
+- REVIEW: 883
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 548
+- V2: 553
 - V3: 3
 
 ## Blockers
@@ -1572,3 +1572,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ISSUE-DIALOG-EN-2850](tasks/ISSUE-DIALOG-EN-2850.md) | V2 | REVIEW | The dialog before a bill is issued holds its longest case in English without scrolling, in electricity and in water (`BILL-NO-PAY-DETAILS-2830.md`) | — |
 | [RESTORE-ONE-MESSAGE-2850](tasks/RESTORE-ONE-MESSAGE-2850.md) | V2 | REVIEW | A restore that failed or was refused is told in one message on the page of the backups and not in two | — |
 | [TESTS-YEAR-TURN-2850](tasks/TESTS-YEAR-TURN-2850.md) | V2 | REVIEW | The customer specs have a clock of their own, so the turn of the year does not change them. Tests only | — |
+| [RELEASE-2860-TRAIN](tasks/RELEASE-2860-TRAIN.md) | V2 | REVIEW | Release 2.86.0: the train, its full gate and its publish | RELEASE-2850-TRAIN |
+| [ARX-SYSTEM-ADMIN-2860](tasks/ARX-SYSTEM-ADMIN-2860.md) | V2 | REVIEW | An Arx user as a system administrator | PASSWORD-CHANGE-2860 |
+| [ENTRY-SLIM-2860](tasks/ENTRY-SLIM-2860.md) | V2 | REVIEW | The entry chunk sheds the code that only later screens use | — |
+| [PASSWORD-CHANGE-2860](tasks/PASSWORD-CHANGE-2860.md) | V2 | REVIEW | Changing a password on request | — |
+| [RENAME-PLACES-2860](tasks/RENAME-PLACES-2860.md) | V2 | REVIEW | A name of our own for a floor or a room of the home system | — |

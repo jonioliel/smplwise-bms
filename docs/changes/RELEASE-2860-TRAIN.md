@@ -1,6 +1,6 @@
-# RELEASE-2860-TRAIN - the train of 2.86.0 (draft)
+# RELEASE-2860-TRAIN - the train of 2.86.0
 
-Branch `local/TRAIN-2860-DRAFT`, on the head of 2.85.0 that went to its full gate (`038a04c18e`, merged in da0851924b; the first one was `89d8a426c7`). After the publish the base is the tag `v2.85.0`. Plain merges only. Nothing of this branch is on GitHub.
+Branch `pilot/TRAIN-2860`, on the tag `v2.85.0` (merged in 04383a069d; until then a draft on the gated head `038a04c18e`). Plain merges only. Nothing of this branch is on GitHub before the publish.
 The built interface under `smplwise_vms/www/` is still the one of 2.85.0. The one of 2.86.0 is built on the server at the cut.
 
 ## 0. In the train
@@ -45,7 +45,18 @@ Full. New in the short checks: the page specs that meet a changed shared compone
 
 ## 5. Before the cut
 
-- [ ] 2.85.0 is published, and this branch holds `v2.85.0`
-- [ ] the rows are registered
+- [x] 2.85.0 is published, and this branch holds `v2.85.0`
+- [x] the rows are registered
 - [x] the section of 2.86.0 in the changelog, a draft until the version commit
 - [x] the window that changes a name, approved by the owner on 30.12, with its lines in the changelog (`docs_2860.py with-window`)
+
+## 6. The round before the gate (30.12, on e45d68172b)
+
+The server tests, the unit specs, the page specs on three sizes and the pictures. What fell, and what was done (4ddffe94cc):
+
+- the picker of an Arx user offered the role of a system administrator for a site, a building and a floor, which the server refuses: it is offered for the whole system only
+- the account page moved down by 12 pixels for everybody: a block with nothing to show still took the gap. It takes no space now, and no picture was changed
+- `test_mfa_stepup_gates_2490`: the four checks of the sub-areas that run after the route's own require() are listed with their reason
+- `unit-load-failed-2820:90` on the tablet: a write that keeps what is stored may come once more under load; the test asks that no write drops a stored value
+- `evidence-pwa-push:141` needs `frontend/dist`, which the round does not keep; it runs in the gate
+- `evidence-studio-room-occlude:185` on the tablet: nothing of the 3D plan changed in this version; the gate runs it again
