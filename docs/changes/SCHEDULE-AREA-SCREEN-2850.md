@@ -71,7 +71,7 @@ not move under the pointer. Seen red first at 390 and 412 px; the tests open the
 
 ## Checks
 
-Status on 2026-12-29: not final. A full round on the final head, together with the final server head, is still due.
+Status on 2026-12-30: not final. A full round on the final head, together with the final server head, is still due.
 
 Runner, commit d0c5b95de8:
 
@@ -104,6 +104,15 @@ Workstation, on the joint branch with the server part (d6d6d2eb9f) over 2.85 (45
 
 Two things that the pictures of that run showed were corrected after it, each with its test, and the types, lint, build, the unit files of the change and the 8 of the real server were run
 again: how many are on is said also for one device and for none, and the green "valid and ready to save" is not shown above a place that was deleted or that the schedule does nothing in.
+
+Workstation, 30.12, after the review of the screen:
+
+- the new tests were seen red on the screens before the fixes, 26 of them, and pass on the fixed ones: the two unit files of the change, 71 of 71, now also at 1024 by 768;
+- types, the types of the tests and the lint of the changed files are clean; 13 other unit files one by one passed, and `unit-schedule-editor-logic.spec.ts` skips its 8 by itself;
+- the build passed; the entry file is 699,582 B gzip (the budget is 707,000);
+- the files of the schedule target, the sub-areas and the schedules of the server: 326 passed;
+- the screens against the server itself over HTTP, as before: 9 of 9. A schedule that a manager of one floor saved holds one device; the question before the save of another person said 1 and
+  3, a cancel left it with the one who saved it, and after the save it held exactly 3. With one of two places deleted, the refusal, the deleted place and its remove key are there.
 
 NOT_RUN: a full round on the runner; a real connection component and the lab; pixel baselines. `evidence-notify-live.spec.ts` expects 28 kinds of alerts since November; the server here shows
 40 rows, so that number was old before this change and is left as it is.

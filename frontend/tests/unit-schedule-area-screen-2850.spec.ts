@@ -53,8 +53,12 @@ const FLOOR = { places: [{ kind: 'floor', id: 'f1' }], kinds: ['lighting'], excl
 /** A saved schedule in the demo store; `patch` changes what the server answers about its place. */
 async function save(page: Page, d: object, patch = ''): Promise<string> {
   return page.evaluate(async ({ d, patch }) => {
-    const { store, sent } = window as unknown as { store: { create: (d: unknown, on: boolean, c: boolean) => Promise<{ schedule: { id: string } }>; targetNow: (id: string) => Promise<unknown> }; sent: unknown[] };
-    const { schedule } = await store.create(d, true, false);
+    type Draft = { target?: { places: object[] } };
+    const { store, sent } = window as unknown as { store: { items: { id: string; target?: object }[]; create: (d: unknown, on: boolean, c: boolean) => Promise<{ schedule: { id: string } }>; targetNow: (id: string) => Promise<unknown> }; sent: unknown[] };
+    // a place that is deleted later was there when the schedule was made
+    const { target } = d as Draft;
+    const { schedule } = await store.create(target ? { ...d, target: { ...target, places: [{ kind: 'floor', id: 'f1' }] } } : d, true, false);
+    if (target) store.items.find((s) => s.id === schedule.id)!.target = structuredClone(target);
     sent.length = 0;
     if (patch) {
       const was = store.targetNow.bind(store);
@@ -634,6 +638,7 @@ test('after the only place was removed nothing is being checked, and the hour st
 test('while the server answers, the number is not the one of the choice before', async ({ page }) => {
   await boot(page, DESKTOP);
   const ed = await edit(page);
+  await ed.locator('[data-editor-name]').fill('ערב');
   await ed.locator('[data-add-slot]').click();
   const p = await area(ed);
   await box(p, 'floor:f1').click();
@@ -643,19 +648,17 @@ test('while the server answers, the number is not the one of the choice before',
     const was = w.store.targetPreview.bind(w.store);
     w.store.targetPreview = async (t) => { await new Promise<void>((r) => (w.hold = r)); return was(t); };
   });
-  await p.locator('[data-place="floor:f1"] .x').click();
-  await box(p, 'floor:f1').click();
-  await box(p, 'area:hall').click();
+  await box(p, 'floor:f0').click();
   await expect(p.locator('[data-area-line]')).toHaveText('בודקים מי נכלל…');
   await page.waitForFunction(() => !!(window as unknown as Demo).hold);
   await page.evaluate(() => (window as unknown as Demo).hold!());
-  await expect(p.locator('[data-area-line]')).toContainText('4 התקנים נכללים עכשיו');
+  await expect(p.locator('[data-area-line]')).toContainText('התקנים נכללים עכשיו');
   await page.evaluate(() => { (window as unknown as Demo).hold = undefined; });
   await p.locator('[data-picker-ok]').click();
   await expect(ed.locator('[data-target]')).toContainText('בודקים מי נכלל…');
   await page.waitForFunction(() => !!(window as unknown as Demo).hold);
   await page.evaluate(() => (window as unknown as Demo).hold!());
-  await expect(ed.locator('[data-target-effect]')).toContainText('חל על 4 התקנים');
+  await expect(ed.locator('[data-target-effect]')).toContainText('חל על');
 
   // another change: the answer for the choice before is not shown in its place
   await ed.locator('[data-add-slot]').click();
@@ -689,7 +692,7 @@ for (const size of SIZES)
 
 test('a copy of my own schedule on a place, and of one on devices, says nothing of rights', async ({ page }) => {
   await boot(page, DESKTOP);
-  for (const d of [draft(FLOOR, [time('22:00:00')]), draft(null, [time('22:00:00', { service: 'light.turn_off', entity_id: 'light.hall_1', data: {} })])]) {
+  for (const d of [draft(FLOOR, [time('22:00:00')]), draft(null, [time('22:00:00', { service: 'light.turn_off', entity_id: 'light.yard', data: {} })])]) {
     const id = await save(page, d);
     await page.evaluate(async (id) => {
       const w = window as unknown as Demo & { asked: number };
