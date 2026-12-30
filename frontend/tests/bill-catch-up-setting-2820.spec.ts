@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { gotoApp } from './helpers/app-ready';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page). Every project: desktop, tablet, mobile. SW_SHOTS keeps pictures.
 //   --project=desktop --project=tablet --project=mobile
@@ -15,7 +16,7 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(process.env.SW_SHOTS, `${name}-${info.project.name}.png`) });
 };
-const english = (page: Page) => page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+const english = (page: Page) => page.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('sw.ui.lang', 'en'); });
 const NOTE = 'נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.';
 
 async function elecCard(page: Page, ctl: Ctl = {}) {
@@ -29,6 +30,9 @@ async function waterCard(page: Page, o: { lang?: 'en'; manage?: boolean; old?: b
   const saved: Record<string, unknown>[] = [];
   let now: Record<string, boolean> = o.old ? {} : { [HOLD]: false, [TELL]: true };
   await installWaterMock(page, { rights: { can_manage: o.manage ?? true } });
+  // STEADY-SPECS-2870: this browser knows the language too. With the server alone knowing it, the page starts in Hebrew and loads itself again when the answer
+  // comes, and the card had to be there within the few seconds of an assertion while the whole application started for the second time.
+  if (o.lang) await english(page);
   if (o.lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': o.lang }, stored: ['ui.lang'] } }));
   await page.route(/infra\/water\/settings$/, (r) => {
     if (r.request().method() === 'PUT') {
@@ -39,7 +43,7 @@ async function waterCard(page: Page, o: { lang?: 'en'; manage?: boolean; old?: b
     return r.fulfill({ json: { values: { 'water.enabled': true, 'water.auto_bill_hold_climb': true, ...now }, editable: { [HOLD]: o.manage ?? true, [TELL]: o.manage ?? true }, ranges: {}, sampler_running: true } });
   });
   await page.goto('about:blank');
-  await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  await gotoApp(page, waterUrl('/infra/water/settings?set=prices'));
   await expect(page.locator('[data-card="shared"]')).toBeVisible();
   return { card: page.locator('[data-card="catch-up"]'), saved };
 }
@@ -99,7 +103,9 @@ test('water in English, without the right to change it, and a server without the
   await card.scrollIntoViewIfNeeded();
   await shot(page, info, 'water-settings-en');
   await noOverflow(page);
-  expect(await (await waterCard(page, { old: true })).card.count()).toBe(0);
+  const { card: missing } = await waterCard(page, { lang: 'en', old: true });
+  await expect(page.locator('[data-card="climb"]'), 'the settings were read: the card of the same answer is there').toBeVisible();
+  await expect(missing).toHaveCount(0);
 });
 
 for (const hidden of [false, true]) {
