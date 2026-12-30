@@ -92,6 +92,19 @@ test('high quality chosen, WebRTC: the refused main stream becomes the sub strea
   await page.screenshot({ path: test.info().outputPath('main-refused-wall.png') });
 });
 
+for (const code of ['recorder_refused', 'main_unavailable'] as const)
+  test(`LIMIT-TAG-ENDS-2870: ${code}, five minutes after the refusal - the sentence about the limit goes, and the picture is not touched`, async ({ page }) => {
+    await setup(page, { transport: 'webrtc', rtc: { main: 'ok', sub: 'ok' }, quality: 'main' });
+    await page.addInitScript((c) => sessionStorage.setItem('sw.live.main_refused', JSON.stringify({ c8: { at: Date.now() - 5 * 60_000 + 12_000, code: c } })), code); // 12 seconds are left
+    await wall(page);
+    await expect.poll(() => status(page), { timeout: 10000 }).toBe('playing');
+    await expect(tag(page)).toHaveText(code === 'recorder_refused' ? SAYS : UNKNOWN);
+    await page.waitForFunction(() => { const r = JSON.parse(sessionStorage.getItem('sw.live.main_refused') ?? '{}') as Record<string, { at: number }>; return Date.now() > r.c8.at + 5 * 60_000 + 1000; }, undefined, { timeout: 20000 });
+    await expect(tag(page)).toHaveCount(code === 'recorder_refused' ? 0 : 1);
+    expect(await status(page)).toBe('playing');
+    expect(await entries(page), 'no other socket').toEqual([{ profile: 'sub', kind: 'webrtc', why: 'main_remembered' }]);
+  });
+
 for (const lang of [undefined, 'en'] as const) {
   test(`${lang ?? 'he'} - a camera whose recorder never said that it has a main stream: the other sentence, also after a reload`, async ({ page }, testInfo) => {
     const words = lang ? 'High quality is not available right now, showing regular quality' : UNKNOWN;

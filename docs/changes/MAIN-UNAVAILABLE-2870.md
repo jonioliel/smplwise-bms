@@ -14,6 +14,8 @@ A recorder gives the same answer when it reached its limit and when the camera h
 - The relay sends `recorder_refused` or `main_unavailable`; the audit row says `recorder_refused` for both, since the recorder did refuse. A wall remembers which of the two it was.
 - With no sub stream to show there is an ordinary error of the stream, and not a sentence that says the regular quality is shown.
 - The sentence is a small mark on a tile that cannot hold it in one row; the words show on a long press or in the tooltip.
+- LIMIT-TAG-ENDS-2870: a tile that plays does not ask for the main stream again, so the sentence about the limit is shown for 5 minutes from the refusal, as long as the tab remembers it,
+  and then goes. The picture is not touched, and the main stream is asked for when the tile opens again. The other sentence says what is shown now, and stays.
 - Any other failure of the main stream is as before: an error and a retry.
 
 ## Tests

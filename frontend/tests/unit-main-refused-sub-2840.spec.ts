@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mainRefused, noteMainRefused, MAIN_REFUSED_KEY, MAIN_REFUSED_TTL_MS } from '../src/api/video-policy';
+import { mainRefused, mainRefusedLeft, noteMainRefused, MAIN_REFUSED_KEY, MAIN_REFUSED_TTL_MS } from '../src/api/video-policy';
 import { streamErrorText } from '../src/api/stream-errors';
 import { leavesNoGlobals } from './helpers/page-globals';
 
@@ -19,6 +19,13 @@ test('a refusal is remembered per camera, and only for a while', () => {
   expect(mainRefused('c3', 1000 + MAIN_REFUSED_TTL_MS, s)).toBe('main_unavailable');
   expect(mainRefused('c1', 1001 + MAIN_REFUSED_TTL_MS, s)).toBe('');
   expect(mainRefused('c2', 1000, s)).toBe('');
+});
+
+test('LIMIT-TAG-ENDS-2870: how long it is still remembered', () => {
+  const s = memStore();
+  noteMainRefused('c1', 'recorder_refused', 1000, s);
+  expect([1000, 61_000, 1000 + MAIN_REFUSED_TTL_MS, 1001 + MAIN_REFUSED_TTL_MS].map((now) => mainRefusedLeft('c1', now, s))).toEqual([MAIN_REFUSED_TTL_MS, MAIN_REFUSED_TTL_MS - 60_000, 0, 0]);
+  expect(mainRefusedLeft('c2', 1000, s)).toBe(0);
 });
 
 test('an expired camera leaves the memory, and a broken or missing store remembers nothing', () => {

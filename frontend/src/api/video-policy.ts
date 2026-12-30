@@ -563,6 +563,11 @@ export function mainRefused(cameraId: string, now = Date.now(), store: WorksStor
   return r && r.at > 0 && now - r.at <= MAIN_REFUSED_TTL_MS && isMainRefusal(r.code) ? r.code : '';
 }
 
+/** How long that refusal is still remembered, in ms; 0 when it is not (LIMIT-TAG-ENDS-2870: the sentence about the limit is shown only as long). */
+export function mainRefusedLeft(cameraId: string, now = Date.now(), store: WorksStore | null = sessionStore()): number {
+  return mainRefused(cameraId, now, store) ? readMainRefused(store)[cameraId].at + MAIN_REFUSED_TTL_MS - now : 0;
+}
+
 /** Remembers that the recorder refused the camera's main stream (expired cameras leave the memory). */
 export function noteMainRefused(cameraId: string, code: MainRefusal, now = Date.now(), store: WorksStore | null = sessionStore()): void {
   if (!store || !cameraId) return;
