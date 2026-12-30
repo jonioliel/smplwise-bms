@@ -1,10 +1,10 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.86.0 (pilot) - DRAFT - Arx users as system administrators, changing a password, and a smaller opening file
+## 2.86.0 (pilot) - DRAFT - Arx users as system administrators, changing a password, names of your own for floors and rooms, and a smaller opening file
 
-תקציר: משתמש Arx יכול להיות מנהל מערכת, עם אימות דו־שלבי בכל כניסה. משתמש Arx מחליף את הסיסמה שלו בעצמו, ומנהל מחליף סיסמה למשתמש אחר. מי שעובד מחוץ לבניין לא משנה מנהל מערכת אחר. הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז.
+תקציר: משתמש Arx יכול להיות מנהל מערכת, עם אימות דו־שלבי בכל כניסה. משתמש Arx מחליף את הסיסמה שלו בעצמו, ומנהל מחליף סיסמה למשתמש אחר. מי שעובד מחוץ לבניין לא משנה מנהל מערכת אחר. הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז. אפשר לתת שם משלכם לקומה, לחדר ולתת אזור.
 
-Summary: An Arx user can be a system administrator, with two-step verification at every sign-in. An Arx user changes their own password, and an administrator changes the password of another user. Whoever works from outside the building does not change another system administrator. The file that is loaded before the first screen is about 10 percent smaller.
+Summary: An Arx user can be a system administrator, with two-step verification at every sign-in. An Arx user changes their own password, and an administrator changes the password of another user. Whoever works from outside the building does not change another system administrator. The file that is loaded before the first screen is about 10 percent smaller. A floor, a room and a sub-area can have a name of your own.
 
 ### חדש ומשופר - New and improved
 - משתמש Arx כמנהל מערכת: אפשר למנות משתמש Arx למנהל מערכת, במסך משתמשי Arx. ממנה רק מנהל של מערכת הבית, מתוך הרשת של הבניין. שאר מנהלי המערכת מקבלים הודעה על כל מינוי. - An Arx user as a system administrator: an Arx user can be appointed as a system administrator, on the Arx users screen. Only an administrator of the home system appoints, from the building's own network. The other system administrators are told of every appointment.
@@ -15,6 +15,9 @@ Summary: An Arx user can be a system administrator, with two-step verification a
 - שחזור מגיבוי: שחזור לא ממנה מנהלי מערכת ולא מסיר אותם. משתמש Arx שהיה מנהל מערכת בגיבוי ולא במערכת היום מחכה לאישור במסך משתמשי Arx. - Restoring a backup: a restore neither appoints system administrators nor removes them. An Arx user who was a system administrator in the backup and is not one today waits for approval on the Arx users screen.
 - העלאת קובץ מחוץ לבניין: תוכנית קומה או גיבוי גדולים מ־64 קילובייט עולים גם אחרי הפסקה בעבודה. קודם העלאה כזאת נדחתה, אצל משתמשי Arx ובאפליקציית הטלפון. - Uploading a file from outside the building: a floor plan or a backup larger than 64 KB goes up also after a pause in the work. Before, such an upload was refused, for Arx users and in the phone app.
 - פתיחה קלה יותר: הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז. שאר הקוד נטען עם המסך שצריך אותו. - A lighter opening: the file that is loaded before the first screen is about 10 percent smaller. The rest of the code is loaded with the screen that needs it.
+- שם משלכם לקומה, לחדר ולתת אזור: "שינוי שם" נמצא בתפריט של הקומה, של תת האזור ושל החדר. השם החדש מופיע בכל המסכים ונשאר גם אחרי רענון, ובמערכת הבית לא משתנה דבר. בחלון כתוב גם השם במערכת הבית, ואפשר לחזור אליו. אחרי השמירה יש עשר שניות לבטל את השינוי. - A name of your own for a floor, a room and a sub-area: "Rename" is in the menu of the floor, of the sub-area and of the room. The new name is shown on every screen and stays after a refresh, and nothing changes in the home system. The window also shows the name in the home system, and you can go back to it. After saving there are ten seconds to undo the change.
+- השם במפה: קומה או חדר שמקושרים למקום אחד במפה יכולים לקבל את השם גם שם, באותה שמירה. באתר עם כמה בניינים שם הקומה במסך הבית מגיע מהמפה, ולכן הוא משתנה כשמסומן "לשנות גם את השם במפה". - The name on the map: a floor or a room that is linked to one place of the map can take the name there too, in the same save. At a site with several buildings the name of a floor on the home screen comes from the map, so it changes when "Change the name on the map too" is marked.
+- מי משנה שמות: מנהל מערכת, ומנהל אתר שמנהל את התוכן בכל האתרים. לאחרים הכפתור לא מוצג. - Who changes names: a system administrator, and a site administrator who manages the content of all the sites. Others do not see the button.
 
 ### מה משתנה לבד אחרי השדרוג - What changes by itself after the upgrade
 - מי שעובד מחוץ לבניין כבר לא משנה מנהל מערכת אחר: תפקיד, חסימות, השבתה, מחיקה, פרטים, קישורים, דרכי כניסה וגישה מבחוץ. עושים את זה מתוך הרשת של הבניין. מבחוץ עדיין אפשר לנתק את כל הכניסות שלו, ולהחליף לו סיסמה אם חיבר אפליקציית אימות. - Whoever works from outside the building no longer changes another system administrator: role, blocks, disabling, deletion, details, links, sign-in methods and outside access. It is done from the building's own network. From outside it is still possible to end all of that person's sign-ins, and to change their password if they connected an authenticator app.
@@ -36,6 +39,8 @@ Summary: An Arx user can be a system administrator, with two-step verification a
 - חלק מהמשפטים החדשים עוד לא תורגמו לערבית ולרוסית, ומוצגים שם בעברית. - Some of the new sentences are not translated to Arabic and Russian yet, and are shown there in Hebrew.
 - שאר המגבלות של 2.85.0 נשארו. - The other limits of 2.85.0 remain.
 - הבדיקות לפני הפרסום נעשות על נתונים מומצאים, ולא באתר אמיתי. - The tests before the release are made on invented data, and not at a real site.
+- השם נשמר רק כאן ולא נכתב למערכת הבית. טקסט שנכתב עם השם הקודם, למשל ביומן הפעולות ובפניות ישנות, לא משתנה. - The name is kept only here and is not written to the home system. A text that was written with the earlier name, for example in the activity log and in old requests, does not change.
+- משנים שם אחד בכל פעם. שם שכבר קיים באותה קומה לא מתקבל לחדר, ושם של קומה אחרת לא מתקבל לקומה. - One name is changed at a time. A name that is already on the floor is not accepted for a room, and the name of another floor is not accepted for a floor.
 
 ### התקנה - Install
 - המערכת מגבה את עצמה לפני העדכון. לפני העדכון מורידים גם גיבוי ידני ובודקים שיש מקום פנוי. - The system makes a backup before the update. Before the update also download a manual backup and check that there is free space.
