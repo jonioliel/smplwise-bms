@@ -21,6 +21,7 @@ import { LAYOUT_ROLE_IDS, type LayoutRoleId } from '../styles/devices-palettes';
 import { BULK_LOOK_LABEL, BULK_LOOKS, SECTION_BULK, type BulkLook } from './devices-area-design';
 import { getEntityPool } from '../api/devices-entry';
 import type { PoolEntity } from '../api/devices';
+import { roomLabels } from '../api/room-labels';
 import { tr } from '../i18n/msg/devices';
 import { gridsKey, jsonClone } from './devices-shared-entry'; // CR-G1-HOME-AREA-2440 (06:PERF-6, 06:DUP-10)
 import { loadCameraPicker } from './camera-picker-lazy'; // RELEASE-2600-ALL: the camera dialog's picker is a chunk of its own
@@ -1846,7 +1847,8 @@ export class DevicesLayoutController implements ReactiveController {
 
   /** The whole installation's devices for the pickers (read once, system.configure): area name as the group. */
   private systemList(): (PickEntity & { sensor?: boolean })[] {
-    return (this.allPool ?? []).map((e) => ({ id: e.entity_id, name: e.name, group: e.area_name ?? tr('ללא אזור'), sensor: e.card === 'sensors' || (e.card === 'security' && e.domain === 'binary_sensor') }));
+    const rooms = roomLabels(this.allPool ?? []);
+    return (this.allPool ?? []).map((e) => ({ id: e.entity_id, name: e.name, group: rooms.get(e.area_id ?? '') ?? tr('ללא אזור'), sensor: e.card === 'sensors' || (e.card === 'security' && e.domain === 'binary_sensor') }));
   }
 
   private setPickAll(on: boolean) {

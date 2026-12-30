@@ -356,6 +356,7 @@ export interface DevicePoolEntity {
   door: boolean;
   area_id: string | null;
   area_name: string | null;
+  floor_name: string | null;
   state: string | null;
 }
 
@@ -545,6 +546,7 @@ export interface DeviceTreeFloor {
   counts: DeviceCounts;
   climate: DeviceClimateSummary[];
   sub_areas?: SubArea[];
+  map_floors?: string[];
   can_bulk?: boolean;
 }
 

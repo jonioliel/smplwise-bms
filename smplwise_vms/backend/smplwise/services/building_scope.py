@@ -75,6 +75,49 @@ def area_places(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
     return area_targets(conn, _light(conn)[0])
 
 
+class PlaceScopes:
+    """`place_scopes` of many places in one request: the rows are read once."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self._live = _live_floors(conn)
+        self._links = {r[0]: r[1] for r in _rows(conn, "SELECT ha_floor_id, floor_id FROM home_floor_links") if r[1] in self._live}
+        self._rooms: dict[str, set[tuple[str, str]]] | None = None
+
+    def of(self, kind: str, place_id: str) -> list[tuple[str, str]]:
+        if kind == "floor":
+            return [("floor", self._links[place_id])] if place_id in self._links else []
+        if self._rooms is None:
+            self._rooms = self._read()
+        return sorted(self._rooms.get(place_id, ()))
+
+    def _read(self) -> dict[str, set[tuple[str, str]]]:
+        out: dict[str, set[tuple[str, str]]] = {}
+        areas = _light(self.conn)[0]
+        for a in areas:
+            if a["floor_id"] in self._links:
+                out.setdefault(a["area_id"], set()).add(("floor", self._links[a["floor_id"]]))
+        for r in self.conn.execute("SELECT ha_area_id, floor_id FROM spatial_zones WHERE ha_area_id IS NOT NULL AND deleted_at IS NULL").fetchall():
+            if r[1] in self._live:
+                out.setdefault(r[0], set()).add(("floor", r[1]))
+        for aid, (building, floor) in area_targets(self.conn, areas).items():
+            out.setdefault(aid, set()).add(("floor", floor) if floor else ("building", building))
+        here = {a["area_id"] for a in areas}  # a room that the platform does not have now: where the mapping had it
+        for r in _rows(self.conn, "SELECT area_id, floor_id FROM home_area_links WHERE floor_id IS NOT NULL"):
+            if r[0] not in here and r[1] in self._live:
+                out.setdefault(r[0], set()).add(("floor", r[1]))
+        for r in _rows(self.conn, "SELECT a.area_id, a.building_id FROM home_area_buildings a JOIN buildings b ON b.id = a.building_id AND b.deleted_at IS NULL"):
+            if r[0] not in here and r[0] not in out:
+                out[r[0]] = {("building", r[1])}
+        return out
+
+
+def place_scopes(conn: sqlite3.Connection, kind: str, place_id: str) -> list[tuple[str, str]]:
+    """Every scope of ours the place is in: the floor of the map its floor is linked to; of a room also the floors it is drawn on, and where the
+    mapping puts it. Empty: linked to nothing of ours."""
+    return PlaceScopes(conn).of(kind, place_id)
+
+
 def area_buildings(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None = None) -> dict[str, str]:
     """area id -> building id for every platform area that resolves to one of our live buildings (an unresolved area is absent)."""
     return {aid: t[0] for aid, t in area_targets(conn, areas).items()}

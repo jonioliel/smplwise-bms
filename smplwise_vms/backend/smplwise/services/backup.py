@@ -93,6 +93,8 @@ PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
 # FLOOR-SUBAREAS-2850 (migration 0283): the sub-areas of the floors and the rooms in them, kept by the ids of the home platform. In another
 # installation those ids may be others: the assignments are then shown as detached, with the names, and never given to another room.
 PROJECT_TABLES = PROJECT_TABLES + ["floor_sub_areas", "area_sub_areas"]
+# RENAME-PLACES-2860 (migration 0285): our names for the floors and the rooms of the home platform, by its ids. In another installation they name nothing.
+PROJECT_TABLES = PROJECT_TABLES + ["place_names"]
 # SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
 # like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
 PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
@@ -205,6 +207,7 @@ KEPT_AS_THEY_ARE = frozenset({"report_stickers"})
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"bill_payments"}  # BILL-PAID-AMOUNT-2830: an older archive does not say what was paid, so it does not empty it
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"floor_sub_areas", "area_sub_areas"}  # FLOOR-SUBAREAS-2850: an older archive does not forget the division
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"place_names"}  # RENAME-PLACES-2860: an older archive does not forget the names
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
@@ -1477,6 +1480,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY and t not in KEPT_AS_THEY_ARE))
             elif t in aside:
                 _insert_rows(conn, t, aside[t], replace=False)
+        if "place_names" in tables:
+            from . import place_names
+
+            place_names.settle(conn)  # RENAME-PLACES-2860: the lists of the platform stay as they are here, under the names of the archive
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)
