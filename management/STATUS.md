@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-29T18:04:01.412517+00:00
+Generated: 2026-12-30T13:13:15.081954+00:00
 
 Tasks: 1517 | Requirements: 1633 | Tests: 1650 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 40
 - BLOCKED: 27
-- DONE: 568
+- DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 879
+- REVIEW: 878
 
 ## Release scope counts
 - BETA: 20
@@ -1522,7 +1522,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [UPGRADE-NOTICE-2850](tasks/UPGRADE-NOTICE-2850.md) | V2 | REVIEW | The notices after an upgrade count from the right release | — |
 | [DISARM-NOT-CURRENT-2850](tasks/DISARM-NOT-CURRENT-2850.md) | V2 | REVIEW | Disarming works while the state on the screen is not current (document: DISARM-NOT-CURRENT-FIX.md) | — |
 | [TESTS-SILENT-STALE-2850](tasks/TESTS-SILENT-STALE-2850.md) | V2 | REVIEW | Tests only: a date that is counted when the test asks, and no backend test starts in the last seconds of a day | — |
-| [RELEASE-2850-TRAIN](tasks/RELEASE-2850-TRAIN.md) | V2 | REVIEW | Release 2.85.0: the train, its full gate and its publish | RELEASE-2831-TRAIN |
+| [RELEASE-2850-TRAIN](tasks/RELEASE-2850-TRAIN.md) | V2 | DONE | Release 2.85.0: the train, its full gate and its publish | RELEASE-2831-TRAIN |
 | [ALARM-SINCE-NOW-2850](tasks/ALARM-SINCE-NOW-2850.md) | V2 | REVIEW | The alarm screen says since when, with a time | — |
 | [ALARM-USER-CLEAN-2850](tasks/ALARM-USER-CLEAN-2850.md) | V2 | REVIEW | The alarm card of a user opens clean | — |
 | [ALERT-TYPES-ROWS-2850](tasks/ALERT-TYPES-ROWS-2850.md) | V2 | REVIEW | Every alert that can go to a shift has its row on the page of the notifications | — |
