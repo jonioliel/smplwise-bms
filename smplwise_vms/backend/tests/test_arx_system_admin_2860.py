@@ -138,7 +138,7 @@ USES = {
     "services/bulk_people.py": 2, "services/calendar/access.py": 1, "services/camera_discovery/service.py": 2,
     "services/door_emergency.py": 1, "services/door_emergency_grants.py": 1, "services/factor_reset.py": 2,
     "services/ha_user_auth.py": 1, "services/home_interface.py": 9, "services/notify_mail_people.py": 1, "services/page_access.py": 1,
-    "services/page_access_admin.py": 1, "services/page_sources.py": 1, "services/presence.py": 1, "services/rbac_admin.py": 1,
+    "services/page_access_admin.py": 1, "services/page_sources.py": 1, "services/presence.py": 1, "services/rbac_admin.py": 2,
     "services/schedule_ops.py": 2, "services/schedule_view.py": 2, "services/service_identity.py": 1,
     "services/tickets/dept_handlers.py": 1
 }
