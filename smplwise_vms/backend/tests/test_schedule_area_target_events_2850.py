@@ -155,11 +155,12 @@ def silent(world, minutes_after: float, draft: dict[str, Any] | None = None) -> 
     return sid
 
 
-def test_nine_minutes_late_it_still_acts(world):
+def test_nine_minutes_late_it_still_acts(world, answers):
     app, s, c, _fake, _tr = world
     sid = silent(world, 9)
     assert runs(c, sid) == [("2026-09-30T10:05:00Z", "sent")]
     assert late(app, s) == 0 and len(runs(c, sid)) == 1
+    sent()  # with the answers of the home platform, not before them
     assert notices(app, "schedule.not_confirmed") == []
 
 
@@ -205,11 +206,12 @@ def off_for_the_slot(world, minutes: float, draft: dict[str, Any] | None = None)
 
 
 @pytest.mark.parametrize("minutes", [3, 9, 9.9])
-def test_off_for_the_whole_slot_and_back_within_ten_minutes_it_acts(world, minutes):
+def test_off_for_the_whole_slot_and_back_within_ten_minutes_it_acts(world, answers, minutes):
     app, s, c, _fake, _tr = world
     sid = off_for_the_slot(world, minutes)
     assert runs(c, sid) == [("2026-09-30T10:05:00Z", "sent")]
     assert late(app, s) == 0 and len(runs(c, sid)) == 1
+    sent()  # with the answers of the home platform, not before them
     assert notices(app, "schedule.not_confirmed") == []
 
 
@@ -332,7 +334,7 @@ def test_part_of_the_place_was_lost_the_rest_goes_on_and_the_managers_hear_once(
     assert len(runs(c, sid)) == 2 and len(notices(app, "schedule.partial")) == 1
 
 
-def test_some_of_the_places_were_deleted_and_each_is_said_once(world):
+def test_some_of_the_places_were_deleted_and_each_is_said_once(world, answers):
     app, _s, c, fake, _tr = world
     three = aim(("area", "sch_bedrooms"), ("area", "sch_gym"), ("area", "sch_yard"))
     sid = made(c, on_place(target=three, times=("13:05:00",)))["id"]
@@ -355,6 +357,7 @@ def test_some_of_the_places_were_deleted_and_each_is_said_once(world):
     assert [[rooms[r] in n["body"] for r in ("sch_gym", "sch_yard")] for n in said] == [[True, False], [False, True]]
     long_ago(app)
     fake.tick(86400)
+    sent()  # with the answers of the home platform, not before them
     assert len(runs(c, sid)) == 3 and len(notices(app, "schedule.partial")) == 2 and notices(app, "schedule.not_confirmed") == []
     assert edit(c, sid, target=aim(("area", "sch_bedrooms"))).status_code == 200
     fake.tick(86400)
