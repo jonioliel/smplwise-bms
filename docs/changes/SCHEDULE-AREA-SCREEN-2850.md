@@ -68,6 +68,11 @@ not move under the pointer. Seen red first at 390 and 412 px; the tests open the
 - After a check that failed there is a key to try again, in the editor, the picker and the details.
 - **A copy** belongs to whoever makes it, and a copy of an active schedule is active at once. When another person saved the original, the copy dialog says that the copy will act by the rights
   of whoever copies, and the two numbers when they differ. A split leaves both parts with the one who saved it, unless what the hours do is changed.
+- **The order of the hours.** The screen shows the hours by the clock, and with an hour of the sun that order changes over the year. The server reads what each hour does by the order it
+  holds. While the hours of a saved schedule are the same ones, they are sent, checked and compared in the order of the server, and its answers are read back in the order on the screen; so a
+  new name alone never moves the schedule to the rights of another person. The same for both parts of a split. When an hour is changed they go by the clock, as before, and if that changes
+  the order of what they do, the question about the rights is asked.
+- The copy key waits until it is known who saved the original, and not for the numbers; a failed answer releases it with the line about the rights.
 
 ## Checks
 
@@ -115,6 +120,14 @@ Workstation, 30.12, after the review of the screen:
   3, a cancel left it with the one who saved it, and after the save it held exactly 3. With one of two places deleted, the refusal, the deleted place and its remove key are there;
 - the page files of the schedules (editor, list, unknown, parity), one project after the other: tablet at 1024 by 768, 89 passed and 5 skipped; phone, 89 and 5; computer, 93 and 1;
 - the end words of an alert of part of a place (`notify_sources.py`): red first in both orders; then the file of the schedule's events and the files of the alerts, 285 passed.
+
+Workstation, 30.12, after the order of the hours was corrected (b4dd0844bb):
+
+- the new tests were red on the screens before (6 failures); the two unit files of the change pass, 78 of 78; types, the types of the tests and the lint of the changed files are clean;
+- 13 other unit files one by one passed, and `unit-schedule-editor-logic.spec.ts` skips its 8 by itself; the build passed, the entry file is 699,582 B gzip;
+- the screens against the server itself: 10 of 10. The new one: two hours held as sunset and then 18:00, saved by the manager of one floor; another person changed the name alone, and the
+  schedule stayed with the one who saved it, its hours in the same order;
+- the page files of the schedules: tablet at 1024 by 768, 89 passed and 5 skipped; phone, 89 and 5; computer, 93 and 1.
 
 NOT_RUN: a full round on the runner; a real connection component and the lab; pixel baselines. `evidence-notify-live.spec.ts` expects 28 kinds of alerts since November; the server here shows
 40 rows, so that number was old before this change and is left as it is.
