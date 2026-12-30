@@ -27159,5 +27159,101 @@
     "test_ids": [
       "AT-TESTS-YEAR-TURN-2850-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2860-TRAIN-1",
+    "title": "Release 2.86.0: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2860-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2860-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-ARX-SYSTEM-ADMIN-2860-1",
+    "title": "An Arx user as a system administrator",
+    "statement": "An Arx user can be appointed as a system administrator, signs in with two-step verification every time, and another system administrator is changed from inside the building's network only; a file above 64 KB goes up from outside also after a pause",
+    "task_ids": [
+      "ARX-SYSTEM-ADMIN-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ARX-SYSTEM-ADMIN-2860-1"
+    ]
+  },
+  {
+    "id": "R-ENTRY-SLIM-2860-1",
+    "title": "The entry chunk sheds the code that only later screens use",
+    "statement": "The file that is loaded before the first screen is about 10 percent smaller; the rest of the code comes with the screen that uses it",
+    "task_ids": [
+      "ENTRY-SLIM-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ENTRY-SLIM-2860-1"
+    ]
+  },
+  {
+    "id": "R-PASSWORD-CHANGE-2860-1",
+    "title": "Changing a password on request",
+    "statement": "An Arx user changes their own password in the account page, an administrator changes the password of another Arx user, and the user is told",
+    "task_ids": [
+      "PASSWORD-CHANGE-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PASSWORD-CHANGE-2860-1"
+    ]
+  },
+  {
+    "id": "R-RENAME-PLACES-2860-1",
+    "title": "A name of our own for a floor or a room of the home system",
+    "statement": "A floor, a sub-area and a room get a name of our own from the menus of the devices screen, and the linked place of the map takes it when it is marked; a meter with a place of its own goes under the floor by the link of the two floors, and by the name only without a link; the screens find a room by its id and not by its name; editing sub-areas goes by every floor of the map that the rooms stand on",
+    "task_ids": [
+      "RENAME-PLACES-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RENAME-PLACES-2860-1"
+    ]
+  },
+  {
+    "id": "R-SUBAREA-STATE-2860-1",
+    "title": "The row of a sub-area says whether something in it is on",
+    "statement": "The row of a sub-area on the home screen says whether something in it is on, and how many of each kind, not of the lights alone",
+    "task_ids": [
+      "SUBAREA-STATE-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SUBAREA-STATE-2860-1"
+    ]
   }
 ]

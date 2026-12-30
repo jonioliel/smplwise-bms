@@ -244,7 +244,7 @@ test.describe('the schedules socket (api/schedules.ts schedulesSocket)', () => {
 test.describe('/ha/ws (api/ha.ts subscribeHa)', () => {
   test('the HOMELIVE timings are kept: SILENT_MS is the silence limit', () => {
     expect(SILENT_MS).toBe(75_000);
-    const ha = src('api/ha.ts');
+    const ha = src('api/ha-entry.ts');
     expect(ha).toMatch(/silentMs: SILENT_MS,\s*connectMs: CONNECT_MS,\s*watchdogMs: WATCHDOG_MS,/);
     expect(ha).toContain('const CONNECT_MS = 20_000;');
     expect(ha).toContain('const WATCHDOG_MS = 20_000;');
@@ -310,7 +310,7 @@ test.describe('/ha/ws (api/ha.ts subscribeHa)', () => {
 });
 
 test.describe('no hand-written socket loop left', () => {
-  for (const f of ['api/events.ts', 'api/ha.ts', 'api/intercom.ts', 'api/schedules.ts']) {
+  for (const f of ['api/events.ts', 'api/ha-entry.ts', 'api/intercom.ts', 'api/schedules.ts']) {
     test(`${f}: on the shared reconnecting socket`, () => {
       const s = src(f);
       expect(s).toContain("from './reconnecting-socket'");

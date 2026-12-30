@@ -9,6 +9,7 @@ import { tr } from '../i18n/msg/api-devices';
 import { isoZ } from './day-format';
 import { serverNow } from './server-clock';
 import type * as Wire from './generated/wire-alarm';
+export { alarmPanels, alarmConfig } from './alarm-entry';
 
 type ArmMode = 'arm_home' | 'arm_away' | 'arm_night' | 'arm_vacation' | 'arm_custom_bypass';
 export type AlarmAction = ArmMode | 'disarm';
@@ -79,8 +80,6 @@ export function alarmStale(misses: number, sync: AlarmPanels['sync'] | undefined
 
 export type CodePolicy = Wire.AlarmMe['arm_policy'];
 
-export const alarmPanels = () => get<AlarmPanels>('alarm/panels');
-
 function envelope() {
   return { client_request_id: commandId(), expires_at: isoZ(serverNow() + 60_000) /* FIX-SERVER-CLOCK-2560 (VD-01): the server's clock */ };
 }
@@ -125,7 +124,6 @@ export interface AlarmConfig extends Omit<Wire.AlarmConfig, 'panels' | 'fallback
   not_alarm?: string[];
   settings: Omit<Wire.AlarmSettings, 'pin_min_length'> & Partial<Pick<Wire.AlarmSettings, 'pin_min_length'>>;
 }
-export const alarmConfig = () => get<AlarmConfig>('alarm/config');
 export const putOverride = (zone: string, body: { panel_entity_id?: string | null; bypass_entity_id?: string | null; excluded?: boolean; confirm_not_bypass_like?: boolean }) =>
   put<AlarmOverride>(`alarm/overrides/${encodeURIComponent(zone)}`, body);
 export const deleteOverride = (zone: string) => del(`alarm/overrides/${encodeURIComponent(zone)}`);

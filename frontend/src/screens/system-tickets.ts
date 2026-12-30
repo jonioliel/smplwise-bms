@@ -34,7 +34,7 @@ import { qst } from '../tickets/rfq-settings-text'; // RFQQSET
 import { mtt } from '../tickets/messages-text';
 import { ApiError, describeError, patch } from '../api/client';
 import { productSettings, invalidateSettings } from '../api/prefs';
-import { can, canAnywhere, isApi, onRemote } from '../api/session';
+import { can, canAnywhere, isApi, insideOnly } from '../api/session';
 import { createBinding, revokeBinding } from '../api/access';
 import { loadTree } from '../api/catalog';
 import { replaceRoute } from '../router';
@@ -796,7 +796,7 @@ export class SystemTickets extends LitElement {
       <div class="col">
         ${moduleCard}
         ${handlersCard}
-        <tickets-public-card .doc=${this.doc} ?busy=${this.busy} ?remote=${onRemote()} .saveError=${this.publicError} @save-doc=${(e: CustomEvent<{ patch: SettingsPatch }>) => void this.saveDoc(e.detail.patch)}
+        <tickets-public-card .doc=${this.doc} ?busy=${this.busy} ?remote=${insideOnly('tickets_address')} .saveError=${this.publicError} @save-doc=${(e: CustomEvent<{ patch: SettingsPatch }>) => void this.saveDoc(e.detail.patch)}
           @notice=${this.onNotice}></tickets-public-card>
       </div>
       <div class="col">

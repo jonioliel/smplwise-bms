@@ -28,6 +28,11 @@ RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "tick
 CHANNELS_V1 = ("inbox", "webpush", "email", "app", "announce", "whatsapp")  # app = the SmplWise Arx phone app through the push relay (CR-027); announce = a spoken announcement (ANN2, services/announce_channel.py); whatsapp = the user's own number through the tickets module's WhatsApp infrastructure (NOTIFWA, services/notify_whatsapp.py)
 CHANNELS_RESERVED = ("ha_mobile",)
 NO_WHATSAPP_SOURCES = ("notify.whatsapp_number", "shift.whatsapp_asked")  # NOTIFWA re-review R2: a notice about the WhatsApp number never goes to WhatsApp
+# PASSWORD-CHANGE-2860: who and what these say is not the site's choice. Their policy is the catalogue's: nobody edits it, and a stored "off", severity or
+# list of recipients does not count (`row_to_policy`, `still_on`). A channel that a site added stays.
+LOCKED_SOURCES = ("security.password_changed_by_admin", "security.second_factor_changed")
+# ... and another person's change of a password or reset of the sign-in methods is told in quiet hours too (`passes_quiet`)
+_THROUGH_QUIET = ("security.password_changed_by_admin", "security.second_factor_reset", "security.second_factor_reset_by_admin")
 SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
@@ -310,6 +315,18 @@ SOURCES: tuple[Source, ...] = (
     _s("security.second_factor_reset_by_admin", "מנהל איפס דרכי אימות של משתמש", "security", "alert", "בוצע איפוס דרכי אימות",
        "מנהל איפס את דרכי האימות של משתמש ({channel}). כל הכניסות של המשתמש נותקו. פרטים באודיט.", window_s=3600, who="managers",
        subject="system", resolves=False),
+    # PASSWORD-CHANGE-2860: the same for the password of an administrator that another administrator changed
+    _s("security.password_changed_by_admin", "מנהל החליף סיסמה של מנהל אחר", "security", "alert", "נקבעה סיסמה חדשה למנהל",
+       "מנהל קבע סיסמה חדשה למנהל אחר ({channel}). כל הכניסות של אותו מנהל נותקו. פרטים באודיט.", window_s=3600, who="managers",
+       subject="system", resolves=False, app=True),
+    # ARX-SYSTEM-ADMIN-2860: an Arx user was made a system administrator, or a restore brought the role back and it waits for a decision.
+    # Content-free like the notice above: the audit log names who and whom
+    _s("security.arx_admin_appointed", "משתמש Arx מונה למנהל מערכת", "security", "alert", "מונה מנהל מערכת",
+       "משתמש Arx קיבל את התפקיד מנהל מערכת, עם גישה לכול. אם זה לא תואם איתך, בדוק במסך משתמשי Arx. פרטים באודיט.", window_s=3600, who="managers",
+       subject="system", resolves=False),
+    _s("security.arx_admin_held", "תפקיד מנהל מערכת מחכה להחלטה אחרי שחזור", "security", "alert", "תפקיד מנהל מערכת מחכה להחלטה",
+       "בגיבוי ששוחזר יש מנהלי מערכת שלא היו מנהלים כאן. הם לא קיבלו את התפקיד: {number}. להחלטה: משתמשי Arx.", window_s=3600, who="managers",
+       subject="system", resolves=False),
     # MFA-DEVICEKEY-2490 (design 8.3): a phone key was added to the account - the account's own user is told on every device (never the key,
     # never the label they typed)
     # MFA-SECFIX-2500 SR-3: an authenticator app or a passkey was added to the account - the account's own user is told on every device
@@ -524,6 +541,7 @@ NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
     "security.new_signin": {"name": ("bell",), "place": ("bell",)},
     "door.ring": {"name": ("bell",), "place": ("bell",)},
     "security.second_factor_reset_by_admin": {"channel": ("bell",)},
+    "security.password_changed_by_admin": {"channel": ("bell",)},
     "security.second_factor_added": {"name": ("bell",)},
     "ticket.staff_mobile": {"title": ("mobile",), "body": ("mobile",)},
 }
@@ -617,6 +635,25 @@ def ensure_defaults(conn: sqlite3.Connection) -> int:
     return n
 
 
+def passes_quiet(n: dict[str, Any]) -> bool:
+    """A notification that quiet hours never hold. `security.second_factor_changed` is also what people do themselves: only `by_other` passes."""
+    source = n.get("source")
+    return source in _THROUGH_QUIET or (source == "security.second_factor_changed" and bool((n.get("origin") or {}).get("by_other")))
+
+
+def still_on(conn: sqlite3.Connection, source: str, channel: str) -> bool:
+    """Does the policy still send this source over this channel? What a channel asks again just before it sends."""
+    r = conn.execute("SELECT * FROM notify_policies WHERE source = ?", (source,)).fetchone()
+    if r is None:
+        return False
+    if source in LOCKED_SOURCES:
+        return bool(row_to_policy(r)["channels"].get(channel))
+    try:
+        return bool(r["enabled"]) and bool(json.loads(r["channels_json"] or "{}").get(channel))
+    except ValueError:
+        return False
+
+
 def row_to_policy(r: sqlite3.Row) -> dict[str, Any]:
     try:
         recipients = json.loads(r["recipients_json"] or "{}")
@@ -629,12 +666,17 @@ def row_to_policy(r: sqlite3.Row) -> dict[str, Any]:
     rec: dict[str, Any] = {"rule": recipients.get("rule") if recipients.get("rule") in RECIPIENT_RULES else "scope"}
     if rec["rule"] == "users" or recipients.get("user_ids"):
         rec["user_ids"] = [str(u) for u in (recipients.get("user_ids") or [])][:100]
-    return {
+    policy = {
         "source": r["source"], "enabled": bool(r["enabled"]), "severity": r["severity"], "category": r["category"], "after_s": r["after_s"],
         "dedupe_window_s": r["dedupe_window_s"], "resolve_notice": bool(r["resolve_notice"]), "recipients": rec,
         "channels": {"inbox": True, "webpush": bool(channels.get("webpush")), "email": bool(channels.get("email")), "app": bool(channels.get("app")), "announce": bool(channels.get("announce")), "ha_mobile": False, "whatsapp": bool(channels.get("whatsapp"))},
         "revision": r["revision"],
     }
+    if r["source"] in LOCKED_SOURCES:
+        fixed = default_row(BY_KEY[r["source"]])
+        fixed["channels"] = {k: bool(v or policy["channels"].get(k)) for k, v in fixed["channels"].items()}
+        policy.update(fixed)
+    return policy
 
 
 def list_policies(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -769,6 +811,8 @@ class PolicyInvalid(ValueError):
 def validate_update(source: str, body: dict[str, Any]) -> dict[str, Any]:
     """The columns a PUT may change, validated. `ha_mobile` true is refused (`channel_reserved`); `whatsapp` is a real channel since NOTIFWA
     (it sends only while its own master switch is on and an account is mapped - services/notify_whatsapp.py)."""
+    if source in LOCKED_SOURCES:
+        raise PolicyInvalid("policy_locked", msg("notify.policy_locked"), {"source": source})
     out: dict[str, Any] = {}
     for f in ("enabled", "resolve_notice"):  # real booleans only: the string "false" is truthy and must never silently switch something on
         if f in body and not isinstance(body[f], bool):

@@ -66,8 +66,8 @@ test.describe('query() (api/client.ts)', () => {
 
 /** The modules this branch converted: no raw interpolation is left in a path segment of an API call. */
 const CONVERTED = [
-  'access.ts', 'background.ts', 'brand.ts', 'cases.ts', 'catalog.ts', 'floor-images.ts', 'frigate.ts', 'geometry.ts', 'maps.ts', 'media.ts',
-  'nvr.ts', 'plans.ts', 'recordings.ts', 'rules.ts', 'setup.ts', 'skins.ts', 'views.ts', 'water-billing.ts', 'zones.ts',
+  'access.ts', 'background.ts', 'brand.ts', 'cases.ts', 'catalog.ts', 'floor-images.ts', 'frigate.ts', 'frigate-entry.ts', 'geometry.ts', 'maps.ts', 'maps-entry.ts', 'media.ts',
+  'nvr.ts', 'plans.ts', 'recordings.ts', 'rules.ts', 'setup.ts', 'setup-entry.ts', 'skins.ts', 'views.ts', 'water-billing.ts', 'zones.ts',
 ];
 /** A template literal whose path part interpolates a value after a slash, without `path` and without an encoder. */
 const RAW_SEGMENT = /(?<!path)`[a-z0-9_./-]*\/\$\{(?!enc\(|encodeURIComponent\()/;

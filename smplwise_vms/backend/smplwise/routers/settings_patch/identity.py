@@ -27,16 +27,16 @@ LOCAL_ONLY_HE = "שינוי ההגדרה הזו אפשרי רק בגישה מק�
 
 STEP_UP_LOCAL_HE = "כדי לבקש אישור גם ברשת המקומית צריך קוד מאפליקציית אימות. מוסיפים אותו ב״החשבון שלי״. עד אז ״גם ברשת המקומית״ נשאר כבוי, כי מפתח טלפון ומפתח גישה לא תמיד עובדים שם."
 
-def _local_only_identity_key(conn: sqlite3.Connection, request: Request, principal: Principal, key: str) -> None:
+def _local_only_identity_key(conn: sqlite3.Connection, request: Request, principal: Principal, key: str, action: str = "arx_sign_in_settings") -> None:
     """USR2 review RELEASE_264 F4 (and the P2B/P3 review's F9): the settings that shape WHO can sign in to an Arx-only identity - the
     public address (= the passkey RP id and where reset links point), passwordless sign-in, the Android app allowed to use this
     site's passkeys - change only from the local channel (Ingress / the LAN), like the tickets public address (routers/tickets_admin).
     The path itself cannot sit in remote_channel.BLOCKED_ON_REMOTE (every other setting stays remote-editable), so the refusal is per
     key and only for an actual change: a remote PATCH that repeats the current value is untouched. Audited; the whole PATCH fails
-    (no partial write)."""
-    from ...remote_channel import is_remote
+    (no partial write). ARX-SYSTEM-ADMIN-2860: `action` is the entry of inside_only.py that says who else may."""
+    from ... import inside_only
 
-    if not is_remote(request):
+    if not inside_only.refuses(request, conn, principal, action):
         return
     audit(conn, actor=principal, action="identity.local.setting_local_only", decision="denied", resource_type="installation", resource_id="local_identity",
           reason="remote_channel", request_id=_rid(request), details={"key": key})
@@ -78,6 +78,10 @@ def local_identity_switch(patch: Patch) -> None:
                 audit(conn, actor=principal, action="identity.local.feature", decision="denied", resource_type="installation", resource_id="local_identity",
                       reason="not_system_admin", request_id=_rid(request), details={"to": changes["security.local_identity"]})
                 raise ApiError(403, "forbidden", "רק מנהל מערכת יכול להפעיל או לכבות את משתמשי Arx.")
+            if principal.source == "local":  # ARX-SYSTEM-ADMIN-2860: off ends his own way in, and only an administrator of the home system could undo it
+                audit(conn, actor=principal, action="identity.local.feature", decision="denied", resource_type="installation", resource_id="local_identity",
+                      reason="self_target", request_id=_rid(request), details={"to": changes["security.local_identity"]})
+                raise ApiError(409, "self_target", "אי אפשר לכבות מכאן את משתמשי Arx: גם הכניסה שלך עוברת דרכם.")
             patch.local_switch = changes["security.local_identity"]
 
 
@@ -98,7 +102,7 @@ def extended_switch(patch: Patch) -> None:
             from ...rbac import is_system_admin
 
             if changes["security.local_identity_extended"] == "on":  # the ON direction: local channel only (the OFF direction: any channel)
-                _local_only_identity_key(conn, request, principal, "security.local_identity_extended")
+                _local_only_identity_key(conn, request, principal, "security.local_identity_extended", "service_identity_extended")
             if not is_system_admin(conn, principal.user_id):
                 audit(conn, actor=principal, action="identity.service_identity.extended_switch", decision="denied", resource_type="installation", resource_id="service_identity",
                       reason="not_system_admin", request_id=_rid(request), details={"to": changes["security.local_identity_extended"]})
@@ -201,14 +205,14 @@ def factor_reset_channel(patch: Patch) -> None:
     if changes[key] == (get_setting(conn, key, DEFAULTS[key]) or DEFAULTS[key]):
         changes.pop(key)
         return
+    from ... import inside_only
     from ...rbac import is_system_admin
-    from ...remote_channel import is_remote
 
     if not is_system_admin(conn, principal.user_id):
         audit(conn, actor=principal, action="security.factor_reset_channel", decision="denied", resource_type="installation", resource_id="*",
               reason="not_system_admin", request_id=_rid(request), details={"to": changes[key]})
         raise ApiError(403, "forbidden", "רק מנהל מערכת משנה מאיפה מותר לאפס דרכי אימות של משתמשים.")
-    if changes[key] == "any" and is_remote(request):
+    if changes[key] == "any" and inside_only.refuses(request, conn, principal, "factor_reset_from_anywhere"):
         audit(conn, actor=principal, action="security.factor_reset_channel", decision="denied", resource_type="installation", resource_id="*",
               reason="remote_channel", request_id=_rid(request), details={"to": changes[key]})
         raise field_error(LOCAL_ONLY_HE, [key], code="local_only", status=403, legacy={"field": key})
@@ -254,7 +258,7 @@ def local_purge(patch: Patch) -> None:
             changes.pop(key)
             continue
         if not (key == "privacy.local_purge" and new == "off"):
-            _local_only_identity_key(conn, request, principal, key)
+            _local_only_identity_key(conn, request, principal, key, "arx_users_purge")
         if not is_system_admin(conn, principal.user_id):
             audit(conn, actor=principal, action="privacy.local_purge.setting", decision="denied", resource_type="installation", resource_id="local_privacy",
                   reason="not_system_admin", request_id=_rid(request), details={"key": key, "to": new})

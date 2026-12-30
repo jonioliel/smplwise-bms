@@ -12,7 +12,8 @@ import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import { canAnywhere, isApi } from '../api/session';
 import { loadTree } from '../api/catalog';
-import { health, levelWaiting, resolve, type Health } from '../api/mapping-engine';
+import { health, levelWaiting, resolve } from '../api/mapping-engine-entry';
+import type { Health } from '../api/mapping-engine';
 import { loadMapping, type MappingData } from '../api/mapping';
 import { navigate } from '../router';
 import { tr } from '../i18n/msg/shell'; // the chip is in the entry chunk: its four words live in the shell's table, not in the settings family's

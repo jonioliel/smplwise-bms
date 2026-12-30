@@ -1,0 +1,1 @@
+function i(n){if(!n)return!0;let t=!1;for(const e of n.bindings??[])if(!(e.role_id!=="system_admin"||e.scope_type!=="installation"||e.scope_id!=="*")){if(e.effect==="deny")return!1;t=!0}return t}export{i as s};

@@ -4,7 +4,7 @@ import '../components/sw-dialog';
 import '../components/sw-button';
 import '../components/sw-field';
 import './nvr-confirm';
-import { onRemote } from '../api/session';
+import { insideOnly } from '../api/session';
 import { ApiError } from '../api/client';
 import { nvrBatch, type Batch, type BatchItem } from '../api/nvr-batch';
 import type { ConfirmModel } from './nvr-cameras-edit';
@@ -648,7 +648,7 @@ export class NvrCameraBatch extends NvrBatchShell {
               ? this.vlist(matching.length, SEL_ROW, 'select', (i) => this.selectRow(matching[i]), tr('מצלמות'), this.candidates.length)
               : html`<p class="msg" data-nvr-batch-none role="status">${tr('אין מצלמות שמתאימות לחיפוש.')}</p>`}
             ${this.line ? html`<p class="msg" data-nvr-batch-line role="alert">${this.line}</p>` : nothing}
-            ${onRemote() ? nothing : html`<div class="more"><sw-button size="sm" variant="ghost" data-nvr-batch-to-encoding @click=${() => {
+            ${insideOnly('encoding_batches') ? nothing : html`<div class="more"><sw-button size="sm" variant="ghost" data-nvr-batch-to-encoding @click=${() => {
               this.phase = 'closed';
               this.emit('encoding-open');
             }}>${tr('שינוי קידוד לכמה מצלמות')}</sw-button></div>`}

@@ -634,7 +634,7 @@ def second_factor_sign_in(db: Any, settings: Any, conn_like: Any, pid: str | Non
         cred, rec = None, None
     with db.connection(label="local sign-in passkey") as conn:
         user = conn.execute("SELECT id, username, display_name, active, deleted_at FROM users WHERE id = ? AND source = 'local'", (p.user_id,)).fetchone()
-        if user is None or not user["active"] or user["deleted_at"]:
+        if user is None or not user["active"] or user["deleted_at"] or not li.pending_holds(conn, p):
             li.drop_pending(pid)
             raise ApiError(401, "second_factor_expired", li.PENDING_EXPIRED_HE)
         row = conn.execute("SELECT * FROM auth_webauthn_credentials WHERE credential_id = ?", (wa.b64url(cred.raw_id),)).fetchone() if cred else None

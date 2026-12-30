@@ -676,8 +676,7 @@ def dev_registry(body: DevRegistryIn, request: Request, principal: Principal = D
     for f in body.floors:
         if not isinstance(f.get("floor_id"), str) or not f["floor_id"]:
             raise ApiError(422, "validation_error", "לכל קומה נדרש floor_id.")
-    maps = ha_client.registry_maps(body.entities, body.devices, body.areas, body.floors)
-    maps = {k: v for k, v in maps.items() if k.split(".", 1)[0] not in ha_sync.STATE_DOMAINS_SKIP}
+    from ..services import place_names
     from ..services import switch_protection  # CR-019: as the sync's own refresh - rename follow, gone, classify new switches
 
     db: Database = request.app.state.db
@@ -686,6 +685,8 @@ def dev_registry(body: DevRegistryIn, request: Request, principal: Principal = D
     with ha_sync.SYNC.mirror_lock, db.connection() as wconn:
         before = ha_sync.mirror_fingerprint(wconn)
         reach_before = building_scope.reach_snapshot(wconn)  # MULTI-BUILDING-NEXT-2500: an area move carries building reach with it
+        maps = ha_client.registry_maps(body.entities, body.devices, place_names.shown(wconn, "area", body.areas), place_names.shown(wconn, "floor", body.floors))
+        maps = {k: v for k, v in maps.items() if k.split(".", 1)[0] not in ha_sync.STATE_DOMAINS_SKIP}
         n = ha_sync.apply_registry(wconn, maps)
         ha_sync.apply_structure(wconn, body.areas, body.floors, body.labels)
         media_store.apply_devices(wconn, body.devices)  # CR-015: the device mirror and the media model, as the sync's refresh does

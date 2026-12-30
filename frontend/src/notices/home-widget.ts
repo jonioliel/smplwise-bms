@@ -3,9 +3,9 @@ import '../components/sw-icon';
 import type { WidgetItem } from '../api/home-config';
 import { ApiError } from '../api/client';
 import { listNotices, type Notice } from '../api/notices';
-import { nt } from '../i18n/notices';
+import { nt } from '../i18n/notices-entry';
 import { noticesModuleOn, NOTICES_HREF } from '../shell/nav';
-import { SEV_LOOK } from './model';
+import { SEV_LOOK } from './model-entry';
 import { MAX, NONE, noticeSubline, widgetNotices, type NoticesWidgetData } from './home-widget-model';
 
 export { noticesWidgetAvailable, noticesWidgetOffered } from './home-widget-model';

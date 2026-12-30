@@ -3,11 +3,12 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** `area_ids`: its rooms on the floor now, in their order. */
+/** `area_ids`: its rooms on the floor now, in their order. `can_rename`: in the tree only, and only where this person may change it. */
 export interface SubArea {
   sub_area_id: string;
   name: string;
   area_ids: string[];
+  can_rename?: boolean;
 }
 
 /**

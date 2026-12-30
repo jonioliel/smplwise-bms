@@ -5,6 +5,7 @@
  * server already decided (§3.2, §4, §12.5 of docs/architecture/SCHEDULER_API.md).
  */
 import { ApiError, describeError } from '../api/client';
+import { roomLabels } from '../api/room-labels';
 import {
   DAY_ORDER,
   DAY_SHORT,
@@ -181,16 +182,25 @@ interface ScheduleGroup {
   items: Schedule[];
 }
 
+const roomsOf = (s: Pick<Schedule, 'entities'>): string[] => [...new Set(s.entities.map((e) => e.area_id).filter((x): x is string => !!x))];
 const MANY = tr('כמה אזורים');
 const NONE = tr('ללא אזור');
 
-function groupLabel(s: Schedule, group: ListGroup): string {
-  if (group === 'area' || group === 'floor') {
-    const own = s.target ? s.target.places.map((p) => (group === 'area' ? p.name : p.floor_name)) : s.entities.map((e) => (group === 'area' ? e.area_name : e.floor_name));
-    const names = [...new Set(own.filter((x): x is string => !!x))];
-    if (names.length === 1) return names[0];
-    if (names.length > 1) return group === 'area' ? MANY : tr('כמה קומות');
-    return group === 'area' ? NONE : tr('ללא קומה');
+/** The rooms that the schedules touch: of their devices, and the ones that are the place of a schedule. */
+const roomRows = (items: readonly Pick<Schedule, 'entities' | 'target'>[]) =>
+  items.flatMap((s) => [...s.entities, ...(s.target?.places ?? []).filter((p) => p.kind === 'area' && p.state !== 'gone').map((p) => ({ area_id: p.id, area_name: p.name, floor_name: p.floor_name }))]);
+
+/** `rooms`: the rooms of the whole list, told apart (roomLabels). */
+function groupLabel(s: Schedule, group: ListGroup, rooms: ReadonlyMap<string, string>): string {
+  if (group === 'area') {
+    const [place, ...more] = s.target?.places ?? [];
+    if (place) return more.length ? MANY : (place.kind === 'area' ? rooms.get(place.id) : null) ?? place.name;
+    const ids = roomsOf(s);
+    return ids.length === 1 ? rooms.get(ids[0]) ?? NONE : ids.length ? MANY : NONE;
+  }
+  if (group === 'floor') {
+    const names = [...new Set((s.target?.places ?? s.entities).map((x) => x.floor_name).filter((x): x is string => !!x))];
+    return names.length === 1 ? names[0] : names.length ? tr('כמה קומות') : tr('ללא קומה');
   }
   if (group === 'tag') return s.tags[0] ?? tr('ללא תג');
   return s.enabled ? tr('פעילים') : tr('מושבתים');
@@ -200,9 +210,10 @@ function groupLabel(s: Schedule, group: ListGroup): string {
  * ("כמה אזורים", "ללא ...") go last, and with the state grouping "פעילים" comes first. */
 export function groupSchedules(items: Schedule[], group: ListGroup): ScheduleGroup[] {
   if (!group) return [{ key: '', label: '', items }];
+  const rooms = roomLabels(roomRows(items));
   const map = new Map<string, Schedule[]>();
   for (const s of items) {
-    const label = groupLabel(s, group);
+    const label = groupLabel(s, group, rooms);
     map.set(label, [...(map.get(label) ?? []), s]);
   }
   const catchAll = new Set([MANY, NONE, tr('כמה קומות'), tr('ללא קומה'), tr('ללא תג')]);
@@ -218,18 +229,8 @@ interface FilterOption {
 
 /** The areas / floors the visible schedules touch (their devices' own), for the toolbar's selects. */
 export function placeOptions(items: Schedule[], kind: 'area' | 'floor'): FilterOption[] {
-  const seen = new Map<string, string>();
-  for (const s of items) {
-    for (const p of s.target?.places ?? []) {
-      if (kind === 'floor' && p.floor_id && p.floor_name) seen.set(p.floor_id, p.floor_name);
-      if (kind === 'area' && p.kind === 'area' && p.state !== 'gone') seen.set(p.id, p.name);
-    }
-    for (const e of s.entities) {
-      const id = kind === 'area' ? e.area_id : e.floor_id;
-      const name = kind === 'area' ? e.area_name : e.floor_name;
-      if (id && name) seen.set(id, name);
-    }
-  }
+  const seen = kind === 'area' ? roomLabels(roomRows(items)) : new Map<string, string>();
+  if (kind === 'floor') for (const x of items.flatMap((s) => [...s.entities, ...(s.target?.places ?? [])])) if (x.floor_id && x.floor_name) seen.set(x.floor_id, x.floor_name);
   return [...seen.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'he'));
 }
 
@@ -527,9 +528,9 @@ export function devicesLine(s: Pick<Schedule, 'entities' | 'target'> & Partial<P
   if (s.target) return scheduleTargetLine(s.target);
   if (placeUnknown(s)) return placeUnknownText();
   const names = s.entities.map((e) => e.name);
-  const areas = [...new Set(s.entities.map((e) => e.area_name).filter((x): x is string => !!x))];
+  const [room, ...more] = roomsOf(s);
   const head = names.length <= 2 ? names.join(' · ') : tr('{names} ועוד {n}', { names: names[0], n: names.length - 1 });
-  const tail = areas.length === 1 ? areas[0] : '';
+  const tail = room && !more.length ? s.entities.find((e) => e.area_id === room)?.area_name : '';
   return [head, tail].filter(Boolean).join(' · ');
 }
 

@@ -375,8 +375,21 @@ export class SystemNotifications extends LitElement {
         display: none;
       }
       .mark .nm b,
-      .scard.mark .top b {
+      .scard.mark .top b,
+      .fixed .nm b,
+      .scard.fixed .top b {
         white-space: normal;
+      }
+      .locked {
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        color: var(--dv-text-2);
+        font-size: var(--sw-fs-sm);
+        white-space: normal;
+      }
+      .locked .ic {
+        flex: none;
       }
       .mx tr.off td:not(.keep) {
         opacity: 0.45;
@@ -1227,7 +1240,10 @@ export class SystemNotifications extends LitElement {
     // SHIFT-FIXES-2820, ALERT-TYPES-ROWS-2850: an alert that this page has no controls for can still be marked for everybody, whatever its severity. Its name comes from the server
     const listed = new Set(groups.flatMap((g) => g.rows.map((x) => x.policy.source)));
     const bare = shown.filter((p) => !listed.has(p.source));
-    const marks = (g: MatrixGroup) => bare.filter((p) => (groups.find((x) => x.category === p.category) ?? groups[groups.length - 1]) === g);
+    const here = (g: MatrixGroup, locked: boolean) => bare.filter((p) => !!p.locked === locked && (groups.find((x) => x.category === p.category) ?? groups[groups.length - 1]) === g);
+    const marks = (g: MatrixGroup) => here(g, false);
+    // PASSWORD-CHANGE-2860: a notice that nobody turns off is shown, without a control
+    const lockNote = html`<span class="locked">${nIcon('lock')}${tr('תמיד פעילה. אי אפשר לכבות אותה או לשנות מי מקבל.')}</span>`;
     const mark = (p: NotifyPolicy) => html`<shift-ring-mark key=${p.source} name=${p.label ?? p.source}></shift-ring-mark>`;
     const total = shown.length;
     const ruleOnly = (src: string) => src === 'rule.alert' || SOURCE_CATALOG.find((s) => s.key === src)?.rulesOnly === true;
@@ -1241,7 +1257,8 @@ export class SystemNotifications extends LitElement {
           <td class="c keep">${this.polToggle(p)}</td>
           <td>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</td>
           <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}${marks(g).map((p) => html`<tr class="mark" data-mark-row=${p.source}>
-          <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${mark(p)}</td></tr>`)}`)}</tbody></table></div>`;
+          <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${mark(p)}</td></tr>`)}${here(g, true).map((p) => html`<tr class="fixed" data-lock-row=${p.source}>
+          <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${lockNote}</td></tr>`)}`)}</tbody></table></div>`;
     } else {
       body = html`<div class="scards">${groups.map((g) => html`${g.rows.map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
         <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>
@@ -1249,7 +1266,8 @@ export class SystemNotifications extends LitElement {
         <div class="ln"><small>${tr('מי מקבל')}</small>${this.whoSel(p)}</div>
         <shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark>
         <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}${marks(g).map((p) => html`<section class="glass scard mark" data-mark-row=${p.source}>
-        <div class="top"><span class="nm"><span class="ring">${nIcon(g.icon)}</span></span><b>${p.label ?? p.source}</b></div>${mark(p)}</section>`)}`)}</div>`;
+        <div class="top"><span class="nm"><span class="ring">${nIcon(g.icon)}</span></span><b>${p.label ?? p.source}</b></div>${mark(p)}</section>`)}${here(g, true).map((p) => html`<section class="glass scard fixed" data-lock-row=${p.source}>
+        <div class="top"><span class="nm"><span class="ring">${nIcon(g.icon)}</span></span><b>${p.label ?? p.source}</b></div>${lockNote}</section>`)}`)}</div>`;
     }
     return html`<section class="glass sec" data-set-section="sources" id="sec-sources"><header><h2>${nIcon('list')}${SECTIONS[0].label}</h2><div class="sp"><span class="tag soon">${nIcon('phone')}${tr('Companion – בקרוב')}</span><span class="tag" data-pol-count>${tr('{n} מתוך {total} פעילים', { n: enabledCount(this.policies), total })}</span></div></header>
       <div class="frow"><div class="l"><b>${tr('כשל בתזמון או באוטומציה מגיע אל')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('כשל בתזמון או באוטומציה')} value=${s.failures_audience} @change=${(ev: CustomEvent<SegmentedChange>) => this.patchSettings({ failures_audience: ev.detail.value as FailuresAudience })}

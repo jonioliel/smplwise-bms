@@ -30,6 +30,7 @@ class MeterPlace(WireModel):
     unit_id: str | None
     unit_label: str | None
     unit_kind: str | None
+    home_floor_id: str | None = None  # RENAME-PLACES-2860: the same floor in the home system, where there is one; null = its name leads to two
 
 
 # ---------------------------------------------------------------- found

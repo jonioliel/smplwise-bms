@@ -1,6 +1,8 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './sw-icon';
+import './sw-own-blocks';
+import './sw-password-change';
 import './sw-second-factor';
 import './sw-passkeys';
 import './sw-device-keys';
@@ -10,6 +12,7 @@ import { ownPasskeys } from '../api/passkeys';
 import { recoveryStatus, secondFactorStatus, type RecoveryStatus, type SecondFactorStatus } from '../api/second-factor';
 import { listDeviceKeys } from '../api/factor-screens';
 import { listAccessTokens } from '../api/access-tokens';
+import { onSession } from '../api/session';
 import { STEP_UP_VERIFIED } from '../shell/step-up';
 import { LOADING, loadFailed, readLoad, valueOf, type Load } from './load-state';
 import { t } from '../i18n/he';
@@ -48,11 +51,15 @@ const NONE: Parts = { totp: LOADING, passkeys: LOADING, deviceKeys: LOADING, tok
 @customElement('sw-account-security')
 export class SwAccountSecurity extends LitElement {
   @state() private ov: Parts | null = null;
+  /** PASSWORD-CHANGE-2860: an Arx user (their password is kept here); a person of the home system has no password block. */
+  @state() private local = false;
+  private offSession?: () => void;
 
   private onChanged = () => void this.load();
 
   connectedCallback() {
     super.connectedCallback();
+    this.offSession = onSession((v) => (this.local = v.me?.user.source === 'local'));
     void this.load();
     window.addEventListener(STEP_UP_VERIFIED, this.onChanged);
     this.addEventListener('factors-changed', this.onChanged);
@@ -62,6 +69,7 @@ export class SwAccountSecurity extends LitElement {
     window.removeEventListener(STEP_UP_VERIFIED, this.onChanged);
     this.removeEventListener('factors-changed', this.onChanged);
     super.disconnectedCallback();
+    this.offSession?.();
   }
 
   private seq = 0;
@@ -106,7 +114,9 @@ export class SwAccountSecurity extends LitElement {
 
   render() {
     return html`
+      <sw-own-blocks></sw-own-blocks>
       ${this.renderOverview()}
+      ${this.local ? html`<section data-sec-block="password"><sw-password-change></sw-password-change></section>` : nothing}
       <section data-sec-block="totp" aria-labelledby="h-totp"><h3 id="h-totp">${tr('אפליקציית אימות וקודי שחזור')}</h3><sw-second-factor></sw-second-factor></section>
       <section data-sec-block="passkeys"><sw-passkeys></sw-passkeys></section>
       <section data-sec-block="device-keys" aria-labelledby="h-dk"><h3 id="h-dk">${tr('מפתחות טלפון')}</h3><sw-device-keys></sw-device-keys></section>

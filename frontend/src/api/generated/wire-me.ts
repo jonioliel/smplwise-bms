@@ -50,6 +50,7 @@ export interface Me {
   readiness?: MeReadiness | null;
   presence_gate?: unknown;
   local_identity?: MeLocalIdentity;
+  own_blocks?: MeOwnBlock[];
   support_window?: MeSupportWindow;
   support_window_open?: MeSupportWindowOpen;
   demo: MeDemo;
@@ -107,6 +108,7 @@ export interface MeLocalIdentity {
   reset_mode: string;
   passkeys: number;
   factor_enrolled: boolean;
+  outside_actions: string[];
 }
 
 /** CR-038 section 6: the optional modules' switches and the tickets module's display name per language (tickets/naming). */
@@ -122,6 +124,14 @@ export interface MeModules {
   tenants_kind: "commercial" | "mixed" | "residential";
   tenants_count: "by_type" | "one_word";
   customers: boolean;
+}
+
+/** ARX-SYSTEM-ADMIN-2860: a block on the caller, an administrator of the home system working from inside. `DELETE /access/bindings/{id}` ends it. */
+export interface MeOwnBlock {
+  id: string;
+  role_name: string;
+  scope_name: string;
+  group: string | null;
 }
 
 /**

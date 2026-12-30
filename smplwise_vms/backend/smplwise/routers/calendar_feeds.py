@@ -47,6 +47,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 
+from .. import inside_only
 from ..auth import _track, current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, set_setting
 from ..errors import ApiError
@@ -198,7 +199,7 @@ def list_feeds(request: Request, principal: Principal = Depends(current_principa
     s = model.read_settings(conn)
     ctx, expiry = Ctx(conn, principal), _expiry_map(conn)
     return {"feeds": [_out(r, expiry, ctx) for r in store.feeds(conn)],
-            "enabled": bool(s["feeds_enabled"]), "local": not _remote(request), "default_max_age_days": s["feed_max_age_days"]}
+            "enabled": bool(s["feeds_enabled"]), "local": not inside_only.refuses(request, conn, principal, "calendar_document_switch"), "default_max_age_days": s["feed_max_age_days"]}
 
 
 @router.post("/calendar/feeds", status_code=201, **wire(W.CalFeedIssued))
@@ -272,7 +273,7 @@ def set_feed_remote(fid: str, body: Body, request: Request, principal: Principal
     administrator or the creator managing every calendar of the feed, OFF the creator or an administrator; while ON the document is
     busy-only (`detail_effective`)."""
     _need(conn, principal)
-    if _remote(request):
+    if inside_only.refuses(request, conn, principal, "calendar_document_switch"):
         raise ApiError(403, "local_only", LOCAL_ONLY_HE, details={"field": "remote"})
     _feeds_on(conn)
     d = _body(body)

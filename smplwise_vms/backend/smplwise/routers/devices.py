@@ -30,6 +30,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import Database, commit_now, get_setting, now_iso, rollback_and_restart, unlocked
@@ -40,11 +41,12 @@ from ..services import device_bulk as bulk
 from ..services import device_types
 from ..services import devices as svc
 from ..services import devices_store as store
-from ..services import building_scope, door_authority, floor_sub_areas, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, switch_protection, user_prefs
+from ..services import building_scope, door_authority, floor_sub_areas, ha_bridge, ha_client, ha_scope, ha_sync, home_screen, place_guard, place_rights, switch_protection, user_prefs
 from ..services import service_identity
 from ..services.timeutil import parse_utc
 from ..wire import devices as W
 from ..wire import wire
+from .catalog import P_CONTENT
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from ..test_reset import register_reset
 from ..error_text import tpl
@@ -113,6 +115,7 @@ def tree(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Con
         f["can_bulk"] = flags["all"] or f["floor_id"] in flags["floors"]
         for a in f["areas"]:
             a["can_bulk"] = flags["all"] or a["area_id"] in flags["areas"]
+    place_rights.offer_names(conn, principal, P_CONTENT, body["floors"])
     body["sync"] = ha_sync.STATE.as_dict()
     # owner 2026-09-30 (home redesign): the home screen's direction, widget configuration and what the widgets show - read-only
     # values of the entities the owner picked. The caller's personal override applies only while they hold
@@ -209,7 +212,7 @@ def entity_pool(principal: Principal = Depends(current_principal_ro), conn: sqli
     out = []
     for e in entities[:ENTITY_POOL_MAX]:
         row = svc.card_row(e, False)
-        out.append({"entity_id": e["entity_id"], "name": row["name"], "card": e["card"], "domain": e["domain"], "group": row.get("group"), "door": bool(row.get("door_class")), "area_id": e.get("area_id"), "area_name": e.get("area_name"), "state": e.get("state")})
+        out.append({"entity_id": e["entity_id"], "name": row["name"], "card": e["card"], "domain": e["domain"], "group": row.get("group"), "door": bool(row.get("door_class")), "area_id": e.get("area_id"), "area_name": e.get("area_name"), "floor_name": e.get("ha_floor_name"), "state": e.get("state")})
     return {"entities": out, "truncated": len(entities) > ENTITY_POOL_MAX}
 
 
@@ -254,6 +257,10 @@ def area(area_id: str, principal: Principal = Depends(current_principal_ro), con
                 r["can_control"] = False
     flags = _bulk_flags(conn, principal, reads)
     body["can_bulk"] = area_id != svc.UNASSIGNED and (flags["all"] or area_id in flags["areas"])
+    one = {"area_id": area_id}
+    place_rights.offer_names(conn, principal, P_CONTENT, [{"areas": [one]}])
+    if "can_rename" in one:
+        body["can_rename"] = True
     # CR-019: whether each switch is protected from group actions and why it would or would not be included (protected,
     # not judged yet, the door layer, alarm-managed) - shown to bulk holders, editable with system.configure
     # (PUT /devices/entities/{id}/bulk-protected)
@@ -737,6 +744,7 @@ def assign_area(entity_id: str, request: Request, principal: Principal = Depends
         raise ApiError(404, "area_not_found", "האזור לא נמצא.")
     settings = settings_of(request)
     rid = _rid(request)
+    inside_only.refuse_area(conn, principal, action="devices.assign_area", resource_type="ha_entity", resource_id=entity_id, request_id=rid)
     if principal.source not in ("ingress", "remote") and not settings.dev_user:  # CR-008: the Arx remote channel is the same HA user
         raise ApiError(403, "identity_unmapped", "לא ניתן למפות את הזהות לפעולת ההתקן.")
     secret = ha_bridge.signing_key(conn)

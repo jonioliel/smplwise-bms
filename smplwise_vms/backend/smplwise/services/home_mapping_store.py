@@ -79,11 +79,12 @@ def labels(conn: sqlite3.Connection) -> tuple[dict[str, list[str]], list[dict[st
 
 
 def platform_floors(conn: sqlite3.Connection) -> Rows:
-    return conn.execute("SELECT floor_id, name, level FROM ha_floors ORDER BY position, name").fetchall()
+    """By the platform's own names, here and in `platform_areas`: the assistant works out the building and the level from them (RENAME-PLACES-2860)."""
+    return conn.execute("SELECT floor_id, COALESCE(source_name, name) AS name, level FROM ha_floors ORDER BY position, name").fetchall()
 
 
 def platform_areas(conn: sqlite3.Connection) -> Rows:
-    return conn.execute("SELECT area_id, name, floor_id FROM ha_areas ORDER BY position, name").fetchall()
+    return conn.execute("SELECT area_id, COALESCE(source_name, name) AS name, floor_id FROM ha_areas ORDER BY position, name").fetchall()
 
 
 def known_platform_floors(conn: sqlite3.Connection) -> set[str]:

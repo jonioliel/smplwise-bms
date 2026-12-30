@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, now_iso
@@ -166,6 +167,7 @@ def set_remote_access(user_id: str, body: RemoteFlag, request: Request, principa
     known = store.user_known(conn, user_id)
     if not known:
         raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית המערכת.")
+    inside_only.refuse_about(conn, principal, request, user_id, "remote.access_flag")
     before = hua.has_flag(conn, user_id)
     if body.enabled:
         store.grant_remote_access(conn, user_id, principal.user_id, now_iso())

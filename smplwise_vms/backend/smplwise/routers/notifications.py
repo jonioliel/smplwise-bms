@@ -325,7 +325,8 @@ def _policy_view(p: dict[str, Any], audience: str = "admins") -> dict[str, Any]:
     rec = policies.effective_recipients(p, audience)
     if rec is not p.get("recipients") and p["source"] in policies.FAILURE_SOURCES:
         p = {**p, "recipients": {**rec, "locked_by": "failures_audience"}}
-    return {**p, "label": policies.BY_KEY[p["source"]].label, "subject_kind": policies.BY_KEY[p["source"]].subject, "resolves": policies.BY_KEY[p["source"]].resolves}
+    return {**p, "label": policies.BY_KEY[p["source"]].label, "subject_kind": policies.BY_KEY[p["source"]].subject, "resolves": policies.BY_KEY[p["source"]].resolves,
+            "locked": p["source"] in policies.LOCKED_SOURCES}
 
 
 @router.get("/notify/policies", **wire(W.NotifyPolicyList))
@@ -354,11 +355,13 @@ def put_policy(source: str, request: Request, body: dict[str, Any] = Body(...), 
     cur = policies.get_policy(conn, source)
     if cur is None:
         raise ApiError(404, "not_found", t("notify.source_not_found"))
+    if source in policies.LOCKED_SOURCES:  # PASSWORD-CHANGE-2860
+        raise ApiError(409, "policy_locked", t("notify.policy_locked"), details={"source": source})
     expected = _expected_revision(if_match, body.get("base_revision", body.get("revision")))
     if expected is not None and expected != cur["revision"]:
         raise ApiError(412, "settings_conflict", t("notify.policy_conflict"), details={"current_revision": cur["revision"], "sent_revision": expected})
     try:
-        cols = policies.validate_update(source, {k: v for k, v in body.items() if k not in ("source", "revision", "base_revision", "label", "subject_kind", "resolves")})
+        cols = policies.validate_update(source, {k: v for k, v in body.items() if k not in ("source", "revision", "base_revision", "label", "subject_kind", "resolves", "locked")})
     except policies.PolicyInvalid as exc:
         raise named_field_error(422, exc.code, exc.message, exc.details) from None
     if cols:

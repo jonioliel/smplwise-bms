@@ -10,6 +10,7 @@
  "backend": {
   "test_active_user_rest_2438.py": "package walk: no module reads users.active for one id outside services/active_users (CR-ACTIVE-USER-REST-2438)",
   "test_adoptr6_295.py": "package walk: only the join and its module call the resolve read",
+  "test_arx_system_admin_2860.py": "package walk: every use of is_system_admin is known (ARX-SYSTEM-ADMIN-2860)",
   "test_async_routes_hold_no_write_conn.py": "router registry: no async route depends on the write connection (CR-UPLOAD-SYNC-2436)",
   "test_async_routes_no_inline_db.py": "package walk: no async route body opens db.connection (CR-BE-GATES-2436)",
   "test_automation_blueprints_80.py": "app.routes: no door automation-block route exists",
@@ -84,6 +85,7 @@
   "test_zones_nvr.py": "app.routes: the zones endpoint has no write route",
   "test_wiskey_system_status_2520.py": "package walk: no module names a WisKey channel the registry still reserves (WISKEY-RESYNC-2520; lead decision 2.52 Q1 = a)",
   "test_i18n_errors_en_2520.py": "package walk: no mojibake Hebrew in any server source (I18N-REST-2520; listed by RELEASE-2520-TRAIN)",
+  "test_inside_only_2860.py": "package walk: every key the code asks about is in the list (ARX-SYSTEM-ADMIN-2860)",
   "test_wiskey_service_grants_v3_2520.py": "package walk: no module but the refusal table names an owner-only service-grant command (WISKEY-R8-2520; listed by RELEASE-2520-TRAIN)",
   "test_secfix_restore_settings_2520.py": "package walk: every security / remote setting the code reads is classified keep-or-travel for a restore (SEC-FIX-2520 SEC-3; listed by RELEASE-2520-TRAIN)",
   "test_fix_wiskey2_2570.py": "package walk: no product module builds the WisKey service-write journal client until a bounded close exists (FIX-WISKEY2-2570 WA2-05; listed by RELEASE-2570-TRAIN)",

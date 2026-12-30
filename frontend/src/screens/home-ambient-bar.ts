@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import './building-presence-chip';
-import { ALARM_HE } from '../api/devices';
+import { ALARM_HE } from '../api/devices-entry';
 import { createClockSubscription } from '../api/clock-ticker';
 import { calendarText, clockParts, hasValue, valueText, WEATHER_HE, type HomeConfig, type HomeData, type WidgetId, type WidgetItem } from '../api/home-config';
 import { ltrNum } from '../i18n/bidi';

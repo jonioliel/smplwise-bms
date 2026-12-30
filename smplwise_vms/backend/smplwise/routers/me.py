@@ -12,14 +12,14 @@ from fastapi import APIRouter, Depends, Query, Request, WebSocket
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
-from .. import __version__
+from .. import __version__, inside_only
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..capabilities import may_see_recorders, resolve as resolve_capabilities
 from ..db import Database, get_setting, now_iso, permission_revision
 from ..errors import forbidden, validation
 from ..i18n import localize_for
 from ..mode import installation_mode
-from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint
+from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint, role_name, scope_name
 from ..services import brand_assets, health_for_reader, page_access, page_sources, revocation
 from ..services import me_store as store
 from ..services import user_events, user_prefs
@@ -107,10 +107,17 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
             "gate": getattr(s, "gate", "") or None,
             "must_change_password": bool(cred and cred["must_change"]),
             "reset_mode": cred["reset_mode"] if cred else "manager_only",
+            # ARX-SYSTEM-ADMIN-2860: what of inside_only.py this session may do from outside; the screens show these actions
+            "outside_actions": inside_only.outside_actions(conn, principal),
             # USR2 phase 4: a usable passkey is a factor too (Q3); the shell offers the passkey section from these
             "passkeys": len(local_passkeys.usable_rows(conn, principal.user_id)),
             "factor_enrolled": local_passkeys.has_factor(conn, principal.user_id),
         }
+    from ..services import rbac_admin
+
+    if blocks := rbac_admin.own_blocks(conn, principal, request):  # ARX-SYSTEM-ADMIN-2860
+        extra["own_blocks"] = localize_for(conn, principal, [{"id": b["id"], "role_name": role_name(conn, b["role_id"]), "scope_name": scope_name(conn, b["scope_type"], b["scope_id"]),
+                                                              "group": rbac_admin._subject_name(conn, "group", b["subject_id"]) if b["subject_kind"] == "group" else None} for b in blocks])
     from ..services import support_windows
 
     extra.update(support_windows.me_block(conn, principal, installation_permissions))  # SUPPORT-WINDOW-2670

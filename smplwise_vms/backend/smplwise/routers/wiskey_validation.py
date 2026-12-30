@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn, settings_of
 from ..errors import ApiError, forbidden
@@ -63,6 +64,11 @@ def _error(exc: lv.ValidationError) -> ApiError:
     return ApiError(exc.status, exc.code, text)
 
 
+def _from_outside(auth: ia.Authority) -> bool:
+    """A real door is opened from inside only (inside_only.py, `door_test`)."""
+    return auth.principal.source in REMOTE_SOURCES and not (inside_only.ACTIONS["door_test"].open and inside_only.is_arx_admin(auth.conn, auth.principal))
+
+
 # ---------------------------------------------------------------- the page
 
 @router.get("/wiskey-validation", **wire(W.WiskeyValidationOverview))
@@ -71,7 +77,7 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
     lv.reconcile_db(_db(request))
     feed_state, served = _served(request)
     admin = is_system_admin(conn, auth.principal.user_id)
-    local = auth.principal.source not in REMOTE_SOURCES
+    local = not _from_outside(auth)
     from ..services import akuvox_readonly
 
     read_only = akuvox_readonly.read_only_ids(settings_of(request)) if admin and local else frozenset()  # review round 2 (H4)
@@ -192,7 +198,7 @@ def pulse(request: Request, body: PulseBody, auth: ia.Authority = Depends(_gate)
         audit(auth.conn, actor=auth.principal, action="wiskey.validation.pulse", decision="denied", resource_type="intercom_station", resource_id=sid,
               reason="not_system_admin", request_id=_rid(request))
         raise forbidden("פתיחת דלת בבדיקת קבלה מותרת למנהל מערכת בלבד.", permission="system_admin", target_type="intercom_station", target_id=sid)
-    if auth.principal.source in REMOTE_SOURCES:
+    if _from_outside(auth):
         raise _refuse(auth, request, sid, "remote_session", 403, "local_only", "פתיחת דלת בבדיקת קבלה אפשרית רק מחיבור מקומי, לא דרך הגישה מרחוק.")
     _state, served = _served(request)
     station = next((s for s in served if str(s.get("id")) == sid), None)

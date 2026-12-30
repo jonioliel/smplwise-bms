@@ -16,8 +16,8 @@
  * appearing), and the shell re-asks when the security area is entered. Nothing here grants anything - the pages, their
  * controls and every endpoint keep their own permission checks.
  */
-import { alarmConfig, alarmPanels } from './alarm';
-import { subscribeHa } from './ha';
+import { alarmConfig, alarmPanels } from './alarm-entry';
+import { subscribeHa } from './ha-entry';
 import { canAnywhere, can, isApi } from './session';
 import { anyPageOpen } from '../shell/page-gate';
 

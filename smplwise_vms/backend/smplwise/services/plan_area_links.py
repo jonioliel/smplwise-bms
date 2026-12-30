@@ -87,6 +87,7 @@ def table(conn: sqlite3.Connection, floor_ids: list[str] | None = None) -> dict[
     """The settings table: every room (of the given floors, or all) with its current link and the best suggestion."""
     all_areas = areas(conn)
     by_id = {a["area_id"]: a for a in all_areas}
+    source = dict(conn.execute("SELECT area_id, source_name FROM ha_areas WHERE source_name IS NOT NULL").fetchall())  # RENAME-PLACES-2860: either name may be the one on the plan
     zones = zone_rows(conn, floor_ids)
     taken: dict[tuple[str, str], str] = {}  # (floor_id, area_id) → zone_id already linked
     for z in zones:
@@ -114,7 +115,7 @@ def table(conn: sqlite3.Connection, floor_ids: list[str] | None = None) -> dict[
             for a in all_areas:
                 if (z["floor_id"], a["area_id"]) in taken:
                     continue
-                sc = score(z["name"], a["name"])
+                sc = max(score(z["name"], a["name"]), score(z["name"], source.get(a["area_id"], "")))
                 if sc and (best is None or sc > best[0] or (sc == best[0] and a["name"] < best[1]["name"])):
                     best = (sc, a)
             if best:

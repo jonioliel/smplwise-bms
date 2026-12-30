@@ -35,7 +35,7 @@ from ..config import Settings
 from ..db import Database, is_storage_full, log_storage_full, now_iso, retry_locked
 from ..errors import ApiError
 from ..test_reset import register_reset
-from . import floor_sub_areas, ha_client, ha_state_worker, loop_thread_stop, site_location
+from . import floor_sub_areas, ha_client, ha_state_worker, loop_thread_stop, place_names, site_location
 
 log = logging.getLogger("smplwise.ha")
 
@@ -549,6 +549,7 @@ def apply_structure(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None
                 if isinstance(lid, str) and lid:
                     conn.execute("INSERT OR IGNORE INTO ha_area_labels(area_id, label_id, position) VALUES (?, ?, ?)", (a["area_id"], lid, j))
     if floors is not None or areas is not None:
+        place_names.settle(conn)  # RENAME-PLACES-2860: the lists hold the platform's names
         floor_sub_areas.settle(conn)  # FLOOR-SUBAREAS-2850
 
 
@@ -1927,7 +1928,9 @@ class HaSync:
                 # a listing that failed resolves names from the mirror it keeps, not from nothing (an entity's area
                 # name and floor would otherwise be blanked until the next refresh)
                 areas = areas_listing if areas_listing is not None else [dict(r) for r in conn.execute("SELECT area_id, name, floor_id, icon FROM ha_areas")]
+                areas = place_names.shown(conn, "area", areas)  # RENAME-PLACES-2860
                 floors = floors_listing if floors_listing is not None else [dict(r) for r in conn.execute("SELECT floor_id, name, level, icon FROM ha_floors")]
+                floors = place_names.shown(conn, "floor", floors)
             maps = ha_client.registry_maps(ents, devs, areas, floors)
             items = [(k, v) for k, v in maps.items() if k.split(".", 1)[0] not in STATE_DOMAINS_SKIP]
             for chunk in _chunks(items):

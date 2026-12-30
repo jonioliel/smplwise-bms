@@ -1,7 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { parseDoorConfirmLink, type NotifySummary } from '../api/notifications';
 import type { SessionMode } from '../api/session';
-import { badgeOf, parseNotificationLink } from '../components/notify-logic';
+import { badgeOf, parseNotificationLink } from '../components/notify-logic-entry';
 
 /**
  * CR-SHELL-EXTRACT-2440 (code review 07:F24): the shell's notification wiring, moved out of shell/sw-app.ts into one controller.

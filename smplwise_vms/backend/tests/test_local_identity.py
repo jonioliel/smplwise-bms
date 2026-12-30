@@ -1,7 +1,7 @@
 """USR2 phase 1: Arx-only (local) identities through the app - negative cases first.
 
-The switch off: every new route refuses and the HA-based remote sign-in is unchanged. Then: the permission matrix, system_admin never
-assignable, one binding / no deny / no group, enumeration uniformity (status, body, the hash that ran), the delay / address / global
+The switch off: every new route refuses and the HA-based remote sign-in is unchanged. Then: the permission matrix, system_admin only
+by an appointment (test_arx_system_admin_2860.py), one binding / no deny / no group, enumeration uniformity (status, body, the hash that ran), the delay / address / global
 tiers, login CSRF, cookie flags, session persistence / rotation / revocation, the second-factor rule for administrative permissions
 (owner answer Q3), administrative-target links on the local channel only, Ingress never naming a local id, the directory-sync
 exemption (R11), passwords / tokens / typed names never in logs, audit rows or answers, and the project backup (owner answer Q8).
@@ -215,16 +215,13 @@ def test_permission_matrix(lx):
     assert r.status_code == 422
 
 
-def test_system_admin_is_never_assignable_and_one_binding_only(lx):
+def test_one_binding_only_and_a_row_behind_the_routes_grants_nothing(lx):
     lx.enable()
-    r = lx.admin.post("/api/v1/identity/local-users", json={"username": "boss", "display_name": "Boss", "role_id": "system_admin"})
-    assert r.status_code == 422 and r.json()["code"] == "role_not_allowed_for_local_user"
-    assert lx.rows("SELECT id FROM users WHERE source = 'local'") == []  # nothing half-created
     created = lx.create("maria")
     uid = created["user"]["id"]
     base = {"subject_kind": "user", "subject_id": uid, "scope_type": "installation", "scope_id": "*"}
     r = lx.admin.post("/api/v1/access/bindings", json={**base, "role_id": "system_admin"})
-    assert r.status_code == 422 and r.json()["code"] == "role_not_allowed_for_local_user"
+    assert r.status_code == 409 and r.json()["code"] == "local_user_one_binding"
     r = lx.admin.post("/api/v1/access/bindings", json={**base, "role_id": "operator"})
     assert r.status_code == 409 and r.json()["code"] == "local_user_one_binding"
     r = lx.admin.post("/api/v1/access/bindings", json={**base, "role_id": "editor", "effect": "deny"})

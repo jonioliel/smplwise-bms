@@ -6,7 +6,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-button';
 import '../components/sw-dialog';
 import { ApiError, describeError } from '../api/client';
-import { isApi, onRemote } from '../api/session';
+import { isApi, insideOnly } from '../api/session';
 import {
   APP_SIGNIN_OFF, EXCHANGE_ACCESS_MAX, appSignInBody, appSignInEnds, appSignInOf, appSignInProblem, getAppSignIn, onLocked, putAppSignIn, setAppSwitch,
   type AppSignIn, type AppSwitch,
@@ -77,7 +77,7 @@ export class SystemAppSignIn extends LitElement {
   private async save(): Promise<void> {
     this.asking = false;
     const body = appSignInBody(this.saved, this.draft);
-    if (!Object.keys(body).length || appSignInProblem(this.saved, this.draft, onRemote())) return;
+    if (!Object.keys(body).length || appSignInProblem(this.saved, this.draft, insideOnly('app_sign_in'))) return;
     this.busy = true;
     this.error = '';
     try {
@@ -112,7 +112,7 @@ export class SystemAppSignIn extends LitElement {
 
   render() {
     if (this.phase === 'hidden' || this.phase === 'loading') return nothing;
-    const remote = onRemote();
+    const remote = insideOnly('app_sign_in');
     const ro = this.phase !== 'ready' || this.busy;
     const dirty = Object.keys(appSignInBody(this.saved, this.draft)).length > 0;
     const problem = dirty ? this.problemText(remote) : '';

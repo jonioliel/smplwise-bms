@@ -248,7 +248,7 @@ test.describe('CR-HOME-MEMO: the home screen and its widgets', () => {
     expect(DA).toContain('${SKELETON_CSS}');
     expect(src('screens/devices-building-css.ts')).not.toContain('@keyframes skl-shine');
     expect(DA).not.toContain('@keyframes skl-shine');
-    expect(src('screens/devices-shared.ts')).toContain('@keyframes skl-shine');
+    expect(src('screens/devices-shared-entry.ts')).toContain('@keyframes skl-shine');
   });
 });
 

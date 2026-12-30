@@ -42890,5 +42890,152 @@
     ],
     "executed_at": "2026-12-30",
     "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
+  },
+  {
+    "id": "AT-RELEASE-2860-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2860-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2860-TRAIN"
+    ],
+    "title": "The full release gate of 2.86.0 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2860 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-ARX-SYSTEM-ADMIN-2860-1",
+    "requirement_ids": [
+      "R-ARX-SYSTEM-ADMIN-2860-1"
+    ],
+    "task_ids": [
+      "ARX-SYSTEM-ADMIN-2860"
+    ],
+    "title": "An Arx user as a system administrator",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_arx_admin_app_2860.py smplwise_vms/backend/tests/test_arx_admin_blocks_2860.py smplwise_vms/backend/tests/test_arx_admin_every_way_2860.py smplwise_vms/backend/tests/test_arx_admin_password_2860.py smplwise_vms/backend/tests/test_arx_admin_restore_2860.py smplwise_vms/backend/tests/test_arx_admin_rows_2860.py smplwise_vms/backend/tests/test_arx_system_admin_2860.py smplwise_vms/backend/tests/test_inside_only_2860.py smplwise_vms/backend/tests/test_inside_only_rest_2860.py smplwise_vms/backend/tests/test_inside_only_targets_2860.py smplwise_vms/backend/tests/test_upload_after_a_pause_2860.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-arx-system-admin-2860.spec.ts tests/unit-own-blocks-2860.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-ENTRY-SLIM-2860-1",
+    "requirement_ids": [
+      "R-ENTRY-SLIM-2860-1"
+    ],
+    "task_ids": [
+      "ENTRY-SLIM-2860"
+    ],
+    "title": "The entry chunk sheds the code that only later screens use",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-diag-tabs-2440.spec.ts tests/unit-i18n-api-2442.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-PASSWORD-CHANGE-2860-1",
+    "requirement_ids": [
+      "R-PASSWORD-CHANGE-2860-1"
+    ],
+    "task_ids": [
+      "PASSWORD-CHANGE-2860"
+    ],
+    "title": "Changing a password on request",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_password_change_2860.py smplwise_vms/backend/tests/test_password_change_notice_2860.py smplwise_vms/backend/tests/test_password_change_order_2860.py smplwise_vms/backend/tests/test_security_notice_lock_2860.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-notify-locked-2860.spec.ts tests/unit-password-change-2860.spec.ts tests/unit-local-user-create-2438.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-RENAME-PLACES-2860-1",
+    "requirement_ids": [
+      "R-RENAME-PLACES-2860-1"
+    ],
+    "task_ids": [
+      "RENAME-PLACES-2860"
+    ],
+    "title": "A name of our own for a floor or a room of the home system",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_floor_sub_areas_places_2860.py smplwise_vms/backend/tests/test_place_names_2860.py smplwise_vms/backend/tests/test_place_names_who_2860.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-place-rename-2860.spec.ts tests/unit-rooms-by-id-2860.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-SUBAREA-STATE-2860-1",
+    "requirement_ids": [
+      "R-SUBAREA-STATE-2860-1"
+    ],
+    "task_ids": [
+      "SUBAREA-STATE-2860"
+    ],
+    "title": "The row of a sub-area says whether something in it is on",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-subarea-state-2860.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
   }
 ]

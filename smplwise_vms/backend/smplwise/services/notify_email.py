@@ -69,7 +69,7 @@ from . import secret_files, shared_edit
 from . import white_label
 from .notify_channels import Channel, Dispatch, Target, record_outcome, register
 from .notify_delivery_lang import address_langs, note_in, resolve_text_in, severity_label, word
-from .notify_policy import BY_KEY
+from .notify_policy import BY_KEY, still_on
 from .notify_visibility import Reach, is_manager, principal_of
 from .timeutil import iso_utc, parse_utc, zone
 from ..db import now_iso
@@ -1188,6 +1188,7 @@ class MailJob:
     mode: str = "new"
     attempt: int = 0                      # attempts already made
     held: list[HeldItem] = field(default_factory=list)  # what a digest is made of
+    user_id: str | None = None            # PASSWORD-CHANGE-2860: a mail to this user's own address (OwnMailChannel), which need not be one of the outgoing mail
 
     def recheck(self, db: Any) -> bool:
         """Before a retry: is it still allowed to go out - configured, the address still a recipient, the notification still wanted, an
@@ -1198,6 +1199,8 @@ class MailJob:
                 cfg = load_config(conn, Path(db.path).parent)
                 if cfg is None:
                     reason = "channel_unavailable"
+                elif self.user_id is not None:
+                    reason = None if own_address(conn, self.user_id) == self.address else "no_reach"
                 elif self.address.lower() not in [a.lower() for a in cfg.recipients]:
                     reason = "no_reach"
                 elif self.kind == "single":
@@ -1217,7 +1220,7 @@ class MailJob:
                 _record(db, [did], "skipped", reason, self.attempt + 1)
         elif shut:
             _record(db, shut, "skipped", "no_reach", self.attempt + 1)
-        if refused := [nid for did, nid in items if did in shut or reason == "no_reach"]:
+        if refused := [nid for did, nid in items if did in shut or (reason == "no_reach" and self.user_id is None)]:
             mail_unsent.tell(db, refused)
         return not reason
 
@@ -1250,12 +1253,7 @@ def _wanted(conn: Any, nid: str, mode: str, address: str) -> str | None:
     n = notify._row_note(row)
     if (n["state"] == "resolved" and mode != "resolved") or (mode == "escalate" and n["state"] != "open"):
         return "no_reach"
-    pol = conn.execute("SELECT enabled, channels_json FROM notify_policies WHERE source = ?", (n["source"],)).fetchone()
-    try:
-        email_on = bool(json.loads(pol["channels_json"] or "{}").get("email")) if pol else False
-    except ValueError:
-        email_on = False
-    if pol is None or not pol["enabled"] or not email_on:
+    if not still_on(conn, n["source"], "email"):
         return "category_off"
     return None if audience_ok(conn, n, _users_of(conn, nid)) and _open_to(conn, nid, address) else "no_reach"
 
@@ -1331,7 +1329,7 @@ def run_job(notifier: Any, job: MailJob, *, cfg: Any = _LOAD, known: MailError |
             if cfg is _LOAD:
                 with db.connection(mode="read", label="notify.email.config") as conn:
                     cfg = load_config(conn, Path(db.path).parent)
-            if cfg is None or job.address.lower() not in [a.lower() for a in cfg.recipients]:
+            if cfg is None or (job.user_id is None and job.address.lower() not in [a.lower() for a in cfg.recipients]):
                 err = MailError("unavailable")
             else:
                 smtp_send(cfg, job.address, job.rendered, deadline)
@@ -1467,6 +1465,42 @@ def _run_batch_rows(worker: EmailWorker, batch: _Batch, done: set[str]) -> None:
 
 
 register(EmailChannel())
+
+
+def own_address(conn: Any, user_id: str) -> str | None:
+    """The mail address of an active user, when it is a plain one."""
+    row = conn.execute("SELECT email FROM users WHERE id = ? AND active = 1 AND deleted_at IS NULL", (user_id,)).fetchone()
+    address = str(row["email"] or "").strip() if row is not None else ""
+    return address if valid_address(address) else None
+
+
+class OwnMailChannel(Channel):
+    """PASSWORD-CHANGE-2860: a notice about the user's own account that signed their devices out (`Signal.parting`), to the user's own address and to nobody
+    else. Not registered: services/notify_channels.dispatch plans it for such a notice only. No mail server or no address = no mail."""
+
+    name = "email"
+
+    def plan(self, d: Dispatch, conn: Any) -> list[Target]:
+        uid = str(d.item["parting"].get("user_id") or "")
+        cfg = load_config(conn, _data_dir_of(conn))
+        address = own_address(conn, uid) if uid in d.users else None
+        if cfg is None or address is None:
+            return []
+        lang = d.lang(uid)
+        # `system`: a mail says its line of text for such a subject only, and this text is the server's own
+        rendered = compose_notification({**note_in(d.n, lang), "subject_kind": "system"}, mode=d.mode, tz_name=d.tz, link_base=cfg.link_base, brand=brand_assets.company_name(conn),
+                                        installer=white_label.email_line(conn), lang=lang)
+        GATE.force(1)
+        return [Target(self.name, uid, mask_address(address), "queued", None, {"address": address, "rendered": rendered})]
+
+    def send(self, notifier: Any, d: Dispatch, targets: list[Target]) -> None:
+        worker = worker_for(notifier.db)
+        for t in targets:
+            with _LOCK:
+                _LIVE.add(t.delivery_id)
+            job = MailJob(t.data["address"], [(t.delivery_id, d.nid)], t.data["rendered"], "single", d.mode, user_id=t.user_id)
+            worker.schedule(0.0, job)
+
 
 
 # ---------------------------------------------------------------- the test button

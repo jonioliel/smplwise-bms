@@ -29,6 +29,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Respons
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import Database, commit_now, get_setting, now_iso, rollback_and_restart, set_setting, unlocked
@@ -574,8 +575,9 @@ def _place_device(request: Request, conn: sqlite3.Connection, principal: Princip
     arow = rstore.ha_area(conn, area_id)
     if not arow:
         raise ApiError(404, "area_not_found", "האזור לא נמצא.")
-    settings = settings_of(request)
     rid = _rid(request)
+    inside_only.refuse_area(conn, principal, action="media.place", resource_type="media_device", resource_id=key, request_id=rid)
+    settings = settings_of(request)
     if principal.source not in ("ingress", "remote") and not settings.dev_user:
         raise ApiError(403, "identity_unmapped", "לא ניתן למפות את הזהות לפעולת ההתקן.")
     secret = ha_bridge.signing_key(conn)

@@ -445,6 +445,11 @@ AFTER_REQUIRE: dict[str, str] = {
     "services.rbac_admin.check_delegation": "the delegation limits after the route's require()",
     "routers.doors.switch_role": "access.doors.open as data, added to a role after require(rbac.roles.manage)",
     "routers.catalog.put_home_link": "a second floor's site.content.configure after the first require() (RemapGuard)",
+    # RENAME-PLACES-2860: every write of the division asks require(site.content.configure) for every site first (_require_edit)
+    "routers.floor_sub_areas._may": "what the answer names, after the route's require() for every site",
+    "routers.floor_sub_areas._require_sub_area": "the floor and rooms of the sub-area again after the route's require(); it only refuses",
+    "routers.floor_sub_areas._require_rooms": "the rooms and their floors again after the route's require(); it only refuses",
+    "routers.floor_sub_areas._require_name": "a name kept on a place out of reach, after the route's require(); it only refuses",
     "routers.catalog.delete_building": "the building's site.content.configure again after the route's require() (RemapGuard, FIX-MH01-2560)",
     "routers.catalog.delete_floor": "the floor's site.content.configure again after the route's require() (RemapGuard, FIX-MH01-2560)",
     "routers.home_mapping.apply_mapping": "a second building's site.content.configure after the first require() (RemapGuard)",

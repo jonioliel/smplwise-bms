@@ -41,7 +41,7 @@ import httpx
 from ..db import Database, get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, field_error
 from ..relay_url import check_relay_url
-from . import notify, notify_channels, notify_settings, push, unifiedpush
+from . import notify, notify_channels, notify_parting, notify_settings, push, unifiedpush
 from .notify_delivery_lang import user_langs, word
 from .notify_policy import CATEGORIES
 from .notify_visibility import Reach, principal_of
@@ -456,13 +456,19 @@ class _Job:
     endpoint: str | None = None
     p256dh: str | None = None
     auth: str | None = None
+    parting: str | None = None  # PASSWORD-CHANGE-2860: the phone this change signed out (services/notify_parting); `device_id` is empty then, so nothing is written on its row
 
     def recheck(self, db: Database) -> bool:
         with db.connection(mode="read", label="mobile_push.recheck") as conn:
             d = get_device(conn, self.device_id)
-            if d is None or d["revoked_at"] or route_of(d) != self.via:  # unregistered, or moved to the other route since: this attempt is void
+            if self.parting:
+                if not notify_parting.phone_is_free(conn, self.parting, self.relay_token, self.endpoint, self.user_id):
+                    return False
+            elif d is None or d["revoked_at"] or route_of(d) != self.via:  # unregistered, or moved to the other route since: this attempt is void
                 return False
-            if self.via == "relay":
+            if d is None:
+                pass  # signed out: the address it had
+            elif self.via == "relay":
                 self.relay_token = d["push_relay_token"]
             else:
                 self.endpoint, self.p256dh, self.auth = d["push_up_endpoint"], d["push_up_p256dh"], d["push_up_auth"]
@@ -514,6 +520,11 @@ def _dnd_holds(conn: Any, user_id: str, category: str, at: Any, tz_name: str) ->
     return home_family.dnd_active(conn, user_id, at, tz_name)
 
 
+def _parted(device: Any) -> bool:
+    """PASSWORD-CHANGE-2860: a phone the change signed out (services/notify_parting.app), not a live registration."""
+    return isinstance(device, dict) and bool(device.get("parting"))
+
+
 class AppPushChannel(notify_channels.Channel):
     name = CHANNEL
 
@@ -526,6 +537,7 @@ class AppPushChannel(notify_channels.Channel):
         for uid in d.users:
             devices = conn.execute("SELECT * FROM mobile_devices WHERE user_id = ? AND revoked_at IS NULL AND (push_relay_token IS NOT NULL OR push_up_endpoint IS NOT NULL) ORDER BY created_at",
                                    (uid,)).fetchall()
+            devices += notify_parting.app(conn, d.item, uid)  # PASSWORD-CHANGE-2860: the phones the change itself signed out
             reach = d.reach(uid)
             if reach is None or not devices:
                 continue
@@ -550,7 +562,7 @@ class AppPushChannel(notify_channels.Channel):
             if d.severity != "critical" and d.mode != "escalate" and _dnd_holds(conn, uid, d.n["category"], d.now, d.tz):  # HOME-V3-P2-2431
                 out.append(notify_channels.Target(self.name, uid, ref, "skipped", "dnd"))
                 continue
-            if d.severity != "critical" and d.mode != "escalate" and not push.take_token(uid, "app"):
+            if d.over_allowance(uid, "app"):
                 push.STATS["rate_limited"] += 1
                 out.append(notify_channels.Target(self.name, uid, ref, "skipped", "rate_limited"))
                 continue
@@ -573,6 +585,9 @@ class AppPushChannel(notify_channels.Channel):
         for t in targets:
             if t.status != "queued":
                 continue
+            if _parted(t.data["device"]):  # it may not fetch the text any more: none is kept for it, the phone shows its general notice
+                t.data["message_id"] = new_id()
+                continue
             lang = t.data.get("lang") or "he"
             own = t.data.get("own")
             key = lang if own is None else f"{lang}:{t.user_id}"
@@ -588,11 +603,13 @@ class AppPushChannel(notify_channels.Channel):
             if t.status != "queued":
                 continue
             dev = t.data["device"]
-            job = _Job(dev["id"], t.user_id or dev["user_id"], dev["push_relay_token"], t.data["message_id"], d.n["category"], "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
+            gone = _parted(dev)
+            job = _Job("" if gone else dev["id"], t.user_id or dev["user_id"], dev["push_relay_token"], t.data["message_id"], d.n["category"], "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
                        d.scratch.get("app_server") or "srv", d.nid, t.delivery_id or None, d.mode,
                        critical_alert=d.mode != "resolved" and notify_settings.critical_sound_for(d.settings, d.n.get("source"), d.n.get("category"), d.severity),
                        resolved_tone=d.mode == "resolved" and notify_settings.resolved_tone_for(d.settings, d.n.get("source"), d.n.get("category"), d.severity),
-                       in_care=d.in_care, via=route_of(dev) or "relay", endpoint=dev["push_up_endpoint"], p256dh=dev["push_up_p256dh"], auth=dev["push_up_auth"])
+                       in_care=d.in_care, via=route_of(dev) or "relay", endpoint=dev["push_up_endpoint"], p256dh=dev["push_up_p256dh"], auth=dev["push_up_auth"],
+                       parting=dev["id"] if gone else None)
             attempt_job(notifier, notifier.db, job)
 
 

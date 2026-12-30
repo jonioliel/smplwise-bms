@@ -7,13 +7,13 @@ import { uiLocale } from '../i18n/locale';
 import type { DefrostWindow, ManagedUnit, RecipientPick, RecipientsResponse, ReportRange, ReportRecipient, TempEvent, TempUnit, UnitBody, UnitKind, UnitStatus, VendorChannel } from '../api/temperature';
 import { tt, type TtKey } from '../i18n/temperature';
 import { timeText } from '../api/day-format';
+import { LOOK_OF, fmt1, hasHealthIssue } from './model-entry';
+export { TEMPERATURE_HREF, STATUS_KEY } from './model-entry';
+export { LOOK_OF, fmt1, hasHealthIssue };
 
-export const TEMPERATURE_HREF = '#/infra/temperature';
 export const MIN = 60_000;
 
 export type Look = 'ok' | 'warn' | 'alarm' | 'off' | 'idle' | 'unk';
-export const LOOK_OF: Record<UnitStatus, Look> = { ok: 'ok', warning: 'warn', alarm: 'alarm', offline: 'off', off: 'idle', unknown: 'unk' };
-export const STATUS_KEY: Record<UnitStatus, TtKey> = { ok: 'stOk', warning: 'stWarning', alarm: 'stAlarm', offline: 'stOffline', off: 'stOff', unknown: 'stUnknown' };
 export const STATUS_ICON: Record<UnitStatus, string> = { ok: 'check', warning: 'warning', alarm: 'bell', offline: 'offline', off: 'power', unknown: 'help' };
 
 /** Climate units: the words of the HVAC mode and action (unknown values are shown as they come, never guessed). */
@@ -26,13 +26,6 @@ export function hvacText(mode: string | null, action: string | null): string {
   return a && m ? `${m} · ${a}` : a || m;
 }
 export const KIND_KEY: Record<UnitKind, TtKey> = { fridge: 'kindFridge', freezer: 'kindFreezer', coldroom: 'kindColdroom', pharma: 'kindPharma', server: 'kindServer', room: 'kindRoom' };
-
-/** The temperature with one decimal and a real minus sign (−18.4). */
-export function fmt1(v: number | null | undefined): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  const r = Math.round(v * 10) / 10;
-  return (Object.is(r, -0) ? 0 : r).toFixed(1).replace('-', '−');
-}
 /** A number inside running Hebrew / Arabic text: isolated left-to-right (U+2066 .. U+2069) so "−22°–−16°" never reorders. */
 export function bidi(s: string): string {
   return `⁦${s}⁩`;
@@ -155,11 +148,6 @@ export function healthChips(u: TempUnit, lang = uiLocale()): Chip[] {
   if (h.issues.includes('recovery')) out.push({ tone: 'warn', icon: 'doorOpen', text: tt('healthRecovery'), id: 'h-recovery' });
   if (h.issues.includes('duty')) out.push({ tone: 'warn', icon: 'power', text: tt('healthDuty'), id: 'h-duty' });
   return out;
-}
-
-/** A unit with a sensor problem the operator should fix (idea 8: the "sensors offline" tile widened to sensor health). */
-export function hasHealthIssue(u: TempUnit): boolean {
-  return !!u.health && (u.health.battery_low || !!u.health.frozen_since || u.health.signal_weak);
 }
 
 // ---------------------------------------------------------------- KPI row

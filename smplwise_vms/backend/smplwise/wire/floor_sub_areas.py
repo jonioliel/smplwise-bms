@@ -18,10 +18,11 @@ class SubAreaRef(ExactModel):
 
 
 class SubArea(ExactModel):
-    """`area_ids`: its rooms on the floor now, in their order."""
+    """`area_ids`: its rooms on the floor now, in their order. `can_rename`: in the tree only, and only where this person may change it."""
     sub_area_id: str
     name: str
     area_ids: list[str]
+    can_rename: bool = None
 
 
 class SubAreaRoom(ExactModel):

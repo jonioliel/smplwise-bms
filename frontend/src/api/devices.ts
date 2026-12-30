@@ -3,13 +3,16 @@
  * counts, the building-wide counts and one area's per-domain cards. Projections of the synced HA catalogue; a state
  * change arrives through the existing /ha/ws push (api/ha.ts subscribeHa) and the screens refetch.
  */
-import { get, post, put } from './client';
+import { get, put } from './client';
 import { entityLabel } from '../i18n/entity-label';
 import type { HaSyncState } from './ha';
 import type * as Wire from './generated/wire-devices';
 import type { HomeView } from './home-config';
 import type { UnlockReason } from '../screens/lock-reason';
 import { tr } from '../i18n/msg/api-devices';
+import { HVAC_HE } from './devices-entry';
+export { getDevicesTree, TILE_KINDS, refreshDevicesFromHa, getEntityPool, ALARM_HE, alarmRank, alarmKnown, alarmWarm, mergeAlarm } from './devices-entry';
+export { HVAC_HE };
 
 export type { UnlockReason };
 
@@ -31,7 +34,7 @@ export type DeviceCounts = Omit<Wire.DeviceCounts, OptionalCounts> & Partial<Pic
  * area's own climate.* units, the room temperature (null = unknown) and the open doors / windows. K88 `map`: the plan room linked to this
  * area - "הצג על המפה"; null = not linked. */
 export interface DeviceArea extends Pick<Wire.DeviceTreeArea, 'area_id' | 'name' | 'icon' | 'floor_id' | 'has_camera'>,
-  Partial<Pick<Wire.DeviceTreeArea, 'can_bulk' | 'climate' | 'temperature' | 'open_count' | 'map'>> {
+  Partial<Pick<Wire.DeviceTreeArea, 'can_bulk' | 'can_rename' | 'climate' | 'temperature' | 'open_count' | 'map'>> {
   counts: DeviceCounts;
 }
 
@@ -39,7 +42,7 @@ export interface DeviceArea extends Pick<Wire.DeviceTreeArea, 'area_id' | 'name'
 export type ClimateSummary = Wire.DeviceClimateSummary;
 
 /** `floor_id` is an HA floor id, or `none` for the "ללא קומה" bucket of areas that belong to no floor. */
-export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'sub_areas'>> {
+export interface DeviceFloor extends Pick<Wire.DeviceTreeFloor, 'floor_id' | 'name' | 'level' | 'icon' | 'climate'>, Partial<Pick<Wire.DeviceTreeFloor, 'can_bulk' | 'can_rename' | 'sub_areas' | 'map_floors'>> {
   areas: DeviceArea[];
   counts: DeviceCounts;
 }
@@ -88,18 +91,15 @@ export interface DeviceCard extends Omit<Wire.DeviceCard, 'id' | 'entities'> {
 /** One area's cards. `floor_areas`: the areas of the same floor (this one included) for the chip row, empty for the unassigned bucket.
  * `can_bulk` (CR-007 slice 3), `can_mark_bulk_protected` (CR-019, system.configure; only for a bulk holder), `can_assign_area` (CR-007
  * slice 4: the unassigned bucket itself, system.configure). */
-export interface DeviceAreaDetail extends Pick<Wire.DeviceArea, 'area' | 'scoped'>, Partial<Pick<Wire.DeviceArea, 'can_bulk' | 'can_mark_bulk_protected' | 'can_assign_area'>> {
+export interface DeviceAreaDetail extends Pick<Wire.DeviceArea, 'area' | 'scoped'>, Partial<Pick<Wire.DeviceArea, 'can_bulk' | 'can_rename' | 'can_mark_bulk_protected' | 'can_assign_area'>> {
   floor_areas: (Omit<Wire.DeviceAreaSibling, 'counts'> & { counts: DeviceCounts })[];
   cards: Record<CardId, DeviceCard>;
   counts: DeviceCounts;
   sync: HaSyncState;
 }
 
-export const getDevicesTree = () => get<DeviceTree>('devices/tree');
-
 /** The overview tiles' kinds (owner 2026-09-29): one per building / floor counter. */
 export type TileKind = 'lights' | 'switches' | 'covers' | 'climate' | 'heating' | 'media' | 'locks' | 'alarm';
-export const TILE_KINDS: TileKind[] = ['lights', 'switches', 'covers', 'climate', 'heating', 'media', 'locks', 'alarm'];
 export type ItemsScope = 'building' | 'floor' | 'area';
 
 /** A row of the tiles' panel: the area card's own row plus its place (and, for a lock, whether this caller may unlock). */
@@ -140,8 +140,7 @@ export function itemsQuery(kind: TileKind, scope: ItemsScope = 'building', id = 
 /** "רענן מ-Home Assistant" (CR-007 HA refresh): re-read HA's entity / device / area / floor registries now.
  * `devices.read`; one per user per 10 s (429 `refresh_rate_limited`, details.retry_after_s); 503 while HA is not
  * connected. The open screens also receive the `structure_changed` push when something moved. */
-type DevicesRefreshResult = Omit<Wire.DeviceRefresh, 'sync'> & { sync: HaSyncState };
-export const refreshDevicesFromHa = () => post<DevicesRefreshResult>('devices/refresh');
+export type DevicesRefreshResult = Omit<Wire.DeviceRefresh, 'sync'> & { sync: HaSyncState };
 /** Owner rule 2026-10-20: an operator never sees a raw entity id - a row whose name is empty or is the id gets the fallback chain's label. */
 export function withFriendlyNames(d: DeviceAreaDetail): DeviceAreaDetail {
   for (const card of Object.values(d.cards ?? {})) for (const r of card?.entities ?? []) r.name = entityLabel(r);
@@ -162,7 +161,6 @@ export const getEntityRows = (ids: string[]) => get<{ entities: EntityRow[] }>(`
 export interface PoolEntity extends Omit<Wire.DevicePoolEntity, 'card'> {
   card: CardId;
 }
-export const getEntityPool = () => get<Omit<Wire.DeviceEntityPool, 'entities'> & { entities: PoolEntity[] }>('devices/entity-pool');
 
 /** CR-007 slice 4: assign an entity to an HA area (the "ללא שיוך" bucket's own action) - a Home Assistant config
  * write through the bridge, system.configure, audited. */
@@ -189,8 +187,6 @@ export function climateRange(r: Pick<DeviceRow, 'min_temp' | 'max_temp' | 'targe
   const max = r.max_temp ?? 35;
   return { min, max: max >= min ? max : min, step: r.target_temp_step && r.target_temp_step > 0 ? r.target_temp_step : 1 };
 }
-
-export const HVAC_HE: Record<string, string> = { heat: tr('חימום'), cool: tr('קירור'), heat_cool: tr('חימום/קירור'), auto: tr('אוטומטי'), dry: tr('ייבוש'), fan_only: tr('מאוורר'), off: tr('כבוי') };
 /** POLISH-LEFTOVERS-2341: the common climate fan_mode values (HA's FAN_* constants plus the usual vendor words) in Hebrew. */
 export const FAN_HE: Record<string, string> = {
   auto: tr('אוטומטי'), on: tr('פועל'), off: tr('כבוי'), low: tr('נמוך'), medium: tr('בינוני'), middle: tr('בינוני'), mid: tr('בינוני'), high: tr('גבוה'), top: tr('מרבי'),
@@ -220,37 +216,6 @@ export function climateWord(kind: ClimateChoice, value: string | null | undefine
   return map[v] ?? map[k] ?? v;
 }
 export const HVAC_ACTION_HE: Record<string, string> = { heating: tr('מחמם'), cooling: tr('מקרר'), drying: tr('מייבש'), fan: tr('מאוורר'), idle: tr('ממתין'), off: tr('כבוי'), preheating: tr('מחמם מראש'), defrosting: tr('מפשיר') };
-export const ALARM_HE: Record<string, string> = {
-  disarmed: tr('מנוטרלת'),
-  armed_home: tr('דרוכה (בית)'),
-  armed_away: tr('דרוכה (חוץ)'),
-  armed_night: tr('דרוכה (לילה)'),
-  armed_vacation: tr('דרוכה (חופשה)'),
-  armed_custom_bypass: tr('דרוכה (מותאם)'),
-  pending: tr('ממתינה'),
-  arming: tr('נדרכת…'),
-  disarming: tr('מנוטרלת…'),
-  triggered: tr('הופעלה!'),
-  unavailable: tr('לא זמינה'),
-  unknown: tr('לא ידוע'),
-};
-
-/* AREA-HONEST-COUNT-2540 (deep review SCR-09): the alarm summary of several panels / scopes - the server's rule (services/devices.py
- * ALARM_RANKS), repeated for the sums the client makes itself (several buildings, the demo trees): the most urgent KNOWN state wins -
- * triggered > pending > armed_* (or a state the table does not name) > arming > disarming > disarmed; "unknown" / "unavailable" only
- * when no state is known ("unknown" before "unavailable"). Equal ranks keep the first. */
-const ALARM_RANKS: Record<string, number> = { unavailable: 0, unknown: 1, disarmed: 2, disarming: 3, arming: 4, pending: 6, triggered: 7 };
-export function alarmRank(state: string | null | undefined): number {
-  return !state ? 1 : (ALARM_RANKS[state] ?? 5);
-}
-/** A summary state the screen can vouch for (not unknown / unavailable). */
-export const alarmKnown = (state: string | null | undefined): boolean => !!state && alarmRank(state) >= 2;
-/** A known state other than disarmed: the summary is drawn stronger ("needs a look"). An unknown state never is. */
-export const alarmWarm = (state: string | null | undefined): boolean => alarmKnown(state) && state !== 'disarmed';
-export function mergeAlarm(current: string | null, other: string | null | undefined): string | null {
-  if (!other) return current;
-  return current === null || alarmRank(other) > alarmRank(current) ? other : current;
-}
 
 /**
  * SWITCH-LIGHT-DIMMER-2331 (owner 2026-11-01): the ONE gate of every brightness slider (area tiles and rows, the lights panel, the quick

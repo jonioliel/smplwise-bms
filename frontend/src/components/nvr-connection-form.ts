@@ -19,7 +19,7 @@ import {
 import {
   addRecorder, recorderConnection, removeRecorder, saveRecorderConnection, testRecorderConnection, PRIMARY_RECORDER,
 } from '../api/recorders';
-import { can, isApi, onRemote, LOCAL_ONLY_TEXT } from '../api/session';
+import { can, isApi, insideOnly, LOCAL_ONLY_TEXT } from '../api/session';
 import { announceRestartPending } from './nvr-restart-banner';
 import { ReadBack } from './read-back';
 import { tr } from '../i18n/msg/components';
@@ -130,7 +130,7 @@ export class NvrConnectionForm extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.mq.addEventListener('change', this.onMq);
-    if (isApi() && can('system.configure') && !onRemote()) void this.load();
+    if (isApi() && can('system.configure') && !insideOnly('recorder_connection')) void this.load();
   }
 
   /** '' when the connection was read, else why not. SMALL-FINDINGS-2790: a form that is on the screen stays there when a later read fails. */
@@ -555,7 +555,7 @@ export class NvrConnectionForm extends LitElement {
 
   render() {
     if (!isApi() || !can('system.configure')) return nothing;
-    if (onRemote()) return html`<p class="note" data-nvr-local-only role="status">${LOCAL_ONLY_TEXT}</p>`;
+    if (insideOnly('recorder_connection')) return html`<p class="note" data-nvr-local-only role="status">${LOCAL_ONLY_TEXT}</p>`;
     if (this.loadState === 'loading') return html`<sw-state-panel state="loading" compact heading=${tr('קורא את פרטי החיבור…')}></sw-state-panel>`;
     if (this.loadState === 'error' || !this.view) return html`<sw-state-panel state="error" compact heading=${tr('פרטי החיבור לא נטענו')} hint=${this.loadError} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
     if (this.gone) return this.msg ? this.msgLine(this.msg) : html`<sw-state-panel state="error" compact heading=${tr('פרטי החיבור לא נטענו')} hint=${this.loadError}></sw-state-panel>`;

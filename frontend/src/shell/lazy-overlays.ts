@@ -14,7 +14,7 @@
  * long press rarely waits for the network; the prompt's is not (a closed request asks the server first anyway).
  * scripts/lazy-tags-check.mjs keeps both modules out of the entry chunk (NOT_IN_ENTRY).
  */
-import { OPEN_EVENT } from '../components/device-activity-press';
+import { OPEN_EVENT } from '../components/device-activity-press-entry';
 import { screenWarmupAllowed } from './lazy-screens';
 
 interface Overlay {
