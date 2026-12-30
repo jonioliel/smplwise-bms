@@ -39,7 +39,7 @@ test('bill estimate: a straight line from the days so far, nothing in the first 
   expect(vsLast(600, 598)).toBe('כמו בחשבון הקודם');
   expect(vsLast(600, 500)).toBe('100\u00a0₪ יותר מהחשבון הקודם');
   expect(periodName('2026-10-01', '2026-10-31')).toContain('אוקטובר');
-  expect(periodName('2026-09-15', '2026-10-14')).toBe('15.9 - 14.10');
+  expect(periodName('2026-09-15', '2026-10-14')).toBe('15.9.2026 - 14.10.2026');
 });
 
 test('water week: seven days ending today, today against the usual day', () => {

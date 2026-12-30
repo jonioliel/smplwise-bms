@@ -50,6 +50,7 @@ export const homeP3Styles = css`
   .bill-fc { display: grid; gap: 2px; margin-block-start: 10px; padding-block-start: 14px; border-block-start: 1px solid var(--hs-border); }
   .blr { grid-template-columns: minmax(0, 1fr) auto; }
   .blr .at { display: grid; gap: 4px; min-inline-size: 0; }
+  .blr .at .clamp1 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } /* BILL-YEAR-2870: two whole dates take a second line on a narrow phone, none of it is cut */
   .blr .at > .clamp1 { unicode-bidi: isolate; text-align: start; } /* a period in digits has no letter to take a direction from: the one of the page */
   /* HOME-V3-FOLLOWUP-A-2431: "הצג חשבון" (the latest bill in the card, an icon per previous bill) */
   .blr:has(.bill-open) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }

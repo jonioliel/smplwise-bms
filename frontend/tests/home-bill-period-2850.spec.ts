@@ -28,8 +28,8 @@ for (const [lang, october] of [['he', 'אוקטובר 2026'], ['en', 'October 20
   test(`${lang}: half a month is said by its days, and a whole one by its name`, async ({ page }) => {
     await open(page, lang, ['2026-11-01', '2026-11-25'], [billed('2026-10-01', '2026-10-31', 1), billed('2026-11-01', '2026-11-15', 2)]);
     const names = home(page).locator('.blr b.clamp1');
-    await expect(names).toHaveText(['1.11 - 15.11', october]);
-    await expect(home(page).locator('#main')).toContainText('1.11 - 25.11');
+    await expect(names).toHaveText(['1.11.2026 - 15.11.2026', october]);
+    await expect(home(page).locator('#main')).toContainText('1.11.2026 - 25.11.2026');
     for (const name of await names.all()) expect(await name.evaluate((e) => e.scrollWidth - e.clientWidth), 'nothing of it is cut').toBeLessThanOrEqual(1);
     // read in the direction of the page, as in the heading: the first day comes first, and the line begins where the one under it does
     const at = await names.evaluateAll((all) => all.map((e) => {

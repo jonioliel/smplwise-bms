@@ -12,7 +12,7 @@ const bill = (id: string, amount: number, state: Bill['state'], more: Partial<Bi
 test('the list of the home says that it was corrected, and no day to pay by', () => {
   const b = { state: 'issued', due_date: '2026-11-15' } as const;
   expect(billWords({ ...b, after_payment: true })).toEqual(['תוקן אחרי תשלום', 'neutral']);
-  expect(billWords(b), 'any other bill as before').toEqual(['לתשלום עד 15.11', 'warn']);
+  expect(billWords(b), 'any other bill as before').toEqual(['לתשלום עד 15.11.2026', 'warn']);
   expect(billWords({ state: 'issued', due_date: null })).toEqual(['לתשלום', 'warn']);
   expect(billWords({ state: 'paid', due_date: '2026-11-15' })).toEqual(['שולם', 'ok']);
 });

@@ -92,18 +92,20 @@ export const BILL_STATE: Record<string, [string, string]> = {
 export function billWords(b: Pick<Wire.EnergyBillSummary, 'state' | 'due_date' | 'after_payment'>): [string, string] {
   if (b.after_payment) return [tr('תוקן אחרי תשלום'), 'neutral'];
   const [text, tone] = BILL_STATE[b.state] ?? ['', 'neutral'];
-  return [b.due_date && tone === 'warn' ? text + tr(' עד {v1}.{v2}', { v1: b.due_date.slice(8, 10), v2: +b.due_date.slice(5, 7) }) : text, tone];
+  return [b.due_date && tone === 'warn' ? text + tr(' עד {day}', { day: dayName(b.due_date) }) : text, tone];
 }
 
 const HE_MONTH = new Intl.DateTimeFormat(uiLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
-/** "אוקטובר 2026" for a period that is one calendar month, else "1.9 - 30.9". */
+/** BILL-YEAR-2870 (owner answer 40b): "28.12.2026" - a day of a bill always with its year. */
+const dayName = (day: string): string => `${+day.slice(8, 10)}.${+day.slice(5, 7)}.${day.slice(0, 4)}`;
+/** "אוקטובר 2026" for a period that is one calendar month, else "1.9.2026 - 15.9.2026". */
 export function periodName(from: string, to: string): string {
   const a = new Date(from + 'T00:00:00Z');
   const b = new Date(to + 'T00:00:00Z');
   const next = new Date(b.getTime() + 86_400_000); // the day after its last one: the first of a month, when the month is all in it
   const month = a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear();
   if (month && a.getUTCDate() === 1 && next.getUTCDate() === 1) return HE_MONTH.format(a);
-  return `${a.getUTCDate()}.${a.getUTCMonth() + 1} - ${b.getUTCDate()}.${b.getUTCMonth() + 1}`;
+  return `${dayName(from)} - ${dayName(to)}`;
 }
 
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: the accounts the bill screen offers (GET energy/accounts, the generated answer): every account not paused. */

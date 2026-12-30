@@ -68,7 +68,7 @@ test('the list of the home does not ask for a paid bill again', async ({ page },
   const [fixed, usual] = [rows.filter({ hasText: '460' }), rows.filter({ hasText: '300' })];
   await expect(fixed).toContainText('תוקן אחרי תשלום');
   await expect(fixed).not.toContainText('לתשלום');
-  await expect(usual).toContainText('לתשלום עד 15.11');
+  await expect(usual).toContainText('לתשלום עד 15.11.2026');
   await settle(page);
   await shot(page, info, 'home-bills');
 });

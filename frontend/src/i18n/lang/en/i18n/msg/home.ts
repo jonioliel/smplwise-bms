@@ -417,7 +417,7 @@ export const en = {
   'בערך': 'about',
   'הצג חשבון אחרון': 'Show the latest bill',
   'חשבונות קודמים': 'Previous bills',
-  ' עד {v1}.{v2}': ' by {v1}.{v2}',
+  ' עד {day}': ' by {day}',
   'הצג חשבון {v1}': 'Show the bill of {v1}',
   'עוד אין חשבונות קודמים.': 'No previous bills yet.',
   'מוזיקה ומסכים': 'Music and screens',
