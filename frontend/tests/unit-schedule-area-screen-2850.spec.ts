@@ -662,3 +662,46 @@ test('while the server answers, the number is not the one of the choice before',
   await expect(ed.locator('[data-target]')).toContainText('בודקים מי נכלל…');
   await expect(ed.locator('[data-target-effect]')).toHaveCount(0);
 });
+
+for (const size of SIZES)
+  test(`${size.name}: a copy says that it will act by the rights of whoever makes it, with the numbers when they differ`, async ({ page }) => {
+    await boot(page, size);
+    const dana = await save(page, draft(FLOOR, [time('22:00:00')]), BY_DANA);
+    const copy = async (id: string) => {
+      await page.evaluate(async (id) => {
+        document.querySelector('schedule-actions')?.remove();
+        const el = document.body.appendChild(document.createElement('schedule-actions')) as unknown as { copy: (s: unknown) => void };
+        el.copy(await (window as unknown as Demo).store.get(id));
+      }, id);
+      const d = page.locator('schedule-actions [data-dialog="copy"]');
+      await expect(d.locator('[data-copy-name]')).toBeVisible();
+      return d;
+    };
+    const d = await copy(dana);
+    await expect(d.locator('[data-copy-rights] p')).toHaveText(['העותק יפעל לפי ההרשאות שלך.', 'התקנים שנכללים: 1 בתזמון המקורי, 5 בעותק.']);
+    expect(await fits(page)).toBe(true);
+    await shot(page, 'copy', size);
+
+    // the numbers cannot be read: the line without them
+    await page.evaluate(() => { (window as unknown as Demo).store.targetPreview = async () => { throw new Error('no connection'); }; });
+    await expect((await copy(dana)).locator('[data-copy-rights] p')).toHaveText(['העותק יפעל לפי ההרשאות שלך.']);
+  });
+
+test('a copy of my own schedule on a place, and of one on devices, says nothing of rights', async ({ page }) => {
+  await boot(page, DESKTOP);
+  for (const d of [draft(FLOOR, [time('22:00:00')]), draft(null, [time('22:00:00', { service: 'light.turn_off', entity_id: 'light.hall_1', data: {} })])]) {
+    const id = await save(page, d);
+    await page.evaluate(async (id) => {
+      const w = window as unknown as Demo & { asked: number };
+      const was = w.store.targetNow.bind(w.store);
+      w.asked = 0;
+      w.store.targetNow = async (x) => { const r = await was(x); w.asked += 1; return r; };
+      document.querySelector('schedule-actions')?.remove();
+      const s = await w.store.get(id);
+      (document.body.appendChild(document.createElement('schedule-actions')) as unknown as { copy: (s: unknown) => void }).copy(s);
+      if (s.target) while (!w.asked) await new Promise((r) => setTimeout(r, 20));
+    }, id);
+    await expect(page.locator('schedule-actions [data-copy-name]')).toBeVisible();
+    await expect(page.locator('schedule-actions [data-copy-rights]')).toHaveCount(0);
+  }
+});

@@ -248,6 +248,12 @@ export const takeoverTexts = (t: Takeover): string[] => [
   t.before === null || t.after === null ? tr('לא הצלחנו לבדוק כמה התקנים ייכללו אחרי השמירה.') : tr('התקנים שנכללים: {a} עכשיו, {b} אחרי השמירה.', { a: t.before, b: t.after }),
 ];
 
+/** The same for a copy, which belongs to whoever makes it; the numbers only when both are known and differ. */
+export const copyTexts = (before: number | null, after: number | null): string[] => [
+  tr('העותק יפעל לפי ההרשאות שלך.'),
+  ...(before === null || after === null || before === after ? [] : [tr('התקנים שנכללים: {a} בתזמון המקורי, {b} בעותק.', { a: before, b: after })]),
+];
+
 /** What each slot would do if it acted now, once for each action. */
 export function effectLines(now: TargetNow): string[] {
   const seen = new Set<Turn>();

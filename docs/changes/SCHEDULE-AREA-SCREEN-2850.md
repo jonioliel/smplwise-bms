@@ -66,8 +66,8 @@ not move under the pointer. Seen red first at 390 and 412 px; the tests open the
 - In the list of who is in, the number beside a room does not count those that were left out.
 - A connection component that is not connected is not called an old one.
 - After a check that failed there is a key to try again, in the editor, the picker and the details.
-
-A copy that is made from the list belongs to whoever copies, as before; it is not asked about.
+- **A copy** belongs to whoever makes it, and a copy of an active schedule is active at once. When another person saved the original, the copy dialog says that the copy will act by the rights
+  of whoever copies, and the two numbers when they differ. A split leaves both parts with the one who saved it, unless what the hours do is changed.
 
 ## Checks
 

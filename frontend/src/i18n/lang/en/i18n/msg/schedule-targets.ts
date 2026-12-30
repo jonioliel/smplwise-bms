@@ -122,6 +122,8 @@ export const en = {
   'לא הצלחנו לבדוק כמה התקנים ייכללו אחרי השמירה.': 'Could not check how many devices will be included after the save.',
   'התזמון יפעל לפי ההרשאות שלך': 'The schedule will act by your permissions',
   'שמירה': 'Save',
+  'העותק יפעל לפי ההרשאות שלך.': 'The copy will act by your permissions.',
+  'התקנים שנכללים: {a} בתזמון המקורי, {b} בעותק.': 'Devices included: {a} in the original schedule, {b} in the copy.',
   'רכיב החיבור לא מחובר, ולכן אי אפשר עכשיו לתזמן אזור שלם.': 'The connection component is not connected, so a whole area cannot be scheduled now.',
   'התזמון יפעל רק על התקנים שמותר לך להפעיל.': 'The schedule will act only on devices that you may operate.',
   'מסירים קודם את הסוג שנסגר.': 'First remove the type that was closed.',

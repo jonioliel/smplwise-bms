@@ -1027,6 +1027,8 @@ export class ScheduleDemoStore {
     const s = this.find(id);
     this.requireWrite(s);
     if (!this.build(s).can.copy) fail(403, 'forbidden', 'אין הרשאה לפעולה זו בהיקף המבוקש.');
+    const no = s.target ? demoRefusal(s.target, DEMO_ENTITIES, this.settings.classes) : null; // a copy is judged as a new schedule
+    if (no) fail(422, 'validation', no.message);
     const nid = newId();
     const now = new Date().toISOString();
     const c: Seed = { ...clone(s), id: nid, entity_id: `switch.schedule_${nid}`, name, source: 'arx', owner: JONI, created_at: now, updated_at: now, order: this.items.length + 1 };

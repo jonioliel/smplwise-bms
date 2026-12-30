@@ -40,9 +40,9 @@ import {
   type LoweringSummary,
   scheduleErrorText,
 } from './schedules-logic';
-import { getScheduleTarget, isMine, type SavedTargetNow } from '../api/schedule-targets';
+import { getScheduleTarget, isMine, previewTarget, type SavedTargetNow } from '../api/schedule-targets';
 import './schedule-target-section';
-import { notDoneText, placeUnknown, rightsText, runText } from './schedule-target-logic';
+import { copyTexts, membersIn, notDoneText, placeUnknown, rightsText, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
@@ -70,6 +70,9 @@ type Dialog =
 @customElement('schedule-actions')
 export class ScheduleActions extends LitElement {
   @state() private dialog: Dialog | null = null;
+  /** What a copy of a schedule on a place changes, when another person saved it. */
+  @state() private copyNote: string[] = [];
+  private copyToken = 0;
 
   static styles = [...automationsStyles, css`
     :host {
@@ -172,6 +175,25 @@ export class ScheduleActions extends LitElement {
 
   copy(s: Schedule): void {
     this.dialog = { kind: 'copy', s, name: tr('העתק של {name}', { name: s.display_name }), error: '', busy: false };
+    void this.readCopy(s);
+  }
+
+  /** A copy of a schedule on a place acts by the rights of whoever makes it, and an active one is active at once. */
+  private async readCopy(s: Schedule): Promise<void> {
+    const token = ++this.copyToken, t = s.target;
+    const say = (lines: string[]) => { if (token === this.copyToken) this.copyNote = lines; };
+    say([]);
+    if (!t) return;
+    try {
+      const now = await getScheduleTarget(s.id);
+      if (isMine(now.saved_by)) return;
+      say(copyTexts(null, null));
+      // asked as a new schedule, the way the server judges a copy
+      const next = await previewTarget({ places: t.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: t.kinds.map((k) => k.value), excluded: t.excluded, slots: t.slots });
+      say(copyTexts(membersIn(now).length, membersIn(next).length));
+    } catch {
+      say(copyTexts(null, null)); // true for whoever saved it; without a number
+    }
   }
 
   // ---------------------------------------------------------------------------- calls
@@ -311,6 +333,7 @@ export class ScheduleActions extends LitElement {
     if (d.kind === 'copy')
       return html`<sw-dialog open heading=${tr('שכפול')} data-dialog="copy" @close=${this.close}><div class="dlgform">
         <label class="fld">${tr('שם העותק')}<input class="inp" type="text" maxlength="80" .value=${live(d.name)} data-copy-name @input=${(e: Event) => (this.dialog = { ...d, name: (e.target as HTMLInputElement).value })} /></label>
+        ${this.copyNote.length ? html`<div role="status" data-copy-rights>${this.copyNote.map((x) => html`<p>${x}</p>`)}</div>` : nothing}
         ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
         ${this.buttons('copy', tr('שכפול'), tr('משכפל…'), d, () => void this.submit(), { disabled: !d.name.trim() })}
       </div></sw-dialog>`;
