@@ -23,6 +23,11 @@ from ..rbac import Evaluator, Principal
 
 NAME_MAX = 60
 _PARTS = re.compile(r"\d+|\D+")
+May = Callable[[str, str], bool]  # ("floor" | "area", id): whether a person is told of the place
+
+
+def everything(kind: str, place_id: str) -> bool:
+    return True
 
 
 def by_number(name: str) -> tuple[Any, ...]:
@@ -144,18 +149,30 @@ def settle(conn: sqlite3.Connection) -> None:
     conn.executemany("UPDATE area_sub_areas SET detached_seen_at = NULL WHERE area_id = ? AND detached_seen_at IS NOT NULL", [(a,) for ids in inside.values() for a in ids])
 
 
-def _holds(conn: sqlite3.Connection, subs: list[dict[str, Any]], floors: dict[str, str], rooms: dict[str, dict[str, Any]]) -> tuple[dict[str, list[str]], dict[str, list[str]], list[dict[str, Any]]]:
-    """(the rooms that count now, the rooms a sub-area stands for, the assignments that do not count): it stands for the ones that count now, and when its
-    floor is gone for all that it is kept for."""
-    inside, away = _members(conn, subs, rooms)
-    gone = {s["sub_area_id"] for s in subs if s["floor_id"] not in floors}
-    return inside, {s: ids + [a["area_id"] for a in away if s in gone and a["sub_area_id"] == s] for s, ids in inside.items()}, away
+def _held(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """{sub-area: every room it keeps}: also one that left its floor or is gone, which counts again when it is back."""
+    out: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT sub_area_id, area_id FROM area_sub_areas ORDER BY area_id"):
+        out.setdefault(r[0], []).append(r[1])
+    return out
+
+
+def _told(conn: sqlite3.Connection, subs: list[dict[str, Any]], may: May) -> list[dict[str, Any]]:
+    """A sub-area is told with its floor, unless it keeps rooms and none of them is told."""
+    held = _held(conn)
+    return [s for s in subs if may("floor", s["floor_id"]) and (s["sub_area_id"] not in held or any(may("area", a) for a in held[s["sub_area_id"]]))]
+
+
+def hidden_name(conn: sqlite3.Connection, floor_id: str, name: str, may: May) -> bool:
+    """Whether the name is of a sub-area of that floor that is not told."""
+    of_name = [s for s in _subs(conn) if (s["floor_id"], s["name"]) == (floor_id, name)]
+    return len(_told(conn, of_name, may)) < len(of_name)
 
 
 def places_of(conn: sqlite3.Connection, sub_area_id: str) -> list[tuple[str, str]]:
-    """("floor" | "area", id) of every place a sub-area stands on; [] when there is no such sub-area."""
-    subs = [s for s in _subs(conn) if s["sub_area_id"] == sub_area_id]
-    return [("floor", s["floor_id"]) for s in subs] + [("area", a) for ids in _holds(conn, subs, _floors(conn), _rooms(conn))[1].values() for a in ids]
+    """("floor" | "area", id) of every place a sub-area stands on, the rooms it only keeps too; [] when there is no such sub-area."""
+    floor = [("floor", s["floor_id"]) for s in _subs(conn) if s["sub_area_id"] == sub_area_id]
+    return floor + [("area", a) for a in _held(conn).get(sub_area_id, ()) if floor]
 
 
 def places_of_rooms(conn: sqlite3.Connection, area_ids: Iterable[str], sub_area_id: str | None = None) -> list[tuple[str, str]]:
@@ -165,12 +182,12 @@ def places_of_rooms(conn: sqlite3.Connection, area_ids: Iterable[str], sub_area_
     return [("floor", s["floor_id"]) for s in _subs(conn) if s["sub_area_id"] in into] + [("area", a) for a in sorted(asked)]
 
 
-def overview(conn: sqlite3.Connection, may: Callable[[str, str], bool] = lambda kind, place_id: True) -> dict[str, Any]:
+def overview(conn: sqlite3.Connection, may: May = everything) -> dict[str, Any]:
     """Every floor with its rooms and sub-areas, the rooms that left theirs and nobody read it yet, and the sub-areas whose floor is gone: of the floors
-    and the rooms that `may` ("floor" | "area", id) says. A sub-area is told with its floor, unless it holds rooms and none of them is told."""
+    and the rooms that `may` says."""
     floors, rooms, subs = _floors(conn), _rooms(conn), _subs(conn)
-    inside, holds, away = _holds(conn, subs, floors, rooms)
-    subs = [s for s in subs if may("floor", s["floor_id"]) and (not holds[s["sub_area_id"]] or any(may("area", a) for a in holds[s["sub_area_id"]]))]
+    inside, away = _members(conn, subs, rooms)
+    subs = _told(conn, subs, may)
     lost: dict[str, list[dict[str, str]]] = {}
     for s in subs:
         if s["floor_id"] not in floors:
@@ -192,6 +209,12 @@ def _get(conn: sqlite3.Connection, sub_area_id: str) -> dict[str, Any]:
     return dict(r)
 
 
+def named(conn: sqlite3.Connection, sub_area_id: str) -> tuple[str, str]:
+    """(its floor, its name); not found when there is no such sub-area."""
+    s = _get(conn, sub_area_id)
+    return s["floor_id"], s["name"]
+
+
 def _check(conn: sqlite3.Connection, floor_id: str, name: str, but: str | None = None) -> None:
     if floor_id not in _floors(conn):
         raise not_found("הקומה לא נמצאה.")
@@ -206,8 +229,9 @@ def create(conn: sqlite3.Connection, floor_id: str, name: str, by: str | None) -
     return sid
 
 
-def change(conn: sqlite3.Connection, sub_area_id: str, by: str | None, *, name: str | None = None, floor_id: str | None = None, position: int | None = None) -> dict[str, Any]:
-    """Another name, another place in the order of its floor (from 0), or another floor for one whose floor is gone. The answer: the row as it was."""
+def change(conn: sqlite3.Connection, sub_area_id: str, by: str | None, *, name: str | None = None, floor_id: str | None = None, position: int | None = None,
+           may: May = everything) -> dict[str, Any]:
+    """Another name, another place in the order of its floor (from 0, among the sub-areas that `may` tells), or another floor for one whose floor is gone. The answer: the row as it was."""
     before = _get(conn, sub_area_id)
     if floor_id is not None and floor_id != before["floor_id"] and before["floor_id"] in _floors(conn):
         raise conflict("sub_area_floor_exists", "הקומה של תת האזור קיימת, ולכן הוא נשאר בה.")
@@ -219,8 +243,9 @@ def change(conn: sqlite3.Connection, sub_area_id: str, by: str | None, *, name: 
                      (*to, to[0], now, by, sub_area_id))
         settle(conn)
     if position is not None:
-        order = [s["sub_area_id"] for s in _subs(conn) if s["floor_id"] == to[0] and s["sub_area_id"] != sub_area_id]
-        order.insert(position, sub_area_id)
+        others = [s for s in _subs(conn) if s["floor_id"] == to[0] and s["sub_area_id"] != sub_area_id]
+        order, told = ([s["sub_area_id"] for s in some] for some in (others, _told(conn, others, may)))
+        order.insert(order.index(told[position]) if position < len(told) else order.index(told[-1]) + 1 if told else len(order), sub_area_id)
         conn.executemany("UPDATE floor_sub_areas SET position = ?, updated_at = ?, updated_by = ? WHERE id = ? AND position IS NOT ?", [(i, now, by, s, i) for i, s in enumerate(order)])
     return before
 

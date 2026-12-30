@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
-from ..rbac import INSTALLATION, Evaluator, Principal, require
+from ..errors import forbidden
+from ..rbac import INSTALLATION, Evaluator, Principal, audited_refusal, require
 from ..services import building_scope
 from ..services import floor_sub_areas as svc
 from ..services import home_mapping_store as store
@@ -66,13 +67,8 @@ def _require_places(conn: sqlite3.Connection, principal: Principal, places: Iter
         require(conn, principal, P_CONTENT, scope)
 
 
-def _wrote(conn: sqlite3.Connection, principal: Principal, request: Request, action: str, sub_area_id: str | None, details: dict[str, Any]) -> None:
-    audit(conn, actor=principal, action=f"home.sub_area.{action}", decision="allowed", resource_type="sub_area", resource_id=sub_area_id or "*", request_id=_rid(request), details=details)
-
-
-@router.get("/sub-areas", **wire(W.SubAreas))
-def list_sub_areas(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    _require_edit(conn, principal)
+def _may(conn: sqlite3.Connection, principal: Principal) -> svc.May:
+    """The same question without a refusal: what the person is told of."""
     of, who = building_scope.PlaceScopes(conn).of, Evaluator(conn, principal)
     held: dict[tuple[str, str], bool] = {}
 
@@ -84,13 +80,29 @@ def list_sub_areas(principal: Principal = Depends(current_principal_ro), conn: s
                 return False
         return True
 
-    return svc.overview(conn, may)
+    return may
+
+
+def _require_name(conn: sqlite3.Connection, principal: Principal, floor_id: str, name: str, may: svc.May) -> None:
+    if svc.hidden_name(conn, floor_id, name, may):
+        raise audited_refusal(conn, principal, forbidden(permission=P_CONTENT), action=P_CONTENT, resource_type="ha_floor", resource_id=floor_id)
+
+
+def _wrote(conn: sqlite3.Connection, principal: Principal, request: Request, action: str, sub_area_id: str | None, details: dict[str, Any]) -> None:
+    audit(conn, actor=principal, action=f"home.sub_area.{action}", decision="allowed", resource_type="sub_area", resource_id=sub_area_id or "*", request_id=_rid(request), details=details)
+
+
+@router.get("/sub-areas", **wire(W.SubAreas))
+def list_sub_areas(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    _require_edit(conn, principal)
+    return svc.overview(conn, _may(conn, principal))
 
 
 @router.post("/sub-areas", status_code=201, **wire(W.SubAreaRef))
 def create_sub_area(body: SubAreaIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _require_edit(conn, principal)
     _require_places(conn, principal, [("floor", body.floor_id)])
+    _require_name(conn, principal, body.floor_id, body.name, _may(conn, principal))
     sid = svc.create(conn, body.floor_id, body.name, principal.user_id)
     _wrote(conn, principal, request, "create", sid, {"name": body.name, "floor_id": body.floor_id})
     return {"sub_area_id": sid, "name": body.name}
@@ -120,8 +132,11 @@ def detached_seen(body: RoomsSeenIn, request: Request, principal: Principal = De
 def change_sub_area(sub_area_id: str, body: SubAreaChangeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _require_edit(conn, principal)
     _require_places(conn, principal, svc.places_of(conn, sub_area_id) + ([("floor", body.floor_id)] if body.floor_id else []))
-    to = body.model_dump(exclude_none=True)
-    before = svc.change(conn, sub_area_id, principal.user_id, **to)
+    to, may = body.model_dump(exclude_none=True), _may(conn, principal)
+    if body.name or body.floor_id:
+        floor_id, name = svc.named(conn, sub_area_id)
+        _require_name(conn, principal, body.floor_id or floor_id, body.name or name, may)
+    before = svc.change(conn, sub_area_id, principal.user_id, **to, may=may)
     _wrote(conn, principal, request, "change", sub_area_id, {"before": {"name": before["name"], "floor_id": before["floor_id"]}, "after": to})
     return {"sub_area_id": sub_area_id, "name": body.name or before["name"]}
 

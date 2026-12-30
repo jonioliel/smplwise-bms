@@ -111,9 +111,6 @@ def test_a_room_that_is_gone_is_told_by_where_it_was(w):
         conn.execute("INSERT INTO home_area_links(area_id, floor_id, updated_at) VALUES ('r13', ?, ?)", (w["floor3"], now_iso()))
     sync(w["app"], [r for r in rooms() if r["area_id"] not in ("r12", "r13", "r17", "r20")])
     assert {d["area_id"] for d in told(w)["detached"]} == {"r12", "r13", "r17", "r20"}
-    assert [d["area_id"] for d in told(w, HIM)["detached"]] == [], "17 is of a sub-area whose other room is closed to him"
-    with w["app"].state.db.connection() as conn:
-        conn.execute("DELETE FROM spatial_zones WHERE ha_area_id = 'r18'")
     assert [d["area_id"] for d in told(w, HIM)["detached"]] == ["r17"]
 
 
@@ -127,3 +124,50 @@ def test_a_floor_that_is_gone_is_told_by_what_it_was_linked_to(w):
     refused(w, "PATCH", f"/{s['mixed']}", {"floor_id": "f4"})
     refused(w, "DELETE", f"/{s['south']}")
     assert c.patch(f"{URL}/{s['north']}", json={"floor_id": "f4"}, headers=HIM).status_code == 200
+
+
+@pytest.mark.parametrize("how", ["moved", "gone"])
+def test_a_sub_area_stands_for_the_rooms_it_keeps_too(w, how):
+    s = w["subs"]
+    if how == "moved":
+        sync(w["app"], rooms((20, "f3"), (18, "f3"), (19, "f3")))
+    else:
+        with w["app"].state.db.connection() as conn:
+            conn.execute("DELETE FROM ha_entities WHERE area_id IN ('r18', 'r19')")
+        sync(w["app"], [r for r in rooms((20, "f3")) if r["area_id"] not in ("r18", "r19")])
+    his = told(w, HIM)
+    assert {x["sub_area_id"]: x["area_ids"] for x in his["floors"][0]["sub_areas"]} == {s["north"]: ["r12", "r13"], s["mixed"]: ["r17"], s["empty"]: []}
+    assert his["detached"] == []
+    for sid in (s["south"], s["mixed"]):
+        refused(w, "PATCH", f"/{sid}", {"name": "אחר"})
+        refused(w, "DELETE", f"/{sid}")
+
+
+def test_the_order_is_moved_among_the_sub_areas_that_are_told(w):
+    c, s = w["c"], w["subs"]
+    for i, k in enumerate(("south", "mixed", "north", "empty")):
+        assert c.patch(f"{URL}/{s[k]}", json={"position": i}).status_code == 200
+
+    def order(headers: dict[str, str] | None = None) -> list[str]:
+        back = {v: k for k, v in s.items()}
+        return [back[x["sub_area_id"]] for x in told(w, headers)["floors"][0]["sub_areas"]]
+
+    def to(k: str, position: int) -> list[str]:
+        r = c.patch(f"{URL}/{s[k]}", json={"position": position}, headers=HIM)
+        assert r.status_code == 200, r.text
+        return order(HIM)
+
+    assert order(HIM) == ["mixed", "north", "empty"]
+    assert to("north", 2) == ["mixed", "empty", "north"]
+    assert to("north", 0) == ["north", "mixed", "empty"]
+    assert to("north", 1) == ["mixed", "north", "empty"]
+    assert to("north", 99) == ["mixed", "empty", "north"]
+    assert order()[0] == "south", "the one that is not told keeps its place"
+    assert c.patch(f"{URL}/{s['north']}", json={"position": 1}).status_code == 200 and order() == ["south", "north", "mixed", "empty"], "all of them, for whoever has them all"
+
+
+def test_a_name_that_is_not_free_is_answered_by_what_the_person_is_told(w):
+    s = w["subs"]
+    assert w["c"].post(URL, json={"floor_id": "f2", "name": "מעורב"}, headers=HIM).status_code == 409
+    refused(w, "POST", "", {"floor_id": "f2", "name": "דרום"})
+    refused(w, "PATCH", f"/{s['north']}", {"name": "דרום"})
