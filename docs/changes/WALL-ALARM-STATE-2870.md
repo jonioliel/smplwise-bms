@@ -33,7 +33,12 @@ An active alarm takes the photo frame away and wakes a sleeping display.
 - English: A wall screen can show the state of the alarm, as a small tag in the top row or as a large bar at the bottom. Off by default.
 
 ## Tests
-See the last commit of the branch and the report of the task.
+Workstation, fakes and invented names only.
+- `tests/test_wall_alarm_state_2870.py`: the default, both forms, every state, the permission, the choice, the audit rows, an older database.
+- `frontend/tests/unit-wall-alarm-2870.spec.ts`: both screens and both forms in the five states at 1920x1080, 1280x800, 1024x768 and 800x1280: whole, no overlap, no
+  scrolling; no answer from the server; four languages; the settings drawer. With `SW_SHOTS=<directory>` it also takes the pictures.
+
+NOT RUN: the whole unit and server sets, a build, the page specs on a built application, a real display.
 
 ## For the register
 WALL-ALARM-STATE-2870. To REVIEW once merged.

@@ -75,68 +75,68 @@ export const alarmChip = (a: WallAlarmShown | null) =>
 export const alarmBar = (a: WallAlarmShown | null) =>
   a?.show !== 'bar'
     ? nothing
-    : html`<div class="albar" data-wall-alarm="bar" data-al=${a.state} role="status"><sw-icon name=${ICON[a.state]}></sw-icon><span class="alw"><b>${wax(a.state)}</b><span class="nm"><bdi>${a.name || wax('noName')}</bdi>${a.state === 'offline' ? ` · ${wax('offlineMore')}` : ''}</span></span></div>`;
+    : html`<div class="albar" data-wall-alarm="bar" data-al=${a.state} role="status"><sw-icon name=${ICON[a.state]}></sw-icon><span class="alw"><b>${wax(a.state)}</b><span class="nm"><bdi>${a.name || wax('noName')}</bdi>${a.state === 'offline' ? html`<span class="more"> · ${wax('offlineMore')}</span>` : nothing}</span></span></div>`;
 
 /** The five looks. Read from across a room, so each state has a colour, an icon and a word of its own. No connection has no fill: a broken
- * outline and stripes, so nobody takes it for a disarmed alarm. `--s` is the scale of the wall display; the camera screen has none. */
+ * outline and stripes, so nobody takes it for a disarmed alarm. `--u` is one pixel at the scale of the wall display (`--s`); the camera screen has none. */
 export const alarmStyles = css`
   .al,
   .albar {
-    --k: var(--s, 1);
+    --u: calc(0.0625rem * var(--s, 1));
     box-sizing: border-box;
-    border: calc(2px * var(--k)) solid color-mix(in srgb, var(--t) 70%, transparent);
+    border: calc(2 * var(--u)) solid color-mix(in srgb, var(--t) 70%, transparent);
     background: color-mix(in srgb, var(--t) 30%, var(--sw-video-bg));
     color: var(--sw-on-video);
   }
   [data-al='armed'] {
-    --t: #4d8dff;
+    --t: var(--sw-alarm-armed);
   }
   [data-al='partial'] {
-    --t: #a78bfa;
+    --t: var(--sw-alarm-partial);
   }
   [data-al='disarmed'] {
-    --t: #34d399;
+    --t: var(--sw-alarm-disarmed);
   }
   [data-al='alarm'] {
-    --t: #ff8a80;
-    background: #c81e1e;
+    --t: var(--sw-alarm-ringing-line);
+    background: var(--sw-alarm-ringing);
     border-color: var(--t);
   }
   [data-al='offline'] {
-    --t: #f5b043;
+    --t: var(--sw-alarm-offline);
     border-style: dashed;
     border-color: var(--t);
-    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--t) 20%, transparent) 0 8px, transparent 8px 18px), var(--sw-video-bg);
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--t) 20%, transparent) 0 calc(8 * var(--u)), transparent calc(8 * var(--u)) calc(18 * var(--u))), var(--sw-video-bg);
   }
   .al {
     display: inline-flex;
     align-items: center;
     flex: none;
-    gap: calc(8px * var(--k));
-    block-size: calc(44px * var(--k));
+    gap: calc(8 * var(--u));
+    block-size: calc(44 * var(--u));
     max-inline-size: 100%;
-    padding: 0 calc(16px * var(--k));
+    padding: 0 calc(16 * var(--u));
     border-radius: var(--sw-r-pill);
-    font-size: calc(17px * var(--k));
+    font-size: calc(17 * var(--u));
     white-space: nowrap;
   }
   .al sw-icon,
   .albar sw-icon {
     flex: none;
-    inline-size: calc(20px * var(--k));
-    block-size: calc(20px * var(--k));
+    inline-size: calc(20 * var(--u));
+    block-size: calc(20 * var(--u));
     color: color-mix(in srgb, var(--t) 60%, white);
   }
   .albar sw-icon {
-    inline-size: calc(38px * var(--k));
-    block-size: calc(38px * var(--k));
+    inline-size: calc(38 * var(--u));
+    block-size: calc(38 * var(--u));
   }
   [data-al='alarm'] sw-icon {
     color: var(--sw-on-video);
   }
   .al b {
     flex: none;
-    font-size: calc(19px * var(--k));
+    font-size: calc(19 * var(--u));
     font-weight: var(--sw-fw-bold);
   }
   /* a long name is cut, the word never is */
@@ -150,9 +150,9 @@ export const alarmStyles = css`
   .albar {
     display: flex;
     align-items: center;
-    gap: calc(16px * var(--k));
+    gap: calc(16 * var(--u));
     min-inline-size: 0;
-    padding: calc(8px * var(--k)) calc(20px * var(--k));
+    padding: calc(8 * var(--u)) calc(20 * var(--u));
     border-radius: var(--sw-r-lg);
   }
   .alw {
@@ -160,16 +160,24 @@ export const alarmStyles = css`
     min-inline-size: 0;
   }
   .alw b {
-    font-size: calc(32px * var(--k));
+    font-size: calc(32 * var(--u));
     font-weight: var(--sw-fw-bold);
     line-height: 1.1;
     white-space: nowrap;
   }
   .alw .nm {
-    overflow: hidden;
-    font-size: calc(15px * var(--k));
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    min-inline-size: 0;
+    font-size: calc(15 * var(--u));
+    white-space: pre;
     opacity: 0.9;
+  }
+  .alw bdi {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .alw .more {
+    flex: none;
   }
 `;

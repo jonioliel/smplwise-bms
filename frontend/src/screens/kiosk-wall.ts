@@ -244,6 +244,9 @@ export class KioskWall extends LitElement {
     :host([data-idle]) .stats {
       opacity: 0.7;
     }
+    :host([data-idle]) :is(header, .stats):has([data-al='alarm']) {
+      opacity: 1;
+    }
     /* WALL-ANSWERS-2400 (owner 04.11, round 18 question 19): the header and the counters never shrink. The kiosk is a flex item of the
        shell's 100dvh <main> with min-block-size: 100%, so when its content is taller (a phone: wrapped header + 16:9 tiles packed
        from the top + counters) the host is held at 100dvh and its flex items shrink. The header's explicit min-block-size (48 px)
@@ -513,6 +516,24 @@ export class KioskWall extends LitElement {
       grid-template-columns: repeat(4, 1fr);
       gap: 10px;
     }
+    /* WALL-ALARM-STATE-2870: the bar of the alarm leads the counters; where five do not fit it has a row of its own */
+    .stats[data-alarm-bar] {
+      grid-template-columns: minmax(max-content, 1.7fr) repeat(4, minmax(0, 1fr));
+    }
+    .albar bdi {
+      max-inline-size: 16ch;
+    }
+    @media (max-width: 75em) {
+      .stats[data-alarm-bar] {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .albar {
+        grid-column: 1 / -1;
+      }
+      .albar bdi {
+        max-inline-size: none;
+      }
+    }
     .stat {
       background: var(--k-wash);
       border: 1px solid var(--k-line);
@@ -583,6 +604,9 @@ export class KioskWall extends LitElement {
     @media (max-width: 1023px) {
       .stats {
         grid-template-columns: repeat(2, 1fr);
+      }
+      .stats[data-alarm-bar] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
     /* the phone (mobile audit 2026-09-30): the header wraps instead of running off the screen, the tiles keep their own 16:9
@@ -707,6 +731,15 @@ export class KioskWall extends LitElement {
       transform: scale(var(--sw-press-scale, 0.97));
     }
     @media (max-width: 767px) {
+      .stats[data-alarm-bar] {
+        flex-wrap: wrap;
+      }
+      .albar {
+        flex: 1 0 100%;
+      }
+      .stats[data-alarm-bar] .stat {
+        flex: 1 1 40%;
+      }
       .stat {
         padding: 8px 12px;
       }
@@ -728,34 +761,6 @@ export class KioskWall extends LitElement {
       * {
         animation: none !important;
         transition: none !important;
-      }
-    }
-    /* WALL-ALARM-STATE-2870: the bar of the alarm leads the counters; where five do not fit it has a row of its own */
-    .stats[data-alarm-bar] {
-      grid-template-columns: 1.7fr repeat(4, 1fr);
-    }
-    @media (max-width: 1199px) {
-      .stats[data-alarm-bar] {
-        grid-template-columns: repeat(4, 1fr);
-      }
-      .albar {
-        grid-column: 1 / -1;
-      }
-    }
-    @media (max-width: 1023px) {
-      .stats[data-alarm-bar] {
-        grid-template-columns: repeat(2, 1fr);
-      }
-    }
-    @media (max-width: 767px) {
-      .stats[data-alarm-bar] {
-        flex-wrap: wrap;
-      }
-      .albar {
-        flex: 1 0 100%;
-      }
-      .stats[data-alarm-bar] .stat {
-        flex: 1 1 40%;
       }
     }
   `];

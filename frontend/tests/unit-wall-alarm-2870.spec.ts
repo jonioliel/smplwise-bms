@@ -26,7 +26,7 @@ const CONFIG = {
 };
 
 /** A screen of a wall display; `server.alarm` is what the server answers now, 'down' = no answer. */
-async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly [number, number], first: Shown, more: { config?: object; display?: boolean } = {}) {
+async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly [number, number], first: Shown, more: { config?: object; display?: boolean; lang?: 'en' | 'ar' | 'ru' } = {}) {
   const server: { alarm: Shown | 'down'; asked: number } = { alarm: first, asked: 0 };
   await page.setViewportSize({ width: w, height: h });
   await page.addInitScript(([sw, sh]) => {
@@ -36,7 +36,7 @@ async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly 
   await page.clock.install({ time: new Date(NOW) });
   const n = tag === 'sw-wall' ? 4 : 6;
   const cameras = NAMES.slice(0, n).map((name, i) => ({ id: `cam-${i}`, name, recorder_id: 'r', channel: i + 1, enabled: true, status: 'online', sort_order: i }));
-  await openForms(page, ["import '../wall/sw-wall';", "import '../screens/kiosk-wall';"], (s) => {
+  await openForms(page, ["import '../wall/sw-wall';", "import '../screens/kiosk-wall';", ...(more.lang ? ["import { ensureLangPack } from '../i18n/lang-packs';", 'Object.assign(window, { ensureLangPack });'] : [])], (s) => {
     if (s.path === 'wall/alarm') {
       server.asked += 1;
       return server.alarm === 'down' ? { status: 503, body: { code: 'busy', user_message: 'x', retryable: true, correlation_id: 'c', details: {} } } : { body: { poll_s: server.alarm ? 5 : 0, alarm: server.alarm } };
@@ -53,8 +53,13 @@ async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly 
     const s = (window as unknown as { T: { S: { session: { me: Record<string, unknown> } } } }).T.S.session;
     s.me.wall = display ? { enabled: true, profile_version: 1, desktop: true, foldable_open: 'tablet' } : null;
   }, more.display ?? true);
+  if (more.lang) await page.evaluate(async (lang) => {
+    await (window as unknown as { ensureLangPack(l: string): Promise<boolean> }).ensureLangPack(lang);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, more.lang);
   await mount(page, tag, {});
-  await expect(page.locator('sw-camera-tile')).toHaveCount(n);
+  await expect(page.locator('sw-camera-tile')).not.toHaveCount(0); // a page of the display: in portrait not all of them
   return server;
 }
 
@@ -62,7 +67,7 @@ async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly 
 const fit = (page: Page) => page.evaluate(() => {
   const host = document.querySelector('sw-wall, kiosk-wall') as HTMLElement;
   const root = host.shadowRoot as ShadowRoot;
-  const bad = [...root.querySelectorAll('.al, .al b, .albar, .alw b, .place, h1, .clock, .exit, .strip, .band, .stats, .grid, .stat')].filter((x) => {
+  const bad = [...root.querySelectorAll('.al, .al b, .albar, .alw b, .alw .more, .stat span, .place, h1, .clock, .exit, .strip, .band, .stats, .grid, .stat')].filter((x) => {
     const r = x.getBoundingClientRect();
     return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1 || (!x.matches('.place, .grid') && x.scrollWidth > x.clientWidth + 2);
   }).map((x) => x.className || x.tagName);
@@ -139,6 +144,26 @@ for (const tag of SCREENS) {
     server.alarm = null;
     await page.clock.runFor(6_000);
     await expect(page.locator('[data-wall-alarm]')).toHaveCount(0);
+  });
+}
+
+const OTHER = { en: ['Partly armed', 'Not known if it is armed'], ar: ['مفعّل جزئيًا', 'لا يُعرف إن كان مفعّلًا'], ru: ['Частично на охране', 'Неизвестно, на охране ли она'] } as const;
+for (const tag of SCREENS) for (const lang of ['en', 'ar', 'ru'] as const) {
+  test(`${tag}: in ${lang} both forms are whole on a tablet`, async ({ page }) => {
+    const server = await open(page, tag, [1024, 768], { show: 'chip', name: 'Main building', state: 'partial' }, { lang });
+    const el = page.locator('[data-wall-alarm]');
+    await expect(el.locator('b')).toHaveText(OTHER[lang][0]);
+    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
+    await picture(page, `${tag === 'sw-wall' ? 'wall' : 'cameras'}_${lang}_chip`);
+    server.alarm = { show: 'bar', name: 'Main building', state: 'partial' };
+    await page.clock.runFor(6_000);
+    await expect(el.locator('b')).toHaveText(OTHER[lang][0]);
+    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
+    await picture(page, `${tag === 'sw-wall' ? 'wall' : 'cameras'}_${lang}_bar`);
+    server.alarm = { show: 'bar', name: 'Main building', state: 'offline' };
+    await page.clock.runFor(6_000);
+    await expect(el).toContainText(OTHER[lang][1]);
+    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
   });
 }
 
