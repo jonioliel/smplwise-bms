@@ -13,7 +13,7 @@ they are smaller than the least size the product keeps. The keys are the same in
 
 ## The change
 - `components/sw-pager`: what is pressed is at least 44 px where a finger is likely (a touch screen, or a window of up to 1100 px), and at least 32 px for a mouse.
-- The key that is drawn keeps the size it had in 2.83.1, and the pager takes no more room than that. The first form of this row drew the keys themselves at 44 px; see "The second form".
+- The key that is drawn keeps the size it had in 2.83.1, and the pager takes no more room than that. The first form of this row drew the keys themselves at 44 px; see "The second form" and "The third form", which is the one that is released.
 
 ## Release notes
 - עברית: קל יותר ללחוץ באצבע על הכפתורים שמעבירים דף ברשימות.
@@ -65,3 +65,21 @@ Ran on the test server, 30.12.2026, on the code of this form:
 | the types of the app and of the tests, ESLint on the changed files | passed |
 
 The 108 spec files that meet a pager, in the tablet project and on a phone, ran after this was written: RELEASE-2850-TRAIN.md, section 8.
+
+## The third form (30.12.2026)
+The full gate of 89d8a426c7 fell in its early stage: 25,417 passed and 8 fell, all of them `page-access-worst-2770`, on a tablet and on a phone. In the second form the area that is pressed stood out by the same
+amount on every side of the key. Nobody sees it, but 2 to 5 px of it were below the pager, and in a list whose last line is the pager that counts as content that is cut off. The spec was not among those that
+ran on the second form: it was listed with the files that need no server, and those ran on a computer alone.
+
+So the area grows up and towards the number between the two keys, and never down or out at the sides. The number lets a press through to the key under it. The spec of this row now also asks for that: nothing
+below the pager or beside it, and the two keys do not meet.
+
+Ran on the test server, 30.12.2026, on the code of this form:
+
+| What | Result |
+|---|---|
+| `page-access-worst-2770`, three projects | 15 passed, 12 skipped |
+| the seven spec files of the page access, three projects | 148 passed, 41 skipped |
+| the four spec files of the five pictures | 93 passed, 3 skipped |
+
+The spec files that meet a pager, on a tablet and on a phone, those that need no server among them, ran after this was written: RELEASE-2850-TRAIN.md, section 8.

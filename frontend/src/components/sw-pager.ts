@@ -33,24 +33,33 @@ export class SwPager extends LitElement {
       text-align: center;
       unicode-bidi: isolate;
       direction: ltr;
+      pointer-events: none; /* the area of the first key reaches under it */
     }
     /* PAGER-TOUCH-2850: the button is what is pressed: never smaller than a pointer needs (32), nor than a finger needs (44) where a finger is
        likely. The key that is drawn (.key) keeps its size, and the button takes no more room than the key: a larger one made the row of the
-       pager higher, and a screen that fits its window no longer did */
+       pager higher, and a screen that fits its window no longer did. What is over the key goes up and towards the number between the keys,
+       never down or out: there it counts as content that is cut off, in a list whose last line is the pager */
     button {
       --key: var(--sw-ctl-h-md);
       --press: max(var(--sw-s-8), var(--key));
       display: grid;
-      place-items: center;
+      align-items: end;
+      justify-items: start;
       flex: none;
       inline-size: var(--press);
       block-size: var(--press);
-      margin: calc((var(--key) - var(--press)) / 2);
+      margin: 0;
+      margin-block-start: calc(var(--key) - var(--press));
+      margin-inline-end: calc(var(--key) - var(--press));
       padding: 0;
       border: 0;
       background: none;
       color: var(--sw-text-2);
       cursor: pointer;
+    }
+    .at + button {
+      justify-items: end;
+      margin-inline: calc(var(--key) - var(--press)) 0;
     }
     .key {
       box-sizing: border-box;
