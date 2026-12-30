@@ -51,8 +51,12 @@ Nobody else is given anything: people of the home system who work from outside, 
 everybody now: a system administrator is changed from inside only, and the interface for partners is turned on from inside only, as its own page says.
 A music server's address is changed together with its access token, as a recorder's address is with its password.
 
+A file is sent from outside also after a pause. How much a request may carry is decided before the sign-in is checked, by the sessions this process knows
+(`body_limit.py`), and a session was forgotten there after 15 seconds: a plan or a backup above 64 KB was then refused, for every Arx user and in the phone
+app. A session is known now until it runs out or is ended (`services/session_cache.py`, `known`); after a restart, from its first small request.
+
 ## Tests
 See the last section of the hand-over. `tests/test_arx_system_admin_2860.py`, `tests/test_inside_only_2860.py` (every action, open and closed),
 `tests/test_inside_only_targets_2860.py`, `tests/test_arx_admin_password_2860.py`, `tests/test_arx_admin_rows_2860.py`,
 `tests/test_arx_admin_blocks_2860.py`, `tests/test_arx_admin_every_way_2860.py`, `tests/test_inside_only_rest_2860.py`, `tests/test_arx_admin_app_2860.py`, `tests/test_arx_admin_restore_2860.py`,
-`frontend/tests/unit-arx-system-admin-2860.spec.ts`, `frontend/tests/unit-own-blocks-2860.spec.ts`. A real system: NOT_RUN.
+`tests/test_upload_after_a_pause_2860.py`, `frontend/tests/unit-arx-system-admin-2860.spec.ts`, `frontend/tests/unit-own-blocks-2860.spec.ts`. A real system: NOT_RUN.
