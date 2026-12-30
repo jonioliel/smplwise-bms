@@ -73,8 +73,7 @@ def _name_on_map(conn: sqlite3.Connection, principal: Principal, request: Reques
     if kind == "floor":
         catalog_store.patch_row(conn, "floors", m["id"], {"name": name}, now_iso())
     else:
-        revision = conn.execute("SELECT revision FROM spatial_zones WHERE id = ?", (m["id"],)).fetchone()[0]
-        zones_store.patch_zone(conn, m["id"], {"name": name, "revision": revision + 1, "updated_at": now_iso()})
+        zones_store.patch_zone(conn, m["id"], {"name": name, "revision": m["revision"] + 1, "updated_at": now_iso()})
     audit(conn, actor=principal, action="floor.update" if kind == "floor" else "zone.update", decision="allowed", resource_type="floor" if kind == "floor" else "zone", resource_id=m["id"],
           request_id=_rid(request), details={"name": name, "before": m["name"], "via": "home.place"})
 

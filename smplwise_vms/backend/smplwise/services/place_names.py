@@ -54,7 +54,7 @@ def on_map(conn: sqlite3.Connection, kind: Kind, place_id: str) -> dict[str, Any
         rows = conn.execute("SELECT f.id, f.name, f.id AS floor_id, b.name AS place, (SELECT COUNT(*) FROM home_floor_links o WHERE o.floor_id = f.id) = 1 AS alone FROM home_floor_links l "
                             "JOIN floors f ON f.id = l.floor_id JOIN buildings b ON b.id = f.building_id WHERE l.ha_floor_id = ? AND f.deleted_at IS NULL AND b.deleted_at IS NULL", (place_id,)).fetchall()
     else:
-        rows = conn.execute("SELECT z.id, z.name, z.floor_id, f.name AS place, 1 AS alone FROM spatial_zones z JOIN floors f ON f.id = z.floor_id "
+        rows = conn.execute("SELECT z.id, z.name, z.floor_id, z.revision, f.name AS place, 1 AS alone FROM spatial_zones z JOIN floors f ON f.id = z.floor_id "
                             "WHERE z.ha_area_id = ? AND z.deleted_at IS NULL AND f.deleted_at IS NULL", (place_id,)).fetchall()
     return dict(rows[0]) if len(rows) == 1 else None
 
