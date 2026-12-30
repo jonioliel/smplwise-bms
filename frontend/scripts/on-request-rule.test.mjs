@@ -8,7 +8,9 @@ import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { darkSkip, onRequestSpec } from './on-request-rule.mjs';
 
-const dark = (src) => Boolean(darkSkip(tseslint.parser.parseForESLint(src, { range: true, loc: true }).ast));
+// The types of the parser and of the rule are looser than those of eslint; what runs is the same.
+const parser = /** @type {any} */ (tseslint.parser);
+const dark = (src) => Boolean(darkSkip(parser.parseForESLint(src, { range: true, loc: true }).ast));
 
 test('a file that only a variable switches on is dark', () => {
   for (const src of [
@@ -39,7 +41,7 @@ test('the rule: a new file is reported, a grouped and a known one are not, a lis
     mkdirSync(join(dir, 'fixtures'), { recursive: true });
     writeFileSync(join(dir, 'fixtures', 'fixture_specs.json'), JSON.stringify({ groups: { g: { specs: { 'grouped.spec.ts': { nightly: true }, 'both.spec.ts': {} } } } }));
     writeFileSync(join(dir, 'on-request-known.json'), JSON.stringify({ files: ['old.spec.ts', 'both.spec.ts'] }));
-    const config = [{ files: ['**/*.ts'], languageOptions: { parser: tseslint.parser }, plugins: { arx: { rules: { r: onRequestSpec } } }, rules: { 'arx/r': 'error' } }];
+    const config = /** @type {any} */ ([{ files: ['**/*.ts'], languageOptions: { parser }, plugins: { arx: { rules: { r: onRequestSpec } } }, rules: { 'arx/r': 'error' } }]);
     const ids = (name, src) => new Linter({ cwd: root }).verify(src, config, { filename: join(dir, name) }).map((m) => m.messageId ?? m.message);
     const off = "test.skip(process.env.X !== '1', 'x'); test('a', () => {});";
     assert.deepEqual(ids('new.spec.ts', off), ['nobody']);

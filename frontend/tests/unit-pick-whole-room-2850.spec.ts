@@ -54,7 +54,7 @@ async function open(page: Page, size: (typeof SIZES)[number], devs: Dev[], trunc
   await page.setViewportSize(size);
   await page.route(`${ORIGIN}/**`, async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^\/app\/(api\/v1\/)?/, '');
-    if (!p) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><script type="module" src="app.js"></script></head><body></body></html>' });
+    if (!p) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="app.js"></script></head><body></body></html>' });
     if (p === 'app.js') return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: js });
     if (p === 'me') return r.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
     if (p === 'schedules/catalog') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ entities: devs.map(forSchedule), truncated }) });
@@ -259,7 +259,7 @@ for (const size of SIZES) {
       for (const p of [await schedule(page), await automation(page, HOUSE)]) {
         for (const h of await p.locator('[data-whole]').all()) {
           const b = (await h.boundingBox())!;
-          expect(b.height).toBeGreaterThanOrEqual(size.name === 'phone' ? 44 : 32);
+          expect(b.height + 0.01, 'a phone of 2.625 pixels per point gives 43.99998 for 44').toBeGreaterThanOrEqual(size.name === 'phone' ? 44 : 32);
           expect(b.x).toBeGreaterThanOrEqual(0);
           expect(b.x + b.width).toBeLessThanOrEqual(size.width);
           expect(await h.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
