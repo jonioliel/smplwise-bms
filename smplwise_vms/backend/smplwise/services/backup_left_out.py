@@ -89,7 +89,7 @@ AGAIN: dict[str, tuple[str, ...]] = {
         "tenant_app_seen", "tenant_building_links", "tenant_join_codes", "tenant_committee_devices"),
     "sign_in": (
         "auth_totp", "auth_totp_policy", "auth_factor_policy", "auth_factor_resets", "auth_mfa_seen", "auth_recovery_codes", "auth_webauthn_credentials", "auth_device_keys",
-        "auth_local_sessions", "auth_local_links", "remote_access_users", "ha_managed_users"),
+        "auth_local_sessions", "auth_local_links", "remote_access_users", "ha_managed_users", "arx_system_admins"),
     "alarm_codes": ("alarm_panel_codes", "alarm_user_policy"),
     "access_control": (
         "wiskey_station_credentials", "wiskey_station_people", "wiskey_relay_map", "wiskey_relay_map_stations", "wiskey_relay_map_exports",
