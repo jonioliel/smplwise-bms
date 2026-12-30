@@ -55,6 +55,7 @@ test('the members of a group: both people are added, and nothing is written befo
   await fits(page);
   await drawer.locator('[data-group-save-members]').click();
   // the group moves once more while the window of the impact is open: the choice stays, and is saved only after another look
+  await expect(root.locator('[data-group-impact-confirm]')).toBeVisible(); // before it the impact itself would say that the group moved, and no window opens
   group.members = group.members.filter((m) => m.id !== 'noa');
   group.revision += 1;
   await root.locator('[data-group-impact-confirm]').click();
