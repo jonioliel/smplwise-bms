@@ -61452,7 +61452,7 @@
     "test_ids": [
       "AT-RELEASE-2850-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -61465,10 +61465,11 @@
       "docs/changes/RELEASE-2850-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61503,10 +61504,11 @@
       "docs/changes/ALARM-SINCE-NOW-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61541,10 +61543,11 @@
       "docs/changes/ALARM-USER-CLEAN-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61579,10 +61582,11 @@
       "docs/changes/ALERT-TYPES-ROWS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61617,10 +61621,11 @@
       "docs/changes/AUTOMATIONS-WRITE-UNKNOWN-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61655,10 +61660,11 @@
       "docs/changes/BACKUP-SIGNIN-CHOICES-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61693,10 +61699,11 @@
       "docs/changes/BACKUP-UPLOAD-NAME-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61731,10 +61738,11 @@
       "docs/changes/BACKUP-UPLOAD-PARTS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61769,10 +61777,11 @@
       "docs/changes/BILLS-LIST-GUESS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61807,10 +61816,11 @@
       "docs/changes/CALENDAR-REST-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61845,10 +61855,11 @@
       "docs/changes/CAMERA-BIG-CSP-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61883,10 +61894,11 @@
       "docs/changes/CAMERAS-OFF-ZERO-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61921,10 +61933,11 @@
       "docs/changes/CONTACT-COMPANY-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61959,10 +61972,11 @@
       "docs/changes/CUSTOMER-NEW-SPEC-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -61997,10 +62011,11 @@
       "docs/changes/FIRE-BAR-ON-TOP-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62035,10 +62050,11 @@
       "docs/changes/FLOOR-LISTS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62073,10 +62089,11 @@
       "docs/changes/FLOOR-MAP-UNIT-NUMBERS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62111,10 +62128,11 @@
       "docs/changes/FLOOR-MAP-UNITS-REST-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62149,10 +62167,11 @@
       "docs/changes/FLOOR-SUBAREAS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62187,10 +62206,11 @@
       "docs/changes/FORM-LISTS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62225,10 +62245,11 @@
       "docs/changes/HOME-BILL-PERIOD-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62263,10 +62284,11 @@
       "docs/changes/HOME-ONCE-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62301,10 +62323,11 @@
       "docs/changes/INTAKE-LIST-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62339,10 +62362,11 @@
       "docs/changes/INTAKE-SAVE-LIMIT-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62377,10 +62401,11 @@
       "docs/changes/LIST-RATCHET-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62415,10 +62440,11 @@
       "docs/changes/MAP-STATION-DOOR-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62453,10 +62479,11 @@
       "docs/changes/NIGHTLY-SPECS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62491,10 +62518,11 @@
       "docs/changes/OPERATE-ONCE-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62529,10 +62557,11 @@
       "docs/changes/PAGER-TOUCH-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62567,10 +62596,11 @@
       "docs/changes/PICK-WHOLE-ROOM-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62605,10 +62635,11 @@
       "docs/changes/PRESENCE-COUNT-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62643,10 +62674,11 @@
       "docs/changes/RED-SPECS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62681,10 +62713,11 @@
       "docs/changes/REPORT-PAGE-PLACES-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62719,10 +62752,11 @@
       "docs/changes/RESIDENT-CARD-LOW-PHONE-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62757,10 +62791,11 @@
       "docs/changes/REVIEW-FIXES-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62795,10 +62830,11 @@
       "docs/changes/REVIEW-FIXES-UI-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62833,10 +62869,11 @@
       "docs/changes/ROLE-LISTS-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62871,10 +62908,11 @@
       "docs/changes/SELECT-REFUSED-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62909,10 +62947,11 @@
       "docs/changes/SELECT-SAVED-REST-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62947,10 +62986,11 @@
       "docs/changes/SELECT-SELECTED-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -62985,10 +63025,11 @@
       "docs/changes/SEND-ONCE-2820.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63023,10 +63064,11 @@
       "docs/changes/SHIFT-AREA-SWITCH-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63061,10 +63103,11 @@
       "docs/changes/SIGN-OUT-WAIT-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63099,10 +63142,11 @@
       "docs/changes/SPEC-LANE-CHECK-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63137,10 +63181,11 @@
       "docs/changes/STEP-UP-LOCAL-METHOD-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63175,10 +63220,11 @@
       "docs/changes/UPDATE-SWITCH-RESTORE-2850.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63251,10 +63297,11 @@
       "docs/changes/RELEASE-2850-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63289,10 +63336,11 @@
       "docs/changes/RELEASE-2850-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   },
   {
@@ -63327,10 +63375,11 @@
       "docs/changes/RELEASE-2850-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1"
+      "2026-12-29: Registered for 2.85.0; in the train pilot/TRAIN-2850. It was not in 2.83.1",
+      "2026-12-30: Released in 2.85.0 (tag v2.85.0). Full gate at 038a04c18e on 2026-12-30: passed; server 63,792, browser 44,224, pictures 542 and 72, no failure, ten tests flaky. (docs/changes/RELEASE-2850-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "038a04c18",
     "actual_cost_usd": null
   }
 ]

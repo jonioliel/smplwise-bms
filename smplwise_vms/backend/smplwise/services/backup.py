@@ -106,7 +106,7 @@ PROJECT_TABLES = PROJECT_TABLES + [t for t in _tenants_backup.PROJECT if t not i
 from .shifts import backup_lists as _shift_backup  # noqa: E402
 
 PROJECT_TABLES = PROJECT_TABLES + _shift_backup.PROJECT
-# SCHEDULE-AREA-TARGET-2850 (migration 0284): the places of the schedules. The home system's own backup brings a schedule back with the id of its
+# SCHEDULE-AREA-TARGET-2850 (migration 0286): the places of the schedules. The home system's own backup brings a schedule back with the id of its
 # place only, so the place has to come back too. The runs are not carried (services/backup_left_out.py).
 SCHEDULE_TARGET_TABLES = ["schedule_targets", "schedule_target_places", "schedule_target_kinds", "schedule_target_excluded", "schedule_target_members"]
 PROJECT_TABLES = PROJECT_TABLES + SCHEDULE_TARGET_TABLES

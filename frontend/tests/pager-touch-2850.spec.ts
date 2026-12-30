@@ -3,7 +3,7 @@ import { EL, open } from './electricity-ui';
 import { SKINS_UNDER_TEST } from './helpers/frozen-skins';
 
 // PAGER-TOUCH-2850: the keys that turn the pages of a list (sw-pager, one component for every list) are 44 px where a finger is likely, and never under 32 px
-// for a mouse, in every skin. The list of the electricity bills stands for all of them. Needs the Vite DEV server (the electricity harness page).
+// for a mouse, in every skin, and they take no more room than the keys that are drawn. The list of the electricity bills stands for all of them. Needs the Vite DEV server (the electricity harness page).
 //   npx playwright test tests/pager-touch-2850.spec.ts --project=desktop
 
 const WINDOWS = [
@@ -27,6 +27,17 @@ for (const w of WINDOWS) {
           const b = (await key.boundingBox())!;
           expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(w.least - 0.5);
         }
+        // the room of the pager is the room of the keys that are drawn, and not of what is pressed: the row it stands in is not made higher
+        const drawn = await pager.locator('.key').first().evaluate((el) => (el as HTMLElement).offsetHeight);
+        expect(drawn).toBeLessThanOrEqual(40);
+        expect(await pager.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeLessThanOrEqual(drawn + 1);
+        // what is pressed does not go below the pager or out at its sides, where a list that ends with it would be cut off, and the two keys do not meet
+        const out = await pager.evaluate((el) => {
+          const p = el.getBoundingClientRect(), b = [...el.shadowRoot!.querySelectorAll('button')].map((x) => x.getBoundingClientRect());
+          const [l, r] = b.sort((x, y) => x.left - y.left) as [DOMRect, DOMRect];
+          return [Math.max(l.bottom, r.bottom) - p.bottom, p.left - l.left, r.right - p.right, l.right - r.left].map((n) => Math.round(n * 10) / 10);
+        });
+        for (const n of out) expect(n).toBeLessThanOrEqual(0.5);
         await next.click();
         await expect(pager.locator('[data-pager-at]')).toHaveText(/^2 \/ \d+$/);
       });

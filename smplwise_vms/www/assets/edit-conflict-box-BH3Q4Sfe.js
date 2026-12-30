@@ -1,2 +1,0 @@
-import{b as s}from"./index-D41VHIkH.js";import"./sw-edit-conflict-Di5DSi5x.js";function a(t,i){const o=e=>({label:i.label(e),now:i.value(e,t.base)});return s`<sw-edit-conflict ?disabled=${!!i.disabled} ?refused=${!!i.refused&&t.changed.length>0} .theirs=${t.theirs.map(o)} .both=${t.both.map(e=>({key:e,...o(e),mine:i.value(e,t.mine)}))}
-    @choose=${e=>{t.choose(e.detail.key,e.detail.whose),i.chosen()}}></sw-edit-conflict>`}export{a as c};

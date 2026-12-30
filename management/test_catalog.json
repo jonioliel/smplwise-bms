@@ -41588,12 +41588,14 @@
       "bash scripts/gate/release_gate2.sh pilot/TRAIN-2850 --full"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-ALARM-SINCE-NOW-2850-1",
@@ -41612,12 +41614,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-fix-util3-2571-ui.spec.ts tests/unit-physical-press-2830.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-ALARM-USER-CLEAN-2850-1",
@@ -41636,12 +41640,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-ALERT-TYPES-ROWS-2850-1",
@@ -41661,12 +41667,14 @@
       "cd frontend && npx playwright test tests/evidence-notifications.spec.ts tests/evidence-notify-live.spec.ts tests/evidence-shift-screens-2820.spec.ts tests/lost-edits-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-AUTOMATIONS-WRITE-UNKNOWN-2850-1",
@@ -41685,12 +41693,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_automation_write_unknown_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-BACKUP-SIGNIN-CHOICES-2850-1",
@@ -41709,12 +41719,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-BACKUP-UPLOAD-NAME-2850-1",
@@ -41733,12 +41745,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_upload_name_2850.py smplwise_vms/backend/tests/test_backup.py smplwise_vms/backend/tests/test_backup_honest_2820.py smplwise_vms/backend/tests/test_backup_size_2820.py smplwise_vms/backend/tests/test_bkpfix_295.py smplwise_vms/backend/tests/test_body_limit.py smplwise_vms/backend/tests/test_once_rest_2830.py smplwise_vms/backend/tests/test_singletons_registered.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-BACKUP-UPLOAD-PARTS-2850-1",
@@ -41759,12 +41773,14 @@
       "cd frontend && npx playwright test tests/backup-upload-parts-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-BILLS-LIST-GUESS-2850-1",
@@ -41783,12 +41799,14 @@
       "cd frontend && npx playwright test tests/bills-list-guess-2850.spec.ts tests/bills-pages-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-CALENDAR-REST-2850-1",
@@ -41809,12 +41827,14 @@
       "cd frontend && npx playwright test tests/home-v3-p2.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-CAMERA-BIG-CSP-2850-1",
@@ -41833,12 +41853,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-camera-big-csp-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-CAMERAS-OFF-ZERO-2850-1",
@@ -41858,12 +41880,14 @@
       "cd frontend && npx playwright test tests/pixel-medium-rest-2540.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-CONTACT-COMPANY-2850-1",
@@ -41883,12 +41907,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-contact-company-2850.spec.ts tests/unit-select-saved-rest-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-CUSTOMER-NEW-SPEC-2850-1",
@@ -41908,12 +41934,14 @@
       "cd frontend && npx playwright test tests/evidence-customer-card-today-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FIRE-BAR-ON-TOP-2850-1",
@@ -41932,12 +41960,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-fire-bar-on-top-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FLOOR-LISTS-2850-1",
@@ -41956,12 +41986,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-lists-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FLOOR-MAP-UNIT-NUMBERS-2850-1",
@@ -41980,12 +42012,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-map-numbers-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FLOOR-MAP-UNITS-REST-2850-1",
@@ -42004,12 +42038,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-map-numbers-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FLOOR-SUBAREAS-2850-1",
@@ -42029,12 +42065,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-floor-sub-areas-filters-2850.spec.ts tests/unit-floor-sub-areas-home-2850.spec.ts tests/unit-floor-sub-areas-layout-2850.spec.ts tests/unit-floor-sub-areas-logic-2850.spec.ts tests/unit-floor-sub-areas-screens-2850.spec.ts tests/unit-floor-sub-areas-trees-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-FORM-LISTS-2850-1",
@@ -42053,12 +42091,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-form-lists-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-HOME-BILL-PERIOD-2850-1",
@@ -42078,12 +42118,14 @@
       "cd frontend && npx playwright test tests/home-bill-period-2850.spec.ts tests/home-v3-p3.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-HOME-ONCE-2850-1",
@@ -42103,12 +42145,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-once-2850.spec.ts tests/unit-home-confirm-double-2830.spec.ts tests/unit-release-2570-home-scene.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-INTAKE-LIST-2850-1",
@@ -42127,12 +42171,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-intake-list-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-INTAKE-SAVE-LIMIT-2850-1",
@@ -42151,12 +42197,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-intake-save-limit-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-LIST-RATCHET-2850-1",
@@ -42175,12 +42223,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_build_guards_2438.py smplwise_vms/backend/tests/test_release_check.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-MAP-STATION-DOOR-2850-1",
@@ -42200,12 +42250,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-operate-once-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-NIGHTLY-SPECS-2850-1",
@@ -42224,12 +42276,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_nightly_on_request_2850.py smplwise_vms/backend/tests/test_fixture_job.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-OPERATE-ONCE-2850-1",
@@ -42249,12 +42303,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-once-2850.spec.ts tests/unit-operate-once-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-PAGER-TOUCH-2850-1",
@@ -42273,12 +42329,14 @@
       "cd frontend && npx playwright test tests/pager-touch-2850.spec.ts tests/layout-electricity.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-PICK-WHOLE-ROOM-2850-1",
@@ -42298,12 +42356,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-pick-whole-idle-2850.spec.ts tests/unit-pick-whole-room-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-PRESENCE-COUNT-2850-1",
@@ -42323,12 +42383,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-presence-count-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-RED-SPECS-2850-1",
@@ -42347,12 +42409,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-operate-once-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-REPORT-PAGE-PLACES-2850-1",
@@ -42371,12 +42435,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_report_page_places_2850.py smplwise_vms/backend/tests/test_sticker_flood_2820.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-RESIDENT-CARD-LOW-PHONE-2850-1",
@@ -42395,12 +42461,14 @@
       "cd frontend && npx playwright test tests/bills-new-number-2800.spec.ts tests/customer-strip-one-frame-2820.spec.ts tests/evidence-tenants-residents-2690.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-REVIEW-FIXES-2850-1",
@@ -42419,12 +42487,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py smplwise_vms/backend/tests/test_backup_upload_name_2850.py smplwise_vms/backend/tests/test_report_page_places_2850.py smplwise_vms/backend/tests/test_review_fixes_2850.py smplwise_vms/backend/tests/test_update_switch_restore_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-REVIEW-FIXES-UI-2850-1",
@@ -42443,12 +42513,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-backup-upload-end-2850.spec.ts tests/unit-disarm-two-panels-2850.spec.ts tests/unit-emergency-never-waits-2850.spec.ts tests/unit-media-save-two-2850.spec.ts tests/unit-operate-once-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-ROLE-LISTS-2850-1",
@@ -42467,12 +42539,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-role-lists-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SELECT-REFUSED-2850-1",
@@ -42491,12 +42565,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts tests/unit-select-refused-2850.spec.ts tests/unit-select-refused-rest-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SELECT-SAVED-REST-2850-1",
@@ -42516,12 +42592,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-alarm-user-clean-2850.spec.ts tests/unit-select-refused-2850.spec.ts tests/unit-select-refused-rest-2850.spec.ts tests/unit-select-saved-rest-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SELECT-SELECTED-2850-1",
@@ -42541,12 +42619,14 @@
       "cd frontend && npx playwright test tests/select-shows-saved-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SEND-ONCE-2820-1",
@@ -42567,12 +42647,14 @@
       "cd frontend && npx playwright test tests/lost-edits-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SHIFT-AREA-SWITCH-2850-1",
@@ -42591,12 +42673,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-screens-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SIGN-OUT-WAIT-2850-1",
@@ -42616,12 +42700,14 @@
       "cd frontend && npx playwright test tests/sign-out-wait-2850.spec.ts tests/evidence-arx-sessions.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-SPEC-LANE-CHECK-2850-1",
@@ -42641,12 +42727,14 @@
       "cd frontend && npx playwright test tests/evidence-plan-package.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-STEP-UP-LOCAL-METHOD-2850-1",
@@ -42666,12 +42754,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-local-code-note-2850.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-UPDATE-SWITCH-RESTORE-2850-1",
@@ -42690,12 +42780,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_backup_keeps_rules_2850.py smplwise_vms/backend/tests/test_backup_signin_choices_2850.py smplwise_vms/backend/tests/test_update_switch_restore_2850.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-UPGRADE-REHEARSAL-2850-1",
@@ -42738,12 +42830,14 @@
       "cd frontend && npx playwright test tests/bill-no-pay-details-2830.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-RESTORE-ONE-MESSAGE-2850-1",
@@ -42762,12 +42856,14 @@
       "cd frontend && npx playwright test tests/backup-restore-stopped-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   },
   {
     "id": "AT-TESTS-YEAR-TURN-2850-1",
@@ -42786,11 +42882,13 @@
       "cd frontend && npx playwright test tests/customer-amounts-2790.spec.ts tests/customer-figures-2800.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-29 for 2.85.0."
+    "status": "PASS",
+    "commit": "038a04c18",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2850-TRAIN.md section 8; tag v2.85.0"
+    ],
+    "executed_at": "2026-12-30",
+    "notes": "Registered 2026-12-29 for 2.85.0. | 2026-12-30: PASS recorded from the release gate at 038a04c18."
   }
 ]

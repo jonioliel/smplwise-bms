@@ -140,7 +140,12 @@ for (const [name, use] of [['computer', PC], ['tablet', { viewport: { width: 102
       expect([s.desktop, s.phone]).toEqual([null, null]);
       if (name !== 'phone') await expect(page.locator('[data-tile-sub="s2"] [aria-expanded]')).toContainText('3 חדרים');
       await edit(page);
-      expect(await places(page)).toEqual(first);
+      const again = await places(page);
+      expect(Object.keys(again)).toEqual(Object.keys(first)); // every room, in the same order
+      await expect(item(page, 'r18')).not.toHaveClass(/lay-hidden/);
+      // the note of the reset is one more line on the screen, and a tablet then draws its tiles in three columns and not in two, so that nothing
+      // scrolls; the editor starts from what is drawn
+      if (name !== 'tablet') expect(again).toEqual(first);
     });
   });
 

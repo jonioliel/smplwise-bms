@@ -1,7 +1,7 @@
 # SCHEDULE-AREA-CLIMATE - a schedule on a whole floor, sub-area or room turns air conditioners on
 
 Over `SCHEDULE-AREA-TARGET-2850` and `SCHEDULE-AREA-SCREEN-2850`. Owner answer of 30.12, which replaces the first answer of 29.12 ("air conditioners: off only"): through a place air
-conditioners are also turned on, with a mode, a temperature and a fan speed. Heating and televisions and players stay off only. No new permission, no migration, no change of the bridge.
+conditioners are also turned on, with a mode, a temperature and a fan speed. Heating and televisions and players stay off only. No new permission, no migration of its own (the tables come with 0286), no change of the bridge.
 
 ## What it does
 

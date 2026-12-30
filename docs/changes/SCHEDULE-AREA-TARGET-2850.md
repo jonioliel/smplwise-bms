@@ -1,6 +1,6 @@
 # SCHEDULE-AREA-TARGET-2850 - a schedule on a whole floor, sub-area or room
 
-Release 2.85, over the draft of 2.85. Server and bridge 0.11.0; the screen is a branch of its own. Migration 0284. No new permission. Owner approval of the mockup:
+Release 2.85, over the draft of 2.85. Server and bridge 0.11.0; the screen is a branch of its own. Migration 0286 (0284 on the first branch). No new permission. Owner approval of the mockup:
 29.12, with four answers (below).
 
 ## What it does

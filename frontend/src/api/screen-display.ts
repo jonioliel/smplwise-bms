@@ -120,9 +120,6 @@ export async function loadScreenDisplay(): Promise<ScreenDisplay> {
 
 // ------------------------------------------------------------------------------------------------ pages
 
-/** PAGER-TOUCH-2850: how high the keys of `sw-pager` are here, for a list that keeps their place before they are drawn. The query is the one of its styles. */
-export const pagerKeyPx = (): number => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse), (max-width: 68.75em)').matches ? 44 : 34);
-
 export function pageCount(total: number, perPage: number): number {
   return Math.max(1, Math.ceil(Math.max(0, total) / Math.max(1, perPage)));
 }
@@ -196,7 +193,7 @@ export function measureFitItems(t: FitTarget): number | null {
   }
   const last = bottoms[bottoms.length - 1];
   const tail = lr.bottom - last; // the list's own padding and border under the last row
-  const pager = t.pager ? t.pager.getBoundingClientRect().bottom - lr.bottom : pagerKeyPx() + 10; // the keys and the gap over them
+  const pager = t.pager ? t.pager.getBoundingClientRect().bottom - lr.bottom : 44;
   const pad = [...(t.padded ?? []), host].reduce((n, el) => n + (el ? parseFloat(getComputedStyle(el).paddingBlockEnd) || 0 : 0), 0);
   const limit = host.getBoundingClientRect().top + host.clientHeight - tail - pager - pad; // with the screen scrolled to its top
   const scrolled = host.scrollTop;
