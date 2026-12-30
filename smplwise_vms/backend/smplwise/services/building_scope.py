@@ -75,6 +75,21 @@ def area_places(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
     return area_targets(conn, _light(conn)[0])
 
 
+def place_scopes(conn: sqlite3.Connection, kind: str, place_id: str) -> list[tuple[str, str]]:
+    """Every scope of ours the place is in: the floor of the map its floor is linked to; of a room also the floors it is drawn on, and where the
+    mapping puts it. Empty: linked to nothing of ours."""
+    if kind == "floor":
+        rows = conn.execute("SELECT floor_id FROM home_floor_links WHERE ha_floor_id = ?", (place_id,)).fetchall()
+    else:
+        rows = conn.execute("SELECT l.floor_id FROM ha_areas a JOIN home_floor_links l ON l.ha_floor_id = a.floor_id WHERE a.area_id = ? "
+                            "UNION SELECT floor_id FROM spatial_zones WHERE ha_area_id = ? AND deleted_at IS NULL", (place_id, place_id)).fetchall()
+    live = _live_floors(conn)
+    out = {("floor", r[0]) for r in rows if r[0] in live}
+    if kind == "area" and (at := area_places(conn).get(place_id)):
+        out.add(("floor", at[1]) if at[1] else ("building", at[0]))
+    return sorted(out)
+
+
 def area_buildings(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None = None) -> dict[str, str]:
     """area id -> building id for every platform area that resolves to one of our live buildings (an unresolved area is absent)."""
     return {aid: t[0] for aid, t in area_targets(conn, areas).items()}

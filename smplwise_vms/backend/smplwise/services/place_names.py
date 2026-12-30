@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from typing import Any, Literal
 
 from ..db import now_iso
@@ -17,6 +18,11 @@ Kind = Literal["floor", "area"]
 NAME_MAX = 60
 _TABLES: dict[str, tuple[str, str]] = {"floor": ("ha_floors", "floor_id"), "area": ("ha_areas", "area_id")}
 _BESIDE = (("ha_areas", "area_id", "area_id", "area_name"), ("ha_floors", "floor_id", "ha_floor_id", "ha_floor_name"))
+
+
+def clean(name: str) -> str:
+    """One space between words, and no sign that nobody can see (control and direction signs)."""
+    return " ".join("".join(ch for ch in " ".join(name.split()) if unicodedata.category(ch) not in ("Cc", "Cf")).split())
 
 
 def shown(conn: sqlite3.Connection, kind: Kind, listing: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -81,14 +87,14 @@ def read(conn: sqlite3.Connection, kind: Kind, place_id: str) -> dict[str, Any]:
 
 
 def _same(a: str, b: str) -> bool:
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+    return clean(a).casefold() == clean(b).casefold()
 
 
 def give(conn: sqlite3.Connection, kind: Kind, place_id: str, name: str | None, by: str | None) -> tuple[str, str, str]:
     """Our name for the place, or None: the platform's again (its own name typed is the same). The answer: the name before, the name now, the platform's.
     A name that another room of the floor has is refused. The platform's own is not, so what it calls the same stays as it is there."""
     p = _get(conn, kind, place_id)
-    name = " ".join(name.split()) if name is not None else p["source"]
+    name = p["source"] if name is None or clean(name) == clean(p["source"]) else clean(name)
     if name == p["source"]:
         conn.execute("DELETE FROM place_names WHERE kind = ? AND place_id = ?", (kind, place_id))
     else:

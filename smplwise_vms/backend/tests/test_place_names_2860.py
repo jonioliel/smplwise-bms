@@ -237,17 +237,41 @@ def test_the_job_of_the_mapping_reads_the_same_names(app, c):
 
 
 def test_a_meter_stays_on_its_floor_when_one_of_the_two_floors_takes_another_name(app, c):
-    seed_tree(c)
-    with app.state.db.connection(mode="read") as conn:
-        assert meter_places.home_floors(conn)["קומה 2"] == "f2"
+    def floors(**names: str) -> dict[str, str | None]:
+        with app.state.db.connection(mode="read") as conn:
+            return meter_places.home_floors(conn, names)
+
+    assert floors(p2="קומה 2", p9="מרתף") == {"p2": "f2"}
     give(c, "floor", "f2", "קומת הנהלה")
-    with app.state.db.connection(mode="read") as conn:
-        floors = meter_places.home_floors(conn)
-        assert floors["קומה 2"] == "f2", "the floor of the map kept its name"
-        assert floors["קומת הנהלה"] == "f2", "and when both took it"
-        place = {"floor_id": "p2", "floor_name": "קומה 2", "home_floor_id": floors["קומה 2"]}
-        scope = SimpleNamespace(places={"m": place, "n": {"floor_id": "p9", "floor_name": "מרתף"}}, known=[{"id": i, "floor_id": None, "floor_name": None} for i in "mn"])
-        assert meter_totals.floor_keys(scope) == {"m": "f2", "n": "place:p9"}
+    assert floors(p2="קומה 2") == {"p2": "f2"}, "the floor of the map kept its name"
+    assert floors(p2="קומת הנהלה") == {"p2": "f2"}, "and when both took it"
+    scope = SimpleNamespace(places={"m": {"floor_id": "p2", "home_floor_id": "f2"}, "n": {"floor_id": "p9"}, "k": {"floor_id": "p3", "home_floor_id": None}},
+                            known=[{"id": i, "floor_id": None, "floor_name": None} for i in "mnk"])
+    assert meter_totals.floor_keys(scope) == {"m": "f2", "n": "place:p9", "k": "place:p3"}
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_names_that_moved_up_by_one_floor_mix_no_two_floors(app, c, linked):
+    ids = seed_tree(c)
+    one, two = ids["floor2"], ids["floor3"]
+    if linked:
+        link_floor(app, "f1", one)
+        link_floor(app, "f2", two)
+
+    def floors(*names: str) -> list[str | None]:
+        with app.state.db.connection(mode="read") as conn:
+            got = meter_places.home_floors(conn, dict(zip((one, two), names)))
+        return [got[one], got[two]]
+
+    assert floors("קומה 1", "קומה 2") == ["f1", "f2"]
+    give(c, "floor", "f2", "קומה 3")
+    give(c, "floor", "f1", "קומה 2")
+    if linked:
+        assert floors("קומה 1", "קומה 2") == ["f1", "f2"], "the map kept its names"
+        assert floors("קומה 2", "קומה 3") == ["f1", "f2"], "the map took them too"
+    else:
+        assert floors("קומה 1", "קומה 2") == ["f1", None], "the name leads to two floors: it is listed by itself, and the browser is told so"
+        assert floors("קומה 2", "קומה 3") == [None, "f2"]
 
 
 def test_the_tree_tells_which_floor_of_the_map_has_the_platforms_name(app, c):
@@ -358,23 +382,55 @@ def test_a_refusal_of_the_place_check_takes_both_names_back(w, monkeypatch):  # 
     assert next(z["name"] for z in w["c"].get(f"{API}/floors/{w['a']}/zones").json()["zones"] if z["id"] == zone["id"]) == zone["name"]
 
 
-def test_the_map_takes_the_name_only_from_who_edits_that_floor(settings, app, c):
+def test_a_place_is_named_by_who_manages_the_content_of_every_floor_it_stands_on(settings, app, c):
     ids = seed_tree(c)
-    link_floor(app, "f2", ids["floor2"])
+    link_floor(app, "f2", ids["floor2"])  # r9 is on the floor by its platform floor alone
     zone(app, ids["floor2"], "חדר 12", "r12")
+    zone(app, ids["floor3"], "מסדרון", "hall1")
+    zone(app, ids["floor2"], "מסדרון", "hall1")
     bind(c, settings, "manager", "system_admin", "installation", "*")
-    r = c.post(f"{API}/access/roles", json={"name": "תוכן", "permissions": ["site.content.configure", "placement.edit"], "sensitive": []})
+    r = c.post(f"{API}/access/roles", json={"name": "תוכן", "permissions": ["site.content.configure"], "sensitive": []})
     assert r.status_code in (200, 201), r.text
     with app.state.db.connection() as conn:
         conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
                      "VALUES ('d1', 'user', 'dev-manager', ?, 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (r.json()["id"], ids["floor2"]))
-    was = rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"])
-    for kind, pid in (("floor", "f2"), ("area", "r12")):
-        before = c.get(url(kind, pid)).json()["name"]
-        assert c.get(url(kind, pid), headers=as_user("manager")).json()["map"] is None
-        assert c.put(url(kind, pid), json={"name": "שם אחר", "with_map": True}, headers=as_user("manager")).status_code == 403
-        assert c.get(url(kind, pid)).json()["name"] == before, "both or none"
-    assert rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"]) == was
+    him, before = as_user("manager"), shown(app)
+    for kind, pid in (("floor", "f2"), ("area", "r12"), ("area", "r9"), ("area", "hall1")):
+        answers = [c.get(url(kind, pid), headers=him)] + [c.put(url(kind, pid), json={"name": n, "with_map": m}, headers=him) for n in ("שם אחר", "חדר 9", "קומה 1", None) for m in (False, True)]
+        assert {a.status_code for a in answers} == {403}, (pid, [a.text for a in answers])
+        assert len({(a.json()["code"], a.json()["user_message"]) for a in answers}) == 1, "one answer, whatever was asked"
+    assert shown(app) == before
+    for kind, pid in (("floor", "f1"), ("area", "tech"), ("area", "yard")):
+        assert c.get(url(kind, pid), headers=him).status_code == 200
+        assert c.put(url(kind, pid), json={"name": f"שם {pid}"}, headers=him).status_code == 200
+
+
+def test_the_room_of_the_map_takes_the_name_from_who_places_rooms_there(settings, app, c):
+    ids = seed_tree(c)
+    zone(app, ids["floor2"], "חדר 12", "r12")
+    bind(c, settings, "manager", "system_admin", "installation", "*")
+    r = c.post(f"{API}/access/roles", json={"name": "מפה", "permissions": ["placement.edit"], "sensitive": []})
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES ('d1', 'user', 'dev-manager', ?, 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (r.json()["id"], ids["floor2"]))
+    him = as_user("manager")
+    assert c.get(url("area", "r12"), headers=him).json()["map"] is None
+    assert c.put(url("area", "r12"), json={"name": "שם אחר", "with_map": True}, headers=him).status_code == 403
+    assert shown(app)["r12"] == "חדר 12", "both or none"
+    assert c.put(url("area", "r12"), json={"name": "שם אחר"}, headers=him).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["\u200f", "\u200b", " \u200e\u200f ", "\x00", "\ufeff"])
+def test_a_name_that_nobody_can_see_is_refused(app, c, name):
+    assert c.put(url("area", "r9"), json={"name": name}).status_code == 422
+    assert shown(app)["r9"] == "חדר 9"
+
+
+def test_signs_that_nobody_can_see_are_not_kept_and_hide_no_pair(app, c):
+    assert give(c, "area", "r9", "\u200fמשרד\x00 \n ראשי\u200b")["name"] == "משרד ראשי"
+    assert c.put(url("area", "r9"), json={"name": "חדר 12\u200f"}).status_code == 409
+    assert give(c, "area", "r9", "א" * 60 + "\u200f")["name"] == "א" * 60, "the length is of what is seen"
+    assert give(c, "area", "r9", "חדר 9\u200f")["renamed"] is False, "the platform's own name typed is giving it back"
 
 
 def test_a_name_that_is_taken_changes_nothing_on_the_map(app, c):

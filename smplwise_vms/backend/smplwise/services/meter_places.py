@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 from ..errors import ApiError
 from ..rbac import Principal
@@ -106,13 +106,25 @@ def placed_meters(conn: sqlite3.Connection, *, unit_id: str | None = None, floor
     return out
 
 
-def home_floors(conn: sqlite3.Connection) -> dict[str, str]:
-    """{name: the floor of the home system}. A floor of the building is listed with the one of its name there. By the name that is shown, then by the
-    platform's own (RENAME-PLACES-2860): a floor that was renamed on one side only stays one floor."""
-    out: dict[str, str] = {}
-    for sql in ("SELECT floor_id, name FROM ha_floors ORDER BY position, floor_id", "SELECT floor_id, source_name AS name FROM ha_floors WHERE source_name IS NOT NULL ORDER BY position, floor_id"):
-        for r in conn.execute(sql).fetchall():
-            out.setdefault(r["name"], r["floor_id"])
+def home_floors(conn: sqlite3.Connection, floors: Mapping[str, str]) -> dict[str, str | None]:
+    """{a floor of the building: the floor of the home system it is listed with}, of {id: name}. By the link of the two, and without one by the name:
+    the one that is shown or the platform's own (RENAME-PLACES-2860). None = the two lead to two floors, so nobody can say which; a floor that has no
+    other is left out."""
+    links: dict[str, list[tuple[str, str, str | None]]] = {}
+    shown: dict[str, str] = {}
+    source: dict[str, str] = {}
+    for r in conn.execute("SELECT h.floor_id, h.name, h.source_name, l.floor_id AS ours FROM ha_floors h LEFT JOIN home_floor_links l ON l.ha_floor_id = h.floor_id ORDER BY h.position, h.floor_id").fetchall():
+        shown.setdefault(r["name"], r["floor_id"])
+        if r["source_name"] is not None:
+            source.setdefault(r["source_name"], r["floor_id"])
+        if r["ours"]:
+            links.setdefault(r["ours"], []).append((r["floor_id"], r["name"], r["source_name"]))
+    out: dict[str, str | None] = {}
+    for fid, name in floors.items():
+        if linked := links.get(fid):
+            out[fid] = next((h for h, *names in linked if name in names), linked[0][0])
+        elif found := {d[name] for d in (shown, source) if name in d}:
+            out[fid] = found.pop() if len(found) == 1 else None
     return out
 
 
@@ -125,7 +137,7 @@ class Reader:
         from .tenants import access
 
         self.places = Places(conn)
-        self._home = home_floors(conn)
+        self._home = home_floors(conn, {f.id: f.name for f in self.places.floors.values()})
         viewer = access.Viewer(conn, principal) if self.places.units and access.module_on(conn) else None
         self._sees = {b: viewer is not None and viewer.holds("tenants.view", b) for b in {f.building_id for f in self.places.floors.values()}}
 
@@ -147,7 +159,7 @@ class Reader:
         shown = u if u is not None and self._sees[f.building_id] else None
         return {"floor_id": f.id, "floor_name": f.name, "building_id": f.building_id, "building_name": f.building_name,
                 "unit_id": shown.id if shown else None, "unit_label": shown.label if shown else None,
-                "unit_kind": shown.kind if shown else None, **({"home_floor_id": home} if (home := self._home.get(f.name)) else {})}
+                "unit_kind": shown.kind if shown else None, **({"home_floor_id": self._home[f.id]} if f.id in self._home else {})}
 
     def hides_unit(self, floor_id: str | None, unit_id: str | None, floor: str) -> bool:
         """The place of two stored ids is a unit on `floor` that this person is shown as the floor alone."""

@@ -111,8 +111,8 @@ def spot_of(row: Mapping[str, Any], place: Mapping[str, Any] | None) -> str:
 
 
 def floor_keys(scope: Scope) -> dict[str, str]:
-    """{meter: the floor it is listed under on the meters page}: a floor of the building is shown with the one of the same name in the
-    infrastructure, where there is one."""
+    """{meter: the floor it is listed under on the meters page}: a floor of the building is shown with the one it is in the infrastructure
+    (meter_places.home_floors), where there is one."""
     return {r["id"]: at.get("home_floor_id") or f"place:{at['floor_id']}" if (at := scope.places[r["id"]]) else r["floor_id"] or r["floor_name"] or "_none" for r in scope.known}
 
 

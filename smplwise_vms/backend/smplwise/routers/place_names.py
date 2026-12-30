@@ -7,14 +7,14 @@ import sqlite3
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..db import now_iso
 from ..errors import conflict
 from ..rbac import Principal, authorize, require
-from ..services import catalog_store, ha_sync, place_guard, zones_store
+from ..services import building_scope, catalog_store, ha_sync, place_guard, zones_store
 from ..services import place_names as svc
 from ..wire import place_names as W
 from ..wire import wire
@@ -23,26 +23,32 @@ from .catalog import P_CONTENT
 from .floor_sub_areas import _require_edit
 
 router = APIRouter()
-ON_MAP = {"floor": P_CONTENT, "area": "placement.edit"}  # what the map itself asks for the name of a floor and of a room, on that floor
 
 
 class PlaceNameIn(BaseModel):
     """`name` null: the platform's own name again. `with_map`: the linked floor or room of the map takes the name too."""
     model_config = ConfigDict(extra="forbid")
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=svc.NAME_MAX)] | None
+    name: Annotated[str, StringConstraints(min_length=1, max_length=svc.NAME_MAX), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)] | None
     with_map: bool = False
+
+
+def _require_place(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> None:
+    """Every site, and every floor of ours the place stands on. Asked before anything of the place is read."""
+    _require_edit(conn, principal)
+    for scope in building_scope.place_scopes(conn, kind, place_id):
+        require(conn, principal, P_CONTENT, scope)
 
 
 def _doc(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> dict[str, Any]:
     p, m = svc.read(conn, kind, place_id), svc.on_map(conn, kind, place_id)
-    if m is not None and not authorize(conn, principal, ON_MAP[kind], ("floor", m["floor_id"])).allowed:
+    if m is not None and kind == "area" and not authorize(conn, principal, "placement.edit", ("floor", m["floor_id"])).allowed:
         m = None
     return {**p, "map": {"name": m["name"], "place": m["place"], "together": bool(m["alone"]) and m["name"] == p["name"]} if m else None}
 
 
 @router.get("/place-names/{kind}/{place_id}", **wire(W.PlaceName))
 def read_place_name(kind: svc.Kind, place_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    _require_edit(conn, principal)
+    _require_place(conn, principal, kind, place_id)
     return _doc(conn, principal, kind, place_id)
 
 
@@ -50,7 +56,7 @@ def read_place_name(kind: svc.Kind, place_id: str, principal: Principal = Depend
 def give_place_name(kind: svc.Kind, place_id: str, body: PlaceNameIn, request: Request, background: BackgroundTasks, principal: Principal = Depends(current_principal),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The place and the map: both or none."""
-    _require_edit(conn, principal)
+    _require_place(conn, principal, kind, place_id)
     svc.read(conn, kind, place_id)
     linked = _linked(conn, principal, kind, place_id) if body.with_map else None  # before anything is written: a refusal commits what was
     guard = place_guard.PlaceGuard(conn, principal)
@@ -74,7 +80,8 @@ def _linked(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, plac
     m = svc.on_map(conn, kind, place_id)
     if m is None:
         raise conflict("place_not_on_map", "המקום לא מקושר למקום אחד במפה. השם לא שונה.")
-    require(conn, principal, ON_MAP[kind], ("floor", m["floor_id"]))
+    if kind == "area":
+        require(conn, principal, "placement.edit", ("floor", m["floor_id"]))
     return m
 
 
