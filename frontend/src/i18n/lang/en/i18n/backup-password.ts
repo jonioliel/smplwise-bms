@@ -22,4 +22,8 @@ export const en = {
   restoreOmitted: 'This backup was created without a backup password: the local account passwords are not in it',
   restoreLegacy: 'Backup from an older version: the local account passwords are stored in it unencrypted. Keep the file protected or delete it after the restore.',
   resultNeedReset: '{n} local accounts need a password reset link',
+  signInTitle: 'The sign-in settings were not restored',
+  signInText: 'The backup was restored, but some of the sign-in settings went back to their defaults. Go over the settings of security and of access from outside, and choose them again.',
+  signInUnknown: 'If you changed the sign-in settings in the past, choose them again. They are not kept in this backup.',
+  signInOpen: 'To the security settings',
 };

@@ -373,6 +373,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
                    **({"held_admins": result["held_admins"]} if result["held_admins"] else {}),  # ARX-SYSTEM-ADMIN-2860
                    **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
+                   **({"sign_in_to_choose": result["sign_in_to_choose"]} if result["sign_in_to_choose"] else {}),  # RESTORE-SIGNIN-NOTICE-2870: names, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    "safety": safety["name"] if safety else None,

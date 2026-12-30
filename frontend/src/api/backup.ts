@@ -78,6 +78,8 @@ interface RestoreResult {
   customers_left_out?: LeftOut;
   /** BACKUP-NOT-INCLUDED-2820: what the backup did not have, so it did not come back; null when it does not say. */
   not_included?: string[] | null;
+  /** RESTORE-SIGNIN-NOTICE-2870: settings about signing in that did not come back and were never chosen here; null when the backup does not say. */
+  sign_in_to_choose?: string[] | null;
   /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
   mail_recipients?: { left: number; waiting: number };
   /** ARX-SYSTEM-ADMIN-2860: Arx users who were system administrators in the backup; they wait for an answer on the Arx users tab. */

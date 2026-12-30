@@ -653,6 +653,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                    **({"held_admins": result["held_admins"]} if result["held_admins"] else {}),  # ARX-SYSTEM-ADMIN-2860
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
+                   **({"sign_in_to_choose": result["sign_in_to_choose"]} if result["sign_in_to_choose"] else {}),  # RESTORE-SIGNIN-NOTICE-2870: names, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {})})  # CUSTOMERS-2790
     switch = result.get("update_apply_enabled") or {}
     audit(conn, actor=principal, action="system.update.apply_enabled", decision="allowed", resource_type="installation", resource_id="update",

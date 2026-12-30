@@ -8,6 +8,7 @@ import { html, nothing } from 'lit';
 import '../components/sw-dialog'; // the restore and remove dialogs
 import '../components/sw-backup-left-out';
 import '../components/sw-backup-start-here';
+import '../components/sw-restore-sign-in';
 import { can, isApi } from '../api/session';
 import { patchSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
@@ -277,7 +278,7 @@ async function doRestore(h: SystemDiagnostics) {
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
     h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients) + paymentsLostText(r.payments_lost) + (r.held_admins ? ` · ${lit('saHeldAfterRestore', { n: r.held_admins })}` : '');
-    h.restoredWithout = { msg: h.backupMsg, codes: r.not_included };
+    h.restoredWithout = { msg: h.backupMsg, codes: r.not_included, signIn: r.sign_in_to_choose };
     h.restoreTarget = null;
     invalidateSettings();
     await h.loadBackups();
@@ -480,7 +481,7 @@ function renderBackup(h: SystemDiagnostics) {
       ${renderMeterBackup(h)}
       ${renderStoppedRestore(h)}
       ${renderSizeNotes(h)}
-      ${h.backupMsg ? html`<div class="msg ok" role="status" data-backup-msg><sw-icon name="check" size=${13}></sw-icon>${h.backupMsg}</div>${h.restoredWithout?.msg === h.backupMsg ? html`<sw-backup-left-out when="restored" .codes=${h.restoredWithout.codes} data-restored-left-out></sw-backup-left-out>` : nothing}` : nothing}
+      ${h.backupMsg ? html`<div class="msg ok" role="status" data-backup-msg><sw-icon name="check" size=${13}></sw-icon>${h.backupMsg}</div>${h.restoredWithout?.msg === h.backupMsg ? html`<sw-backup-left-out when="restored" .codes=${h.restoredWithout.codes} data-restored-left-out></sw-backup-left-out><sw-restore-sign-in .keys=${h.restoredWithout.signIn}></sw-restore-sign-in>` : nothing}` : nothing}
       ${h.errorOf('backup') && !h.restoreTarget ? html`<div class="msg err" role="alert" data-backup-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
       ${!isApi()
         ? html`<div class="muted">${tr('נתוני הדגמה: הגיבויים עובדים מול השרת.')}</div>`
