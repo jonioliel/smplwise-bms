@@ -51,9 +51,9 @@ out by hand.
   still acts. Later the run is `late`, with a notice that says the hours it was disconnected. The same without such a gap, when the mirrored switch of the schedule says
   that the component did start the slot. Conditions that do not hold: nothing is done or said.
 - A schedule that runs once has the same rule. The component deletes it (`single`) or turns it off (`pause`) a minute after its slot, so Arx keeps what it was in the
-  target (`left_json`). The sign that the component did it itself: Arx was connected when it went, at the end of the slot; or its switch is off since the end of the
-  slot. Then it is made up for within the ten minutes. It went while Arx was not connected, and there is no sign: it is `unsure`, not done, with a notice. Deleted or
-  turned off by a person through Arx, or off before its hour: nothing is said.
+  target (`left_json`). It went at the end of the slot, or while Arx was not connected: it is made up for within the ten minutes, and later the run is `late` with a
+  notice (SCHEDULE-ONCE-MISSED-2870). Deleted or turned off by a person through Arx, or gone or off before its hour: nothing is done or said. `unsure` is written by
+  no run any more; the word stays for rows of earlier builds.
 - A place that was deleted. All of them: the run is `gone`. Some of them: the others go on. The managers hear once of each, not after every run; the
   same for a lost right. Each notice is closed by the first run in which it does not hold. The review list has `place_gone` as long as it lasts.
 - A schedule whose target Arx does not have (an older backup was restored, or it was copied or changed outside Arx) does nothing when its hour comes. The managers get
@@ -83,8 +83,8 @@ out by hand.
 - A disconnection of more than a day: the hours of yesterday and today are written down. The notice says from when to when Arx was disconnected.
 - A disconnection of less than a minute is not recorded, so a message that was lost in it is known only by the sign of the component.
 - A schedule on `workday` or `weekend` (made outside, Arx does not write one): only the component knows those days, so without its sign nothing is written down.
-- A schedule that runs once and was deleted while Arx was not connected: the component does not say when it was deleted or by whom, so it is not done, only said. The
-  same for one that was turned off, when the home platform restarted since (the switch then has a new time).
+- A schedule that runs once and was deleted while Arx was not connected: the component does not say when it was deleted or by whom. It is done within the ten minutes, also when
+  a person deleted it on the home platform (the owner's decision, 30.12). The same for one that was turned off, when the home platform restarted since.
 - A person who deletes such a schedule in the component's own screen exactly a minute after its slot, while the message of that slot was lost, looks like the component.
 - An ordinary schedule of a device that runs once and is gone already is not known as a later start.
 - A schedule that runs once, was turned off through Arx and was turned on again outside Arx: when its hour is missed nothing is said, since the last thing that is known of

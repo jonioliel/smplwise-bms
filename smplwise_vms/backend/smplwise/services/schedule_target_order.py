@@ -119,28 +119,39 @@ def started(conn: sqlite3.Connection, core: dict[str, Any], due: Due) -> bool:
 
 # ---------------------------------------------------------------- a schedule that runs once and is not there any more
 
-def once(conn: sqlite3.Connection, core: dict[str, Any], left: dict[str, Any], due: Due, gap: tuple[str, str] | None) -> str | None:
-    """A schedule that runs once was deleted (`single`) or turned off (`pause`), and its slot has no run. "started": the component did it after the slot, so the
-    slot did start. "unsure": it happened while Arx did not listen, and a person who did it cannot be told from the component. None: nothing was missed, or a
-    person stopped it through Arx."""
+def stopped(conn: sqlite3.Connection, schedule_id: str, due: Due) -> bool:
+    """Whether a person deleted it or turned it off through Arx. A request that failed counts when it came after the hour: the person asked for it, and the
+    component may have been the one that was first."""
+    last = conn.execute("SELECT op FROM schedule_ops WHERE schedule_id = ? AND op IN ('delete', 'disable', 'keep_disabled', 'enable') "
+                        "AND (status != 'failed' OR (op != 'enable' AND requested_at >= ?)) ORDER BY requested_at DESC, rowid DESC LIMIT 1", (schedule_id, store._iso(due.start))).fetchone()
+    return last is not None and last["op"] != "enable"
+
+
+def note_stopped(conn: sqlite3.Connection, schedule_id: str) -> None:
+    """A person asked Arx to delete it, or to turn it off, when it was gone or off already."""
+    conn.execute("UPDATE schedule_targets SET left_json = json_set(left_json, '$.stopped', 1) WHERE schedule_id = ? AND left_json IS NOT NULL", (schedule_id,))
+
+
+def once(conn: sqlite3.Connection, core: dict[str, Any], left: dict[str, Any], due: Due, gap: tuple[str, str] | None) -> bool:
+    """A schedule that runs once was deleted (`single`) or turned off (`pause`), and its slot has no run: whether that hour was missed. The component does it a
+    minute after the slot. When it happened while Arx did not listen, a person who did it on the home platform cannot be told from the component, and the hour
+    counts as missed all the same (the owner's answer 28b, 30.12.2026). Never when a person stopped it through Arx, or when it was gone before its hour."""
     at = parse_utc(left["at"])
-    last = conn.execute("SELECT op FROM schedule_ops WHERE schedule_id = ? AND op IN ('delete', 'disable', 'keep_disabled', 'enable') AND status != 'failed' ORDER BY requested_at DESC, rowid DESC LIMIT 1",
-                        (core["id"],)).fetchone()
-    if last is not None and last["op"] != "enable":
-        return None
+    if left.get("stopped") or stopped(conn, core["id"], due):
+        return False
     result = seen(conn, core["id"], due)
     if result is not None or started(conn, core, due):
-        return None if result == "skipped" else "started"
+        return result != "skipped"
     if at < due.start:
-        return None  # it was gone before this hour, so nothing could start in it: a later disconnection at the same hour says nothing more
+        return False  # it was gone before this hour, so nothing could start in it: a later disconnection at the same hour says nothing more
     # read from the whole list right after the connection was back: when it happened is not known
     blind = left["listed"] and bool(ha_history.gaps(conn, store._iso(at - dt.timedelta(seconds=GONE_S)), left["at"]))
     if not blind and abs(at - due.end) <= due.near:
-        return "started"
+        return True
     now = switch(conn, core["entity_id"]) if core["repeat"] == "pause" else None
     if now is not None and now[0] == "off" and now[1] < due.start:
-        return None  # it was off before its hour
-    return "unsure" if gap else None
+        return False  # it was off before its hour
+    return gap is not None
 
 
 # ---------------------------------------------------------------- what a later start took over
