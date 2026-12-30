@@ -43013,5 +43013,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-SUBAREA-STATE-2860-1",
+    "requirement_ids": [
+      "R-SUBAREA-STATE-2860-1"
+    ],
+    "task_ids": [
+      "SUBAREA-STATE-2860"
+    ],
+    "title": "The row of a sub-area says whether something in it is on",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-subarea-state-2860.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-30 for 2.86.0."
   }
 ]

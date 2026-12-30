@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-30T15:42:46.614427+00:00
+Generated: 2026-12-30T16:39:43.775256+00:00
 
-Tasks: 1522 | Requirements: 1638 | Tests: 1655 | Screens: 32
+Tasks: 1523 | Requirements: 1639 | Tests: 1656 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 883
+- REVIEW: 884
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 553
+- V2: 554
 - V3: 3
 
 ## Blockers
@@ -1577,3 +1577,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ENTRY-SLIM-2860](tasks/ENTRY-SLIM-2860.md) | V2 | REVIEW | The entry chunk sheds the code that only later screens use | — |
 | [PASSWORD-CHANGE-2860](tasks/PASSWORD-CHANGE-2860.md) | V2 | REVIEW | Changing a password on request | — |
 | [RENAME-PLACES-2860](tasks/RENAME-PLACES-2860.md) | V2 | REVIEW | A name of our own for a floor or a room of the home system | — |
+| [SUBAREA-STATE-2860](tasks/SUBAREA-STATE-2860.md) | V2 | REVIEW | The row of a sub-area says whether something in it is on | — |

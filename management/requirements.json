@@ -27239,5 +27239,21 @@
     "test_ids": [
       "AT-RENAME-PLACES-2860-1"
     ]
+  },
+  {
+    "id": "R-SUBAREA-STATE-2860-1",
+    "title": "The row of a sub-area says whether something in it is on",
+    "statement": "The row of a sub-area on the home screen says whether something in it is on, and how many of each kind, not of the lights alone",
+    "task_ids": [
+      "SUBAREA-STATE-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SUBAREA-STATE-2860-1"
+    ]
   }
 ]

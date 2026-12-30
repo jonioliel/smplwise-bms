@@ -12,6 +12,7 @@ The built interface under `smplwise_vms/www/` is still the one of 2.85.0. The on
 | 2 | ARX-SYSTEM-ADMIN-2860 | `241e65d046` | merges 00631f4893, a4dc9c9ac6 and c762bb5461, and c346754edd (the number of the migration) |
 | 3 | ENTRY-SLIM-2860 | `93299dd89f` | merge 6ba171e753 |
 | 4 | RENAME-PLACES-2860 | `f28835369d` | merges 39d455444c (e448ced45d: the server, the floor of a meter and the rule of the sub-areas) and 96adf6fbb8 (the window that changes a name), and 1b85ffcd42, a type in the helper of `unit-rooms-by-id-2860.spec.ts` |
+| 5 | SUBAREA-STATE-2860 | `b4d250efb5` | made on the train |
 <!-- end of the rows in the train -->
 
 The first three had no conflict. RENAME-PLACES-2860 had two: `frontend/src/screens/devices-layout.ts`, the import lines only (`getEntityPool` from `../api/devices-entry`, the type
@@ -23,6 +24,7 @@ The first three had no conflict. RENAME-PLACES-2860 had two: `frontend/src/scree
 - ARX-SYSTEM-ADMIN-2860: an Arx user can be appointed as a system administrator, signs in with two-step verification every time, and another system administrator is changed from inside the building's network only; a file above 64 KB goes up from outside also after a pause
 - ENTRY-SLIM-2860: the file that is loaded before the first screen is about 10 percent smaller; the rest of the code comes with the screen that uses it
 - RENAME-PLACES-2860: a floor, a sub-area and a room get a name of our own from the menus of the devices screen, and the linked place of the map takes it when it is marked; a meter with a place of its own goes under the floor by the link of the two floors, and by the name only without a link; the screens find a room by its id and not by its name; editing sub-areas goes by every floor of the map that the rooms stand on
+- SUBAREA-STATE-2860: the row of a sub-area on the home screen says whether something in it is on, and how many of each kind, not of the lights alone
 
 ## 2. Migrations
 
