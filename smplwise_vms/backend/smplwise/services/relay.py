@@ -14,6 +14,9 @@ from fastapi import WebSocket
 
 # VIDEO-SECFIX-2520 (deep review V-01): the fixed code a viewer receives in place of go2rtc's own error text
 UPSTREAM_ERROR = "upstream_error"
+# MAIN-REFUSED-SUB-2840: the same for a recorder that refused a camera's main stream (the player then plays the sub stream)
+RECORDER_REFUSED = "recorder_refused"
+RECORDER_REFUSED_FRAME = json.dumps({"type": "error", "value": RECORDER_REFUSED})
 
 
 def sanitize_upstream_frame(text: str, *, error_value: str = UPSTREAM_ERROR, on_error: Callable[[], None] | None = None) -> str | None:
@@ -38,6 +41,19 @@ def sanitize_upstream_frame(text: str, *, error_value: str = UPSTREAM_ERROR, on_
                 on_error()
         return json.dumps({"type": "error", "value": error_value})
     return text
+
+
+def sanitize_main_frame(text: str) -> str | None:
+    """MAIN-REFUSED-SUB-2840: `sanitize_upstream_frame` for the MAIN stream of a recorder camera - the recorder's own refusal
+    (services/live_diag.recorder_refused) gets its own fixed code; the text itself is never forwarded either way."""
+    from .live_diag import recorder_refused
+
+    value = UPSTREAM_ERROR
+    with contextlib.suppress(ValueError, TypeError, RecursionError):
+        msg = json.loads(text)
+        if isinstance(msg, dict) and isinstance(msg.get("value"), str) and recorder_refused(msg["value"]):
+            value = RECORDER_REFUSED
+    return sanitize_upstream_frame(text, error_value=value)
 
 
 async def close_with_error(websocket: WebSocket, frame: str | dict[str, Any], code: int | None, *, close_apart: bool = False) -> None:

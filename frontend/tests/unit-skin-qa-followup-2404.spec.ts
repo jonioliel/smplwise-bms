@@ -74,7 +74,8 @@ test('Q4: the chip of a narrow tile - drawn, never hidden; the tile keeps the na
   expect(p).toContain('export const SUB_CHIP_MAX = 160;');
   expect(p).toContain(':host([data-subchip]) .subtag,');
   expect(p).toContain("this.toggleAttribute('data-subchip', this.subChip);");
-  expect(p).toContain('<sw-icon class="subico" name="arrowUp"');
+  // up: the sub stream gave nothing; down (MAIN-REFUSED-SUB-2840): the recorder refused the main one
+  expect(p).toContain(`<sw-icon class="subico" name=\${this.mainHeld ? 'arrowDown' : 'arrowUp'}`);
   expect(p).toContain('data-sub-fallback-hint');
   // the 2403 rule that hid the tag under 160 px is gone (owner round 22: the fallback stays visible)
   expect(p).not.toMatch(/\.vbadge ~ \.subtag \{\s*display: none;/);
