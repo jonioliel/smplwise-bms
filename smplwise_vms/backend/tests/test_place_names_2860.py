@@ -274,6 +274,23 @@ def test_names_that_moved_up_by_one_floor_mix_no_two_floors(app, c, linked):
         assert floors("קומה 2", "קומה 3") == [None, "f2"]
 
 
+def test_a_floor_that_is_linked_is_nobody_elses_by_its_name(app, c):
+    ids = seed_tree(c)
+    link_floor(app, "f1", ids["floor2"])
+
+    def floors() -> dict[str, str | None]:
+        with app.state.db.connection(mode="read") as conn:
+            return meter_places.home_floors(conn, {ids["floor2"]: "קומה 1", ids["floor3"]: "גלריה"})
+
+    assert floors() == {ids["floor2"]: "f1"}
+    give(c, "floor", "f1", "גלריה")
+    assert floors() == {ids["floor2"]: "f1", ids["floor3"]: None}, "told as none, so the browser does not look for it by the name either"
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE floors SET deleted_at = ? WHERE id = ?", (now_iso(), ids["floor2"]))
+    with app.state.db.connection(mode="read") as conn:
+        assert meter_places.home_floors(conn, {ids["floor3"]: "גלריה"}) == {ids["floor3"]: "f1"}, "a link to a floor that is gone holds nothing"
+
+
 def test_the_tree_tells_which_floor_of_the_map_has_the_platforms_name(app, c):
     """The section of the building puts a floor that nobody linked on the floor of the map that has its name."""
     ids = seed_tree(c)

@@ -108,22 +108,26 @@ def placed_meters(conn: sqlite3.Connection, *, unit_id: str | None = None, floor
 
 def home_floors(conn: sqlite3.Connection, floors: Mapping[str, str]) -> dict[str, str | None]:
     """{a floor of the building: the floor of the home system it is listed with}, of {id: name}. By the link of the two, and without one by the name:
-    the one that is shown or the platform's own (RENAME-PLACES-2860). None = the two lead to two floors, so nobody can say which; a floor that has no
-    other is left out."""
+    the one that is shown or the platform's own (RENAME-PLACES-2860), of the floors that no other floor of ours is linked to. None = the name is there and
+    does not lead to one floor; a floor whose name is not there is left out."""
     links: dict[str, list[tuple[str, str, str | None]]] = {}
     shown: dict[str, str] = {}
     source: dict[str, str] = {}
+    known: set[str | None] = set()
     for r in conn.execute("SELECT h.floor_id, h.name, h.source_name, l.floor_id AS ours FROM ha_floors h LEFT JOIN home_floor_links l ON l.ha_floor_id = h.floor_id ORDER BY h.position, h.floor_id").fetchall():
+        known |= {r["name"], r["source_name"]}
+        if r["ours"] in floors:
+            links.setdefault(r["ours"], []).append((r["floor_id"], r["name"], r["source_name"]))
+            continue
         shown.setdefault(r["name"], r["floor_id"])
         if r["source_name"] is not None:
             source.setdefault(r["source_name"], r["floor_id"])
-        if r["ours"]:
-            links.setdefault(r["ours"], []).append((r["floor_id"], r["name"], r["source_name"]))
     out: dict[str, str | None] = {}
     for fid, name in floors.items():
         if linked := links.get(fid):
             out[fid] = next((h for h, *names in linked if name in names), linked[0][0])
-        elif found := {d[name] for d in (shown, source) if name in d}:
+        elif name in known:
+            found = {d[name] for d in (shown, source) if name in d}
             out[fid] = found.pop() if len(found) == 1 else None
     return out
 
