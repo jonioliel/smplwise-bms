@@ -193,7 +193,7 @@ def test_elevator_validator_keeps_its_text_and_reads_the_sets_once():
 
 def test_rule_registry_names_every_rule():
     assert set(notify.RECIPIENT_RULES) == {"scope", "managers", "initiator", "generator", "ticket_managers", "ticket_assignee", "elevator", "temperature",
-                                           "energy_bills", "water", "maintenance", "notice", "calendar_attendee", "scenario", "rfq_managers", "bridge_key_owner", "intake_managers"}
+                                           "energy_bills", "water", "maintenance", "notice", "calendar_attendee", "scenario", "rfq_managers", "bridge_key_owner", "intake_managers", "safety_link"}
 
 
 def test_registered_rule_and_fallback(monkeypatch):

@@ -19,12 +19,12 @@ from typing import Any
 
 from ..db import now_iso
 from ..i18n import CATALOGUE, t as msg
-from . import notify_policy_text, values
+from . import notify_policy_text, safety_link, values
 
 SEVERITIES = ("info", "alert", "critical")
 SEVERITY_RANK = {"info": 0, "alert": 1, "critical": 2}
 CATEGORIES = ("safety", "alerts", "doors", "device_faults", "automations", "system", "security", "tickets", "maintenance", "building")  # building: NOTICEPUSH-295 (the notice board's push, services/notices/push.py); tickets: CR-038 (services/tickets/notify_sources.py); maintenance: CR-MAINT215 (owner answer 24.10 q20)
-RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "ticket_managers", "ticket_assignee", "rfq_managers", "elevator", "temperature", "energy_bills", "water", "maintenance", "scenario", "notice", "calendar_attendee", "bridge_key_owner", "intake_managers")  # bridge_key_owner: WXH-LEFTOVERS-2405 (services/bridge_key_notice.py: the owner contacts and every system administrator); calendar_attendee: CAL-ATTENDEES-2343 (services/calendar/attendee_notices.py); notice: NOTICEPUSH-295 (the notice's audience, services/notices/push.py); scenario: XSCENARIO109-295; maintenance: CR-MAINT215 (services/maintenance/reminders.py)  # water: CR-WATER78 slice 2 (services/water_alerts.py)  # energy_bills: ELECBILL77 (holders of energy.bills); elevator: the recipients chosen in Settings > Infrastructure > Elevators (services/elevator_alerts.py)  # rfq_managers: TKRFQ5 (services/tickets/rfq_notify.py); ticket_*: CR-038 (services/tickets/notify_bridge.py); generator: the routing saved on the generator screen (services/generator_alerts.py)
+RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "ticket_managers", "ticket_assignee", "rfq_managers", "elevator", "temperature", "energy_bills", "water", "maintenance", "scenario", "notice", "calendar_attendee", "bridge_key_owner", "intake_managers", "safety_link")  # bridge_key_owner: WXH-LEFTOVERS-2405 (services/bridge_key_notice.py: the owner contacts and every system administrator); calendar_attendee: CAL-ATTENDEES-2343 (services/calendar/attendee_notices.py); notice: NOTICEPUSH-295 (the notice's audience, services/notices/push.py); scenario: XSCENARIO109-295; maintenance: CR-MAINT215 (services/maintenance/reminders.py)  # water: CR-WATER78 slice 2 (services/water_alerts.py)  # energy_bills: ELECBILL77 (holders of energy.bills); elevator: the recipients chosen in Settings > Infrastructure > Elevators (services/elevator_alerts.py)  # rfq_managers: TKRFQ5 (services/tickets/rfq_notify.py); ticket_*: CR-038 (services/tickets/notify_bridge.py); generator: the routing saved on the generator screen (services/generator_alerts.py)
 CHANNELS_V1 = ("inbox", "webpush", "email", "app", "announce", "whatsapp")  # app = the SmplWise Arx phone app through the push relay (CR-027); announce = a spoken announcement (ANN2, services/announce_channel.py); whatsapp = the user's own number through the tickets module's WhatsApp infrastructure (NOTIFWA, services/notify_whatsapp.py)
 CHANNELS_RESERVED = ("ha_mobile",)
 NO_WHATSAPP_SOURCES = ("notify.whatsapp_number", "shift.whatsapp_asked")  # NOTIFWA re-review R2: a notice about the WhatsApp number never goes to WhatsApp
@@ -33,7 +33,7 @@ NO_WHATSAPP_SOURCES = ("notify.whatsapp_number", "shift.whatsapp_asked")  # NOTI
 LOCKED_SOURCES = ("security.password_changed_by_admin", "security.second_factor_changed")
 # ... and another person's change of a password or reset of the sign-in methods is told in quiet hours too (`passes_quiet`)
 _THROUGH_QUIET = ("security.password_changed_by_admin", "security.second_factor_reset", "security.second_factor_reset_by_admin")
-SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
+SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake", "safety_link")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
 
@@ -73,6 +73,10 @@ SOURCES: tuple[Source, ...] = (
     # lasts, so what quiet hours held back (they are not sent later) is told during the day
     _s("sensor.offline", "גלאי בטיחות לא מדווח", "safety", "alert", "גלאי בטיחות לא מדווח", "{name} לא מדווח, ולכן לא יזהיר מפני סכנה.", after_s=900, window_s=43200, resolve_notice=True,
        resolve_text="הגלאי חזר לדווח"),
+    # SAFETY-LINK-SHIFT-2870 (services/safety_link): the platform has been away for so long, and detectors of danger report through it. Until 2.87 it was a rise of
+    # `system.health`. It names no detector and no place
+    _s("sensor.link_lost", "אין קשר לגלאי הבטיחות", "safety", "critical", "אין קשר לגלאי הבטיחות", "לא תגיע התראה על עשן, גז או מים. המערכת מנסה להתחבר שוב לבד.",
+       after_s=900, who="safety_link", email=True, subject="safety_link", resolve_notice=True, resolve_text="הקשר לגלאי הבטיחות חזר"),
     _s("sensor.offline_many", "כמה גלאי בטיחות לא מדווחים", "safety", "alert", "כמה גלאי בטיחות לא מדווחים", "{number} גלאי בטיחות לא מדווחים, ולכן לא יזהירו מפני סכנה.", window_s=43200,
        resolve_notice=True, subject="area", resolve_text="הגלאים חזרו לדווח"),
     _s("alarm.offline", "לוח האזעקה לא מדווח", "safety", "alert", "לוח האזעקה לא מדווח", "{name} לא מדווח, ולכן אזעקה לא תגיע לכאן.", after_s=900, window_s=43200, resolve_notice=True,
@@ -610,7 +614,7 @@ _clip = values.clip  # CR-BE-SMALL-UNIFY-2440 (review 04:F24): was a word-for-wo
 def default_row(s: Source) -> dict[str, Any]:
     return {
         "source": s.key, "enabled": s.enabled, "severity": s.severity, "category": s.category, "after_s": s.after_s, "dedupe_window_s": s.window_s,
-        "resolve_notice": s.resolve_notice, "recipients": {"rule": s.who}, "channels": {"inbox": True, "webpush": s.push, "email": s.email, "app": s.app, "announce": False, "ha_mobile": False, "whatsapp": False},  # NOTIFWA: WhatsApp is never on by default
+        "resolve_notice": s.resolve_notice, "recipients": {"rule": s.who, **({"targets": ["managers", "shift"], "user_ids": []} if s.who == "safety_link" else {})}, "channels": {"inbox": True, "webpush": s.push, "email": s.email, "app": s.app, "announce": False, "ha_mobile": False, "whatsapp": False},  # NOTIFWA: WhatsApp is never on by default
     }
 
 
@@ -621,7 +625,7 @@ def ensure_defaults(conn: sqlite3.Connection) -> int:
     for s in SOURCES:
         if s.key in have:
             continue
-        d = default_row(s)
+        d = default_row(s) if s.who != "safety_link" else safety_link.first_row(conn, default_row(s))
         conn.execute(
             "INSERT INTO notify_policies(source, enabled, severity, category, after_s, dedupe_window_s, resolve_notice, recipients_json, channels_json, revision, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)",
             (s.key, int(d["enabled"]), d["severity"], d["category"], d["after_s"], d["dedupe_window_s"], int(d["resolve_notice"]), json.dumps(d["recipients"]), json.dumps(d["channels"]), now_iso()),
@@ -661,6 +665,8 @@ def row_to_policy(r: sqlite3.Row) -> dict[str, Any]:
     rec: dict[str, Any] = {"rule": recipients.get("rule") if recipients.get("rule") in RECIPIENT_RULES else "scope"}
     if rec["rule"] == "users" or recipients.get("user_ids"):
         rec["user_ids"] = [str(u) for u in (recipients.get("user_ids") or [])][:100]
+    if rec["rule"] == safety_link.RULE:
+        rec = safety_link.chosen(recipients)
     policy = {
         "source": r["source"], "enabled": bool(r["enabled"]), "severity": r["severity"], "category": r["category"], "after_s": r["after_s"],
         "dedupe_window_s": r["dedupe_window_s"], "resolve_notice": bool(r["resolve_notice"]), "recipients": rec,
@@ -837,9 +843,16 @@ def validate_update(source: str, body: dict[str, Any]) -> dict[str, Any]:
             raise PolicyInvalid("validation", msg("notify.invalid.rule"), {"field": "recipients.rule"})
         if source in FAILURE_SOURCES and rule in ("managers", "scope"):
             rule = None  # decided by the installation setting `failures_audience`; the stored rule stays as it is (the client sends the whole body back)
+        if (rule == safety_link.RULE) != (source == safety_link.SOURCE):  # its own list of targets, and nobody else's
+            raise PolicyInvalid("validation", msg("notify.invalid.rule"), {"field": "recipients.rule"})
         rec: dict[str, Any] = {"rule": rule}
         if rule is None:
             pass
+        elif rule == safety_link.RULE:
+            picked = safety_link.valid(r)
+            if picked is None:
+                raise PolicyInvalid("validation", msg("notify.invalid.targets"), {"field": "recipients.targets"})
+            rec = picked
         elif rule == "users":
             ids = r.get("user_ids")
             if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and 0 < len(i) <= 128 for i in ids) or len(ids) > 100:

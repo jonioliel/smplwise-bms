@@ -10,7 +10,7 @@ const text = readFileSync(new URL('../../smplwise_vms/backend/smplwise/services/
 test('the new sources are rows of the matrix, with the labels of the server', () => {
   const groups = matrixGroups(REACH_SOURCES.map((s) => ({ source: s.key })) as never, [...SOURCE_CATALOG, ...REACH_SOURCES]);
   expect(groups.map((g) => [g.category, g.rows.map((r) => r.info.key)])).toEqual([
-    ['safety', ['sensor.offline', 'sensor.offline_many', 'alarm.offline']], ['system', ['notify.morning', 'system.was_down']],
+    ['safety', ['sensor.offline', 'sensor.link_lost', 'sensor.offline_many', 'alarm.offline']], ['system', ['notify.morning', 'system.was_down']],
   ]);
   for (const s of REACH_SOURCES) expect(text, s.key).toContain(`"${s.key}": ("${s.label}", "${(en as Record<string, string>)[s.label]}")`);
 });

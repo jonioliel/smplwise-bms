@@ -165,7 +165,7 @@ def test_a_platform_that_says_nothing_is_said_and_rings_at_night(w, clock, fake_
     assert len(fake_push.to(w.browsers["joni"])) == 0
     clock.advance(minutes=2)
     health()
-    assert w.one("system.health")["severity"] == "critical" and len(fake_push.to(w.browsers["joni"])) == 1
+    assert w.one("sensor.link_lost")["severity"] == "critical" and len(fake_push.to(w.browsers["joni"])) == 1
 
 
 def test_a_platform_that_is_slow_to_answer_is_not_cut(connect):

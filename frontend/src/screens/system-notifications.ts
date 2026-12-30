@@ -19,8 +19,8 @@ import '../components/notify-whatsapp-mine'; // NOTIFWA review F2: the user's ow
 import { waNotify, type WaNotifyView } from '../api/notify-whatsapp';
 import {
   CENTER_LAYOUTS, CENTER_LAYOUT_LABEL, CHANNEL_LABEL, DELIVERY_STATUS_LABEL, FAILURES_AUDIENCES, FAILURE_SOURCES, LOCKSCREEN_LABEL, LOCKSCREEN_LEVELS, RECIPIENT_LABEL, RETENTION_CHOICES,
-  BILL_SOURCES, SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, REACH_SOURCES, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
-  policyBody, recipientsRuleFor, relativeTime, settingsBody, validateSettings, parseRecipients, NOTIFY_ERROR_LABEL,
+  BILL_SOURCES, SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, REACH_SOURCES, SAFETY_LINK, SAFETY_LINK_TARGETS, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
+  policyBody, recipientsRuleFor, relativeTime, settingsBody, validateSettings, withTarget, parseRecipients, NOTIFY_ERROR_LABEL,
   type CenterLayout, type Channel, type Delivery, type EmailSecurity, type EscalationSettings, type FailuresAudience, type LockscreenLevel, type NotifyPolicy,
   type NotifySettings, type NotifyStats, type RetentionDays, type Severity, type Weekday,
 } from '../api/notifications';
@@ -112,6 +112,8 @@ export class SystemNotifications extends LitElement {
   /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
   @state() private mailStale = false;
   @state() private picker: { target: 'esc' | string; selected: string[] } | null = null;
+  /** SAFETY-LINK-SHIFT-2870: the last target was pressed off: it stays, and the row says why. */
+  @state() private noTarget = false;
   @state() private now = Date.now();
   /** CLOCK-293: the screen's clock minus the wall clock (zero live; the demo's fixed mock clock keeps its own base), so the relative times age. */
   private clockOffset = 0;
@@ -417,6 +419,65 @@ export class SystemNotifications extends LitElement {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      /* SAFETY-LINK-SHIFT-2870 */
+      [data-pol-row='sensor.link_lost'] :is(.nm, .top) b {
+        white-space: normal;
+      }
+      .note {
+        display: block;
+        margin-block-start: var(--sw-s-1);
+        color: var(--dv-text-2);
+        font-size: var(--sw-fs-sm);
+        white-space: normal;
+      }
+      .targets {
+        display: grid;
+        justify-items: start;
+      }
+      .targets button {
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        min-block-size: 32px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: var(--sw-fs-sm);
+        text-align: start;
+        cursor: pointer;
+      }
+      .targets .chk[data-on='true'] {
+        background: var(--dv-accent);
+        border-color: transparent;
+      }
+      .targets .chk {
+        inline-size: 20px;
+        block-size: 20px;
+        border-radius: calc(var(--sw-r-sm) / 2);
+      }
+      .targets .chk .ic {
+        font-size: var(--sw-fs-sm);
+      }
+      .targets .chk[data-on='true'] .ic {
+        opacity: 1;
+      }
+      .targets .edit {
+        padding-inline-start: 28px;
+        color: var(--dv-accent-text);
+        text-decoration: underline;
+      }
+      .targets .none {
+        color: var(--sw-danger-text);
+        font-size: var(--sw-fs-sm);
+        white-space: normal;
+      }
+      @media (pointer: coarse) {
+        .targets button {
+          min-block-size: var(--sw-touch);
+        }
       }
       .sevseg {
         display: inline-flex;
@@ -1192,7 +1253,8 @@ export class SystemNotifications extends LitElement {
     if (p.target === 'esc') this.patchSettings({ escalation: { ...(this.settings as NotifySettings).escalation, to: p.selected } });
     else {
       const ids = p.selected;
-      this.patchPolicy(p.target, (pol) => ({ ...pol, recipients: { rule: 'users', user_ids: ids } }));
+      this.patchPolicy(p.target, (pol) => ({ ...pol, recipients: (p.target === SAFETY_LINK && withTarget(pol.recipients, 'people', true, ids)) || { rule: 'users', user_ids: ids } }));
+      this.noTarget = false;
     }
     this.picker = null;
   }
@@ -1202,7 +1264,27 @@ export class SystemNotifications extends LitElement {
   private sevSeg(source: string, cur: Severity) {
     return html`<span class="sevseg" role="radiogroup" aria-label=${tr('חומרה')}>${SEVERITIES.slice().reverse().map((s) => html`<button type="button" role="radio" aria-checked=${String(cur === s)} data-pol-sev=${`${source}:${s}`} style=${`--sev:var(--nt-sev-${s})`} title=${SEVERITY_LABEL[s]} @click=${() => this.patchPolicy(source, (p) => policyWithSeverity(p, s))}><i aria-hidden="true"></i>${SEVERITY_LABEL[s]}</button>`)}</span>`;
   }
+  /** SAFETY-LINK-SHIFT-2870: three targets, and one of them at least. People are chosen in the same dialog as everywhere. */
+  private linkTargets(p: NotifyPolicy) {
+    const r = p.recipients;
+    const isOn = (id: string) => (id === 'people' ? !!r.user_ids?.length : !!r.targets?.includes(id));
+    const press = (id: string) => {
+      const on = !isOn(id);
+      if (id === 'people' && on) return this.openPicker(p.source);
+      const next = withTarget(r, id, on);
+      this.noTarget = !next;
+      if (next) this.patchPolicy(p.source, (x) => ({ ...x, recipients: next }));
+    };
+    return html`<div class="targets" role="group" aria-label=${tr('מי מקבל')} data-link-targets>${SAFETY_LINK_TARGETS.map(({ id, label }) => html`<button type="button" role="checkbox" aria-checked=${String(isOn(id))} data-link-target=${id} @click=${() => press(id)}><span class="chk" aria-hidden="true" data-on=${String(isOn(id))}>${nIcon('check')}</span><span>${label}${id === 'people' && isOn(id) ? ` (${r.user_ids?.length})` : ''}</span></button>`)}
+      ${isOn('people') ? html`<button type="button" class="edit" data-link-people @click=${() => this.openPicker(p.source)}>${tr('משתמשים נבחרים')}</button>` : nothing}
+      ${this.noTarget ? html`<span class="none" role="alert" data-link-none>${tr('צריך לבחור לפחות יעד אחד.')}</span>` : nothing}</div>`;
+  }
+  /** Under the name of that row: it is critical, so quiet hours do not hold it. */
+  private linkNote(p: NotifyPolicy) {
+    return p.source === SAFETY_LINK && p.severity === 'critical' ? html`<small class="note" data-link-note>${tr('מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.', { n: Math.round(p.after_s / 60) })}</small>` : nothing;
+  }
   private whoSel(p: NotifyPolicy) {
+    if (p.source === SAFETY_LINK) return this.linkTargets(p);
     const forced = FAILURE_SOURCES.includes(p.source);
     const eff = this.settings ? recipientsRuleFor(p, this.settings) : p.recipients.rule;
     const shown = forced ? eff : p.recipients.rule;
@@ -1253,7 +1335,7 @@ export class SystemNotifications extends LitElement {
       body = html`<div class="mxw"><table class="mx"><colgroup><col style="width:18%"><col style="width:6%"><col style="width:22%"><col style="width:16%"><col></colgroup>
         <thead><tr><th>${tr('מקור')}</th><th class="c">${tr('פעיל')}</th><th>${tr('חומרה')}</th><th>${tr('מי מקבל')}</th><th>${tr('ערוצים')}</th></tr></thead>
         <tbody>${groups.map((g: MatrixGroup) => html`<tr class="cat"><td colspan="5">${nIcon(g.icon)}${g.label}</td></tr>${g.rows.map(({ info, policy: p }) => html`<tr class=${p.enabled ? '' : 'off'} data-pol-row=${p.source}>
-          <td class="keep"><span class="nm"><span class="ring">${nIcon(info.icon)}</span><b>${info.label}</b></span></td>
+          <td class="keep"><span class="nm"><span class="ring">${nIcon(info.icon)}</span><b>${info.label}</b></span>${this.linkNote(p)}</td>
           <td class="c keep">${this.polToggle(p)}</td>
           <td>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</td>
           <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}${marks(g).map((p) => html`<tr class="mark" data-mark-row=${p.source}>
@@ -1261,7 +1343,7 @@ export class SystemNotifications extends LitElement {
           <td colspan="2"><span class="nm"><span class="ring">${nIcon(g.icon)}</span><b>${p.label ?? p.source}</b></span></td><td colspan="3">${lockNote}</td></tr>`)}`)}</tbody></table></div>`;
     } else {
       body = html`<div class="scards">${groups.map((g) => html`${g.rows.map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
-        <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>
+        <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>${this.linkNote(p)}
         <div class="ln"><small>${tr('חומרה')}</small>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</div>
         <div class="ln"><small>${tr('מי מקבל')}</small>${this.whoSel(p)}</div>
         <shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark>

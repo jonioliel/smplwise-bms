@@ -36,7 +36,7 @@ from ..db import Database, retry_locked
 from .. import __version__
 from ..i18n import cat
 from ..sysnote import note as sysnote
-from . import notify, self_update
+from . import notify, safety_link, self_update
 from .notify_policy import get_policy
 from .timeutil import iso_utc, parse_utc
 from ..test_reset import register_reset
@@ -383,16 +383,7 @@ HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), 
                 "storage": sysnote("health.storage")}
 
 
-BLIND_AFTER_S = 900  # as long as one detector that does not report (`sensor.offline`); an update or a restart of the platform is shorter
-BLIND_BACK_S = 300  # and is back when it stayed so long
-
-
-def _blind(conn: sqlite3.Connection) -> bool:
-    """Detectors of smoke, gas, carbon monoxide or water report through the platform: without it none of them can warn."""
-    from .notify_sensors import PLACED_ROW, SAFETY_CLASSES
-
-    marks = ",".join("?" * len(SAFETY_CLASSES))
-    return conn.execute(f"SELECT 1 FROM ha_entities WHERE domain = 'binary_sensor' AND device_class IN ({marks}) AND {PLACED_ROW} LIMIT 1", tuple(SAFETY_CLASSES)).fetchone() is not None
+BLIND_BACK_S = 300  # the connection to the detectors is back when it stayed so long
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
@@ -472,22 +463,30 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     from .health_levels import push_help_link
 
     links = {"nvr_push": push_help_link((items.get("nvr_push") or {}).get("recorder_id") or PRIMARY)}
-    # ALERTS-REACH-2820 (owner 25.12): the one exception to the rule below. The platform has been away for 15 minutes, and detectors of danger report
-    # through it: critical, so it rings in quiet hours too. It is back only after some minutes without the item: a connection of a moment neither begins
-    # the count again nor ends the notice. The summary has no item of a platform that is connected, nor of one that was not tried yet (after a restart)
+    # ALERTS-REACH-2820 (owner 25.12), SAFETY-LINK-SHIFT-2870: the platform has been away for 15 minutes, and detectors of danger report through it. That is an
+    # alert of its own, critical, so it rings in quiet hours too, and the notice "the platform is disconnected" is not told beside it. It is back only after
+    # some minutes without the item: a connection of a moment neither begins the count again nor ends the alert. The summary has no item of a platform that is
+    # connected, nor of one that was not tried yet (after a restart)
+    link = get_policy(conn, safety_link.SOURCE) or {}
     ha = items.get("ha")
     away = bool(ha and ha["status"] in ("warn", "error"))
     back = held("system.health:ha_back", not away, BLIND_BACK_S, ts)
     counting = "system.health:blind" in _SINCE and not back  # only a platform that was seen away begins to count
-    blind = held("system.health:blind", away or counting, BLIND_AFTER_S, ts) and away and _blind(conn)
-    if blind:
-        texts["ha"] = sysnote("health.ha_blind")
+    blind = held("system.health:blind", away or counting, int(link.get("after_s") or 0), ts) and away and safety_link.exists(conn)
+    sig = notify.Signal(safety_link.SOURCE, safety_link.RULE, safety_link.SUBJECT)
+    key = notify.dedupe_key_of(sig)
+    res[safety_link.SOURCE] = reconcile(conn, safety_link.SOURCE, {key: sig} if blind else {}, set() if back else {key}, now)
+    if (blind and link.get("enabled")) or conn.execute("SELECT 1 FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone():
+        expected_down = expected_down | {"ha"}
+        for row in conn.execute("SELECT source, subject_kind, subject_id, dedupe_key FROM notifications WHERE source = 'system.health' AND subject_id = 'ha' AND state != 'resolved'").fetchall():
+            recorder_health.close_quietly(conn, row)
+    # opened before 2.87, when the alert was a rise of this notice: it ends as it did
     rang = not back and conn.execute("SELECT 1 FROM notifications WHERE source = 'system.health' AND subject_id = 'ha' AND severity = 'critical' AND state != 'resolved' LIMIT 1").fetchone() is not None
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
     run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}, link=links.get(iid),
-                                         severity="critical" if blind and iid == "ha" else "info" if items.get(iid) and items[iid]["status"] == "warn" else None),
+                                         severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
-        holds={"video_service": video_services.notice_after_min(conn) * 60, **({"ha": 0} if blind else {})}, keep_id="ha" if rang else None)
+        holds={"video_service": video_services.notice_after_min(conn) * 60}, keep_id="ha" if rang else None)
     stale = False
     text = sysnote("health.backup_old")
     if backups.get("known"):
