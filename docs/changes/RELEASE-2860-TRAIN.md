@@ -27,8 +27,8 @@ No merge had a conflict. Changed on both sides and merged by git: `error_text_en
 
 | Row | Head | Conflicts |
 |---|---|---|
-| RENAME-PLACES-2860 | `47c8b33670` | two. `smplwise/db.py`: the guarded numbers and the note above them; both numbers stay, 0287 becomes 0285. `frontend/src/screens/devices-layout.ts`, the import lines only: `getEntityPool` from `../api/devices-entry`, the type `PoolEntity` from `../api/devices`, and `roomLabels` from `../api/room-labels` all stay |
-| the schedule on a place itself | `1903e8bb9e` | one, the same lines of `smplwise/db.py`; and the number of its migration is taken |
+| RENAME-PLACES-2860 | `0635db0a09` | two. `smplwise/db.py`: the guarded numbers and the note above them; both numbers stay, 0287 becomes 0285. `frontend/src/screens/devices-layout.ts`, the import lines only: `getEntityPool` from `../api/devices-entry`, the type `PoolEntity` from `../api/devices`, and `roomLabels` from `../api/room-labels` all stay |
+| the schedule on a place itself | `b4dd0844bb` | one, the same lines of `smplwise/db.py`; and the number of its migration is taken |
 
 ## 3. The scope of the gate
 
