@@ -1049,6 +1049,7 @@ export const en = {
   'כבה הכל': 'Turn everything off',
   'חשמל היום: {v1} קוט״ש': 'Electricity today: {v1} kWh',
   'נעל': 'Lock',
+  'שולח…': 'Sending…',
   'מה יש ב': 'What is in ',
   'מה יש בבית': 'What is in the house',
   'מועדפים': 'Favourites',
