@@ -53,5 +53,5 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
 
 ## Joining the next release
 
-The files 0284 and 0285 are in the next release, so `test_migration_numbers_2750`, `test_migration_numbers_2820` and `test_migrations_263_upgrade` are red on this branch by itself: they ask for a
+The files 0284 and 0285 are in the next release, so `test_migration_numbers_2750`, `test_migration_numbers_2820`, `test_migrations_263_upgrade` and `test_water_meters_s1` are red on this branch by itself: they ask for a
 sequence without a gap. `db.GUARDED_MIGRATIONS` needs all of 0284, 0285 and 0286, and `schedules-logic.ts` needs both the places of a schedule and the rooms by their ids.
