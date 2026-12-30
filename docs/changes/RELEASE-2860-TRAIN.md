@@ -8,7 +8,7 @@ Branch `local/TRAIN-2860-DRAFT`, on the head of 2.85.0 that went to its full gat
 |---|---|---|---|
 <!-- in the train -->
 | 1 | PASSWORD-CHANGE-2860 | `47172a93ca` | merge ec7cb4b761 |
-| 2 | ARX-SYSTEM-ADMIN-2860 | `e82e25089e` | merge 00631f4893, then c346754edd (the number of the migration) |
+| 2 | ARX-SYSTEM-ADMIN-2860 | `b9b8226579` | merges 00631f4893 and a4dc9c9ac6, and c346754edd (the number of the migration) |
 | 3 | ENTRY-SLIM-2860 | `93299dd89f` | merge 6ba171e753 |
 <!-- end of the rows in the train -->
 
