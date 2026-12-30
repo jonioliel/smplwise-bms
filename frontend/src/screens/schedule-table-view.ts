@@ -1,6 +1,8 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
+import '../components/sw-field';
 import '../components/sw-icon';
 import { actionLabel, type Problem, type SunTimes } from '../api/schedules';
 import {
@@ -149,7 +151,7 @@ export class ScheduleTableView extends LitElement {
     }
     .val {
       display: flex;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       align-items: center;
       flex-wrap: wrap;
     }
@@ -168,13 +170,13 @@ export class ScheduleTableView extends LitElement {
       color: var(--sw-danger-text);
       font-size: var(--sw-fs-xs);
       font-weight: var(--sw-fw-medium);
-      margin-block-start: 4px;
+      margin-block-start: var(--sw-s-1);
     }
     .chip {
       display: inline-flex;
-      gap: 4px;
+      gap: var(--sw-s-1);
       align-items: center;
-      padding: 0 8px;
+      padding: 0 var(--sw-s-2);
       border-radius: var(--sw-r-pill);
       background: var(--sw-surface-3);
       color: var(--sw-text-2);
@@ -200,7 +202,7 @@ export class ScheduleTableView extends LitElement {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding-block-start: 12px;
+      padding-block-start: var(--sw-s-3);
     }
     td.empty {
       padding: 28px 16px;
@@ -310,20 +312,20 @@ export class ScheduleTableView extends LitElement {
 
   private renderTurn(slot: EditSlot, ro: boolean, display: number) {
     const now = turnOf(slot);
-    return html`<select ?disabled=${ro} data-cell="turn" aria-label=${tr('פעולה, משבצת {n}', { n: display })} @click=${(e: Event) => e.stopPropagation()}
+    return html`<sw-field><select ?disabled=${ro} data-cell="turn" aria-label=${tr('פעולה, משבצת {n}', { n: display })} @click=${(e: Event) => e.stopPropagation()}
       @change=${(e: Event) => this.fire('slot-change', { slot: { ...slot, turn: (e.target as HTMLSelectElement).value === 'on' ? 'on' : 'off' } })}>
-      ${(['on', 'off'] as const).map((t) => html`<option value=${t} ?selected=${t === now} ?disabled=${t === 'on' && this.offOnly}>${turnWord(t)}</option>`)}
-    </select>`;
+      ${(['on', 'off'] as const).map((t) => html`<option value=${t} .selected=${live(t === now)} ?disabled=${t === 'on' && this.offOnly}>${turnWord(t)}</option>`)}
+    </select></sw-field>`;
   }
 
   /** On a place: the mode and the temperature of its air conditioners; the fan speed is chosen in the slot's own panel. */
   private renderAir(slot: EditSlot, ro: boolean, a: NonNullable<ScheduleTableView['air']>) {
     const c = slot.climate ?? null, o = a.now?.climate ?? null;
     const set = (climate: ClimateWish | null) => this.fire('slot-change', { slot: { ...slot, turn: 'on', climate } });
-    return html`<div class="val"><select ?disabled=${ro} data-cell="air-mode" aria-label=${tr('מצב פעולה')} @change=${(e: Event) => set(withMode(c, (e.target as HTMLSelectElement).value))}>
-        <option value="" ?selected=${!c}>${a.required ? tr('בחרו פעולה') : tr('ללא שינוי')}</option>
-        ${choicesOf(o?.modes ?? [], o?.count ?? 0, c?.hvac_mode ?? null, (v) => climateWord('hvac', v)).map((x) => html`<option value=${x.value} ?selected=${x.value === c?.hvac_mode}>${x.label}</option>`)}
-      </select>${c && takesTemperature(c.hvac_mode)
+    return html`<div class="val"><sw-field><select ?disabled=${ro} data-cell="air-mode" aria-label=${tr('מצב פעולה')} @change=${(e: Event) => set(withMode(c, (e.target as HTMLSelectElement).value))}>
+        <option value="" .selected=${live(!c)}>${a.required ? tr('בחרו פעולה') : tr('ללא שינוי')}</option>
+        ${choicesOf(o?.modes ?? [], o?.count ?? 0, c?.hvac_mode ?? null, (v) => climateWord('hvac', v)).map((x) => html`<option value=${x.value} .selected=${live(x.value === c?.hvac_mode)}>${x.label}</option>`)}
+      </select></sw-field>${c && takesTemperature(c.hvac_mode)
         ? html`<input class="num" type="number" step=${o?.step ?? 1} min=${o?.min_temp ?? 5} max=${o?.max_temp ?? 35} ?disabled=${ro} data-cell="air-temperature" aria-label=${tr('טמפרטורה')} .value=${c.temperature === null ? '' : String(c.temperature)}
             @change=${(e: Event) => { const el = e.target as HTMLInputElement, temperature = typedTemperature(el.value, o); el.value = temperature === null ? '' : String(temperature); set({ ...c, temperature }); }} /><span class="unit">°</span>`
         : nothing}</div>`;

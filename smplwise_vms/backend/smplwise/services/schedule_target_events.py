@@ -27,7 +27,7 @@ from typing import Any, NamedTuple
 from ..audit import audit
 from ..db import Database, new_id
 from ..test_reset import register_reset
-from . import ha_history, notify_sources, schedule_target_send
+from . import notify_sources, schedule_target_send
 from . import schedule_model as model
 from . import schedule_target_order as order
 from . import schedule_targets as targets

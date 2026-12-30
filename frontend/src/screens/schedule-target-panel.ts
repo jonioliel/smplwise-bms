@@ -53,7 +53,6 @@ export class ScheduleTargetPanel extends LitElement {
     }
     .note sw-icon {
       flex: none;
-      margin-block-start: 1px;
     }
     .note p {
       margin: 0;
@@ -65,19 +64,19 @@ export class ScheduleTargetPanel extends LitElement {
     }
     .row {
       display: grid;
-      grid-template-columns: 1fr auto 44px;
+      grid-template-columns: 1fr auto var(--sw-touch-desktop);
       align-items: center;
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       border-block-end: 1px solid var(--sw-border);
-      padding-inline-start: calc(var(--depth) * 22px);
+      padding-inline-start: calc(var(--depth) * var(--sw-s-5));
     }
     /* the whole line is the target of the box */
     .row label {
       display: grid;
-      grid-template-columns: 22px 1fr;
+      grid-template-columns: var(--sw-s-5) 1fr;
       align-items: center;
       gap: var(--sw-s-2);
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       min-inline-size: 0;
       cursor: pointer;
     }
@@ -103,8 +102,8 @@ export class ScheduleTargetPanel extends LitElement {
       grid-column: 3;
       display: grid;
       place-items: center;
-      inline-size: 44px;
-      block-size: 44px;
+      inline-size: var(--sw-touch-desktop);
+      block-size: var(--sw-touch-desktop);
       padding: 0;
       border: 0;
       background: none;
@@ -121,7 +120,7 @@ export class ScheduleTargetPanel extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--sw-s-1);
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       padding: 0;
       border: 0;
       background: none;
@@ -134,7 +133,7 @@ export class ScheduleTargetPanel extends LitElement {
       grid-template-columns: 1fr auto;
       align-items: center;
       gap: var(--sw-s-2);
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       border-block-end: 1px solid var(--sw-border);
     }
     .dev > span {

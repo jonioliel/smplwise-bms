@@ -2296,7 +2296,7 @@ export class ScheduleEditor extends LitElement {
           ? html`<div>${tr('נפצל לשני תזמונים:')} <b>${this.override.days.map((d) => DAY_LONG[d]).join(', ')}</b> ${tr('יהיו תזמון נפרד, ו')}<b>${tr('שאר הימים')}</b> ${tr('יישארו בתזמון הנוכחי. שני התזמונים יכללו את אותם התקנים, תנאים ותקופה.')}</div>
               <div class="field" style="margin-block-start:10px"><label for="split-name">${tr('שם התזמון החדש')}</label><input id="split-name" type="text" data-split-name style="inline-size:100%" .value=${this.splitDialog?.name ?? ''} @input=${(e: Event) => (this.splitDialog = { name: (e.target as HTMLInputElement).value })} /></div>`
           : nothing}
-        ${this.taking?.split ? html`<div style="margin-block-start:10px" data-split-takes>${takeoverTexts(this.taking).map((x) => html`<div>${x}</div>`)}</div>` : nothing}
+        ${this.taking?.split ? html`<div style="margin-block-start:var(--sw-s-2)" data-split-takes>${takeoverTexts(this.taking).map((x) => html`<div>${x}</div>`)}</div>` : nothing}
         <div slot="footer" style="display:contents">
           <sw-button ?disabled=${this.saving} @click=${() => (this.splitDialog = null)}>${tr('ביטול')}</sw-button>
           <sw-button variant="primary" data-split-ok ?disabled=${this.saving} @click=${() => void this.persistSplit(this.splitDialog?.name ?? '')}>${this.saving ? tr('מפצל…') : tr('פיצול ושמירה')}</sw-button>
