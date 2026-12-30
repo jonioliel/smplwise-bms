@@ -7,7 +7,7 @@ import sqlite3
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -25,11 +25,23 @@ from .floor_sub_areas import _require_edit
 router = APIRouter()
 
 
+Name = Annotated[str, StringConstraints(min_length=1, max_length=svc.NAME_MAX), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)]
+MapName = Annotated[str, StringConstraints(min_length=1, max_length=200), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)]
+
+
 class PlaceNameIn(BaseModel):
-    """`name` null: the platform's own name again. `with_map`: the linked floor or room of the map takes the name too."""
+    """`name` null: the platform's own name again. `with_map`: the linked floor or room of the map takes the name too, or `map_name`: the one it had,
+    when a change is taken back."""
     model_config = ConfigDict(extra="forbid")
-    name: Annotated[str, StringConstraints(min_length=1, max_length=svc.NAME_MAX), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)] | None
+    name: Name | None
     with_map: bool = False
+    map_name: MapName | None = None
+
+    @model_validator(mode="after")
+    def _of_the_map(self) -> PlaceNameIn:
+        if self.map_name is not None and not self.with_map:
+            raise ValueError("map_name goes with with_map")
+        return self
 
 
 def _require_place(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> None:
@@ -61,15 +73,16 @@ def give_place_name(kind: svc.Kind, place_id: str, body: PlaceNameIn, request: R
     linked = _linked(conn, principal, kind, place_id) if body.with_map else None  # before anything is written: a refusal commits what was
     guard = place_guard.PlaceGuard(conn, principal)
     before, after, source = svc.give(conn, kind, place_id, body.name, principal.user_id)
+    there = body.map_name or after
     if linked is not None and kind == "floor":
-        catalog_store.patch_row(conn, "floors", linked["id"], {"name": after}, now_iso())
+        catalog_store.patch_row(conn, "floors", linked["id"], {"name": there}, now_iso())
     elif linked is not None:
-        zones_store.patch_zone(conn, linked["id"], {"name": after, "revision": linked["revision"] + 1, "updated_at": now_iso()})
+        zones_store.patch_zone(conn, linked["id"], {"name": there, "revision": linked["revision"] + 1, "updated_at": now_iso()})
     guard.check()
     if linked is not None:
         on = "floor" if kind == "floor" else "zone"
         audit(conn, actor=principal, action=f"{on}.update", decision="allowed", resource_type=on, resource_id=linked["id"], request_id=_rid(request),
-              details={"name": after, "before": linked["name"], "via": "home.place"})
+              details={"name": there, "before": linked["name"], "via": "home.place"})
     audit(conn, actor=principal, action="home.place.rename" if after != source else "home.place.rename_reset", decision="allowed", resource_type=f"ha_{kind}", resource_id=place_id,
           request_id=_rid(request), details={"before": before, "after": after, "source": source, "with_map": body.with_map})
     background.add_task(_told)

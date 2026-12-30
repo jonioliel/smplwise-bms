@@ -66,6 +66,7 @@ export interface DeviceArea {
   counts: DeviceCounts;
   scoped: boolean;
   can_bulk: boolean;
+  can_rename?: boolean;
   can_mark_bulk_protected?: boolean;
   can_assign_area: boolean;
   sync: DevicesSync;
@@ -535,6 +536,7 @@ export interface DeviceTreeArea {
   temperature: number | null;
   open_count: number;
   can_bulk?: boolean;
+  can_rename?: boolean;
 }
 
 export interface DeviceTreeFloor {
@@ -548,6 +550,7 @@ export interface DeviceTreeFloor {
   sub_areas?: SubArea[];
   map_floors?: string[];
   can_bulk?: boolean;
+  can_rename?: boolean;
 }
 
 /** One switch-wired device in the Settings list (services/device_types.listing). */
@@ -622,11 +625,12 @@ export interface DevicesSync {
   next_attempt_at: string | null;
 }
 
-/** `area_ids`: its rooms on the floor now, in their order. */
+/** `area_ids`: its rooms on the floor now, in their order. `can_rename`: in the tree only, and only where this person may change it. */
 export interface SubArea {
   sub_area_id: string;
   name: string;
   area_ids: string[];
+  can_rename?: boolean;
 }
 
 /**

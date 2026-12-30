@@ -163,6 +163,18 @@ def _told(conn: sqlite3.Connection, subs: list[dict[str, Any]], may: May) -> lis
     return [s for s in subs if may("floor", s["floor_id"]) and (s["sub_area_id"] not in held or any(may("area", a) for a in held[s["sub_area_id"]]))]
 
 
+def whole(conn: sqlite3.Connection, may: May) -> set[str]:
+    """The sub-areas that may be changed: their floor and every room they keep."""
+    held = _held(conn)
+    return {s["sub_area_id"] for s in _subs(conn) if may("floor", s["floor_id"]) and all(may("area", a) for a in held.get(s["sub_area_id"], ()))}
+
+
+def other_rooms(conn: sqlite3.Connection, sub_area_id: str, may: May) -> bool:
+    """Whether a sub-area that is told keeps a room that may not be changed as well."""
+    of = _told(conn, [s for s in _subs(conn) if s["sub_area_id"] == sub_area_id], may)
+    return bool(of) and sub_area_id not in whole(conn, may)
+
+
 def hidden_name(conn: sqlite3.Connection, floor_id: str, name: str, may: May) -> bool:
     """Whether the name is of a sub-area of that floor that is not told."""
     of_name = [s for s in _subs(conn) if (s["floor_id"], s["name"]) == (floor_id, name)]
