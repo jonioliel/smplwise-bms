@@ -88,6 +88,21 @@ async function picture(page: Page, name: string): Promise<void> {
 }
 
 const NAME = 'אזעקה ראשית';
+// first: the pictures of the light look, on a wall and on a tablet
+for (const [size, w, h] of [SIZES[0], SIZES[2]]) for (const show of ['chip', 'bar'] as const) {
+  test(`sw-wall ${size} ${show}, light: the five states are whole`, async ({ page }) => {
+    const server = await open(page, 'sw-wall', [w, h], { show, name: NAME, state: 'disarmed' }, { config: { theme: 'light' } });
+    await expect(page.locator('sw-wall[data-wall-theme="light"]')).toHaveCount(1);
+    for (const state of STATES) {
+      server.alarm = { show, name: NAME, state };
+      await page.clock.runFor(6_000);
+      await expect(page.locator(`[data-wall-alarm="${show}"]`)).toHaveAttribute('data-al', state);
+      expect(await fit(page), state).toEqual({ bad: [], over: [], scroll: 0 });
+      await picture(page, `light_${size}_${show}_${state}`);
+    }
+  });
+}
+
 for (const tag of SCREENS) for (const [size, w, h] of SIZES) for (const show of ['chip', 'bar'] as const) {
   test(`${tag} ${size} ${show}: the five states, whole on the screen and without scrolling`, async ({ page }) => {
     const server = await open(page, tag, [w, h], { show, name: NAME, state: 'armed' });
@@ -151,20 +166,25 @@ for (const tag of SCREENS) {
 const OTHER = { en: ['Partly armed', 'Not known if it is armed'], ar: ['مفعّل جزئيًا', 'لا يُعرف إن كان مفعّلًا'], ru: ['Частично на охране', 'Неизвестно, на охране ли она'] } as const;
 for (const tag of SCREENS) for (const lang of ['en', 'ar', 'ru'] as const) {
   test(`${tag}: in ${lang} both forms are whole on a tablet`, async ({ page }) => {
-    const server = await open(page, tag, [1024, 768], { show: 'chip', name: 'Main building', state: 'partial' }, { lang });
+    const server = await open(page, tag, [1024, 768], null, { lang });
     const el = page.locator('[data-wall-alarm]');
+    await page.clock.runFor(2_000);
+    const without = await fit(page); // the counters' own long words in this language, with no alarm on the screen
+    expect([without.over, without.scroll, without.bad.filter((x) => x !== 'SPAN')]).toEqual([[], 0, []]);
+    server.alarm = { show: 'chip', name: 'Main building', state: 'partial' };
+    await page.clock.runFor(61_000);
     await expect(el.locator('b')).toHaveText(OTHER[lang][0]);
-    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
+    expect(await fit(page)).toEqual(without);
     await picture(page, `${tag === 'sw-wall' ? 'wall' : 'cameras'}_${lang}_chip`);
     server.alarm = { show: 'bar', name: 'Main building', state: 'partial' };
     await page.clock.runFor(6_000);
     await expect(el.locator('b')).toHaveText(OTHER[lang][0]);
-    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
+    expect(await fit(page)).toEqual(without);
     await picture(page, `${tag === 'sw-wall' ? 'wall' : 'cameras'}_${lang}_bar`);
     server.alarm = { show: 'bar', name: 'Main building', state: 'offline' };
     await page.clock.runFor(6_000);
     await expect(el).toContainText(OTHER[lang][1]);
-    expect(await fit(page)).toEqual({ bad: [], over: [], scroll: 0 });
+    expect(await fit(page)).toEqual(without);
   });
 }
 
