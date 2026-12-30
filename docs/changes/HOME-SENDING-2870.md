@@ -10,8 +10,8 @@ From the press until the answer, in the home interface:
 - **A scene:** the ring is in the place of its icon and the line under its name says "שולח…", on the scenes card and among the favourites.
 - **Locking a door, and opening a door from the call sheet:** the same look. They were not in the pictures.
 
-Arming and disarming keep the words they had. After any answer, or after the 20 seconds of HOME-ONCE-2850, the button is as it was. A person who asked for less motion gets a slow
-turn.
+Arming and disarming keep the words they had. After any answer, or after the 20 seconds of HOME-ONCE-2850, the button is as it was. For a person who asked for less motion the
+ring stands still, and the word says it.
 
 `frontend/src/home/home-sending.ts` holds the ring and the word. The home interface has two languages, Hebrew and English.
 

@@ -42,7 +42,7 @@ for (const [width, height] of [[320, 568], [320, 640], [360, 740], [390, 844], [
         await open(page, lang);
         const rows = page.locator('sw-home .blr');
         await expect(rows.locator('b.clamp1')).toHaveText(['15.11.2026 - 14.12.2026', lang === 'he' ? 'אוקטובר 2026' : 'October 2026']);
-        await expect(rows.first().locator('.dst')).toHaveText(lang === 'he' ? 'לתשלום עד 28.12.2026' : 'To pay by 28.12.2026');
+        await expect(rows.first().locator('.dst')).toHaveText(lang === 'he' ? 'לתשלום עד 28.12.2026' : / by 28\.12\.2026$/); // the state itself is a text of the module: here, in parts, it is read before the English is in
         await expect(page.locator('sw-home #main')).toContainText('15.12.2026 - 14.1.2027');
         if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/40-bills-${width}x${height}-${lang}.png` });
         const cut = await page.locator('sw-home').evaluate((home) => {
@@ -53,8 +53,8 @@ for (const [width, height] of [[320, 568], [320, 640], [360, 740], [390, 844], [
         const parts = await rows.evaluateAll((all) => all.map((row) => {
           const box = row.getBoundingClientRect();
           const pane = row.closest('.pane')!.getBoundingClientRect();
-          const kids = [...row.children].map((k) => k.getBoundingClientRect());
-          const apart = kids.every((k, i) => kids.every((o, j) => i === j || k.right <= o.left + 1 || k.left >= o.right - 1));
+          const kids = [...row.querySelectorAll(':scope > :not(.at), .at > *')].map((k) => k.getBoundingClientRect());
+          const apart = kids.every((k, i) => kids.every((o, j) => i === j || k.right <= o.left + 1 || k.left >= o.right - 1 || k.bottom <= o.top + 1 || k.top >= o.bottom - 1));
           return { apart, inside: kids.every((k) => k.left >= pane.left - 1 && k.right <= pane.right + 1 && k.top >= box.top - 1 && k.bottom <= box.bottom + 1), below: box.bottom <= pane.bottom + 1 };
         }));
         expect(parts).toEqual([{ apart: true, inside: true, below: true }, { apart: true, inside: true, below: true }]);

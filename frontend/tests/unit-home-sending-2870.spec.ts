@@ -145,12 +145,14 @@ test('a door that is opened from the call sheet', async ({ page }) => {
   await expect.poll(async () => { await page.clock.runFor(200); return page.locator('sw-home-call .turning').count(); }).toBe(0);
 });
 
-test('with less motion the ring turns slowly', async ({ page }) => {
+test('with less motion the ring stands still, and the word says it', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '#/home/scenes', (p) => mockFavs(p, { editable: ['none'] }));
   const scene = page.locator(act('scene')).first();
   await expect(scene).toBeVisible({ timeout: 45_000 });
   await still(page);
   await scene.click();
-  await expect(scene.locator('.turning')).toHaveCSS('animation-duration', '4s');
+  await expect(scene.locator('.turning')).toBeVisible();
+  await expect(scene.locator('.turning')).toHaveCSS('animation-iteration-count', '1');
+  await expect(page.locator('sw-home .tile .ln .muted').first()).toHaveText('שולח…');
 });
