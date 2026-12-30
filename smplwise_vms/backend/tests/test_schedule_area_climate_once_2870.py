@@ -14,9 +14,9 @@ from test_schedule_area_target_2850 import house, service  # noqa: F401 - fixtur
 from test_schedule_area_target_events_2850 import late, notices, world  # noqa: F401 - fixture
 from test_schedule_area_target_order_2850 import HOUR, away, home, ran, read_again  # noqa: F401 - fixture
 from test_schedule_area_target_writes_2850 import info, made, on_place, one
+from test_service_identity import LID, _seed
 
-from smplwise.db import now_iso
-from smplwise.rbac import LOCAL_ID_PREFIX
+from smplwise.db import now_iso, set_setting
 from smplwise.services import arx_admins, ha_client, ha_sync, place_names, schedule_target_send, schedule_targets
 
 WISH = {"hvac_mode": "cool", "temperature": 23.0, "fan_mode": None}
@@ -78,19 +78,21 @@ def test_a_person_who_stopped_it_through_arx_is_not_answered_with_cold_air(world
     assert asked == [] and ran(app) == [] and notices(app, "schedule.not_confirmed") == []
 
 
-@pytest.mark.parametrize("appointed", [True, False])
-def test_a_schedule_of_an_arx_system_administrator_acts_by_the_role_and_ends_with_it(rooms, appointed):  # noqa: F811
-    """At its hour there is no sign-in, so no second factor either: operating devices does not ask for one. A role that nobody gave here operates nothing."""
-    uid, spec = f"{LOCAL_ID_PREFIX}maria", {"places": [{"kind": "floor", "id": "f2"}], "kinds": ["climate"], "excluded": [], "slots": ["on"], "climate": [COOL]}
+@pytest.mark.parametrize(("case", "result"), [("appointed", "sent"), ("role_ended", "refused"), ("arx_users_off", "refused")])
+def test_a_schedule_of_an_arx_system_administrator_acts_by_the_role_and_ends_with_it(rooms, case, result):  # noqa: F811
+    """At its hour there is no sign-in, so no second factor either: operating devices does not ask for one. A role that nobody gave here operates nothing, and
+    neither does an Arx-only user while the installation does not let them operate devices."""
+    spec = {"places": [{"kind": "floor", "id": "f2"}], "kinds": ["climate"], "excluded": [], "slots": ["on"], "climate": [COOL]}
+    _seed(rooms.app.state.db, role="system_admin", bridge="0.11.0")
     with rooms.app.state.db.connection() as conn:
-        conn.execute("INSERT INTO users(id, username, display_name, source, active, first_seen_at, last_seen_at) VALUES (?, 'maria', 'Maria', 'local', 1, ?, ?)", (uid, now_iso(), now_iso()))
-        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, permission_revision, created_at) VALUES ('b-maria', 'user', ?, 'system_admin', 'installation', '*', 1, ?)", (uid, now_iso()))
-        arx_admins.record(conn, uid, "system_admin", "b-maria", "dev-joni")
-        t = service().save_target(conn, schedule_targets.principal_of(conn, uid), "s-1", spec)
-        if not appointed:
-            arx_admins.clear(conn, uid)
-    assert go(rooms, t) == ("sent" if appointed else "refused")
-    assert bool(calls(rooms, "climate.full")) is appointed
+        arx_admins.record(conn, LID, "system_admin", conn.execute("SELECT id FROM bindings WHERE subject_id = ?", (LID,)).fetchone()["id"], "dev-joni")
+        t = service().save_target(conn, schedule_targets.principal_of(conn, LID), "s-1", spec)
+        if case == "role_ended":
+            arx_admins.clear(conn, LID)
+        elif case == "arx_users_off":
+            set_setting(conn, "security.local_identity", "off")
+    assert go(rooms, t) == result
+    assert bool(calls(rooms, "climate.full")) is (result == "sent")
 
 
 def test_the_place_of_a_schedule_is_shown_by_our_name(world):  # noqa: F811

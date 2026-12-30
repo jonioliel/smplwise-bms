@@ -59,7 +59,8 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
   one schedule holds both, and the list of who is in has a part for each. A device of that list has `floor_name` on the wire.
 - An hour that turns air conditioners on in a schedule that runs once, and that Arx missed, is done as any other within ten minutes, with the mode, the temperature and the fan speed; later
   than that nothing is sent and the managers are told (`tests/test_schedule_area_climate_once_2870.py`).
-- A schedule that an Arx system administrator saved acts by that role at its hour. There is no sign-in then, so no second factor either; operating devices never asked for one.
+- A schedule that an Arx system administrator saved acts by that role at its hour. There is no sign-in then, so no second factor either; operating devices never asked for one. As every
+  Arx-only user, they need the installation to let such users operate devices (the service identity); without it the run is refused.
 
 ## Arabic and Russian
 
