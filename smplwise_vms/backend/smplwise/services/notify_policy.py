@@ -31,6 +31,8 @@ NO_WHATSAPP_SOURCES = ("notify.whatsapp_number", "shift.whatsapp_asked")  # NOTI
 SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
+ENDED = "הסתיים"  # what an end notice says when its source has no words of its own
+
 
 @dataclass(frozen=True)
 class Source:
@@ -48,7 +50,7 @@ class Source:
     email: bool = False
     enabled: bool = True
     subject: str = "entity"
-    resolve_text: str = "הסתיים"
+    resolve_text: str = ENDED
     resolves: bool = True  # the source emits resolve signals; False = the acknowledge closes the row (rule alerts, results, sign-ins)
     app: bool = False  # the phone-app channel on by default (NOTIFWA: the WhatsApp number-change notice)
 

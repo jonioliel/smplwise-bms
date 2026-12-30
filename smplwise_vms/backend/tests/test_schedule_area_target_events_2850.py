@@ -361,6 +361,22 @@ def test_some_of_the_places_were_deleted_and_each_is_said_once(world):
     assert {n["state"] for n in notices(app, "schedule.partial")} == {"resolved"}
 
 
+def end_words(app) -> list[str | None]:
+    """What each end notice of part of a place says, in Hebrew; None: the source's own words."""
+    with app.state.db.connection() as conn:
+        jobs = [json.loads(r["payload_json"]) for r in conn.execute(
+            "SELECT o.payload_json FROM notify_outbox o JOIN notifications n ON n.id = o.notification_id WHERE n.source = 'schedule.partial' AND o.kind = 'dispatch' ORDER BY o.id").fetchall()]
+    return [j.get("text") for j in jobs if j.get("mode") == "resolved"]
+
+
+def test_the_end_words_of_part_of_a_place_in_english():
+    from smplwise.services.notify_delivery_lang import resolve_text_in
+
+    assert resolve_text_in("schedule.partial", "הסתיים", "en") == "Ended"
+    assert resolve_text_in("schedule.partial", None, "en") == resolve_text_in("schedule.partial", "התזמון שוב מפעיל את כל המקום", "en") != "Ended"
+    assert resolve_text_in("schedule.partial", "הסתיים", "he") == "הסתיים"
+
+
 @pytest.mark.parametrize("first", ["place", "right"])
 def test_a_deleted_place_and_a_lost_right_are_over_each_by_itself(world, first):
     app, _s, c, fake, _tr = world
@@ -385,6 +401,7 @@ def test_a_deleted_place_and_a_lost_right_are_over_each_by_itself(world, first):
         """Of each notice that is open: whether it is of the place."""
         return ["Living room" in n["body"] for n in notices(app, "schedule.partial") if n["state"] != "resolved"]
 
+    assert c.put("/api/v1/notify/policies/schedule.partial", json={"resolve_notice": True}).status_code == 200
     right(False)
     room(False)
     fake.tick(301)
@@ -392,10 +409,18 @@ def test_a_deleted_place_and_a_lost_right_are_over_each_by_itself(world, first):
     (room if first == "place" else right)(True)
     fake.tick(86400)
     assert still() == [first == "right"]
+    assert end_words(app) == ["הסתיים"], "the other one still holds, so the schedule does not act on the whole place"
     if first == "right":  # lost again: that is new
         right(False)
         fake.tick(86400)
         assert sorted(still()) == [False, True] and len(notices(app, "schedule.partial")) == 3
+        right(True)
+        room(True)
+    else:
+        right(True)
+    fake.tick(86400)
+    ended = end_words(app)[1:]
+    assert still() == [] and ended and set(ended) == {None}, "nothing holds any more: the source's own words, that it acts on the whole place again"
 
 
 def test_the_whole_place_was_deleted_and_it_is_said_once(world):

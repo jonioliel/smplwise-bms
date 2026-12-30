@@ -38,7 +38,7 @@ from .. import __version__
 from ..i18n import cat
 from ..sysnote import note as sysnote
 from . import notify, self_update
-from .notify_policy import get_policy
+from .notify_policy import ENDED, get_policy
 from .timeutil import iso_utc, parse_utc, zone
 from ..test_reset import register_reset
 
@@ -801,11 +801,12 @@ def _emit_once(conn: sqlite3.Connection, s: notify.Signal) -> None:
         notify.emit_full(conn, s)
 
 
-def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str, but: Iterable[str] = ()) -> None:
-    """`but`: the dedupe keys of those that still hold."""
+def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str, but: Iterable[str] = (), text: str | None = None) -> None:
+    """`but`: the dedupe keys of those that still hold. `text`: what the end notice says in place of the source's own words."""
+    params = {"resolution": resolution, **({"resolve_text": text} if text else {})}
     for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND subject_kind = 'schedule' AND subject_id = ? AND state != 'resolved'", (source, schedule_id)).fetchall():
         if r["dedupe_key"] not in but:
-            notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": resolution}))
+            notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params=params))
 
 
 PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late", "unsure": "bell.place_unsure"}
@@ -872,7 +873,8 @@ def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str,
                 for key, called in zip(detail.get("gone_ids") or (), detail.get("gone") or ())]
         if detail.get("lost"):
             hold.append(notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
-        _resolve_all(conn, "schedule.partial", schedule_id, "condition_ended" if hold else "next_run_whole", [notify.dedupe_key_of(s) for s in hold])
+        # while another one holds, the schedule does not act on the whole place, so the end of this one says only that it is over
+        _resolve_all(conn, "schedule.partial", schedule_id, "condition_ended" if hold else "next_run_whole", [notify.dedupe_key_of(s) for s in hold], ENDED if hold else None)
         for s in hold:
             _emit_once(conn, s)
 
