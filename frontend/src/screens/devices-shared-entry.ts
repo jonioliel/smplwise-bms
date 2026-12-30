@@ -144,7 +144,7 @@ export const SKELETON_CSS = css`
   .skeleton {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--sw-s-3);
     min-inline-size: 0;
   }
   .skl {

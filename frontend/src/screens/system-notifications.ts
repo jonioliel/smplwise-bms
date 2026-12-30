@@ -383,7 +383,7 @@ export class SystemNotifications extends LitElement {
       .locked {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--sw-s-2);
         color: var(--dv-text-2);
         font-size: var(--sw-fs-sm);
         white-space: normal;
