@@ -39,7 +39,7 @@ log = logging.getLogger("smplwise.schedule_targets")
 PART = 40
 RUN_S = 120.0  # nothing of a run is sent later than this after it began
 STEP_S = 0.1
-SETTLE_S = 8.0  # an air conditioner is given this long to report its new mode before its temperature goes out, and as long before the fan
+SETTLE_S = 8.0  # an air conditioner is given this long to report its new mode before its temperature goes out, and as long before the fan; no other device is waited for
 OVER_S = 120.0  # the confirmations of the last part come within this
 
 TIME, BUSY, PERSON, CHANGED, RESTART, UNREACHED = "time", "busy", "person", "changed", "restart", "unreached"

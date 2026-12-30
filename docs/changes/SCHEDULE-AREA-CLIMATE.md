@@ -75,6 +75,8 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
   "off since a minute ago", as after a run. A schedule that Arx saw off or gone before the hour is now left alone before the switch is looked at (`schedule_target_order.once`); for a sun time
   with the few minutes that its computation moves. One that a person turned off and on again before the hour acts, and is made up for within ten minutes, as before. Not known, and then neither
   done nor said: Arx saw it off, and the person turned it on again while Arx was disconnected, in a disconnection that also covers the hour.
+- A device that takes its call and never reports held the next call of every air conditioner in its part of 40. The wait between two calls is now only for the units that have a next call
+  (`device_bulk.run`); the phases of a group of players wait for all of the batch, as before.
 
 Tests: `test_one_that_does_not_answer_is_counted_by_itself`, `test_a_screen_that_did_not_report_since_its_last_command_is_not_called_off`, `test_once_that_ran_yesterday_...`,
 `test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, and new ones in `unit-schedule-area-climate.spec.ts`,

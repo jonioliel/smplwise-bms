@@ -11,7 +11,7 @@ from test_schedule_area_target_2850 import START, House, house, person, service 
 from test_schedule_area_target_parts_2850 import notices, press, row
 
 from smplwise.errors import ApiError
-from smplwise.services import ha_sync, schedule_target_send
+from smplwise.services import ha_actions, ha_sync, schedule_target_send
 from smplwise.services import schedule_target_climate as air
 
 FULL = {"hvac_modes": ["off", "heat", "cool", "dry", "fan_only"], "min_temp": 16, "max_temp": 30, "target_temp_step": 1, "temperature": 26, "fan_modes": ["auto", "low", "high"], "fan_mode": "auto", "supported_features": 9}
@@ -107,6 +107,27 @@ def test_a_person_who_operates_the_unit_between_the_calls_comes_first(rooms):
     go(rooms, save(rooms))
     assert done == [202] and [s for s, _d in calls(rooms, "climate.full")] == ["set_hvac_mode", "turn_off"]
     assert len(calls(rooms, "climate.small")) == 2
+
+
+@pytest.mark.parametrize("silent,waits", [("light.one", False), ("climate.full", True)])
+def test_the_next_call_waits_only_for_the_units_that_have_one(rooms, monkeypatch, silent, waits):
+    """A device that never answers does not hold the temperature of the units beside it, unless it is a unit that gets one too."""
+    monkeypatch.setattr(schedule_target_send, "SETTLE_S", 30.0)
+    monkeypatch.setattr(ha_actions, "CONFIRM_WINDOW_S", 3.0)
+    rooms.add("r1", "light.one", "light.two", state="off")
+    rooms.fake.stuck = {silent}
+    apply, waiting = rooms.fake.on_call, []
+
+    def look(p: dict[str, Any]) -> None:
+        if (p["service"], p["data"]["entity_id"]) == ("set_temperature", "climate.small"):
+            with rooms.app.state.db.connection(mode="read") as conn:
+                waiting.extend(r["status"] for r in conn.execute("SELECT status FROM ha_actions WHERE entity_id = ? ORDER BY rowid LIMIT 1", (silent,)))
+        apply(p)
+
+    rooms.fake.on_call = look
+    assert go(rooms, save(rooms, kinds=("climate", "lighting"))) == "sent"
+    assert waiting == (["unknown"] if waits else ["pending"])
+    assert [s for s, _d in calls(rooms, "climate.small")] == ["set_hvac_mode", "set_temperature"] and len(calls(rooms, "climate.full")) == 3
 
 
 def test_a_fan_heating_and_a_television_are_never_turned_on(rooms):

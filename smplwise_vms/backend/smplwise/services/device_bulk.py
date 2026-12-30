@@ -983,7 +983,8 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
     """The worker: fan the calls out (bounded), record each answer, wait for the confirmations, write the outcome. `phases` (CR-016: a saved group is
     applied as "leave, then join, then volumes"): the batches are sent IN ORDER, each one settled (confirmed, or its window passed) before the next starts;
     without it every target is one batch, as before. `settle_s`: the longest wait between two phases. A target with `after` (another target of an earlier
-    phase) is not sent when that one was refused, nor when `stop` names its device: asked before each of the later phases."""
+    phase) is not sent when that one was refused, nor when `stop` names its device: asked before each of the later phases. A phase that holds only such
+    targets waits for the ones they come after, and not for the rest of the batch: a device that has no further call holds nobody."""
     try:
         buffer: list[tuple] = []
         answers: queue.Queue = queue.Queue()
@@ -1036,7 +1037,7 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
             _flush(db, buffer)
 
         def settle(batch: list[dict[str, Any]]) -> None:
-            """Between two phases: wait until every record of the batch is confirmed or its window passed (its own window: 8 s for a membership)."""
+            """Between two phases: wait until every record of these is confirmed or its window passed (its own window: 8 s for a membership)."""
             ids = [t["id"] for t in batch]
             deadline = time.monotonic() + (ha_actions.CONFIRM_WINDOW_S + 2.0 if settle_s is None else settle_s)
 
@@ -1054,7 +1055,8 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
         for n, batch in enumerate(batches):
             send(batch, stop([t["entity_id"] for t in batch]) if stop and n else set())
             if n < len(batches) - 1:
-                settle(batch)
+                before = [t.get("after") for t in batches[n + 1]]
+                settle(before if all(before) else batch)
         with db.write_aside() as w:
             w.execute("UPDATE device_bulk_actions SET status = 'waiting', sent_at = ? WHERE id = ?", (now_iso(), bulk_id))
         deadline = time.monotonic() + ha_actions.CONFIRM_WINDOW_S + 5.0
