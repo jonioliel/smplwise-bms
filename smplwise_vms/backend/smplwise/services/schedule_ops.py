@@ -18,7 +18,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any, Iterator
 
 from ..audit import audit
@@ -731,6 +731,30 @@ def fresh(w: W, schedule_id: str) -> tuple[dict[str, Any], sqlite3.Row, dict[str
     return item, row, core  # type: ignore[return-value]
 
 
+@contextmanager
+def _asked_to_stop(w: W, schedule_id: str) -> Iterator[None]:
+    """A person deletes or turns off through Arx a schedule that ran once and is gone already: nothing is left to change, and it is still what they asked for."""
+    try:
+        yield
+    except ApiError as exc:
+        if exc.code == "schedule_not_found":
+            _not_made_up(w, schedule_id)
+        raise
+
+
+def _not_made_up(w: W, schedule_id: str) -> None:
+    """The hour that Arx missed is not made up for any more. Only for whoever could have changed the schedule while it was there."""
+    from . import schedule_target_order, schedule_targets
+
+    kept = schedule_targets.left(w.conn, schedule_id)
+    if kept is None:
+        return
+    core = view.core_of(w.ctx, kept["item"])
+    cls = model.classify(core, w.ctx.resolver)
+    if view.is_visible(w.ctx, core) and cls["understood"] and not view.core_reasons(w.ctx, core, cls, strict=False):
+        schedule_target_order.note_stopped(w.conn, schedule_id)
+
+
 def old_rights(w: W, core: dict[str, Any], cls: dict[str, Any], *, strict: bool = True) -> None:
     """The caller's rights over the CURRENT content: the first missing one is the error. Not understood content is never
     edited (422 `unsupported_content`)."""
@@ -940,7 +964,7 @@ def update(w: W, schedule_id: str, draft: dict[str, Any], base_revision: str, cl
 def set_enabled(w: W, schedule_id: str, enable: bool, client_request_id: str, confirm_lowering: bool, alarm_code: Any, *, bulk: bool = False) -> tuple[int, dict[str, Any]]:
     action = "schedule.enable" if enable else "schedule.disable"
     w.require_manage()
-    with w.audited(action, schedule_id):
+    with w.audited(action, schedule_id), nullcontext() if enable else _asked_to_stop(w, schedule_id):
         w.feature_on()
         find_visible(w, schedule_id)
         prev = _prev(w, client_request_id)
@@ -968,6 +992,8 @@ def set_enabled(w: W, schedule_id: str, enable: bool, client_request_id: str, co
             # SCHEDIMPACT-295 (review 4 V-02): enabling sets the CURRENT content going again - judged like a new schedule of a local person
             schedule_identity.check(w.conn, w.principal, core, op="enable", request_id=w.request_id)
         if core["enabled"] == enable:
+            if not enable:
+                _not_made_up(w, schedule_id)
             return 200, {"schedule": schedule_view_of(w, row), "changed": False}
         pairs = _pairs(w, core, cls)
         w.details.update(entities=model.action_entities(core), classes=cls["sensitive_classes"], sensitive=cls["sensitive"], lowering=cls["lowering"], bulk=bulk)
@@ -1344,7 +1370,7 @@ def split(w: W, schedule_id: str, base_revision: str, days: list[str], name: str
 
 def delete(w: W, schedule_id: str, base_revision: str, confirm: bool, client_request_id: str) -> tuple[int, dict[str, Any]]:
     w.require_manage()
-    with w.audited("schedule.delete", schedule_id):
+    with w.audited("schedule.delete", schedule_id), _asked_to_stop(w, schedule_id):
         w.feature_on()
         find_visible(w, schedule_id)
         prev = _prev(w, client_request_id)

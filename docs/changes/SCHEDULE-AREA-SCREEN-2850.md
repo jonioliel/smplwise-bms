@@ -15,7 +15,7 @@ Base: `local/TRAIN-2850-DRAFT` at 7b25b63a63. The server side is `local/SCHEDULE
 - The details say of each run what was sent and, when it was not done, why (deleted place, no permission, too late, another action, no connection). The numbers are only of devices that
   the viewer may see.
 - A run that a later schedule made unnecessary, or whose hour was before the save, says "not needed" and not "not done". Devices that were left to a later start are counted by themselves.
-  A schedule that runs once and went while the system was disconnected says that it was not done.
+  A schedule that runs once and went while the system was disconnected is done within ten minutes of its hour; later it says that it was not done.
 - A schedule whose place is not in the system (`place_unknown`) comes without a target. The list, the review list, the details and the editor say it, in place of an empty line of devices.
 - The list, the week, the table and the details show the name of the place. A schedule on a floor is found also when the list is filtered by a room of that floor.
 - When the connection component cannot do it yet (`capabilities.area_target` is not true), the switch stays on devices and the reason is written beside it.

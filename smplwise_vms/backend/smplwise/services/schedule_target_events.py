@@ -8,7 +8,8 @@ for every device, and sends.
 `janitor` looks for the slots whose message never came. Either Arx did not listen at the hour (a gap that ha_sync wrote when it connected again), or
 the mirrored switch of the schedule says that the component did start the slot; without one of them nothing is assumed. Back up to LATE_S after the
 hour it still acts, later it says that it did not. What was missed is made up for by the order of the hours, one after another, and never for a device
-that a later start acts for (services/schedule_target_order.py). A schedule that runs once and is not there any more is judged by what it was.
+that a later start acts for (services/schedule_target_order.py). A schedule that runs once and is not there any more is judged by what it was, and one
+that a person stopped through Arx is never made up for.
 
 The key of a run is the planned start of its slot: a second message about the same start - the component starts a slot again when the home
 platform restarts in the middle of it - is not a second run."""
@@ -229,11 +230,11 @@ def _missed(conn: sqlite3.Connection, ctx: view.Ctx, t: targets.Target, item: di
         # it was saved again after a pass had the time to see this start, so the hour is a new one and not a missed one
         if edited is not None and edited > max(back or due.start, due.start + dt.timedelta(seconds=GRACE_S)) + dt.timedelta(seconds=2 * SETTLE_S):
             continue
-        how = order.once(conn, core, left, due, away) if left is not None else "started" if soon or back is not None or order.started(conn, core, due) else None
-        if how is None or store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
+        missed = order.once(conn, core, left, due, away) if left is not None else soon or back is not None or order.started(conn, core, due)
+        if not missed or store.MIRROR._conditions_fail(conn, item, due.slot, tracked=True):
             continue
         late = ((back or now) - due.start).total_seconds() > LATE_S or (now - due.start).total_seconds() > LATE_S + 2 * SETTLE_S
-        out.append(Missed(t.id, core["id"], due, None if soon else "late" if late else "unsure" if how == "unsure" else "", away))
+        out.append(Missed(t.id, core["id"], due, None if soon else "late" if late else "", away))
     return out
 
 
@@ -291,6 +292,15 @@ def janitor(db: Database, settings: Any) -> int:
     return len(taken)
 
 
+def _stopped(conn: sqlite3.Connection, m: Missed) -> bool:
+    """Whether a person deleted the schedule or turned it off through Arx since it was found: the ones before it took their time."""
+    row = store.cache_row(conn, m.schedule)
+    if row is not None and row["enabled"]:  # what was asked before the hour did not hold: it was turned on again since
+        return conn.execute("SELECT 1 FROM schedule_ops WHERE schedule_id = ? AND op IN ('delete', 'disable') AND status != 'failed' AND requested_at >= ?",
+                            (m.schedule, store._iso(m.due.start))).fetchone() is not None
+    return order.stopped(conn, m.schedule, m.due) or bool((targets.left(conn, m.schedule) or {}).get("stopped"))
+
+
 def _make_up(db: Database, settings: Any, found: list[Missed], now: dt.datetime) -> None:
     """One after another, by the hour: each knows what comes after it."""
     try:
@@ -298,6 +308,9 @@ def _make_up(db: Database, settings: Any, found: list[Missed], now: dt.datetime)
             if m.result is None:
                 continue
             try:
+                with db.connection(mode="read", label="schedule target stopped") as conn:
+                    if _stopped(conn, m):
+                        continue
                 _logged(db, m.schedule, m.due, now)
                 result = m.result or ("late" if (store.MIRROR.now() - m.due.start).total_seconds() > LATE_S + 3 * SETTLE_S else "")  # the ones before it took long
                 if result:
