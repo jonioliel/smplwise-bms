@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './sw-icon';
+import './sw-own-blocks';
 import './sw-password-change';
 import './sw-second-factor';
 import './sw-passkeys';
@@ -113,6 +114,7 @@ export class SwAccountSecurity extends LitElement {
 
   render() {
     return html`
+      <sw-own-blocks></sw-own-blocks>
       ${this.renderOverview()}
       ${this.local ? html`<section data-sec-block="password"><sw-password-change></sw-password-change></section>` : nothing}
       <section data-sec-block="totp" aria-labelledby="h-totp"><h3 id="h-totp">${tr('אפליקציית אימות וקודי שחזור')}</h3><sw-second-factor></sw-second-factor></section>

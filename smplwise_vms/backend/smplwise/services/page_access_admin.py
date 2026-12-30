@@ -297,6 +297,7 @@ def _split(perms: set[str]) -> tuple[list[str], list[str]]:
 
 def _write_role(conn: sqlite3.Connection, actor: Principal, role_id: str, name: str, text: str, perms: set[str], delegable: int, request: Any) -> None:
     plain, sens = _split(perms)
+    rbac_admin.refuse_role_edit(conn, actor, request, role_id, perms)
     before = role_permissions(conn, role_id)
     roles_store.update_custom_role(conn, role_id, name, text, json.dumps(plain), json.dumps(sens), delegable, actor.user_id, actor.username, now_iso())
     rev = bump_permission_revision(conn)

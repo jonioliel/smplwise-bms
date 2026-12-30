@@ -1,4 +1,9 @@
 {
+"הכתובת השתנתה - יש להזין את אסימון הגישה מחדש.": "The address has changed - enter the access token again.",
+"שיוך של התקן לאזור נעשה רק על ידי משתמש של מערכת הבית.": "Only a user of the home system can assign a device to an area.",
+"הערכים לדחיפת ההתראות מוצגים רק מתוך הרשת של הבניין.": "The values for pushed alerts are shown only from the building's own network.",
+"אין תפקיד שמחכה להחלטה.": "No role waits for a decision.",
+"אי אפשר לכבות מכאן את משתמשי Arx: גם הכניסה שלך עוברת דרכם.": "The Arx users cannot be turned off from here: you sign in as one of them too.",
 "הרשימה אינה תקינה.": "The list is not valid.",
 "רשימת מקורות החדשות אינה תקינה.": "The list of news sources is not valid.",
 "יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.": "Enter an amount above zero, with up to two digits after the decimal point.",

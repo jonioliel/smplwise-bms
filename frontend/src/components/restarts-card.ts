@@ -5,7 +5,7 @@ import './sw-card';
 import './sw-dialog';
 import './sw-icon';
 import { get } from '../api/client';
-import { can, onRemote } from '../api/session';
+import { can, insideOnly } from '../api/session';
 import { classifyRunError, newIdempotencyKey, restartPlatform, runFailureRequestText, type RestartReason, type RunView } from '../api/system-update-runs';
 import { restartArx } from '../api/system-restart';
 import { tr } from '../i18n/msg/components';
@@ -207,7 +207,7 @@ export class SwRestartsCard extends LitElement {
         : this.phase === 'manual'
           ? html`<div class="row" role="alert" data-restart-phase="manual"><span class="lbl" data-restart-manual>${tr('המערכת לא חזרה. הפעילו ידנית.')}</span><sw-button data-restart-again @click=${() => this.again()}>${tr('בדקו שוב')}</sw-button></div>`
           : html`<div class="rows">
-              ${can('system.configure') && !onRemote()
+              ${can('system.configure') && !insideOnly('restart')
                 ? html`<div class="row"><span class="lbl">Arx</span><sw-button icon="power" ?disabled=${disabled} data-restart-arx @click=${() => this.ask('arx')}>${tr('הפעל מחדש את Arx')}</sw-button></div>`
                 : nothing}
               <div class="row"><span class="lbl">${tr('תשתית המערכת')}</span><sw-button icon="power" variant=${this.required ? 'primary' : 'secondary'} ?disabled=${disabled} data-restart-platform @click=${() => this.ask('platform')}>${tr('הפעל מחדש את תשתית המערכת')}</sw-button></div>

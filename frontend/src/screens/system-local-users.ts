@@ -25,7 +25,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { ReadBack } from '../components/read-back';
 import type * as LocalWire from '../api/generated/wire-local-identity';
 import { tr } from '../i18n/msg/system-b';
-import { session } from '../api/session';
+import { insideOnly, session } from '../api/session';
 
 /* USR2: an Arx-only identity and the tab's list are the backend's response models (smplwise_vms/backend/smplwise/wire/local_identity.py,
  * generated into ../api/generated/wire-local-identity.ts; code review 07:F8 step 2) - never a hash, never a link. */
@@ -74,8 +74,14 @@ function roleIsAdmin(role: RoleInfo | undefined): boolean {
 }
 
 /** The roles a local identity may hold: everything but system_admin and roles with a system permission (owner answer Q3). */
-export function localRoles(roles: RoleInfo[]): RoleInfo[] {
+function localRoles(roles: RoleInfo[]): RoleInfo[] {
   return roles.filter((r) => r.id !== 'system_admin' && !r.system_role);
+}
+
+/** ARX-SYSTEM-ADMIN-2860: this screen also offers the system administrator role, to whoever the server lets appoint one; other lists do not. */
+const SYSTEM_ADMIN = 'system_admin';
+function screenRoles(roles: RoleInfo[], appoint: boolean): RoleInfo[] {
+  return appoint ? [...localRoles(roles), ...roles.filter((r) => r.id === SYSTEM_ADMIN)] : localRoles(roles);
 }
 
 /** The full address of a link: the server gives it on the remote channel; under Ingress the public host is not known here. */
@@ -90,7 +96,7 @@ function ltr(text: string): string {
 
 /**
  * USR2: Settings › משתמשים והרשאות › משתמשי Arx - people who exist only in Arx. A system administrator creates them (exactly one role
- * at one scope; never system_admin), hands over the first-login link (shown ONCE), resets, disables, deletes and ends their sessions.
+ * at one scope; system_admin only by whom the server lets appoint one), hands over the first-login link (shown ONCE), resets, disables, deletes and ends their sessions.
  * Administrative targets (a role with an administrative permission) get links only from the local channel - on the remote channel
  * those actions are hidden and the server refuses them anyway. The page says "מערכת הבית", never the platform's name (its service identity card may).
  */
@@ -271,6 +277,25 @@ export class SystemLocalUsers extends LitElement {
     label .muted {
       font-weight: var(--sw-fw-regular, 400);
     }
+    /* ARX-SYSTEM-ADMIN-2860: what the role gives, side by side on a wide screen */
+    .sa {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: var(--sw-s-3) var(--sw-s-5);
+      color: var(--sw-text);
+      font-weight: var(--sw-fw-regular, 400);
+    }
+    .held {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sw-s-2);
+      align-items: center;
+      justify-content: space-between;
+    }
+    .held .acts {
+      display: flex;
+      gap: var(--sw-s-2);
+    }
     /* CR-LOCAL-ID-SWITCH-2442: the switch button under the off-state text */
     .note .actions {
       margin-block-start: 10px;
@@ -362,6 +387,15 @@ export class SystemLocalUsers extends LitElement {
     return this.data?.channel === 'remote';
   }
 
+  /** ARX-SYSTEM-ADMIN-2860: the managing roles are given from inside, or by an Arx system administrator from outside (the server decides). */
+  private get adminRolesLocked(): boolean {
+    return this.remote && insideOnly('admin_target');
+  }
+
+  private get canAppoint(): boolean {
+    return this.data?.can_appoint === true;
+  }
+
   private roleOf(id: string | null): RoleInfo | undefined {
     return this.roles.find((r) => r.id === id);
   }
@@ -395,11 +429,12 @@ export class SystemLocalUsers extends LitElement {
     e.preventDefault();
     if (this.busy) return;
     const f = this.form;
-    if (this.remote && roleIsAdmin(this.roleOf(f.role_id))) return; // the button is disabled; Enter must not send it either
+    if (this.adminRolesLocked && roleIsAdmin(this.roleOf(f.role_id))) return; // the button is disabled; Enter must not send it either
     const withPw = this.pwMode === 'set';
     const pw = this.pw;
     this.formError = !f.username.trim() || !f.display_name.trim() ? lit('fillUsernameName') : !f.scope ? lit('chooseScope') : withPw ? this.pwProblem(pw) : '';
     if (this.formError) return;
+    if (f.role_id === SYSTEM_ADMIN && !(await this.confirmAdmin(f.display_name.trim()))) return;
     this.busy = true;
     this.error = '';
     try {
@@ -686,9 +721,61 @@ export class SystemLocalUsers extends LitElement {
     </div>`;
   }
 
-  private saveRole(u: LocalUser) {
+  /** ARX-SYSTEM-ADMIN-2860: appointing a system administrator is asked once, by name. */
+  private confirmAdmin(name: string, arx = true): Promise<boolean> {
+    return confirmDialog({
+      heading: lit('saConfirmTitle'),
+      body: html`<p style="margin:0 0 var(--sw-s-3)">${lit('saConfirmBody', { name })}</p>
+        ${arx ? html`<ul style="margin:0;padding-inline-start:var(--sw-s-5);line-height:1.7"><li>${lit('saFactor')}</li><li>${lit('saNotify')}</li></ul>` : nothing}`,
+      confirmLabel: lit('saConfirmYes'),
+    });
+  }
+
+  /** What the role gives and what it does not: shown before the choice is saved. */
+  private renderSystemAdmin(): TemplateResult {
+    return html`<div class="note full sa" data-local-system-admin>
+      <div><strong>${lit('saCan')}</strong><div>${lit('saCanText')}</div></div>
+      <div><strong>${lit('saCannot')}</strong><div>${lit('saCannotText')}</div></div>
+      <div><strong>${lit('saSignIn')}</strong><div>${lit('saFactor')}</div></div>
+    </div>`;
+  }
+
+  /** Administrators that a restore brought back: they have no role here until somebody answers. */
+  private renderHeld(): TemplateResult | typeof nothing {
+    const held = this.data?.held_admins ?? [];
+    if (!held.length) return nothing;
+    return html`<sw-card flush data-local-held>
+      <div class="panel">
+        <div class="full cell"><strong>${lit('saHeldTitle')}</strong><span class="muted">${lit('saHeldHelp')}</span></div>
+        ${held.map((h) => html`<div class="full held"><div class="cell"><span>${h.display_name}</span><span class="muted">${lit(this.heldKind(h))}${h.username ? html` · <bdi>${h.username}</bdi>` : nothing}</span></div>
+          ${this.canAppoint
+            ? html`<div class="acts"><sw-button size="sm" variant="primary" ?disabled=${this.busy} data-local-held-yes=${h.id} @click=${() => void this.answerHeld(h, true)}>${lit('saHeldYes')}</sw-button>
+                <sw-button size="sm" ?disabled=${this.busy} data-local-held-no=${h.id} @click=${() => void this.answerHeld(h, false)}>${lit('saHeldNo')}</sw-button></div>`
+            : nothing}</div>`)}
+        ${this.canAppoint ? nothing : html`<div class="full muted" data-local-held-local>${lit('saHeldLocal')}</div>`}
+      </div>
+    </sw-card>`;
+  }
+
+  private heldKind(h: LocalWire.LocalHeldAdmin): 'saHeldGroup' | 'saHeldArx' | 'saHeldHome' {
+    return h.kind === 'group' ? 'saHeldGroup' : h.id.startsWith('l_') ? 'saHeldArx' : 'saHeldHome';
+  }
+
+  /** Yes = the role is given (asked once, by name); no = it is not. A person of the home system or a group signs in as before. */
+  private async answerHeld(h: LocalWire.LocalHeldAdmin, yes: boolean) {
+    if (yes && !(await this.confirmAdmin(h.display_name, h.id.startsWith('l_')))) return;
+    await this.run(async () => {
+      const at = `/identity/held-admins/${encodeURIComponent(h.id)}`;
+      if (yes) await post(at, {});
+      else await del(at);
+      await this.load();
+    });
+  }
+
+  private async saveRole(u: LocalUser) {
     const edit = this.roleEdit;
     if (!edit?.scope) return;
+    if (edit.role_id === SYSTEM_ADMIN && u.role_id !== SYSTEM_ADMIN && !(await this.confirmAdmin(u.display_name))) return;
     void this.run(async () => {
       await put(`/identity/local-users/${encodeURIComponent(u.id)}/role`, { role_id: edit.role_id, ...this.scopeParts(edit.scope) });
       this.roleEdit = null;
@@ -714,7 +801,7 @@ export class SystemLocalUsers extends LitElement {
 
   private renderCreate(): TemplateResult {
     const f = this.form;
-    const roles = localRoles(this.roles);
+    const roles = screenRoles(this.roles, this.canAppoint);
     const admin = roleIsAdmin(this.roleOf(f.role_id));
     const up = (k: keyof typeof f) => (e: Event) => (this.form = { ...this.form, [k]: (e.target as HTMLInputElement).value });
     return html`<sw-card flush data-local-create>
@@ -725,7 +812,7 @@ export class SystemLocalUsers extends LitElement {
           <span class="muted">${lit('usernameHint')}</span></label>
         <label>${lit('displayName')}<sw-field><input .value=${f.display_name} @input=${up('display_name')} maxlength="60" required data-local-display /></sw-field></label>
         <label>${lit('role')}<sw-field><select .value=${f.role_id} @change=${(e: Event) => (this.form = this.withRole(this.form, (e.target as HTMLSelectElement).value))} data-local-role>
-          ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === f.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
+          ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === f.role_id} ?disabled=${this.adminRolesLocked && roleIsAdmin(r)}>${r.name}</option>`)}
         </select></sw-field></label>
         <label>${lit('scope')}<sw-field><select .value=${f.scope} @change=${up('scope')} data-local-scope>
           ${this.scopeOptions(f.role_id, f.scope)}
@@ -736,7 +823,7 @@ export class SystemLocalUsers extends LitElement {
           <option value="manager_only">${lit('reset_manager_only')}</option>
           <option value="self_service">${lit('reset_self_service')}</option>
         </select></sw-field></label>
-        ${admin ? html`<div class="note warn full" data-local-admin-note>${lit('adminNote')} ${lit('resetAdminNote')}</div>` : nothing}
+        ${f.role_id === SYSTEM_ADMIN ? this.renderSystemAdmin() : admin ? html`<div class="note warn full" data-local-admin-note>${lit('adminNote')} ${lit('resetAdminNote')}</div>` : nothing}
         <div class="sep" role="presentation"></div>
         <label class="full">${lit('pwHow')}<sw-field><select .value=${this.pwMode} @change=${(e: Event) => { this.pwMode = (e.target as HTMLSelectElement).value === 'link' ? 'link' : 'set'; this.formError = ''; }} data-local-pw-mode>
           <option value="set" ?selected=${this.pwMode === 'set'}>${lit('pwHowSet')}</option>
@@ -747,7 +834,7 @@ export class SystemLocalUsers extends LitElement {
           : html`<div class="muted full" data-local-pw-link-help>${lit('pwLinkHelp')}</div>`}
         ${this.formError ? html`<div class="note err full" role="alert" data-local-create-error>${this.formError}</div>` : nothing}
         <div class="actions">
-          <sw-button variant="primary" type="submit" ?disabled=${this.busy || (admin && this.remote)} data-local-create-save>${lit('create')}</sw-button>
+          <sw-button variant="primary" type="submit" ?disabled=${this.busy || (admin && this.adminRolesLocked)} data-local-create-save>${lit('create')}</sw-button>
           <sw-button variant="ghost" @click=${() => this.closeCreate()}>${lit('cancel')}</sw-button>
         </div>
         <!-- Enter in a field submits: the visible button sits in sw-button's shadow root, so the form needs a submit button of its own -->
@@ -797,10 +884,11 @@ export class SystemLocalUsers extends LitElement {
 
   private renderSelected(u: LocalUser): TemplateResult {
     const manage = this.data?.can_manage ?? false;
-    const adminLocked = u.admin && this.remote;
+    const adminLocked = u.admin && this.remote && (u.role_id === SYSTEM_ADMIN || this.adminRolesLocked);
+    const saAway = this.remote && u.role_id === SYSTEM_ADMIN; // ARX-SYSTEM-ADMIN-2860: who is a system administrator changes from inside only
     const self = isSelf(u); // SCR-07: one's own row offers neither disable nor delete (the server refuses both)
     const pwLocked = self || (adminLocked && u.status === 'pending_first_login'); // PASSWORD-CHANGE-2860: an existing password is changed from anywhere; one's own in My account > Security
-    const roles = localRoles(this.roles);
+    const roles = screenRoles(this.roles, this.canAppoint || u.role_id === SYSTEM_ADMIN);
     const edit = this.roleEdit;
     return html`<sw-card flush data-local-user=${u.id}>
       <div class="panel">
@@ -809,7 +897,7 @@ export class SystemLocalUsers extends LitElement {
             <strong>${u.display_name}</strong>
             <span class="muted">${secondaryIdentity(u.display_name, u.username) ? html`<bdi>${u.username}</bdi> · ` : nothing}${u.role_name ?? '—'} · ${u.scope_name ?? '—'} · ${lit('sessions')}: ${u.sessions}</span>
             <span class="muted" data-local-user-meta>${lit('colLast')}: ${u.last_sign_in_at ? fmtWhen(u.last_sign_in_at) : lit('never')} · ${lit('colFactor')}: ${u.second_factor ? lit('factorOn') : lit('factorOff')}</span>
-            ${u.admin ? html`<span class="muted">${lit('adminNote')}</span>` : nothing}
+            ${u.role_id === SYSTEM_ADMIN ? html`<span class="muted">${u.second_factor ? lit('saReady') : lit('saNoFactor')}</span>` : u.admin ? html`<span class="muted">${lit('adminNote')}</span>` : nothing}
           </div>
           ${this.statusBadge(u)}
           <sw-button variant="ghost" size="sm" iconOnly icon="close" label=${lit('close')} data-local-user-close @click=${() => { this.selected = null; this.roleEdit = null; this.pwEdit = null; }}></sw-button>
@@ -829,9 +917,9 @@ export class SystemLocalUsers extends LitElement {
                 ? nothing
                 : html`<sw-button @click=${() => { this.pwEdit = this.pwEdit ? null : { ...PW_EMPTY }; this.pwError = ''; }} ?disabled=${this.busy || !u.active} data-local-pw-set>${lit(u.status === 'pending_first_login' ? 'pwSet' : 'pwChange')}</sw-button>`}
               <sw-button @click=${() => this.simple(u, 'sessions/revoke')} ?disabled=${this.busy || !u.sessions}>${lit('endSessions')}</sw-button>
-              ${self ? nothing : html`<sw-button @click=${() => void this.setActive(u, !u.active)} ?disabled=${this.busy} data-local-active=${u.active ? 'disable' : 'enable'}>${u.active ? lit('disable') : lit('enable')}</sw-button>`}
-              <sw-button @click=${() => (this.roleEdit = this.withRole({ role_id: '', scope: `${u.scope_type ?? 'installation'}:${u.scope_id ?? '*'}` }, u.role_id ?? 'viewer'))} ?disabled=${this.busy}>${lit('changeRole')}</sw-button>
-              ${self ? html`<span class="muted end" data-local-self-note>${lit('selfNote')} ${lit('pwSelfNote')}</span>` : html`<sw-button class="end" variant="danger" @click=${() => this.removeUser(u)} ?disabled=${this.busy} data-local-remove>${lit('remove')}</sw-button>`}
+              ${self || saAway ? nothing : html`<sw-button @click=${() => void this.setActive(u, !u.active)} ?disabled=${this.busy} data-local-active=${u.active ? 'disable' : 'enable'}>${u.active ? lit('disable') : lit('enable')}</sw-button>`}
+              ${(self && u.role_id === SYSTEM_ADMIN) || saAway ? nothing : html`<sw-button data-local-change-role @click=${() => (this.roleEdit = this.withRole({ role_id: '', scope: `${u.scope_type ?? 'installation'}:${u.scope_id ?? '*'}` }, u.role_id ?? 'viewer'))} ?disabled=${this.busy}>${lit('changeRole')}</sw-button>`}
+              ${self ? html`<span class="muted end" data-local-self-note>${lit('selfNote')} ${lit('pwSelfNote')}</span>` : saAway ? nothing : html`<sw-button class="end" variant="danger" @click=${() => this.removeUser(u)} ?disabled=${this.busy} data-local-remove>${lit('remove')}</sw-button>`}
             </div>
             ${this.pwEdit && !pwLocked
               ? html`<form class="full pwform" @submit=${(e: Event) => void this.savePassword(u, e)} novalidate data-local-pw-form>
@@ -860,11 +948,13 @@ export class SystemLocalUsers extends LitElement {
             ${this.renderPasskeys(u, manage)}
             ${edit
               ? html`<label>${lit('role')}<sw-field><select .value=${edit.role_id} data-local-edit-role @change=${(e: Event) => (this.roleEdit = this.withRole(edit, (e.target as HTMLSelectElement).value))}>
-                    ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === edit.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
+                    ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === edit.role_id} ?disabled=${this.adminRolesLocked && roleIsAdmin(r)}>${r.name}</option>`)}
                   </select></sw-field></label>
                   <label>${lit('scope')}<sw-field><select .value=${edit.scope} data-local-edit-scope @change=${(e: Event) => (this.roleEdit = { ...edit, scope: (e.target as HTMLSelectElement).value })}>
                     ${this.scopeOptions(edit.role_id, edit.scope, u.scope_name ?? '')}
                   </select></sw-field></label>
+                  ${edit.role_id === SYSTEM_ADMIN ? this.renderSystemAdmin() : nothing}
+                  ${!this.canAppoint ? html`<div class="muted full" data-local-sa-remote>${lit('saLocalOnly')}</div>` : nothing}
                   <div class="actions"><sw-button variant="primary" @click=${() => this.saveRole(u)} ?disabled=${this.busy || !edit.scope}>${lit('save')}</sw-button><sw-button variant="ghost" @click=${() => (this.roleEdit = null)}>${lit('cancel')}</sw-button></div>`
               : nothing}`
           : nothing}
@@ -908,7 +998,7 @@ export class SystemLocalUsers extends LitElement {
         key: 'role',
         label: lit('colRole'),
         render: (x) => html`<span style=${CELL}><span>${row(x).role_name ?? '—'}</span><span style=${MUTED}>${row(x).scope_name ?? ''}</span>
-          <span style=${BADGES}>${row(x).admin ? html`<sw-badge kind="partial" label=${lit('adminBadge')}></sw-badge>` : nothing}${row(x).ha_user_id ? html`<sw-badge kind="neutral" label=${lit('haBadge')}></sw-badge>` : nothing}</span></span>`,
+          <span style=${BADGES}>${row(x).admin ? html`<sw-badge kind="partial" label=${lit(row(x).role_id === SYSTEM_ADMIN ? 'saBadge' : 'adminBadge')}></sw-badge>` : nothing}${row(x).ha_user_id ? html`<sw-badge kind="neutral" label=${lit('haBadge')}></sw-badge>` : nothing}</span></span>`,
       },
       { key: 'status', label: lit('colStatus'), render: (x) => this.statusBadge(row(x)) },
       { key: 'last', label: lit('colLast'), render: (x) => (row(x).last_sign_in_at ? fmtWhen(row(x).last_sign_in_at) : lit('never')) },
@@ -946,6 +1036,7 @@ export class SystemLocalUsers extends LitElement {
       ${d.can_manage ? html`<system-service-identity ?remote=${this.remote}></system-service-identity>` : nothing}
       ${this.error ? html`<div class="note err" role="alert" data-local-error>${this.error}</div>` : nothing}
       ${this.suggest ? html`<div class="note warn" role="status">${this.suggest}</div>` : nothing}
+      ${this.renderHeld()}
       ${this.renderLink()}
       ${this.renderSent()}
       ${this.creating && d.enabled ? this.renderCreate() : nothing}

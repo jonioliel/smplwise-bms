@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import './sw-button';
 import './sw-toggle';
 import './sw-badge';
-import { onRemote, LOCAL_ONLY_GENERIC } from '../api/session';
+import { insideOnly, LOCAL_ONLY_GENERIC } from '../api/session';
 import { describeError } from '../api/client';
 import { dayText } from '../api/day-format';
 import { MA_STATE_LABEL, players, type MaConnection, type MaState, type MaTest } from '../api/media-players';
@@ -87,7 +87,7 @@ export class MediaMaConnection extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    if (!onRemote()) void this.load();
+    if (!insideOnly('music_server')) void this.load();
   }
 
   private async load() {
@@ -125,6 +125,20 @@ export class MediaMaConnection extends LitElement {
     }
   }
 
+  /** ARX-SYSTEM-ADMIN-2860: a stored token goes only to the address it was typed for, so another address is saved together with its token. */
+  private get moved(): boolean {
+    return !!this.conn?.token_set && !!this.url && this.url !== (this.conn.url ?? '');
+  }
+
+  private get tokenReady(): boolean {
+    return this.token.trim().length >= 16;
+  }
+
+  /** The address that is typed, with the token when it is another address than the one the token was stored for. */
+  private get address(): { url: string | null; token?: string } {
+    return { url: this.url || null, ...(this.moved ? { token: this.token.trim() } : {}) };
+  }
+
   private async runTest() {
     this.busy = true;
     this.error = '';
@@ -140,24 +154,24 @@ export class MediaMaConnection extends LitElement {
 
   protected render(): TemplateResult | typeof nothing {
     const c = this.conn;
-    if (onRemote()) return html`<div class="row"><span class="lbl">${tr('חיבור ישיר ל־Music Assistant')}<span class="muted" data-mc-local-only>${LOCAL_ONLY_GENERIC}</span></span></div>`;
+    if (insideOnly('music_server')) return html`<div class="row"><span class="lbl">${tr('חיבור ישיר ל־Music Assistant')}<span class="muted" data-mc-local-only>${LOCAL_ONLY_GENERIC}</span></span></div>`;
     if (!c) return this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
     const t = this.test ?? c.last_test;
     const since = c.token_set_at ? dayText(c.token_set_at) : null;
     return html`
       <div class="row"><span class="lbl">${tr('חיבור ישיר ל־Music Assistant')}<span class="muted">${tr('תור מלא (גרירה, מחיקה, נגן הבא) וחיפוש בספרייה. ללא החיבור: התור הקצר והספרייה בלי חיפוש.')}</span></span>
         <span class="acts"><sw-badge kind=${BADGE[c.state]} label=${MA_STATE_LABEL[c.state]} data-mc-state=${c.state}></sw-badge>
-          <sw-toggle controlled label=${tr('חיבור ישיר')} labelHidden .checked=${c.enabled} ?disabled=${this.busy || (!c.url && !this.url)} data-mc-enabled
-            @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ enabled: e.detail.checked, ...(this.url && this.url !== c.url ? { url: this.url } : {}) })}></sw-toggle></span></div>
-      <div class="row"><span class="lbl">${tr('כתובת השרת')}<span class="muted">${tr('http://שם-מארח:8095 · נשמרת בהגדרות בלבד')}</span></span>
+          <sw-toggle controlled label=${tr('חיבור ישיר')} labelHidden .checked=${c.enabled} ?disabled=${this.busy || (!c.url && !this.url) || (this.moved && !this.tokenReady)} data-mc-enabled
+            @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ enabled: e.detail.checked, ...(this.url && this.url !== c.url ? this.address : {}) })}></sw-toggle></span></div>
+      <div class="row"><span class="lbl">${tr('כתובת השרת')}<span class="muted">${this.moved ? tr('כתובת חדשה דורשת להזין את אסימון הגישה מחדש') : tr('http://שם-מארח:8095 · נשמרת בהגדרות בלבד')}</span></span>
         <span class="acts"><input type="url" inputmode="url" spellcheck="false" placeholder="http://host:8095" .value=${this.url} data-mc-url aria-label=${tr('כתובת השרת')}
             @input=${(e: Event) => (this.url = (e.target as HTMLInputElement).value)} />
-          <sw-button size="sm" ?disabled=${this.busy || this.url === (c.url ?? '')} data-mc-url-save @click=${() => void this.save({ url: this.url || null })}>${tr('שמור')}</sw-button></span></div>
+          <sw-button size="sm" ?disabled=${this.busy || this.url === (c.url ?? '') || (this.moved && !this.tokenReady)} data-mc-url-save @click=${() => void this.save(this.address)}>${tr('שמור')}</sw-button></span></div>
       <div class="row"><span class="lbl">${tr('אסימון גישה')}<span class="muted" data-mc-token>${c.token_set ? (since ? tr('הוגדר ב־{date}', { date: since }) : tr('הוגדר')) : tr('לא הוגדר')} · ${tr('משתמש ייעודי עם סינון נגנים')}${c.token_expiring ? html` · <span class="warn">${tr('יש לחדש את האסימון')}</span>` : ''}</span></span>
-        <span class="acts">${this.editingToken || !c.token_set
+        <span class="acts">${this.editingToken || this.moved || !c.token_set
           ? html`<input type="password" autocomplete="off" spellcheck="false" .value=${this.token} data-mc-token-input aria-label=${tr('אסימון גישה')} @input=${(e: Event) => (this.token = (e.target as HTMLInputElement).value)} />
-              <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.token.trim().length < 16} data-mc-token-save @click=${() => void this.save({ token: this.token.trim() })}>${tr('שמור')}</sw-button>
-              ${c.token_set ? html`<sw-button size="sm" ?disabled=${this.busy} @click=${() => { this.editingToken = false; this.token = ''; }}>${tr('ביטול')}</sw-button>` : nothing}`
+              <sw-button size="sm" variant="primary" ?disabled=${this.busy || !this.tokenReady} data-mc-token-save @click=${() => void this.save(this.moved ? this.address : { token: this.token.trim() })}>${tr('שמור')}</sw-button>
+              ${c.token_set ? html`<sw-button size="sm" ?disabled=${this.busy} @click=${() => { this.editingToken = false; this.token = ''; if (this.moved) this.url = c.url ?? ''; }}>${tr('ביטול')}</sw-button>` : nothing}`
           : html`<sw-button size="sm" ?disabled=${this.busy} data-mc-token-replace @click=${() => (this.editingToken = true)}>${tr('החלף')}</sw-button>
               <sw-button size="sm" variant="danger" ?disabled=${this.busy} data-mc-token-clear @click=${() => void this.save({ clear_token: true })}>${tr('מחק')}</sw-button>`}</span></div>
       <div class="row"><span class="lbl">${tr('בדיקת חיבור')}<span class="muted" data-mc-test>${t

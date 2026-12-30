@@ -15,7 +15,7 @@ from ..i18n import localize_for
 from ..rbac import INSTALLATION, Principal, require
 from ..services import access_bindings_store as store
 from ..services import revocation
-from ..services.rbac_admin import BindingBody, _binding_dict, _terminate, affected_users, assigns_anywhere, delegated_sees, full_authority, insert_binding, revoke_one, validate_binding
+from ..services.rbac_admin import BindingBody, _binding_dict, _terminate, affected_users, assigns_anywhere, delegated_sees, end_own_block, full_authority, insert_binding, own_blocks, revoke_one, validate_binding
 from ..wire import access_bindings as W
 from ..wire import wire
 
@@ -26,12 +26,14 @@ router = APIRouter()
 
 
 @router.get("/access/bindings", **wire(W.BindingList))
-def list_bindings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    if not assigns_anywhere(conn, principal):
+def list_bindings(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    mine = {b["id"] for b in own_blocks(conn, principal, request)}  # ARX-SYSTEM-ADMIN-2860: he sees these whatever they take away
+    assigns = assigns_anywhere(conn, principal)
+    if not assigns and not mine:
         require(conn, principal, "rbac.assign", INSTALLATION)
     rows = store.active_bindings(conn, now_iso())
     if not full_authority(conn, principal):
-        rows = [b for b in rows if delegated_sees(conn, principal, b)]
+        rows = [b for b in rows if b["id"] in mine or (assigns and delegated_sees(conn, principal, b))]
     return localize_for(conn, principal, {"bindings": [_binding_dict(conn, b) for b in rows], "revision": permission_revision(conn)})  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
 
 
@@ -53,6 +55,10 @@ def create_binding(body: BindingBody, request: Request, principal: Principal = D
 
 @router.delete("/access/bindings/{binding_id}", **wire(W.BindingRevoked))
 def revoke_binding(binding_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    if mine := next((b for b in own_blocks(conn, principal, request) if b["id"] == binding_id), None):
+        rev = end_own_block(conn, principal, request, mine)
+        revocation.changed(affected_users(conn, mine["subject_kind"], mine["subject_id"]))
+        return {"revoked": binding_id, "revision": rev}
     if not assigns_anywhere(conn, principal):
         require(conn, principal, "rbac.assign", INSTALLATION)
     b = store.live_binding(conn, binding_id)

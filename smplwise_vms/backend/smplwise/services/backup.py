@@ -151,6 +151,8 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    "auth_webauthn_credentials",
                                    # MFA-RESET-HARDENING-2510: who must enrol again after an administrator's reset (runtime state of this box)
                                    "auth_factor_resets",
+                                   # ARX-SYSTEM-ADMIN-2860: which Arx-only users are system administrators is decided here, never by an archive
+                                   "arx_system_admins",
                                    "auth_local_reset_codes", "auth_local_reset_sends",
                                    # CR-WISKEY-HMAC-ROTATION-295: the bridge HMAC key set (sealed material) and its rotation history
                                    "bridge_keys", "bridge_rotations",
@@ -1218,6 +1220,7 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
     rest of the restore goes on. A `case_items.file_path` or `sites` / `buildings` `image_path` of a shape the product never
     writes (services/safe_paths) is set to NULL instead and counted as `"<table>.<column>"`. Returns {table: rows skipped}."""
     from ..db import ID_RE
+    from ..rbac import LOCAL_ID_PREFIX
     from .skins import store as skins_store
 
     skipped: dict[str, int] = {}
@@ -1237,6 +1240,9 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
             if not unsafe and ((table in FOLDER_ID_TABLES and not plain(r.get("id")))
                                or any(isinstance(r.get(ref), str) and r[ref] in bad for ref, bad in bad_refs.items())):
                 unsafe = True
+            if not unsafe and ((table == "users" and r.get("source") == "local" and not str(r.get("id")).startswith(LOCAL_ID_PREFIX))
+                               or (table == sens.HASH_TABLE and not str(r.get("user_id")).startswith(LOCAL_ID_PREFIX))):
+                unsafe = True  # ARX-SYSTEM-ADMIN-2860: only an Arx-only user signs in with a password of Arx
             if not unsafe and table in FILE_COLUMNS:  # review F1: a file column outside the restorable set could steer a later read
                 for c in FILE_COLUMNS[table]:
                     v = r.get(c)
@@ -1390,6 +1396,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         brought = {r.get("key") for r in data.get("settings") or [] if isinstance(r, dict)}
         keep_sensitive = sorted(sens.SENSITIVE_SETTINGS - brought)
         keep = _actor_rows(conn, actor_user_id) if scope == "project+access" else {}
+        from . import arx_admins
+
+        arx_admins_now = arx_admins.today(conn) if scope == "project+access" else arx_admins.NOBODY  # ARX-SYSTEM-ADMIN-2860: before the roles are replaced
+        arx_admins.keep_people(keep, arx_admins_now)
         update_switch = _update_switch(conn, data)
         set_here = {r[0] for r in conn.execute("SELECT key FROM settings").fetchall()} & SETTINGS_KEEP_WHEN_SET
         if "settings" in data:
@@ -1550,7 +1560,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
     rules_back: list[str] = []
+    held_admins = 0
     if scope == "project+access":
+        # ARX-SYSTEM-ADMIN-2860: also in a drill. Who is a system administrator is decided here, never by an archive
+        held_admins = arx_admins.after_restore(conn, arx_admins_now, _RestoreActor(actor_user_id) if actor_user_id else None)
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
             log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
@@ -1565,6 +1578,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             from ..db import permission_revision
 
             set_setting(conn, "permission_revision", str(permission_revision(conn) + 1))
+        if process_hooks:
+            arx_admins.keep_one(conn, arx_admins_now)
     # CR-WISKEY-LEASE-REVOCATION-EVENT 2.3: a restored database gets a fresh revocation stream (never the archive's counter - the
     # lease tables are not backup tables) and no capture lease survives a restore
     from . import capture_lease, lease_events
@@ -1598,6 +1613,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     mail_recipients = notify_mail_restore.settle(conn, mail_today, tell=process_hooks) if mail_today is not None else {"left": 0, "waiting": 0}
     if process_hooks:
         _pay_details_restored(conn, billing_was, actor_user_id)
+        if held_admins:
+            from . import notify_sources
+
+            notify_sources.arx_admin_held(conn, held_admins)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1621,6 +1640,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
             "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients, "shifts": shifts,
+            "held_admins": held_admins,  # ARX-SYSTEM-ADMIN-2860: how many wait for a decision about the system administrator role
             "payments_lost": bill_payments.lost(paid_now, bill_payments.money(conn) if paid_now else {})}
 
 

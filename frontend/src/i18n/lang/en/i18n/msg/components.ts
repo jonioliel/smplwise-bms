@@ -579,6 +579,7 @@ export const en = {
   'הוגדר ב־{date}': 'Set on {date}',
   'הוגדר': 'Set',
   'משתמש ייעודי עם סינון נגנים': 'A dedicated user with a player filter',
+  'כתובת חדשה דורשת להזין את אסימון הגישה מחדש': 'A new address needs the access token typed again',
   'יש לחדש את האסימון': 'The token needs renewing',
   'בדיקת חיבור': 'Connection test',
   'גרסה {v}': 'version {v}',

@@ -47,6 +47,7 @@ from ..services import (bridge_rotation, door_authority, door_blocks, door_conve
                         revocation, station_names, trusted_door)
 from ..services import default_names as dn
 from ..services import doors_store as store
+from ..services.rbac_admin import refuse_role_edit
 from ..wire import doors as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -326,6 +327,7 @@ def switch_role(role_id: str, body: RoleSwitch, request: Request, principal: Pri
     impact = acc._role_impact(conn, role_id, sorted(set(perms) | set(new_sens)))
     if not impact["added"] and not impact["removed"]:
         return {"id": role_id, "includes": body.enabled, "revision": r["revision"]}
+    refuse_role_edit(conn, principal, request, role_id, set(perms) | set(new_sens))
     store.set_role_sensitive(conn, role_id, json.dumps(new_sens), principal.user_id, principal.username, now_iso())
     rev = bump_permission_revision(conn)
     if impact["removed"]:

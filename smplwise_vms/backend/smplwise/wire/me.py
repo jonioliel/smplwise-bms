@@ -30,6 +30,7 @@ class MeLocalIdentity(WireModel):
     reset_mode: str
     passkeys: int
     factor_enrolled: bool
+    outside_actions: list[str]  # ARX-SYSTEM-ADMIN-2860: the open actions of inside_only.py, for an Arx system administrator; else empty
 
 
 class MeDemo(WireModel):
@@ -113,6 +114,15 @@ class MePageAccess(WireModel):
     sources_limited: bool
 
 
+class MeOwnBlock(WireModel):
+    """ARX-SYSTEM-ADMIN-2860: a block on the caller, an administrator of the home system working from inside. `DELETE /access/bindings/{id}` ends it."""
+    id: str
+    role_name: str
+    scope_name: str
+    group: str | None
+    """The group it came with (it ends for everybody in the group); null = his own."""
+
+
 class Me(WireModel):
     connection_pending_restart: bool = None
     """CR-022 / CR-024: system.configure holders only."""
@@ -122,6 +132,8 @@ class Me(WireModel):
     """CR-027: present once a required-sensors policy was ever written (null when it applies to nobody)."""
     local_identity: MeLocalIdentity = None
     """USR2: an Arx-only identity only."""
+    own_blocks: list[MeOwnBlock] = None
+    """ARX-SYSTEM-ADMIN-2860: present only when there are any."""
     support_window: MeSupportWindow = None
     """SUPPORT-WINDOW-2670: the installer of an open support window only."""
     support_window_open: MeSupportWindowOpen = None

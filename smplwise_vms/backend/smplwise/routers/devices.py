@@ -30,6 +30,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import Database, commit_now, get_setting, now_iso, rollback_and_restart, unlocked
@@ -737,6 +738,7 @@ def assign_area(entity_id: str, request: Request, principal: Principal = Depends
         raise ApiError(404, "area_not_found", "האזור לא נמצא.")
     settings = settings_of(request)
     rid = _rid(request)
+    inside_only.refuse_area(conn, principal, action="devices.assign_area", resource_type="ha_entity", resource_id=entity_id, request_id=rid)
     if principal.source not in ("ingress", "remote") and not settings.dev_user:  # CR-008: the Arx remote channel is the same HA user
         raise ApiError(403, "identity_unmapped", "לא ניתן למפות את הזהות לפעולת ההתקן.")
     secret = ha_bridge.signing_key(conn)

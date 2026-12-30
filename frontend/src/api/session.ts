@@ -263,6 +263,10 @@ export const LOCAL_ONLY_GENERIC = tr('זמין רק מהרשת המקומית');
 /** True on the remote channel (`/arx/`): the server's own answer (`/me.channel`) or, before it is known, the address. */
 export const onRemote = () => session.me?.channel === 'remote' || isRemoteChannel();
 
+/** ARX-SYSTEM-ADMIN-2860: true when this session cannot do `action` because it is outside the building's network. The server says what an Arx
+ * system administrator may do from outside (`/me.local_identity.outside_actions`; the list is backend/smplwise/inside_only.py) and refuses the rest. */
+export const insideOnly = (action: string): boolean => onRemote() && !(session.me?.local_identity?.outside_actions ?? []).includes(action);
+
 /** NN1: does this installation have the capability (always true without a backend)? The shell hides what cannot work;
  * the server still refuses the routes (409 nvr_not_configured / capability_unavailable), so hiding is never the protection. */
 export const cap = (name: CapabilityName): boolean => !gatesFollowCapabilities() || session.capabilities[name];

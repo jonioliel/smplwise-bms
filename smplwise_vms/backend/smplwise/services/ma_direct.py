@@ -435,6 +435,9 @@ def update_config(conn: sqlite3.Connection, body: dict[str, Any]) -> tuple[dict[
     if "url" in body:
         url = validate_url(body["url"]) if body["url"] not in (None, "") else None
         if url != cfg["url"]:
+            # ARX-SYSTEM-ADMIN-2860: as for a recorder - a stored token goes only to the address it was typed for (no stored address = none)
+            if url is not None and not body.get("token") and body.get("clear_token") is not True and token_of(conn, cfg)[1] != "none":
+                raise field_error("הכתובת השתנתה - יש להזין את אסימון הגישה מחדש.", ["token"], code="token_required", extra={"reason": "destination_changed"})
             cfg["url"], changed["url_changed"] = url, True
     if body.get("clear_token") is True:
         if token_of(conn, cfg)[1] != "none":

@@ -23,11 +23,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 
+from .. import inside_only
 from ..auth import current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..mode import ensure_nvr
 from ..rbac import INSTALLATION, Principal, require
-from ..remote_channel import is_remote
 from ..services import nvr_batch, nvr_encoding_batch, nvr_verify
 from ..services.page_sources import Sources, require_recorder
 from ._common import raw_body as _raw_body, rid as _rid
@@ -143,7 +143,7 @@ def rollback_batch(request: Request, batch_id: str, principal: Principal = Depen
     if not BATCH_ID_RE.fullmatch(batch_id):  # review finding 8: never audit an id that did not pass the format check
         raise ApiError(404, "not_found", "השינוי המרובה לא נמצא.")
     meta = nvr_batch._meta(conn, batch_id)
-    if meta is not None and meta.get("mode") == nvr_encoding_batch.MODE and is_remote(request):
+    if meta is not None and meta.get("mode") == nvr_encoding_batch.MODE and inside_only.refuses(request, conn, principal, "encoding_batches"):
         # phase D: an encoding batch is started and undone on the local channel only (as its routes, BLOCKED_ON_REMOTE)
         raise ApiError(404, "not_found", "Not found")
     body = json_body(raw)
@@ -202,7 +202,7 @@ def verify_batch(request: Request, batch_id: str, principal: Principal = Depends
     stream list once and go2rtc's probe per stream, in the background; nvr.configure + every camera re-checked; 202 batch status."""
     if not BATCH_ID_RE.fullmatch(batch_id):  # never audit an id that did not pass the format check
         raise ApiError(404, "not_found", "השינוי המרובה לא נמצא.")
-    if is_remote(request):  # an encoding batch is a local-channel feature (its start / undo are local only)
+    if inside_only.refuses(request, conn, principal, "encoding_batches"):  # an encoding batch is a local-channel feature (its start / undo are local only)
         raise ApiError(404, "not_found", "Not found")
     _require_batch_recorder(conn, principal, batch_id)
     settings = settings_of(request)

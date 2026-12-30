@@ -295,10 +295,10 @@ def test_the_routes_are_local_only_and_an_encoding_undo_is_refused_remotely(ew, 
     app, c, fake, ids = ew
     assert "/api/v1/nvr/encoding-batches" in remote_channel.BLOCKED_ON_REMOTE
     body = run(c, {"codec": "H.265"}, refs(ids, (1, 2)))
-    monkeypatch.setattr(batch_router, "is_remote", lambda request: True)
+    monkeypatch.setattr(remote_channel, "is_remote", lambda request: True)
     r = c.post(f"/api/v1/nvr/stream-batches/{body['batch_id']}/rollback", json={"confirm": True})
     assert r.status_code == 404
-    monkeypatch.setattr(batch_router, "is_remote", lambda request: False)
+    monkeypatch.setattr(remote_channel, "is_remote", lambda request: False)
     r = c.post(f"/api/v1/nvr/stream-batches/{body['batch_id']}/rollback", json={"confirm": True})
     assert r.status_code == 202
     wait_done(c, r.json()["batch_id"])

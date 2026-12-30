@@ -26,7 +26,7 @@ import json
 import re
 from typing import Any
 
-from . import cookie_names
+from . import cookie_names, inside_only
 from .config import Settings
 from .services.public_origin import OPERATOR as OPERATOR_HOSTS
 
@@ -169,43 +169,10 @@ def security_headers(prefix: str) -> list[tuple[bytes, bytes]]:
 _OWN = {b"content-security-policy-report-only", b"reporting-endpoints"} | {h for h, _ in BASE_HEADERS}
 
 
-# machine-to-machine routes with no user identity (the HA bridge integration's signed calls on the internal network):
-# never reachable through the tunnel
-# CR-022 section 10: the NVR connection (its secret, the SSRF-shaped connection test) and the add-on restart are local-only
-BLOCKED_ON_REMOTE = ("/api/v1/ha/bridge/ping", "/api/v1/ha/bridge/directory", "/api/v1/nvr/connection", "/api/v1/nvr/vendors", "/api/v1/system/restart",
-                     "/api/v1/multimedia/admin/ma-connection",  # CR-016 section 18: the music server's address, token and SSRF-shaped test are local only
-                     "/api/v1/nvr/encoding-batches")  # CR-020 phase D: a bulk encoding change is local-only (its undo too: routers/nvr_batch.py)
-
-
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-# CR-024: the recorders' management (connections, add, remove, health) is local-only like the CR-022 connection routes
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/recorders",)
-# CR-028: the cast administration (the relay origin and its self-check, the per-screen switches, the test cast) is local-only; a remote user
-# may start / extend / switch / stop a cast (the playback runs on the LAN)
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/multimedia/cast/config", "/api/v1/multimedia/cast/origin", "/api/v1/multimedia/cast/screens",
-                                         "/api/v1/multimedia/cast/test")
-# CR-038 S4 (review T11): the tickets handler page's address probe fetches an administrator-typed URL - local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/tickets/address/probe",)
-# CR-038 S5a (section 20): the WhatsApp test send (a typed number, a real message) is local-only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/messaging/whatsapp/test",)
-# CR-038 security review 2026-10-14 (2.5.1): the module key rotation revokes every live link - local sessions only. (The public
-# keys of PUT /tickets/settings - base_url, trusted proxies, client-address header - are refused remotely in routers/tickets_admin.py.)
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/tickets/key/rotate",)
-# TKSECRETS2: the in-app secrets store (values written, the go2rtc / WisKey tests) - local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/system/secrets",)
-# HEALTH-GO2RTC-FOLLOWUP-2431: the video service list and choice (the address every live / playback path uses) - local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/system/video-services",)
-# USR2 P3: the service identity (which Home Assistant user acts for Arx-only users) is configured and inspected from local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/identity/service-identity",)
-# CR-WISKEY-HMAC-ROTATION-295: the bridge HMAC key and its rotation are administered from local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/system/bridge-key",)
-# WISKEY-PAIRING-2382: the Arx <-> WisKey pairing block (its repair answer carries a new pairing code) - local sessions only
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/system/wiskey-pairing",)
-# NVRMASK-295: a privacy-mask preview / write (masks live view and the recording) is local-only; the undo stays reachable
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/nvr/privacy-masks",)
-# CALCONNECT-2330: the outgoing iCal feed document (a token address, no signed-in person) is not served through the tunnel - contract 15.6 /
-# 15.11: public exposure waits for the feed security review, so the remote channel answers the uniform 404 (local / ingress only; feeds off by default)
-BLOCKED_ON_REMOTE = BLOCKED_ON_REMOTE + ("/api/v1/calendar/feed",)
+# The routes that are local-only: refused here before anybody is identified. ARX-SYSTEM-ADMIN-2860: the list, with the reason of each and
+# what an Arx system administrator may do of it from outside, is inside_only.py
+BLOCKED_ON_REMOTE = tuple(inside_only.PREFIXES)
 # CAL-FEED-REVIEW-2351 (docs/changes/CAL-FEED-REVIEW-2351.md): a per-feed remote switch (`cal_feeds.remote_enabled`, default off) may open ONE
 # feed's address on the tunnel. The edge cannot read it, so exactly a well-formed `GET /api/v1/calendar/feed/<43-char token>.ics` passes on
 # to the route, which answers the same uniform 404 unless that feed's switch is on; any other method or shape under the prefix stays
@@ -346,6 +313,16 @@ class RemoteChannel:
         self.settings = settings
         self.prefix = settings.remote_path
 
+    async def _admitted(self, scope, rest: str) -> bool:
+        """ARX-SYSTEM-ADMIN-2860: an open action of inside_only.py, by an Arx system administrator. Reads the database only for these routes
+        and only when the request carries a session cookie of the product."""
+        action = inside_only.of_route(rest)
+        if action is None or not action.open or scope["type"] != "http" or _session_cookie(list(scope.get("headers") or [])) is None:
+            return False
+        from starlette.concurrency import run_in_threadpool
+
+        return await run_in_threadpool(inside_only.admits, self.settings, scope, rest)
+
     async def __call__(self, scope, receive, send) -> None:
         kind = scope["type"]
         if kind not in ("http", "websocket"):
@@ -374,7 +351,8 @@ class RemoteChannel:
             await _plain(send, 308, b"", [(b"location", location)])
             return
         rest = path[len(prefix):]
-        if any(rest == b or rest.startswith(b + "/") for b in BLOCKED_ON_REMOTE) and not _route_gated(kind, (scope.get("method") or "GET").upper(), rest):
+        if any(rest == b or rest.startswith(b + "/") for b in BLOCKED_ON_REMOTE) and not _route_gated(kind, (scope.get("method") or "GET").upper(), rest) \
+                and not await self._admitted(scope, rest):
             await _plain(send, 404, b'{"code":"not_found","user_message":"Not found","retryable":false,"correlation_id":"","details":{}}')
             return
         if kind == "http" and rest.lower().endswith(".map"):  # PUB-05: the bundle's source maps are not served without an identity (Ingress keeps them)

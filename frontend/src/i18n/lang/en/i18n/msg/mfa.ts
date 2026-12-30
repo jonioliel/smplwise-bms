@@ -20,6 +20,11 @@ export const en = {
   'אסימונים ארוכי טווח מבחוץ': 'Long-lived tokens from outside',
   'אפליקציית אימות': 'Authenticator app',
   'אפליקציית אימות וקודי שחזור': 'Authenticator app and recovery codes',
+  'חסימות על המשתמש שלך': 'Blocks on your user',
+  'חסימה מונעת פעולות גם ממנהל מערכת. אפשר לבטל אותה כאן, כל עוד עובדים מתוך הרשת של הבניין.': "A block stops actions even for a system administrator. You can end it here while you work from the building's own network.",
+  'דרך הקבוצה "{name}". הביטול חל על כל חברי הקבוצה.': 'Through the group "{name}". Ending it applies to every member of the group.',
+  'מבטל…': 'Ending…',
+  'ביטול החסימה': 'End the block',
   'בטל': 'Revoke',
   'ביטול': 'Cancel',
   'במצב דיווח אף אחד לא נחסם. באכיפה, מי שחסר לו אימות יתבקש להפעיל אותו בכניסה הבאה מרחוק.':

@@ -20,7 +20,7 @@ from ..services import access_custom_roles_store as store
 from ..services import customer_rights, revocation
 from ..wire import wire
 from ..wire.access_custom_roles import CustomRole, CustomRoleDeleted, CustomRolePreview, CustomRoleUpdated, DelegationSaved, DelegationState
-from ..services.rbac_admin import DEFAULT_DELEGABLE, PERMISSION_LABELS, SENSITIVE, _check_delegable_flag, _custom_role_dict, _rid, _role_impact, _terminate, _validate_role_body, delegable_roles, delegation_block, rendered_labels
+from ..services.rbac_admin import DEFAULT_DELEGABLE, PERMISSION_LABELS, SENSITIVE, _check_delegable_flag, _custom_role_dict, _rid, _role_impact, _terminate, _validate_role_body, delegable_roles, delegation_block, refuse_role_edit, rendered_labels
 
 router = APIRouter()
 
@@ -102,6 +102,7 @@ def update_custom_role(role_id: str, body: CustomRolePatch, request: Request, pr
         raise ApiError(409, "stale_revision", "התפקיד השתנה בינתיים; טען מחדש.", details={"current_revision": r["revision"], "sent_revision": body.revision})
     perms, sens = _validate_role_body(body.permissions, body.sensitive)
     _check_delegable_flag(body.delegable, perms, sens)
+    refuse_role_edit(conn, principal, request, role_id, set(perms) | set(sens))
     customer_rights.refuse_smaller(role_id, sens, store.bound_scopes(conn, role_id, now_iso()))
     impact = _role_impact(conn, role_id, sorted(set(perms) | set(sens)))
     store.update_custom_role(conn, role_id, body.name.strip(), body.description, json.dumps(perms), json.dumps(sens), int(body.delegable), principal.user_id, principal.username, now_iso())

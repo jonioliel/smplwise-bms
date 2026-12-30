@@ -457,7 +457,7 @@ def redeem(conn: sqlite3.Connection, code: str, *, origin: str, meta: dict[str, 
     audit(conn, actor=actor, action="auth.app_session.created", decision="allowed", resource_type="mobile_device", resource_id=fam["device_id"],
           request_id=request_id,
           details={"session": pid, "family": fam["family_id"], "key_fp": dk.fingerprint_prefix(fam["device_key_fp"]), "admin_capped": admin,
-                   "ha_mfa": None if _col(fam, "ha_mfa") is None else bool(_col(fam, "ha_mfa")), "gate": _gate(conn, uid), "via": "app", "ip": ip})
+                   "ha_mfa": None if _col(fam, "ha_mfa") is None else bool(_col(fam, "ha_mfa")), "gate": _gate(conn, uid, fam), "via": "app", "ip": ip})
     return Redeemed(True, cookie_value=value, expires_at=expires, user_id=uid)
 
 
@@ -515,8 +515,8 @@ class _Cache(SessionCache[AppWebSession]):
         self._cleared_at = None
         return False
 
-    def _put_refused_locked(self, s: AppWebSession) -> bool:
-        return self._clear_held_locked(_now()) or super()._put_refused_locked(s)
+    def _over_locked(self, s: AppWebSession) -> bool:
+        return self._clear_held_locked(_now()) or super()._over_locked(s)
 
     def drop(self, sid_hashes: set[str]) -> None:
         with self._lock:
@@ -583,13 +583,13 @@ def _lease(user_ids: list[str]) -> None:
     lease_hook("session_ended", user_ids=[u for u in user_ids if u])
 
 
-def _gate(conn: sqlite3.Connection, user_id: str) -> str:
+def _gate(conn: sqlite3.Connection, user_id: str, fam: sqlite3.Row) -> str:
     if not str(user_id).startswith(LOCAL_ID_PREFIX):
         return ""
     from . import local_identity as li
 
     cred = conn.execute("SELECT must_change FROM auth_local_credentials WHERE user_id = ?", (user_id,)).fetchone()
-    return li._gate_for(conn, user_id, bool(cred and cred["must_change"]))
+    return li._gate_for(conn, user_id, bool(cred and cred["must_change"]), bool(_col(fam, "factor_at")))
 
 
 def _principal(conn: sqlite3.Connection, user_id: str, fam: sqlite3.Row) -> Principal:
@@ -641,7 +641,7 @@ def _build(conn: sqlite3.Connection, row: sqlite3.Row, fam: sqlite3.Row) -> AppW
                          family_id=row["family_id"], device_id=row["device_id"],
                          expires_at=min(epoch(row["expires_at"]), epoch(row["created_at"]) + absolute),
                          idle_expires_at=min(epoch(row["idle_expires_at"]), epoch(row["last_used_at"]) + idle),
-                         created_at=epoch(row["created_at"]), last_used_at=epoch(row["last_used_at"]), gate=_gate(conn, row["user_id"]),
+                         created_at=epoch(row["created_at"]), last_used_at=epoch(row["last_used_at"]), gate=_gate(conn, row["user_id"], fam),
                          loaded_at=_now())
 
 
@@ -745,7 +745,7 @@ def still_live(principal: Principal, conn_like: Any) -> bool:
 
 def holds_live_cookie(cookie_value: str | None) -> bool:
     """body_limit's credential tier: memory only, never an authentication."""
-    return bool(is_cookie(cookie_value) and CACHE.get(sid_hash_of(cookie_value or "")) is not None)
+    return bool(is_cookie(cookie_value) and CACHE.known(sid_hash_of(cookie_value or "")))
 
 
 # ---------------------------------------------------------------- ending

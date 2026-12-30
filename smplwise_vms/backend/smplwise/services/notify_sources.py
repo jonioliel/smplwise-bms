@@ -912,12 +912,26 @@ def second_factor_reset_by_admin(conn: sqlite3.Connection, user_id: str, *, remo
 
 @safe
 def password_changed_by_admin(conn: sqlite3.Connection, *, remote: bool) -> None:
-    """PASSWORD-CHANGE-2860: an administrator changed another administrator's password, in the caller's transaction: the MANAGERS are told, as of a
+    """PASSWORD-CHANGE-2860: an administrator changed another administrator's password (or gave the first one), in the caller's transaction: the MANAGERS are told, as of a
     reset of the authentication methods above. Content-free: the channel only (the audit row carries who and whom)."""
     notify.emit_full(conn, notify.Signal("security.password_changed_by_admin", "system", "installation",
                                          dedupe_key=f"security.password_changed_by_admin:{notify.new_id()}",
                                          params={"channel": CHANNEL_NAMES_HE["remote" if remote else "local"]},
                                          link="#/system/notifications", origin={"kind": "password"}))
+
+
+@safe
+def arx_admin_appointed(conn: sqlite3.Connection) -> None:
+    """ARX-SYSTEM-ADMIN-2860: the managers hear of every appointment, never who (services/rbac_admin.insert_binding, inside its transaction)."""
+    notify.emit_full(conn, notify.Signal("security.arx_admin_appointed", "system", "installation", dedupe_key=f"security.arx_admin_appointed:{notify.new_id()}",
+                                         params={}, link="#/system/access?tab=local", origin={"kind": "arx_admin"}))
+
+
+@safe
+def arx_admin_held(conn: sqlite3.Connection, number: int) -> None:
+    """ARX-SYSTEM-ADMIN-2860: a restore left `number` people without the role until somebody decides (services/backup.restore)."""
+    notify.emit_full(conn, notify.Signal("security.arx_admin_held", "system", "installation", dedupe_key=f"security.arx_admin_held:{notify.new_id()}",
+                                         params={"number": number}, link="#/system/access?tab=local", origin={"kind": "arx_admin"}))
 
 
 FACTOR_NAMES_HE = {"totp": sysnote("bell.factor.totp"), "passkey": sysnote("bell.factor.passkey")}  # I18N-FOLLOWUP-2632: notes
@@ -960,6 +974,7 @@ FACTOR_CHANGES_HE = {
     "recovery_batch": "נוצרו לחשבון שלך קודי שחזור חדשים, והקודים הקודמים כבר לא עובדים",
     "recovery_sign_in": "בוצעה כניסה לחשבון שלך עם קוד שחזור",
     "password_by_admin": "מנהל המערכת החליף את הסיסמה שלך",  # PASSWORD-CHANGE-2860 (routers/local_identity.set_local_password)
+    "first_password_by_admin": "מנהל המערכת קבע סיסמה לחשבון שלך",  # ARX-SYSTEM-ADMIN-2860 (there as well; an administrator's account only)
 }
 
 

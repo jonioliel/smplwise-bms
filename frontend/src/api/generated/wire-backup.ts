@@ -294,6 +294,7 @@ export interface BackupRestoreBackup {
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
   mail_recipients: BackupRestoreMailRecipients;
+  held_admins: number;
   shifts: BackupRestoreBackupShifts;
   payments_lost: BackupPaymentsLost;
   settings_invalid: string[];
