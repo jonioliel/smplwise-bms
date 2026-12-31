@@ -56,5 +56,6 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 |---|---|
 | what the merge holds | against `5477856f80` only three specs differ, and they are those of `1dd9ec9386`; no file differs from both sides. So every file is one that ran on one of the two heads |
 | spec lint of 21 specs, the design ratchet, the wire types, the viewport line, the marks of the unit specs; on a PC | PASS |
+| `test_schedule_unknown_2830.py`, on a PC | 40 passed |
 
-NOT_RUN on the merged tree: the types, the style, the unit specs and the server test of this row. They passed on `5477856f80`; the round before the gate runs them here.
+NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on `5477856f80`; the round before the gate runs them here.
