@@ -5,7 +5,7 @@ import './sw-dialog';
 import './recorder-push-apply';
 import { describeError } from '../api/client';
 import { PRIMARY_RECORDER, recorderPushSetup, type RecorderPushSetup } from '../api/recorders';
-import { session } from '../api/session';
+import { insideOnly, LOCAL_ONLY_GENERIC, session } from '../api/session';
 import { systemAdminOf } from '../api/system-admin';
 import { copyText } from './architect-request';
 import { maskedPath } from './nvr-push-setup-logic';
@@ -87,6 +87,7 @@ export class RecorderPushHelp extends LitElement {
     if (!this.admin) {
       return html`<div class="ask" role="note" data-push-help-ask-admin>${tr('הכתובת והנתיב הסודי מוצגים רק למנהל המערכת. פנה למנהל המערכת.')}</div>`;
     }
+    if (insideOnly('recorder_push_key')) return html`<div class="ask" role="note" data-push-help-local-only>${LOCAL_ONLY_GENERIC}</div>`;
     return html`<div class="load">
       <sw-button size="sm" data-push-help-show ?disabled=${this.busy} @click=${() => void this.load()}>${this.busy ? tr('קורא…') : tr('הצג את הערכים')}</sw-button>
       <span class="hint">${tr('כל הצגה נרשמת ביומן הפעולות')}</span>

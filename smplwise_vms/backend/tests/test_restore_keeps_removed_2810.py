@@ -216,13 +216,15 @@ def test_the_log_of_the_restore_counts_and_names_no_address(mail, settings):  # 
 
 # ---------------------------------------------------------------- a user whose details were deleted
 
-UID = "dev-ops3"
+UID = "l_ops3"  # the shape every user of Arx has: a restore takes in no other one with a password (services/backup._unsafe_rows)
 
 
 def _signs_in_here(world) -> None:
     """A user of Arx with a password, a grant and a view of the cameras under their name."""
     with world.db.connection() as conn:
-        conn.execute("UPDATE users SET source = 'local', email = ?, notes = 'night shift' WHERE id = ?", (OPS3, UID))
+        local_identity_store.insert_local_user(conn, UID, "ops3", "ops3", "2026-12-01T08:00:00Z", OPS3, None, "night shift")
+        grant = dict(conn.execute("SELECT * FROM bindings WHERE subject_id = 'dev-ops3' AND revoked_at IS NULL").fetchone()) | {"id": "grant-ops3", "subject_id": UID}
+        conn.execute(f"INSERT INTO bindings({', '.join(grant)}) VALUES({', '.join('?' * len(grant))})", tuple(grant.values()))
         conn.execute("INSERT INTO auth_local_credentials(user_id, password_hash, set_at, updated_at) VALUES(?, 'not a hash', '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z')", (UID,))
         conn.execute("INSERT INTO saved_views(id, name, cameras_json, cols, rows, shared, kiosk, owner_user_id, owner_username, created_at, updated_at) "
                      "VALUES('view-1', 'gates', '[]', 1, 1, 0, 0, ?, 'ops3', '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z')", (UID,))
@@ -249,9 +251,10 @@ def test_a_user_whose_details_were_deleted_stays_deleted(mail, settings, scope, 
     path = _archive(mail.db, settings)
     with mail.db.connection() as conn:
         assert local_identity_store.revoke_user_bindings(conn, UID, "2026-12-02T08:00:00Z")
-    _erase(mail, "ops3")
+        conn.execute("UPDATE users SET active = 0 WHERE id = ?", (UID,))
+        local_privacy.purge_user(conn, UID)
     before = _is_here(mail)
-    assert before["user"][:5] == ("purged-dev-ops3", local_privacy.ANON_NAME, None, None, 0) and before["user"][5]
+    assert before["user"][:5] == ("purged-l_ops3", local_privacy.ANON_NAME, None, None, 0) and before["user"][5]
     assert (before["passwords"], before["grants"], before["names"]) == (0, 0, [None])
     for _ in range(2):
         said = _restore(mail.db, settings, path, mode=mode, scope=scope)
@@ -270,7 +273,7 @@ def test_who_the_log_says_was_deleted_is_deleted_again(mail, settings):  # noqa:
     path = _archive(mail.db, settings)
     _restore(mail.db, settings, path, scope="project+access")
     now = _is_here(mail)
-    assert now["user"][:5] == ("purged-dev-ops3", local_privacy.ANON_NAME, None, None, 0) and now["user"][5]
+    assert now["user"][:5] == ("purged-l_ops3", local_privacy.ANON_NAME, None, None, 0) and now["user"][5]
     assert (now["passwords"], now["grants"], now["names"]) == (0, 0, [None])
 
 

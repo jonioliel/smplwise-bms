@@ -316,7 +316,7 @@ def test_remote_is_off_by_default_switched_per_feed_from_a_local_session_and_aud
     assert cc.get(a["path"]).status_code == 200  # local / ingress as before
     assert cc.get(ra).status_code == 404 and cc.get(rb).status_code == 404  # remote: the uniform 404 by default
     # the switch is refused from a remote session (route check; the remote session itself is covered by test_remote_access)
-    monkeypatch.setattr(feeds, "_remote", lambda request: True)
+    monkeypatch.setattr(remote_channel, "is_remote", lambda request: True)
     r = cc.put(f"{API}/calendar/feeds/{a['feed']['id']}/remote", json={"enabled": True})
     assert r.status_code == 403 and r.json()["code"] == "local_only"
     monkeypatch.undo()
@@ -411,7 +411,7 @@ def test_round14_remote_toggle_needs_manage_in_every_calendar_and_a_local_sessio
     assert ok(cc.get(f"{API}/calendar/feeds"))["feeds"][0]["can_remote"] is True
     assert ok(cc.put(f"{API}/calendar/feeds/{fid}/remote", json={"enabled": True}))["feed"]["remote"] is True
     # on the remote channel the switch is refused for everyone and the list says so (the screen explains instead of failing)
-    monkeypatch.setattr(feeds, "_remote", lambda request: True)
+    monkeypatch.setattr(remote_channel, "is_remote", lambda request: True)
     assert ok(cc.get(f"{API}/calendar/feeds"))["local"] is False
     r = cc.put(f"{API}/calendar/feeds/{fid}/remote", json={"enabled": False})
     assert r.status_code == 403 and r.json()["code"] == "local_only"

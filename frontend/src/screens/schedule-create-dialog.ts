@@ -7,6 +7,7 @@ import '../components/sw-dialog';
 import { ApiError } from '../api/client';
 import { createSchedule, getScheduleCatalog, getScheduleStatus, type CatalogEntity, type ConditionPreset, type ScheduleStatus } from '../api/schedules';
 import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
+import { roomLabels } from '../api/room-labels';
 import { navigate } from '../router';
 import { metaFromCatalog, type EntityMeta } from './schedule-edit-logic';
 import { PRESET_CHOICES, QUICK_DAYS, QUICK_TIMES, TEMPLATES, quickActions, quickDraft, quickReady, quickSentence, type QuickAction, type QuickDays, type QuickTime, type ScheduleTemplate } from './schedule-templates';
@@ -25,6 +26,7 @@ import { chipSelected, chipSelectedCheck } from '../styles/chip-selected';
  */
 
 export const NEW_DRAFT_KEY = 'sw.schedules.newdraft';
+const NO_ROOM = '-';
 
 const TPL_ICON: Record<ScheduleTemplate['icon'], IconName> = { calendar: 'calendar', clock: 'clock', light: 'light', coverOpen: 'coverOpen', activity: 'activity', plus: 'plus', history: 'history' };
 
@@ -37,7 +39,7 @@ export class ScheduleCreateDialog extends LitElement {
   @state() private entities: CatalogEntity[] = [];
   @state() private loading = false;
   @state() private loadError = '';
-  @state() private area = '';
+  @state() private area = ''; // a room's id, or NO_ROOM
   @state() private picked: string[] = [];
   @state() private action: QuickAction | null = null;
   @state() private time: QuickTime | null = null;
@@ -387,8 +389,10 @@ export class ScheduleCreateDialog extends LitElement {
     return this.entities.filter((e) => e.selectable && !e.sensitive && quickActions(this.meta.get(e.entity_id)).length > 0);
   }
 
-  private get areas(): string[] {
-    return [...new Set(this.quickEntities.map((e) => e.area_name ?? tr('ללא אזור')))];
+  /** Room -> its text; the devices in no room are under one more, at the end. */
+  private get areas(): [string, string][] {
+    const list = this.quickEntities;
+    return [...roomLabels(list), ...(list.some((e) => !e.area_id) ? [[NO_ROOM, tr('ללא אזור')] as [string, string]] : [])];
   }
 
   private get chosen(): EntityMeta[] {
@@ -478,13 +482,14 @@ export class ScheduleCreateDialog extends LitElement {
   }
 
   private renderQuick() {
-    const areaEntities = this.quickEntities.filter((e) => (e.area_name ?? tr('ללא אזור')) === this.area);
+    const rooms = this.areas;
+    const areaEntities = this.quickEntities.filter((e) => (e.area_id || NO_ROOM) === this.area);
     const first = this.chosen[0];
     const actions = quickActions(first);
     return html`<div class="sec"><span class="lbl" id="q-where">1 · ${tr('איפה?')}</span>
-        <div class="chips" role="group" aria-labelledby="q-where">${this.areas.map((a) => html`<button type="button" class="chip" data-quick-area=${a} aria-pressed=${this.area === a} @click=${() => (this.area = a)}>${a}</button>`)}</div>
+        <div class="chips" role="group" aria-labelledby="q-where">${rooms.map(([id, name]) => html`<button type="button" class="chip" data-quick-area=${name} aria-pressed=${this.area === id} @click=${() => (this.area = id)}>${name}</button>`)}</div>
         ${this.area
-          ? html`<div class="chips" role="group" aria-label=${`${tr('התקנים')} · ${this.area}`}>${areaEntities.map((e) => {
+          ? html`<div class="chips" role="group" aria-label=${`${tr('התקנים')} · ${rooms.find(([id]) => id === this.area)?.[1] ?? ''}`}>${areaEntities.map((e) => {
               const on = this.picked.includes(e.entity_id);
               const other = first && first.domain !== e.domain;
               return html`<button type="button" class="chip" data-quick-entity=${e.entity_id} aria-pressed=${on} ?disabled=${!on && !!other} @click=${() => this.togglePicked(e.entity_id)}>${e.name}</button>`;

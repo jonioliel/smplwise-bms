@@ -31,7 +31,6 @@ import './system-doors'; // CR-033: the door opening grant card (tab "פתיחת
 import './system-ha-users'; // USR1: home-system users created from Arx (tab "משתמשי מערכת הבית", users.ha_manage)
 import { ht } from '../i18n/ha-users';
 import './system-local-users'; // USR2: the Arx-only identities (tab "משתמשי Arx")
-import { localRoles } from './system-local-users';
 import { lit } from '../i18n/local-identity';
 import './system-lookup-scope'; // CR-WISKEY-LEASE-REVOCATION-EVENT 5: who may look up an old intercom action (system administrator)
 import type { TableColumn } from '../components/sw-table';
@@ -1375,7 +1374,7 @@ export class SystemAccess extends LitElement {
         <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר במערכת הבית: לא קבוצות, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים במערכת הבית בלבד.')}</div>
         ${this.message || this.error ? html`<div class="bar">${this.message ? html`<span class="msg ok" role="status"><sw-icon name="check" size=${13}></sw-icon>${this.message}</span>` : nothing}${this.error ? html`<span class="msg err" role="alert"><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}</div>` : nothing}
         ${this.tab === 'users' && this.selected === this.remoteFor && !this.wizard ? nothing : this.back.note() /* the open person's drawer has it */}
-        ${this.tab === 'users' ? this.renderUsersApi() : this.tab === 'groups' ? this.renderGroupsApi() : this.tab === 'roles' ? this.renderRolesApi() : this.tab === 'effective' ? this.renderEffectiveApi() : this.tab === 'doors' ? html`<sw-door-grants data-door-grants></sw-door-grants>` : this.tab === 'ha-users' ? html`<sw-ha-users data-ha-users-tab></sw-ha-users>` : this.tab === 'home' ? html`<sw-home-admin data-home-admin-tab></sw-home-admin>` : this.tab === 'factor' ? html`<sw-factor-policy-admin data-factor-policy-tab ?canEdit=${can('system.configure')}></sw-factor-policy-admin>` : this.tab === 'local' ? html`<system-local-users data-local-users-tab .roles=${localRoles(this.roles.roles)} .scopes=${this.scopeOptions}></system-local-users>` : this.renderAuditApi()}
+        ${this.tab === 'users' ? this.renderUsersApi() : this.tab === 'groups' ? this.renderGroupsApi() : this.tab === 'roles' ? this.renderRolesApi() : this.tab === 'effective' ? this.renderEffectiveApi() : this.tab === 'doors' ? html`<sw-door-grants data-door-grants></sw-door-grants>` : this.tab === 'ha-users' ? html`<sw-ha-users data-ha-users-tab></sw-ha-users>` : this.tab === 'home' ? html`<sw-home-admin data-home-admin-tab></sw-home-admin>` : this.tab === 'factor' ? html`<sw-factor-policy-admin data-factor-policy-tab ?canEdit=${can('system.configure')}></sw-factor-policy-admin>` : this.tab === 'local' ? html`<system-local-users data-local-users-tab .roles=${this.roles.roles} .scopes=${this.scopeOptions}></system-local-users>` : this.renderAuditApi()}
       </sw-page>
     `;
   }

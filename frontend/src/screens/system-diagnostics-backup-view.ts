@@ -14,6 +14,7 @@ import { invalidateSettings } from '../api/prefs';
 import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
+import { lit } from '../i18n/local-identity';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
 import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, checkRestore, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, measuresGap, missingBytes, missingPartsText, paymentsLostText, paymentsWarning, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
@@ -275,7 +276,7 @@ async function doRestore(h: SystemDiagnostics) {
     const safety = r.safety_archive ? ` · ${obr('safetyDone', { safety: r.safety_archive.name })}` : '';
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
-    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients) + paymentsLostText(r.payments_lost);
+    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients) + paymentsLostText(r.payments_lost) + (r.held_admins ? ` · ${lit('saHeldAfterRestore', { n: r.held_admins })}` : '');
     h.restoredWithout = { msg: h.backupMsg, codes: r.not_included };
     h.restoreTarget = null;
     invalidateSettings();

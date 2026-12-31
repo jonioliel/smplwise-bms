@@ -63381,5 +63381,243 @@
     "owner": null,
     "commit": "038a04c18",
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2860-TRAIN",
+    "title": "Release 2.86.0: the train, its full gate and its publish",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [
+      "RELEASE-2850-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2860-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2860-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2860-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ARX-SYSTEM-ADMIN-2860",
+    "title": "An Arx user as a system administrator",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [
+      "PASSWORD-CHANGE-2860"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An Arx user can be appointed as a system administrator, signs in with two-step verification every time, and another system administrator is changed from inside the building's network only; a file above 64 KB goes up from outside also after a pause"
+    ],
+    "requirement_ids": [
+      "R-ARX-SYSTEM-ADMIN-2860-1"
+    ],
+    "test_ids": [
+      "AT-ARX-SYSTEM-ADMIN-2860-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ARX-SYSTEM-ADMIN-2860.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ENTRY-SLIM-2860",
+    "title": "The entry chunk sheds the code that only later screens use",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The file that is loaded before the first screen is about 10 percent smaller; the rest of the code comes with the screen that uses it"
+    ],
+    "requirement_ids": [
+      "R-ENTRY-SLIM-2860-1"
+    ],
+    "test_ids": [
+      "AT-ENTRY-SLIM-2860-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ENTRY-SLIM-2860.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PASSWORD-CHANGE-2860",
+    "title": "Changing a password on request",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An Arx user changes their own password in the account page, an administrator changes the password of another Arx user, and the user is told"
+    ],
+    "requirement_ids": [
+      "R-PASSWORD-CHANGE-2860-1"
+    ],
+    "test_ids": [
+      "AT-PASSWORD-CHANGE-2860-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/PASSWORD-CHANGE-2860.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RENAME-PLACES-2860",
+    "title": "A name of our own for a floor or a room of the home system",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A floor, a sub-area and a room get a name of our own from the menus of the devices screen, and the linked place of the map takes it when it is marked; a meter with a place of its own goes under the floor by the link of the two floors, and by the name only without a link; the screens find a room by its id and not by its name; editing sub-areas goes by every floor of the map that the rooms stand on"
+    ],
+    "requirement_ids": [
+      "R-RENAME-PLACES-2860-1"
+    ],
+    "test_ids": [
+      "AT-RENAME-PLACES-2860-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RENAME-PLACES-2860.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SUBAREA-STATE-2860",
+    "title": "The row of a sub-area says whether something in it is on",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The row of a sub-area on the home screen says whether something in it is on, and how many of each kind, not of the lights alone"
+    ],
+    "requirement_ids": [
+      "R-SUBAREA-STATE-2860-1"
+    ],
+    "test_ids": [
+      "AT-SUBAREA-STATE-2860-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SUBAREA-STATE-2860.md"
+    ],
+    "evidence": [
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "c64fae804",
+    "actual_cost_usd": null
   }
 ]

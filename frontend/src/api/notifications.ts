@@ -152,7 +152,7 @@ export interface NotifySettings extends Omit<Wire.NotifySettings, 'quiet' | 'pas
 }
 
 /** Per source, installation-wide (`notify.manage`). */
-export interface NotifyPolicy extends Omit<Wire.NotifyPolicy, 'category' | 'recipients' | 'channels' | 'label' | 'subject_kind' | 'resolves'> {
+export interface NotifyPolicy extends Omit<Wire.NotifyPolicy, 'category' | 'recipients' | 'channels' | 'label' | 'subject_kind' | 'resolves' | 'locked'> {
   category: Category;
   /** The condition must hold this long (door open 600, offline 120). */
   after_s: number;
@@ -168,6 +168,8 @@ export interface NotifyPolicy extends Omit<Wire.NotifyPolicy, 'category' | 'reci
   label?: string;
   subject_kind?: string;
   resolves?: boolean;
+  /** the catalogue's own policy: shown, never edited (PASSWORD-CHANGE-2860) */
+  locked?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ requests and replies (§2)

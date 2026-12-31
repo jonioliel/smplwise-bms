@@ -55,12 +55,14 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
+from ..i18n import t
 from ..rbac import INSTALLATION, Principal, require
 from ..remote_channel import is_remote
-from ..services import factor_reset, notify_sources
+from ..services import factor_reset, notify_parting, notify_sources
 from ..services import ha_user_auth as hua
 from ..services import local_identity as li
 from ..services import local_passkeys as lpk
@@ -312,7 +314,7 @@ def admin_only(user_id: str, body: OnlyBody, request: Request, principal: Princi
     row = _user_row(conn, user_id)
     if not li.enabled(conn):
         raise ApiError(409, "local_identity_off", li.OFF_HE)
-    if li.holds_admin(conn, user_id) and is_remote(request):
+    if (li.holds_admin(conn, user_id) or inside_only.is_manager(conn, user_id)) and inside_only.refuses(request, conn, principal, inside_only.target_key(conn, user_id)):
         raise ApiError(404, "not_found", "Not found")
     if not hua.LIMITER.hit(f"factor:{principal.user_id}", SELF_LIMITS):
         raise ApiError(429, "rate_limited", hua.RATE_LIMITED_HE, retryable=True)
@@ -387,6 +389,8 @@ def admin_remove(user_id: str, pk_id: str, request: Request, body: AdminRemoveBo
     if factor_reset.channel_refuses(conn, request):
         raise _remove_refused(conn, request, principal, user_id, "local_only", 403, "factor_reset_local_only", factor_reset.LOCAL_ONLY_HE,
                               channel=factor_reset.CHANNEL_LOCAL)
+    if factor_reset.system_admin_refuses(conn, request, principal, user_id):
+        raise _remove_refused(conn, request, principal, user_id, "system_admin_inside_only", 403, "system_admin_inside_only", t("rbac.system_admin_inside_only"))
     if factor_reset.reauth_refuses(request):  # MFA-FACTOR-HARDEN-2520 N-5: from outside, a sign-in within 5 minutes (as the reset)
         audit(conn, actor=principal, action=factor_reset.PASSKEY_ACTION, decision="denied", resource_type="user", resource_id=user_id,
               reason="reauth_required", request_id=_rid(request))
@@ -410,11 +414,12 @@ def admin_remove(user_id: str, pk_id: str, request: Request, body: AdminRemoveBo
                               limit=factor_reset.RATE_MAX, window_s=factor_reset.RATE_WINDOW_S)
     proof = require_step_up(conn, request, principal, body.code if body else None, action=factor_reset.PASSKEY_ONCE_ACTION, target=user_id)
     last = factor_reset.passkey_removal_leaves_no_factor(conn, user_id, pk_id)
+    parting = notify_parting.devices_of(conn, user_id)  # PASSWORD-CHANGE-2860: the removal signs them out, the notice still reaches them
     out = lpk.remove(conn, user_id, pk_id, actor=principal, by="admin", keep_chain=None, request_id=_rid(request))
     if last:  # the user's last sign-in factor went: as after a reset, the next sign-in enrols again (cleared by any new factor)
         factor_reset.mark_must_enroll(conn, user_id, by=principal.user_id)
         step_up.forget_user(user_id)  # no step-up proof outlives the last factor (as the reset and the own removal)
-    notify_sources.second_factor_changed(conn, user_id, "removed:passkey")  # MFA-FACTOR-HARDEN-2520 N-6: the user is told
+    notify_sources.second_factor_changed(conn, user_id, "removed:passkey", by_other=True, parting=parting)  # MFA-FACTOR-HARDEN-2520 N-6: the user is told
     notify_sources.second_factor_reset_by_admin(conn, user_id, remote=bool(is_remote(request)))  # and so are the managers (as the reset)
     left = max(factor_reset.resets_left(conn, principal.user_id) - 1, 0)  # this removal's own audit row is written just below
     audit(conn, actor=principal, action=factor_reset.PASSKEY_ACTION, decision="allowed", resource_type="user", resource_id=user_id,

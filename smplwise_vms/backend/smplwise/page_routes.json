@@ -197,6 +197,8 @@
   {"path": "/home", "pages": ["#/home"]},
   {"path": "/home/multi-building", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/sub-areas", "pages": ["#/system/diagnostics", "#/system/wizard"]},
+  {"path": "/sub-areas/{sub_area_id}", "methods": ["PATCH"], "pages": ["#/devices/building", "#/home", "#/system/diagnostics", "#/system/wizard"]},
+  {"path": "/place-names", "pages": ["#/devices/building", "#/home"]},
   {"path": "/home/area-rule", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/home/area-rule-doors", "pages": ["#/system/diagnostics", "#/system/wizard"]},
   {"path": "/home/building-reach", "pages": ["#/system/diagnostics", "#/system/wizard"]},

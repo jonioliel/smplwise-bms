@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { pinnedNow } from './helpers/today-clock';
 import { mockP2 } from './home-v3-p2-mocks';
 
@@ -138,10 +138,25 @@ test('playback: on a phone the row and its button fit the width', async ({ page 
 const ROOMS = /\/api\/v1\/calendar\/rooms\/day$/;
 const MINE = /\/api\/v1\/me\/calendar$/;
 
+/** The rooms tab, once the home has opened: it reads the calendar again when its own first reads are over, and asks for the call log right after that (sw-home.ts, load). */
 async function openRooms(page: Page) {
+  let opened = false;
+  page.on('request', (r) => { opened ||= /\/api\/v1\/intercom\/calls$/.test(new URL(r.url()).pathname); });
   await page.goto('/#/home/calendar/book');
   await expect(page.locator('sw-home .doors-body.bk')).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('sw-home .doors-body.bk').getByText('טוענים')).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(() => opened, { message: 'the home has opened', timeout: 15_000 }).toBe(true);
+}
+
+/**
+ * STEADY-SPECS-2870: the server is back, and the person presses "try again". The button is locked while a read runs, so an open button says that no read is
+ * under way. A read that was still running when the server came back succeeded by itself: the row and its button left, rightly, before the press.
+ */
+async function serverBack(where: Locator, read: { up: () => void }): Promise<void> {
+  const again = where.locator('[data-act="p2CalAgain"]');
+  await expect(again).toBeEnabled();
+  read.up();
+  await again.click();
 }
 
 test('home calendar: rooms that did not load are not "no rooms to book"', async ({ page }) => {
@@ -154,8 +169,7 @@ test('home calendar: rooms that did not load are not "no rooms to book"', async 
   // the bookings came: their side says nothing of a failure
   await expect(page.locator('sw-home .pane .bkm').first()).toBeVisible();
   await expect(page.locator('sw-home .pane [data-load-failed]')).toHaveCount(0);
-  read.up();
-  await rooms.locator('[data-act="p2CalAgain"]').click();
+  await serverBack(rooms, read);
   await expect(rooms.locator('.arow')).toHaveCount(2);
   await expect(page.locator('sw-home [data-load-failed]')).toHaveCount(0);
 });
@@ -168,8 +182,7 @@ test('home calendar: bookings that did not load are not "you have not booked a r
   await expect(pane.locator('[data-load-failed]')).toContainText('ההזמנות לא נטענו');
   await expect(pane.getByText('עוד לא הזמנתם חדר.')).toHaveCount(0);
   await expect(page.locator('sw-home .door-list .arow')).toHaveCount(2);
-  read.up();
-  await pane.locator('[data-act="p2CalAgain"]').click();
+  await serverBack(pane, read);
   await expect(pane.locator('.bkm').first()).toBeVisible();
   await expect(pane.locator('[data-load-failed]')).toHaveCount(0);
 });
@@ -271,8 +284,7 @@ test('home calendar: when nothing of it is read, no part looks fresh, and yester
   await expect(home.locator('.door-list .arow')).toHaveCount(0);
   await expect(home.locator('.door-list [data-load-failed]')).toBeVisible();
   await expect(home.getByText('אין חדרים להזמנה')).toHaveCount(0);
-  all.up();
-  await home.locator('.door-list [data-act="p2CalAgain"]').click();
+  await serverBack(home.locator('.door-list'), all);
   await expect(home.locator('.door-list .arow')).toHaveCount(2);
   await expect(home.locator('[data-load-failed]')).toHaveCount(0);
 });
@@ -287,8 +299,7 @@ test('home calendar: events alone that did not load leave the rooms that came', 
   await home.locator('[data-act="p2CalTab"][data-v="day"]').click();
   await expect(home.locator('.hs-head [data-load-failed]')).toHaveText('לא הצלחנו לטעון את היומן');
   await expect(home.getByText('אין אירועים ביום הזה')).toHaveCount(0);
-  events.up();
-  await home.locator('.hs-head [data-act="p2CalAgain"]').click();
+  await serverBack(home.locator('.hs-head'), events);
   await expect(home.locator('[data-load-failed]')).toHaveCount(0);
 });
 

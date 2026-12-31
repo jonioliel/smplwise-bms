@@ -5,6 +5,7 @@
  * server already decided (§3.2, §4, §12.5 of docs/architecture/SCHEDULER_API.md).
  */
 import { ApiError, describeError } from '../api/client';
+import { roomLabels } from '../api/room-labels';
 import {
   DAY_ORDER,
   DAY_SHORT,
@@ -179,15 +180,19 @@ interface ScheduleGroup {
   items: Schedule[];
 }
 
+const roomsOf = (s: Pick<Schedule, 'entities'>): string[] => [...new Set(s.entities.map((e) => e.area_id).filter((x): x is string => !!x))];
 const MANY = tr('כמה אזורים');
 const NONE = tr('ללא אזור');
 
-function groupLabel(s: Schedule, group: ListGroup): string {
-  if (group === 'area' || group === 'floor') {
-    const names = [...new Set(s.entities.map((e) => (group === 'area' ? e.area_name : e.floor_name)).filter((x): x is string => !!x))];
-    if (names.length === 1) return names[0];
-    if (names.length > 1) return group === 'area' ? MANY : tr('כמה קומות');
-    return group === 'area' ? NONE : tr('ללא קומה');
+/** `rooms`: the rooms of the whole list, told apart (roomLabels). */
+function groupLabel(s: Schedule, group: ListGroup, rooms: ReadonlyMap<string, string>): string {
+  if (group === 'area') {
+    const ids = roomsOf(s);
+    return ids.length === 1 ? rooms.get(ids[0]) ?? NONE : ids.length ? MANY : NONE;
+  }
+  if (group === 'floor') {
+    const names = [...new Set(s.entities.map((e) => e.floor_name).filter((x): x is string => !!x))];
+    return names.length === 1 ? names[0] : names.length ? tr('כמה קומות') : tr('ללא קומה');
   }
   if (group === 'tag') return s.tags[0] ?? tr('ללא תג');
   return s.enabled ? tr('פעילים') : tr('מושבתים');
@@ -197,9 +202,10 @@ function groupLabel(s: Schedule, group: ListGroup): string {
  * ("כמה אזורים", "ללא ...") go last, and with the state grouping "פעילים" comes first. */
 export function groupSchedules(items: Schedule[], group: ListGroup): ScheduleGroup[] {
   if (!group) return [{ key: '', label: '', items }];
+  const rooms = roomLabels(items.flatMap((s) => s.entities));
   const map = new Map<string, Schedule[]>();
   for (const s of items) {
-    const label = groupLabel(s, group);
+    const label = groupLabel(s, group, rooms);
     map.set(label, [...(map.get(label) ?? []), s]);
   }
   const catchAll = new Set([MANY, NONE, tr('כמה קומות'), tr('ללא קומה'), tr('ללא תג')]);
@@ -215,13 +221,9 @@ interface FilterOption {
 
 /** The areas / floors the visible schedules touch (their devices' own), for the toolbar's selects. */
 export function placeOptions(items: Schedule[], kind: 'area' | 'floor'): FilterOption[] {
-  const seen = new Map<string, string>();
-  for (const s of items)
-    for (const e of s.entities) {
-      const id = kind === 'area' ? e.area_id : e.floor_id;
-      const name = kind === 'area' ? e.area_name : e.floor_name;
-      if (id && name) seen.set(id, name);
-    }
+  const all = items.flatMap((s) => s.entities);
+  const seen = kind === 'area' ? roomLabels(all) : new Map<string, string>();
+  if (kind === 'floor') for (const e of all) if (e.floor_id && e.floor_name) seen.set(e.floor_id, e.floor_name);
   return [...seen.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'he'));
 }
 
@@ -508,9 +510,9 @@ export function nextRunText(s: Pick<Schedule, 'enabled' | 'state' | 'next_run'>,
 /** "מזגן סלון · סלון", "3 התקנים · כמה אזורים": the devices line under a card's title. */
 export function devicesLine(s: Pick<Schedule, 'entities'>): string {
   const names = s.entities.map((e) => e.name);
-  const areas = [...new Set(s.entities.map((e) => e.area_name).filter((x): x is string => !!x))];
+  const [room, ...more] = roomsOf(s);
   const head = names.length <= 2 ? names.join(' · ') : tr('{names} ועוד {n}', { names: names[0], n: names.length - 1 });
-  const tail = areas.length === 1 ? areas[0] : '';
+  const tail = room && !more.length ? s.entities.find((e) => e.area_id === room)?.area_name : '';
   return [head, tail].filter(Boolean).join(' · ');
 }
 

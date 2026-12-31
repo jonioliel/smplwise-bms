@@ -12,7 +12,7 @@ import type { SnoozeSettings } from './water-billing';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
 import type { SubAreaRef } from './sub-areas';
-import { spotOf, subAreaOf } from '../electricity/unit-name';
+import { floorKeyOf, spotOf, subAreaOf } from '../electricity/unit-name';
 import { zonedInstant, zonedParts } from '../water/zone-time';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water.py), generated into
@@ -75,7 +75,7 @@ const EVENTS_MAX = 1000;
  * the devices of other meters are on is the same one, so the areas tree shows it once. */
 function onFloors<T extends Pick<Meter, 'floor_id' | 'floor_name' | 'place'>>(meters: T[]): T[] {
   const known = new Map(meters.filter((m) => m.floor_id && m.floor_name).map((m) => [m.floor_name, m.floor_id]));
-  return meters.map((m) => (m.place ? { ...m, floor_id: known.get(m.place.floor_name) ?? `place:${m.place.floor_id}`, floor_name: m.place.floor_name } : m));
+  return meters.map((m) => (m.place ? { ...m, floor_id: floorKeyOf(m.place, known), floor_name: m.place.floor_name } : m));
 }
 
 export const water = {

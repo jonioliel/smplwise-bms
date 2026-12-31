@@ -11,6 +11,8 @@
 import type { Transport } from '../api/media';
 import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, type TurnSeen } from '../api/video-policy';
 import { COUNT_STEPS, budgetPageMax } from './wall-count';
+import { jitterMs } from './wall-paging-entry';
+export { jitterMs };
 
 /** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
 export function pageCount(total: number, size: number): number {
@@ -201,15 +203,6 @@ export function reserveBelow(gridBottom: number, after: readonly { bottom: numbe
 export function fullscreenStep(event: 'exit' | 'change', full: boolean, wallIsFullscreen: boolean, anyFullscreen: boolean): { leaveMode: boolean; exitBrowser: boolean } {
   if (event === 'exit') return { leaveMode: full, exitBrowser: anyFullscreen };
   return { leaveMode: full && !wallIsFullscreen && !anyFullscreen, exitBrowser: false };
-}
-
-/** Still refreshes spread over a few seconds instead of one tick for every tile: a stable delay per camera, in steps of `step` ms (so a
- * page of 32 stills re-renders a handful of times, and asks the recorders a few at a time). */
-export function jitterMs(id: string, spreadMs: number, step = 250): number {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  const slots = Math.max(1, Math.floor(spreadMs / step));
-  return ((h >>> 0) % slots) * step;
 }
 
 /** Review 08.12: the stills of a page refresh spread over `spreadMs` instead of all at one tick - one timer per delay slot (not per tile),

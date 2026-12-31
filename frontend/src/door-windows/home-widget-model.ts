@@ -12,7 +12,7 @@
  * widget offers no service-request action (a test pins that with the module off and on).
  */
 import type { EmergencyState, ForeignPaused, Incident, Occurrence, WindowsState } from '../api/door-windows';
-import { hm } from './logic';
+import { hm } from './logic-entry';
 import type { DwwtKey } from '../i18n/door-windows-widget';
 
 export const DOORS_HOME_HREF = '#/wiskey/door-windows';

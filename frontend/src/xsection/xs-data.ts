@@ -6,7 +6,8 @@
  * on. A floor with no linked area, or a disconnected platform, gets `nodata` - the screens say "no data" and never a made-up number.
  * Without a backend (the static demo / design review): synthetic, deterministic numbers, always shown with the demo label.
  */
-import { getDevicesTree, type DeviceArea, type DeviceCounts, type DeviceFloor, type DeviceTree } from '../api/devices';
+import { getDevicesTree } from '../api/devices-entry';
+import type { DeviceArea, DeviceCounts, DeviceFloor, DeviceTree } from '../api/devices';
 import { getPresencePeople, type PeopleResponse } from '../api/presence';
 import { canAnywhere, isApi } from '../api/session';
 import type { Building, Floor } from '../api/types';

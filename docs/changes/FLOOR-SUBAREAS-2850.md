@@ -14,7 +14,7 @@ A floor of the home system lists its rooms in one row. A floor of twenty rooms a
 - Rooms and sub-areas are in the order of the number in their name, 9 before 12. The sub-areas of a floor may be given another order; one that is added later comes last.
 - A row of a list names the sub-area beside the room of a thing that the person is given anyway, and only when the room itself is open to that person.
 - An empty sub-area appears only on the screen that edits it.
-- Whoever may configure the content of every site edits the division, as with the multi-building switch.
+- Whoever may configure the content of every site edits the division, as with the multi-building switch, and of every floor of the map that the place stands on (2.86). The list on the screen that edits it holds those places.
 - The division is in the project backup. An archive from before it does not empty it. A full restore brings the division of the archive. A merge adds to the one that is here: a sub-area of the archive whose floor has one of that name gives its rooms to it, and a room that is in a sub-area here stays in it.
 
 ## The server

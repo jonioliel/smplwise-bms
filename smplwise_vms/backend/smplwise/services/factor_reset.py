@@ -99,6 +99,14 @@ def channel_refuses(conn: sqlite3.Connection, request: Any) -> bool:
     return bool(is_remote(request))
 
 
+def system_admin_refuses(conn: sqlite3.Connection, request: Any, principal: Any, target: str) -> bool:
+    """ARX-SYSTEM-ADMIN-2860: the sign-in methods of a system administrator are reset from inside only, whatever the setting says
+    (`system_admin_target` of inside_only.py)."""
+    from .. import inside_only
+
+    return inside_only.refuses_about(request, conn, principal, target)
+
+
 # ---------------------------------------------------------------- the typed confirmation
 
 def confirm_text(conn: sqlite3.Connection, user_id: str) -> str | None:
@@ -327,7 +335,7 @@ def check(conn: sqlite3.Connection, request: Any, principal: Any, target: str, *
         reason = "self"
     elif text is None:
         reason = "user_unknown"
-    elif channel_refuses(conn, request):
+    elif channel_refuses(conn, request) or system_admin_refuses(conn, request, principal, target):
         reason = "local_only"
     elif reauth_refuses(request):
         reason = "reauth"

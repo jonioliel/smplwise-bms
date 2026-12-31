@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from . import arx_admins
 from .savepoints import release_savepoint, rollback_savepoint, savepoint  # noqa: F401 - the router's savepoints, through this module
 
 Rows = list[sqlite3.Row]
@@ -128,7 +129,9 @@ def mark_user_deleted(conn: sqlite3.Connection, user_id: str, at: str, by: str |
 
 
 def revoke_user_bindings(conn: sqlite3.Connection, user_id: str, at: str) -> int:
-    """End every live binding of the user (the emergency_open grant too); returns how many."""
+    """End every live binding of the user (the emergency_open grant too); returns how many. ARX-SYSTEM-ADMIN-2860: and the appointment, or
+    the role that waited for a decision."""
+    arx_admins.clear(conn, user_id)
     return conn.execute("UPDATE bindings SET revoked_at = ? WHERE subject_kind = 'user' AND subject_id = ? AND revoked_at IS NULL", (at, user_id)).rowcount
 
 

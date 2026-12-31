@@ -137,6 +137,8 @@ def _plain(settings, token: str = TOKEN) -> Any:
 def test_a_plain_token_file_is_imported_once_at_start_up_and_removed(settings, monkeypatch, caplog):
     fake = FakeMA()
     monkeypatch.setattr(ma_direct, "TRANSPORT", [fake])
+    with create_app(settings).state.db.connection() as conn:  # the older version kept the address in the setting, next to the file
+        set_setting(conn, ma_direct.CONFIG_KEY, json.dumps({"enabled": False, "url": URL}))
     plain = _plain(settings)
     app = create_app(settings)  # the start-up import
     assert not plain.exists(), "the plain copy is removed"
@@ -475,3 +477,26 @@ def test_no_token_address_or_ip_in_any_audit_row_or_log_across_the_failures(d, m
     blob = json.dumps(audit_rows(app, "media.ma_connection"))
     for secret in (TOKEN, "ma.example", SERVER_IP, "127.0.0.1"):
         assert secret not in blob and secret not in caplog.text, secret
+
+
+# ------------------------------------------------------------------------------------------------ the token belongs to its address
+
+def test_another_address_needs_the_token_again(d):
+    """ARX-SYSTEM-ADMIN-2860: as for a recorder, what is stored is never sent to an address it was not typed for."""
+    app, c, fake, *_ = d
+    connect(c)
+    before, calls = stored(app), len(fake.calls)
+    other = "http://192.168.1.77:8095"
+    for body in ({"url": other}, {"url": other, "enabled": True}, {"url": other, "token": None}):
+        r = c.put(f"{API}/admin/ma-connection", json=body)
+        assert (r.status_code, r.json()["code"]) == (422, "token_required"), r.text
+        assert r.json()["details"]["fields"] == ["token"]
+    assert stored(app) == before and len(fake.calls) == calls
+    # emptying the address first is not a way around it
+    assert c.put(f"{API}/admin/ma-connection", json={"enabled": False, "url": None}).status_code == 200
+    assert c.put(f"{API}/admin/ma-connection", json={"url": other}).json()["code"] == "token_required"
+    # the same address, however it is typed, asks for nothing; another one goes with its token, or without any
+    assert c.put(f"{API}/admin/ma-connection", json={"url": other, "token": TOKEN}).status_code == 200
+    assert c.put(f"{API}/admin/ma-connection", json={"url": other + "/"}).status_code == 200
+    assert c.put(f"{API}/admin/ma-connection", json={"url": URL, "clear_token": True}).json()["token_set"] is False
+    assert c.put(f"{API}/admin/ma-connection", json={"url": other}).status_code == 200

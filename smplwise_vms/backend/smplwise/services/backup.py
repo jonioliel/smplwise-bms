@@ -93,6 +93,8 @@ PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
 # FLOOR-SUBAREAS-2850 (migration 0283): the sub-areas of the floors and the rooms in them, kept by the ids of the home platform. In another
 # installation those ids may be others: the assignments are then shown as detached, with the names, and never given to another room.
 PROJECT_TABLES = PROJECT_TABLES + ["floor_sub_areas", "area_sub_areas"]
+# RENAME-PLACES-2860 (migration 0285): our names for the floors and the rooms of the home platform, by its ids. In another installation they name nothing.
+PROJECT_TABLES = PROJECT_TABLES + ["place_names"]
 # SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
 # like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
 PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
@@ -151,6 +153,8 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    "auth_webauthn_credentials",
                                    # MFA-RESET-HARDENING-2510: who must enrol again after an administrator's reset (runtime state of this box)
                                    "auth_factor_resets",
+                                   # ARX-SYSTEM-ADMIN-2860: which Arx-only users are system administrators is decided here, never by an archive
+                                   "arx_system_admins",
                                    "auth_local_reset_codes", "auth_local_reset_sends",
                                    # CR-WISKEY-HMAC-ROTATION-295: the bridge HMAC key set (sealed material) and its rotation history
                                    "bridge_keys", "bridge_rotations",
@@ -203,6 +207,7 @@ KEPT_AS_THEY_ARE = frozenset({"report_stickers"})
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"bill_payments"}  # BILL-PAID-AMOUNT-2830: an older archive does not say what was paid, so it does not empty it
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"floor_sub_areas", "area_sub_areas"}  # FLOOR-SUBAREAS-2850: an older archive does not forget the division
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"place_names"}  # RENAME-PLACES-2860: an older archive does not forget the names
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
@@ -1218,6 +1223,7 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
     rest of the restore goes on. A `case_items.file_path` or `sites` / `buildings` `image_path` of a shape the product never
     writes (services/safe_paths) is set to NULL instead and counted as `"<table>.<column>"`. Returns {table: rows skipped}."""
     from ..db import ID_RE
+    from ..rbac import LOCAL_ID_PREFIX
     from .skins import store as skins_store
 
     skipped: dict[str, int] = {}
@@ -1237,6 +1243,9 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
             if not unsafe and ((table in FOLDER_ID_TABLES and not plain(r.get("id")))
                                or any(isinstance(r.get(ref), str) and r[ref] in bad for ref, bad in bad_refs.items())):
                 unsafe = True
+            if not unsafe and ((table == "users" and r.get("source") == "local" and not str(r.get("id")).startswith(LOCAL_ID_PREFIX))
+                               or (table == sens.HASH_TABLE and not str(r.get("user_id")).startswith(LOCAL_ID_PREFIX))):
+                unsafe = True  # ARX-SYSTEM-ADMIN-2860: only an Arx-only user signs in with a password of Arx
             if not unsafe and table in FILE_COLUMNS:  # review F1: a file column outside the restorable set could steer a later read
                 for c in FILE_COLUMNS[table]:
                     v = r.get(c)
@@ -1390,6 +1399,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
         brought = {r.get("key") for r in data.get("settings") or [] if isinstance(r, dict)}
         keep_sensitive = sorted(sens.SENSITIVE_SETTINGS - brought)
         keep = _actor_rows(conn, actor_user_id) if scope == "project+access" else {}
+        from . import arx_admins
+
+        arx_admins_now = arx_admins.today(conn) if scope == "project+access" else arx_admins.NOBODY  # ARX-SYSTEM-ADMIN-2860: before the roles are replaced
+        arx_admins.keep_people(keep, arx_admins_now)
         update_switch = _update_switch(conn, data)
         set_here = {r[0] for r in conn.execute("SELECT key FROM settings").fetchall()} & SETTINGS_KEEP_WHEN_SET
         if "settings" in data:
@@ -1467,6 +1480,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY and t not in KEPT_AS_THEY_ARE))
             elif t in aside:
                 _insert_rows(conn, t, aside[t], replace=False)
+        if "place_names" in tables:
+            from . import place_names
+
+            place_names.settle(conn)  # RENAME-PLACES-2860: the lists of the platform stay as they are here, under the names of the archive
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)
@@ -1550,7 +1567,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     local_privacy.purge_again(conn, purged)
     rules_back: list[str] = []
+    held_admins = 0
     if scope == "project+access":
+        # ARX-SYSTEM-ADMIN-2860: also in a drill. Who is a system administrator is decided here, never by an archive
+        held_admins = arx_admins.after_restore(conn, arx_admins_now, _RestoreActor(actor_user_id) if actor_user_id else None)
         # BACKUP-KEEPS-RULES-2850: before the reach of anybody is asked; never in a drill, which compares the policy before and after
         if process_hooks and mode == "replace" and (rules_back := backup_access_rules.put_back(conn, manifest)):
             log.info("restore brought %s choice(s) about access that were never made here", len(rules_back))
@@ -1565,6 +1585,8 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             from ..db import permission_revision
 
             set_setting(conn, "permission_revision", str(permission_revision(conn) + 1))
+        if process_hooks:
+            arx_admins.keep_one(conn, arx_admins_now)
     # CR-WISKEY-LEASE-REVOCATION-EVENT 2.3: a restored database gets a fresh revocation stream (never the archive's counter - the
     # lease tables are not backup tables) and no capture lease survives a restore
     from . import capture_lease, lease_events
@@ -1598,6 +1620,10 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
     mail_recipients = notify_mail_restore.settle(conn, mail_today, tell=process_hooks) if mail_today is not None else {"left": 0, "waiting": 0}
     if process_hooks:
         _pay_details_restored(conn, billing_was, actor_user_id)
+        if held_admins:
+            from . import notify_sources
+
+            notify_sources.arx_admin_held(conn, held_admins)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1621,6 +1647,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
             "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients, "shifts": shifts,
+            "held_admins": held_admins,  # ARX-SYSTEM-ADMIN-2860: how many wait for a decision about the system administrator role
             "payments_lost": bill_payments.lost(paid_now, bill_payments.money(conn) if paid_now else {})}
 
 

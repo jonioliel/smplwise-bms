@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, all_roles, require
-from ..remote_channel import is_remote
 from ..services import tickets_admin_settings_store
 from ..services.tickets import access, naming, settings_doc, sla, store
 from ..services.tickets.access import text
@@ -371,7 +371,7 @@ def _confirm_prefix_change(conn: sqlite3.Connection, current: dict[str, Any], se
 @router.put("/tickets/settings")
 def put_settings(body: SettingsBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "system.configure", INSTALLATION)
-    if body.public is not None and is_remote(request) and any(v is not None for k, v in body.public.model_dump().items() if k != "theme"):
+    if body.public is not None and inside_only.refuses(request, conn, principal, "tickets_address") and any(v is not None for k, v in body.public.model_dump().items() if k != "theme"):
         # security review 2026-10-14 (2.5.1): the handler page's public address, trusted proxies and client-address header decide who
         # the listener believes - changed from a local session only (like the address probe). 2.5.3: only these keys are refused (the
         # whole PUT, no partial write); every other tickets setting saves normally through the remote channel.

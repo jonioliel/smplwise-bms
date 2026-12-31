@@ -13,7 +13,7 @@ import { TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { normalizePolicy, type H265Policy } from '../api/h265-support';
 import { webrtcAnswerMs } from '../api/video-policy'; // NMC-VIDEO-2632: the answer-wait setting, read like the player reads it
 import { describeError } from '../api/client';
-import { fmtTime } from '../api/ha';
+import { fmtTime } from '../api/ha-bridge';
 import { NOTICE_AFTER_CHOICES, noticeAfterLabel, noticeAfterValue } from '../api/video-services';
 import { runSkinsTest } from '../api/skins';
 import { tr } from '../i18n/msg/system-a';

@@ -111,7 +111,7 @@ for (const skew of [-120_000, 120_000]) {
       }
     });
     // every media command site uses that helper or serverNow (the dialogs, the home screen)
-    const sites = ['api/media-players.ts', 'api/media-screens.ts', 'components/media-bulk-dialog.ts', 'components/media-group-dialog.ts', 'home/home-p3.ts', 'home/home-p3-media.ts'];
+    const sites = ['api/media-players.ts', 'api/media-players-entry.ts', 'api/media-screens.ts', 'api/media-screens-entry.ts', 'components/media-bulk-dialog.ts', 'components/media-group-dialog.ts', 'home/home-p3.ts', 'home/home-p3-media.ts'];
     for (const f of sites) expect(read(f), f).not.toMatch(/Date\.now\(\) \+ (ms|15_000)\)\.toISOString/);
   });
 

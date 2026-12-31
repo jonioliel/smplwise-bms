@@ -80,6 +80,8 @@ interface RestoreResult {
   not_included?: string[] | null;
   /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
   mail_recipients?: { left: number; waiting: number };
+  /** ARX-SYSTEM-ADMIN-2860: Arx users who were system administrators in the backup; they wait for an answer on the Arx users tab. */
+  held_admins?: number;
   /** BILL-RESTORE-COUNT-2830: what was paid and did not come back. */
   payments_lost?: PaymentsLost;
 }

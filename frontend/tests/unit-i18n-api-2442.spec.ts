@@ -81,7 +81,7 @@ const KEPT: Record<string, { why: string; count?: number; texts?: string[] }> = 
   'ha-users.ts': { why: DEMO_DATA, count: 5 },
   'home-config.ts': { why: HEBREW_DATE, count: 34 },
   'incidents.ts': { why: DEMO_DATA, count: 29 },
-  'mapping-engine.ts': { why: 'data: the building marker of the naming rule and the name saved for a new building', texts: ['בניין', 'משותף', 'בניין'] },
+  'mapping-engine-entry.ts': { why: 'data: the building marker of the naming rule and the name saved for a new building', texts: ['בניין', 'משותף', 'בניין'] },
   'mapping.ts': { why: DEMO_DATA, count: 3 },
   'media-admin.ts': { why: DEMO_DATA, count: 38 },
   'messaging-accounts.ts': { why: `${DEMO_DATA}; the manual-account fallback label as the server writes it`, count: 7 },

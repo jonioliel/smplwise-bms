@@ -100,6 +100,8 @@ class DeviceTreeArea(WireModel):
     open_count: int
     can_bulk: bool = None
     """The tree only."""
+    can_rename: bool = None
+    """RENAME-PLACES-2860: there, and true, only where this person may give the place a new name. So on a floor, a sub-area and a room's own screen."""
 
 
 class DeviceTreeFloor(WireModel):
@@ -112,7 +114,10 @@ class DeviceTreeFloor(WireModel):
     climate: list[DeviceClimateSummary]
     sub_areas: list[SubArea] = None
     """FLOOR-SUBAREAS-2850: absent on a floor that is not divided, or when no room of a sub-area is open to the person."""
+    map_floors: list[str] = None
+    """RENAME-PLACES-2860: on a floor under a name of ours only - the floors of the map that have the platform's name."""
     can_bulk: bool = None
+    can_rename: bool = None
 
 
 class DeviceUnassigned(WireModel):
@@ -283,6 +288,7 @@ class DeviceArea(WireModel):
     counts: DeviceCounts
     scoped: bool
     can_bulk: bool
+    can_rename: bool = None
     can_mark_bulk_protected: bool = None
     """Only for a caller who may start a bulk action somewhere."""
     can_assign_area: bool
@@ -430,6 +436,7 @@ class DevicePoolEntity(WireModel):
     door: bool
     area_id: str | None
     area_name: str | None
+    floor_name: str | None
     state: str | None
 
 

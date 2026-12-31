@@ -40,7 +40,7 @@ import type { TabItem } from '../components/sw-tabs';
 import { HYBRID_MAX_ITEMS, ddPanelOf, ddPlaceOf, ddRingOf, ddSizeOf, ddStyleOf, loadTabsMode, onTabsMode, setInstallationTabsMode, tabModeOf, type DdPanel, type DdRing, type DdSize, type DdStyle } from './tabs-mode';
 import { listAlerts } from '../api/rules';
 import { notifyStore } from '../components/notify-store';
-import { badgeLabel } from '../components/notify-logic';
+import { badgeLabel } from '../components/notify-logic-entry';
 import { ShellNotify } from './notify-wiring'; // CR-SHELL-EXTRACT-2440 (07:F24): the notification wiring (badge numbers, center state, push deep links)
 import { NavOverlay } from './overlay-history'; // CR-SHELL-EXTRACT-B-2450: the overlays' history entry and the Back button (review M4)
 import { PermissionsNotice } from './permissions-notice'; // CR-SHELL-EXTRACT-B-2450: "your permissions were updated" (T055)
@@ -64,7 +64,7 @@ import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } 
 import { startShift } from '../shift/store';
 import { shiftAccess, shiftNeedsTeam, startShiftArea } from '../shift/area-store';
 import { tr } from '../i18n/msg/shell';
-import { setReadinessChip } from '../api/readiness';
+import { setReadinessChip } from '../api/readiness-entry';
 import '../components/sw-demo-banner';
 import '../components/sw-card'; // PERF-2490: the shared primitives the push settings used to bring stay in the entry chunk -
 import '../components/sw-field'; // screens and harness pages render them by tag without importing them
@@ -78,7 +78,7 @@ import { KIND_ICON, KIND_LABEL, routeFor, search as apiSearch, type SearchResult
 import { healthSummary, type HealthSummary } from '../api/health';
 import { bannerOf, bannerSig, isHidden } from './health-banner-logic';
 import { bannerHidden, bannerHiddenLoaded, hideBanner, loadBannerHidden, resetBannerFor } from './health-banner';
-import { setupState } from '../api/setup';
+import { setupState } from '../api/setup-entry';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
@@ -116,7 +116,8 @@ import { loadLook, setInstallationLook } from '../design/look';
 import { BUBBLE_SCREENS_ENABLED } from '../design/skins'; // BUBBLECLEAN-297
 import { loadBackgroundPref, setInstallationBackground } from '../design/background';
 import { setCustomPalettes } from '../design/palette';
-import { getDevicesTree, type DeviceTree } from '../api/devices';
+import { getDevicesTree } from '../api/devices-entry';
+import type { DeviceTree } from '../api/devices';
 import { put } from '../api/client';
 import { DEMO_DEVICES_TREE } from '../screens/devices-building';
 import '../components/sw-sheet';

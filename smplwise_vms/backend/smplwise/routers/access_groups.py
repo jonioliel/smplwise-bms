@@ -291,7 +291,25 @@ def set_members(group_id: str, request: Request, principal: Principal = Depends(
             raise _item_refusal(ApiError(422, "local_user_no_groups", "משתמש Arx אינו מצורף לקבוצות: יש לו תפקיד אחד בהיקף אחד."), i, uid, "user")
     if not added and not removed:
         return _group_dict(conn, g, principal)
-    if added and any(b["role_id"] == "system_admin" and b["effect"] == "allow" for b in _group_bindings(conn, group_id)):
+    entries = _group_bindings(conn, group_id)
+    blocked = sorted({b["role_id"] for b in entries if b["effect"] == "deny"})
+    for uid in [*added, *removed] if blocked else []:
+        from .. import inside_only
+
+        inside_only.refuse_block(conn, principal, request, kind="user", subject=uid, role_id=blocked[0], action="rbac.group_members", resource_type="group", resource_id=group_id)
+    effects = {b["effect"] for b in entries if b["role_id"] == "system_admin"}
+    gives, blocks = "allow" in effects, "deny" in effects  # a group that blocks the role works the other way round
+    ends = [*(removed if gives else []), *(added if blocks else [])]
+    begins = [*(added if gives else []), *(removed if blocks else [])]
+    if ends:
+        from .. import inside_only
+
+        inside_only.refuse_change(conn, principal, request, subject=ends[0], role_id="system_admin", action="rbac.group_members", resource_type="group", resource_id=group_id)
+    if begins:
+        from ..services import arx_admins
+
+        arx_admins.refuse_appointment(conn, principal, "user", begins[0], remote=False)  # joining is an appointment (Arx-only users never join: above)
+    if added and gives:
         from ..services import step_up
 
         # MFA-RESET-HARDENING-2510: joining a group that holds the system administrator role makes the person one - the conditional

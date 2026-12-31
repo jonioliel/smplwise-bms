@@ -13,17 +13,14 @@
  *   - MAX_AREA_CAMERAS, the server's MAX_CAMERA_CARDS.
  */
 import { pageSlice } from './wall-paging';
+export { MAX_AREA_CAMERAS, BATCH_SIZE, placeBatch, cameraKeys, camerasFirst } from './area-cam-pages-entry';
 
-/** The server's cap (routers/device_layouts.py MAX_CAMERA_CARDS, raised to 128 by AREA-CAMS-128-2590). */
-export const MAX_AREA_CAMERAS = 128;
 /** Up to this many camera cards an area mounts every card, as before (12 = the old server maximum). */
 export const CAM_FREE = 12;
 /** The most camera cards one "slots" page shows, whatever fits (24 mounted cards = 24 resolves, 24 stills at most). */
 export const CAM_PAGE_MAX = 24;
 /** One layout row, in px (devices-layout.ts ROW_PX). */
 const ROW_PX = 8;
-/** The lowest row an item may start on (the server's MAX_ROW, routers/device_layouts.py; devices-layout.ts MAX_ROW). */
-const MAX_ROW = 9000;
 
 export interface Box {
   x: number;
@@ -75,66 +72,6 @@ export function slotPage(keys: readonly string[], perPage: number, page: number)
 export function bandRange(order: readonly string[], onPage: ReadonlySet<string>): { from: number; to: number } {
   const at = order.map((k, i) => (onPage.has(k) ? i : -1)).filter((i) => i >= 0);
   return at.length ? { from: Math.min(...at) + 1, to: Math.max(...at) + 1 } : { from: 0, to: 0 };
-}
-
-/** The size of each card of a batch: one camera keeps the card's default size; two or more are four to a row (a 12-column
- * grid: w 3), h 24 rows (192 px: a 16:9 picture at about 340 px wide). */
-export const BATCH_SIZE = { w: 3, h: 24 } as const;
-
-/** Where `count` new cards of `size` go: a block under every card there is (deleted ones leave no slot), `gap` rows below it,
- * filled from the start edge, `floor(cols / w)` to a row. Linear in the cards - no free-slot search.
- * REVIEW-2600B finding 7: when the block under everything would start a card below the server's MAX_ROW (a card dragged far down),
- * the block goes to the first free band from the top instead (one pass over the cards sorted by row), so the save is not refused. */
-export function placeBatch(items: Record<string, Box & { removed?: boolean }>, cols: number, count: number, size: { w: number; h: number } = BATCH_SIZE, gap = 2, maxRow = MAX_ROW): Box[] {
-  const live = Object.values(items).filter((b) => !b.removed);
-  const w = Math.max(1, Math.min(size.w, cols));
-  const per = Math.max(1, Math.floor(cols / w));
-  const n = Math.max(0, count);
-  const rows = Math.ceil(n / per);
-  /** The block's height in rows, and the columns it covers (from the start edge). */
-  const tall = rows ? rows * (size.h + gap) - gap : 0;
-  const span = Math.min(n, per) * w;
-  let top = live.length ? Math.max(...live.map((b) => b.y + b.h)) + gap : 0;
-  if (rows && top + (rows - 1) * (size.h + gap) > maxRow) {
-    let y = 0;
-    for (const b of live.filter((o) => o.x < span).sort((a, c) => a.y - c.y)) {
-      if (b.y + b.h + gap <= y) continue; // above the band tried
-      if (b.y >= y + tall + gap) break; // the band fits before this card (the rest start lower still)
-      y = b.y + b.h + gap;
-    }
-    top = y;
-  }
-  return Array.from({ length: n }, (_, i) => ({ x: (i % per) * w, y: top + Math.floor(i / per) * (size.h + gap), w, h: size.h }));
-}
-
-/** New `camera:c<n>` keys, unique among `existing` (the card definition's rule, for many at once without rescanning). */
-export function cameraKeys(existing: Iterable<string>, count: number): string[] {
-  const used = new Set(existing);
-  const out: string[] = [];
-  let n = [...used].filter((k) => k.startsWith('camera:')).length + 1;
-  while (out.length < count) {
-    const k = `camera:c${n++}`;
-    if (!used.has(k)) {
-      used.add(k);
-      out.push(k);
-    }
-  }
-  return out;
-}
-
-
-// ------------------------------------------------------------------------------------------------ cameras first on the phone
-
-/**
- * AREA-PHONE-CAMS-FIRST-2600 (owner 09.12): on a phone the area's camera cards come BEFORE its other cards (lighting, the custom
- * cards ...), so a page of camera slots is not shortened by the cards above it. Only the GENERATED phone order (devices-layout.ts
- * derivePhone) - a phone layout the user arranged by hand keeps its own order. Setting `devices.phone_cameras_first` (default on).
- *
- * The keys of one grid in their order, the camera cards (`camera:`) moved before the rest; each group keeps its own order.
- */
-export function camerasFirst(keys: readonly string[]): string[] {
-  const cam = (k: string) => k.startsWith('camera:');
-  return [...keys.filter(cam), ...keys.filter((k) => !cam(k))];
 }
 
 /** One "slots" page of a phone whose cameras come first. With other cards (`withCards`), they follow the cameras as ONE page of

@@ -1,8 +1,9 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { TempUnit, UnitStatus } from '../api/temperature';
 import type { TemperatureCfg, WidgetItem } from '../api/home-config';
-import { LOOK_OF, STATUS_KEY, TEMPERATURE_HREF, fmt1, hasHealthIssue, type Look } from './model';
-import { tt } from '../i18n/temperature';
+import { LOOK_OF, STATUS_KEY, TEMPERATURE_HREF, fmt1, hasHealthIssue } from './model-entry';
+import type { Look } from './model';
+import { tt } from '../i18n/temperature-entry';
 
 /**
  * CR-INFRA-TEMPERATURE phase 3 (idea 12, like the elevators widget): the temperatures on the home screen. The owner chooses HOW (`mode`): ONE

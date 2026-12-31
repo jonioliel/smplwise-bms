@@ -108,7 +108,6 @@ def test_every_refusal_of_the_create_route_is_audited_with_its_reason(lx):
         ({"display_name": "   "}, 422, "validation"),
         ({"email": "not-an-address"}, 422, "validation"),
         ({"role_id": "no_such_role"}, 422, "role_unknown"),
-        ({"role_id": "system_admin"}, 422, "role_not_allowed_for_local_user"),
         ({"scope_type": "site", "scope_id": "no-such-site"}, 422, "scope_unknown"),
         ({"role_id": "site_admin", "reset_mode": "self_service"}, 422, "self_service_not_for_admins"),
         ({"username": "Taken"}, 409, "username_taken"),

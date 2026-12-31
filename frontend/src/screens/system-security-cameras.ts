@@ -20,7 +20,7 @@ import type { NvrVerifyReport } from './nvr-verify-report';
 import { encodingStreams } from './nvr-encoding-logic';
 import { batchCandidates, doneToast, tally } from './nvr-batch-logic';
 import { undoLabel } from './nvr-h264-preset';
-import { onRemote } from '../api/session';
+import { insideOnly } from '../api/session';
 import { ApiError, describeError } from '../api/client';
 import { nvrSettings, type CameraDetail, type CameraList, type EncodingChanges, type NvrCamera, type Recorder, type StreamEncoding } from '../api/nvr-settings';
 import type { SwToggle } from '../components/sw-toggle';
@@ -1070,7 +1070,7 @@ export class SystemSecurityCameras extends LitElement {
       ${this.select('SVC', 'svc', [['', tr('כל ה־SVC')], ['on', tr('SVC פעיל')], ['off', tr('SVC כבוי')], ['none', tr('ללא SVC')]] satisfies [SvcFilter, string][], 'svc')}
       ${this.select('WebRTC', 'webrtc', [['', tr('כל ה־WebRTC')], ['ok', tr('מתנגן')], ['no', tr('לא מתנגן')], ['unknown', tr('לא ידוע')]] satisfies [VerdictFilter, string][], 'webrtc')}
       ${filtersActive(f) || this.recorderFilter ? html`<sw-button size="sm" variant="ghost" data-nvr-clear @click=${() => { this.filters = { ...NO_FILTERS }; this.recorderFilter = ''; }}>${tr('נקה')}</sw-button>` : nothing}
-      ${this.data?.can_write && this.data.can_batch === true && !this.data.stale && !onRemote()
+      ${this.data?.can_write && this.data.can_batch === true && !this.data.stale && !insideOnly('encoding_batches')
         ? html`<sw-button size="sm" data-nvr-encoding-open ?disabled=${this.batchRunning} title=${this.batchRunning ? BATCH_BUSY : ''} @click=${() => this.openEncoding()}>${tr('שינוי קידוד לכמה מצלמות')}</sw-button>`
         : nothing}
       <sw-button size="sm" icon="refresh" data-nvr-refresh ?disabled=${this.loading} @click=${() => void this.load()}>${tr('רענון')}</sw-button>

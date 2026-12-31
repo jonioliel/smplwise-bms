@@ -66,6 +66,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'home-screen-options': () => import('../screens/home-screen-options'),
   'home-site-view': () => import('../screens/home-site-view'),
   'home-site-off': () => import('../screens/home-site-off'),
+  'place-rename': () => import('../screens/place-rename'), // RENAME-PLACES-2860: the window of a new name, of the home and of a room's screen
   'devices-schedules': () => import('../screens/devices-schedules'),
   'schedule-editor': () => import('../screens/schedule-editor'), // CR-SHELL-LAZY-2436: the editor route (and the device popup's sheet)
   'system-schedules': () => import('../screens/system-schedules'),

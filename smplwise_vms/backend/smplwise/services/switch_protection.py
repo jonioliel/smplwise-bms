@@ -180,8 +180,10 @@ def categories() -> list[dict[str, str]]:
 
 # ---------------------------------------------------------------- reconcile
 
+# RENAME-PLACES-2860: a switch is judged by the platform's name of its area, so a name given here adds no protection and takes none away
 _SWITCH_SQL = (
-    "SELECT entity_id, registry_id, name, original_name, icon, platform, device_id, area_name FROM ha_entities WHERE domain = 'switch' AND removed_at IS NULL "
+    "SELECT entity_id, registry_id, name, original_name, icon, platform, device_id, "
+    "COALESCE((SELECT COALESCE(a.source_name, a.name) FROM ha_areas a WHERE a.area_id = ha_entities.area_id), area_name) AS area_name FROM ha_entities WHERE domain = 'switch' AND removed_at IS NULL "
     "AND disabled = 0 AND hidden = 0 AND (entity_category IS NULL OR entity_category = '') AND " + dsvc.NOT_SCHEDULER_SQL
 )
 

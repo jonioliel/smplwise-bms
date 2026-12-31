@@ -24,6 +24,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import get_setting, now_iso, unlocked
@@ -956,6 +957,7 @@ def put_user_policy(user_id: str, request: Request, principal: Principal = Depen
     act = _Act(request, conn, principal, "alarm.user_policy", "user", user_id)
     if not store.user_exists(conn, user_id):
         raise act.refuse(ApiError(404, "not_found", "המשתמש לא נמצא."))
+    inside_only.refuse_about(conn, principal, request, user_id, act.action)
     if user_id == principal.user_id:
         _own_change(act, conn, secret.get("current_pin"))
     pol = codes.set_policy(conn, user_id, body.arm_policy, body.disarm_policy, principal.username)
@@ -970,6 +972,7 @@ def put_user_pin(user_id: str, request: Request, principal: Principal = Depends(
     act = _Act(request, conn, principal, "alarm.pin", "user", user_id)
     if not store.user_exists(conn, user_id):
         raise act.refuse(ApiError(404, "not_found", "המשתמש לא נמצא."))
+    inside_only.refuse_about(conn, principal, request, user_id, act.action)
     if user_id == principal.user_id:
         _own_change(act, conn, secret.get("current_pin"))
     _check_pin_shape(act, secret.get("pin"), conn)
@@ -983,6 +986,7 @@ def delete_user_pin(user_id: str, request: Request, principal: Principal = Depen
     act = _Act(request, conn, principal, "alarm.pin", "user", user_id)
     if not store.user_exists(conn, user_id):  # review L7
         raise act.refuse(ApiError(404, "not_found", "המשתמש לא נמצא."))
+    inside_only.refuse_about(conn, principal, request, user_id, act.action)
     if user_id == principal.user_id:
         raise act.refuse(ApiError(403, "own_pin_by_other_admin", "את הקוד האישי שלך מוחק מנהל מערכת אחר."))
     pol = codes.set_pin(conn, user_id, None, principal.username)

@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError
@@ -65,6 +66,8 @@ def set_override(kind: str, subject_id: str, body: OverrideBody, request: Reques
         raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית המערכת.")
     if kind == "role" and subject_id not in all_roles(conn):
         raise ApiError(404, "not_found", "התפקיד לא נמצא.")
+    if kind == "user":
+        inside_only.refuse_about(conn, principal, request, subject_id, "auth.factor_policy.changed")
     if not hua.LIMITER.hit(f"factor_policy:{principal.user_id}", ACTION_LIMITS):
         raise ApiError(429, "rate_limited", hua.RATE_LIMITED_HE, retryable=True)
     before = fp.set_override(conn, kind, subject_id, body.sign_in, principal.user_id)

@@ -110,13 +110,10 @@ def spot_of(row: Mapping[str, Any], place: Mapping[str, Any] | None) -> str:
     return f"unit:{place['unit_id']}" if place["unit_id"] else f"shared:{place['floor_id']}"
 
 
-def floor_keys(conn: sqlite3.Connection, scope: Scope) -> dict[str, str]:
-    """{meter: the floor it is listed under on the meters page}: a floor of the building is shown with the one of the same name in the
-    infrastructure, where there is one."""
-    named: dict[str, str] = {}
-    for r in conn.execute("SELECT floor_id, name FROM ha_floors ORDER BY position, floor_id").fetchall():
-        named.setdefault(r["name"], r["floor_id"])
-    return {r["id"]: (named.get(at["floor_name"]) or f"place:{at['floor_id']}") if (at := scope.places[r["id"]]) else r["floor_id"] or r["floor_name"] or "_none" for r in scope.known}
+def floor_keys(scope: Scope) -> dict[str, str]:
+    """{meter: the floor it is listed under on the meters page}: a floor of the building is shown with the one it is in the infrastructure
+    (meter_places.home_floors), where there is one."""
+    return {r["id"]: at.get("home_floor_id") or f"place:{at['floor_id']}" if (at := scope.places[r["id"]]) else r["floor_id"] or r["floor_name"] or "_none" for r in scope.known}
 
 
 def kind_of(row: Mapping[str, Any], place: Mapping[str, Any] | None, tree: meter_tree.Tree) -> str:
@@ -135,7 +132,7 @@ def standing(conn: sqlite3.Connection, scope: Scope, area: str, tree: meter_tree
     if not area.startswith("floor:"):
         return {r["id"] for r in scope.known if spot_of(r, scope.places[r["id"]]) == area}
     # METERS-LIST-SLOW-2820: the meters page knows the floors from the meters alone, so it may have a floor of the building by its own id
-    floors, (floor, one, kind) = floor_keys(conn, scope), area[6:].partition("|")
+    floors, (floor, one, kind) = floor_keys(scope), area[6:].partition("|")
     return {r["id"] for r in scope.known if floor in (floors[r["id"]], f"place:{(scope.places[r['id']] or {}).get('floor_id')}") and (not one or kind_of(r, scope.places[r["id"]], tree) == kind)}
 
 
