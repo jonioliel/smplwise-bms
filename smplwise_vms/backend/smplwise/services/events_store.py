@@ -175,10 +175,6 @@ def floor_labels(conn: sqlite3.Connection) -> Rows:
     return conn.execute("SELECT f.id, f.name AS fname, b.name AS bname FROM floors f JOIN buildings b ON b.id = f.building_id WHERE f.deleted_at IS NULL").fetchall()
 
 
-def live_floor_ids(conn: sqlite3.Connection) -> Rows:
-    return conn.execute("SELECT id FROM floors WHERE deleted_at IS NULL").fetchall()
-
-
 def floor_exists(conn: sqlite3.Connection, floor_id: str) -> bool:
     return conn.execute("SELECT 1 FROM floors WHERE id = ? AND deleted_at IS NULL", (floor_id,)).fetchone() is not None
 
