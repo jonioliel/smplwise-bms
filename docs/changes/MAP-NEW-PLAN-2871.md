@@ -15,6 +15,24 @@ another floor waits for nothing: whoever asks on the new floor waits for its rea
 A reading that fails leaves the map as it is, and the next heartbeat of the connection asks again. One that is never answered ends at the deadline of plain
 reads (60 seconds), and the one that waits goes out.
 
+Left as it is: a floor that is loaded again on purpose and fails (the retry, a change of who shares a room) shows the error with "try again", as before.
+
+## What the tests show
+
+These two fail on the code of before, and are the proof of the fix (`evidence-map-live-2820`):
+- a plan that is published while the floor is read is not missed: a wall display;
+- the same, a viewer. Both also hold that five messages in a row cost one more reading.
+
+These pass on the code of before as well. They keep what was there, now that the readings go one at a time, and prove nothing about the fault:
+- a reading that fails leaves the map, and the next heartbeat brings the new plan (a wall display, a viewer);
+- the new plan is asked for while the floor is read: the press is kept;
+- another floor is opened while this one is read: it waits for nothing and gets its own plan;
+- a map that is opened reads its floor twice. Counted before and after, on a viewer's map and on a wall display, with a quick answer and with one of 400 ms: two
+  readings of the floor and 17 requests in all, the same.
+
+`unit-map-live-2820` holds the parts that are new: one reading and one that waits, another floor, a reading that is never answered (its deadline, with the real client),
+a reading of its own that does not join another.
+
 ## Runs
 
-On the PC, one worker.
+On the PC, one worker, desktop: 15 of `evidence-map-live-2820` passed; on the code of before the two of the proof failed. The rest: NOT_RUN.
