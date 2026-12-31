@@ -47,7 +47,7 @@ async function table(page: Page, ids: string[]) {
     const w = window as unknown as { html: (s: TemplateStringsArray, ...v: unknown[]) => unknown; said: string[]; rows(ids: string[]): Promise<unknown> };
     const el = document.createElement('sw-table') as HTMLElement & { columns: unknown; rows: unknown; updateComplete: Promise<unknown> };
     w.said = [];
-    el.columns = [{ key: 'name', label: 'שם' }, { key: 'do', label: '', render: (r: { id: string }) => w.html`<button type="button" @click=${() => w.said.push(`press ${r.id}`)}>ביצוע</button>` }];
+    el.columns = [{ key: 'name', label: 'שם' }, { key: 'do', label: '', render: (r: { id: string }) => w.html`<button type="button" @click=${(e: Event) => { e.stopPropagation(); w.said.push(`press ${r.id}`); }}>ביצוע</button>` }];
     el.addEventListener('row-select', (e) => w.said.push(`open ${(e as CustomEvent<{ id: string }>).detail.id}`));
     w.rows = (ids) => { el.rows = ids.map((id) => ({ id, name: `פריט ${id}` })); return el.updateComplete; };
     document.body.append(el);
