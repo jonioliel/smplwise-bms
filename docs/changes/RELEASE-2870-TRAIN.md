@@ -2,7 +2,7 @@
 
 Branch `pilot/TRAIN-2870`, made on `370ba75acd` of `pilot/TRAIN-2860`; its head `7806222ec3`, with the built interface of 2.86.0, is merged in e6773ac314, `7b25666590` in ca1cfea5b0, and the
 final one, `c64fae8048`, in 71108f74d0. 2.86.0 as it was published, `308629cdc9`, is merged in 7c45641dc3. Plain merges only. Nothing of this branch is on GitHub before the publish.
-The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2.87.0 is built on the server at the cut.
+The built interface under `smplwise_vms/www/` is the one of 2.87.0, built on the server at 8d37a65b7 and committed in 220a55fcb1.
 
 ## 0. In the train
 
@@ -137,3 +137,108 @@ The spec lint of the gate was in no round before; it had 6 findings in the specs
 
 NOT_RUN on db73f3c6ce: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, the build with the dimming, and the parts of the first round again.
 NOT_RUN at all: the full gate, a real device.
+
+## 7. From the last merges to the head of the gate (2026-12-31)
+
+After the round on 16ad8cc8de four branches were merged: CALL-CARD-STALE-2870 (7c75449e1d), REVIEW-FIXES-2870 (48238f2d55), ROUND-TESTS-2870 (a5b4a58736) and the unused wire types of the schedules (9fff55f215).
+The head that went to the full gate is `1dd9ec9386`. The interface was built at 8d37a65b7 and committed in 220a55fcb1; since then only the date of the changelog, test files and documents changed.
+
+What the checks found between these merges and the head of the gate. All of it was in the tests or in what they count; the product did not change for any of it.
+
+| Found by | What | Corrected in |
+|---|---|---|
+| `unit-fix-fe2-2570` | a new file of wire types that nothing imported | 9fff55f215 |
+| `unit-page-globals-2800`, in the full unit specs | a new spec did not say that it leaves nothing behind on the page | ab34579d5c |
+| `unit-i18n-api-2442`, in the full unit specs | the count of the Hebrew sentences of the server that stay as they are: 11 and not 1 | 8d37a65b71 |
+| the phone run of the gate's list: 9 tests of the schedules | the pages that three specs build had no viewport line, so a phone laid them out 980 wide | 891a3925b6 |
+| `home-bill-period-2850`, English, tablet | the spec expected the dates of a bill on one line; with the year they take two lines in a narrow list. The screen was looked at and is right: nothing is cut | 1dd9ec9386 |
+
+The last one is stricter than before: it was seen to fail when a line is hidden (tablet, both languages) and when the year is missing (all sizes, both languages).
+
+What ran, and on which head:
+
+| Head | Check | Result |
+|---|---|---|
+| 8d37a65b71 | types, build, version, style, exports, budget, Python style, ratchets, the image, the marks, both lints | PASS |
+| 8d37a65b71 | the new unit specs, 172; the new pages, 45; the bills, 38; the calls, 401 units, 191 pages and 10 pictures; the emergency, 179; the schedules, 104 units and 267 pages; the words, 15 | PASS |
+| the merged tree, before the two corrections | all the unit specs, in eight parts | 6 parts PASS; parts 2 and 5 had one failure each (above). Each was corrected and passed alone; the two parts did not run again whole |
+| 34506c0e6b | 2,559 server tests of the files that the version changed | PASS |
+| 34506c0e6b | the pages on the development server | 221 passed, 125 skipped |
+| 34506c0e6b | the tablet list, two halves | 778 passed; 1,099 passed and 1 failed (the bill, above) |
+| 891a3925b6 | the three specs with the viewport line | phone 81, tablet and desktop 162, units 81 passed |
+| 1dd9ec9386 | `home-bill-period-2850` on a desktop, a tablet and a phone | 2 passed on each |
+| 1dd9ec9386 | the phone list of the gate | 336 passed, 93 skipped |
+| 1dd9ec9386 | the unit specs that the version changed | 429 passed |
+| 1dd9ec9386 | the tests of the gate itself, 508; the release check on the built interface, 3; the leaks, 3; the water alerts, 140 and 1 skipped | PASS |
+| 1dd9ec9386 | the static checks, the types of the tests and of the scripts, the style of 131 files, the spec lint of 18 specs, the ratchets, the registry | PASS; 2,368 routes in the inventory, unchanged |
+
+New in the preparation of a release: a spec that builds its own page and runs on a phone has to give it a viewport line; the static checks look for it.
+
+NOT_RUN before the gate: the tab and page specs on this head, which the gate runs; a real device; a real site.
+
+### Found by the full gate on 1dd9ec9386
+
+The full gate of 31.12.2026 took 302 minutes and is red: one failure and three FLAKY. Server 64,593 passed, 1 failed, 41 skipped. Screens on the build 42,651 passed, on the development server 2,215, on the
+fixture server 323; pictures 542 by pixels and 72 more. The types, the builds, the static checks and the release check passed.
+
+| Test | What | What was done |
+|---|---|---|
+| `test_wka_295_lease_port` | failed: it asked the root of the bridge package for a line that imports `lease_service` alone, and the same line imports `schedule_policy` too since bridge 0.11.0. The old path still works | the test, 592578b589: `lease_service` has to be among the names, under its own name. It was seen to fail when the name is taken out, renamed or taken from elsewhere |
+| `evidence-mb-home-2500`, line 117 ("turn everything off" of a building) | FLAKY: it fell once and passed when it ran again alone. It presses the button without waiting for it | not corrected in 2.87.0: `FLAKY-HOUSE-OFF-2880`, for 2.87.1 |
+| `evidence-map-live-2820`, line 126 (a wall display takes a new plan by itself) | FLAKY: after five seconds the old plan was still there; it passed when it ran again alone. The cause is not known | not corrected in 2.87.0: `FLAKY-WALL-PLAN-2880`, for 2.87.1 |
+| `evidence-arx-admin-default`, line 27, on the fixture server | FLAKY: it ran out of its 60 seconds; it passed when it ran again alone. Which step was slow is not known | not corrected in 2.87.0: `FLAKY-ARX-DEFAULT-2880`, for 2.87.1 |
+
+Why no round before the gate found the first one: the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and it reads a file of the
+package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
+
+### Seven page specs that skipped themselves in the gate
+
+The report of the gate does not name them. These seven need the invented building, which only the development server has, and their headers do not have the words by which the gate sends a spec there. They ran on the build and
+skipped themselves: five of them whole, `unit-meter-control-pages-2780` 11 of its 12 tests, `elec-one-number-2790` 12 to 14 of its 17. So the gate of 2.87.0 did not check what they check. The same in the nightly runs of 2.83.1 and
+2.85.0. `SPECS-SKIP-SILENT-2880`, for the version after 2.87.1.
+
+After the gate they ran by themselves on the test server, on a development server (31.12.2026). Passed on each size:
+
+| Spec | Desktop | Tablet | Phone | On |
+|---|---|---|---|---|
+| `unit-meter-now-fit-2790` | 14 | 14 | 14 | 1dd9ec9386 |
+| `unit-meter-settings-pages-2790` | 3 | 3 | 3 | 1dd9ec9386 |
+| `elec-one-number-2790` | 13, 4 skipped | 12, 5 skipped | 16, 1 skipped | 1dd9ec9386; the skipped ones are for another size |
+| `unit-meters-table-fit-2820` | 6 | 6 | 6 | 1dd9ec9386 |
+| `unit-meters-a11y-extreme-2790` | 10 | 10 | 10 | 1dd9ec9386 |
+| `unit-meter-control-pages-2780` | 12 | 7, **5 failed** | NOT_RUN | 34506c0e6b |
+| `meter-sum-settings-2800` | 5, **1 failed** | 6 | NOT_RUN | 34506c0e6b |
+
+Between 34506c0e6b and 1dd9ec9386 no file of the interface and neither of the two specs changed.
+
+- The five: the test looks for a chart on the page of a meter, on the tablet. The test is wrong, not the page.
+- The one: the settings page of the meters ends at 925 of 900 pixels, so it scrolls by 25. By comparing the code it is so in 2.86.0 too; it was not run there.
+
+### The tests of wall-clock time
+
+Every gate leaves these tests out (`timing_lane`), and the run of their own that should follow it is started by another script than the one the releases use. They did not run for 2.85.0 and 2.86.0: the script that is installed
+on the test server does not start them, and their last run there is of 29.10.2026. `TIMING-LANE-GATE2-2880`, for 2.87.1.
+
+For 2.87.0 the six tests of the server were measured by hand after the gate, on the quiet test server, in turns, twice on each version:
+
+| Test | v2.86.0 | 1dd9ec9386 | Limit |
+|---|---|---|---|
+| `test_camwall_snapshot_sec2590`: `/me` while 128 pictures of a slow recorder are asked for | **failed**, 3.33 and 3.32 s | **failed**, 3.37 and 3.37 s | 1 s |
+| `test_lat1_toggle_latency`: a command after the write lock is free | passed, 1,524 and 1,521 ms | passed, 1,526 and 1,515 ms | 1,900 ms |
+| `test_lat1_toggle_latency`: 20 presses, `test_core10_eventloop_load_2560`, `test_f3a_doorwin_dw03_295`, `test_plan_detect_baseline` | passed | passed | |
+
+Nothing fails only in 2.87.0. The one failure is known and open: `ME-SNAPSHOT-WAIT-2880`, for 2.87.1. NOT_RUN: the tests of time in the browser (`@timing-lane`, five files).
+
+## 8. The release gate and the publish (2026-12-31)
+
+* **Run 1, full (`tr2870r1`):** at `1dd9ec9386`, 31.12 10:31 to 15:33 UTC, 302 min: **FAIL**, 1 server test.
+  Server 64,593 passed, 1 failed, 41 skipped. Screens on the build 42,651 passed, on the development server 2,215, on the fixture server 323; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page and the release check passed.
+  * `test_wka_295_lease_port` (1), the test: it asked the root of the bridge package for a line that imports `lease_service` alone, and since bridge 0.11.0 the same line imports `schedule_policy` too. The old path still works. Corrected in `592578b589`: `lease_service` has to be among the names, under its own name.
+  * Three browser tests failed once and passed when they ran again alone: `evidence-mb-home-2500:117` and `evidence-map-live-2820:126` on a desktop, and `evidence-arx-admin-default:27` on the fixture server. They are not corrected in 2.87.0; section 7 says what is known of each.
+* **Why no round before the gate found it:** the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and reads a file of the package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
+* **Between the runs** one check of one server test and its comment changed. No product file, screen, migration or built file.
+* **Run 2, targeted (`tr2870r2`, `--after` run 1):** at `592578b589`, 31.12 21:20 to 21:40 UTC, 19 min: **PASS**.
+  Server 6,078 passed, none failed, 11 skipped. Screens on the build 1,167 passed, on the development server 20, on the fixture server 1. The types, the static checks, both builds, the release check and the build of the add-on passed. No failure, and no test had to run twice. The test that failed in run 1 ran and passed. The rest of the server tests, of the pages and the pictures were not run again: they stand on run 1.
+* **NOT_RUN:** what needs a live system or a backend of its own: the tests that skip themselves without one, in the skipped counts above. Seven page specs skipped themselves in run 1 although they could have run; section 7 says what they showed when they ran by themselves.
+* **Not measured:** no real site and no real device; what a real system, an air conditioner or a recorder would answer was simulated.
+* Nothing was installed at a site.

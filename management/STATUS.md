@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-31T08:44:44.651135+00:00
+Generated: 2026-12-31T21:45:52.526169+00:00
 
-Tasks: 1545 | Requirements: 1661 | Tests: 1678 | Screens: 32
+Tasks: 1551 | Requirements: 1667 | Tests: 1684 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 40
+- BACKLOG: 46
 - BLOCKED: 27
-- DONE: 570
+- DONE: 571
 - IN_PROGRESS: 3
-- REVIEW: 905
+- REVIEW: 904
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 576
+- V2: 582
 - V3: 3
 
 ## Blockers
@@ -1578,7 +1578,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PASSWORD-CHANGE-2860](tasks/PASSWORD-CHANGE-2860.md) | V2 | REVIEW | Changing a password on request | — |
 | [RENAME-PLACES-2860](tasks/RENAME-PLACES-2860.md) | V2 | REVIEW | A name of our own for a floor or a room of the home system | — |
 | [SUBAREA-STATE-2860](tasks/SUBAREA-STATE-2860.md) | V2 | REVIEW | The row of a sub-area says whether something in it is on | — |
-| [RELEASE-2870-TRAIN](tasks/RELEASE-2870-TRAIN.md) | V2 | REVIEW | Release 2.87.0: the train, its full gate and its publish | RELEASE-2860-TRAIN |
+| [RELEASE-2870-TRAIN](tasks/RELEASE-2870-TRAIN.md) | V2 | DONE | Release 2.87.0: the train, its full gate and its publish | RELEASE-2860-TRAIN |
 | [BILL-CARD-LOW-2870](tasks/BILL-CARD-LOW-2870.md) | V2 | REVIEW | The card of the running bill on a low phone | — |
 | [BILL-YEAR-2870](tasks/BILL-YEAR-2870.md) | V2 | REVIEW | The dates of a bill in the home interface always say the year | — |
 | [EMERGENCY-SENDING-FIX-2870](tasks/EMERGENCY-SENDING-FIX-2870.md) | V2 | REVIEW | A lock that is on its way is not forgotten | EMERGENCY-UNLOCK-FIRST-2870 |
@@ -1600,3 +1600,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PLACES-TREE-READER-2870](tasks/PLACES-TREE-READER-2870.md) | V2 | REVIEW | The tree of places is read with one evaluator | — |
 | [CALL-CARD-STALE-2870](tasks/CALL-CARD-STALE-2870.md) | V2 | REVIEW | An old call leaves a wall display and a kiosk page when the server is lost | — |
 | [REVIEW-FIXES-2870](tasks/REVIEW-FIXES-2870.md) | V2 | REVIEW | Three findings of the review of the 2.87 screens | — |
+| [FLAKY-HOUSE-OFF-2880](tasks/FLAKY-HOUSE-OFF-2880.md) | V2 | BACKLOG | The spec of "turn everything off" in a building presses the button when it is on the screen | — |
+| [TIMING-LANE-GATE2-2880](tasks/TIMING-LANE-GATE2-2880.md) | V2 | BACKLOG | The tests of wall-clock time run by themselves after every gate | — |
+| [FLAKY-WALL-PLAN-2880](tasks/FLAKY-WALL-PLAN-2880.md) | V2 | BACKLOG | A wall display takes a new plan by itself, also when the machine is busy | — |
+| [FLAKY-ARX-DEFAULT-2880](tasks/FLAKY-ARX-DEFAULT-2880.md) | V2 | BACKLOG | The spec of the administrators' default says which step was slow | — |
+| [ME-SNAPSHOT-WAIT-2880](tasks/ME-SNAPSHOT-WAIT-2880.md) | V2 | BACKLOG | A page answers while a slow recorder is asked for many pictures | — |
+| [SPECS-SKIP-SILENT-2880](tasks/SPECS-SKIP-SILENT-2880.md) | V2 | BACKLOG | No page spec skips itself in the gate without a written reason | — |

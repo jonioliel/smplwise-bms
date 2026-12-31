@@ -27607,5 +27607,101 @@
     "test_ids": [
       "AT-REVIEW-FIXES-2870-1"
     ]
+  },
+  {
+    "id": "R-FLAKY-HOUSE-OFF-2880-1",
+    "title": "The spec of \"turn everything off\" in a building presses the button when it is on the screen",
+    "statement": "The test waits for the button itself, passes 30 times in a row also when the reading of the devices is held back, and still fails when the press sends another building or none",
+    "task_ids": [
+      "FLAKY-HOUSE-OFF-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-HOUSE-OFF-2880-1"
+    ]
+  },
+  {
+    "id": "R-TIMING-LANE-GATE2-2880-1",
+    "title": "The tests of wall-clock time run by themselves after every gate",
+    "statement": "A gate on a branch that is only in the private mirror is followed by the run of these tests without a hand, and their result, or NOT_RUN with the reason, is in the report of that gate",
+    "task_ids": [
+      "TIMING-LANE-GATE2-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TIMING-LANE-GATE2-2880-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-WALL-PLAN-2880-1",
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "statement": "The cause is found, an older reading of a floor never replaces a later one on the screen, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-WALL-PLAN-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WALL-PLAN-2880-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-ARX-DEFAULT-2880-1",
+    "title": "The spec of the administrators' default says which step was slow",
+    "statement": "A step that is held back is the one that the failure names, the setting is put back also after a failure, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-ARX-DEFAULT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-ARX-DEFAULT-2880-1"
+    ]
+  },
+  {
+    "id": "R-ME-SNAPSHOT-WAIT-2880-1",
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "statement": "The place of the wait is found, and /me answers within a second while 128 pictures of a slow recorder are asked for, ten times in a row on the quiet test server",
+    "task_ids": [
+      "ME-SNAPSHOT-WAIT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ME-SNAPSHOT-WAIT-2880-1"
+    ]
+  },
+  {
+    "id": "R-SPECS-SKIP-SILENT-2880-1",
+    "title": "No page spec skips itself in the gate without a written reason",
+    "statement": "The specs of the permissions and of the alarm that need a server with data run in the gate, the seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests is in a group or has a written reason",
+    "task_ids": [
+      "SPECS-SKIP-SILENT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SPECS-SKIP-SILENT-2880-1"
+    ]
   }
 ]

@@ -63641,7 +63641,7 @@
     "test_ids": [
       "AT-RELEASE-2870-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -63654,10 +63654,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63692,10 +63693,11 @@
       "docs/changes/BILL-CARD-LOW-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63730,10 +63732,11 @@
       "docs/changes/BILL-YEAR-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63770,10 +63773,11 @@
       "docs/changes/EMERGENCY-SENDING-FIX-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63808,10 +63812,11 @@
       "docs/changes/EMERGENCY-UNLOCK-FIRST-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63846,10 +63851,11 @@
       "docs/changes/HOME-SENDING-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63884,10 +63890,11 @@
       "docs/changes/MAIN-REFUSED-SUB-2840.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63924,10 +63931,11 @@
       "docs/changes/MAIN-UNAVAILABLE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63962,10 +63970,11 @@
       "docs/changes/RESTORE-SIGNIN-NOTICE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64000,10 +64009,11 @@
       "docs/changes/SAFETY-LINK-SHIFT-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64041,10 +64051,11 @@
       "docs/changes/SCHEDULE-AREA-CLIMATE.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64081,10 +64092,11 @@
       "docs/changes/SCHEDULE-AREA-SCREEN-2850.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64119,10 +64131,11 @@
       "docs/changes/SCHEDULE-AREA-TARGET-2850.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64159,10 +64172,11 @@
       "docs/changes/SCHEDULE-ONCE-MISSED-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64197,10 +64211,11 @@
       "docs/changes/WALL-ALARM-STATE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64235,10 +64250,11 @@
       "docs/changes/WHATSAPP-WHO-GETS-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64275,10 +64291,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64315,10 +64332,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64353,10 +64371,11 @@
       "docs/changes/ALARM-STATE-FULL-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64391,10 +64410,11 @@
       "docs/changes/PLACES-TREE-READER-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64429,10 +64449,11 @@
       "docs/changes/CALL-CARD-STALE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64467,7 +64488,236 @@
       "docs/changes/REVIEW-FIXES-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
+    ],
+    "owner": null,
+    "commit": "592578b58",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-HOUSE-OFF-2880",
+    "title": "The spec of \"turn everything off\" in a building presses the button when it is on the screen",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The test waits for the button itself, passes 30 times in a row also when the reading of the devices is held back, and still fails when the press sends another building or none"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-HOUSE-OFF-2880-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-HOUSE-OFF-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLAKY-HOUSE-OFF-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; FLAKY in the full gate of 2.87.0. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TIMING-LANE-GATE2-2880",
+    "title": "The tests of wall-clock time run by themselves after every gate",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A gate on a branch that is only in the private mirror is followed by the run of these tests without a hand, and their result, or NOT_RUN with the reason, is in the report of that gate"
+    ],
+    "requirement_ids": [
+      "R-TIMING-LANE-GATE2-2880-1"
+    ],
+    "test_ids": [
+      "AT-TIMING-LANE-GATE2-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/TIMING-LANE-GATE2-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-WALL-PLAN-2880",
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The cause is found, an older reading of a floor never replaces a later one on the screen, and the test passes 30 times in a row"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-WALL-PLAN-2880-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-WALL-PLAN-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLAKY-WALL-PLAN-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; FLAKY in the full gate of 2.87.0. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-ARX-DEFAULT-2880",
+    "title": "The spec of the administrators' default says which step was slow",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A step that is held back is the one that the failure names, the setting is put back also after a failure, and the test passes 30 times in a row"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-ARX-DEFAULT-2880-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-ARX-DEFAULT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLAKY-ARX-DEFAULT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; FLAKY in the full gate of 2.87.0. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ME-SNAPSHOT-WAIT-2880",
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The place of the wait is found, and /me answers within a second while 128 pictures of a slow recorder are asked for, ten times in a row on the quiet test server"
+    ],
+    "requirement_ids": [
+      "R-ME-SNAPSHOT-WAIT-2880-1"
+    ],
+    "test_ids": [
+      "AT-ME-SNAPSHOT-WAIT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ME-SNAPSHOT-WAIT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; the test fails in 2.86.0 and in 2.87.0 alike. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SPECS-SKIP-SILENT-2880",
+    "title": "No page spec skips itself in the gate without a written reason",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The specs of the permissions and of the alarm that need a server with data run in the gate, the seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests is in a group or has a written reason"
+    ],
+    "requirement_ids": [
+      "R-SPECS-SKIP-SILENT-2880-1"
+    ],
+    "test_ids": [
+      "AT-SPECS-SKIP-SILENT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SPECS-SKIP-SILENT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for the version after 2.87.1. The work is open"
     ],
     "owner": null,
     "commit": null,
