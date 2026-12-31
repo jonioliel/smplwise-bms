@@ -129,7 +129,7 @@ export class TicketsTable extends LitElement {
    * take the rows of THIS page only (the other pages keep their state); the bulk bar says how many selected rows are on other pages and
    * offers "select all N" = every LOADED row (the rows the server has not sent yet are never selected).
    */
-  private fit = new PageFit(this, () => this.fitRegion(), () => this.fill && this.screen === 'ready' && !!this.rows?.length, 'all', { keep: true, content: true });
+  private fit = new PageFit(this, () => this.fitRegion(), () => this.fill && this.screen === 'ready' && !!this.rows?.length, 'all', { content: true });
   /** the shown columns the pages were measured with (other columns can change the rows' height: measure again) */
   private fitCols = '';
   /** the row height that filled the last full page (the last page's rows take it too, so every page's rows look alike) */
@@ -272,6 +272,10 @@ export class TicketsTable extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (this.booted && (changed.has('scope') || changed.has('base') || changed.has('extra'))) this.reloadIfNeeded();
+    // PAGE-KEEPS-ROW-2880: the marked row is a ticket and not a place in the list: when a ticket came in above it, Enter and Space still act on the one that is marked
+    const was = (changed as Map<string, TableRow[] | null | undefined>).get('rows')?.[this.focusIdx];
+    const at = was ? (this.rows ?? []).findIndex((r) => r.id === was.id) : -1;
+    if (at >= 0) this.focusIdx = at;
     // TICKETS-PAGING-2490: the set the pages are measured for (a new query, density or layout starts at page 1), then what the CSS reads
     this.fit.sync(this.rows?.length ?? 0, `${this.key}|${this.density}|${this.fill ? 1 : 0}`);
     this.toggleAttribute('data-pages-on', this.fit.on);

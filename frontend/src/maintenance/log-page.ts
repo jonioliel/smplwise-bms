@@ -145,7 +145,7 @@ export class MaintLogPage extends LitElement {
     const l = this.log;
     const off = !l.reminders_enabled;
     const sub = l.items.length ? mt('logSub', { n: l.items.length, k: l.keep_days }) : mt('logSubEmpty');
-    this.fit.sync(l.items.length, `${this.event}|${l.items.map((r) => r.id).join(',')}`);
+    this.fit.sync(l.items.length, this.event, l.items.map((r) => r.id).join(','));
     return html`${head(sub)}
       <div class="panel flush fill" data-maint-log>
         ${off ? html`<div class="note" role="status" data-maint-log-off><sw-icon name="bell" size="16"></sw-icon><div><b>${mt('logOffTitle')}</b> ${mt('logOffBody')}</div><span class="sp"></span>

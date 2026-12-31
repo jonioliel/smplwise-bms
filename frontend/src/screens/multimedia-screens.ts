@@ -822,7 +822,7 @@ export class MultimediaScreens extends MediaCardsScreenBase<MediaStatus, MediaDe
     }
     let offset = 0;
     const offsets = groups.map((g) => ((offset += g.items.length), offset - g.items.length));
-    this.fit.sync(offset, `${groups.map((g) => `${g.id}:${g.items.map((i) => `${i.device.key}/${i.size}`).join(',')}`).join('|')}|${this.phone}`);
+    this.fit.sync(offset, JSON.stringify(this.filters), `${groups.map((g) => `${g.id}:${g.items.map((i) => `${i.device.key}/${i.size}`).join(',')}`).join('|')}|${this.phone}`);
     return html`${stale}<div class="groups" data-mm-state="ready">${groups.map((g, gi) => this.group(g, groups.length === 1, offsets[gi]))}</div>`;
   }
 

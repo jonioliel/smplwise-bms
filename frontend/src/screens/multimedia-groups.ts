@@ -1010,7 +1010,7 @@ export class MultimediaGroups extends MediaScreenBase<PlayerStatus, PlayerDevice
     const statics = [...stat.map((g) => ({ g, t: 'static' as const })), ...helpers.map((g) => ({ g, t: 'helper' as const }))];
     // NOSCROLL-1366-2437: the cards of the three sections in reading order are paged together on a desktop; a section shows its cards of
     // this page, an empty section's notice shows on the first page (live) or the last page (saved)
-    this.fit.sync(live.length + statics.length + this.presets.length, `${live.map((g) => g.leader_key).join(',')}|${statics.map((x) => x.g.leader_key).join(',')}|${this.presets.map((p) => p.id).join(',')}|${this.phone}`);
+    this.fit.sync(live.length + statics.length + this.presets.length, '', `${live.map((g) => g.leader_key).join(',')}|${statics.map((x) => x.g.leader_key).join(',')}|${this.presets.map((p) => p.id).join(',')}|${this.phone}`);
     const first = this.fit.page === 1;
     const last = this.fit.page === this.fit.pages;
     // the cards of the other pages are drawn out of the layout ([data-off]); so is a section with nothing on this page

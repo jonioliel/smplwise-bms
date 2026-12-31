@@ -84,7 +84,7 @@ export class WaterAlertsPage extends LitElement {
    * room to spare). Back to false when the set changes or shrinks. */
   @state() private overflowing = false;
   /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and the older-alerts key) */
-  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
+  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { content: true });
 
   static styles = [waterCss, bubbleChrome, alertsPagesCss];
 

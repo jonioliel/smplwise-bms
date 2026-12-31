@@ -490,7 +490,7 @@ export class MultimediaPlayers extends MediaCardsScreenBase<PlayerStatus, Player
     }
     let offset = 0;
     const offsets = groups.map((g) => ((offset += g.devices.length), offset - g.devices.length));
-    this.fit.sync(offset, `${groups.map((g) => `${g.id}:${g.devices.map((d) => d.key).join(',')}`).join('|')}|${this.phone}`);
+    this.fit.sync(offset, JSON.stringify(this.filters), `${groups.map((g) => `${g.id}:${g.devices.map((d) => d.key).join(',')}`).join('|')}|${this.phone}`);
     const hero = this.skin.bubble && !this.editing ? this.nowPlaying() : null;
     return html`${stale}${hero ? html`<media-now-hero .device=${hero} @media-changed=${() => this.scheduleRefresh(300)}></media-now-hero>` : nothing}<div class="groups" data-mm-state="ready">${groups.map((g, gi) => this.section(g, offsets[gi]))}</div>`;
   }

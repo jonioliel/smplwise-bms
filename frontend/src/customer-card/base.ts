@@ -3,6 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import '../components/sw-pager';
 import '../components/sw-icon';
 import '../components/sw-tabs';
+import { pageAfter } from '../components/fit-rows';
 import type { TabItem } from '../components/sw-tabs';
 import { onTabsConfig, tabStyleOf } from '../shell/nav';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -19,7 +20,8 @@ export abstract class CustomerScreen extends LitElement {
   @property({ reflect: true, attribute: 'data-layout' }) layout: Layout = 'wide';
   @property() data: DataSet = 'demo';
   @state() private rooms: Readonly<Record<string, number>> = {};
-  @state() private pages: Readonly<Record<string, number>> = {};
+  /** The row a person turned each list to. PAGE-KEEPS-ROW-2880: a row and not a page, so a screen of another size still shows it, and turning it back shows the page that was there. */
+  @state() private firsts: Readonly<Record<string, number>> = {};
   protected readonly tabsMode = new TabsModeController(this, 'area');
   /** The tallest row a list has drawn in this width: rows of different heights never leave the last one cut. */
   protected tallest = new Map<string, { width: number; height: number }>();
@@ -72,17 +74,17 @@ export abstract class CustomerScreen extends LitElement {
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }
 
-  protected goTo(id: string, page: number) {
-    this.pages = { ...this.pages, [id]: page };
+  protected goTo(id: string, first: number) {
+    this.firsts = { ...this.firsts, [id]: first };
   }
 
   /** A list that shows the rows its panel holds; the pager comes only when there are more. `name`: what it turns, for a reader of a screen with several lists. */
   protected list<T>(id: string, rows: readonly T[], draw: (row: T) => TemplateResult, name = ''): TemplateResult {
     const per = this.rooms[id] ?? 3;
     const count = Math.max(1, Math.ceil(rows.length / per));
-    const page = Math.min(this.pages[id] ?? 1, count);
+    const page = Math.min(pageAfter(this.firsts[id] ?? 0, 1, per) + 1, count);
     return html`<div class="fit" data-fit=${id} data-of=${rows.length} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
-      ${count > 1 ? html`<sw-pager label=${name} .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, e.detail.page)}></sw-pager>` : nothing}`;
+      ${count > 1 ? html`<sw-pager label=${name} .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, (e.detail.page - 1) * per)}></sw-pager>` : nothing}`;
   }
 
   /** A row of parts, as every tab row of the product: its look, and tabs / hybrid / dropdown, come from the settings (`section` of `ui.tabs`; the
