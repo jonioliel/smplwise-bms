@@ -15,6 +15,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 5 | PAGE-KEEPS-ROW-2880 | `b487fc0102` | merge fd0fc0e8af |
 | 6 | TABLE-MARK-2880 | `9884454ea7` | merge 463b4b51c0 |
 | 7 | LANDING-KEEPS-CHOICE-2871 | `cc4c4ba67b` | merge dd08b611bc |
+| 8 | SMALL-LEFTOVERS-2880 | `9c3c37aa12` | merge 1c8355a479 |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
@@ -26,6 +27,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - PAGE-KEEPS-ROW-2880: the shared lists with pages keep the row a person turned to when the window changes its size or rows come and go; the marked ticket stays the same ticket
 - TABLE-MARK-2880: the mark of the keyboard in the shared table stays on its item when a row comes in above it
 - LANDING-KEEPS-CHOICE-2871 (its document is `LANDING-KEEPS-CHOICE-2880.md`): a screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880
+- SMALL-LEFTOVERS-2880: the last row of the meter overview is whole on a wide touch screen; a name of a floor or a room that holds only signs nobody can see is no name; the link of the electricity diagram keeps its width; the installation pages give the address with `#addon` and say that the recorder is set inside Arx (`DOCS-INSTALL-SOURCE-2880.md`)
 
 ## 2. Migrations
 
@@ -44,7 +46,6 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 | ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to; PAGE-KEEPS-ROW-2880 is in already |
 | STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
 | MAP-NEW-PLAN-2871 | | FLAKY-WALL-PLAN-2880; not green yet |
-| SMALL-LEFTOVERS-2880 | | |
 | ME-SNAPSHOT-WAIT-2880 | | not in 2.87.1: the version after it |
 | OLD-ROWS-NO-PRESS-2880 | `b259e92fc7` | |
 | RESIDENT-DANGER-2880 | `252faa1ad8` | a migration; waits for the owner too |
@@ -63,6 +64,8 @@ Not decided.
 - [ ] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
 - [ ] the three test files of PLACE-NAME-FLOORS-2880 and the wide scan of the permissions (`test_page_access*`, `test_customer_page_access_2800`, `test_rbac*`, `test_nvr_stream_batch_rbac`) ran on the server in the round
 - [ ] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round; then FLAKY-ARX-DEFAULT-2880 is closed in the registry
+- [ ] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
+- [ ] the proposed line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is in the changelog or is refused
 - [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [ ] the section of 2.87.1 in the changelog
 - [ ] the guide, its known limits, and `GUIDE_ALL_HE.html`
@@ -78,5 +81,6 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 | `test_schedule_unknown_2830.py`, on a PC | 40 passed |
 | 316 specs on the desktop and tablet sizes, on the server, on the heads of rows 5 and 6 together with the first part of row 1 (not on the merged tree) | 6 failed tests, the same as on the code before; the table is in `PAGE-KEEPS-ROW-2880.md` |
 | rows 5 and 6 against the train | no file was changed on both sides |
+| row 8 against the train | `routers/place_names.py` and `test_place_names_2860.py` were changed by rows 4 and 8, in other lines; both changes are in the merged files, read by eye |
 
 NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
