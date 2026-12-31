@@ -73,7 +73,7 @@ import '../components/sw-toggle';
 // schedule-drawer, schedule-editor) - no longer by the shell
 import '../components/notify-center'; // CR-018: the notification center, opened from the user menu's bell
 // CR-SHELL-LAZY-2436: <media-remote> is not rendered by the shell; the home widgets and the area media card import it themselves
-import { decodeSegment, navigate, onRouteChange, type RouteState, parseRoute } from '../router';
+import { bareAddress, decodeSegment, navigate, onRouteChange, type RouteState, parseRoute } from '../router';
 import { KIND_ICON, KIND_LABEL, routeFor, search as apiSearch, type SearchResult } from '../api/search';
 import { healthSummary, type HealthSummary } from '../api/health';
 import { bannerOf, bannerSig, isHidden } from './health-banner-logic';
@@ -2115,7 +2115,15 @@ export class SwApp extends LitElement {
 
   /** True when the page opened without a route: the start screen decides where it lands. CR-013: an explicit
    * #/explore/floors/f0 is a deep link like any other (it used to count as "no route" while the map was the default). */
-  private landedDefault = ['', '#', '#/'].includes(window.location.hash);
+  private landedDefault = bareAddress();
+
+  /** LANDING-KEEPS-CHOICE-2880: the start screen, unless he chose a screen while the settings were on their way: that one stays. */
+  private landDefault(path: string): boolean {
+    this.landedDefault &&= bareAddress();
+    const due = this.landedDefault;
+    if (due) this.land(path);
+    return due;
+  }
 
   /** Replace the bare address with the start screen, now - not on the next hashchange, so no other screen mounts in between. */
   private land(path: string) {
@@ -2192,7 +2200,7 @@ export class SwApp extends LitElement {
         this.notify.startLive(s.mode, this.embedded()); // CR-018: the badge's summary and the live events
       }
       // the static demo has no start-screen setting: the bare address opens "ראשי"
-      if (s.mode === 'demo' && this.landedDefault) this.land(START_ROUTES.devices);
+      if (s.mode === 'demo') this.landDefault(START_ROUTES.devices);
       if (s.mode === 'api' && this.route) this.redirectDemo(this.route);
       if (s.mode === 'api') void refreshAlarmPresence(); // one answer per session, kept 10 minutes (no request per screen)
       this.perm.follow(s.mode); // T055: api / no_access follow the access channel (once)
@@ -2249,13 +2257,11 @@ export class SwApp extends LitElement {
           // DOCS-ONBOARDING-2530 (T071): the installation's getting-started switch ("true" only on a fresh installation)
           setOnboardingEnabled(parseEnabled(ps['onboarding.enabled']));
           if (parseEnabled(ps['onboarding.enabled']) && can('system.configure')) void loadOnboardingDismissal(); // the row waits for this user's choice
-          const firstLanding = this.landedDefault;
-          if (this.landedDefault) this.land(target);
-          if (firstLanding) void this.landOnOnboarding(target);
+          if (this.landDefault(target)) void this.landOnOnboarding(target);
           this.requestUpdate();
         }).catch(() => undefined).finally(() => {
           // settings unreadable: still no bare address - "ראשי", or this user's first tab
-          if (this.landedDefault) this.land(landingTarget(START_ROUTES.devices, true, canNav, navOrder()));
+          this.landDefault(landingTarget(START_ROUTES.devices, true, canNav, navOrder()));
           this.startResolved = true;
           window.clearTimeout(this.settingsWaitTimer);
           if (this.route) this.redirectDemo(this.route); // SERVICEIA3-295: an entry address that waited for ui.tabs is resolved now

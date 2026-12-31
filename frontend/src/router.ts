@@ -46,6 +46,9 @@ export function parseRoute(hash: string = window.location.hash): RouteState {
   };
 }
 
+/** The page was opened without an address of its own. */
+export const bareAddress = (): boolean => ['', '#', '#/'].includes(window.location.hash);
+
 export function navigate(path: string, params?: Record<string, string>): void {
   const query = params ? `?${new URLSearchParams(params).toString()}` : '';
   window.location.hash = `#${path}${query}`;
