@@ -63641,7 +63641,7 @@
     "test_ids": [
       "AT-RELEASE-2870-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -63654,10 +63654,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63692,10 +63693,11 @@
       "docs/changes/BILL-CARD-LOW-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63730,10 +63732,11 @@
       "docs/changes/BILL-YEAR-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63770,10 +63773,11 @@
       "docs/changes/EMERGENCY-SENDING-FIX-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63808,10 +63812,11 @@
       "docs/changes/EMERGENCY-UNLOCK-FIRST-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63846,10 +63851,11 @@
       "docs/changes/HOME-SENDING-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63884,10 +63890,11 @@
       "docs/changes/MAIN-REFUSED-SUB-2840.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63924,10 +63931,11 @@
       "docs/changes/MAIN-UNAVAILABLE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -63962,10 +63970,11 @@
       "docs/changes/RESTORE-SIGNIN-NOTICE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64000,10 +64009,11 @@
       "docs/changes/SAFETY-LINK-SHIFT-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64041,10 +64051,11 @@
       "docs/changes/SCHEDULE-AREA-CLIMATE.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64081,10 +64092,11 @@
       "docs/changes/SCHEDULE-AREA-SCREEN-2850.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64119,10 +64131,11 @@
       "docs/changes/SCHEDULE-AREA-TARGET-2850.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64159,10 +64172,11 @@
       "docs/changes/SCHEDULE-ONCE-MISSED-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64197,10 +64211,11 @@
       "docs/changes/WALL-ALARM-STATE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64235,10 +64250,11 @@
       "docs/changes/WHATSAPP-WHO-GETS-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64275,10 +64291,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64315,10 +64332,11 @@
       "docs/changes/RELEASE-2870-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64353,10 +64371,11 @@
       "docs/changes/ALARM-STATE-FULL-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64391,10 +64410,11 @@
       "docs/changes/PLACES-TREE-READER-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64429,10 +64449,11 @@
       "docs/changes/CALL-CARD-STALE-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {
@@ -64467,10 +64488,11 @@
       "docs/changes/REVIEW-FIXES-2870.md"
     ],
     "evidence": [
-      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0",
+      "2026-12-31: Released in 2.87.0 (tag v2.87.0). The full gate (tr2870r1) at 1dd9ec9386 had 1 failure, of a test, corrected in 592578b589; the targeted gate after it (tr2870r2) at 592578b589 passed with no failure (server 6,078, screens 1,188). (docs/changes/RELEASE-2870-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "592578b58",
     "actual_cost_usd": null
   },
   {

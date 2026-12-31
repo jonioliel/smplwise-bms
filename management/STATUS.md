@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-31T18:44:06.614372+00:00
+Generated: 2026-12-31T21:45:52.526169+00:00
 
 Tasks: 1551 | Requirements: 1667 | Tests: 1684 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 46
 - BLOCKED: 27
-- DONE: 570
+- DONE: 571
 - IN_PROGRESS: 3
-- REVIEW: 905
+- REVIEW: 904
 
 ## Release scope counts
 - BETA: 20
@@ -1578,7 +1578,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PASSWORD-CHANGE-2860](tasks/PASSWORD-CHANGE-2860.md) | V2 | REVIEW | Changing a password on request | — |
 | [RENAME-PLACES-2860](tasks/RENAME-PLACES-2860.md) | V2 | REVIEW | A name of our own for a floor or a room of the home system | — |
 | [SUBAREA-STATE-2860](tasks/SUBAREA-STATE-2860.md) | V2 | REVIEW | The row of a sub-area says whether something in it is on | — |
-| [RELEASE-2870-TRAIN](tasks/RELEASE-2870-TRAIN.md) | V2 | REVIEW | Release 2.87.0: the train, its full gate and its publish | RELEASE-2860-TRAIN |
+| [RELEASE-2870-TRAIN](tasks/RELEASE-2870-TRAIN.md) | V2 | DONE | Release 2.87.0: the train, its full gate and its publish | RELEASE-2860-TRAIN |
 | [BILL-CARD-LOW-2870](tasks/BILL-CARD-LOW-2870.md) | V2 | REVIEW | The card of the running bill on a low phone | — |
 | [BILL-YEAR-2870](tasks/BILL-YEAR-2870.md) | V2 | REVIEW | The dates of a bill in the home interface always say the year | — |
 | [EMERGENCY-SENDING-FIX-2870](tasks/EMERGENCY-SENDING-FIX-2870.md) | V2 | REVIEW | A lock that is on its way is not forgotten | EMERGENCY-UNLOCK-FIRST-2870 |

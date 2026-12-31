@@ -228,3 +228,17 @@ For 2.87.0 the six tests of the server were measured by hand after the gate, on 
 | `test_lat1_toggle_latency`: 20 presses, `test_core10_eventloop_load_2560`, `test_f3a_doorwin_dw03_295`, `test_plan_detect_baseline` | passed | passed | |
 
 Nothing fails only in 2.87.0. The one failure is known and open: `ME-SNAPSHOT-WAIT-2880`, for 2.87.1. NOT_RUN: the tests of time in the browser (`@timing-lane`, five files).
+
+## 8. The release gate and the publish (2026-12-31)
+
+* **Run 1, full (`tr2870r1`):** at `1dd9ec9386`, 31.12 10:31 to 15:33 UTC, 302 min: **FAIL**, 1 server test.
+  Server 64,593 passed, 1 failed, 41 skipped. Screens on the build 42,651 passed, on the development server 2,215, on the fixture server 323; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page and the release check passed.
+  * `test_wka_295_lease_port` (1), the test: it asked the root of the bridge package for a line that imports `lease_service` alone, and since bridge 0.11.0 the same line imports `schedule_policy` too. The old path still works. Corrected in `592578b589`: `lease_service` has to be among the names, under its own name.
+  * Three browser tests failed once and passed when they ran again alone: `evidence-mb-home-2500:117` and `evidence-map-live-2820:126` on a desktop, and `evidence-arx-admin-default:27` on the fixture server. They are not corrected in 2.87.0; section 7 says what is known of each.
+* **Why no round before the gate found it:** the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and reads a file of the package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
+* **Between the runs** one line of one server test changed. No product file, screen, migration or built file.
+* **Run 2, targeted (`tr2870r2`, `--after` run 1):** at `592578b589`, 31.12 21:20 to 21:40 UTC, 19 min: **PASS**.
+  Server 6,078 passed, none failed, 11 skipped. Screens on the build 1,167 passed, on the development server 20, on the fixture server 1. The types, the static checks, both builds, the release check and the build of the add-on passed. No failure, and no test had to run twice. The test that failed in run 1 ran and passed. The rest of the server tests, of the pages and the pictures were not run again: they stand on run 1.
+* **NOT_RUN:** what needs a live system or a backend of its own: the tests that skip themselves without one, in the skipped counts above. Seven page specs skipped themselves in run 1 although they could have run; section 7 says what they showed when they ran by themselves.
+* **Not measured:** no real site and no real device; what a real system, an air conditioner or a recorder would answer was simulated.
+* Nothing was installed at a site.
