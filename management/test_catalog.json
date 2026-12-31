@@ -43708,5 +43708,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.1."
+  },
+  {
+    "id": "AT-SPECS-SKIP-SILENT-2880-1",
+    "requirement_ids": [
+      "R-SPECS-SKIP-SILENT-2880-1"
+    ],
+    "task_ids": [
+      "SPECS-SKIP-SILENT-2880"
+    ],
+    "title": "No page spec skips itself in the gate without a written reason",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The self tests of the gate, and one full gate"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for the version after 2.87.1."
   }
 ]

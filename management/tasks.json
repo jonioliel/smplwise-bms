@@ -64662,5 +64662,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "SPECS-SKIP-SILENT-2880",
+    "title": "No page spec skips itself in the gate without a written reason",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests has a written reason"
+    ],
+    "requirement_ids": [
+      "R-SPECS-SKIP-SILENT-2880-1"
+    ],
+    "test_ids": [
+      "AT-SPECS-SKIP-SILENT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SPECS-SKIP-SILENT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for the version after 2.87.1. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
