@@ -41,6 +41,7 @@ import { renderXsMini } from '../xsection/xs-mini-widget'; // XS-MINI-WIDGET-235
 import type { MiniFloor, MiniModel } from '../xsection/xs-mini-model';
 import '../door-windows/emergency';
 import { homeWidgetsStyles } from './home-widgets-css';
+import { AlarmStateFit } from './home-alarm-fit';
 import { tr } from '../i18n/msg/devices';
 
 const GLYPHS: Record<WeatherGlyph, TemplateResult> = {
@@ -175,6 +176,11 @@ export class HomeWidgetsView extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'quick-hidden' }) quickHidden = false;
 
   static styles = homeWidgetsStyles;
+
+  constructor() {
+    super();
+    this.addController(new AlarmStateFit(this)); // ALARM-STATE-FULL-2870: the alarm's state is never cut in its card
+  }
 
   connectedCallback() {
     super.connectedCallback();

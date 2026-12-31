@@ -22,14 +22,15 @@ export function fitNextSize(px: number, floor: number): number | null {
   return next < px ? next : null;
 }
 
-/** Fits a text element (a block / flex item with `overflow: hidden`, `white-space: nowrap`): shrink, then wrap at the floor. */
-export function fitTextElement(el: HTMLElement): void {
+/** Fits a text element (a block / flex item with `overflow: hidden`, `white-space: nowrap`): shrink, then wrap at the floor (`least`: a lower
+ * floor for a text that is not to wrap, such as a figure). */
+export function fitTextElement(el: HTMLElement, least?: number): void {
   el.style.removeProperty('font-size');
   el.removeAttribute('data-fit');
   const overflows = () => el.scrollWidth > el.clientWidth + 0.5;
   if (!el.isConnected || el.clientWidth <= 0 || !overflows()) return;
   const base = parseFloat(getComputedStyle(el).fontSize) || 16;
-  const floor = fitFloor(base);
+  const floor = Math.min(least ?? base, fitFloor(base));
   let px: number | null = base;
   while (overflows()) {
     px = fitNextSize(px ?? floor, floor);
