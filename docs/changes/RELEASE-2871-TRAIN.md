@@ -14,6 +14,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 4 | PLACE-NAME-FLOORS-2880 | `41dc59d1fb` | merge dcbd7d66c7 |
 | 5 | PAGE-KEEPS-ROW-2880 | `b487fc0102` | merge fd0fc0e8af |
 | 6 | TABLE-MARK-2880 | `9884454ea7` | merge 463b4b51c0 |
+| 7 | LANDING-KEEPS-CHOICE-2871 | `cc4c4ba67b` | merge dd08b611bc |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
@@ -24,6 +25,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - PLACE-NAME-FLOORS-2880: a floor of the home system that is linked to no floor of the map is named by the floors its rooms stand on; server code, no migration, no new text, no change of the API
 - PAGE-KEEPS-ROW-2880: the shared lists with pages keep the row a person turned to when the window changes its size or rows come and go; the marked ticket stays the same ticket
 - TABLE-MARK-2880: the mark of the keyboard in the shared table stays on its item when a row comes in above it
+- LANDING-KEEPS-CHOICE-2871 (its document is `LANDING-KEEPS-CHOICE-2880.md`): a screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880
 
 ## 2. Migrations
 
@@ -41,7 +43,6 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 |---|---|---|
 | ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to; PAGE-KEEPS-ROW-2880 is in already |
 | STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
-| LANDING-KEEPS-CHOICE-2871 | `c87878eeba` | FLAKY-ARX-DEFAULT-2880; when it is green |
 | MAP-NEW-PLAN-2871 | | FLAKY-WALL-PLAN-2880; not green yet |
 | SMALL-LEFTOVERS-2880 | | |
 | ME-SNAPSHOT-WAIT-2880 | | not in 2.87.1: the version after it |
@@ -61,6 +62,8 @@ Not decided.
 - [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
 - [ ] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
 - [ ] the three test files of PLACE-NAME-FLOORS-2880 and the wide scan of the permissions (`test_page_access*`, `test_customer_page_access_2800`, `test_rbac*`, `test_nvr_stream_batch_rbac`) ran on the server in the round
+- [ ] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round; then FLAKY-ARX-DEFAULT-2880 is closed in the registry
+- [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [ ] the section of 2.87.1 in the changelog
 - [ ] the guide, its known limits, and `GUIDE_ALL_HE.html`
 
