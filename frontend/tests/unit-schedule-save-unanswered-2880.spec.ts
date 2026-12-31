@@ -37,7 +37,7 @@ async function boot(page: Page): Promise<Server> {
   await page.routeWebSocket(/.*/, () => undefined);
   await page.route(`${ORIGIN}/**`, async (r) => {
     const { pathname } = new URL(r.request().url()), method = r.request().method();
-    if (pathname === '/app/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><script type="module" src="app.js"></script></head><body></body></html>' });
+    if (pathname === '/app/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="app.js"></script></head><body></body></html>' });
     if (pathname === '/app/app.js') return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: js });
     if (!pathname.startsWith(V1)) return json(r, {}, 404);
     const p = pathname.slice(V1.length);

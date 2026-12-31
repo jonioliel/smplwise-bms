@@ -35,7 +35,7 @@ async function open(page: Page, lang: 'he' | 'en' = 'he', enabled = true, channe
   await page.route(`${ORIGIN}/**`, async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (p === '/arx/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}" dir="${lang === 'en' ? 'ltr' : 'rtl'}"><head><title>t</title></head><body></body></html>` });
+    if (p === '/arx/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="${lang}" dir="${lang === 'en' ? 'ltr' : 'rtl'}"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title></head><body></body></html>` });
     if (p === `${V1}/me`) return json(200, { user: { id: 'me', username: 'dana', display_name: 'דנה', source: 'ingress' }, has_access: true, permissions_installation: ['notify.manage', 'rbac.assign', 'system.configure'], permissions_any: ['notify.manage', 'rbac.assign', 'system.configure'] });
     if (p === `${V1}/notify/settings`) return json(200, DEFAULT_SETTINGS());
     if (p === `${V1}/notify/policies`) return json(200, { policies: [...first, row] });
