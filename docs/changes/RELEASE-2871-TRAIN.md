@@ -8,7 +8,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | # | Row | Branch heads | Commits |
 |---|---|---|---|
 <!-- in the train -->
-| 1 | SCREEN-FIXES-2880 | `5477856f80`, `30d18c2e4a` | merge 2222ecfd2e, merge d86c6c9e67 |
+| 1 | SCREEN-FIXES-2880 | `5477856f80`, `30d18c2e4a`, `6ee5659604` | merge 2222ecfd2e, merge d86c6c9e67, merge 13495ad685 |
 | 2 | STEADY-SPECS-2880 | `aec53e5451` | merge 3bb9f27fde |
 | 3 | BOARD-CLOCK-TEST-2871 | `53dca1a74d` | merge db833a458e |
 <!-- end of the rows in the train -->
@@ -33,11 +33,13 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 
 | Row | Head when this was written | Note |
 |---|---|---|
-| PAGE-KEEPS-ROW-2880 | `3ffb92da11` | can come alone; its wider round runs |
+| PAGE-KEEPS-ROW-2880 | | can come alone; its wider round runs |
 | ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to |
-| TABLE-MARK-2880 | `30cf546fda` | holds PAGE-KEEPS-ROW-2880; its wider round runs |
-| STALE-SCREEN-2880 | `76eebd4b13` | the cause of the other two FLAKY of the gate of 2.87.0: FLAKY-WALL-PLAN-2880, FLAKY-ARX-DEFAULT-2880 |
-| SMALL-LEFTOVERS-2880 | `3377d66fc4` | |
+| TABLE-MARK-2880 | | holds PAGE-KEEPS-ROW-2880; its wider round runs |
+| STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
+| LANDING-KEEPS-CHOICE-2871 | `c87878eeba` | FLAKY-ARX-DEFAULT-2880; when it is green |
+| MAP-NEW-PLAN-2871 | | FLAKY-WALL-PLAN-2880; not green yet |
+| SMALL-LEFTOVERS-2880 | | |
 | ME-SNAPSHOT-WAIT-2880 | | not in 2.87.1: the version after it |
 | OLD-ROWS-NO-PRESS-2880 | `b259e92fc7` | |
 | RESIDENT-DANGER-2880 | `252faa1ad8` | a migration; waits for the owner too |
