@@ -28,10 +28,17 @@ class PlaceRights:
             self._held[scope] = self.who.authorize(self.permission, scope).allowed
         return self._held[scope]
 
-    def __call__(self, kind: str, place_id: str) -> bool:
+    def _of(self) -> building_scope.PlaceScopes:
         if self._scopes is None:
             self._scopes = building_scope.PlaceScopes(self.conn)
-        return all(self.holds(s) for s in self._scopes.of(kind, place_id))
+        return self._scopes
+
+    def __call__(self, kind: str, place_id: str) -> bool:
+        return all(self.holds(s) for s in self._of().of(kind, place_id))
+
+    def names(self, kind: str, place_id: str) -> bool:
+        """May he name it: the question of routers/place_names.py."""
+        return all(self.holds(s) for s in self._of().of_name(kind, place_id))
 
     def everywhere(self) -> bool:
         return all(self.holds(s) for s in every_site(self.conn))
@@ -46,7 +53,7 @@ def offer_names(conn: sqlite3.Connection, principal: Principal, permission: str,
     for f in floors:
         rows = [("floor", f["floor_id"], f)] if "floor_id" in f else []
         for kind, pid, row in rows + [("area", a["area_id"], a) for a in f["areas"]]:
-            if (kind, pid) in known and may(kind, pid):
+            if (kind, pid) in known and may.names(kind, pid):
                 row["can_rename"] = True
         for s in f.get("sub_areas", ()):
             if s["sub_area_id"] in whole:
