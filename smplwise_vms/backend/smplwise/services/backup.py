@@ -108,6 +108,10 @@ PROJECT_TABLES = PROJECT_TABLES + [t for t in _tenants_backup.PROJECT if t not i
 from .shifts import backup_lists as _shift_backup  # noqa: E402
 
 PROJECT_TABLES = PROJECT_TABLES + _shift_backup.PROJECT
+# SCHEDULE-AREA-TARGET-2850 (migration 0287): the places of the schedules. The home system's own backup brings a schedule back with the id of its
+# place only, so the place has to come back too. The runs are not carried (services/backup_left_out.py).
+SCHEDULE_TARGET_TABLES = ["schedule_targets", "schedule_target_places", "schedule_target_kinds", "schedule_target_excluded", "schedule_target_members"]
+PROJECT_TABLES = PROJECT_TABLES + SCHEDULE_TARGET_TABLES
 # RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
 # records (migration 0237) are evidence of the site and travel in every project archive - an off-box copy: the stored PDFs
 # (recording_certificates/<id>-<lang>.pdf) travel as files (_file_refs), and each certificate and PDF can be checked offline with the site's
@@ -212,6 +216,7 @@ KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-26
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _shift_backup.KEEP_WHEN_ABSENT  # SHIFT-ROSTER-2820: an older archive does not forget the teams
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | set(SCHEDULE_TARGET_TABLES)  # SCHEDULE-AREA-TARGET-2850: an older archive does not empty the schedules on a place
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -1203,11 +1208,17 @@ def _insert_rows(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]
 
 def _rooms_to_the_sub_areas_here(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
     """FLOOR-SUBAREAS-2850, a merge: a sub-area of the archive whose floor has one of that name already is not written (the name is unique on
-    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE)."""
+    a floor), so its rooms go to the one that is here. A room that is in a sub-area here stays in it (INSERT OR IGNORE).
+    SCHEDULE-AREA-TARGET-2850: so does a schedule on a sub-area that is not here any more, when the merge writes it. One that is here already keeps
+    its places: a second row would make it wider."""
     here = {(r[0], r[1]): r[2] for r in conn.execute("SELECT ha_floor_id, name, id FROM floor_sub_areas").fetchall()}
     moved = {str(r.get("id")): here[key] for r in data.get("floor_sub_areas", []) if (key := (str(r.get("ha_floor_id")), str(r.get("name")))) in here}
     for r in data.get("area_sub_areas", []):
         r["sub_area_id"] = moved.get(str(r.get("sub_area_id")), r.get("sub_area_id"))
+    known, held = set(here.values()), {r[0] for r in conn.execute("SELECT id FROM schedule_targets").fetchall()}
+    for r in data.get("schedule_target_places", []):
+        if r.get("kind") == "sub_area" and r.get("place_id") not in known and r.get("target_id") not in held:
+            r["place_id"] = moved.get(str(r.get("place_id")), r.get("place_id"))
 
 
 # CR-PATH-CONFINE-2438 (code review 2026-11-13, 05:P3-06): the restored ids that name a folder besides the floors' (`skins/<floor

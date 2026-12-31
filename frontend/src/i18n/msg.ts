@@ -13,6 +13,9 @@
  */
 import { docLang, fill, registerCatalogue, type Vars } from './core';
 
+/** The Arabic and Russian tables of a module that has them (SCHEDULE-AREA-CLIMATE). Every one is an initial translation, not reviewed yet, and is registered as such. */
+type MoreTables = Readonly<Record<'ar' | 'ru', Record<string, string>>>;
+
 /** A module's translator: `tr(hebrew, vars?)`. */
 export interface Translator {
   (he: string, vars?: Vars | null): string;
@@ -21,10 +24,12 @@ export interface Translator {
 }
 
 /** The translator of one module. `name` is the table's module (`msg/shell` ...). */
-export function msgCatalogue(name: string, en: Record<string, string>): Translator {
+export function msgCatalogue(name: string, en: Record<string, string>, more?: MoreTables): Translator {
   // registered with an empty Hebrew table: the Hebrew keys are the `tr('...')` calls in the sources, collected by the report
-  registerCatalogue(name, { he: {}, en });
-  const tr = ((he: string, vars?: Vars | null) => fill(docLang(['en']) === 'en' ? (en[he] ?? he) : he, vars)) as Translator;
+  registerCatalogue(name, { he: {}, en, ...more }, more ? ['ar', 'ru'] : []);
+  const tables: Partial<Record<string, Record<string, string>>> = { en, ...more };
+  const langs = Object.keys(tables);
+  const tr = ((he: string, vars?: Vars | null) => fill(tables[docLang(langs)]?.[he] ?? he, vars)) as Translator;
   Object.defineProperty(tr, 'en', { value: en });
   return tr;
 }

@@ -36,6 +36,8 @@ _THROUGH_QUIET = ("security.password_changed_by_admin", "security.second_factor_
 SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter", "ticket_intake", "safety_link")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
+ENDED = "הסתיים"  # what an end notice says when its source has no words of its own
+
 
 @dataclass(frozen=True)
 class Source:
@@ -53,7 +55,7 @@ class Source:
     email: bool = False
     enabled: bool = True
     subject: str = "entity"
-    resolve_text: str = "הסתיים"
+    resolve_text: str = ENDED
     resolves: bool = True  # the source emits resolve signals; False = the acknowledge closes the row (rule alerts, results, sign-ins)
     app: bool = False  # the phone-app channel on by default (NOTIFWA: the WhatsApp number-change notice)
 
@@ -269,6 +271,8 @@ SOURCES: tuple[Source, ...] = (
        app=True),
     # ---- automations
     _s("schedule.not_confirmed", "תזמון לא בוצע", "automations", "alert", "תזמון לא בוצע", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule", resolve_text="הריצה הבאה אושרה"),
+    _s("schedule.partial", "תזמון ממשיך על חלק מהמקום", "automations", "alert", "תזמון ממשיך על חלק מהמקום", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule",
+       resolve_text="התזמון שוב מפעיל את כל המקום"),
     _s("automation.failed", "אוטומציה נכשלה", "automations", "alert", "אוטומציה נכשלה", "{name}: {detail}.", window_s=600, who="managers", subject="automation", resolves=False),
     # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
     _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות משעות השקט", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=1,
@@ -534,6 +538,7 @@ NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
     # I18N-FOLLOWUP-2632: the bell's own words (services/notify_sources.py) and the work-mobile notices (services/tickets)
     "bulk.partial": {"name": ("bell",), "detail": ("bell",)},
     "schedule.not_confirmed": {"name": ("bell",), "detail": ("bell",)},
+    "schedule.partial": {"name": ("bell",), "detail": ("bell",)},
     "automation.failed": {"name": ("bell",), "place": ("bell",), "detail": ("bell",)},
     "automation.notify": {"name": ("bell",), "place": ("bell",)},
     "security.lockout": {"name": ("bell",), "place": ("bell",)},

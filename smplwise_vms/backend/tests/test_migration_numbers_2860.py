@@ -67,7 +67,9 @@ def test_a_database_gets_everything_once(settings, tmp_path, monkeypatch, case):
 
     recorded = {int(n[:4]) for n in files}
     assert {284, 285} & applied == {284, 285} - recorded
-    assert bool(added) == bool(guarded)
+    # a number that a later release gave to a file of its own is recorded here for another one, so that file comes from the guard too
+    later = (recorded - {284, 285}) & {int(f.name[:4]) for f in REAL_MIGRATIONS.glob("*.sql")}
+    assert bool(added) == bool(guarded | later)
     assert all(_has(database).values())
     with database.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM arx_system_admins").fetchone()[0] == int(had["admins"])

@@ -24,12 +24,13 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import logging
 import queue
 import sqlite3
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from ..config import Settings
 from ..db import Database, retry_locked
@@ -37,8 +38,8 @@ from .. import __version__
 from ..i18n import cat
 from ..sysnote import note as sysnote
 from . import notify, safety_link, self_update
-from .notify_policy import get_policy
-from .timeutil import iso_utc, parse_utc
+from .notify_policy import ENDED, get_policy
+from .timeutil import iso_utc, parse_utc, zone
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.notify")
@@ -790,7 +791,91 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or sysnote("bell.schedule"), "place": name or "", "detail": detail},
                                              origin={"run_id": run_id, "owner_user_id": owner_user_id, "entity_ids": list(entity_ids)[:50]}, initiator_user_id=owner_user_id))
     elif result == "confirmed":
-        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_confirmed"}))
+        _resolve_all(conn, "schedule.not_confirmed", schedule_id, "next_run_confirmed")
+
+
+def _emit_once(conn: sqlite3.Connection, s: notify.Signal) -> None:
+    """Nothing while it is open, however long ago it was said: `emit_full` says it again after the window of its source."""
+    if conn.execute("SELECT 1 FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (notify.dedupe_key_of(s),)).fetchone() is None:
+        notify.emit_full(conn, s)
+
+
+def _resolve_all(conn: sqlite3.Connection, source: str, schedule_id: str, resolution: str, but: Iterable[str] = (), text: str | None = None) -> None:
+    """`but`: the dedupe keys of those that still hold. `text`: what the end notice says in place of the source's own words."""
+    params = {"resolution": resolution, **({"resolve_text": text} if text else {})}
+    for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND subject_kind = 'schedule' AND subject_id = ? AND state != 'resolved'", (source, schedule_id)).fetchall():
+        if r["dedupe_key"] not in but:
+            notify.emit_full(conn, notify.Signal(source, "schedule", schedule_id, dedupe_key=r["dedupe_key"], resolve=True, params=params))
+
+
+PLACE_NOT_DONE = {"gone": "bell.place_gone", "refused": "bell.place_refused", "too_many": "bell.place_too_many", "busy": "bell.place_busy", "late": "bell.place_late", "unsure": "bell.place_unsure"}
+
+
+def _place_not_done(conn: sqlite3.Connection, result: str, detail: dict[str, Any]) -> Any:
+    if detail.get("code") == "bridge_not_paired":
+        return sysnote("bell.place_no_bridge")
+    if result == "late" and detail.get("away_from"):
+        from .settings_store import setting_value
+
+        tz = zone(setting_value(conn, "time.zone"))
+        since, until = (parse_utc(detail[k]).astimezone(tz).strftime("%d/%m %H:%M") for k in ("away_from", "away_to"))
+        return sysnote("bell.place_away", since=since, until=until)
+    return sysnote(PLACE_NOT_DONE[result]) if result in PLACE_NOT_DONE else None
+
+
+@safe
+def on_schedule_place_over(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str, not_sent: int, bad: int, total: int) -> None:
+    """SCHEDULE-AREA-TARGET-2850: a run of a schedule on a place ended. `not_sent`: devices it did not get to in its time; the managers hear the number. `bad`:
+    devices that did not confirm; whoever it acted for hears, once for the whole run and not for each of its parts."""
+    detail = json.loads(run["detail_json"] or "{}")
+    params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
+    run_id = f"{run['target_id']}:{run['slot']}:{run['started_at']}"
+    entity_ids = (list(detail.get("unsent") or {}) + list(detail.get("sent") or []))[:50]
+    if not_sent and not detail.get("manual"):
+        why = _place_not_done(conn, run["result"], detail) or sysnote("bell.place_not_sent", bad=not_sent, total=total)
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why},
+                                             origin={"run_id": run_id, "owner_user_id": saved_by, "entity_ids": entity_ids}, initiator_user_id=saved_by))
+    elif detail.get("manual"):
+        bad += not_sent
+    if bad and run["bulk_id"]:
+        who = conn.execute("SELECT principal_user_id FROM device_bulk_actions WHERE id = ?", (run["bulk_id"],)).fetchone()
+        notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", str(run["bulk_id"]), params={**params, "detail": sysnote("bell.not_confirmed_of", bad=bad, total=total)},
+                                             origin={"bulk_id": run["bulk_id"]}, initiator_user_id=who["principal_user_id"] if who else saved_by))
+
+
+@safe
+def on_schedule_place_unknown(conn: sqlite3.Connection, schedule_id: str, name: str, target_id: str) -> None:
+    """SCHEDULE-AREA-TARGET-2850: an enabled schedule holds a place that Arx does not know (an older backup was restored), so it does nothing."""
+    notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or sysnote("bell.schedule"), "place": name or "", "detail": sysnote("bell.place_unknown")},
+                                         origin={"run_id": f"{target_id}:unknown"}))
+
+
+@safe
+def on_schedule_place_run(conn: sqlite3.Connection, schedule_id: str, name: str, run: Any, saved_by: str) -> None:
+    """SCHEDULE-AREA-TARGET-2850: a slot of a schedule on a place was acted on, or was not (a row of schedule_target_runs). Not done: like a run that was
+    not confirmed. Said once to the managers, and not after every run: that the place was deleted, each place of several that was, and that whoever chose
+    the place may not operate some of it any more. Each is over when a run finds that it does not hold any more."""
+    detail = json.loads(run["detail_json"] or "{}")
+    params = {"name": name or sysnote("bell.schedule"), "place": name or ""}
+    origin = {"run_id": f"{run['target_id']}:{run['slot']}:{run['started_at']}", "owner_user_id": saved_by, "entity_ids": (detail.get("members") or [])[:50]}
+    why = _place_not_done(conn, run["result"], detail)
+    if run["result"] in ("later", "before_save"):  # as it should be: a later start acts for its devices, or its hour was before it was saved
+        return
+    if run["result"] == "gone":
+        _emit_once(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, dedupe_key=f"schedule.not_confirmed:schedule:{schedule_id}:gone:{run['target_id']}",
+                                       params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
+    elif why:
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={**params, "detail": why}, origin=origin, initiator_user_id=saved_by))
+    else:
+        hold = [notify.Signal("schedule.partial", "schedule", schedule_id, dedupe_key=f"schedule.partial:schedule:{schedule_id}:gone:{key}",
+                              params={**params, "detail": sysnote("bell.place_part_gone", gone=called)}, origin={"run_id": origin["run_id"]})
+                for key, called in zip(detail.get("gone_ids") or (), detail.get("gone") or ())]
+        if detail.get("lost"):
+            hold.append(notify.Signal("schedule.partial", "schedule", schedule_id, params={**params, "detail": sysnote("bell.place_part")}, origin={"run_id": origin["run_id"], "entity_ids": detail["lost"][:50]}))
+        # while another one holds, the schedule does not act on the whole place, so the end of this one says only that it is over
+        _resolve_all(conn, "schedule.partial", schedule_id, "condition_ended" if hold else "next_run_whole", [notify.dedupe_key_of(s) for s in hold], ENDED if hold else None)
+        for s in hold:
+            _emit_once(conn, s)
 
 
 def _automation_link(automation_id: str, run_id: str | None = None) -> str:
@@ -828,7 +913,7 @@ def on_bulk_finished(conn: sqlite3.Connection, body: dict[str, Any]) -> None:
     c = body.get("counts") or {}
     total = int(c.get("total") or 0)
     bad = sum(int(c.get(k) or 0) for k in ("not_confirmed", "refused", "unknown"))  # "sent" (nothing observable to confirm) and "confirmed" are not failures
-    if not total or not bad or not body.get("principal_user_id"):
+    if not total or not bad or not body.get("principal_user_id") or body.get("origin") == "schedule":  # a part of a run: `on_schedule_place_over`
         return
     # I18N-FOLLOWUP-2632: the action's label, the fallback word and the count are notes (their Hebrew as before); the scope's name is data
     name: Any = _bulk_word(body.get("kind"), body.get("kind_label")) if (body.get("kind_label") or body.get("kind")) else sysnote("bell.action")

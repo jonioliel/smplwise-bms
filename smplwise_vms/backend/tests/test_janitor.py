@@ -77,6 +77,7 @@ GOLDEN = [
     ("services.push:prune", ("db",), "push prune janitor failed", False),
     ("services.incidents:prune_db", ("db",), "incidents janitor failed", False),
     ("services.schedules:janitor", ("db", "values"), "schedules janitor failed", False),
+    ("services.schedule_target_events:janitor", ("db", "settings"), "schedule targets janitor failed", False),  # SCHEDULE-AREA-TARGET-2850
     ("services.automations:janitor", ("db", "values"), "automations janitor failed", False),
     ("services.media_store:janitor", ("db",), "media janitor failed", False),
     ("_announcements", (), "announcements janitor failed", False),

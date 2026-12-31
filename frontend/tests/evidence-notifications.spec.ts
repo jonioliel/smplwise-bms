@@ -93,7 +93,7 @@ test.describe('the notification center (mock)', () => {
     const labels = await page.locator('sw-app notify-center [data-group] span').allInnerTexts();
     expect(labels.slice(0, 2)).toEqual(['היום', 'אתמול']);
     await expect(page.locator('sw-app notify-center [data-center-unread]')).toHaveText('2');
-    await expect(page.locator('sw-app notify-center [data-center-sub]')).toHaveText('24 ב־30 הימים האחרונים'); // the administrator knows the retention
+    await expect(page.locator('sw-app notify-center [data-center-sub]')).toHaveText('25 ב־30 הימים האחרונים'); // the administrator knows the retention
     await shot(page, `center-${vp(info)}-light`);
     await center(page).evaluate((el) => el.setAttribute('data-devices-scheme', 'dark'));
     await shot(page, `center-${vp(info)}-dark`);
@@ -492,8 +492,8 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     ]);
     expect(await sys(page).locator('[data-set-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-set-section')))).toEqual(['sources']);
     if (!narrow(page, info)) {
-      await expect(sys(page).locator('[data-pol-row]')).toHaveCount(28); // every source of CR §5
-      await expect(sys(page).locator('[data-pol-count]')).toHaveText('24 מתוך 28 פעילים'); // the rule-only sources and alarm.state are off by default
+      await expect(sys(page).locator('[data-pol-row]')).toHaveCount(29); // every source of CR §5
+      await expect(sys(page).locator('[data-pol-count]')).toHaveText('25 מתוך 29 פעילים'); // the rule-only sources and alarm.state are off by default
     }
     // the reserved channels are slots, never switches (A11Y-AUDIT-2490: the Companion chip is a named image, not a disabled control)
     const soon = sys(page).locator('[data-pol-row="sensor.leak"] .chip.soon').first();
@@ -515,7 +515,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
       await shot(page, 'settings-scroll-mail-log-1440-light');
       await page.setViewportSize({ width: 820, height: 1180 }); // below 1100 px: the compact form, one section at a time
       await tab(page, 'sources');
-      await expect(sys(page).locator('[data-pol-row]')).toHaveCount(28);
+      await expect(sys(page).locator('[data-pol-row]')).toHaveCount(29);
       await shot(page, 'settings-820-light');
     }
   });
@@ -581,7 +581,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await openSettings(page);
     const row = (s: string) => sys(page).locator(`[data-pol-row="${s}"]`);
     await row('sensor.leak').locator('[data-pol-on]').click();
-    await expect(sys(page).locator('[data-pol-count]')).toHaveText('23 מתוך 28 פעילים');
+    await expect(sys(page).locator('[data-pol-count]')).toHaveText('24 מתוך 29 פעילים');
     await expect.poll(() => mockState(page, (m) => m.policyRows.find((p) => p.source === 'sensor.leak')!.enabled)).toBe(false);
     await row('camera.offline').locator('[data-pol-sev="camera.offline:critical"]').click();
     await expect.poll(() => mockState(page, (m) => m.policyRows.find((p) => p.source === 'camera.offline')!.severity)).toBe('critical');
@@ -609,13 +609,13 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await page.evaluate(() => { location.hash = '#/system/diagnostics'; });
     await expect(sys(page)).toHaveCount(0);
     await page.evaluate(() => { location.hash = '#/system/notifications'; });
-    await expect(sys(page).locator('[data-pol-count]')).toHaveText('23 מתוך 28 פעילים');
+    await expect(sys(page).locator('[data-pol-count]')).toHaveText('24 מתוך 29 פעילים');
     await expect(sys(page).locator('[data-pol-row="sensor.leak"] [data-pol-on] [role="switch"]')).toHaveAttribute('aria-checked', 'false');
   });
 
   test('AUDIT30-I6 (#18): one section at a time at every width, chosen by the underline tabs (was one 6,699 px page on a desktop)', async ({ page }, info) => {
     await openSettings(page);
-    await expect(sys(page).locator('[data-pol-row]')).toHaveCount(28);
+    await expect(sys(page).locator('[data-pol-row]')).toHaveCount(29);
     expect(await sys(page).locator('[data-set-section]').count()).toBe(1);
     await expect(sys(page).locator('[data-set-tabs]')).toHaveAttribute('data-variant', 'underline');
     await expect(tabs(page).and(page.locator('[aria-selected="true"]'))).toHaveText(TAB_LABEL.sources);

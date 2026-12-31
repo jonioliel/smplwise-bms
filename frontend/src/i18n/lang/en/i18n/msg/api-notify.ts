@@ -62,6 +62,7 @@ export const en = {
   'דלת / חלון נשארו פתוחים': 'Door / window left open',
   'אזעקה הופעלה / נוטרלה': 'Alarm armed / disarmed',
   'תזמון לא בוצע': 'Schedule did not run',
+  'תזמון ממשיך על חלק מהמקום': 'Schedule goes on with part of the place',
   'אוטומציה נכשלה': 'Automation failed',
   'הודעה מאוטומציה': 'Message from an automation',
   'פעולה קבוצתית הסתיימה בחלקה': 'A bulk action finished partly',

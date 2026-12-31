@@ -114,6 +114,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "door.emergency.drill": ("תרגיל חירום בדלתות", "Door emergency drill"),
     "incident.opened": ("אירוע חי נפתח", "Live incident opened"),
     "schedule.not_confirmed": ("תזמון לא בוצע", "Schedule did not run"),
+    "schedule.partial": ("תזמון ממשיך על חלק מהמקום", "Schedule goes on with part of the place"),
     "automation.failed": ("אוטומציה נכשלה", "Automation failed"),
     "notify.morning": ("הודעת בוקר על התראות מהלילה", "Morning message about alerts from the night"),
     "system.was_down": ("המערכת לא פעלה", "The system did not run"),

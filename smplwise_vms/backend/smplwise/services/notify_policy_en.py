@@ -106,6 +106,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'door.emergency.drill': ('Emergency drill', '{kind} drill ({scope}) - no real action.', 'Ended'),
     'incident.opened': ('Live incident', '{name} · {place}.', 'Incident closed'),
     'schedule.not_confirmed': ('Schedule did not run', '{name}: {detail}.', 'The next run was confirmed'),
+    'schedule.partial': ('Schedule goes on with part of the place', '{name}: {detail}.', 'The schedule operates the whole place again'),
     'automation.failed': ('Automation failed', '{name}: {detail}.', 'Ended'),
     'notify.morning': ('Alerts from the quiet hours', '{number} alerts that did not ring in quiet hours are still open: {kinds}.', 'Ended'),
     'system.was_down': ('The system did not run', 'The system did not run from {since} to {until}. No alerts were sent in that time.', 'Ended'),
