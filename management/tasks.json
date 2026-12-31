@@ -64548,5 +64548,119 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-WALL-PLAN-2880",
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The cause is found, an older reading of a floor never replaces a later one on the screen, and the test passes 30 times in a row"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-WALL-PLAN-2880-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-WALL-PLAN-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLAKY-WALL-PLAN-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; FLAKY in the full gate of 2.87.0. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-ARX-DEFAULT-2880",
+    "title": "The spec of the administrators' default says which step was slow",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A step that is held back is the one that the failure names, the setting is put back also after a failure, and the test passes 30 times in a row"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-ARX-DEFAULT-2880-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-ARX-DEFAULT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/FLAKY-ARX-DEFAULT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; FLAKY in the full gate of 2.87.0. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ME-SNAPSHOT-WAIT-2880",
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The place of the wait is found, and /me answers within a second while 128 pictures of a slow recorder are asked for, ten times in a row on the quiet test server"
+    ],
+    "requirement_ids": [
+      "R-ME-SNAPSHOT-WAIT-2880-1"
+    ],
+    "test_ids": [
+      "AT-ME-SNAPSHOT-WAIT-2880-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ME-SNAPSHOT-WAIT-2880.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.1; the test fails in 2.86.0 and in 2.87.0 alike. The work is open"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

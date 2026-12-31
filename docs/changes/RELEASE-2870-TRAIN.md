@@ -178,12 +178,30 @@ NOT_RUN before the gate: the tab and page specs on this head, which the gate run
 
 ### Found by the full gate on 1dd9ec9386
 
+The full gate of 31.12.2026 took 302 minutes and is red: one failure and three FLAKY. Server 64,593 passed, 1 failed, 41 skipped. Screens on the build 42,651 passed, on the development server 2,215, on the
+fixture server 323; pictures 542 by pixels and 72 more. The types, the builds, the static checks and the release check passed.
+
 | Test | What | What was done |
 |---|---|---|
 | `test_wka_295_lease_port` | failed: it asked the root of the bridge package for a line that imports `lease_service` alone, and the same line imports `schedule_policy` too since bridge 0.11.0. The old path still works | the test, 592578b589: `lease_service` has to be among the names, under its own name. It was seen to fail when the name is taken out, renamed or taken from elsewhere |
 | `evidence-mb-home-2500`, line 117 ("turn everything off" of a building) | FLAKY: it fell once and passed when it ran again alone. It presses the button without waiting for it | not corrected in 2.87.0: `FLAKY-HOUSE-OFF-2880`, for 2.87.1 |
+| `evidence-map-live-2820`, line 126 (a wall display takes a new plan by itself) | FLAKY: after five seconds the old plan was still there; it passed when it ran again alone. The cause is not known | not corrected in 2.87.0: `FLAKY-WALL-PLAN-2880`, for 2.87.1 |
+| `evidence-arx-admin-default`, line 27, on the fixture server | FLAKY: it ran out of its 60 seconds; it passed when it ran again alone. Which step was slow is not known | not corrected in 2.87.0: `FLAKY-ARX-DEFAULT-2880`, for 2.87.1 |
 
 Why no round before the gate found the first one: the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and it reads a file of the
 package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
 
-The tests of wall-clock time (`timing_lane`) are left out of the gate and need a run of their own.
+### The tests of wall-clock time
+
+Every gate leaves these tests out (`timing_lane`), and the run of their own that should follow it is started by another script than the one the releases use. They did not run for 2.85.0 and 2.86.0: the script that is installed
+on the test server does not start them, and their last run there is of 29.10.2026. `TIMING-LANE-GATE2-2880`, for 2.87.1.
+
+For 2.87.0 the six tests of the server were measured by hand after the gate, on the quiet test server, in turns, twice on each version:
+
+| Test | v2.86.0 | 1dd9ec9386 | Limit |
+|---|---|---|---|
+| `test_camwall_snapshot_sec2590`: `/me` while 128 pictures of a slow recorder are asked for | **failed**, 3.33 and 3.32 s | **failed**, 3.37 and 3.37 s | 1 s |
+| `test_lat1_toggle_latency`: a command after the write lock is free | passed, 1,524 and 1,521 ms | passed, 1,526 and 1,515 ms | 1,900 ms |
+| `test_lat1_toggle_latency`: 20 presses, `test_core10_eventloop_load_2560`, `test_f3a_doorwin_dw03_295`, `test_plan_detect_baseline` | passed | passed | |
+
+Nothing fails only in 2.87.0. The one failure is known and open: `ME-SNAPSHOT-WAIT-2880`, for 2.87.1. NOT_RUN: the tests of time in the browser (`@timing-lane`, five files).

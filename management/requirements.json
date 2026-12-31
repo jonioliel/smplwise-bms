@@ -27639,5 +27639,53 @@
     "test_ids": [
       "AT-TIMING-LANE-GATE2-2880-1"
     ]
+  },
+  {
+    "id": "R-FLAKY-WALL-PLAN-2880-1",
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "statement": "The cause is found, an older reading of a floor never replaces a later one on the screen, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-WALL-PLAN-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WALL-PLAN-2880-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-ARX-DEFAULT-2880-1",
+    "title": "The spec of the administrators' default says which step was slow",
+    "statement": "A step that is held back is the one that the failure names, the setting is put back also after a failure, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-ARX-DEFAULT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-ARX-DEFAULT-2880-1"
+    ]
+  },
+  {
+    "id": "R-ME-SNAPSHOT-WAIT-2880-1",
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "statement": "The place of the wait is found, and /me answers within a second while 128 pictures of a slow recorder are asked for, ten times in a row on the quiet test server",
+    "task_ids": [
+      "ME-SNAPSHOT-WAIT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ME-SNAPSHOT-WAIT-2880-1"
+    ]
   }
 ]

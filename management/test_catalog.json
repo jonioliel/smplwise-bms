@@ -43636,5 +43636,77 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.1."
+  },
+  {
+    "id": "AT-FLAKY-WALL-PLAN-2880-1",
+    "requirement_ids": [
+      "R-FLAKY-WALL-PLAN-2880-1"
+    ],
+    "task_ids": [
+      "FLAKY-WALL-PLAN-2880"
+    ],
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "kind": "browser",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-map-live-2820.spec.ts --repeat-each=30"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.1."
+  },
+  {
+    "id": "AT-FLAKY-ARX-DEFAULT-2880-1",
+    "requirement_ids": [
+      "R-FLAKY-ARX-DEFAULT-2880-1"
+    ],
+    "task_ids": [
+      "FLAKY-ARX-DEFAULT-2880"
+    ],
+    "title": "The spec of the administrators' default says which step was slow",
+    "kind": "browser",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The arx group of the fixture lane with evidence-arx-admin-default.spec.ts, 30 times"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.1."
+  },
+  {
+    "id": "AT-ME-SNAPSHOT-WAIT-2880-1",
+    "requirement_ids": [
+      "R-ME-SNAPSHOT-WAIT-2880-1"
+    ],
+    "task_ids": [
+      "ME-SNAPSHOT-WAIT-2880"
+    ],
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest -m timing_lane smplwise_vms/backend/tests/test_camwall_snapshot_sec2590.py, ten times on the quiet test server"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.1."
   }
 ]
