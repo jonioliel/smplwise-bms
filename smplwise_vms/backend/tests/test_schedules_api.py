@@ -30,7 +30,7 @@ def test_status_when_feature_is_off_and_on(sched_app):
     app, s, c, fake, tr = sched_app
     st = c.get(f"{API}/schedules/status").json()
     assert st["available"] == "ok" and st["feature_enabled"] is True and st["writable"] is True and st["write_block"] is None
-    assert st["capabilities"] == {"tags": True, "negative_sun_offset": True}
+    assert st["capabilities"] == {"tags": True, "negative_sun_offset": True, "area_target": False}
     assert st["can"] == {"view": True, "manage": True, "sensitive": True, "configure": True, "acknowledge": True}
     assert st["counts"]["visible"] == 12 and st["counts"]["hidden"] == 0
     assert st["settings"]["shabbat_sensor"]["entity_id"] == SHABBAT and st["settings"]["classes"] == ["light", "switch", "cover", "climate", "fan", "alarm", "lock", "door", "script", "scene", "helper", "humidifier", "vacuum", "siren", "media", "number", "select"]

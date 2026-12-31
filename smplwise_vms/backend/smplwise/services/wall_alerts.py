@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
+from typing import Any, Callable
 
 from . import notify, notify_policy as policies
 
 NEVER_KINDS = {"schedule", "automation", "bulk_job", "session"}
 NEVER_CATEGORIES = {"automations", "system"}
 MAX_ALERTS = 20
+ALARM_STATE = "alarm.state"  # notify_policy: the alarm was armed or disarmed
 
 
 def _camera_of(row: sqlite3.Row) -> str | None:
@@ -43,7 +44,8 @@ def _in_scope(row: sqlite3.Row, camera_ids: set[str], area_id: str | None) -> bo
     return True
 
 
-def alerts_for(conn: sqlite3.Connection, cfg: dict[str, Any], camera_ids: set[str], area_id: str | None) -> list[dict[str, Any]]:
+def alerts_for(conn: sqlite3.Connection, cfg: dict[str, Any], camera_ids: set[str], area_id: str | None, sees_alarm: Callable[[str], bool] = lambda _panel: False) -> list[dict[str, Any]]:
+    """`sees_alarm(panel)`: whether the display's user may see that alarm. "Armed" and "disarmed" are told to such a display only."""
     a = cfg["alerts"]
     if not a["enabled"] or not a["categories"]:
         return []
@@ -57,7 +59,7 @@ def alerts_for(conn: sqlite3.Connection, cfg: dict[str, Any], camera_ids: set[st
         "ORDER BY last_at DESC, id DESC LIMIT 200", (*cats, *sev)).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
-        if not _in_scope(r, camera_ids, area_id):
+        if not _in_scope(r, camera_ids, area_id) or (r["source"] == ALARM_STATE and not sees_alarm(r["subject_id"])):
             continue
         out.append({"id": r["id"], "source": r["source"], "category": r["category"], "severity": r["severity"], "title": r["title"], "place": r["place"],
                     "body": r["body"], "count": int(r["count"]), "first_at": r["first_at"], "last_at": r["last_at"], "camera_id": _camera_of(r)})
@@ -72,10 +74,11 @@ def signature(alerts: list[dict[str, Any]]) -> str:
     return "|".join(f"{a['id']}:{a['count']}:{a['last_at']}" for a in alerts)
 
 
-def ack(conn: sqlite3.Connection, user_id: str, nid: str, cfg: dict[str, Any], camera_ids: set[str], area_id: str | None) -> str:
+def ack(conn: sqlite3.Connection, user_id: str, nid: str, cfg: dict[str, Any], camera_ids: set[str], area_id: str | None,
+        sees_alarm: Callable[[str], bool] = lambda _panel: False) -> str:
     """'ok' | 'not_found'. Called only after the route checked `alerts.ack_allowed`; the actor is the wall user."""
     row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
-    if row is None or not any(a["id"] == nid for a in alerts_for(conn, cfg, camera_ids, area_id)):
+    if row is None or not any(a["id"] == nid for a in alerts_for(conn, cfg, camera_ids, area_id, sees_alarm)):
         return "not_found"
     if row["state"] == "open":
         notify._ack_state(conn, row, user_id)

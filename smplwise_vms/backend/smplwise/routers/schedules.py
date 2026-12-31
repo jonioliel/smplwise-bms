@@ -405,7 +405,7 @@ def get_schedule(schedule_id: str, request: Request, principal: Principal = Depe
     """§3.3 - with `raw`. Invisible or unknown is 404 `schedule_not_found`."""
     ctx = _ctx(request, conn, principal)
     row = store.cache_row(conn, schedule_id) if view.cache_shown(ctx) else None
-    core = model.normalize(store.item_of(row)) if row is not None else None
+    core = view.core_of(ctx, store.item_of(row)) if row is not None else None
     if row is None or core is None:
         raise ApiError(404, "schedule_not_found", "התזמון לא נמצא.")
     ctx.preload(model.action_entities(core) + [c["entity_id"] for c in core["conditions"]["items"] if c["entity_id"]] + ["sun.sun"] + ([ctx.shabbat_sensor] if ctx.shabbat_sensor else []))
@@ -414,7 +414,7 @@ def get_schedule(schedule_id: str, request: Request, principal: Principal = Depe
     meta = store.meta_rows(conn).get(schedule_id)
     runs = view.last_runs(conn, [schedule_id])
     out = view.build_schedule(ctx, row, meta, runs.get(schedule_id), detail=True)
-    out["warnings"] = out["warnings"] + view.not_disabled(ctx, view.Row(row, meta))
+    out["warnings"] = out["warnings"] + view.not_disabled(ctx, view.Row(ctx, row, meta))
     return _out(conn, principal, out)
 
 

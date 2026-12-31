@@ -1,0 +1,1 @@
+import{b4 as s,b6 as a}from"./index-CW9WyD-c.js";const n=t=>encodeURIComponent(t),o=()=>s("tenants/summary"),c=t=>s(`tenants/buildings/${n(t)}/structure`),r=t=>s(`tenants/units/${n(t)}/cards`),i=()=>s("tenants/settings"),u=t=>a("tenants/settings",t);export{i as a,c as b,o as c,u as s,r as t};

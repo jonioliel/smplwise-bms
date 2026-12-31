@@ -62,7 +62,9 @@ MODULE = "notifications"
 SETTING_KEY = "notify.whatsapp"
 OPT_IN_PREF = "notify.whatsapp.opt_in"        # user_prefs row of the user's OWN opt-in: {"h": HMAC of the number they confirmed} (review F1)
 
-DEFAULT_CONFIG = {"enabled": False, "per_user_hour": 4, "dedupe_min": 30, "budget_pct": 50, "budget_critical_pct": 80, "detail": "type_place"}
+DEFAULT_CONFIG = {"enabled": False, "per_user_hour": 4, "dedupe_min": 30, "budget_pct": 50, "budget_critical_pct": 80, "detail": "type_place", "people": None}
+# WHATSAPP-WHO-GETS-2870: `people` = who receives here, by user id; None = everybody who confirmed their number. A stored list never turns into
+# "everybody" by itself: people who were deleted or switched off only drop out of it.
 # dedupe_min has a floor (review F4: no 0); budget_* = the share of the ACCOUNT's hourly / daily budget notifications may use (review F3:
 # alerts never starve ticket messages or verification codes; owner to confirm the 50 / 80 defaults)
 RANGES = {"per_user_hour": (1, 30), "dedupe_min": (5, 1440), "budget_pct": (10, 90), "budget_critical_pct": (10, 90)}  # re-review R4: never more than 90 %
@@ -107,6 +109,10 @@ def load_config(conn: sqlite3.Connection) -> dict[str, Any]:
     out["detail"] = raw.get("detail") if raw.get("detail") in DETAIL_LEVELS else DEFAULT_CONFIG["detail"]
     if "detail" in raw and raw.get("detail") not in DETAIL_LEVELS:
         fixed.append("detail")
+    people = raw.get("people")
+    out["people"] = people if people is None or (isinstance(people, list) and all(isinstance(u, str) for u in people)) else []  # unreadable: nobody, not everybody
+    if out["people"] is not people:
+        fixed.append("people")
     if out["budget_critical_pct"] < out["budget_pct"]:
         out["budget_critical_pct"] = out["budget_pct"]
         fixed.append("budget_critical_pct")
@@ -121,14 +127,45 @@ class ConfigInvalid(ValueError):
         self.code, self.message, self.status, self.details = code, message, status, details or {}
 
 
+def chosen(cfg: dict[str, Any], user_id: str) -> bool:
+    """May this person receive here at all? The number and their own consent are asked apart."""
+    return cfg["people"] is None or user_id in cfg["people"]
+
+
+def known_active(conn: sqlite3.Connection) -> set[str]:
+    return {r[0] for r in conn.execute("SELECT id FROM users WHERE active = 1 AND deleted_at IS NULL").fetchall()}
+
+
+def _new_people(conn: sqlite3.Connection, stored: list[str] | None, body: dict[str, Any]) -> list[str] | None:
+    """The choice to store. With `people_was`, what the form was opened with, the changes of two administrators both hold (services/shared_edit.py)."""
+    from .shared_edit import merge
+
+    for key in ("people", "people_was"):
+        v = body.get(key)
+        if v is not None and not (isinstance(v, list) and all(isinstance(u, str) for u in v)):
+            raise ConfigInvalid("validation", "רשימת האנשים לא תקינה.", details={"field": key})
+    active, new = known_active(conn), body["people"]
+    if new is not None and not new:
+        raise ConfigInvalid("validation", "יש לבחור לפחות אדם אחד.", details={"field": "people"})
+    if new is not None and "people_was" not in body and not active.issuperset(new):
+        raise ConfigInvalid("validation", "רשימת האנשים לא תקינה.", details={"field": "people"})
+    if "people_was" in body:
+        now = stored and [u for u in stored if u in active]  # as the form shows it: whoever was deleted or switched off is not in it
+        new = merge({"people": now}, {"people": body["people_was"]}, {"people": new}, lists=("people",), empty_is_all=("people",))["people"]
+        if new is not None and not (new := [u for u in new if u in active]):
+            raise ConfigInvalid("validation", "יש לבחור לפחות אדם אחד.", details={"field": "people"})
+    return new if new is None else list(dict.fromkeys([*new, *(u for u in stored or () if u not in active)]))  # not in the form, so not taken off by it
+
+
 def update_config(conn: sqlite3.Connection, body: Any, expected_revision: int | None) -> tuple[dict[str, Any], list[str]]:
     """Validate and store a PUT body; returns (stored config, changed field names). Raises ConfigInvalid."""
     if not isinstance(body, dict):
         raise ConfigInvalid("validation", "גוף הבקשה לא תקין.")
     cur = load_config(conn)
-    if expected_revision is not None and expected_revision != cur["revision"]:
+    merged = "people_was" in body and set(body) <= {"people", "people_was", "revision", "base_revision"}  # only the people, over what is stored now
+    if expected_revision is not None and expected_revision != cur["revision"] and not merged:
         raise ConfigInvalid("settings_conflict", "ההגדרות השתנו בינתיים; טען מחדש.", 412, {"current_revision": cur["revision"], "sent_revision": expected_revision})
-    unknown = sorted(set(body) - {*DEFAULT_CONFIG, "revision", "base_revision"})
+    unknown = sorted(set(body) - {*DEFAULT_CONFIG, "people_was", "revision", "base_revision"})
     if unknown:
         raise ConfigInvalid("validation", "שדה לא מוכר.", details={"fields": unknown})
     new = {k: cur[k] for k in DEFAULT_CONFIG}
@@ -147,6 +184,8 @@ def update_config(conn: sqlite3.Connection, body: Any, expected_revision: int | 
         if body["detail"] not in DETAIL_LEVELS:
             raise ConfigInvalid("validation", "רמת פירוט לא מוכרת.", details={"field": "detail", "allowed": list(DETAIL_LEVELS)})
         new["detail"] = body["detail"]
+    if "people" in body:
+        new["people"] = _new_people(conn, new["people"], body)
     if new["budget_critical_pct"] < new["budget_pct"]:
         raise ConfigInvalid("validation", "התקציב לקריטי לא יכול להיות קטן מהתקציב הרגיל.", details={"field": "budget_critical_pct"})
     changed = sorted(k for k in new if new[k] != cur[k])
@@ -685,7 +724,8 @@ def _set(db: Any, job: Job, status: str, reason: str | None, attempt: int) -> No
 def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
     """None when the job may still go out, else the delivery-log reason: the switch, the policy, the notification's state, the
     recipient's visibility, the number (unchanged) and consent - all re-read now."""
-    if not load_config(conn)["enabled"]:
+    cfg = load_config(conn)
+    if not cfg["enabled"]:
         return "channel_unavailable"
     row = conn.execute("SELECT * FROM notifications WHERE id = ?", (job.nid,)).fetchone()
     if row is None:
@@ -724,6 +764,8 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
         return "no_address"
     if found.consent != "granted":
         return "no_consent"
+    if not chosen(cfg, job.user_id):  # WHATSAPP-WHO-GETS-2870: also a person on a shift, and somebody taken off the list while it waited
+        return "not_chosen"
     return None
 
 
@@ -956,6 +998,9 @@ class WhatsAppNotifyChannel(Channel):
             if found.consent != "granted":
                 out.append(Target(self.name, uid, ref, "skipped", "no_consent"))
                 continue
+            if not chosen(cfg, uid):
+                out.append(Target(self.name, uid, ref, "skipped", "not_chosen"))
+                continue
             snoozed = d.snoozed_until(uid)  # CR-NOTIFY-FANOUT-2436: the dispatch's one snooze read, shared with the other channels
             if d.mode != "escalate" and snoozed and snoozed > now_iso_:
                 out.append(Target(self.name, uid, ref, "skipped", "snoozed"))
@@ -1026,20 +1071,39 @@ def waiting_alerts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         "AND n.severity = 'critical' GROUP BY d.user_id HAVING MIN(d.created_at) <= ? ORDER BY since", (CHANNEL, until)).fetchall()]
 
 
-def reachable_count(conn: sqlite3.Connection) -> int:
-    n = 0
-    for r in conn.execute("SELECT id FROM users WHERE active = 1").fetchall():
-        found = resolve_number(conn, r["id"])
-        if found is not None and found.consent == "granted":
-            n += 1
-    return n
+def candidates(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """WHATSAPP-WHO-GETS-2870: the active users by name, for the choice: is their number confirmed, their roles, are they on a shift in the coming week. Never a
+    digit of a number. Only for whoever manages the notifications."""
+    from ..rbac import bindings_of
+    from .shifts.board import REST_DAYS, Board
+
+    board = Board(conn)
+    board = Board(conn, board.today, board.today + dt.timedelta(days=REST_DAYS)) if board.settings["enabled"] and board.teams else None  # type: ignore[assignment]
+    until = notify.now_utc() + dt.timedelta(days=REST_DAYS)
+    out = []
+    for r in conn.execute("SELECT id, username, display_name FROM users WHERE active = 1 AND deleted_at IS NULL AND id NOT LIKE 'system:%' ORDER BY display_name, username, id").fetchall():
+        found, p = resolve_number(conn, r["id"]), principal_of(conn, r["id"])
+        roles = dict.fromkeys(b["role_name"] for b in bindings_of(conn, p) if b["effect"] != "deny") if p is not None else ()
+        out.append({"id": r["id"], "name": r["display_name"] or r["username"], "roles": list(roles)[:2],
+                    "number": "none" if found is None else "confirmed" if found.consent == "granted" else "waiting",
+                    "on_shift": board is not None and any(s.b > board.now and s.a < until for s in board.work(r["id"]))})
+    return out
+
+
+def receives(conn: sqlite3.Connection) -> set[str]:
+    """The people the choice lets in: those that were chosen, or with "everybody" whoever confirmed a number. For the counts in the audit."""
+    people, active = load_config(conn)["people"], known_active(conn)
+    return active & set(people) if people is not None else {u for u in active if (n := resolve_number(conn, u)) is not None and n.consent == "granted"}
 
 
 def admin_view(conn: sqlite3.Connection, caller_id: str) -> dict[str, Any]:
     cfg = load_config(conn)
-    own = resolve_number(conn, caller_id)
+    own, people = resolve_number(conn, caller_id), candidates(conn)
+    if cfg["people"] is not None:
+        cfg["people"] = [p["id"] for p in people if p["id"] in cfg["people"]]  # whoever was deleted or switched off is not shown
     warnings = ["messaging_key_unreadable"] if key_unreadable(conn) else []  # B-4: one administrator-visible warning
-    return {**cfg, "warnings": warnings, "ranges": {k: list(v) for k, v in RANGES.items()}, "detail_levels": list(DETAIL_LEVELS), "account": account_view(conn), "reachable_users": reachable_count(conn),
+    return {**cfg, "warnings": warnings, "ranges": {k: list(v) for k, v in RANGES.items()}, "detail_levels": list(DETAIL_LEVELS), "account": account_view(conn), "candidates": people,
+            "reachable_users": sum(p["number"] == "confirmed" for p in people),
             "accounts_href": "#/system/messaging-accounts", "test": {"own_number": own is not None and own.consent == "granted", "masked": mask_own(own.digits) if own else None}}
 
 
@@ -1051,7 +1115,8 @@ def my_view(conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
     opted = bool(found) and opted_in_for(conn, user_id, found.digits)  # type: ignore[union-attr]
     blocked = bool(found) and found.consent != "granted"  # type: ignore[union-attr]
     verified = bool(found) and number_verified(conn, user_id, found.digits)  # type: ignore[union-attr]
-    return {"channel_enabled": load_config(conn)["enabled"], "has_number": found is not None, "masked": mask_own(found.digits) if found else None,
+    cfg = load_config(conn)
+    return {"channel_enabled": cfg["enabled"], "chosen": chosen(cfg, user_id), "has_number": found is not None, "masked": mask_own(found.digits) if found else None,
             "confirm": confirm_token(conn, found.digits) if found else None,  # re-review R2: the PUT must echo it
             "source": found.source if found else None, "opted_in": opted, "number_changed": bool(stored) and found is not None and not opted,
             "directory_declined": blocked,

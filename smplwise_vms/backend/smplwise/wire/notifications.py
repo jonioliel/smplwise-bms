@@ -257,6 +257,8 @@ class PolicyRecipients(WireModel):
     rule: str
     user_ids: list[str] = []
     """With the `users` rule (or stored ids)."""
+    targets: list[str] = []
+    """With the `safety_link` rule: `managers`, `shift`; beside them the people of `user_ids`. One of them at least."""
     locked_by: str = ""
     """`failures_audience` on the two failure sources whose recipients that setting decides."""
 

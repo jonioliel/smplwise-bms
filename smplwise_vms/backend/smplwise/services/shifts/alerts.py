@@ -20,7 +20,7 @@ from typing import Any
 
 from ...rbac import camera_floors
 from ...test_reset import register_reset
-from .. import building_scope, ha_scope
+from .. import building_scope, ha_scope, safety_link
 from .. import notify_settings as nsettings
 from ..notify_visibility import Reach, principal_of
 from ..timeutil import iso_utc, parse_utc
@@ -134,7 +134,7 @@ def _note(conn: sqlite3.Connection, nid: str) -> dict[str, Any] | None:
 
 def _sees(conn: sqlite3.Connection, user_id: str, n: dict[str, Any]) -> bool:
     p = principal_of(conn, user_id)
-    return p is not None and Reach(conn, p).can_see(n)
+    return p is not None and (n["source"] == safety_link.SOURCE or Reach(conn, p).can_see(n))  # that one names nothing: whoever is told may read it
 
 
 def _told(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, sqlite3.Row]:
@@ -439,7 +439,7 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     if conn.execute("SELECT 1 FROM shift_teams WHERE closed_at IS NULL LIMIT 1").fetchone() is None:
         return
     n, st = _note(conn, nid), shift_settings.load(conn)
-    if n is None or not st["enabled"] or n["severity"] not in SEVERITIES[st["alerts"]["severities"]] or (kind := kind_of(n["source"])) is None:
+    if n is None or not st["enabled"] or n["severity"] not in SEVERITIES[st["alerts"]["severities"]] or (kind := safety_link.kind(conn) if n["source"] == safety_link.SOURCE else kind_of(n["source"])) is None:
         return
     now = notify.now_utc()
     if (old := _get(conn, nid)) is not None:
@@ -448,7 +448,7 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     if n["state"] != "open":
         return
     board = Board(conn)
-    teams = teams_for(board, kind, building_of(conn, n))
+    teams = safety_link.teams(conn, board) if n["source"] == safety_link.SOURCE else teams_for(board, kind, building_of(conn, n))
     if not teams:
         return
     take = min(t["take_minutes"] or st["alerts"]["steps"][1]["after"] for t in teams)
@@ -578,6 +578,7 @@ def tick(conn: sqlite3.Connection) -> int:
         kept = len(later)
         try:
             board = board or Board(conn)
+            _widen(conn, a, board)
             done += _held(conn, a, board, now, later) if a["taken_by"] else _advance(conn, a, board, now, later)
             _failed.pop(a["notification_id"], None)
         except Exception:  # noqa: BLE001 - one alert never stops the others; it is tried again at the next tick, and then goes on without the team
@@ -616,6 +617,15 @@ def _heard(conn: sqlite3.Connection, a: dict[str, Any], since: set[str], now: dt
     told = _told(conn, a)
     fresh = any(told[u]["at"] > iso_utc(now - dt.timedelta(minutes=a["take_minutes"])) for u in since)
     return any(r["mode"] == "escalate" and r["user_id"] in since and r["status"] in (GOING if fresh else ("sent",)) for r in _sends(conn, a))
+
+
+def _widen(conn: sqlite3.Connection, a: dict[str, Any], board: Board) -> None:
+    """SAFETY-LINK-SHIFT-2870: nobody of the teams that have it is on shift any more: the teams that do have somebody are added, and hear it as a shift that came."""
+    n = _note(conn, a["notification_id"])
+    if n is None or n["source"] != safety_link.SOURCE or not board.settings["enabled"] or not (more := safety_link.more_teams(conn, board, a["teams"])):
+        return
+    a["teams"] = [*a["teams"], *more]
+    conn.execute("UPDATE shift_alerts SET teams_json = ? WHERE notification_id = ?", (json.dumps(a["teams"]), n["id"]))
 
 
 def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.datetime, later: list[Any]) -> int:
@@ -753,7 +763,8 @@ def _route(conn: sqlite3.Connection, nid: str, mode: str, item: dict[str, Any]) 
         return None
     n = _note(conn, nid)
     told = frozenset(u for u, r in _told(conn, a).items() if r["told"]) | (_awake(conn, a) if item.get("shift") == "rest" else frozenset())
-    return Route(item.get("shift"), told, bool(a["as_today"]) or (n is not None and rings_everyone(conn, n)))
+    beside = n is not None and (rings_everyone(conn, n) or (n["source"] == safety_link.SOURCE and safety_link.wakes(conn)))
+    return Route(item.get("shift"), told, bool(a["as_today"]) or beside)
 
 
 def was_told(conn: sqlite3.Connection, nid: str | None, user_id: str) -> bool:

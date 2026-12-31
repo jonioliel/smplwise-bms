@@ -212,7 +212,7 @@ def test_tags_and_negative_sun_offsets_are_written(sched_app):
     d2["tags"] = []
     assert put_draft(c, sch["id"], d2, sch["revision"]).status_code == 200
     assert fake.bridge_calls[-1]["payload"]["tags"] == [] and fake.items[sch["id"]]["tags"] == []  # [] clears
-    assert c.get(f"{API}/schedules/status").json()["capabilities"] == {"tags": True, "negative_sun_offset": True}
+    assert c.get(f"{API}/schedules/status").json()["capabilities"] == {"tags": True, "negative_sun_offset": True, "area_target": False}  # (the bridge of this world is older than 0.11.0)
 
 
 # ---------------------------------------------------------------- 5. run_action

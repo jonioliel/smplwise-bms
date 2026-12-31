@@ -1,6 +1,10 @@
 """Constants for the SMPLWISE bridge."""
 DOMAIN = "smplwise_bridge"
-VERSION = "0.10.13"
+VERSION = "0.11.0"
+# 0.11.0 (SCHEDULE-AREA-TARGET-2850): a schedule on a whole floor, sub-area or room. The new service `run_target` is the one action of a slot of
+# such a schedule: it takes the id of the target kept in Arx and fires `smplwise_arx_schedule_target` with it. It names no device and calls no
+# service - Arx checks that the target is in use and due, opens the place, and sends each call signed through `execute` as before. schedule_policy
+# accepts it as the only action of its slot, with nothing but the id. Needs one Home Assistant restart (by the owner) to load.
 # 0.10.13 (DASH-CARD-WAKE-2810): the Lovelace card (www/smplwise-card.js) after the device slept. Its timer does not run meanwhile, so the
 # ingress session was over when the person came back and the view stayed refused for up to four minutes, or until the dashboard was
 # loaded again. The card now checks at once when the page is visible again, when the network is back and when Home Assistant's
@@ -102,6 +106,9 @@ LEASE_CAPABILITY_KEY = f"{DOMAIN}_lease_capability"
 SERVICE_SET_AREA = "set_entity_area"
 # 0.3.0 (CR-014): signed writes to the Scheduler component (docs/architecture/SCHEDULER_API.md section 8).
 SERVICE_SCHEDULE = "schedule"
+# 0.11.0 (SCHEDULE-AREA-TARGET-2850): called by the Scheduler component, not by the add-on: unsigned, and it only says "this target is due".
+SERVICE_RUN_TARGET = "run_target"
+EVENT_SCHEDULE_TARGET = "smplwise_arx_schedule_target"
 # 0.3.1: a signed READ-ONLY question - the stream source of ONE camera entity the owner chose to show live (stream_source_service.py).
 SERVICE_STREAM_SOURCE = "stream_source"
 # 0.5.0 (CR-016): a signed READ-ONLY question about the music layer of a speaker - its queue, or the library (media_query_service.py).

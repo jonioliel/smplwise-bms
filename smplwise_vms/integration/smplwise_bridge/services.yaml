@@ -94,6 +94,17 @@ schedule:
     sig:
       description: HMAC-SHA256 signature computed by the add-on with the pairing secret.
 
+run_target:
+  name: Run a schedule on a place (Scheduler component only)
+  description: >-
+    The action of a schedule the SMPLWISE add-on made for a whole floor, sub-area or room. Says to the add-on that the
+    schedule is due; the add-on checks it and operates the devices. Does nothing at any other time. Not meant to be called
+    from automations.
+  fields:
+    target_id:
+      description: The id the add-on gave to the place of the schedule.
+      example: "0123456789abcdef01234567"
+
 stream_source:
   name: Stream source (SMPLWISE add-on only)
   description: >-

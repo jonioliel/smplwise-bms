@@ -18,13 +18,14 @@ class Reachable:
 
     def __init__(self, conn: sqlite3.Connection, active: set[str]):
         self.conn, self.active = conn, active
-        self.channel = bool(wa.load_config(conn)["enabled"])
+        self.cfg = wa.load_config(conn)
+        self.channel = bool(self.cfg["enabled"])
         self.phones = {r[0] for r in conn.execute("SELECT DISTINCT user_id FROM push_subscriptions").fetchall()}
 
     def of(self, user_id: str) -> dict[str, Any]:
         found = wa.raw_number(self.conn, user_id)
         granted = found is not None and (n := wa.resolve_number(self.conn, user_id)) is not None and n.consent == "granted"
-        whatsapp = "off" if not self.channel else "none" if found is None else "connected" if granted else "waiting"
+        whatsapp = "off" if not self.channel else "none" if found is None else "not_chosen" if not wa.chosen(self.cfg, user_id) else "connected" if granted else "waiting"
         alive = user_id in self.active
         app = alive and user_id in self.phones
         by_wa = alive and whatsapp == "connected"
@@ -79,7 +80,8 @@ def ahead(board: Board, user_id: str, seen: set[str], limit: int = 8) -> list[di
 
 
 def waiting_consent(conn: sqlite3.Connection, user_id: str) -> bool:
-    if not wa.load_config(conn)["enabled"]:
+    cfg = wa.load_config(conn)
+    if not cfg["enabled"] or not wa.chosen(cfg, user_id):
         return False
     n = wa.resolve_number(conn, user_id)
     return n is not None and n.consent != "granted"

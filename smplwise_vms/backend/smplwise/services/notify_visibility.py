@@ -19,6 +19,7 @@ are the product's existing ones, not new ones:
 | access_visitor     | the host who invited the visitor (origin.host_user_id; EXTERNALBUILD-297)                        |
 | meter              | energy.view (METER-CONTROL-SERVER-2780)                                                         |
 | system             | system.configure                                                                                |
+| safety_link        | system.configure, or whoever is told or chosen by name (it names no detector and no place; services/safety_link) |
 | water              | water.view on the meter (floor-scoped by its entity), only while the water module is on (CR-WATER78) |
 | session / security | the account's own user; a code lockout ONLY to system.configure holders (not the locked-out user)  |
 
@@ -173,7 +174,9 @@ class Reach:
         return notify_shared.shown(self.conn, n, self._denied_of(n))
 
     def _link_closed(self, n: dict[str, Any]) -> bool:
-        """The alert is about the alarm, and no screen shows this person the alarm."""
+        """The alert is about the alarm, and no screen shows this person the alarm; or its link is the health page, and that is an administrator's."""
+        if n.get("subject_kind") == "safety_link":
+            return not self._allowed("system.configure")
         panel = n.get("subject_id") if n.get("subject_kind") == "alarm_panel" else n["origin"].get("entity_id") if n["origin"].get("events_scope") else None
         if str(panel or "").split(".", 1)[0] not in ha_scope.ALARM_DOMAINS:
             return False
@@ -302,6 +305,10 @@ class Reach:
             return n.get("initiator_user_id") == uid
         if kind == "system":
             return self._allowed("system.configure") and self._recorder(n, "system.configure") and notify_shared.left(n, self._denied_of(n))
+        if kind == "safety_link":  # SAFETY-LINK-SHIFT-2870
+            from . import safety_link
+
+            return safety_link.can_see(self.conn, uid, n, self._allowed("system.configure"))
         if kind == "scenario":  # XSCENARIO109-295: exactly the audience the engine resolved for this row (detailed rows only to full readers)
             return uid in ((origin.get("to") or [])[:200])
         if kind == "ticket":  # CR-038: exactly who may see the ticket (services/tickets/access.visible - module on, place, department)
@@ -396,6 +403,8 @@ class Reach:
         if kind == "incident":  # CR-LIVEEVENT100: the same right as the incident's own acknowledge
             fid = origin.get("floor_id")
             return self._allowed("events.ack", ("floor", str(fid)) if fid else INSTALLATION)
+        if kind == "safety_link":  # whoever is woken by it may take it
+            return True
         if n.get("category") == "safety":
             return self._entity("alarm.view", n.get("subject_id")) if kind == "entity" else self._allowed("alarm.view")
         return True

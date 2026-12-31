@@ -53,6 +53,29 @@ class WallAnnouncement(WireModel):
     announcement: WallAnnouncementShown | None
 
 
+class WallAlarmShown(WireModel):
+    """WALL-ALARM-STATE-2870: the name and one word. `offline`: whether it is armed is not known."""
+    show: Literal["chip", "bar"]
+    name: str
+    state: Literal["armed", "partial", "disarmed", "alarm", "offline"]
+
+
+class WallAlarm(WireModel):
+    """`poll_s` 0 = this display shows no state of the alarm."""
+    poll_s: int
+    alarm: WallAlarmShown | None
+
+
+class WallAlarmPanel(WireModel):
+    id: str
+    name: str
+    display_may_view: bool
+
+
+class WallAlarmChoices(WireModel):
+    panels: list[WallAlarmPanel]
+
+
 class WallAcknowledged(WireModel):
     acknowledged: bool
 
@@ -112,6 +135,8 @@ class WallProfile(WireModel):
     enabled: bool
     remote_allowed: bool
     desktop: bool
+    alarm_show: Literal["off", "chip", "bar"]
+    alarm_panel_id: str | None
     version: int
     config: dict[str, Any]
     status: Literal["disabled", "connected", "never", "not_connected"]

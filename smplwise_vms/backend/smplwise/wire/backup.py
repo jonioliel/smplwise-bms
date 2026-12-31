@@ -248,6 +248,7 @@ class BackupBackupManifest(ExactModel):
     without_files: bool = None
     measured_from: list[str] = None  # BACKUP-HONEST-REST-2830: only after a "start from here"; the newest first
     access_rules: dict[str, Any] = None  # BACKUP-KEEPS-RULES-2850: services/backup_access_rules; absent before 2.83.1 and without the users
+    sign_in_not_included: list[str] = None  # RESTORE-SIGNIN-NOTICE-2870: names of settings; absent before 2.87 and without the users
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -392,6 +393,7 @@ class BackupRestoreBackup(ExactModel):
     dependents_dropped: dict[str, Num]  # CORE-01 (SEC-FIX-2520): rows outside the archive's tables whose parent did not come back
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
     mail_recipients: BackupRestoreMailRecipients
+    sign_in_to_choose: list[str] | None  # RESTORE-SIGNIN-NOTICE-2870: settings about signing in that did not come and were never chosen here; null = the archive does not say
     held_admins: Num  # ARX-SYSTEM-ADMIN-2860: people and groups whose system administrator role waits for a decision
     shifts: BackupRestoreBackupShifts
     payments_lost: BackupPaymentsLost

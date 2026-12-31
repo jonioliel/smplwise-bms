@@ -98,8 +98,8 @@ def test_the_package_root_re_exports_the_port_and_nothing_else_is_promised():
         module = ls if imported[name] == "lease_service" else lc
         assert hasattr(module, name), name
     assert imported["LeaseDTO"] == "lease_contract" and imported["async_register_consumer"] == "lease_service"
-    # the old submodule path keeps working
-    assert any(isinstance(n, ast.ImportFrom) and n.level == 1 and n.module is None and [a.name for a in n.names] == ["lease_service"] for n in tree.body)
+    # the old submodule path keeps working: lease_service is among the names of a `from . import ...`, under its own name
+    assert any(isinstance(n, ast.ImportFrom) and n.level == 1 and n.module is None and ("lease_service", None) in [(a.name, a.asname) for a in n.names] for n in tree.body)
 
 
 def test_the_mirror_has_the_same_root_export():
