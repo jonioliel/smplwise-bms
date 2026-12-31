@@ -35,4 +35,16 @@ a reading of its own that does not join another.
 
 ## Runs
 
-On the PC, one worker, desktop: 15 of `evidence-map-live-2820` passed; on the code of before the two of the proof failed. The rest: NOT_RUN.
+On the server, on a tree that joins eaa85777b0 with LANDING-KEEPS-CHOICE-2880 (6190d73823), where nothing else is said. The commits after eaa85777b0 change tests and
+this page only.
+
+- `evidence-map-live-2820`: phone 15, tablet 15, desktop 15 passed. On the code of before (PC, desktop) the two of the proof failed.
+- The 122 specs of the map, the wall display and the plan editor, tablet: 121 files green (394 tests passed). `evidence-plan-stills` failed on the built page, which has no
+  `/src` files for it to read; on a development server its two tests passed, tablet and desktop. 795 tests were skipped by their own conditions: another size, or a
+  backend that is running (`SW_LIVE=1`), which this round did not have. They are NOT_RUN here.
+- The same specs, desktop, when this was written: 46 of 122 files, no other failure. The other 76: NOT_RUN on this head yet.
+- Unit: 205 of the 206 specs that touch the shell, the routes, the client or the map: 2110 passed, 2 failed, both from tests of this branch and mended:
+  `unit-floor-map-state` looked for the load of the floor by its old name, and `unit-map-live-2820` left an empty `document` that `unit-media-players` found. After that
+  the part of the second, `unit-floor-map-state` and `unit-page-globals-2800`: 137 passed. Both parts are green on 3a9638cdd9. `unit-operate-once-2850`: NOT_RUN.
+- Types of the product and of the tests, on the train at 16c6424958 with both branches (855b9cd4ab): no error. eslint of the eight files on that tree: clean. Unused
+  exports: none new.
