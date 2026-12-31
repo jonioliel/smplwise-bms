@@ -64396,5 +64396,81 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CALL-CARD-STALE-2870",
+    "title": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An old call leaves a wall display and a kiosk page when the server is lost"
+    ],
+    "requirement_ids": [
+      "R-CALL-CARD-STALE-2870-1"
+    ],
+    "test_ids": [
+      "AT-CALL-CARD-STALE-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CALL-CARD-STALE-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIXES-2870",
+    "title": "Three findings of the review of the 2.87 screens",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An emergency lock that was done is always told, its window waits for the answer, and the last runs of a schedule stay when one reading fails"
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2870-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIXES-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/REVIEW-FIXES-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

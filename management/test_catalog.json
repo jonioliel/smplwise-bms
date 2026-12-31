@@ -43540,5 +43540,53 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-CALL-CARD-STALE-2870-1",
+    "requirement_ids": [
+      "R-CALL-CARD-STALE-2870-1"
+    ],
+    "task_ids": [
+      "CALL-CARD-STALE-2870"
+    ],
+    "title": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/call-card-stale-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-REVIEW-FIXES-2870-1",
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2870-1"
+    ],
+    "task_ids": [
+      "REVIEW-FIXES-2870"
+    ],
+    "title": "Three findings of the review of the 2.87 screens",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-emergency-sending-fix-2870.spec.ts tests/unit-safety-link-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
   }
 ]

@@ -21,6 +21,10 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 10 | ALARM-STATE-FULL-2870 | `1558b9df6e` | merge 936b767756 |
 | 11 | No row of its own: gaps and paddings use the spacing tokens, in the same sizes, so the design ratchet is level again | `4f66dc5505` | merge 47fd6c4a04 |
 | 12 | PLACES-TREE-READER-2870 | `e1268466df` | merge b9f8e6d610 |
+| 13 | CALL-CARD-STALE-2870 | `5efa3c186c` | merge 7c75449e1d |
+| 14 | REVIEW-FIXES-2870 | `d181982317` | merge 48238f2d55 |
+| 15 | No row of its own: tests that measured a page before it came to rest, and the statement list of the bill ledger | `76cddc3427` | merge a5b4a58736 |
+| 16 | No row of its own: the wire types of the schedule on a place are compared with those of the screens | `1a04c5a886` | merge 9fff55f215 |
 <!-- end of the rows in the train -->
 
 Conflicts. In WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes then, 2368 with the schedule on a place). In SCHEDULE-AREA-CLIMATE: `i18n/lang/ar.ts` and `ru.ts` (both sides stay), `db.py` (the comments of the numbers; its migration is 0287 here) and the
@@ -47,6 +51,8 @@ the first one and by the wall, in different lines.
 - PLACES-TREE-READER-2870: the tree of places, the platform links and the places of the event search are read with one evaluator; server only
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
+- CALL-CARD-STALE-2870: an old call leaves a wall display and a kiosk page when the server is lost
+- REVIEW-FIXES-2870: an emergency lock that was done is always told, its window waits for the answer, and the last runs of a schedule stay when one reading fails
 
 ## 2. Migrations
 
@@ -60,6 +66,18 @@ the first one and by the wall, in different lines.
 ## 3. Not in the train yet
 
 The train is closed for new rows. PLATFORM-PASSWORD-2870 keeps the number 0288 and is not in it.
+
+For the version after 2.87: on the shift screens a list keeps the number of its page when its box changes, and not the rows, so whoever turned the device on page 2 sees other people. No data is lost. It is so since 2.82.0.
+Measured on the page of the team with 15 workers, from page 2:
+
+| Change | Page | Rows that are still seen |
+|---|---|---|
+| phone, 390x844 to 844x390 | 2 / 3 to 2 / 15 | 0 of 6 |
+| tablet, 768x1024 to 1024x768 | 2 / 2 to 2 / 3 | 2 of 5 |
+| window, 1440x900 to 1440x560 | 2 / 2 to 2 / 5 | 0 of 7 |
+| window, 1440x560 to 1440x900 | 2 / 5 to 2 / 2 | 0 of 3 |
+
+Not measured: a phone from 844x390 back to 390x844, and the board and the "now" page, which use the same list (`components/control-screen.ts`). `pageAfter` of `components/fit-rows.ts` keeps the first row elsewhere.
 
 ## 4. The scope of the gate
 
@@ -106,5 +124,16 @@ On db73f3c6ce, the closed train, on a PC:
 | `unit-wall-alarm-2870`, with the four cases of the dimming | 47 passed |
 | `bill-catch-up-setting-2820` on a DEV server, desktop, tablet and mobile | 30 passed |
 
-NOT_RUN on the merged tree: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, the build with the dimming, and the parts of the first round again.
+On 16ad8cc8de, with 2.86.0 as published and the version commit, on the server, 31.12.2026: 39 parts.
+
+| Part | Result |
+|---|---|
+| 36 of them, with the build, the release check on the built interface, types, style, the home pictures (8 of 8 the same) and the server's files that the train touches | PASS; types and style only when they ran again with more memory |
+| `unit-shift-not-chosen-2870`, 320x568 | FAILED, a fault of the test: it looked for a worker before the list had measured itself. Fixed in `76cddc3427`; on a slowed browser 10 of 24 failed before, 0 of 24 after |
+| `test_bill_ledger_lifecycle_b`, energy and water | FAILED, old test data: the list did not know the default policy `schedule.partial`. Fixed in `b39b507f92`, 25 passed |
+| the ratchets | RUN ERROR, no `docs/design` in that checkout; PASS when they ran again |
+
+The spec lint of the gate was in no round before; it had 6 findings in the specs of this version, fixed in `76cddc3427`.
+
+NOT_RUN on db73f3c6ce: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, the build with the dimming, and the parts of the first round again.
 NOT_RUN at all: the full gate, a real device.
