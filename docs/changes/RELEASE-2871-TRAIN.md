@@ -11,6 +11,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 1 | SCREEN-FIXES-2880 | `5477856f80`, `30d18c2e4a`, `6ee5659604` | merge 2222ecfd2e, merge d86c6c9e67, merge 13495ad685 |
 | 2 | STEADY-SPECS-2880 | `aec53e5451` | merge 3bb9f27fde |
 | 3 | BOARD-CLOCK-TEST-2871 | `53dca1a74d` | merge db833a458e |
+| 4 | PLACE-NAME-FLOORS-2880 | `41dc59d1fb` | merge dcbd7d66c7 |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
@@ -18,6 +19,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - SCREEN-FIXES-2880: turning the device keeps the rows that were looked at on the shift screens; the editor of a schedule opens again after a save without an answer; the "now" screen of a shift always shows at least one person, and a handover that waits for the reader is said in every state of it; "rings at night" is said only when something can ring
 - STEADY-SPECS-2880: three specs that failed now and then beside other work wait for what they press or measure; tests only
 - BOARD-CLOCK-TEST-2871: a test that compared two readings of the board fell when a second passed between them; a test only
+- PLACE-NAME-FLOORS-2880: a floor of the home system that is linked to no floor of the map is named by the floors its rooms stand on; server code, no migration, no new text, no change of the API
 
 ## 2. Migrations
 
@@ -56,6 +58,7 @@ Not decided.
 - [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
 - [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
 - [ ] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
+- [ ] the three test files of PLACE-NAME-FLOORS-2880 and the wide scan of the permissions (`test_page_access*`, `test_customer_page_access_2800`, `test_rbac*`, `test_nvr_stream_batch_rbac`) ran on the server in the round
 - [ ] the section of 2.87.1 in the changelog
 - [ ] the guide, its known limits, and `GUIDE_ALL_HE.html`
 
