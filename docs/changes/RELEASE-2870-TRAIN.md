@@ -2,7 +2,7 @@
 
 Branch `pilot/TRAIN-2870`, made on `370ba75acd` of `pilot/TRAIN-2860`; its head `7806222ec3`, with the built interface of 2.86.0, is merged in e6773ac314, `7b25666590` in ca1cfea5b0, and the
 final one, `c64fae8048`, in 71108f74d0. 2.86.0 as it was published, `308629cdc9`, is merged in 7c45641dc3. Plain merges only. Nothing of this branch is on GitHub before the publish.
-The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2.87.0 is built on the server at the cut.
+The built interface under `smplwise_vms/www/` is the one of 2.87.0, built on the server at 8d37a65b7 and committed in 220a55fcb1.
 
 ## 0. In the train
 
@@ -137,3 +137,41 @@ The spec lint of the gate was in no round before; it had 6 findings in the specs
 
 NOT_RUN on db73f3c6ce: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, the build with the dimming, and the parts of the first round again.
 NOT_RUN at all: the full gate, a real device.
+
+## 7. From the last merges to the head of the gate (2026-12-31)
+
+After the round on 16ad8cc8de four branches were merged: CALL-CARD-STALE-2870 (7c75449e1d), REVIEW-FIXES-2870 (48238f2d55), ROUND-TESTS-2870 (a5b4a58736) and the unused wire types of the schedules (9fff55f215).
+The head that went to the full gate is `1dd9ec9386`. The interface was built at 8d37a65b7 and committed in 220a55fcb1; since then only the date of the changelog, test files and documents changed.
+
+What the checks found between these merges and the head of the gate. All of it was in the tests or in what they count; the product did not change for any of it.
+
+| Found by | What | Corrected in |
+|---|---|---|
+| `unit-fix-fe2-2570` | a new file of wire types that nothing imported | 9fff55f215 |
+| `unit-page-globals-2800`, in the full unit specs | a new spec did not say that it leaves nothing behind on the page | ab34579d5c |
+| `unit-i18n-api-2442`, in the full unit specs | the count of the Hebrew sentences of the server that stay as they are: 11 and not 1 | 8d37a65b71 |
+| the phone run of the gate's list: 9 tests of the schedules | the pages that three specs build had no viewport line, so a phone laid them out 980 wide | 891a3925b6 |
+| `home-bill-period-2850`, English, tablet | the spec expected the dates of a bill on one line; with the year they take two lines in a narrow list. The screen was looked at and is right: nothing is cut | 1dd9ec9386 |
+
+The last one is stricter than before: it was seen to fail when a line is hidden (tablet, both languages) and when the year is missing (all sizes, both languages).
+
+What ran, and on which head:
+
+| Head | Check | Result |
+|---|---|---|
+| 8d37a65b71 | types, build, version, style, exports, budget, Python style, ratchets, the image, the marks, both lints | PASS |
+| 8d37a65b71 | the new unit specs, 172; the new pages, 45; the bills, 38; the calls, 401 units, 191 pages and 10 pictures; the emergency, 179; the schedules, 104 units and 267 pages; the words, 15 | PASS |
+| the merged tree, before the two corrections | all the unit specs, in eight parts | 6 parts PASS; parts 2 and 5 had one failure each (above). Each was corrected and passed alone; the two parts did not run again whole |
+| 34506c0e6b | 2,559 server tests of the files that the version changed | PASS |
+| 34506c0e6b | the pages on the development server | 221 passed, 125 skipped |
+| 34506c0e6b | the tablet list, two halves | 778 passed; 1,099 passed and 1 failed (the bill, above) |
+| 891a3925b6 | the three specs with the viewport line | phone 81, tablet and desktop 162, units 81 passed |
+| 1dd9ec9386 | `home-bill-period-2850` on a desktop, a tablet and a phone | 2 passed on each |
+| 1dd9ec9386 | the phone list of the gate | 336 passed, 93 skipped |
+| 1dd9ec9386 | the unit specs that the version changed | 429 passed |
+| 1dd9ec9386 | the tests of the gate itself, 508; the release check on the built interface, 3; the leaks, 3; the water alerts, 140 and 1 skipped | PASS |
+| 1dd9ec9386 | the static checks, the types of the tests and of the scripts, the style of 131 files, the spec lint of 18 specs, the ratchets, the registry | PASS; 2,368 routes in the inventory, unchanged |
+
+New in the preparation of a release: a spec that builds its own page and runs on a phone has to give it a viewport line; the static checks look for it.
+
+NOT_RUN before the gate: the tab and page specs on this head, which the gate runs; a real device; a real site.
