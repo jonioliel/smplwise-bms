@@ -6,6 +6,8 @@
 import { get, post } from './client';
 import { lazy } from './demo-load';
 import { isApi, session } from './session';
+import type { ScheduleTargetsRoutes } from './generated/wire-schedule-targets';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** What a slot of such a schedule does. */
 export type Turn = 'on' | 'off';
@@ -195,3 +197,12 @@ export function previewTarget(target: TargetSpec, scheduleId: string | null = nu
 export function getScheduleTarget(id: string): Promise<SavedTargetNow> {
   return isApi() ? get<SavedTargetNow>(`schedules/${encodeURIComponent(id)}/target`) : demoStore().then((s) => s.targetNow(id));
 }
+
+/* WIRE-SCHEDULE-TARGETS-2870 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers (api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<ScheduleTargetsRoutes['GET /api/v1/schedules/targets/places'], TargetPlaces>,
+    WireFit<ScheduleTargetsRoutes['POST /api/v1/schedules/targets/preview'], TargetNow>,
+    WireFit<ScheduleTargetsRoutes['GET /api/v1/schedules/{schedule_id}/target'], SavedTargetNow>,
+  ]
+>;
