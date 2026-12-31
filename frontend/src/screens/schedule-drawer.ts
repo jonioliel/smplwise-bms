@@ -552,10 +552,12 @@ export class ScheduleDrawer extends LitElement {
       const now = await getScheduleTarget(s.id);
       if (this.targetRead !== read) return;
       this.targetNow = now;
-      if (now.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetRead === read && this.isConnected && this.open) void this.loadTarget(true); }, 10_000); // a large place goes out in parts
     } catch {
-      if (this.targetRead === read) this.targetFailed = true;
+      if (this.targetRead !== read) return;
+      this.targetFailed = true;
     }
+    // a large place goes out in parts: read again until the run has ended, also after a reading that failed
+    if (this.targetNow?.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetRead === read && this.isConnected && this.open) void this.loadTarget(true); }, 10_000);
   }
 
   /** The last runs of a schedule on a place say what was sent and why one was not. */

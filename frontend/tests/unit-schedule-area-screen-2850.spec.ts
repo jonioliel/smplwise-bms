@@ -235,6 +235,23 @@ test('a run that is still being sent is read again', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { reads: number }).reads), 'a run that ended is not read again').toBe(2);
 });
 
+test('REVIEW-FIXES-2870: a run that is still being sent is read again also after a reading that failed', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.clock.install();
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]), "window.reads = (window.reads || 0) + 1; if (window.reads === 2) throw new Error('offline'); now.runs = [{ started_at: new Date().toISOString(), slot: 0, result: 'sent', detail: window.reads > 2 ? { sent: 90 } : { sent: 40, open: true } }]");
+  await page.evaluate(async (id) => { const { store } = window as unknown as { store: { get: (id: string) => Promise<unknown>; status: () => Promise<unknown> } }; document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await store.get(id), status: await store.status(), open: true })); }, id);
+  const run = page.locator('schedule-drawer [data-target-run] .what');
+  await page.clock.runFor(1000);
+  await expect(run).toHaveText('נשלח ל־40 התקנים. השליחה נמשכת.');
+  await page.clock.runFor(11_000);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { reads: number }).reads)).toBe(2);
+  await expect(run, 'what is known stays').toHaveText('נשלח ל־40 התקנים. השליחה נמשכת.');
+  await page.clock.runFor(11_000);
+  await expect(run).toHaveText('נשלח ל־90 התקנים');
+  await page.clock.runFor(30_000);
+  expect(await page.evaluate(() => (window as unknown as { reads: number }).reads), 'a run that ended is not read again').toBe(3);
+});
+
 test('one that does not answer is not counted with those that are off', async ({ page }) => {
   await boot(page, DESKTOP);
   await page.evaluate(() => {
