@@ -33,6 +33,9 @@ No new text (the name of the button and the existing sentences are put together)
 Workstation only, the real sheet on a mocked page with a clock that stands still.
 - `frontend/tests/unit-emergency-sending-fix-2870.spec.ts`: 7 cases in each of two sizes (phone, desktop): 14 pass. On the code before, all 14 fail.
 - `unit-emergency-unlock-first-2870`, `unit-emergency-never-waits-2850`, `unit-emergency` and `unit-door-emergency-roles-emrole-295`: 90 pass.
+- Seven more files of the same screens and of physical presses: 400 pass, one failed. `unit-lows-frontend-2550-doors` looked for the text of the lock button's condition from before
+  EMERGENCY-UNLOCK-FIRST-2870. The spec now asks for the present one (no place, or a lock on its way). NOT RUN here after that change:
+  it is in the run of the merged train.
 - The lint and the type check of the changed files pass. `tests/helpers/operate-once.ts` can now hold an error answer back, too.
 
 NOT RUN: the whole unit set, a build, and the page and picture specs on a built application.
