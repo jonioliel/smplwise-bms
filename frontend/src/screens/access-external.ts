@@ -1210,9 +1210,9 @@ export class AccessExternalScreen extends LitElement {
   private list(grants: Grant[]): TemplateResult {
     const off = !this.data?.enabled;
     const rows = visible(grants, this.query);
-    // the measured pages: a new filter, search, door, source or set of grants starts at page 1 (a state update of the same rows keeps it)
+    // the measured pages: a new filter, search, door or source starts at page 1; grants that came or left keep the place
     this.toggleAttribute('data-pages-on', this.fit.on);
-    this.fit.sync(rows.length, `${this.query.filter}|${this.query.q}|${this.query.station}|${this.query.source}|${rows.map((g) => g.id).join(',')}`);
+    this.fit.sync(rows.length, `${this.query.filter}|${this.query.q}|${this.query.station}|${this.query.source}`, rows.map((g) => g.id).join(','));
     const stations: DropdownItem[] = [{ id: '', label: xt('allDoors') }, ...stationsOf(grants).map((s) => ({ id: s.id, label: s.name }))];
     const sources: DropdownItem[] = [{ id: '', label: xt('allSources') }, { id: 'ticket', label: xt('srcTicket') }, { id: 'rfq_order', label: xt('srcRfq') }, { id: 'manual', label: xt('srcManual') }];
     let body: TemplateResult;

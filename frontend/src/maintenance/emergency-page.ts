@@ -165,7 +165,7 @@ export class EmergencyReadinessPage extends LitElement {
    * a group with no row on this page is out of the layout (data-off). */
   private sections(shown: readonly ReadinessItem[], groups: readonly ItemGroup[]) {
     const ordered = groups.map((g) => ({ g, items: shown.filter((i) => i.group === g) }));
-    this.fit.sync(ordered.reduce((n, x) => n + x.items.length, 0), `${this.filter}|${ordered.map((x) => x.items.map((i) => i.id).join(',')).join('|')}`);
+    this.fit.sync(ordered.reduce((n, x) => n + x.items.length, 0), this.filter, ordered.map((x) => x.items.map((i) => i.id).join(',')).join('|'));
     let at = 0;
     return ordered.map(({ g, items }) => {
       const first = at;

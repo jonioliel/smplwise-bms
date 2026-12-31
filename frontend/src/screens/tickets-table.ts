@@ -129,7 +129,7 @@ export class TicketsTable extends LitElement {
    * take the rows of THIS page only (the other pages keep their state); the bulk bar says how many selected rows are on other pages and
    * offers "select all N" = every LOADED row (the rows the server has not sent yet are never selected).
    */
-  private fit = new PageFit(this, () => this.fitRegion(), () => this.fill && this.screen === 'ready' && !!this.rows?.length, 'all', { keep: true, content: true });
+  private fit = new PageFit(this, () => this.fitRegion(), () => this.fill && this.screen === 'ready' && !!this.rows?.length, 'all', { content: true });
   /** the shown columns the pages were measured with (other columns can change the rows' height: measure again) */
   private fitCols = '';
   /** the row height that filled the last full page (the last page's rows take it too, so every page's rows look alike) */

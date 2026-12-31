@@ -11,7 +11,7 @@ import { LongListsController } from '../api/long-lists';
  * they end inside the region. A page that starts inside a section draws that section's heading again above its first row, so the
  * heading's height is counted for it. If a drawn page still overflows (an item the layout did not foresee), that page alone is split
  * where it overflows; the earlier pages never change. The breaks are measured anew when the region changes size or when the set of
- * cards changes (`sync(total, signature)`: a filter, a device added or removed), never on a live state update. Below FIT_MQ, and while
+ * cards changes (`sync(total, list, rows)`: a filter, a device added or removed), never on a live state update. Below FIT_MQ, and while
  * `enabled()` is false (the layout editor), every card is drawn and nothing changes. A card the screen draws carries `data-fit-item`,
  * in reading order, inside its section's `<section>` element.
  *
@@ -42,12 +42,7 @@ function sectionOf(el: HTMLElement): Element | null {
   return root instanceof ShadowRoot ? root.host.closest('section') : null;
 }
 
-/** TICKETS-PAGING-2490: how a region keeps the operator's place. */
 interface PageFitOptions {
-  /** Keep the place instead of going back to page 1 when the region changes size (a bar shown or hidden above it, the window resized)
-   * or when the same set grows or shrinks (`sync` with the same signature and another total: "load more", a poll, a row deleted): the
-   * page measured next is the one that holds the item that was first on the page before (or the item given to `reveal`). */
-  keep?: boolean;
   /** Measure the region's content box (inside its border and padding), not its border box: a region that is itself a bordered card. */
   content?: boolean;
 }
@@ -66,6 +61,7 @@ export class PageFit implements ReactiveController {
   page = 1;
   private total = 0;
   private sig = '';
+  private drawn = '';
   private raf = 0;
   private ro?: ResizeObserver;
   private observed: HTMLElement | null = null;
@@ -73,11 +69,13 @@ export class PageFit implements ReactiveController {
   private mq: MediaQueryList;
   /** the installation's long-lists setting: `scroll` draws every card (the region scrolls inside itself) */
   readonly lists: LongListsController;
-  /** TICKETS-PAGING-2490 (`keep`): the item whose page the next measure shows (null = page 1) */
-  private want: number | null = null;
-  /** (`keep`) how many times a drawn page that still overflowed was measured again from every item (bounded: then it is split) */
+  /** The place of the operator (TICKETS-PAGING-2490; PAGE-KEEPS-ROW-2880: on every screen): the item turned to, by the pager or by `reveal`. Every measure shows the page that
+   * holds it, whatever changed: the size of the region, the window's edge between the layouts, more or fewer items of the same set. It stays the same item meanwhile, so a
+   * screen that is turned back shows the page that was there. Only a new set starts at the first one. */
+  private anchor = 0;
+  /** how many times a drawn page that still overflowed was measured again from every item (bounded: then it is split) */
   private refits = 0;
-  /** (`keep`) the page count shown while measuring again */
+  /** the page count shown while measuring again */
   private held = 1;
 
   constructor(
@@ -105,10 +103,9 @@ export class PageFit implements ReactiveController {
 
   get pages(): number {
     if (!this.on) return 1;
-    // (`keep`) while measuring again, the count measured before: the pager keeps its place, so the room the measure sees is the room
+    // while measuring again, the count measured before: the pager keeps its place, so the room the measure sees is the room
     // the pages will have (a pager that left and came back would move the region's edge and start the measure over)
-    if (!this.starts) return this.opts.keep ? this.held : 1;
-    return Math.max(1, this.starts.length - 1);
+    return this.starts ? Math.max(1, this.starts.length - 1) : this.held;
   }
 
   hostConnected() {
@@ -128,33 +125,28 @@ export class PageFit implements ReactiveController {
     this.host.requestUpdate();
   };
 
+  /** Measure again from every item; the next measure comes back to the page of `anchor`. */
   private reset() {
+    if (this.starts) this.held = Math.max(1, this.starts.length - 1);
     this.starts = null;
     this.page = 1;
   }
 
-  /** TICKETS-PAGING-2490 (`keep`): measure again and come back to the item first on the page now (unless one is already wanted). */
-  private resetKeep() {
-    if (this.want === null && this.on && this.starts) this.want = this.starts[this.page - 1];
-    if (this.starts) this.held = this.pages;
-    this.reset();
-  }
-
-  /** Called while rendering: how many cards there are and what identifies the set (keys + filters). A new set starts at page 1; with
-   * `keep`, the same set with another total keeps the place. */
-  sync(total: number, sig: string) {
+  /** Called while rendering: how many cards there are and which list it is (what the person chose: a tab, a filter). Another list starts at page 1; the same list with
+   * another total, or with other `rows` (their keys), is measured again and keeps the place: a row that came or went never sends the reader back to the start. */
+  sync(total: number, sig: string, rows = '') {
     if (sig !== this.sig) {
       this.sig = sig;
       this.total = total;
-      this.want = null;
+      this.anchor = 0;
       this.refits = 0;
       this.reset();
-    } else if (total !== this.total) {
+    } else if (total !== this.total || rows !== this.drawn) {
       this.total = total;
       this.refits = 0;
-      if (this.opts.keep) this.resetKeep();
-      else this.reset();
+      this.reset();
     }
+    this.drawn = rows;
     if (this.page > this.pages) this.page = this.pages;
   }
 
@@ -167,20 +159,18 @@ export class PageFit implements ReactiveController {
    * (an item that is not drawn yet: the first row a "load more" brings). Nothing while the pages are not in force. */
   reveal(i: number) {
     if (!this.on) return;
-    if (this.starts && i < this.total && i < this.starts[this.starts.length - 1]) {
-      this.go(this.pageOf(i));
-      return;
-    }
-    this.want = i;
+    this.anchor = i;
+    if (!this.starts || i >= this.total || i >= this.starts[this.starts.length - 1]) return;
+    this.page = this.pageOf(i);
+    this.host.requestUpdate();
   }
 
   /** TICKETS-PAGING-2490: the items' layout changed without the region changing size or the set changing (other columns, another
-   * density): measure again from every item (with `keep`, back to the item first on the page now). */
+   * density): measure again from every item. */
   refit() {
     if (!this.on) return;
     this.refits = 0;
-    if (this.opts.keep) this.resetKeep();
-    else this.reset();
+    this.reset();
     this.host.requestUpdate();
   }
 
@@ -200,6 +190,7 @@ export class PageFit implements ReactiveController {
 
   go(page: number) {
     this.page = Math.min(Math.max(1, page), this.pages);
+    if (this.starts) this.anchor = this.starts[this.page - 1];
     this.host.requestUpdate();
   }
 
@@ -217,9 +208,8 @@ export class PageFit implements ReactiveController {
         this.size = s;
         if (first) return;
         this.refits = 0;
-        // the region changed size: measure from every card again (with `keep`, back to the item first on the page now)
-        if (this.opts.keep) this.resetKeep();
-        else this.reset();
+        // the region changed size: measure from every card again
+        this.reset();
         this.host.requestUpdate();
       });
       this.ro.observe(r);
@@ -283,7 +273,7 @@ export class PageFit implements ReactiveController {
     if (!this.starts) {
       if (r.scrollHeight - r.clientHeight <= 1) {
         this.starts = [0, g.length];
-        this.want = null;
+        if (this.held > 1) this.host.requestUpdate(); // the pager of the pages before is not needed any more
         return;
       }
       // every card is drawn: compute every page break from this one layout
@@ -299,18 +289,17 @@ export class PageFit implements ReactiveController {
         starts.push(i);
       }
       this.starts = starts;
-      this.page = this.want === null ? 1 : this.pageOf(this.want);
-      this.want = null;
+      this.page = this.pageOf(this.anchor);
       this.host.requestUpdate();
       return;
     }
     // a drawn page: if it still overflows, split it where it does (the pages before it keep their cards)
     if (r.scrollHeight - r.clientHeight <= 1) return;
-    // TICKETS-PAGING-2490 (`keep`): the items changed height since they were measured (a late font, a cell that filled in) - measure
+    // TICKETS-PAGING-2490: the items changed height since they were measured (a late font, a cell that filled in) - measure
     // every page again rather than leave a page of one item behind the split; twice at most, then split as before
-    if (this.opts.keep && this.refits < 2) {
+    if (this.refits < 2) {
       this.refits++;
-      this.resetKeep();
+      this.reset();
       this.host.requestUpdate();
       return;
     }

@@ -343,9 +343,9 @@ export class ExplorePresence extends LitElement {
     }
     const list = this.shown(d);
     const now = Date.now();
-    // the measured pages: a new counter filter, search or set of people starts at page 1 (the poll with the same people keeps the page)
+    // the measured pages: a new counter filter or search starts at page 1; people who came or left keep the place
     this.toggleAttribute('data-pages-on', this.fit.on);
-    this.fit.sync(list.length, `${this.kpi}|${this.query}|${list.map((p) => p.user_id).join(',')}`);
+    this.fit.sync(list.length, `${this.kpi}|${this.query}`, list.map((p) => p.user_id).join(','));
     return html`<section class="panel listpanel" data-presence-list>
       <div class="lhead"><h2>${pt('listTitle')}</h2><small data-presence-count>${pt('listCount', { n: list.length })}</small>${this.fit.on && this.fit.pages > 1 ? html`<sw-pager data-presence-pager .page=${this.fit.page} .pages=${this.fit.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.fit.go(e.detail.page)}></sw-pager>` : nothing}</div>
       <input type="search" .value=${this.query} placeholder=${pt('search')} aria-label=${pt('search')} data-presence-search
