@@ -1,6 +1,6 @@
 # SCREEN-FIXES-2880 - rows that stay when a screen is turned, a save without an answer, a sentence that was not true
 
-For the version after 2.87. Base: d181982317 (moves to the merged head of 2.87). One commit for each finding, each with a test that fails on the code before it. No migration, no setting, no change
+For the version after 2.87. Base: the final head of 2.87, 34506c0e6b (merged; written on d181982317). One commit for each finding, each with a test that fails on the code before it. No migration, no setting, no change
 of the server.
 
 ## 1. The shift screens lost the rows that a person was looking at
@@ -53,14 +53,21 @@ From reading the code, not run. Not changed here; order as decided on 2026-12-31
 | After it: the page number stays | `arx/arx-support.ts`; `meter-control/alerts.ts`, `diagram.ts`, `overview.ts`, `whole.ts`, `whole-phone.ts`; `page-access/recorders.ts`, `page-tree.ts`; `screens/devices-automations.ts`, `devices-schedules.ts`, `devices-area.ts` (bands), `infra-temperature.ts`, `security-alarm.ts`, `system-devices.ts`; `tenants/structure-types.ts`, `unit-types.ts`, `tenants-documents.ts`, `tenants-payments.ts` (the "attention" list); `virtual-meters/page.ts`; `customer-card/place-view.ts` (tree) |
 | Stays as it is: only a phone size and a wide size | `components/notify-whatsapp-who.ts`, `sw-legacy-import.ts`; `screens/system-building-presence.ts`, `system-live-logs.ts`; `shift/end-shift-sheet.ts`, `person-dialog.ts`, `slot-dialog.ts`, `team-form.ts`; `tenants/tenants-document-form.ts` |
 
+## 4. "Now on shift" showed no person in a low window
+**Before.** In a window of 1440x560 with 47 people on shift, the card showed its title and the pager and no name. The card of the last handover under it took the room.
+
+**Now.** At least one person is always seen, and nothing scrolls. The cards under the list give their room up in steps, each only when the one before was not enough: the handover is short (one line of
+the notes, and how many items were left open); then only a handover that this reader has to acknowledge stays, in one line with its button; then none. The handovers of the team go in the same way.
+A handover that is not on the screen is still in "history" and in the whole summary; for a reader without the reports, the handovers of the team are seen again in a higher window. No new text.
+
 ## Found on the way, not changed
-On the "now" screen in a window of 1440x560, with 47 people on shift, the card "now on shift" shows no name: only its title and the pager. The card of the last handover under it takes the room. The code
-before this change does the same. From 700 pixels of height the names are there.
+A list that would fit whole without its pager can stay on two pages when the pager was drawn first (the events at 1440x560: three rows and a pager, or four rows, by the order in which the data came).
+Seen in a picture; the cause is from reading `ControlScreen.fitList`.
 
 ## Release notes
-- עברית: במסכי המשמרת, סיבוב המכשיר או שינוי גובה החלון משאירים על המסך את השורות שהסתכלתם עליהן. עורך התזמון לא נשאר נעול כשהשרת לא עונה: הוא נפתח, אומר שלא ידוע אם התזמון נשמר, ואפשר לשמור שוב בלי ליצור תזמון כפול. ההתראה על ניתוק מגלאי הבטיחות לא אומרת שהיא מצלצלת בלילה כשאין לה ערוץ פעיל.
+- עברית: במסכי המשמרת, סיבוב המכשיר או שינוי גובה החלון משאירים על המסך את השורות שהסתכלתם עליהן. עורך התזמון לא נשאר נעול כשהשרת לא עונה: הוא נפתח, אומר שלא ידוע אם התזמון נשמר, ואפשר לשמור שוב בלי ליצור תזמון כפול. במסך "עכשיו" תמיד רואים לפחות אדם אחד במשמרת, גם בחלון נמוך. ההתראה על ניתוק מגלאי הבטיחות לא אומרת שהיא מצלצלת בלילה כשאין לה ערוץ פעיל.
 - English: On the shift screens, turning the device or changing the height of the window keeps the rows you were looking at. The editor of a schedule does not stay shut when the server does not
-  answer: it opens, says that it is not known whether the schedule was saved, and you can save again without making a second one. The alert about the safety detectors does not say that it rings at
+  answer: it opens, says that it is not known whether the schedule was saved, and you can save again without making a second one. The "now" screen always shows at least one person on shift, also in a low window. The alert about the safety detectors does not say that it rings at
   night when none of its channels is active.
 
 ## Tests
