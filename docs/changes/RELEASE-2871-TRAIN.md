@@ -17,6 +17,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 7 | LANDING-KEEPS-CHOICE-2871 | `cc4c4ba67b` | merge dd08b611bc |
 | 8 | SMALL-LEFTOVERS-2880 | `9c3c37aa12` | merge 1c8355a479 |
 | 9 | ROW-UNDER-FINGER-2880 | `d1a12458b6` | merge 2efbe98c08 |
+| 10 | METER-PAGE-SPECS-2871 | `f796901eb3` | merge 509fdd5ecd |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
@@ -30,6 +31,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - LANDING-KEEPS-CHOICE-2871 (its document is `LANDING-KEEPS-CHOICE-2880.md`): a screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880
 - SMALL-LEFTOVERS-2880: the last row of the meter overview is whole on a wide touch screen; a name of a floor or a room that holds only signs nobody can see is no name; the link of the electricity diagram keeps its width; the installation pages give the address with `#addon` and say that the recorder is set inside Arx (`DOCS-INSTALL-SOURCE-2880.md`)
 - ROW-UNDER-FINGER-2880: in the water alerts, the generator alerts and the notification centre, a press right after the rows moved does not reach the alert that took the place of another one; the alert of a shift had this rule since 2.82 and now uses the shared one
+- METER-PAGE-SPECS-2871: the test of the page of a meter presses the tabs that a tablet and a phone have; a test only
 
 ## 2. Migrations
 
@@ -67,6 +69,7 @@ Not decided.
 - [ ] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round; then FLAKY-ARX-DEFAULT-2880 is closed in the registry
 - [ ] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
 - [ ] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
+- [ ] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
 - [ ] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is in the draft of the release message; the owner has seen it, or it is taken out
 - [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [ ] the section of 2.87.1 in the changelog
@@ -86,5 +89,6 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 | row 8 against the train | `routers/place_names.py` and `test_place_names_2860.py` were changed by rows 4 and 8, in other lines; both changes are in the merged files, read by eye |
 | row 9 against the train | no file was changed on both sides |
 | `unit-meters-width-pages-2820`, 9 failures on the phone project in the document of row 9, reported as passed in the runs of row 8 | read, not run again: the spec sets its own four sizes and the gate runs it on the desktop project alone, as row 8 did. The phone project adds a touch device to all four sizes. Eight of the nine are 2 px of the clear touch area of a checkbox, at every size, and nothing drawn is wider; the ninth is the link of the electricity diagram, upright in English, which row 8 corrected and the head of row 9 does not hold. The round runs it on the desktop project |
+| row 10 against the train | no file was changed on both sides; on the branch 12 passed on each of the three sizes, on the server |
 
 NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
