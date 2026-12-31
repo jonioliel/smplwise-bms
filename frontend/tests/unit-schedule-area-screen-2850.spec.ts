@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // SCHEDULE-AREA-SCREEN-2850 (docs/changes/SCHEDULE-AREA-SCREEN-2850.md): a schedule on a whole floor or room, on the real editor, picker, list and details drawer with the
 // demo data. What the server alone can say (who joined, a place that was deleted, the runs) is put into the demo store by the test. Every name is invented.
@@ -74,7 +75,7 @@ async function edit(page: Page, id = ''): Promise<Locator> {
   return ed;
 }
 const tab = async (ed: Locator, size: Size, id: 'board' | 'settings') => { if (size.name === 'phone') await ed.locator(`[data-phone-tab="${id}"]`).click(); };
-const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const fits = async (page: Page) => { await settle(page); return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth); };
 const shot = async (page: Page, name: string, size: Size) => { if (SHOTS) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(SHOTS, `area-${name}-${size.name}.png`) }); } };
 const box = (p: Locator, key: string) => p.locator(`[data-place="${key}"]`).getByRole('checkbox');
 const heard = (p: Locator, key: string) => box(p, key).getAttribute('aria-checked');

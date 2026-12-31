@@ -3,6 +3,7 @@ import type { WaCandidate, WaNotifyView } from '../src/api/notify-whatsapp';
 import { deliveryReasonText } from '../src/api/notifications';
 import { waLogic } from '../src/components/notify-whatsapp-logic';
 import { mount, openForms, type Sent } from './helpers/form-page';
+import { settle } from './helpers/settle';
 
 // WHATSAPP-WHO-GETS-2870: who receives alerts in WhatsApp, chosen by name. The real section on a mocked page; the names are invented.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-whatsapp-who-gets-2870.spec.ts --workers=1
@@ -117,6 +118,7 @@ test('small phone: a long name takes a second line and is whole', async ({ page 
   await page.locator('[data-who-mode="some"]').click();
   const name = page.locator('.who b').first();
   await expect(name).toHaveText('אלכסנדרה קונסטנטינובה');
+  await settle(page);
   expect(await name.evaluate((e) => [e.scrollHeight <= e.clientHeight + 1, e.scrollWidth <= e.clientWidth + 1])).toEqual([true, true]);
   expect(await wider(page)).toBeLessThanOrEqual(0);
   await shot(page, '6-long-name-320');
