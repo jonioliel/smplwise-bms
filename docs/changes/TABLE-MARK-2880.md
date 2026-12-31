@@ -25,7 +25,8 @@ screen densities: 2 or 3 of 30. The measuring and the rise are the same in the c
 |---|---|
 | `tests/unit-table-mark-2880.spec.ts`: a row above the marked one, a button in a row, a row that moves, a row that is gone, equal keys, the second page of maintenance with a task open | 6 passed on each of the desktop, tablet and phone sizes, four times each. On the code before 5 of the 6 failed, on the marked row (equal keys passed, they were right before too) |
 | The table's own specs: `unit-sw-table`, `unit-a11y-rows-2443`, `unit-audit30b-shared`, `unit-polish4-shared`, `unit-uxfix-rtl` | passed, together with SCREEN-FIXES-2880 and PAGE-KEEPS-ROW-2880 |
-| 198 specs that open the screens of the 69 files, desktop and tablet | NOT_RUN; planned on the test server after the gate of 2.87 |
+| 316 specs, desktop and tablet, on the test server: the 198 that open the screens of the 69 files, and those of the users of `page-fit.ts`; together with SCREEN-FIXES-2880 and PAGE-KEEPS-ROW-2880 | 6 failed tests, all of them in the code before too, with the same values: `meter-sum-settings-2800` on the desktop (the page ends at 925 of 900 pixels) and `unit-meter-control-pages-2780` on the tablet (five times: no chart on the page of a meter). All the others that ran passed. 37 of the files run nothing on these two sizes: pictures on request, a live server, or the phone only: NOT_RUN |
+| A real device | NOT_RUN |
 
 How the 198 were chosen: the specs that name a hook of the table itself (44 files), and for the other 25 files the specs that name the screen; these can open the screen without drawing the table. Every file
 has at least one spec that runs on a tablet.
