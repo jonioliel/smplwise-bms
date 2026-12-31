@@ -42,3 +42,8 @@ NOT RUN: the whole unit and server sets, a build, the page specs on a built appl
 
 ## For the register
 WALL-ALARM-STATE-2870. To REVIEW once merged.
+
+## Dimming (branch `local/WALL-ALARM-DIM-2870`)
+A display that dims after a time without a touch is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds the screen. The dim is
+back as soon as that ends, because the time of the last touch does not change. The photo frame follows the same rule. Four tests with an active dim are in
+`frontend/tests/unit-wall-alarm-2870.spec.ts`.
