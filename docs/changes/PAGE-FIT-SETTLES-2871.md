@@ -20,11 +20,12 @@ seen, and on a laptop (1366x768) no row is whole. It is the same in 2.87, to the
 those two windows say so in their name. Follow-up: EXTERNAL-LIST-ROOM-2880.
 
 ## Tests
-"Now" is e6b03cffbf, the code and the test of this branch; what came after it is only this document.
+"Now" is e6b03cffbf, the code and the test of this branch; what came after it is only this document. On the test server, unless it says otherwise.
 | What | Now | 2.87.1 (39797b1652) | 2.87 |
 |---|---|---|---|
-| `unit-page-settles-2871` (15), test server | 15 passed | on the workstation, stopped by its time limit after 11 cases: 5 failed, among them the external access on a desktop with 2 waiting | on the workstation: 11 passed, 4 failed (the lists built for the test; every external access case passed) |
-| types with the tests | NOT_RUN: it ran out of memory on the test server | | |
-| eslint of the two files | NOT_RUN: it ran out of memory on the test server | | |
+| `unit-page-settles-2871` (15) | 15 passed | 6 passed, 9 failed, every one of them because the list never came to rest: 4 with the lists built for the test, 5 of external access (desktop, laptop, a tablet on its side) | 11 passed, 4 failed: the lists built for the test; every external access case passed |
+| `evidence-secfix2-295`, desktop and phone, each case three times | 36 passed | failed in the round of the train | passed in its release check |
+| `unit-page-keeps-row-2880`, desktop, tablet, phone | 18 passed | | |
+| eslint of the two files, workstation | clean | | |
+| types with the tests | clean on the merged train 8ab9c7b6ac, which holds this branch, as its release round reports; not finished on the branch alone (memory, then time) | | |
 | waits in the test, workstation | 0 findings | | |
-| `evidence-secfix2-295`, `unit-page-keeps-row-2880` on three sizes | not run when this was written; they run on the merged train | | |
