@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-31T03:25:46.677627+00:00
+Generated: 2026-12-31T05:00:07.074668+00:00
 
-Tasks: 1541 | Requirements: 1657 | Tests: 1674 | Screens: 32
+Tasks: 1542 | Requirements: 1658 | Tests: 1675 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 902
+- REVIEW: 903
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 572
+- V2: 573
 - V3: 3
 
 ## Blockers
@@ -1596,3 +1596,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WHATSAPP-WHO-GETS-2870](tasks/WHATSAPP-WHO-GETS-2870.md) | V2 | REVIEW | Who receives alerts in WhatsApp, chosen by name | — |
 | [LIMIT-TAG-ENDS-2870](tasks/LIMIT-TAG-ENDS-2870.md) | V2 | REVIEW | A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal | MAIN-UNAVAILABLE-2870 |
 | [WALL-ALARM-DIM-2870](tasks/WALL-ALARM-DIM-2870.md) | V2 | REVIEW | A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it | WALL-ALARM-STATE-2870 |
+| [ALARM-STATE-FULL-2870](tasks/ALARM-STATE-FULL-2870.md) | V2 | REVIEW | The state of the alarm is read whole on the home screen | — |

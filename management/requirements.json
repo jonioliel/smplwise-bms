@@ -27543,5 +27543,21 @@
     "test_ids": [
       "AT-WALL-ALARM-DIM-2870-1"
     ]
+  },
+  {
+    "id": "R-ALARM-STATE-FULL-2870-1",
+    "title": "The state of the alarm is read whole on the home screen",
+    "statement": "On the home screen the state of the alarm is read whole in its card, in every size",
+    "task_ids": [
+      "ALARM-STATE-FULL-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-STATE-FULL-2870-1"
+    ]
   }
 ]

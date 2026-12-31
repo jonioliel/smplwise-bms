@@ -43480,5 +43480,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-ALARM-STATE-FULL-2870-1",
+    "requirement_ids": [
+      "R-ALARM-STATE-FULL-2870-1"
+    ],
+    "task_ids": [
+      "ALARM-STATE-FULL-2870"
+    ],
+    "title": "The state of the alarm is read whole on the home screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/layout-alarm-state-full-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
   }
 ]

@@ -1661,3 +1661,4 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-WHATSAPP-WHO-GETS-2870-1 | V2 | WHATSAPP-WHO-GETS-2870 | AT-WHATSAPP-WHO-GETS-2870-1 | Who receives alerts in WhatsApp is chosen by name, or everyone who confirmed, as before |
 | R-LIMIT-TAG-ENDS-2870-1 | V2 | LIMIT-TAG-ENDS-2870 | AT-LIMIT-TAG-ENDS-2870-1 | A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal |
 | R-WALL-ALARM-DIM-2870-1 | V2 | WALL-ALARM-DIM-2870 | AT-WALL-ALARM-DIM-2870-1 | A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it |
+| R-ALARM-STATE-FULL-2870-1 | V2 | ALARM-STATE-FULL-2870 | AT-ALARM-STATE-FULL-2870-1 | On the home screen the state of the alarm is read whole in its card, in every size |

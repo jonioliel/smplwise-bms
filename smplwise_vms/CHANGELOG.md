@@ -21,6 +21,7 @@ Summary: One schedule operates a whole floor, sub-area or room, and also turns a
 
 ### תוקן - Fixed
 - כרטיס החשבון בטלפון נמוך: הכרטיס "עד עכשיו בתקופה הזו" נחתך, ובטלפון הנמוך ביותר לא ראו את הסכום. עכשיו הוא נראה שלם. - The bill card on a low phone: the card "so far in this period" was cut, and on the lowest phone the sum was not seen. Now it is seen whole.
+- מצב האזעקה במסך הבית: בכרטיס צר, למשל בטאבלט לרוחב, המצב נחתך באמצע מילה. עכשיו הוא נקרא שלם. - The state of the alarm on the home screen: in a narrow card, for example on a tablet held sideways, the state was cut in the middle of a word. Now it is read whole.
 - מסך קיר מעומעם: המסך לא מתעמעם כל עוד האזעקה מצלצלת, או כשמוצגת בו התראה קריטית או הכרזת חירום. - A dimmed wall screen: the screen is not dimmed while the alarm rings, or while it shows a critical alert or an emergency announcement.
 - עורך התזמונים: מה שהשתנה בזמן שהשמירה בדרך כבר לא הולך לאיבוד. בטלפון, לחיצה על שעה מביאה למסך את הפרטים שלה. - The schedule editor: what is changed while a save is on its way is no longer lost. On a phone, a press on an hour brings its details to the screen.
 - חירום בדלתות: פתיחת חירום שמבטלת נעילת חירום פעילה יוצאת מיד, בלי המתנה ובלי תקרה. אם נעילת חירום נכשלה בזמן שנשאלה שאלה על פתיחה, המסך אומר זאת. - Emergency of the doors: an emergency open that cancels an active emergency lock leaves at once, with no wait and no limit. If an emergency lock failed while an open was being asked about, the screen says so.

@@ -194,7 +194,7 @@ export const homeWidgetsStyles = [css`
     }
     .wg[data-size='s'] {
       padding: 12px 14px;
-      gap: 4px;
+      gap: var(--sw-s-1);
     }
     /* HOME polish (2026-10-10): a state change (the alarm's tone, a chip's dot, a button's wash) fades in; nothing moves under
        reduced motion */

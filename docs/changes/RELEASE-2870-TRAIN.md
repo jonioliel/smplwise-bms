@@ -18,6 +18,8 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13`, then `6cd3248abb` (a test only) | merges 432074cad1, e3e878b817 |
 | 8 | SCHEDULE-AREA-CLIMATE, with SCHEDULE-AREA-TARGET-2850, SCHEDULE-AREA-SCREEN-2850 and SCHEDULE-ONCE-MISSED-2870 | `6e5ba31228` | merge 70ba4d423e |
 | 9 | WALL-ALARM-DIM-2870 (in `WALL-ALARM-STATE-2870.md`) | `d517d27373` | merge db73f3c6ce |
+| 10 | ALARM-STATE-FULL-2870 | `1558b9df6e` | merge 936b767756 |
+| 11 | No row of its own: gaps and paddings use the spacing tokens, in the same sizes, so the design ratchet is level again | `4f66dc5505` | merge 47fd6c4a04 |
 <!-- end of the rows in the train -->
 
 Conflicts. In WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes then, 2368 with the schedule on a place). In SCHEDULE-AREA-CLIMATE: `i18n/lang/ar.ts` and `ru.ts` (both sides stay), `db.py` (the comments of the numbers; its migration is 0287 here) and the
@@ -40,6 +42,7 @@ the first one and by the wall, in different lines.
 - SCHEDULE-AREA-CLIMATE: such a schedule also turns air conditioners on, with a mode, a temperature and a fan speed
 - SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes
 - WALL-ALARM-DIM-2870: a wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it
+- ALARM-STATE-FULL-2870: on the home screen the state of the alarm is read whole in its card, in every size
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
 
