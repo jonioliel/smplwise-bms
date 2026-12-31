@@ -8,7 +8,7 @@ Three answers describe the places of the installation. They now ask about each p
 | Answer | Before | Now |
 |---|---|---|
 | `GET /sites` | one reading of the person's roles for each site, building or floor that was asked | one evaluator, each site, building and floor asked by itself |
-| `GET /home-links` | the same, and the reach through cameras worked out again for each floor | one evaluator, the reach through cameras read once and only when it is needed |
+| `GET /home-links` | the same, and the reach through cameras worked out again for each floor | the same reader as the tree (`catalog._place_reader`): the reach through cameras is read once, and only when it is needed |
 | `places` of `GET /events/facets` | a loop of its own over the floors | `ha_scope.visible_floors`, the same helper as the rest of the event search |
 
 The rule is unchanged: a floor is listed when `GET /floors/{id}` opens it, or when a camera of the person stands on it. A person who reads every place gets the same tree, byte for byte.

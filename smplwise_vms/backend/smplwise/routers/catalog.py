@@ -224,22 +224,39 @@ def get_floor(conn: sqlite3.Connection, floor_id: str) -> sqlite3.Row:
 
 # ---------- tree ----------
 
+def _place_reader(conn: sqlite3.Connection, principal: Principal) -> tuple[Evaluator, Callable[[str], bool]]:
+    """PLACES-TREE-READER-2870: for an answer about many places, the caller's evaluator and "is this floor listed" - the rule of
+    services/access.floor_reach (the floor itself, or a camera of the caller on it), with the roles and the cameras read once."""
+    from ..services.access import camera_reach_floors
+
+    who = Evaluator(conn, principal)
+    by_camera: set[str] | None = None  # read only when a floor is not the caller's by itself
+    seen: dict[str, bool] = {}
+
+    def floor_listed(fid: str) -> bool:
+        nonlocal by_camera
+        if fid not in seen:
+            seen[fid] = who.authorize(P_READ, ("floor", fid)).allowed
+            if not seen[fid]:
+                if by_camera is None:
+                    by_camera = camera_reach_floors(conn, principal, P_READ)
+                seen[fid] = fid in by_camera
+        return seen[fid]
+
+    return who, floor_listed
+
+
 @router.get("/sites", **wire(W.CatalogSites))
 def list_sites(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn), tree: bool = Query(True)) -> dict[str, Any]:
-    """Only nodes the caller may read appear; a site is listed when the caller can read it or any child. Every node is asked by
-    itself (PLACES-TREE-READER-2870), the way its own route asks, by one evaluator that reads the caller's roles once."""
-    all_read = authorize(conn, principal, P_READ, INSTALLATION).allowed
-    # T055: a floor reached only through camera-scoped bindings (a camera anchored there) is listed too - its map
-    # shows the drawing and those cameras (services/access.floor_reach)
-    from ..services.access import camera_reach_floors
+    """Only nodes the caller may read appear; a site is listed when the caller can read it or any child."""
     from ..services.shared_spaces import mirrored_anchor_floors
 
     mirrored = mirrored_anchor_floors(conn)
-    # CR-009: the floors whose drawing the caller reaches through cameras - the one rule floor_reach uses too (a camera of
-    # a shared room opens the floors that show the room only for a binding on the camera itself)
-    cam_floors = set() if all_read else camera_reach_floors(conn, principal, P_READ)
+    # T055: a floor reached only through camera-scoped bindings (a camera anchored there) is listed too - its map shows the
+    # drawing and those cameras. CR-009: the one rule floor_reach uses too (a camera of a shared room opens the floors that
+    # show the room only for a binding on the camera itself)
+    who, floor_listed = _place_reader(conn, principal)
     sites_out: list[dict[str, Any]] = []
-    who = Evaluator(conn, principal)
     for s in store.live_sites(conn):
         site_ok = who.authorize(P_READ, ("site", s["id"])).allowed
         buildings_out: list[dict[str, Any]] = []
@@ -247,7 +264,7 @@ def list_sites(principal: Principal = Depends(current_principal_ro), conn: sqlit
             building_ok = who.authorize(P_READ, ("building", b["id"])).allowed
             floors_out: list[dict[str, Any]] = []
             for f in store.building_floors(conn, b["id"]):
-                if who.authorize(P_READ, ("floor", f["id"])).allowed or f["id"] in cam_floors:
+                if floor_listed(f["id"]):
                     floors_out.append(floor_row(conn, f, mirrored))
             if building_ok or floors_out:
                 item = building_row(b)
@@ -546,25 +563,11 @@ def _live_floor_ids(conn: sqlite3.Connection) -> set[str]:
 @router.get("/home-links", **wire(W.CatalogHomeLinks))
 def list_home_links(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The rows whose floor the caller may read (an area taken off every floor has no floor and is always listed: it names no place)."""
-    from ..services.access import camera_reach_floors
-
     live = _live_floor_ids(conn)
-    who = Evaluator(conn, principal)
-    by_camera: set[str] | None = None  # read only for a floor that is not the caller's by itself
-    seen: dict[str, bool] = {}
+    who, floor_listed = _place_reader(conn, principal)
 
     def readable(fid: str) -> bool:
-        """services/access.floor_reach, with the caller's roles and cameras read once for all the rows (PLACES-TREE-READER-2870)."""
-        nonlocal by_camera
-        if fid not in live:
-            return False
-        if fid not in seen:
-            seen[fid] = who.authorize(P_READ, ("floor", fid)).allowed
-            if not seen[fid]:
-                if by_camera is None:
-                    by_camera = camera_reach_floors(conn, principal, P_READ)
-                seen[fid] = fid in by_camera
-        return seen[fid]
+        return fid in live and floor_listed(fid)
 
     floors = [{"ha_floor_id": r["ha_floor_id"], "floor_id": r["floor_id"]} for r in store.floor_link_rows(conn) if readable(r["floor_id"])]
     areas = [{"area_id": r["area_id"], "floor_id": r["floor_id"]} for r in store.area_link_rows(conn) if r["floor_id"] is None or readable(r["floor_id"])]
