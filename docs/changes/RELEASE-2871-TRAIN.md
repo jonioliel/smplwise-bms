@@ -9,11 +9,13 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 |---|---|---|---|
 <!-- in the train -->
 | 1 | SCREEN-FIXES-2880 | `5477856f80`, `30d18c2e4a` | merge 2222ecfd2e, merge d86c6c9e67 |
+| 2 | STEADY-SPECS-2880 | `aec53e5451` | merge 3bb9f27fde |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
 
 - SCREEN-FIXES-2880: turning the device keeps the rows that were looked at on the shift screens; the editor of a schedule opens again after a save without an answer; the "now" screen of a shift always shows at least one person, and a handover that waits for the reader is said in every state of it; "rings at night" is said only when something can ring
+- STEADY-SPECS-2880: three specs that failed now and then beside other work wait for what they press or measure; tests only
 
 ## 2. Migrations
 
@@ -29,11 +31,10 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 
 | Row | Head when this was written | Note |
 |---|---|---|
-| STEADY-SPECS-2880 | `cc4d31c5eb` | |
 | PAGE-KEEPS-ROW-2880 | `3ffb92da11` | can come alone; its wider round runs |
 | ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to |
 | TABLE-MARK-2880 | `30cf546fda` | holds PAGE-KEEPS-ROW-2880; its wider round runs |
-| STALE-SCREEN-2880 | `76eebd4b13` | |
+| STALE-SCREEN-2880 | `76eebd4b13` | the cause of the other two FLAKY of the gate of 2.87.0: FLAKY-WALL-PLAN-2880, FLAKY-ARX-DEFAULT-2880 |
 | SMALL-LEFTOVERS-2880 | `3377d66fc4` | |
 | ME-SNAPSHOT-WAIT-2880 | | the core of the server; boards only when everything of it is green before the gate of 2.87.1, else a later version |
 | OLD-ROWS-NO-PRESS-2880 | `b259e92fc7` | |
@@ -48,6 +49,8 @@ Not decided.
 - [ ] 2.87.0 is published, and this branch holds `v2.87.0`
 - [ ] every approved row is merged; the train is closed
 - [ ] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
+- [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
+- [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
 - [ ] the section of 2.87.1 in the changelog
 - [ ] the guide, its known limits, and `GUIDE_ALL_HE.html`
 
@@ -57,8 +60,8 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 
 | Check | Result |
 |---|---|
-| what the merge holds | against `30d18c2e4a` only three specs and one server test differ, and they are those of `592578b589`; no file differs from both sides. So every file is one that ran on one of the two heads |
+| what the merge holds | after the merge of SCREEN-FIXES-2880: against `30d18c2e4a` only three specs and one server test differ, and they are those of `592578b589`; no file differs from both sides. STEADY-SPECS-2880 changes three specs that no other row touches. So every file is one that ran on one of the two heads |
 | spec lint of 21 specs, the design ratchet, the wire types, the viewport line, the marks of the unit specs; on a PC | PASS |
 | `test_schedule_unknown_2830.py`, on a PC | 40 passed |
 
-NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the round before the gate runs them here.
+NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
