@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // SCHEDULE-AREA-CLIMATE (docs/changes/SCHEDULE-AREA-CLIMATE.md): the air conditioners of a place are turned on with a mode, a temperature and a fan speed, on the real editor,
 // table, list and details with the demo data: four units, of which not all have the same modes and speeds. Every name is invented.
@@ -73,7 +74,7 @@ async function edit(page: Page, id = ''): Promise<Locator> {
   return ed;
 }
 const tab = async (ed: Locator, size: Size, id: 'board' | 'settings') => { if (size.name === 'phone') await ed.locator(`[data-phone-tab="${id}"]`).click(); };
-const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const fits = async (page: Page) => { await settle(page); return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth); };
 const shot = async (page: Page, name: string, size: Size) => { if (SHOTS) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(SHOTS, `air-${name}-${size.name}.png`) }); } };
 const box = (p: Locator, key: string) => p.locator(`[data-place="${key}"]`).getByRole('checkbox');
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: { target?: unknown; slots: { actions: unknown[] }[]; name: string }[] }).sent);
@@ -123,6 +124,7 @@ for (const size of SIZES) {
     await expect(ed.locator('schedule-slot-panel .sum')).toHaveText('הדלקה · קירור 24° · מאוורר גבוה · קומה 1');
     await ed.locator('schedule-air-fields').scrollIntoViewIfNeeded();
     expect(await fits(page)).toBe(true);
+    await settle(page);
     for (const id of ['mode', 'temperature', 'fan']) expect((await field(ed, id).boundingBox())!.height, id).toBeGreaterThanOrEqual(size.name === 'desktop' ? 36 : 44);
     await shot(page, 'slot', size);
     await ed.locator('[data-editor-save]').click();

@@ -86,7 +86,7 @@ const KEPT: Record<string, { why: string; count?: number; texts?: string[] }> = 
   'media-admin.ts': { why: DEMO_DATA, count: 38 },
   'messaging-accounts.ts': { why: `${DEMO_DATA}; the manual-account fallback label as the server writes it`, count: 7 },
   'messaging-policy.ts': { why: DEMO_DATA, count: 2 },
-  'notify-whatsapp.ts': { why: DEMO_DATA, count: 1 },
+  'notify-whatsapp.ts': { why: DEMO_DATA, count: 11 },
   'nvr-settings.ts': { why: DEMO_DATA, count: 5 },
   'setup.ts': { why: DEMO_DATA, count: 3 },
   'tickets-board.ts': { why: DEMO_DATA, count: 6 },

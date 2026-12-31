@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-31T06:32:19.822947+00:00
+Generated: 2026-12-31T08:44:44.651135+00:00
 
-Tasks: 1543 | Requirements: 1659 | Tests: 1676 | Screens: 32
+Tasks: 1545 | Requirements: 1661 | Tests: 1678 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 570
 - IN_PROGRESS: 3
-- REVIEW: 903
+- REVIEW: 905
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 574
+- V2: 576
 - V3: 3
 
 ## Blockers
@@ -1598,3 +1598,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WALL-ALARM-DIM-2870](tasks/WALL-ALARM-DIM-2870.md) | V2 | REVIEW | A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it | WALL-ALARM-STATE-2870 |
 | [ALARM-STATE-FULL-2870](tasks/ALARM-STATE-FULL-2870.md) | V2 | REVIEW | The state of the alarm is read whole on the home screen | — |
 | [PLACES-TREE-READER-2870](tasks/PLACES-TREE-READER-2870.md) | V2 | REVIEW | The tree of places is read with one evaluator | — |
+| [CALL-CARD-STALE-2870](tasks/CALL-CARD-STALE-2870.md) | V2 | REVIEW | An old call leaves a wall display and a kiosk page when the server is lost | — |
+| [REVIEW-FIXES-2870](tasks/REVIEW-FIXES-2870.md) | V2 | REVIEW | Three findings of the review of the 2.87 screens | — |

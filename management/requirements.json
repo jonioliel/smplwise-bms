@@ -27575,5 +27575,37 @@
     "test_ids": [
       "AT-PLACES-TREE-READER-2870-1"
     ]
+  },
+  {
+    "id": "R-CALL-CARD-STALE-2870-1",
+    "title": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "statement": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "task_ids": [
+      "CALL-CARD-STALE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALL-CARD-STALE-2870-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-FIXES-2870-1",
+    "title": "Three findings of the review of the 2.87 screens",
+    "statement": "An emergency lock that was done is always told, its window waits for the answer, and the last runs of a schedule stay when one reading fails",
+    "task_ids": [
+      "REVIEW-FIXES-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-FIXES-2870-1"
+    ]
   }
 ]

@@ -6,6 +6,7 @@ import { en } from '../src/i18n/lang/en/i18n/msg/schedule-targets';
 import { ar } from '../src/i18n/lang/ar/i18n/msg/schedule-targets';
 import { ru } from '../src/i18n/lang/ru/i18n/msg/schedule-targets';
 import { countNow, onNow } from '../src/screens/schedule-target-logic';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // SCHEDULE-AREA-CLIMATE: the texts of a schedule on a whole area in Arabic and in Russian. Node only:
 //   npx playwright test -c playwright.unit.config.ts tests/unit-schedule-target-langs-2870.spec.ts --workers=1
@@ -47,3 +48,5 @@ for (const [lang, table, letters] of LANGS) {
 test('both are registered as an initial translation that nobody reviewed', () => {
   expect(registeredCatalogues().find((c) => c.name === 'msg/schedule-targets')?.devMarked).toEqual(['ar', 'ru']);
 });
+
+leavesNoGlobals();
