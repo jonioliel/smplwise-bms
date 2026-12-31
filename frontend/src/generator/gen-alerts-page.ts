@@ -4,6 +4,7 @@ import '../components/sw-button';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-icon';
 import '../components/sw-drawer';
 import '../components/sw-state-panel';
@@ -14,6 +15,7 @@ import { ApiError, describeError } from '../api/client';
 import { confirmDialog } from '../components/confirm-dialog';
 import { focusIfLost } from '../components/focus-return';
 import { PollController } from '../components/poll-controller';
+import { PressSettle } from '../components/press-settle';
 import { navigate } from '../router';
 import { he } from '../i18n/he';
 import { elecCss } from '../electricity/styles';
@@ -63,6 +65,8 @@ export class GenAlertsPage extends LitElement {
   @state() private retention = 0;
   /** CR-POLL-FEATURES-2439: the open-alerts re-read every 15 s (alerts mode only) - paused while the tab is hidden, never two at once, caught up on resume. */
   private poll = new PollController(this);
+  /** ROW-UNDER-FINGER-2880: an alert that comes in, or one that was acknowledged, moves the cards; a press that was on its way acknowledges nothing else */
+  private readonly settle = new PressSettle(this);
   private seq = 0;
 
   static styles = [elecCss, genCss];
@@ -192,18 +196,19 @@ export class GenAlertsPage extends LitElement {
       <div class="ic"><sw-icon name="warning" size="20"></sw-icon></div>
       <div class="grow"><button type="button" class="t1 open" data-alert-open aria-describedby=${`al-t2-${a.id}`} @click=${() => this.open(a.id)}>${a.title} ${sev(a.severity)}${a.acknowledged ? html`<span class="sev mut">${G.alerts.ackedBy}</span>` : nothing}${a.count > 1 ? html`<span class="sev mut">${fill(G.alerts.repeated, { n: a.count })}</span>` : nothing}</button>
         <div class="t2" id=${`al-t2-${a.id}`}><span><sw-icon name="clock" size="12"></sw-icon> <span class="num">${fmtDateTime(a.raised_at)}</span> · ${durText(a)}</span></div></div>
-      ${a.acknowledged ? nothing : html`<sw-button variant="primary" size="sm" icon="check" ?disabled=${this.busy} @click=${(e: Event) => { e.stopPropagation(); void this.act(() => ackAlert(a.id)); }} data-ack>${G.alerts.ack}</sw-button>`}
+      ${a.acknowledged ? nothing : html`<sw-button variant="primary" size="sm" icon="check" ?disabled=${this.busy} @click=${(e: Event) => { e.stopPropagation(); if (!this.settle.late(a.id, e)) void this.act(() => ackAlert(a.id)); }} data-ack>${G.alerts.ack}</sw-button>`}
     </div>`;
   }
 
   private activeView() {
     const list = sortOpen(this.rows);
+    this.settle.sync(list.map((a) => a.id), this.device.id);
     const c = alertCounts(list);
     if (!list.length) return html`<div class="row"><span class="h2">${G.alerts.active}</span></div>
       <div class="card"><div class="empty" data-state="empty"><div class="ic"><sw-icon name="check" size="26"></sw-icon></div><h3>${G.alerts.emptyTitle}</h3><a class="btn ghost sm" href="#/infra/generator/history?device=${encodeURIComponent(this.device.id)}">${G.alerts.toHistory}</a></div></div>`;
     return html`<div class="row"><span class="h2">${G.alerts.active}</span>${c.unacked ? html`<span class="chip c-err">${fill(G.alerts.unacked, { n: c.unacked })}</span>` : nothing}${c.acked ? html`<span class="chip c-mut">${fill(G.alerts.acked, { n: c.acked })}</span>` : nothing}<div class="sp"></div>
       ${c.unacked ? html`<sw-button icon="check" ?disabled=${this.busy} @click=${() => void this.ackAllNow(c.unacked)} data-ack-all>${G.alerts.ackAll}</sw-button>` : nothing}</div>
-      <div class="list" data-state="ready" style="flex-direction:column">${list.map((a) => this.card(a))}</div>`;
+      <div class="list" data-state="ready" style="flex-direction:column">${repeat(list, (a) => a.id, (a) => this.card(a))}</div>`;
   }
 
   private historyView() {
