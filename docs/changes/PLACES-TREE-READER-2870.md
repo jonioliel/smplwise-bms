@@ -18,7 +18,17 @@ The rule is unchanged: a floor is listed when `GET /floors/{id}` opens it, or wh
 `tests/test_places_tree_reader_2870.py`: viewer, operator and site administrator, a role given on the installation and on the site; the tree, the platform links and the places of the event
 search; a role on one floor; two system administrators; the number of readings does not grow with the number of floors.
 
-The runs are in the report of the row; the full gate of 2.87 has not run on it.
+Run on a PC on 31.12.2026: the new file, 45 passed; `test_rbac` in a whole tree, 7 passed; 20 more files of the places, the events, the roles, the pages and the source checks, all passed.
+A browser over a throwaway server with invented names: sites and buildings, the floor chooser and the first floor of the map, the home of several buildings, the filter of the events.
+NOT_RUN: the full gate, a real device.
+
+8 buildings, 100 floors, 400 platform links, shortest of 43 answers in milliseconds on a busy PC, two rounds of each:
+
+| Answer | Reads everything, before | Now | Holds one floor, before | Now |
+|---|---|---|---|---|
+| `GET /sites` | 33 and 34 | 38 and 37 | 42 and 47 | 24 and 19 |
+| `GET /home-links` | 20 and 18 | 25 and 26 | 220 and 158 | 21 and 29 |
+| `GET /events/facets` | 17 and 16 | 16 and 16 | 66 and 46 | 34 and 29 |
 
 ## Release notes
-None: nothing to do and nothing new on a screen.
+Nothing to install or to set. Whether the release notes say a line is decided with the release.
