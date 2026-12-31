@@ -121,12 +121,14 @@ test('tickets: a new ticket at the head does not change the ticket that is marke
   await page.locator(`tr[data-row="${id}"]`).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('tr[aria-selected="true"]')).toHaveAttribute('data-row', id);
+  const now = await shown(page, row); // the line of what was chosen took a row of the page
+  expect(now).toContain(before[1]);
   await answer(1);
   await page.evaluate(() => (document.querySelector('tickets-table') as unknown as { refresh(): void }).refresh());
-  await expect(page.locator(row).first(), 'the second page, one row further').toHaveAttribute('data-row', `k${before[0] + 1}`);
+  await expect(page.locator(row).first(), 'the second page, one row further').toHaveAttribute('data-row', `k${now[0] + 1}`);
   await expect(page.locator('tr[aria-selected="true"]'), 'chosen').toHaveAttribute('data-row', id);
   await expect(page.locator('tr[data-picked]'), 'open in the drawer').toHaveAttribute('data-row', id);
-  await expect(page.locator('tr:focus'), 'marked').toHaveAttribute('data-row', id);
+  await expect.soft(page.locator('tr:focus'), 'marked').toHaveAttribute('data-row', id);
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => location.hash), { message: 'Enter opens the marked ticket' }).toBe(`#/tickets/${id}`);
 });

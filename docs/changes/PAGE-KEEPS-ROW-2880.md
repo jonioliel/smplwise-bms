@@ -17,6 +17,9 @@ nearest page is shown, never an empty one. Another filter, tab or search still s
 | `tenants/committee-items-panel.ts` | The values a committee may change |
 
 ## Tickets: the marked ticket stays the same ticket
+**Not proven yet.** What follows is from reading the code. The test has to fail on the code before because Enter opens the wrong ticket, and for no other reason; on 2026-12-31 it failed there, and here,
+because of a mistake in the test itself (the line of what was chosen takes the room of one row, so the page began one row earlier).
+
 When a new ticket came in at the head of the list, every row moved by one, and the mark of the keyboard stayed at its number: the ring was on the right ticket, and Enter and Space acted on the ticket
 above it. The table is read again every 20 seconds, so this happened on every page. `screens/tickets-table.ts` finds the marked row again by its ticket. A marked row that leaves the page loses the mark.
 What was chosen (the check boxes) and what is open in the drawer was already kept by its ticket.
