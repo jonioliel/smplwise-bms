@@ -1,7 +1,7 @@
 # RELEASE-2870-TRAIN - the train of 2.87.0
 
-DRAFT. Branch `pilot/TRAIN-2870`, made on `370ba75acd` of `pilot/TRAIN-2860`; its head `7806222ec3`, with the built interface of 2.86.0, is merged in e6773ac314, `7b25666590` in ca1cfea5b0, and the
-final one, `c64fae8048`, in 71108f74d0. If the gate of 2.86.0 asks for more, it is merged here when it is published. Plain merges only. Nothing of this branch is on GitHub before the publish.
+Branch `pilot/TRAIN-2870`, made on `370ba75acd` of `pilot/TRAIN-2860`; its head `7806222ec3`, with the built interface of 2.86.0, is merged in e6773ac314, `7b25666590` in ca1cfea5b0, and the
+final one, `c64fae8048`, in 71108f74d0. 2.86.0 as it was published, `308629cdc9`, is merged in 7c45641dc3. Plain merges only. Nothing of this branch is on GitHub before the publish.
 The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2.87.0 is built on the server at the cut.
 
 ## 0. In the train
@@ -67,12 +67,12 @@ Full.
 
 ## 5. Before the cut
 
-- [ ] 2.86.0 is published, and this branch holds `v2.86.0`
+- [x] 2.86.0 is published, and this branch holds `v2.86.0` (merge 7c45641dc3)
 - [x] every row is merged; the train is closed
 - [x] the rows are registered in `management/tasks.json`
 - [x] the section of 2.87.0 in the changelog, a draft without a date until the version commit
 - [x] the chapters of the guide, its known limits, and `GUIDE_ALL_HE.html` generated again
-- [ ] the generated files (`contracts/API_INVENTORY.md`, the completeness of Arabic and Russian) are written again on the merged tree
+- [x] the generated files are written again on the merged tree: the views of the registry, the limit of kept Hebrew words, and `contracts/API_INVENTORY.md` in the version commit; Arabic and Russian needed no change
 
 ## 6. The checks after each merge
 Nothing here is the gate. Rounds of their own on the server and single runs on a PC, in the night of 31.12.2026.

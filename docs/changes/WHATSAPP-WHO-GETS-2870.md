@@ -29,6 +29,8 @@ takes a second line.
 (the worker's line on the team screen).
 No real WhatsApp message was sent.
 
+`docs/i18n/EN_RATCHET.json`: the Hebrew kept on purpose goes from 1026 to 1036, a reviewed raise: five invented people with their roles, in the demo data of the choice of people.
+
 ## Not in the pictures
 The words on the team screen and in the delivery log, the line of "וואטסאפ שלי", the empty search, "עוד אף אחד לא אישר", the failed save, ", והוא במשמרת בשבוע הקרוב" (the picture's code said "one
 of them" of one person), and every English, Arabic and Russian text.
