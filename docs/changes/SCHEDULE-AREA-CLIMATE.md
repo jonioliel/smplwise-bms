@@ -90,12 +90,14 @@ Silent devices (31.12, on a PC; 497 devices, 248 of them air conditioners that g
 - A missed start was acted on for the place that was found at the look, also when the schedule was given another place, was made one of devices, or was turned off outside Arx while the missed
   starts before it were sent. It is asked again right before the act whether the schedule still holds that place (`schedule_target_events._held`). One that runs once and removed itself after
   its hour is still made up for.
+- What a person changed in the schedule editor while a save was on its way was lost: the answer of the save replaces the draft, and the editor then closes. This is older than the schedules on a
+  place. The board, the slot and the details take no input until the answer (`inert`, `schedule-editor.ts`); after a refusal they are open again with all that was written.
 
 Open, found by a review and put off (31.12): a schedule on work days that another program activates on a day off, when the home platform restarts about a minute after the hour. The restart makes
 the switch look as if the hour had started, and Arx cannot resolve "work day" by itself (`schedule_target_order.started`), so the place may be acted on that day.
 
 Tests: `test_one_that_does_not_answer_is_counted_by_itself`, `test_a_screen_that_did_not_report_since_its_last_command_is_not_called_off`, `test_once_that_ran_yesterday_...`,
-`test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, `test_the_next_call_waits_only_for_the_units_that_have_one`, `test_a_unit_that_does_not_report_is_waited_for_once`,
+`test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, `test_the_next_call_waits_only_for_the_units_that_have_one`, `test_a_unit_that_does_not_report_is_waited_for_once`, "nothing that is typed while a save is on its way is lost",
 `test_a_missed_start_acts_only_for_the_place_that_its_schedule_still_holds`, and new ones in `unit-schedule-area-climate.spec.ts`,
 `unit-schedule-area-screen-2850.spec.ts` and `unit-schedule-target-logic-2850.spec.ts`.
 

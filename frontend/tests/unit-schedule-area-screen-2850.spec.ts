@@ -354,6 +354,31 @@ test('televisions, speakers and players are named before the save, each can be l
   await expect(ed.locator('[data-target-players]')).toHaveCount(0);
 });
 
+test('nothing that is typed while a save is on its way is lost when its answer comes', async ({ page }) => {
+  await boot(page, DESKTOP);
+  const id = await save(page, draft(FLOOR, [time('22:00:00')]));
+  await page.evaluate(() => {
+    const w = window as unknown as { go: () => void; store: { update: (...a: unknown[]) => Promise<unknown> } };
+    const was = w.store.update.bind(w.store), wait = new Promise<void>((done) => (w.go = done));
+    w.store.update = async (...a) => { const r = was(...a); await wait; return r; };
+  });
+  const ed = await edit(page, id);
+  const name = ed.locator('[data-editor-name]');
+  await name.fill('ערב ראשון');
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  const at = (await name.boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await page.keyboard.type(' ועוד');
+  const typed = await name.inputValue();
+  await page.evaluate(() => (window as unknown as { go: () => void }).go());
+  await expect(ed.locator('[data-editor-save]'), 'the save has ended').toHaveText('שמירה');
+  await expect(name, 'what the field took is still there').toHaveValue(typed);
+  await name.fill('ערב שני');
+  await ed.locator('[data-editor-save]').click();
+  await expect.poll(async () => (await sent(page)).map((d) => d.name)).toEqual(['ערב ראשון', 'ערב שני']);
+});
+
 test('from devices to a floor and back: each slot keeps turning on or off', async ({ page }) => {
   await boot(page, DESKTOP);
   const act = (service: string) => ({ service, entity_id: 'light.yard', data: {} });

@@ -2366,6 +2366,7 @@ export class ScheduleEditor extends LitElement {
     const title = (this.draft.name ?? '').trim() || (this.schedule?.display_name ?? (this.creating ? tr('תזמון חדש') : tr('תזמון')));
     const ro = this.readOnly;
     const sensitive = this.entityIds.some((id) => this.meta.get(id)?.sensitive) || !!this.schedule?.sensitive;
+    // `inert` while a save is on its way: its answer replaces the draft, so what is changed until then would be lost
     return html`<sw-page wide heading=${title} crumbs=${`${tr('תזמונים')}|${this.creating ? tr('חדש') : tr('עריכה')}`} data-editor data-editor-mode=${ro ? 'view' : this.creating ? 'new' : 'edit'}>
       <div slot="actions" class="actions">
         ${this.schedule ? html`<span class="ver" title=${tr('גרסה')}>${tr('גרסה {rev}', { rev: this.schedule.revision.slice(0, 4) })}</span>` : nothing}
@@ -2383,7 +2384,7 @@ export class ScheduleEditor extends LitElement {
         <button type="button" role="tab" aria-selected=${this.phoneTab === 'board'} data-phone-tab="board" @click=${() => (this.phoneTab = 'board')}>${tr('לוח זמנים')}</button>
         <button type="button" role="tab" aria-selected=${this.phoneTab === 'settings'} data-phone-tab="settings" @click=${() => (this.phoneTab = 'settings')}>${tr('הגדרות')}</button>
       </div>
-      <div class="layout" data-tab=${this.phoneTab}>
+      <div class="layout" data-tab=${this.phoneTab} ?inert=${this.saving}>
         <div class="col boardcol">${this.renderBoard()}${this.renderPanel()}</div>
         ${this.renderSide()}
       </div>
