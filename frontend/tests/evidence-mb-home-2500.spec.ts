@@ -44,7 +44,8 @@ async function openHome(page: Page, route: string, opts: { all?: boolean; entry?
   if (opts.last !== undefined) await page.addInitScript((v) => { try { localStorage.setItem('home.building', v); } catch { /* */ } }, opts.last);
   await page.goto(`/#/home/${route}`);
   await page.locator('sw-home').waitFor();
-  await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
+  // STEADY-SPECS-2880: "טוענים את הבית" is drawn in `.hs.v2` too, with `bare` - the home itself is the one without it
+  await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2:not(.bare)'))).toBe(true);
   await settle(page);
   return mock;
 }
@@ -118,7 +119,9 @@ test.describe('MULTI-BUILDING-HOME-2500 home interface', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     test.skip(BEFORE, 'after only');
     const mock = await openHome(page, 'active', { last: B });
-    await page.evaluate(() => (document.querySelector('sw-app')!.shadowRoot!.querySelector('sw-home')!.shadowRoot!.querySelector('[data-act="houseOff"]') as HTMLElement).click());
+    const off = page.locator('sw-home [data-act="houseOff"]');
+    await expect(off).toBeEnabled(); // it is off while nothing is lit, and a press on it then sends nothing
+    await off.click();
     await expect.poll(() => mock.calls.some((c) => c.path === 'devices/actions')).toBe(true);
     const pre = mock.calls.find((c) => c.path.startsWith('devices/actions/preview'))!.path;
     expect(pre).toContain('scope=building');
