@@ -41,9 +41,11 @@ export class ShiftBoardScreen extends ControlScreen {
   @state() private stale = false;
   @state() private from: string | null = null;
   @state() private view: View = 'week';
+  /** The team that is on the screen: the one of the tab row, or (SCREEN-FIXES-2880) the first one of the page of the wide week. */
   @state() private team = '';
+  /** Where that team stands among the teams: when it is not there any more, the one that took its place is shown. */
+  private teamAt = 0;
   @state() private day = '';
-  @state() private page = 1;
   @state() private open: SlotRef | null = null;
   @state() private swap = false;
   @state() private setup = false;
@@ -179,7 +181,10 @@ export class ShiftBoardScreen extends ControlScreen {
   }
 
   private shown(d: ShiftBoard): BoardTeam {
-    return d.teams.find((t) => t.team.id === (this.team || this.params.get('team'))) ?? (d.teams[0] as BoardTeam);
+    const asked = this.team || this.params.get('team');
+    const at = d.teams.findIndex((t) => t.team.id === asked);
+    if (at >= 0) this.teamAt = at;
+    return d.teams[at >= 0 ? at : asked ? Math.min(this.teamAt, d.teams.length - 1) : 0] as BoardTeam;
   }
   private teamRow(d: ShiftBoard) {
     return this.tabRow('shift.board.teams', d.teams.map((t) => ({ id: t.team.id, label: t.team.name })), this.shown(d).team.id, tr('צוות'), (id) => { this.team = id; });
@@ -197,8 +202,9 @@ export class ShiftBoardScreen extends ControlScreen {
     const today = todayIn(d.zone, Date.parse(d.at));
     const wide = this.layout === 'wide';
     const room = this.height - (wide ? 210 : 270); // the page's head, the card's own head, the days, the pager
-    const pages = wide ? packTeams(d.teams, room) : [[this.shown(d)]];
-    const at = Math.min(this.page, pages.length);
+    const shown = this.shown(d);
+    const pages = wide ? packTeams(d.teams, room) : [[shown]];
+    const at = Math.max(0, pages.findIndex((p) => p.includes(shown))) + 1;
     const teams = pages[at - 1] ?? [];
     const cap = linesOf(teams, room);
     const short = shortNames(d.teams.flatMap((t) => t.slots.flatMap((s) => s.people.map((p) => p.name))));
@@ -214,7 +220,7 @@ export class ShiftBoardScreen extends ControlScreen {
           ${partsOf(t).map((p) => this.lane(d, t, p, days, cap, short))}
           ${t.backup ? html`<span class="lname">${tr('גיבוי')}</span><div class="backup"><sw-avatar name=${t.backup.name} size="24" decorative></sw-avatar><span class="cut" dir="auto">${t.backup.name}</span>${t.backup.active ? nothing : html`<span class="bad">${offText(t.backup)}</span>`}</div>` : nothing}`)}
         ${inside ? html`<div class="track"><div class="nowline" style=${`inset-inline-start:${((days.indexOf(today) + minutes / 1440) / 7) * 100}%`}><span>${tr('עכשיו {t}', { t: clockIn(d.zone, now) })}</span></div></div>` : nothing}
-      </div>${pages.length > 1 ? html`<sw-pager .page=${at} .pages=${pages.length} @page-change=${(e: CustomEvent<{ page: number }>) => { this.page = e.detail.page; }}></sw-pager>` : nothing}</section>`;
+      </div>${pages.length > 1 ? html`<sw-pager .page=${at} .pages=${pages.length} @page-change=${(e: CustomEvent<{ page: number }>) => { this.team = pages[e.detail.page - 1]?.[0]?.team.id ?? ''; }}></sw-pager>` : nothing}</section>`;
   }
 
   /** One part of a team: a slot per day with its people, as many lines as it needs and the height allows. */

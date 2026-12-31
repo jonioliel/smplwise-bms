@@ -1279,9 +1279,10 @@ export class SystemNotifications extends LitElement {
       ${isOn('people') ? html`<button type="button" class="edit" data-link-people @click=${() => this.openPicker(p.source)}>${tr('משתמשים נבחרים')}</button>` : nothing}
       ${this.noTarget ? html`<span class="none" role="alert" data-link-none>${tr('צריך לבחור לפחות יעד אחד.')}</span>` : nothing}</div>`;
   }
-  /** Under the name of that row: it is critical, so quiet hours do not hold it. A row that is off rings at no hour. */
+  /** Under the name of that row: it is critical, so quiet hours do not hold it. A row that is off, or has no channel that sends (SCREEN-FIXES-2880), rings at no hour. */
   private linkNote(p: NotifyPolicy) {
-    return p.enabled && p.source === SAFETY_LINK && p.severity === 'critical' ? html`<small class="note" data-link-note>${tr('מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.', { n: Math.round(p.after_s / 60) })}</small>` : nothing;
+    const sends = (['webpush', 'email', 'app', 'whatsapp', 'announce'] as const).map((c) => channelCell(p, c, this.settings, this.wa)).some((c) => c.on && c.note !== 'unconfigured');
+    return p.enabled && sends && p.source === SAFETY_LINK && p.severity === 'critical' ? html`<small class="note" data-link-note>${tr('מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.', { n: Math.round(p.after_s / 60) })}</small>` : nothing;
   }
   private whoSel(p: NotifyPolicy) {
     if (p.source === SAFETY_LINK) return this.linkTargets(p);

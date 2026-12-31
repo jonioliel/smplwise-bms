@@ -190,8 +190,8 @@ export function getTargetPlaces(): Promise<TargetPlaces> {
 }
 
 /** Who a target that is not saved yet would hold. */
-export function previewTarget(target: TargetSpec, scheduleId: string | null = null): Promise<TargetNow> {
-  return isApi() ? post<TargetNow>('schedules/targets/preview', { target, schedule_id: scheduleId }) : demoStore().then((s) => s.targetPreview(target));
+export function previewTarget(target: TargetSpec, scheduleId: string | null = null, timeoutMs?: number): Promise<TargetNow> {
+  return isApi() ? post<TargetNow>('schedules/targets/preview', { target, schedule_id: scheduleId }, { timeoutMs }) : demoStore().then((s) => s.targetPreview(target));
 }
 
 export function getScheduleTarget(id: string): Promise<SavedTargetNow> {

@@ -20,7 +20,7 @@ import './schedule-lowering-dialog';
 import './schedule-create-dialog';
 import './schedules-week-view';
 import '../components/sw-schedule-bar';
-import { ApiError, describeError, issuesOf } from '../api/client';
+import { ApiError, describeError, isNoConnection, issuesOf } from '../api/client';
 import { isApi } from '../api/session';
 import { DEMO_SUN } from '../api/schedules-mock';
 import {
@@ -43,12 +43,14 @@ import {
   parseTime,
   previewSchedule,
   resolveDays,
+  setScheduleEnabled,
   splitSchedule,
   subscribeSchedules,
   updateSchedule,
   whenLabel,
   type CatalogEntity,
   type ConditionPreset,
+  type CreateResult,
   type DayId,
   type DraftConditions,
   type DraftSlot,
@@ -61,7 +63,7 @@ import {
   type ScheduleStatus,
   type SunTimes,
 } from '../api/schedules';
-import { isScheduleUnknown, scheduleUnknownText } from '../api/schedule-unknown';
+import { CHECK_MS, SAVE_MS, SameSave, changeUnansweredText, isScheduleUnknown, newUnansweredText, scheduleUnknownText } from '../api/schedule-unknown';
 import { navigate, parseRoute } from '../router';
 import { devicesStyleTokens } from './devices-style';
 import { mediaGlassKnobs, mediaBubbleKnobs } from '../styles/media-glass';
@@ -281,6 +283,9 @@ export class ScheduleEditor extends LitElement {
   private loadedFor = '';
   private loadedKey = '\u0000';
   private savedOk = false;
+  /** SCREEN-FIXES-2880: a save that got no answer goes again as the same save */
+  private readonly saves = new SameSave<readonly unknown[]>();
+  private readonly makes = new SameSave<{ draft: ScheduleDraft; enabled: boolean }>();
 
   static styles = [...devicesStyleTokens, mediaGlassKnobs, mediaBubbleKnobs, css`
     /* KAV079-295: the conflict box of the schedule editor (mockup r079 state 7) */
@@ -917,7 +922,7 @@ export class ScheduleEditor extends LitElement {
 
   private async askPreview(d: ScheduleDraft): Promise<PreviewResult> {
     const { draft, shown } = this.sent(d);
-    const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6);
+    const p = await previewSchedule(draft, this.creating ? null : this.scheduleId, 6, CHECK_MS);
     return { ...p, errors: problemsShown(p.errors, shown), warnings: problemsShown(p.warnings, shown), upcoming: p.upcoming.map((u) => ({ ...u, slot_index: shown[u.slot_index] ?? u.slot_index })) };
   }
 
@@ -990,6 +995,9 @@ export class ScheduleEditor extends LitElement {
     this.conflict = null;
     this.gone = false;
     this.savedOk = false;
+    this.unsure = '';
+    this.saves.forget();
+    this.makes.forget();
     this.previewToken += 1; // an answer still in flight belongs to what was open before
     this.preview = null;
     this.previewFor = null;
@@ -1102,7 +1110,7 @@ export class ScheduleEditor extends LitElement {
 
   /** A change made elsewhere: quietly adopt it when nothing is unsaved here, else offer the choices. */
   private async refreshRemote() {
-    if (this.creating || !this.scheduleId || this.loading || this.saving) return;
+    if (this.creating || !this.scheduleId || this.loading || this.saving || this.saves.waiting) return; // the change may be the save of this very editor
     // CR-EDITORS-MEMO-2440 (06:RACE-7): the shell re-uses the editor when only the id in the address changes. An answer for the
     // schedule that was open when the push came must not be adopted into, raise a conflict on, or mark as deleted the one open now.
     const id = this.scheduleId;
@@ -1546,7 +1554,7 @@ export class ScheduleEditor extends LitElement {
       this.savedWhoFor = ''; // the number of this moment, not of when the editor opened
       now = await this.readSaved();
       if (now && isMine(now.saved_by)) return null;
-      const after = await previewTarget(askedOf(next, this.kinds), this.scheduleId);
+      const after = await previewTarget(askedOf(next, this.kinds), this.scheduleId, CHECK_MS);
       return { by: now?.saved_by ?? null, before: now ? membersIn(now).length : null, after: membersIn(after).length };
     } catch (e) {
       if (now && e instanceof ApiError && e.status >= 400 && e.status < 500) return null; // the save itself answers with the refusal
@@ -1678,7 +1686,8 @@ export class ScheduleEditor extends LitElement {
   private async persist(confirmed = false, alarmCode: string | null = null) {
     const draft = this.currentDraft();
     this.saving = true;
-    this.saveError = this.unsure = '';
+    this.saveError = '';
+    this.unsure = this.owed;
     try {
       const p = await this.askPreview(draft);
       this.previewFor = draft;
@@ -1695,10 +1704,11 @@ export class ScheduleEditor extends LitElement {
         this.saving = false;
         return;
       }
-      const wire = { confirm_lowering: summary.lowering || p.requires.confirm_lowering, alarm_code: alarmCode };
+      const wire = { confirm_lowering: summary.lowering || p.requires.confirm_lowering, alarm_code: alarmCode, timeoutMs: SAVE_MS };
       if (this.creating) {
-        const r = await createSchedule(draft, { enabled: this.enabledNew, ...wire });
+        const r = await this.makes.send({ draft, enabled: this.enabledNew }, (id, first, changed) => this.createOnce(first, changed ? { draft, enabled: this.enabledNew } : null, { ...wire, client_request_id: id }), true);
         this.lowering = null;
+        this.unsure = '';
         if (isScheduleUnknown(r)) this.unsure = scheduleUnknownText();
         else {
           this.savedOk = true;
@@ -1707,13 +1717,18 @@ export class ScheduleEditor extends LitElement {
           this.go(`#/devices/schedules/${encodeURIComponent(r.schedule.id)}`);
         }
       } else {
-        const r = await updateSchedule(this.scheduleId, this.sent(draft).draft, this.baseRevision, wire);
+        const sent = this.sent(draft).draft;
+        const r = await this.saves.send([this.scheduleId, sent, this.baseRevision], (id) => updateSchedule(this.scheduleId, sent, this.baseRevision, { ...wire, client_request_id: id }));
         this.lowering = null;
-        this.savedOk = true;
-        this.adopt(r.schedule);
-        this.note = tr('השינויים נשמרו.');
-        this.dispatchEvent(new CustomEvent('saved', { detail: { id: r.schedule.id }, bubbles: true, composed: true }));
-        this.go(`#/devices/schedules/${encodeURIComponent(r.schedule.id)}`);
+        this.unsure = '';
+        if (isScheduleUnknown(r)) this.unsure = changeUnansweredText(); // the first press reached the server, which does not know either
+        else {
+          this.savedOk = true;
+          this.adopt(r.schedule);
+          this.note = tr('השינויים נשמרו.');
+          this.dispatchEvent(new CustomEvent('saved', { detail: { id: r.schedule.id }, bubbles: true, composed: true }));
+          this.go(`#/devices/schedules/${encodeURIComponent(r.schedule.id)}`);
+        }
       }
     } catch (e) {
       this.handleSaveError(e, 'save');
@@ -1721,7 +1736,31 @@ export class ScheduleEditor extends LitElement {
     this.saving = false;
   }
 
+  /** What is said while the answer to an earlier save is owed; '' when none is. */
+  private get owed(): string {
+    return this.makes.waiting ? newUnansweredText() : this.saves.waiting ? changeUnansweredText() : '';
+  }
+
+  /** SCREEN-FIXES-2880: a new schedule. `next`: an earlier press got no answer, so the server is asked for that schedule (`first`) again, and what is on the screen now is written over
+   * it: one schedule, whatever became of the first press. */
+  private async createOnce(first: { draft: ScheduleDraft; enabled: boolean }, next: { draft: ScheduleDraft; enabled: boolean } | null, wire: NonNullable<Parameters<typeof updateSchedule>[3]>): Promise<CreateResult> {
+    const r = await createSchedule(first.draft, { ...wire, enabled: first.enabled });
+    if (isScheduleUnknown(r)) return r;
+    // it was made and the server does not have it at hand: the same question again, or a second one would be made
+    if (!r.schedule) throw new ApiError(409, { code: 'op_pending', user_message: '', retryable: true, correlation_id: '', details: {} });
+    if (!next) return r;
+    const own = { ...wire, client_request_id: undefined };
+    const { schedule } = await updateSchedule(r.schedule.id, next.draft, r.schedule.revision, own);
+    return { ...r, schedule: schedule.enabled === next.enabled ? schedule : (await setScheduleEnabled(schedule.id, next.enabled, own)).schedule };
+  }
+
   private handleSaveError(e: unknown, kind: 'save' | 'split') {
+    this.unsure = '';
+    if (this.owed && (isNoConnection(e) || (e instanceof ApiError && e.code === 'op_pending'))) {
+      this.lowering = null;
+      this.unsure = this.owed;
+      return;
+    }
     if (kind === 'save' && this.creating && isScheduleUnknown(e)) {
       this.lowering = null;
       this.unsure = scheduleUnknownText();
@@ -1773,11 +1812,14 @@ export class ScheduleEditor extends LitElement {
       return;
     }
     this.saving = true;
-    this.saveError = this.unsure = '';
-    const wire = { confirm_lowering: lowers, alarm_code: alarmCode };
+    this.saveError = '';
+    this.unsure = this.owed;
+    const wire = { confirm_lowering: lowers, alarm_code: alarmCode, timeoutMs: SAVE_MS };
     let stage = 'split';
     try {
-      const s = await splitSchedule(this.scheduleId, this.baseRevision, plan.days, name.trim() || null);
+      const ask = [this.scheduleId, this.baseRevision, plan.days, name.trim() || null] as const;
+      const s = await this.saves.send(ask, (id) => splitSchedule(...ask, { client_request_id: id, timeoutMs: SAVE_MS }));
+      this.unsure = '';
       if (isScheduleUnknown(s)) {
         this.lowering = this.splitDialog = null;
         this.unsure = scheduleUnknownText();
