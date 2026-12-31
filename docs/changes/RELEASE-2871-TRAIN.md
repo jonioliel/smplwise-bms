@@ -18,7 +18,10 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 8 | SMALL-LEFTOVERS-2880 | `9c3c37aa12` | merge 1c8355a479 |
 | 9 | ROW-UNDER-FINGER-2880 | `d1a12458b6` | merge 2efbe98c08 |
 | 10 | METER-PAGE-SPECS-2871 | `f796901eb3` | merge 509fdd5ecd |
+| 11 | MAP-NEW-PLAN-2871 | `36703d6f28` | merge f2c3877802 |
 <!-- end of the rows in the train -->
+
+The list is closed (the lead, 2026-12-31, 21:50): nothing more joins 2.87.1.
 
 ## 1. What each one is
 
@@ -32,6 +35,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - SMALL-LEFTOVERS-2880: the last row of the meter overview is whole on a wide touch screen; a name of a floor or a room that holds only signs nobody can see is no name; the link of the electricity diagram keeps its width; the installation pages give the address with `#addon` and say that the recorder is set inside Arx (`DOCS-INSTALL-SOURCE-2880.md`)
 - ROW-UNDER-FINGER-2880: in the water alerts, the generator alerts and the notification centre, a press right after the rows moved does not reach the alert that took the place of another one; the alert of a shift had this rule since 2.82 and now uses the shared one
 - METER-PAGE-SPECS-2871: the test of the page of a meter presses the tabs that a tablet and a phone have; a test only
+- MAP-NEW-PLAN-2871: a plan that is published while the map reads its floor is not missed; the map reads its floor one reading at a time; it answers FLAKY-WALL-PLAN-2880
 
 ## 2. Migrations
 
@@ -48,7 +52,6 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 | Row | Head when this was written | Note |
 |---|---|---|
 | STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
-| MAP-NEW-PLAN-2871 | | FLAKY-WALL-PLAN-2880; not green yet |
 | ME-SNAPSHOT-WAIT-2880 | | not in 2.87.1: the version after it |
 | OLD-ROWS-NO-PRESS-2880 | `b259e92fc7` | |
 | RESIDENT-DANGER-2880 | `252faa1ad8` | a migration; waits for the owner too |
@@ -60,7 +63,7 @@ Not decided.
 ## 5. Before the cut
 
 - [ ] 2.87.0 is published, and this branch holds `v2.87.0`
-- [ ] every approved row is merged; the train is closed
+- [x] every approved row is merged; the train is closed
 - [ ] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
 - [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
 - [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
@@ -70,6 +73,7 @@ Not decided.
 - [ ] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
 - [ ] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
 - [ ] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
+- [ ] `evidence-map-live-2820` on the three sizes, `evidence-plan-stills` on a development server, and the 73 specs of the map and of the wall display that did not run on the desktop on the branch ran in the round (MAP-NEW-PLAN-2871); then FLAKY-WALL-PLAN-2880 is closed in the registry
 - [ ] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is in the draft of the release message; the owner has seen it, or it is taken out
 - [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [ ] the section of 2.87.1 in the changelog
@@ -90,5 +94,6 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 | row 9 against the train | no file was changed on both sides |
 | `unit-meters-width-pages-2820`, 9 failures on the phone project in the document of row 9, reported as passed in the runs of row 8 | read, not run again: the spec sets its own four sizes and the gate runs it on the desktop project alone, as row 8 did. The phone project adds a touch device to all four sizes. Eight of the nine are 2 px of the clear touch area of a checkbox, at every size, and nothing drawn is wider; the ninth is the link of the electricity diagram, upright in English, which row 8 corrected and the head of row 9 does not hold. The round runs it on the desktop project |
 | row 10 against the train | no file was changed on both sides; on the branch 12 passed on each of the three sizes, on the server |
+| row 11 against the train | no file was changed on both sides |
 
 NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
