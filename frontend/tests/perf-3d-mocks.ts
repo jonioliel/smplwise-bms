@@ -223,7 +223,7 @@ export interface PerfBundle {
 }
 
 /** Installs the mocked API and HA socket on `page` (before the first navigation). `install` is plan.quality. */
-export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor; map?: (bundle: PerfBundle) => void | Promise<void> | null } = {}): Promise<PerfMock> {
+export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor; second?: string; map?: (bundle: PerfBundle, floor: string) => void | Promise<void> | null } = {}): Promise<PerfMock> {
   const h = opts.house ?? HOUSE;
   const custom = opts.floor ?? null;
   const doc = custom ? custom.doc : houseDoc(h);
@@ -231,7 +231,7 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
   const wPx = custom ? custom.widthPx : W_PX;
   const hPx = custom ? custom.heightPx : H_PX;
   const floorRow = { id: FLOOR, building_id: 'b-perf', name: 'בית', level: 0, sort_order: 0, ha_area_id: null, has_plan: true, published_version_id: VERSION, plan_width_px: wPx, plan_height_px: hPx, draft_version_id: null, anchor_count: 0, camera_count: custom ? (custom.anchors ?? []).filter((a) => a.resource_type === 'camera').length : h.levels, updated_at: PUBLISHED };
-  const building = { id: 'b-perf', site_id: 's-perf', name: 'בית בדיקה', sort_order: 0, updated_at: PUBLISHED, floors: [floorRow] };
+  const building = { id: 'b-perf', site_id: 's-perf', name: 'בית בדיקה', sort_order: 0, updated_at: PUBLISHED, floors: opts.second ? [floorRow, { ...floorRow, id: opts.second, name: 'קומה 2', level: 1 }] : [floorRow] }; // `second`: another floor with the same house
   const site = { id: 's-perf', name: 'אתר בדיקה', address: '', timezone: 'Asia/Jerusalem', sort_order: 0, updated_at: PUBLISHED, buildings: [building] };
   const sync = { connected: true, last_snapshot_at: NOW, last_event_at: NOW, last_registry_at: NOW, last_error: null, reconnects: 0, sequence: 1, entities: Object.keys(states).length, started_at: PUBLISHED, ha_version: null };
   const circuitStates = custom ? (custom.circuitStates ?? {}) : Object.fromEntries(cells(h).filter((c) => circuitRooms(h).includes(c.id)).map((c) => [`${c.id}-circ`, { entity_id: `switch.${c.id}`, name: `מעגל ${c.id}`, color_token: 'light', member_ids: [`${c.id}-spot`], power_w: 40, state: states[`switch.${c.id}`], known: true, fresh: true, available: true, can_control: false, actions: [] }]));
@@ -271,9 +271,12 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
     if (p === 'settings') return json(route, { settings, can_edit: false, nvr_channels: [], warnings: [] });
     if (p === 'plan-view/prefs') return json(route, { site: siteDials, own: {}, effective: view, personal_dials: [], can_edit_site: false });
     if (p === 'sites' && url.searchParams.get('tree') === 'true') return json(route, { sites: [site], can_create_site: false });
-    if (p === `floors/${FLOOR}/map`) {
+    if (p === `floors/${FLOOR}/map` || (opts.second && p === `floors/${opts.second}/map`)) {
       const b = structuredClone(bundle());
-      await opts.map?.(b as unknown as PerfBundle);
+      const at = building.floors.find((f) => p === `floors/${f.id}/map`)!;
+      b.floor = structuredClone(at);
+      b.plan.floor_id = at.id;
+      await opts.map?.(b as unknown as PerfBundle, at.id);
       return json(route, b);
     }
     if (p === `plan-versions/${VERSION}/image.png`) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });

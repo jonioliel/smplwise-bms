@@ -33,6 +33,30 @@ export function withLiveState(b: MapBundle, read: MapBundle, newer: ReadonlySet<
   return { ...next, anchors: next.anchors.map((a) => (a.entity && entities.has(a.resource_id) ? { ...a, entity: entities.get(a.resource_id)! } : a)), circuitStates: { ...b.circuitStates, ...Object.fromEntries(circuits) } };
 }
 
+/** MAP-NEW-PLAN-2871: the readings of the open floor, one at a time. Whoever asks while one is on its way (a plan was published, the connection is back)
+ * gets one more reading when it is over, the same one for all who asked: its answer is of after the change, and the last answer is the newest. */
+export class OneReading {
+  private now: Promise<boolean> | null = null;
+  private next: Promise<boolean> | null = null;
+
+  ask(read: () => Promise<boolean>): Promise<boolean> {
+    if (!this.now) return this.first(read);
+    if (this.next) return this.next;
+    const go = () => (this.next === next ? this.first(read) : true); // else `first` came in between, and it was asked later than all of these
+    const next: Promise<boolean> = this.now.then(go, go);
+    return (this.next = next);
+  }
+
+  /** At once, whatever is on its way (another floor was opened). Who asks from now on waits for this one alone. */
+  first(read: () => Promise<boolean>): Promise<boolean> {
+    this.next = null;
+    const now: Promise<boolean> = read().finally(() => {
+      if (this.now === now) this.now = null;
+    });
+    return (this.now = now);
+  }
+}
+
 /** What the live messages told while a floor was being read. */
 export interface Heard {
   cameras: Map<string, CameraStatus>;
