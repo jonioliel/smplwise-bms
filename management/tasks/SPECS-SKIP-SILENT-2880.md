@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-SPECS-SKIP-SILENT-2880-1 / AT-SPECS-SKIP-SILENT-2880-1:** The seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests has a written reason
+- **R-SPECS-SKIP-SILENT-2880-1 / AT-SPECS-SKIP-SILENT-2880-1:** The specs of the permissions and of the alarm that need a server with data run in the gate, the seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests is in a group or has a written reason
 
 ## Deliverables
 - docs/changes/SPECS-SKIP-SILENT-2880.md
