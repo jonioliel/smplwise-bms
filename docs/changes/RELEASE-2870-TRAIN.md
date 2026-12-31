@@ -175,3 +175,15 @@ What ran, and on which head:
 New in the preparation of a release: a spec that builds its own page and runs on a phone has to give it a viewport line; the static checks look for it.
 
 NOT_RUN before the gate: the tab and page specs on this head, which the gate runs; a real device; a real site.
+
+### Found by the full gate on 1dd9ec9386
+
+| Test | What | What was done |
+|---|---|---|
+| `test_wka_295_lease_port` | failed: it asked the root of the bridge package for a line that imports `lease_service` alone, and the same line imports `schedule_policy` too since bridge 0.11.0. The old path still works | the test, 592578b589: `lease_service` has to be among the names, under its own name. It was seen to fail when the name is taken out, renamed or taken from elsewhere |
+| `evidence-mb-home-2500`, line 117 ("turn everything off" of a building) | FLAKY: it fell once and passed when it ran again alone. It presses the button without waiting for it | not corrected in 2.87.0: `FLAKY-HOUSE-OFF-2880`, for 2.87.1 |
+
+Why no round before the gate found the first one: the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and it reads a file of the
+package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
+
+The tests of wall-clock time (`timing_lane`) are left out of the gate and need a run of their own.

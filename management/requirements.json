@@ -27607,5 +27607,21 @@
     "test_ids": [
       "AT-REVIEW-FIXES-2870-1"
     ]
+  },
+  {
+    "id": "R-FLAKY-HOUSE-OFF-2880-1",
+    "title": "The spec of \"turn everything off\" in a building presses the button when it is on the screen",
+    "statement": "The test waits for the button itself, passes 30 times in a row also when the reading of the devices is held back, and still fails when the press sends another building or none",
+    "task_ids": [
+      "FLAKY-HOUSE-OFF-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-HOUSE-OFF-2880-1"
+    ]
   }
 ]

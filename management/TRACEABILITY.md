@@ -1665,3 +1665,4 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-PLACES-TREE-READER-2870-1 | V2 | PLACES-TREE-READER-2870 | AT-PLACES-TREE-READER-2870-1 | The tree of places, the platform links and the places of the event search are read with one evaluator; server only |
 | R-CALL-CARD-STALE-2870-1 | V2 | CALL-CARD-STALE-2870 | AT-CALL-CARD-STALE-2870-1 | An old call leaves a wall display and a kiosk page when the server is lost |
 | R-REVIEW-FIXES-2870-1 | V2 | REVIEW-FIXES-2870 | AT-REVIEW-FIXES-2870-1 | An emergency lock that was done is always told, its window waits for the answer, and the last runs of a schedule stay when one reading fails |
+| R-FLAKY-HOUSE-OFF-2880-1 | V2 | FLAKY-HOUSE-OFF-2880 | AT-FLAKY-HOUSE-OFF-2880-1 | The test waits for the button itself, passes 30 times in a row also when the reading of the devices is held back, and still fails when the press sends another building or none |

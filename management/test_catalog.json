@@ -43588,5 +43588,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-FLAKY-HOUSE-OFF-2880-1",
+    "requirement_ids": [
+      "R-FLAKY-HOUSE-OFF-2880-1"
+    ],
+    "task_ids": [
+      "FLAKY-HOUSE-OFF-2880"
+    ],
+    "title": "The spec of \"turn everything off\" in a building presses the button when it is on the screen",
+    "kind": "browser",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-mb-home-2500.spec.ts --repeat-each=30"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.1."
   }
 ]
