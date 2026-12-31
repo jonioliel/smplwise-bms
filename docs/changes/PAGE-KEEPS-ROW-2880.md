@@ -17,8 +17,7 @@ nearest page is shown, never an empty one. Another filter, tab or search still s
 | `tenants/committee-items-panel.ts` | The values a committee may change |
 
 ## Tickets: the marked ticket stays the same ticket
-**Not proven yet.** What follows is from reading the code. The test has to fail on the code before because Enter opens the wrong ticket, and for no other reason; on 2026-12-31 it failed there, and here,
-because of a mistake in the test itself (the line of what was chosen takes the room of one row, so the page began one row earlier).
+Proven on 2026-12-31: on the code before, the test fails at Enter alone. The mark was on ticket k31, a new ticket came in, and Enter opened k32. With this branch it opens k31.
 
 When a new ticket came in at the head of the list, every row moved by one, and the mark of the keyboard stayed at its number: the ring was on the right ticket, and Enter and Space acted on the ticket
 above it. The table is read again every 20 seconds, so this happened on every page. `screens/tickets-table.ts` finds the marked row again by its ticket. A marked row that leaves the page loses the mark.
@@ -51,8 +50,11 @@ Not in this change. Decided on 2026-12-31: lines 1, 2 and 3 in the next branch, 
 
 | What | This code | Before |
 |---|---|---|
-| `tests/unit-page-keeps-row-2880.spec.ts`: one test for each shared place, a reminder that is gone at the next reading, most of the customers gone | 5 passed | 4 failed; "most of the customers are gone" passed, it was right before too |
+| `tests/unit-page-keeps-row-2880.spec.ts`: one test for each shared place, a reminder that is gone at the next reading, most of the customers gone | 5 passed; on the phone and tablet sizes too | 4 failed; "most of the customers are gone" passed, it was right before too |
 | eslint of the changed files | passed | |
 | tsc of the application | passed | |
-| The specs nearest to the changed code (tickets table and list, shared table, customers, committee values, multimedia, external access, presence, alarm, polling): 22 specs | 300 passed, 1 failed: `unit-noscroll-lists-2443` read the old line of the source; its expectation follows the new line now, not run again yet | |
-| A new ticket at the head of the list, `tsconfig.tests.json`, the screens on a phone size, a real device | NOT_RUN | |
+| The specs nearest to the changed code (tickets table and list, shared table, customers, committee values, multimedia, external access, presence, alarm, polling): 22 specs | 300 passed, 1 failed: `unit-noscroll-lists-2443` read the old line of the source; its expectation follows the new line now, and it passed (3 tests) | |
+| A new ticket at the head of the list, in the same spec | passed; on the phone and tablet sizes too | failed: Enter opened the ticket beside the marked one |
+| tsc of all the specs and the sources they import (`tsconfig.tests.json`), on the PC | passed | |
+| 316 specs, desktop and tablet, on the test server, together with SCREEN-FIXES-2880 and TABLE-MARK-2880 | 6 failed tests, all of them in the code before too, with the same values: `meter-sum-settings-2800` on the desktop (the page ends at 925 of 900 pixels) and `unit-meter-control-pages-2780` on the tablet (five times: no chart on the page of a meter). All the others that ran passed. 37 of the files run nothing on these two sizes: pictures on request, a live server, or the phone only: NOT_RUN | the same 6 failed |
+| A real device | NOT_RUN | |
