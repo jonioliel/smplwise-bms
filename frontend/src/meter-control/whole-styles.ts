@@ -36,6 +36,11 @@ export const wholeCss = css`
     gap: var(--sw-s-2);
     min-inline-size: 0;
   }
+  /* the way to change the tree keeps its width: the words beside it are cut instead, and alone it is not squeezed at all */
+  .src > .linkbtn,
+  .src[data-alone] {
+    flex: none;
+  }
   mc-diagram,
   mc-whole-phone {
     flex: 1 1 0;

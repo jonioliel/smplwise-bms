@@ -16,13 +16,16 @@ from ..errors import conflict, not_found
 
 Kind = Literal["floor", "area"]
 NAME_MAX = 60
+# Signs with nothing to see that are not control or direction signs: joiners, letters that fill a place, the empty braille cell, the choice of a form.
+_BLANK = " \u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0" + "".join(map(chr, range(0xFE00, 0xFE10)))
 _TABLES: dict[str, tuple[str, str]] = {"floor": ("ha_floors", "floor_id"), "area": ("ha_areas", "area_id")}
 _BESIDE = (("ha_areas", "area_id", "area_id", "area_name"), ("ha_floors", "floor_id", "ha_floor_id", "ha_floor_name"))
 
 
 def clean(name: str) -> str:
-    """One space between words, and no sign that nobody can see (control and direction signs)."""
-    return " ".join("".join(ch for ch in " ".join(name.split()) if unicodedata.category(ch) not in ("Cc", "Cf")).split())
+    """One space between words, and no sign that nobody can see (control and direction signs). Empty when nothing of the name is seen."""
+    out = " ".join("".join(ch for ch in " ".join(name.split()) if unicodedata.category(ch) not in ("Cc", "Cf")).split())
+    return out if out.strip(_BLANK) else ""
 
 
 def shown(conn: sqlite3.Connection, kind: Kind, listing: list[dict[str, Any]]) -> list[dict[str, Any]]:

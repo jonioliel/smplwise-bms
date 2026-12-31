@@ -65,6 +65,8 @@ export class McOverview extends LitElement {
   /** The rows of a page of the table, by what is on the screen, and the count that holds while the box is no higher (components/fit-rows.ts). */
   @state() private rowsFit = 0;
   private rowsCap?: FitCap;
+  /** A page has four rows at least, whatever its first row promised, until so few were drawn and still cut (a low box: large buttons, a tall row of tabs). */
+  @state() private least = 4;
   private cutBy = '';
   @state() private headH = 37;
   /** What gave way in a table that is wider than its card, one step at a time: 1 the words of an alert (its mark says them), 2 the line of the
@@ -698,6 +700,7 @@ export class McOverview extends LitElement {
       this.cutBy = cutBy;
       this.rowsCap = undefined;
       this.rowsFit = 0;
+      this.least = 4;
     }
     if (what !== this.gave) {
       this.gave = what;
@@ -947,7 +950,7 @@ export class McOverview extends LitElement {
     return pageLines(this.groups(list), this.per()).length;
   }
   private per(): number {
-    return Math.max(4, this.rowsFit || Math.floor((this.box.h - this.headH - 2) / 37));
+    return Math.max(this.least, this.rowsFit || Math.floor((this.box.h - this.headH - 2) / 37));
   }
   private grid(n: number) {
     return tileGrid(n, this.box.w, this.box.h, this.layout === 'mid' ? 74 : this.virtual.length ? 78 : 82, 45, 62);
@@ -1038,7 +1041,9 @@ export class McOverview extends LitElement {
       if (first > 10 && this.box.h) {
         const room = this.box.h - head - 2;
         const end = (rows[0]?.top ?? 0) + room + 1;
-        const fit = fitRows({ height: room, gap: 0, first, drawn: rows.length, whole: rows.filter((r) => r.bottom <= end).length }, this.rowsCap);
+        const whole = rows.filter((r) => r.bottom <= end).length;
+        if (whole < rows.length && rows.length <= this.least) this.least = Math.max(1, whole);
+        const fit = fitRows({ height: room, gap: 0, first, drawn: rows.length, whole }, this.rowsCap);
         this.rowsCap = fit.cap;
         this.rowsFit = fit.per;
       }

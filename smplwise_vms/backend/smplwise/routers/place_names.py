@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -27,6 +27,8 @@ router = APIRouter()
 
 
 Name = Annotated[str, StringConstraints(min_length=1, max_length=svc.NAME_MAX), BeforeValidator(lambda v: svc.clean(v) if isinstance(v, str) else v)]
+# The name the map had stays as it was written, with its direction signs; one with nothing to see is no name.
+MapName = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(lambda v: v if svc.clean(v) else "")]
 # The editor of the map (routers/catalog.py FloorPatch, routers/zones.py ZonePatch): its route, and the shortest and longest name it takes. A room may have none.
 EDITOR = {"floor": ("/floors", 1, 120), "area": ("/zones", 0, 80)}
 
@@ -37,7 +39,7 @@ class PlaceNameIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Name | None
     with_map: bool = False
-    map_name: Annotated[str, StringConstraints(strip_whitespace=True)] | None = None
+    map_name: MapName | None = None
 
     @model_validator(mode="after")
     def _of_the_map(self) -> PlaceNameIn:
