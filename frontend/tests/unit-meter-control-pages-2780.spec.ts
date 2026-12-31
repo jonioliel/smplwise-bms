@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const HOME = '/?mockup=meters#/infra/electricity/';
 const TAB = 'a[href*="electricity/control"]';
+test.setTimeout(180_000); // up to eight loads of the page in a test, from a development server on a busy PC
 /** The actions and the facts of the meter's card, as its own code marks them. */
 const KEPT = ['meter-rename', 'meter-place', 'meter-replace', 'meter-pause', 'meter-remove', 'meter-status', 'meter-main', 'meter-spot', 'meter-ratio', 'range', 'chart', 'epochs', 'readings', 'reading-add', 'calibrate', 'suggestion', 'suggestion-apply', 'reading-list', 'reading-empty', 'reading-undo', 'cal-list', 'cal-undo', 'calibration'];
 
@@ -19,6 +20,11 @@ async function open(page: Page, hash: string): Promise<void> {
     return !busy(document);
   });
 }
+/** The part of a meter's page that a screen of this size has behind a tab of its own; nothing to press where it is on the screen already. */
+const press = async (page: Page, tabs: string): Promise<void> => {
+  const tab = page.locator('elec-meter-page').locator(tabs).last();
+  if (await tab.count()) await tab.click();
+};
 const isMockup = async (page: Page): Promise<boolean> => (await page.locator('[data-mockup]').count()) > 0;
 /** The marks and the words of every control under `root`, through the shadow roots. */
 const inside = (page: Page, root: string, kept: string[]) =>
@@ -62,20 +68,30 @@ test.describe('the invented building', () => {
       await expect(page.locator('elec-meter-card [data-calibrate]').first()).toBeAttached();
       const card = await inside(page, 'elec-meter-card', KEPT);
       await open(page, `control?meter=${id}`);
-      await expect(page.locator('elec-meter-page [data-meter-use] [data-chart]')).toBeVisible();
-      const now = await inside(page, 'elec-meter-page', KEPT);
-      await open(page, `control?meter=${id}&part=readings`);
-      await expect(page.locator('elec-meter-page [data-calibrate]').first()).toBeAttached();
-      const care = await inside(page, 'elec-meter-page', KEPT);
+      await expect(page.locator('elec-meter-page [data-meter-name]')).toBeVisible();
+      // a desktop has the five parts on two screens, a tablet on three and a phone on five: what is not on this one is a press of a tab away
+      const all = { marks: [] as string[], words: [] as string[] };
+      for (const [tabs, ready] of [['[data-part="charts"], [data-part="use"]', '[data-meter-use] [data-chart]'], ['[data-part="readings"]', '[data-calibrate]'], ['[data-part="manage"]', '[data-epochs]']]) {
+        await press(page, tabs);
+        await expect(page.locator('elec-meter-page').locator(ready).first()).toBeAttached();
+        if (ready.includes('chart')) await expect(page.locator('elec-meter-page').locator(ready)).toBeVisible();
+        const seen = await inside(page, 'elec-meter-page', KEPT);
+        all.marks.push(...seen.marks);
+        all.words.push(...seen.words);
+      }
       expect(card.marks).toEqual(expect.arrayContaining(['meter-rename', 'meter-place', 'meter-replace', 'meter-pause', 'meter-remove', 'reading-add', 'calibrate', 'range', 'epochs']));
-      expect(card.marks.filter((k) => !now.marks.includes(k) && !care.marks.includes(k)), 'marks that the page lacks').toEqual([]);
-      expect(card.words.filter((w) => !now.words.includes(w) && !care.words.includes(w)), 'buttons that the page lacks').toEqual([]);
+      // the head of a phone has no room for the word "main"
+      const phone = (page.viewportSize()?.width ?? 0) < 600;
+      expect(card.marks.filter((k) => !all.marks.includes(k) && !(phone && k === 'meter-main')), 'marks that the page lacks').toEqual([]);
+      expect(card.words.filter((w) => !all.words.includes(w)), 'buttons that the page lacks').toEqual([]);
     });
   }
 
   test('the actions work on the page: a new name is in the head, in the two lists and in the account', async ({ page }) => {
     await open(page, 'control?meter=sh4&part=readings');
-    for (const [mark, dialog] of [['meter-place', 'meter-place-dialog'], ['meter-replace', 'meter-replace-dialog'], ['meter-remove', 'meter-remove-dialog'], ['reading-add', 'reading-dialog'], ['calibrate', 'calibrate-dialog']]) {
+    await expect(page.locator('elec-meter-page [data-calibrate]').first()).toBeAttached();
+    for (const [mark, dialog] of [['reading-add', 'reading-dialog'], ['calibrate', 'calibrate-dialog'], ['meter-place', 'meter-place-dialog'], ['meter-replace', 'meter-replace-dialog'], ['meter-remove', 'meter-remove-dialog']]) {
+      if (mark === 'meter-place') await press(page, '[data-part="manage"]');
       await page.locator(`elec-meter-page [data-${mark}]`).first().click();
       await expect(page.locator(`elec-meter-page [data-${dialog}]`)).toHaveAttribute('open', '');
       await page.keyboard.press('Escape');
@@ -153,10 +169,13 @@ test.describe('the invented building', () => {
 
   test('who may only look: no reading, no calibration and no management; the amounts stay with the bills', async ({ page }) => {
     await open(page, 'control?meter=main&part=readings&perm=view');
-    await expect(page.locator('elec-meter-page [data-epochs]')).toBeVisible();
-    // the lists come after the epochs: what a viewer must not see is looked for when all of the page is there
-    await expect.poll(async () => (await inside(page, 'elec-meter-page', KEPT)).marks, { timeout: 30_000 }).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
+    // the lists come after the rest: what a viewer must not see is looked for when all of the page is there
+    await expect.poll(async () => (await inside(page, 'elec-meter-page', KEPT)).marks, { timeout: 30_000 }).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list']));
     const seen = await inside(page, 'elec-meter-page', KEPT);
+    await press(page, '[data-part="manage"]');
+    await expect(page.locator('elec-meter-page [data-epochs]')).toBeVisible();
+    seen.marks.push(...(await inside(page, 'elec-meter-page', KEPT)).marks);
+    expect(seen.marks).toContain('meter-spot');
     expect(seen.marks.filter((k) => /^(meter-(rename|place|replace|pause|remove)|reading-add|calibrate|suggestion-apply|reading-undo|cal-undo)$/.test(k))).toEqual([]);
   });
 
@@ -175,7 +194,7 @@ test.describe('the invented building', () => {
         return out;
       });
       expect(over, hash).toEqual([]);
-      if (hash.includes('diagram')) await expect(page.locator('[data-tree-source]')).toBeVisible();
+      if (hash.includes('diagram') && (page.viewportSize()?.width ?? 0) >= 600) await expect(page.locator('[data-tree-source]')).toBeVisible(); // a phone has the boards one under the other, without that line
     }
   });
 });
