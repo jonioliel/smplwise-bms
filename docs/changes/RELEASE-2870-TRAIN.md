@@ -15,7 +15,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 4 | WALL-ALARM-STATE-2870 | `2ab3f0cee5` | merge 3f57967909 |
 | 5 | BILL-CARD-LOW-2870 | made on the train | 830ba61ba8 |
 | 6 | After the review of the draft: LIMIT-TAG-ENDS-2870 (in `MAIN-UNAVAILABLE-2870.md`), a sentence of the safety row, a long name in the WhatsApp window | made on the train | fe88d4af71, 806256c2b7, 79b1318182 |
-| 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13` | merge 432074cad1 |
+| 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13`, then `6cd3248abb` (a test only) | merges 432074cad1, e3e878b817 |
 <!-- end of the rows in the train -->
 
 One conflict, in WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes). Changed by the first two and merged by git: `frontend/src/api/notifications.ts` and `frontend/src/i18n/lang/en/i18n/msg/api-notify.ts`. `error_text_en.json` was changed by
