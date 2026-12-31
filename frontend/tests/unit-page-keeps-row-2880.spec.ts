@@ -18,11 +18,16 @@ const VALUES = { building_id: 'b1', can: { expose: false, approve: true }, items
   name_he: `ערך ${i}`, name_en: `Value ${i}`, sensitive: false, lowering: false, state: 'active', exposed_by: 'u1', exposed_at: '2026-12-30T08:00:00Z', updated_at: '2026-12-30T08:00:00Z', revision: 1 })) };
 const CUSTOMERS = Array.from({ length: N }, (_, i) => ({
   key: `c${i}`, company: false, name: `לקוח ${i}`, number: String(100 + i), phone: '', email: '', accounts: 1, where: 'בניין א', owes: null, late: false, href: '#' }));
+/** Tickets, newest first: `added` of them came in after the page was opened. */
+const ticket = (n: number) => ({ id: `k${n}`, number: n, title: `פנייה ${n}`, excerpt: '', status: 'new', origin: 'user', department: null, category: null, priority: null, place_text: '', device_name: '',
+  created_by: { id: 'u1', name: 'דנה' }, created_at: '2026-12-30T08:00:00Z', last_activity_at: '2026-12-30T08:00:00Z', assignee: null, last_assignee_name: null, eta_at: null, waiting_on: 'none',
+  waiting_reason: null, reopen_count: 0, external_stale: false, closed_at: null, revision: 1, view: 'full', sla: null, stuck: null, transitions: [], can: { manage: true, assign: false, assign_external: false } });
+const newest = (added = 0) => Array.from({ length: N + added }, (_, i) => ticket(N + added - i));
 
 let script = '';
 async function mount(page: Page, tag: string, props: Record<string, unknown>) {
   script ||= (await build({
-    stdin: { contents: "import './design/boot';\nimport './maintenance/log-page';\nimport './customer-card/list-view';\nimport './tenants/committee-items-panel';\n", resolveDir: path.join(TESTS, '../src'), loader: 'ts' },
+    stdin: { contents: "import './design/boot';\nimport './maintenance/log-page';\nimport './customer-card/list-view';\nimport './tenants/committee-items-panel';\nimport './screens/tickets-table';\nimport { tableApi } from './api/tickets-table';\nObject.assign(window, { tableApi });\n", resolveDir: path.join(TESTS, '../src'), loader: 'ts' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(TESTS, '../tsconfig.json'), logLevel: 'error',
     loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/arx/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
@@ -96,4 +101,32 @@ test('the reminder log: a row that is gone at the next reading does not send the
   await page.evaluate(() => (document.querySelector('maint-log-page') as unknown as { load(): Promise<void> }).load());
   await expect(page.locator('[data-maint-sub]')).toContainText(String(N - 1));
   await expect.poll(() => shown(page, '[data-maint-log-row]')).toEqual(before);
+});
+
+// A person on the second page, and a new item comes in at the head of the list. Every row moves by one; the item that is marked or open stays the same item.
+test('tickets: a new ticket at the head does not change the ticket that is marked, chosen or open', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await mount(page, 'sw-pager', {}); // the page and the script; the table comes when its answers are ready
+  const answer = (added: number) => page.evaluate((items) => Object.assign((window as unknown as { tableApi(): object }).tableApi(), {
+    prefs: async () => ({}), views: async () => ({ items: [] }), page: async () => ({ items, next_cursor: null, sort: 'activity:desc', limit: 50 }) }), newest(added));
+  await answer(0);
+  await page.evaluate(() => {
+    document.body.replaceChildren(Object.assign(document.createElement('tickets-table'), { fill: true, meta: { departments: [], can: { manage: true } } }));
+    document.querySelector<HTMLElement>('tickets-table')!.style.cssText = 'flex:1;min-block-size:0';
+  });
+  const row = 'tr[data-row]';
+  await next(page, page.locator('[data-table-pager]'), row);
+  const before = await shown(page, row), id = `k${before[1]}`;
+  await page.evaluate((id) => Object.assign(document.querySelector('tickets-table')!, { picked: id }), id);
+  await page.locator(`tr[data-row="${id}"]`).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('tr[aria-selected="true"]')).toHaveAttribute('data-row', id);
+  await answer(1);
+  await page.evaluate(() => (document.querySelector('tickets-table') as unknown as { refresh(): void }).refresh());
+  await expect(page.locator(row).first(), 'the second page, one row further').toHaveAttribute('data-row', `k${before[0] + 1}`);
+  await expect(page.locator('tr[aria-selected="true"]'), 'chosen').toHaveAttribute('data-row', id);
+  await expect(page.locator('tr[data-picked]'), 'open in the drawer').toHaveAttribute('data-row', id);
+  await expect(page.locator('tr:focus'), 'marked').toHaveAttribute('data-row', id);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => location.hash), { message: 'Enter opens the marked ticket' }).toBe(`#/tickets/${id}`);
 });

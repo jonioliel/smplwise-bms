@@ -16,6 +16,14 @@ nearest page is shown, never an empty one. Another filter, tab or search still s
 | `customer-card/base.ts` | The customers list, the card of a customer and of a unit, the matching, the accounts, the resident's view, the maintenance stickers |
 | `tenants/committee-items-panel.ts` | The values a committee may change |
 
+## Tickets: the marked ticket stays the same ticket
+When a new ticket came in at the head of the list, every row moved by one, and the mark of the keyboard stayed at its number: the ring was on the right ticket, and Enter and Space acted on the ticket
+above it. The table is read again every 20 seconds, so this happened on every page. `screens/tickets-table.ts` finds the marked row again by its ticket. A marked row that leaves the page loses the mark.
+What was chosen (the check boxes) and what is open in the drawer was already kept by its ticket.
+
+The shared table (`components/sw-table.ts`) has the same fault, and there the ring itself passes to another item. Its fix is a branch of its own, `local/TABLE-MARK-2880`: it goes into a version only after
+the screens that use the table ran on a tablet and on a desktop.
+
 ## Limits
 - The place is the position of the row in the list. When a row before it is added or removed, the list moves by that row.
 - `customer-card/turnover-dialog.ts` and the tree of `customer-card/place-view.ts` have pages of their own and are not changed here. The other screens that keep a page number are listed in `SCREEN-FIXES-2880.md`.
@@ -23,6 +31,17 @@ nearest page is shown, never an empty one. Another filter, tab or search still s
 ## Release notes
 - עברית: ברשימות עם עמודים, סיבוב המכשיר או שינוי גודל החלון משאירים על המסך את השורה שהסתכלתם עליה: לקוחות, תחזוקה, גישה חיצונית, נוכחות, מולטימדיה וערכים לוועד.
 - English: In lists with pages, turning the device or resizing the window keeps the row you were looking at: customers, maintenance, external access, presence, multimedia and the values of a committee.
+
+## The rest of the screens that keep a page number: a plan, from reading the code
+Not in this change. Decided on 2026-12-31: lines 1, 2 and 3 in the next branch, which starts when this one is approved; line 4 as written here; line 5 not now. One test for each line.
+
+| Shared place | Screens | What to change |
+|---|---|---|
+| 1. A small class `KeepRow` next to `pageAfter` (`components/fit-rows.ts`): the row turned to, `page(per, count)`, `go(page, per)`, `reset()` | `arx/arx-support.ts`, `screens/infra-temperature.ts`, `screens/system-devices.ts`, `virtual-meters/page.ts`, `tenants/tenants-payments.ts` (attention), `page-access/recorders.ts`, `tenants/structure-types.ts`, `tenants/unit-types.ts`, `tenants/tenants-documents.ts` (its rows are read from the server page by page: the row turned to has to be read first) | Each has its own `page` and `slice` of equal pages; the field becomes a `KeepRow`. The three lists that did it by hand (this change and the shift screens) can use it too |
+| 2. `components/grid-fit.ts` | The sensors of `screens/security-alarm.ts`, its only user | `reset()` keeps the place, as `PageFit` does now; `sync` takes the keys apart from the filter |
+| 3. The pages of `screens/devices-automations.ts` and `devices-schedules.ts` | These two | The same `fitRows` and `page` in both. The size of a page is a setting, and a window that is measured again starts from it. `KeepRow` fits; the reset of the long-lists setting stays |
+| 4. The page in the address: `meter-control/alerts.ts`, `overview.ts`, `diagram.ts`, `whole.ts`, `whole-phone.ts` | Five screens of one area | The number of the page stays in the address, so a link to a page still works, and the row is remembered beside it |
+| 5. Pages of unequal size | `screens/devices-area.ts` (bands), `page-access/page-tree.ts`, `customer-card/place-view.ts` and the tree of `overview.ts` | No shared place. Each needs its own key: the first card, page or floor of the sheet |
 
 ## Tests
 2026-12-31, on the test server with one worker. "Before" is 34506c0e6b with the spec of this branch.
@@ -33,4 +52,4 @@ nearest page is shown, never an empty one. Another filter, tab or search still s
 | eslint of the changed files | passed | |
 | tsc of the application | passed | |
 | The specs nearest to the changed code (tickets table and list, shared table, customers, committee values, multimedia, external access, presence, alarm, polling): 22 specs | 300 passed, 1 failed: `unit-noscroll-lists-2443` read the old line of the source; its expectation follows the new line now, not run again yet | |
-| The spec of this branch after its page got the viewport line, `tsconfig.tests.json`, the screens on a phone size, a real device | NOT_RUN | |
+| A new ticket at the head of the list, `tsconfig.tests.json`, the screens on a phone size, a real device | NOT_RUN | |

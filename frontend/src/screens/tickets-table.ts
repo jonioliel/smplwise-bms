@@ -272,6 +272,10 @@ export class TicketsTable extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (this.booted && (changed.has('scope') || changed.has('base') || changed.has('extra'))) this.reloadIfNeeded();
+    // PAGE-KEEPS-ROW-2880: the marked row is a ticket and not a place in the list: when a ticket came in above it, Enter and Space still act on the one that is marked
+    const was = (changed as Map<string, TableRow[] | null | undefined>).get('rows')?.[this.focusIdx];
+    const at = was ? (this.rows ?? []).findIndex((r) => r.id === was.id) : -1;
+    if (at >= 0) this.focusIdx = at;
     // TICKETS-PAGING-2490: the set the pages are measured for (a new query, density or layout starts at page 1), then what the CSS reads
     this.fit.sync(this.rows?.length ?? 0, `${this.key}|${this.density}|${this.fill ? 1 : 0}`);
     this.toggleAttribute('data-pages-on', this.fit.on);
