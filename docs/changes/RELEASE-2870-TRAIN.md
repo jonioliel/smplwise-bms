@@ -191,6 +191,29 @@ fixture server 323; pictures 542 by pixels and 72 more. The types, the builds, t
 Why no round before the gate found the first one: the rounds took the server tests that changed, that import a changed module, or that walk the whole source. This one did not change, and it reads a file of the
 package as text. The tests that read the bridge package are a group of their own now, and it runs before a gate whenever the package changed.
 
+### Seven page specs that skipped themselves in the gate
+
+The report of the gate does not name them. These seven need the invented building, which only the development server has, and their headers do not have the words by which the gate sends a spec there. They ran on the build and
+skipped themselves: five of them whole, `unit-meter-control-pages-2780` 11 of its 12 tests, `elec-one-number-2790` 12 to 14 of its 17. So the gate of 2.87.0 did not check what they check. The same in the nightly runs of 2.83.1 and
+2.85.0. `SPECS-SKIP-SILENT-2880`, for the version after 2.87.1.
+
+After the gate they ran by themselves on the test server, on a development server (31.12.2026). Passed on each size:
+
+| Spec | Desktop | Tablet | Phone | On |
+|---|---|---|---|---|
+| `unit-meter-now-fit-2790` | 14 | 14 | 14 | 1dd9ec9386 |
+| `unit-meter-settings-pages-2790` | 3 | 3 | 3 | 1dd9ec9386 |
+| `elec-one-number-2790` | 13, 4 skipped | 12, 5 skipped | 16, 1 skipped | 1dd9ec9386; the skipped ones are for another size |
+| `unit-meters-table-fit-2820` | 6 | 6 | 6 | 1dd9ec9386 |
+| `unit-meters-a11y-extreme-2790` | 10 | 10 | 10 | 1dd9ec9386 |
+| `unit-meter-control-pages-2780` | 12 | 7, **5 failed** | NOT_RUN | 34506c0e6b |
+| `meter-sum-settings-2800` | 5, **1 failed** | 6 | NOT_RUN | 34506c0e6b |
+
+Between 34506c0e6b and 1dd9ec9386 no file of the interface and neither of the two specs changed.
+
+- The five: the test looks for a chart on the page of a meter, on the tablet. The test is wrong, not the page.
+- The one: the settings page of the meters ends at 925 of 900 pixels, so it scrolls by 25. By comparing the code it is so in 2.86.0 too; it was not run there.
+
 ### The tests of wall-clock time
 
 Every gate leaves these tests out (`timing_lane`), and the run of their own that should follow it is started by another script than the one the releases use. They did not run for 2.85.0 and 2.86.0: the script that is installed
