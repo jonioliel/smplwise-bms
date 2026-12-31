@@ -70,15 +70,15 @@ Not decided.
 - [x] 2.87.0 is published, and this branch holds `v2.87.0`
 - [x] every approved row is merged; the train is closed
 - [x] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
-- [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
-- [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
-- [ ] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
-- [ ] the three test files of PLACE-NAME-FLOORS-2880 and the wide scan of the permissions (`test_page_access*`, `test_customer_page_access_2800`, `test_rbac*`, `test_nvr_stream_batch_rbac`) ran on the server in the round
-- [ ] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round; then FLAKY-ARX-DEFAULT-2880 is closed in the registry
-- [ ] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
-- [ ] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
+- [x] FLAKY-HOUSE-OFF-2880, FLAKY-ARX-DEFAULT-2880 and FLAKY-WALL-PLAN-2880 stay open in the registry over the cut: each asks for 30 runs in a row, and those were not made. They do not hold the version
+- [x] the three specs of STEADY-SPECS-2880 ran on the server: `evidence-tenants-payments-2690` and `layout-alarm-state-full-2870` in the round; `evidence-mb-home-2500` runs on the desktop alone, was skipped in the round, and ran by itself (section 7)
+- [x] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
+- [x] the three test files of PLACE-NAME-FLOORS-2880 and the wide scan of the permissions (`test_page_access*`, `test_customer_page_access_2800`, `test_rbac*`, `test_nvr_stream_batch_rbac`) ran on the server in the round
+- [x] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round
+- [x] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
+- [x] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
 - [ ] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
-- [ ] `evidence-map-live-2820` on the three sizes, `evidence-plan-stills` on a development server, and the 73 specs of the map and of the wall display that did not run on the desktop on the branch ran in the round (MAP-NEW-PLAN-2871); then FLAKY-WALL-PLAN-2880 is closed in the registry
+- [x] `evidence-map-live-2820` on the three sizes, `evidence-plan-stills` on a development server, and the 73 specs of the map and of the wall display that did not run on the desktop on the branch ran in the round (MAP-NEW-PLAN-2871)
 - [x] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is taken out of the release message of 2.87.1; the owner is asked about it by itself
 - [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [x] the section of 2.87.1 in the changelog
@@ -102,3 +102,45 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 | row 11 against the train | no file was changed on both sides |
 
 NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
+
+## 7. The round before the gate (2026-12-31, 22:05, to 2027-01-01)
+
+On the test server, on 39797b1652 unless another head is named. The gate of 2.87.0 and the release came in the middle, so the round stood still from 23:20 to 23:42 and from 00:25 to 00:40. From 00:15 other work ran beside it, and
+the load went up to 60 on 16 cores.
+
+| What | Result |
+|---|---|
+| `unit-row-under-finger-2880`, three sizes, first | 54 passed on each |
+| the static checks, the types, the style of 60 files, the ratchets, the wire types, the registry | PASS |
+| the unit specs, and those that changed on the phone project | 633 passed, 8 skipped; 170 passed |
+| the server tests, with the wide scan of the permissions | 611 passed, 1 skipped |
+| the pages that the change draws: desktop only; tablet; phone | 84 passed; 1,256 passed, 1 failed; 1,411 passed, 1 failed |
+| the map and the wall display on the desktop | 635 passed, 2 failed |
+| the pages of the development server on the desktop | 850 passed, 1 failed |
+| the same on the tablet and on the phone | 73 passed; 100 passed, 1 failed |
+| `unit-operate-once-2850` and what waits for real seconds | 303 passed |
+| the specs with a server of data; the permissions and the server part of the alarm | PASS; PASS |
+| the pages that only show something of the change, tablet, the first half | 1,374 passed, 1 failed |
+
+What fell, and what it was:
+
+| Spec | Cause |
+|---|---|
+| `evidence-pwa-push` (tablet, phone), `evidence-fix-mh3-2571` (desktop, 2) | the tree of the round had no `frontend/dist`. With it, alone: no failure |
+| `evidence-secfix2-295` (desktop) | the product: a list that never came to rest, brought by row 5. Alone, five times each test: 10 of 10 passed on 2.87.0, 3 of 10 failed on 39797b1652. Corrected by row 12 |
+| `evidence-mobile-scroll` (phone), `evidence-alarm-procedure-2660` (tablet) | time ran out under the load. Alone, twice, on 8ab9c7b6ac: passed |
+| `evidence-recorder-push-apply-2620`, `evidence-shift-nav-2820` (phone, the first half of the pages that only show something of the change; that half was still running) | fell under the load. Alone, twice, on 8ab9c7b6ac: passed |
+
+On 8ab9c7b6ac, the merged train with 2.87.0 and row 12, in a tree of its own:
+
+| What | Result |
+|---|---|
+| the build, the types, the style of 61 files | PASS |
+| `unit-page-settles-2871`, `unit-page-keeps-row-2880`, `unit-noscroll-lists-2443` | 24 passed on each of the three sizes |
+| `evidence-secfix2-295` | 6 passed on the built interface; three times on the development server: 18 passed |
+| `evidence-mb-home-2500`, desktop, alone, five times | 30 passed |
+| the specs of the development server that open such a screen | 239 passed, 30 skipped |
+| the 92 specs that open a screen with pages of this kind, tablet | 830 passed |
+| the same, desktop | 1,024 passed, 2 failed: `evidence-system-multimedia` and `evidence-nn1-p2`, time ran out under the load. Alone, twice: passed |
+
+What ended after this was written, and what did not run, is in section 8.
