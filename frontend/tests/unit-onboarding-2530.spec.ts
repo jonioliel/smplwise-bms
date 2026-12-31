@@ -70,7 +70,7 @@ test.describe('when the shell shows it', () => {
   test('the route, its permission and its lazy chunk are wired; the landing only moves a DEFAULT landing, once per tab session', () => {
     const app = read('shell/sw-app.ts');
     expect(app).toContain("if (s[1] === 'onboarding') return html`<system-onboarding></system-onboarding>`;");
-    expect(app).toContain('if (firstLanding) void this.landOnOnboarding(target);');
+    expect(app).toContain('if (this.landDefault(target)) void this.landOnOnboarding(target);');
     expect(app).toContain("window.sessionStorage.getItem('arx.onboarding.landed') === '1'");
     expect(app).toContain('window.location.hash !== `#${target}`');
     expect(app).toContain('if (this.onboardingRow) return this.renderOnboardingRow();');
