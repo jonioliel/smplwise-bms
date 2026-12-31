@@ -1,4 +1,4 @@
-import { css, html, nothing } from 'lit';
+import { css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-button';
@@ -74,6 +74,10 @@ export class ShiftNowScreen extends ControlScreen {
   private summing = false;
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
+  /** SCREEN-FIXES-2880: the list of who is on shift always shows a person. What the cards under it gave up for that: 0 nothing, 1 they are short, 2 only a handover that
+   * waits for this reader is left, in one line, 3 none. `gaveFor`: the drawing it was measured for; in another one they start whole again. */
+  @state() private gave = 0;
+  private gaveFor = '';
   private readonly toaster = new ToastController(this, { ms: 3200 });
   private timer = 0;
   private edge = 0;
@@ -130,6 +134,8 @@ export class ShiftNowScreen extends ControlScreen {
     [data-team-hand]:not(.grow) .fit { flex: none; block-size: calc(var(--n) * 5rem + (var(--n) - 1) * var(--sw-s-2)); }
     .hand { --hv-lines: 3; flex: none; }
     :host([data-layout='mid']) .hand { --hv-lines: 2; }
+    :host .hand[data-short] { --hv-lines: 1; }
+    .hand > p { margin: 0; }
   `];
 
   connectedCallback() {
@@ -146,6 +152,26 @@ export class ShiftNowScreen extends ControlScreen {
     this.off?.();
     super.disconnectedCallback();
   }
+  protected willUpdate(changed: PropertyValues) {
+    super.willUpdate(changed);
+    const d = this.data;
+    const latest = this.cur?.latest;
+    const key = JSON.stringify([this.height, this.layout, latest?.id, latest?.can_read, this.alerts.length > 0, d && [this.mates(d).length, !!this.planned(d), d.teams.map((t) => [t.handovers?.length, !!t.next])]]);
+    if (key === this.gaveFor) return;
+    this.gaveFor = key;
+    this.gave = 0;
+  }
+  protected updated() {
+    super.updated();
+    this.makeRoom();
+    requestAnimationFrame(() => this.makeRoom()); // the pager draws itself a moment later and takes room from the rows
+  }
+  private makeRoom() {
+    const box = this.renderRoot.querySelector<HTMLElement>('[data-fit="mates"]');
+    const row = box?.firstElementChild as HTMLElement | null | undefined;
+    if (box && row?.offsetHeight && box.clientHeight < row.offsetHeight && this.gave < 3) this.gave += 1;
+  }
+
   /** A shift that ends before the next read is read again when it ends. */
   private watchEnd(d: ShiftNow) {
     window.clearTimeout(this.edge);
@@ -266,7 +292,7 @@ export class ShiftNowScreen extends ControlScreen {
     return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}</h2>
       ${mates.length ? this.fitList('mates', mates, (m) => html`<div class="mate" role="listitem"><sw-avatar name=${m.name} size="36" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto">${m.me ? tr('אני') : m.name}</strong><small class="cut">${tr('{t}, עד {h}', { t: m.team, h: m.until })}</small></span>
         ${m.me ? nothing : html`<sw-button iconOnly size="sm" icon="phone" label=${tr('חיוג אל {n}', { n: m.name })} @click=${() => void this.call(m)}></sw-button>`}</div>`) : html`<p class="note">${tr('אין עכשיו אף אחד במשמרת.')}</p>`}
-      ${next?.next ? html`<p class="next cut" title=${this.nextOf(next)}>${tr('הבאים ב{t}, {h}: {n}', { t: next.team.name, h: this.until(d, next.next.from), n: this.nextOf(next) || tr('עוד לא שובץ') })}</p>` : nothing}</section>`;
+      ${next?.next && this.gave < 3 ? html`<p class="next cut" title=${this.nextOf(next)}>${tr('הבאים ב{t}, {h}: {n}', { t: next.team.name, h: this.until(d, next.next.from), n: this.nextOf(next) || tr('עוד לא שובץ') })}</p>` : nothing}</section>`;
   }
   /** An event opens on a press; who may close it closes it on its own line. */
   private eventRow(d: ShiftNow, e: ShiftEvent, todo = false) {
@@ -305,18 +331,22 @@ export class ShiftNowScreen extends ControlScreen {
   private get due(): boolean {
     return this.cur?.access === 'site' && !!this.cur.latest?.can_read;
   }
+  private get siteHand() {
+    return this.cur?.access === 'site' ? this.cur.latest : null;
+  }
   private handCard() {
-    const h = this.cur?.access === 'site' ? this.cur.latest : null;
-    if (!h || !this.cur) return nothing;
+    const h = this.siteHand;
+    if (!h || !this.cur || this.gave > (h.can_read ? 2 : 1)) return nothing;
     // on a tablet it stands over the list of who is on shift: while it waits its key is in its head, and who read it already waits for the next drawing
-    const tight = this.layout === 'mid' && h.can_read;
+    const tight = (this.layout === 'mid' || this.gave > 0) && h.can_read;
     const ack = h.can_read ? html`<sw-button ?block=${!tight} variant="primary" icon="check" ?disabled=${this.busy} data-shift-ack @click=${() => void this.act(async () => { await acknowledgeHandover(h.id); void refreshShift(); await this.loadHandover(false); }, sh('acked'))}>${sh('ack')}</sw-button>` : nothing;
-    return html`<section class="card hand" data-hand><h2>${sh('handoverTitle')}${tight ? html`<small></small>${ack}` : nothing}</h2>${handoverView(h, this.cur.zone, { maxItems: 2, brief: tight })}
+    return html`<section class="card hand" data-hand ?data-short=${this.gave > 0}><h2>${sh('handoverTitle')}${tight ? html`<small></small>${ack}` : nothing}</h2>${this.gave > 1 ? html`<p class="cut" dir="auto">${h.notes || (h.items.length ? `${sh('itemsTitle')}: ${h.items.length}` : sh('noNotes'))}</p>` : handoverView(h, this.cur.zone, { maxItems: this.gave ? 0 : 2, brief: tight || this.gave > 0 })}
       ${tight ? nothing : ack}</section>`;
   }
   /** Every handover of the team's last two shifts. The one that is drawn above as the handover of the whole site is not said twice. */
-  private teamHand(d: ShiftNow) {
-    const site = this.cur?.access === 'site' ? this.cur.latest : null;
+  private teamHand(d: ShiftNow, gave = 0) {
+    if (gave > 1) return nothing;
+    const site = this.siteHand;
     const own = d.mine?.team_id;
     const all = d.teams.flatMap((t) => t.handovers ?? []).filter((h) => !site || h.notes !== site.notes || Math.abs(Date.parse(h.at) - Date.parse(site.created_at)) > 60_000)
       .sort((a, b) => Number(b.team_id === own) - Number(a.team_id === own) || Date.parse(b.at) - Date.parse(a.at));
@@ -325,7 +355,7 @@ export class ShiftNowScreen extends ControlScreen {
     const teamOf = (h: TeamHandover) => d.teams.find((t) => t.team.id === h.team_id)?.team.name ?? '';
     const many = new Set(all.map((h) => h.team_id)).size > 1;
     const head = (h: TeamHandover) => [many ? teamOf(h) : '', h.part_name, h.by?.name, this.until(d, h.at)].filter(Boolean).join(', ');
-    const rows = Math.min(all.length, this.layout === 'wide' && !site ? 2 : 1);
+    const rows = Math.min(all.length, this.layout === 'wide' && !site && !gave ? 2 : 1);
     return html`<section class="card ${phone ? 'grow' : ''}" data-team-hand style=${phone ? nothing : `--n: ${rows}`}><h2>${many || !all[0] ? tr('מסירות של הצוותים') : tr('המסירה של {t}', { t: teamOf(all[0]) })}<small>${all.length > 1 ? all.length : ''}</small></h2>
       ${this.fitList('hands', all, (h) => {
         const open = h.open_events.filter((e) => e.state === 'open').map((e) => e.title).join(', ');
@@ -373,19 +403,17 @@ export class ShiftNowScreen extends ControlScreen {
     const plan = this.plannedCard(d);
     const calm = box === nothing;
     const bare = !this.planned(d)?.items.length; // "nothing was planned" does not take the place of what waits for this reader
-    const hand = plan === nothing || (this.due && (calm || bare)) ? this.handCard() : nothing;
-    const under = !calm ? nothing : plan !== nothing ? plan : hand !== nothing ? this.teamHand(d) : nothing;
-    const third = !calm && plan !== nothing && hand === nothing ? plan : hand;
-    return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
+    const site = !!this.siteHand && (plan === nothing || (this.due && (calm || bare))); // its place is kept also when it gave its room up
+    const under = !calm ? nothing : plan !== nothing ? plan : site ? this.teamHand(d) : nothing;
+    const third = site ? this.handCard() : !calm && plan !== nothing ? (this.gave > 2 ? nothing : plan) : this.teamHand(d, this.gave);
+    return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}</div>`;
   }
   /** A wide screen has room for the third card in the first column; any other (up to a full screen of 1080) puts it under the events. An open alert takes that room: the card
    * then stays in the first column, and only a laptop leaves it out. */
   private wide(d: ShiftNow) {
     const box = this.alertBox(d.zone);
-    const hand = this.handCard();
-    const team = this.due ? nothing : this.teamHand(d);
-    const low = hand !== nothing && window.matchMedia(box === nothing ? '(max-height: 66em)' : '(max-height: 53em)').matches;
-    return html`<div class="col">${this.onShift(d)}${hand}${low ? nothing : team}</div><div class="col">${box}${this.eventsCard(d)}${low && box === nothing ? team : nothing}</div>`;
+    const low = !!this.siteHand && window.matchMedia(box === nothing ? '(max-height: 66em)' : '(max-height: 53em)').matches;
+    return html`<div class="col">${this.onShift(d)}${this.handCard()}${low || this.due ? nothing : this.teamHand(d, this.gave)}</div><div class="col">${box}${this.eventsCard(d)}${low && !this.due && box === nothing ? this.teamHand(d) : nothing}</div>`;
   }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
   private mine(d: ShiftNow) {

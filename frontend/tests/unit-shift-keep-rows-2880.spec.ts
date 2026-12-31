@@ -62,12 +62,12 @@ for (const [name, a, b] of TURNS)
     await turn(page, a, b, list, await next(card, list));
   });
 
-for (const [screen, id, low] of [['now', 'mates', 700], ['board', 'missing', 560]] as const)
+for (const [screen, id] of [['now', 'mates'], ['board', 'missing']] as const)
   test(`${screen}: the list "${id}" in a lower window`, async ({ page }) => {
     await open(page, [1440, 900], screen, { worst: true });
     const list = page.locator(`[data-fit="${id}"]`), card = page.locator('section', { has: list });
     await expect(list).toBeVisible({ timeout: 45_000 });
-    await turn(page, [1440, 900], [1440, low], list, await next(card, list));
+    await turn(page, [1440, 900], [1440, 560], list, await next(card, list));
   });
 
 const week = (page: Page) => page.locator('section[data-week]');
