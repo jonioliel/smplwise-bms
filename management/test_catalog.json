@@ -43679,7 +43679,7 @@
     "environment": null,
     "evidence": [],
     "executed_at": null,
-    "notes": "Registered 2026-12-31 for 2.87.1."
+    "notes": "Registered 2026-12-31 for 2.87.1. 2027-01-01: moved to 2.88."
   },
   {
     "id": "AT-FLAKY-WALL-PLAN-2880-1",
@@ -43751,7 +43751,7 @@
     "environment": null,
     "evidence": [],
     "executed_at": null,
-    "notes": "Registered 2026-12-31 for 2.87.1."
+    "notes": "Registered 2026-12-31 for 2.87.1. 2027-01-01: moved to 2.88."
   },
   {
     "id": "AT-SPECS-SKIP-SILENT-2880-1",

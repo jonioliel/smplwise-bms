@@ -57,6 +57,7 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 |---|---|---|
 | STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
 | ME-SNAPSHOT-WAIT-2880 | | not in 2.87.1: the version after it |
+| TIMING-LANE-GATE2-2880 | | not in 2.87.1: the version after it |
 | OLD-ROWS-NO-PRESS-2880 | `b259e92fc7` | |
 | RESIDENT-DANGER-2880 | `252faa1ad8` | a migration; waits for the owner too |
 
@@ -68,7 +69,7 @@ Not decided.
 
 - [x] 2.87.0 is published, and this branch holds `v2.87.0`
 - [x] every approved row is merged; the train is closed
-- [ ] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
+- [x] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
 - [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
 - [ ] the three specs of STEADY-SPECS-2880 ran on the server in the round: `evidence-mb-home-2500`, `evidence-tenants-payments-2690`, `layout-alarm-state-full-2870`
 - [ ] `test_tickets_list_statement_guard.py` ran on the server in the round (BOARD-CLOCK-TEST-2871)
@@ -78,10 +79,10 @@ Not decided.
 - [ ] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
 - [ ] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
 - [ ] `evidence-map-live-2820` on the three sizes, `evidence-plan-stills` on a development server, and the 73 specs of the map and of the wall display that did not run on the desktop on the branch ran in the round (MAP-NEW-PLAN-2871); then FLAKY-WALL-PLAN-2880 is closed in the registry
-- [ ] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is in the draft of the release message; the owner has seen it, or it is taken out
+- [x] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is taken out of the release message of 2.87.1; the owner is asked about it by itself
 - [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
-- [ ] the section of 2.87.1 in the changelog
-- [ ] the guide, its known limits, and `GUIDE_ALL_HE.html`
+- [x] the section of 2.87.1 in the changelog
+- [x] the guide, its known limits, and `GUIDE_ALL_HE.html`
 
 ## 6. The checks after each merge
 

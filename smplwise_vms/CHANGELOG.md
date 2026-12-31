@@ -1,5 +1,49 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.87.1 (pilot) - DRAFT - Corrections: the shift screens and the schedule editor
+
+תקציר: גרסת תיקון קטנה. במסכי המשמרת השורות נשארות על המסך כשמסובבים את המכשיר, ותמיד רואים מי במשמרת. עורך התזמונים לא נשאר נעול כשהשרת לא עונה. מי שכבר ב־2.87.0 לא צריך להפעיל מחדש את מערכת הבית.
+
+Summary: A small correction release. On the shift screens the rows stay on the screen when the device is turned, and whoever is on shift is always seen. The schedule editor does not stay locked when the server does not answer. From 2.87.0 the home system does not need another restart.
+
+### תוקן ושופר - Fixed and improved
+- אישור התראה: כשנכנסת התראה חדשה ברגע שלוחצים על אישור, הלחיצה לא מאשרת התראה אחרת. במים, בגנרטור ובמרכז ההתראות. בהתראות המשמרת זה עבד כך גם קודם. - Acknowledging an alert: when a new alert comes in at the moment you press acknowledge, the press does not acknowledge another alert. In water, the generator and the notification centre. The alerts of a shift worked this way before too.
+- מסכי המשמרת: כשמסובבים את המכשיר או משנים את גובה החלון, השורות שהסתכלתם עליהן נשארות על המסך. לפני התיקון הרשימה הייתה יכולה לעבור לאנשים אחרים. - The shift screens: when the device is turned or the height of the window changes, the rows you were looking at stay on the screen. Before the fix the list could move to other people.
+- "עכשיו" במשמרת: תמיד רואים לפחות אדם אחד, גם בחלון נמוך. לפני התיקון כרטיס המסירה תפס את המקום. - "Now" on shift: at least one person is always seen, also in a low window. Before the fix the handover card took the room.
+- מסירה שממתינה נראית תמיד: כשמחכה לכם מסירת משמרת לאישור, מסך "עכשיו" אומר את זה בכל מצב: גם בטלפון בלשוניות האחרות, גם כשיש התראה פתוחה וגם כשהמשמרת לא נטענה. לפני התיקון היו מצבים שבהם לא ראו כלום. - A handover that waits is always seen: when a shift handover waits for you to acknowledge it, the "now" screen says so in every state: also in the other tabs on a phone, with an open alert, and when the shift was not loaded. Before the fix there were states in which nothing was shown.
+- עורך התזמונים כשהשרת לא עונה: העורך כבר לא נשאר נעול. הוא נפתח בתוך דקה וחצי לכל היותר, ואומר שלא ידוע אם התזמון נשמר. אפשר לשמור שוב, ולא ייווצר תזמון כפול. - The schedule editor when the server does not answer: the editor no longer stays locked. It opens within a minute and a half at most, and says that it is not known whether the schedule was saved. You can save again, and it will not make a second schedule.
+- אין קשר לגלאי הבטיחות: בהגדרות ההתראות כבר לא כתוב שההתראה מצלצלת בלילה כשאין לה ערוץ פעיל. - No connection to the safety detectors: the notification settings no longer say that the alert rings at night when it has no active channel.
+- שמות של קומות: כשקומה לא מקושרת לקומה במפה, מי שיכול לשנות את השם שלה נקבע לפי הקומות שבהן נמצאים החדרים שלה. - Names of floors: when a floor is not linked to a floor of the map, who can change its name goes by the floors its rooms are on.
+- רשימות עם עמודים: גם בלקוחות, תחזוקה, גישה חיצונית, נוכחות, מולטימדיה וערכים לוועד, השורה שהסתכלתם עליה נשארת על המסך כשמסובבים את המכשיר או משנים את גודל החלון. - Lists with pages: also in customers, maintenance, external access, presence, multimedia and the values of a committee, the row you were looking at stays on the screen when the device is turned or the window is resized.
+- השורה המסומנת בטבלאות: כשעובדים עם המקלדת ופריט חדש נכנס מעל השורה המסומנת, הסימון נשאר על אותו פריט, ו־Enter פותח אותו. לפני התיקון היה יכול להיפתח פריט אחר. - The marked row in tables: when you work with the keyboard and a new item comes in above the marked row, the mark stays on the same item, and Enter opens it. Before the fix another item could open.
+- המסך שבחרתם נשאר: כשעוברים למסך אחר בזמן שהמערכת עוד נפתחת, הוא נשאר ולא מוחלף במסך הפתיחה. - The screen you chose stays: when you move to another screen while the system is still opening, it stays and the start screen does not take its place.
+- תוכנית חדשה של קומה: תוכנית שמתפרסמת בזמן שהמפה נטענת כבר לא מתפספסת. מסך קיר עובר אליה לבד, ומי שצופה במפה מקבל הודעה. - A new plan of a floor: a plan that is published while the map is loading is no longer missed. A wall display moves to it by itself, and whoever views the map gets a note.
+- סקירת המונים והתרשים: במסך מגע רחב השורה האחרונה בטבלת המונים מוצגת שלמה, ובטאבלט באנגלית הקישור לשינוי העץ בתרשים החשמל נשאר בתוך העמוד. - The meter overview and the diagram: on a wide touch screen the last row of the table of meters is shown whole, and on a tablet in English the link that changes the tree of the electricity diagram stays inside the page.
+- שמות של קומות וחדרים: שם שיש בו רק סימנים שלא רואים נחשב שם ריק. - Names of floors and rooms: a name that holds only signs nobody can see counts as an empty name.
+
+### מה משתנה לבד אחרי השדרוג - What changes by itself after the upgrade
+- ההגדרות, התזמונים וההרשאות שלכם לא משתנים. - Your settings, schedules and permissions do not change.
+
+### מגבלות ידועות - Known limits
+- אם יוצאים מעורך התזמונים אחרי שמירה בלי תשובה ומתחילים תזמון חדש, זו בקשה חדשה. קודם בודקים ברשימה אם הראשון נשמר. - If you leave the schedule editor after a save without an answer and start a new schedule, that is a new request. First check in the list whether the first one was saved.
+- אם מישהו מחק את התזמון לפני השמירה החוזרת, העורך ימשיך לומר שלא ידוע אם נשמר. - If somebody deleted the schedule before you save again, the editor goes on saying that it is not known whether it was saved.
+- לתזמון המהיר, להעתקה, לשחזור של תזמון ולתזמון ממסך הבית עדיין אין מגבלת זמן כשהשרת לא עונה. - The quick schedule, a copy, a restore of a schedule and a schedule from the home screen still have no time limit when the server does not answer.
+- בחלון נמוך, מסירת המשמרת יכולה להופיע כסימן בראש הרשימה במקום ככרטיס. לחיצה עליו מביאה למסך שבו קוראים ומאשרים אותה. - In a low window the shift handover can appear as a sign at the head of the list and not as a card. A press on it leads to the screen where it is read and acknowledged.
+- כשמסירת המשמרת עצמה לא נטענה, במחשב ובטאבלט עדיין לא כתוב שהיא לא נטענה. המסך מנסה שוב ברענון הבא. - When the shift handover itself was not loaded, a computer and a tablet still do not say so. The screen tries again at the next refresh.
+- כשהתראות נכנסות מהר יותר מאחת ל־0.7 שנייה, כפתור האישור ברשימה לא מגיב. פותחים את ההתראה ומאשרים בתוכה. - When alerts come in faster than one in 0.7 seconds, the acknowledge key in the list does not respond. Open the alert and acknowledge it there.
+- ההגנה מפני אישור של התראה אחרת עדיין לא קיימת ברשימות דומות: בתחזוקה, באירועי המשמרת, בבקשות ההחלפה בלוח המשמרות, בהודעות הנכנסות ובלוח הקיר בבית. שם, לחיצה ברגע שהרשימה זזה יכולה להגיע לשורה אחרת. - Similar lists are not protected in this way yet: maintenance, the events of a shift, the swap requests on the shift board, incoming messages and the wall panel at home. There, a press at the moment the list moves can reach another row.
+- במסך הגישה החיצונית, בחלון נמוך כמו מחשב נייד קטן או טאבלט לרוחב, כמעט לא נשאר מקום לרשימת הגישות, ובמיוחד כשטכנאים ממתינים לאישור. כך זה גם ב־2.87.0. - On the external access screen, in a low window such as a small laptop or a tablet on its side, almost no room is left for the list of accesses, and especially when technicians wait for approval. It is the same in 2.87.0.
+- שאר המגבלות של 2.87.0 נשארו. - The other limits of 2.87.0 remain.
+- הבדיקות לפני הפרסום נעשות על נתונים מומצאים, ולא באתר אמיתי. - The tests before the release are made on invented data, and not at a real site.
+
+### התקנה - Install
+- המערכת מגבה את עצמה לפני העדכון. לפני העדכון מורידים גם גיבוי ידני ובודקים שיש מקום פנוי. - The system makes a backup before the update. Before the update also download a manual backup and check that there is free space.
+- מי שכבר ב־2.87.0 והפעיל אחריה מחדש את מערכת הבית: אין עדכון לרכיב החיבור, ולא צריך להפעיל אותה שוב. מבנה הנתונים לא משתנה. - From 2.87.0, when the home system was restarted after it: the connection component is not updated, and the home system does not need another restart. The structure of the data does not change.
+- מי שמשדרג מגרסה קודמת מקבל גם את כל מה שב־2.87.0, וצריך להפעיל מחדש את מערכת הבית פעם אחת. קוראים קודם את ההודעה שלה, ובמיוחד את "מה משתנה לבד". - Whoever upgrades from an earlier version also gets everything in 2.87.0, and has to restart the home system once. First read its notes, and especially "What changes by itself".
+- מרעננים כל דף של המערכת שנשאר פתוח, גם במסכים קבועים ובטלפונים. - Refresh every page of the system that was left open, also on fixed screens and phones.
+- יוצרים גיבוי חדש ומורידים אותו. - Make a new backup and download it.
+- פותחים את מסך המשמרת בטלפון, עוברים לעמוד השני ומסובבים את המכשיר. אותם אנשים נשארים על המסך. - Open the shift screen on a phone, go to the second page and turn the device. The same people stay on the screen.
+
 ## 2.87.0 (pilot) - 2026-12-31 - A schedule on a whole floor, sub-area or room, the state of the alarm on a wall screen, and who receives in WhatsApp
 
 תקציר: תזמון אחד מפעיל קומה, תת אזור או חדר שלם, כולל הדלקת מזגנים. מסך קיר מראה אם האזעקה דרוכה. בוחרים מי מקבל התראות בוואטסאפ. ההתראה על ניתוק של גלאי הבטיחות מגיעה גם למי שבמשמרת. אחרי העדכון מפעילים מחדש את מערכת הבית פעם אחת.
