@@ -469,6 +469,8 @@ interface WriteOptions {
   confirm_lowering?: boolean;
   alarm_code?: string | null;
   client_request_id?: string;
+  /** SCREEN-FIXES-2880: how long the answer is waited for, in ms (none: for ever) */
+  timeoutMs?: number;
 }
 
 export type CreateResult = { schedule: Schedule; op_id: string } | ScheduleUnknown;
@@ -590,23 +592,23 @@ export function getConditionCandidates(query: { q?: string; domain?: ConditionCa
   return isApi() ? get(`schedules/condition-candidates${qs(query)}`) : demoStore().then((s) => s.conditionCandidates(query));
 }
 
-export function previewSchedule(draft: ScheduleDraft, scheduleId: string | null = null, count = 5): Promise<PreviewResult> {
-  return isApi() ? post<PreviewResult>('schedules/preview', { draft, schedule_id: scheduleId, count }) : demoStore().then((s) => s.preview(draft, scheduleId, count));
+export function previewSchedule(draft: ScheduleDraft, scheduleId: string | null = null, count = 5, timeoutMs?: number): Promise<PreviewResult> {
+  return isApi() ? post<PreviewResult>('schedules/preview', { draft, schedule_id: scheduleId, count }, { timeoutMs }) : demoStore().then((s) => s.preview(draft, scheduleId, count));
 }
 
 export function createSchedule(draft: ScheduleDraft, opts: WriteOptions & { enabled?: boolean } = {}): Promise<CreateResult> {
   const body = { draft, enabled: opts.enabled ?? true, client_request_id: rid(opts), confirm_lowering: opts.confirm_lowering ?? false, alarm_code: opts.alarm_code ?? null };
-  return isApi() ? post<CreateResult>('schedules', body) : demoStore().then((s) => s.create(draft, body.enabled, body.confirm_lowering));
+  return isApi() ? post<CreateResult>('schedules', body, { timeoutMs: opts.timeoutMs }) : demoStore().then((s) => s.create(draft, body.enabled, body.confirm_lowering));
 }
 
-export function updateSchedule(id: string, draft: ScheduleDraft, baseRevision: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule; op_id: string }> {
+export function updateSchedule(id: string, draft: ScheduleDraft, baseRevision: string, opts: WriteOptions = {}): Promise<{ schedule: Schedule; op_id: string }> { // SCREEN-FIXES-2880: a repeated client_request_id may answer `status: unknown` (isScheduleUnknown)
   const body = { draft, base_revision: baseRevision, client_request_id: rid(opts), confirm_lowering: opts.confirm_lowering ?? false, alarm_code: opts.alarm_code ?? null };
-  return isApi() ? put(`schedules/${enc(id)}`, body) : demoStore().then((s) => s.update(id, draft, baseRevision, body.confirm_lowering));
+  return isApi() ? put(`schedules/${enc(id)}`, body, { timeoutMs: opts.timeoutMs }) : demoStore().then((s) => s.update(id, draft, baseRevision, body.confirm_lowering));
 }
 
 export function setScheduleEnabled(id: string, enabled: boolean, opts: WriteOptions = {}): Promise<{ schedule: Schedule; changed: boolean }> {
   const body = { client_request_id: rid(opts), confirm_lowering: opts.confirm_lowering ?? false, alarm_code: opts.alarm_code ?? null };
-  return isApi() ? post(`schedules/${enc(id)}/${enabled ? 'enable' : 'disable'}`, body) : demoStore().then((s) => s.setEnabled(id, enabled, body.confirm_lowering));
+  return isApi() ? post(`schedules/${enc(id)}/${enabled ? 'enable' : 'disable'}`, body, { timeoutMs: opts.timeoutMs }) : demoStore().then((s) => s.setEnabled(id, enabled, body.confirm_lowering));
 }
 
 export function runSchedule(id: string, slotIndex: number | null, opts: WriteOptions & { skip_conditions?: boolean; confirm?: boolean } = {}): Promise<{ run_id: string; note: string }> {
@@ -616,7 +618,7 @@ export function runSchedule(id: string, slotIndex: number | null, opts: WriteOpt
 
 export function splitSchedule(id: string, baseRevision: string, days: DayId[], name: string | null = null, opts: WriteOptions = {}): Promise<{ original: Schedule; created: Schedule } | ScheduleUnknown> {
   const body = { base_revision: baseRevision, days, name, confirm: true, client_request_id: rid(opts) };
-  return isApi() ? post(`schedules/${enc(id)}/split`, body) : demoStore().then((s) => s.split(id, baseRevision, days, name));
+  return isApi() ? post(`schedules/${enc(id)}/split`, body, { timeoutMs: opts.timeoutMs }) : demoStore().then((s) => s.split(id, baseRevision, days, name));
 }
 
 export function deleteSchedule(id: string, baseRevision: string, opts: WriteOptions = {}): Promise<{ trash_id: string; expires_at: string }> {
