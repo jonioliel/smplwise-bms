@@ -185,6 +185,7 @@ export class ShiftNowScreen extends ControlScreen {
     const n = ++this.reads.now;
     void this.loadAlerts();
     if (canNav('reports.shift')) void this.loadHandover(first || !this.summary); // figures that did not come are asked for again
+    else this.cur = null;
     try {
       const d = await shiftArea.now();
       if (n !== this.reads.now) return true;
@@ -223,7 +224,10 @@ export class ShiftNowScreen extends ControlScreen {
     const figures = summary && !this.summing; // one that is slower than the refresh is waited for, never asked for again meanwhile
     if (figures) this.summing = true;
     try {
-      const cur = await shiftCurrent();
+      const cur = await shiftCurrent().catch((e: unknown) => {
+        if (n === this.reads.hand && e instanceof ApiError && (e.status === 403 || e.status === 404)) this.cur = null; // the screen follows the answer of the server
+        throw e;
+      });
       if (n === this.reads.hand) this.cur = cur; // else a later read answered already
       if (figures) this.summary = await shiftSummary({ from: cur.draft.from });
       if (n === this.reads.hand) this.handFailed = false;
@@ -287,11 +291,11 @@ export class ShiftNowScreen extends ControlScreen {
     return t.next?.people.length ? t.next.people.map((p) => p.name).join(', ') : '';
   }
 
-  private onShift(d: ShiftNow) {
+  private onShift(d: ShiftNow, left = false) {
     const mates = this.mates(d);
     const next = d.teams.find((t) => t.team.id === d.mine?.team_id && t.next) ?? d.teams.find((t) => t.next);
     const short = d.teams.reduce((n, t) => n + (t.slot?.missing ?? 0) + t.also.reduce((k, s) => k + s.missing, 0), 0);
-    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}${this.gave > 2 && this.due ? this.waits(!!short) : nothing}</h2>
+    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}${(left || this.gave > 2) && this.due ? this.waits(!!short) : nothing}</h2>
       ${mates.length ? this.fitList('mates', mates, (m) => html`<div class="mate" role="listitem"><sw-avatar name=${m.name} size="36" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto">${m.me ? tr('אני') : m.name}</strong><small class="cut">${tr('{t}, עד {h}', { t: m.team, h: m.until })}</small></span>
         ${m.me ? nothing : html`<sw-button iconOnly size="sm" icon="phone" label=${tr('חיוג אל {n}', { n: m.name })} @click=${() => void this.call(m)}></sw-button>`}</div>`) : html`<p class="note">${tr('אין עכשיו אף אחד במשמרת.')}</p>`}
       ${next?.next && this.gave < 3 ? html`<p class="next cut" title=${this.nextOf(next)}>${tr('הבאים ב{t}, {h}: {n}', { t: next.team.name, h: this.until(d, next.next.from), n: this.nextOf(next) || tr('עוד לא שובץ') })}</p>` : nothing}</section>`;
@@ -300,6 +304,10 @@ export class ShiftNowScreen extends ControlScreen {
   private waits(tight: boolean) {
     const said = `${sh('handoverTitle')}: ${sh('stWaiting')}`;
     return html`<a class="tag" data-tone="warn" data-hand-waits href="#/shift/now?view=full" title=${said} aria-label=${said}><sw-icon name="clock" size="16"></sw-icon>${tight ? nothing : sh('handoverTitle')}</a>`;
+  }
+  /** The same sign where the list of who is on shift is not drawn: the two other parts of a phone, and a shift that could not be read. */
+  private waitsAlone() {
+    return this.due ? html`<div class="rows">${this.waits(false)}</div>` : nothing;
   }
   /** An event opens on a press; who may close it closes it on its own line. */
   private eventRow(d: ShiftNow, e: ShiftEvent, todo = false) {
@@ -413,7 +421,7 @@ export class ShiftNowScreen extends ControlScreen {
     const site = !!this.siteHand && (plan === nothing || (this.due && (calm || bare))); // its place is kept also when it gave its room up
     const under = !calm ? nothing : plan !== nothing ? plan : site ? this.teamHand(d) : nothing;
     const third = site ? this.handCard() : !calm && plan !== nothing ? (this.gave > 2 ? nothing : plan) : this.teamHand(d, this.gave);
-    return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}</div>`;
+    return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d, !site)}${third}</div>`; // left out for the plan: the sign says that it waits
   }
   /** A wide screen has room for the third card in the first column; any other (up to a full screen of 1080) puts it under the events. An open alert takes that room: the card
    * then stays in the first column, and only a laptop leaves it out. */
@@ -449,7 +457,7 @@ export class ShiftNowScreen extends ControlScreen {
         <shift-team-setup ?phone=${phone} .open=${this.setup} today=${d ? todayIn(d.zone, Date.parse(d.at)) : todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone)} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void refreshShiftAccess().then(() => this.load(true)); }}></shift-team-setup>${toast}`;
     }
     if (!d) {
-      return html`<sw-page heading=${tr('עכשיו')} data-shift-now>${this.error && !this.denied ? this.alertBox(Intl.DateTimeFormat().resolvedOptions().timeZone) : nothing}${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>` : this.error ? html`<sw-state-panel state="error" heading=${tr('המשמרת לא נטענה')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(true); }}></sw-state-panel>`
+      return html`<sw-page heading=${tr('עכשיו')} data-shift-now>${this.error || this.denied ? this.waitsAlone() : nothing}${this.error && !this.denied ? this.alertBox(Intl.DateTimeFormat().resolvedOptions().timeZone) : nothing}${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>` : this.error ? html`<sw-state-panel state="error" heading=${tr('המשמרת לא נטענה')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(true); }}></sw-state-panel>`
         : html`<div class="body"><div class="sk" role="status" aria-busy="true" aria-label=${tr('עכשיו')}></div>${phone ? nothing : html`<div class="sk"></div>`}</div>`}</sw-page>${toast}`;
     }
     const asked = SHIFT_NOW_VIEWS.find((v) => v.id === (this.view || this.params.get('view')))?.id ?? 'mine';
@@ -463,7 +471,7 @@ export class ShiftNowScreen extends ControlScreen {
       ${site && !phone ? html`<sw-button slot="actions" icon="history" data-history @click=${() => { this.history = true; }}>${sh('history')}</sw-button>` : nothing}
       ${ends ? html`<sw-button slot="actions" icon="check" data-end @click=${() => void this.endShift()}>${sh('endShift')}</sw-button>` : nothing}
       ${d.events.can_record ? html`<sw-button slot="primary" variant="primary" icon="plus" data-new-event @click=${() => { this.event = null; this.writing = true; }}>${tr('אירוע חדש')}</sw-button>` : nothing}
-      ${this.unread(d)}${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
+      ${this.unread(d)}${phone && asked !== 'summary' ? this.waitsAlone() : nothing}${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
       <div class="body" ?data-planned=${!!this.planned(d)}>${parts}</div></sw-page>
       <shift-team-handover ?phone=${phone} .handover=${this.handed?.h ?? null} .head=${this.handed?.head ?? ''} @close=${() => { this.handed = null; }}></shift-team-handover>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>

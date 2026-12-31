@@ -64,6 +64,82 @@ for (const [people, o] of [['nobody is missing', {}], ['workers are missing', { 
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('view=full');
   });
 
+// In every size, with and without an open alert and a plan, a handover that waits for this reader is on the screen: its card with its key, or a sign. Never both, never neither.
+for (const [width, height] of [[1440, 900], [1440, 480], [1024, 768], [1024, 600], [844, 390], [390, 844], [360, 640]] as const)
+  for (const alert of [undefined, 'waiting'] as const)
+    for (const planned of [false, true])
+      test(`a handover that waits is said, ${width}x${height}${alert ? ', an open alert' : ''}${planned ? ', a plan' : ''}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await serveApp(page, NOW);
+        await installShiftArea(page, { due: true, planned, alert });
+        await page.goto(`${ORIGIN}/?scheme=light#/shift/now`);
+        const card = page.locator('[data-hand] [data-shift-ack]'), sign = page.locator('[data-hand-waits]');
+        await expect(card.or(sign)).toBeInViewport({ ratio: 1, timeout: 45_000 });
+        if (width > 640) return void (await column(page), await expect(card.or(sign)).toBeInViewport({ ratio: 1 }));
+        await expect(sign, 'the first part of a phone').toBeInViewport({ ratio: 1 });
+        const part = async (id: string) => page.evaluate((id) => { location.hash = `#/shift/now?view=${id}`; }, id);
+        await part('events');
+        await expect(page.locator('[data-events]')).toBeVisible();
+        await expect(sign).toBeInViewport({ ratio: 1 });
+        await part('summary');
+        await expect(card, 'the part with the card').toBeInViewport({ ratio: 1 });
+        await expect(sign).toHaveCount(0);
+      });
+
+test('a shift that could not be read still says that a handover waits', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await serveApp(page, NOW);
+  await installShiftArea(page, { due: true, fail: ['now'] });
+  await page.goto(`${ORIGIN}/?scheme=light#/shift/now`);
+  await expect(page.locator('sw-state-panel[state="error"]')).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('[data-hand-waits]')).toBeInViewport({ ratio: 1 });
+});
+
+/** Other answers of the server from now on: 403 for the shift, and with `hand` for the handovers. */
+async function refuse(page: Page, hand?: 'refused') {
+  const no = { status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', user_message: 'x', retryable: false, correlation_id: '', details: {} }) };
+  await page.route('**/api/v1/shift/now', (r) => r.fulfill(no));
+  if (hand === 'refused') await page.route('**/api/v1/shift-handovers/**', (r) => r.fulfill(no));
+}
+for (const [name, due, hand] of [['a handover waits', true, undefined], ['none waits', false, undefined], ['no handovers', true, 'refused']] as const)
+  test(`the page follows the answer of the server (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await serveApp(page, NOW);
+    await installShiftArea(page, { due });
+    await refuse(page, hand);
+    const read = page.waitForResponse('**/api/v1/shift-handovers/current');
+    await page.goto(`${ORIGIN}/?scheme=light#/shift/now`);
+    await read;
+    await expect(page.locator('shift-now sw-state-panel[state="forbidden"]')).toBeVisible({ timeout: 45_000 });
+    const sign = page.locator('[data-hand-waits]');
+    if (!due || hand) return void (await page.waitForTimeout(500), await expect(sign).toHaveCount(0)); // spec-wait: a sign that must not come has no event
+    await expect(sign).toBeInViewport({ ratio: 1 });
+    await sign.click();
+    await expect(page.locator('live-shift [data-shift-ack]'), 'the page that it opens').toBeVisible();
+    await expect(page.locator('live-shift [data-state="forbidden"]')).toHaveCount(0);
+  });
+
+test('the page follows the answer of the server at every reading', async ({ page }) => {
+  await open(page, 1024, 768, { due: true });
+  await expect(page.locator('[data-hand]')).toBeVisible();
+  await refuse(page, 'refused');
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(page.locator('shift-now sw-state-panel[state="forbidden"]')).toBeVisible();
+  await expect(page.locator('[data-hand], [data-hand-waits]')).toHaveCount(0);
+});
+
+// The code before drew the people of this window whole and left the handover out without a word: only the sign is missing there.
+test('a tablet with an open alert and a plan: the handover that waits for this reader has no card, and a sign says so', async ({ page }) => {
+  await open(page, 1024, 768, { due: true, planned: true, alert: 'waiting' });
+  await expect(page.locator('[data-shift-alert]')).toBeVisible();
+  await expect(page.locator('section[data-planned]')).toBeVisible();
+  expect((await column(page)).people, 'people are seen, with the sign and without it').toBeGreaterThan(0);
+  await expect(page.locator('[data-hand]')).toHaveCount(0);
+  await expect(page.locator('[data-hand-waits]')).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-hand-waits]').click();
+  await expect(page.locator('[data-shift-ack]')).toBeVisible();
+});
+
 test('a handover that was read leaves without a sign', async ({ page }) => {
   await open(page, 1440, 480, {});
   expect((await column(page)).people).toBeGreaterThan(0);
