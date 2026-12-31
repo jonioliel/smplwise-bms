@@ -208,6 +208,17 @@ async function noScroll(page: Page) {
   expect(r.panels, 'no panel overflows').toEqual([]);
 }
 
+/** The list of the demands was measured at the size its panel has now, and the page that size asks for was read and is drawn. Until then the page
+ * of the size before is on the screen, so a look at the list right after a new height says nothing. */
+async function fitted(page: Page) {
+  await expect.poll(() => scr(page).evaluate(async (host) => {
+    const el = host as HTMLElement & { updateComplete: Promise<boolean>; chargesFit: { of: string; busy: boolean }; listDone: number; seq: { list: number } };
+    const box = el.shadowRoot!.querySelector('[data-charges]')!.getBoundingClientRect();
+    await el.updateComplete;
+    return el.chargesFit.of.startsWith(`${Math.round(box.width)}x${Math.round(box.height)}|`) && !el.chargesFit.busy && el.listDone === el.seq.list;
+  }), { message: 'the demands follow the height of their panel', timeout: 15_000 }).toBe(true);
+}
+
 async function toUnit(page: Page) {
   if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
 }
@@ -288,7 +299,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
       await expect(open_).toHaveAttribute('data-payments-picture', chosen);
       for (const height of [590, 650, 900, 650]) {
         await page.setViewportSize({ width: 1366, height });
-        await page.waitForTimeout(700);
+        await fitted(page);
         expect(await ids(), `the first demand is seen at ${height}`).toContain(seen[0]);
         await expect(open_).toHaveAttribute('data-payments-picture', chosen);
       }
@@ -319,7 +330,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await card.locator('[data-means]').getByText('מזומן').click();
     await card.locator('input[data-reference]').fill('קבלה 77');
     await expect(s.locator('[data-notice]')).toHaveCount(0, { timeout: 10_000 });
-    await page.waitForTimeout(700);
+    await fitted(page);
     await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
     await expect(card.locator('input[data-reference]')).toHaveValue('קבלה 77');
     expect((await ids())[0], 'the same page as before the notice').toBe(seen[0]);
