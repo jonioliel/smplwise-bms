@@ -209,8 +209,9 @@ def flag_changed() -> None:
 # ---------------------------------------------------------------- roles and the administrative rule
 
 def role_refusal(conn, role_id: str) -> str | None:
-    """Why a role can never be bound to a local identity (owner answer Q3: any role except system_admin - and so no role
-    carrying a system permission, which only system_admin holds, or identity.local.manage); None when it may be."""
+    """Why a role can never be bound to a local identity: a custom role that carries a system permission or identity.local.manage. None
+    when it may be. ARX-SYSTEM-ADMIN-2860 (owner, 2026-12-29, instead of answer Q3): system_admin itself may - who gives it, and from
+    where, is services/arx_admins.refuse_appointment."""
     from ..rbac import all_roles
     from .rbac_admin import SYSTEM_PERMISSIONS
 
@@ -218,7 +219,7 @@ def role_refusal(conn, role_id: str) -> str | None:
     if role_id not in roles:
         return "role_unknown"
     if role_id == "system_admin":
-        return "system_admin_not_allowed"
+        return None
     if set(roles[role_id]) & (set(SYSTEM_PERMISSIONS) | {"identity.local.manage"}):
         return "system_permission_not_allowed"
     return None
@@ -346,6 +347,7 @@ class _Cache(SessionCache[LocalSession]):
     def drop(self, sid_hash: str) -> None:
         with self._lock:
             self._by_sid.pop(sid_hash, None)
+            self._known.pop(sid_hash, None)
 
     def drop_chains(self, chains: set[str]) -> None:
         with self._lock:
@@ -423,9 +425,17 @@ def _principal_of_row(row, factor_ok: bool) -> Principal:
                      source="local", via="cookie", factor_ok=factor_ok)
 
 
-def _gate_for(conn, user_id: str, must_change: bool) -> str:
+def _gate_for(conn, user_id: str, must_change: bool, factor_shown: bool) -> str:
+    """What this sign-in may do: "" everything the person holds, "change" only choose a password, "enrol" only set up the second factor.
+    ARX-SYSTEM-ADMIN-2860: a system administrator gets in only with the factor shown in this very sign-in, whatever the policy says, and only
+    while he has one: a factor that is gone was shown by nobody. The browser, the app and the saved sign-in of the app all ask here."""
     if must_change:
         return "change"
+    if not factor_shown or not has_factor(conn, user_id):
+        from ..rbac import is_system_admin
+
+        if is_system_admin(conn, user_id):
+            return "enrol"
     if not has_factor(conn, user_id) and factor_policy_required(conn, user_id):
         return "enrol"
     return ""
@@ -439,7 +449,7 @@ def _session_from_row(conn, row) -> LocalSession:
     return LocalSession(sid_hash=row["sid_hash"], principal=_principal_of_row(row, bool(row["factor_at"])), user_id=row["user_id"],
                         chain_id=row["chain_id"], kind=row["kind"], expires_at=epoch(row["expires_at"]), idle_expires_at=epoch(row["idle_expires_at"]),
                         created_at=epoch(row["created_at"]), chain_started_at=epoch(row["chain_started_at"]), last_used_at=epoch(row["last_used_at"]),
-                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"])), loaded_at=time.time(),
+                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"]), bool(row["factor_at"])), loaded_at=time.time(),
                         support=support_windows.is_support_user(conn, row["user_id"]))
 
 
@@ -748,7 +758,7 @@ def still_live(principal: Principal, conn_like: Any) -> bool:
 
 def holds_live_cookie(cookie_value: str | None) -> bool:
     """body_limit's credential tier: memory only, never an authentication."""
-    return bool(cookie_value and cookie_value.startswith(COOKIE_PREFIX) and CACHE.peek_live(sid_hash_of(cookie_value)))
+    return bool(cookie_value and cookie_value.startswith(COOKIE_PREFIX) and CACHE.known(sid_hash_of(cookie_value)))
 
 
 # ---------------------------------------------------------------- revocation
@@ -1078,13 +1088,26 @@ class Pending:
     created: float
     attempts: int = 0
     meta: dict[str, str] = field(default_factory=dict)
+    password: str = ""  # PASSWORD-CHANGE-2860: which stored password the first step was answered with (`password_mark`)
 
 
 _pending: dict[str, Pending] = {}
 _pending_lock = threading.Lock()
 
 
-def new_pending(user_id: str, meta: dict[str, str]) -> str:
+def password_mark(conn: Any, user_id: str) -> str:
+    """PASSWORD-CHANGE-2860: names the password stored now without holding anything of it; "" = none."""
+    row = conn.execute("SELECT password_hash FROM auth_local_credentials WHERE user_id = ?", (user_id,)).fetchone()
+    return hashlib.sha256(row["password_hash"].encode("utf-8")).hexdigest() if row is not None and row["password_hash"] else ""
+
+
+def pending_holds(conn: Any, p: Pending) -> bool:
+    """The second step continues the password that was typed: a password set since then starts over. Call it inside the write transaction that
+    completes the sign-in."""
+    return bool(p.password) and p.password == password_mark(conn, p.user_id)
+
+
+def new_pending(user_id: str, meta: dict[str, str], password: str) -> str:
     pid = secrets.token_urlsafe(32)
     now = time.time()
     with _pending_lock:
@@ -1095,7 +1118,7 @@ def new_pending(user_id: str, meta: dict[str, str]) -> str:
                 _pending.pop(k, None)
         for k in [k for k, v in _pending.items() if v.user_id == user_id]:
             _pending.pop(k, None)  # one open second step per user
-        _pending[pid] = Pending(user_id=user_id, ip=meta.get("client_ip", ""), created=now, meta=dict(meta))
+        _pending[pid] = Pending(user_id=user_id, ip=meta.get("client_ip", ""), created=now, meta=dict(meta), password=password)
     return pid
 
 
@@ -1179,7 +1202,6 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
     """Every tier, then the password, in the order that keeps every refusal alike from outside. Blocking (database, hashing)."""
     from . import support_windows
     from . import local_passwords as lp
-    from . import second_factor as sf
     from .ha_user_auth import REFUSAL_AUDITS, _record_sign_in, mask_address, request_meta
 
     meta = request_meta(conn_like)
@@ -1297,13 +1319,36 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
         if ok:  # passkeys-only: the same uniform 401 as any failed sign-in; the audit tier stays distinct for the managers
             return fail("passkey_only", user_id=uid)
         return fail("password" if usable else ("support_window_closed" if window_over else "disabled" if not user["active"] else "no_password"), user_id=uid)
-    # success
+    # success, when the account is still what it was when the password was checked (PASSWORD-CHANGE-2860)
+    principal = Principal(user_id=uid, username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
+    result = _complete_password_step(db, settings, conn_like, user, password, meta, base_sleep, request_id)
+    if result is None:
+        return fail("password", user_id=uid)  # outside the transaction: it writes its own audit row
     TIERS.acct_clear(uname, ip)
+    if result.status == "session":
+        _record_sign_in(db, principal, meta)
+    return result
+
+
+def _complete_password_step(db: Any, settings: Settings, conn_like: Any, user: Any, password: str, meta: dict[str, str], base_sleep: float,
+                            request_id: str | None) -> SignInResult | None:
+    """The sign-in after a right password, in one write transaction: a session, or the open second step. None = the account changed since
+    `user` was read (another password, switched off, deleted), and nothing was written."""
+    from . import local_passwords as lp
+    from . import second_factor as sf
+    from .ha_user_auth import mask_address
+
+    uid, now = user["id"], time.time()
+    masked = mask_address(meta.get("client_ip", ""))
     principal = Principal(user_id=uid, username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
     with db.connection(label="local sign-in success") as conn:
+        current = conn.execute("""SELECT u.active, u.deleted_at, c.password_hash, c.must_change FROM users u JOIN auth_local_credentials c ON c.user_id = u.id
+                                  WHERE u.id = ?""", (uid,)).fetchone()
+        if current is None or not current["active"] or current["deleted_at"] or current["password_hash"] != user["password_hash"]:
+            return None
         if lp.needs_rehash(user["password_hash"], int(user["params_version"] or 1)):
             phc, version = lp.hash_password(password)
-            conn.execute("UPDATE auth_local_credentials SET password_hash = ?, params_version = ? WHERE user_id = ?", (phc, version, uid))
+            conn.execute("UPDATE auth_local_credentials SET password_hash = ?, params_version = ? WHERE user_id = ? AND password_hash = ?", (phc, version, uid, user["password_hash"]))
             _audit(conn, actor=principal, action="auth.local.password.rehashed", decision="allowed", details={"params_version": version})
         conn.execute("""UPDATE auth_local_credentials SET failed_count = 0, last_failed_at = NULL, delay_until = NULL, last_sign_in_at = ?,
                         last_sign_in_from = ?, updated_at = ? WHERE user_id = ?""",
@@ -1315,7 +1360,7 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
         admin = holds_admin(conn, uid)
         required = factor_policy_required(conn, uid)
         if totp or passkey:
-            pid = new_pending(uid, meta)
+            pid = new_pending(uid, meta, password_mark(conn, uid))
             methods = tuple(m for m, on in (("totp", totp), ("passkey", passkey)) if on)
             _audit(conn, actor=principal, action="auth.local.second_factor.required", decision="allowed", details={"ip": masked, "methods": list(methods)},
                    request_id=request_id)
@@ -1323,9 +1368,8 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
         value, s = create_session(conn, settings, conn_like, uid, factor=False, meta=meta)
         _audit(conn, actor=principal, action="auth.local.sign_in.succeeded", decision="allowed",
                details={"kind": s.kind, "ip": masked, "country": meta.get("country", ""), "factor": "none", "id": public_id(s.chain_id)}, request_id=request_id)
-    _record_sign_in(db, principal, meta)
     return SignInResult(status="session", cookie=value, session=s, sleep_s=base_sleep,
-                        second_factor="enroll_required" if (admin or required) else "none", must_change=bool(user["must_change"]),
+                        second_factor="enroll_required" if (admin or required) else "none", must_change=bool(current["must_change"]),
                         user={"id": uid, "username": user["username"], "display_name": user["display_name"], "source": "local"})
 
 
@@ -1346,7 +1390,7 @@ def second_factor_step(db: Any, settings: Settings, conn_like: Any, pid: str | N
         user = conn.execute("SELECT id, username, display_name, active, deleted_at FROM users WHERE id = ? AND source = 'local'", (p.user_id,)).fetchone()
         from . import support_windows
 
-        if user is None or not user["active"] or user["deleted_at"] or support_windows.time_left(conn, user["id"]) == 0:
+        if user is None or not user["active"] or user["deleted_at"] or support_windows.time_left(conn, user["id"]) == 0 or not pending_holds(conn, p):
             drop_pending(pid)
             raise ApiError(401, "second_factor_expired", PENDING_EXPIRED_HE)
         principal = Principal(user_id=user["id"], username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
@@ -1506,6 +1550,7 @@ def change_password(conn, settings: Settings, conn_like: Any, s: LocalSession, c
     conn.execute("UPDATE auth_local_credentials SET password_hash = ?, params_version = ?, set_at = ?, set_by = 'self', must_change = 0, updated_at = ? WHERE user_id = ?",
                  (phc, version, iso(now), iso(now), uid))
     invalidate_links(conn, uid)
+    drop_pending_of(uid)  # PASSWORD-CHANGE-2860: an open second step ends, as with a link and an administrator's change
     ended = revoke_user_sessions(conn, uid, "password_changed", keep_chain=s.chain_id)
     # XSECFOLLOW-297: every phone of the user loses its device token and push registration - also the phone the change was made from:
     # its kept session re-registers the same install on the next presence call (contract section 1)

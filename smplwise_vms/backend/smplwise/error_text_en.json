@@ -1,4 +1,9 @@
 {
+"הכתובת השתנתה - יש להזין את אסימון הגישה מחדש.": "The address has changed - enter the access token again.",
+"שיוך של התקן לאזור נעשה רק על ידי משתמש של מערכת הבית.": "Only a user of the home system can assign a device to an area.",
+"הערכים לדחיפת ההתראות מוצגים רק מתוך הרשת של הבניין.": "The values for pushed alerts are shown only from the building's own network.",
+"אין תפקיד שמחכה להחלטה.": "No role waits for a decision.",
+"אי אפשר לכבות מכאן את משתמשי Arx: גם הכניסה שלך עוברת דרכם.": "The Arx users cannot be turned off from here: you sign in as one of them too.",
 "הרשימה אינה תקינה.": "The list is not valid.",
 "רשימת מקורות החדשות אינה תקינה.": "The list of news sources is not valid.",
 "יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.": "Enter an amount above zero, with up to two digits after the decimal point.",
@@ -118,6 +123,7 @@
 "אי אפשר להציע לפי השדה הזה (אין לאדם ערך תקין בו, או שהוא שדה ייחודי).": "Suggestions cannot be made from this field (the person has no valid value in it, or it is a unique field).",
 "אי אפשר להשאיר תזמון בלי שם.": "A schedule cannot be left without a name.",
 "אי אפשר להשבית את המשתמש שלך.": "You cannot disable your own user.",
+"את הסיסמה שלך מחליפים ב\"החשבון שלי\", עם הסיסמה הנוכחית.": "You change your own password in \"My account\", with the current password.",
 "אי אפשר למחוק את המשתמש שלך.": "You cannot delete your own user.",
 "אי אפשר למחוק שדה או קבוצה קיימים - אפשר רק להשבית אותם.": "An existing field or group cannot be deleted - it can only be disabled.",
 "אי אפשר לערוך אירוע במצב הזה.": "An event can't be edited in this state.",
@@ -2622,7 +2628,14 @@
 "הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers.",
 "תת האזור לא נמצא.": "The sub-area was not found.",
 "כבר יש בקומה תת אזור בשם הזה.": "The floor already has a sub-area with this name.",
+"כבר יש קומה בשם הזה.": "There is already a floor with this name.",
+"כבר יש בקומה הזאת חדר בשם הזה.": "This floor already has a room with this name.",
+"כבר יש חדר בשם הזה.": "There is already a room with this name.",
+"המקום לא מקושר למקום אחד במפה. השם לא שונה.": "This place is not linked to one place on the map. The name was not changed.",
+"החדר לא נמצא.": "The room was not found.",
 "הקומה של תת האזור קיימת, ולכן הוא נשאר בה.": "The floor of the sub-area exists, so the sub-area stays on it.",
 "אחד החדרים כבר לא בקומה הזאת. שום חדר לא הועבר.": "One of the rooms is no longer on this floor. No room was moved.",
+"בתת האזור הזה יש גם חדרים שאין לך הרשאה לנהל. מי שמנהל את כל הקומות יכול לשנות אותו.": "This sub-area also has rooms that you have no permission to manage. Whoever manages all the floors can change it.",
+"אחד החדרים שסימנת עדיין רשום בקומה שאין לך הרשאה לנהל. שום חדר לא הועבר.": "One of the rooms you marked is still listed on a floor that you have no permission to manage. No room was moved.",
 "אחד החדרים לא נמצא. שום חדר לא הועבר.": "One of the rooms was not found. No room was moved."
 }

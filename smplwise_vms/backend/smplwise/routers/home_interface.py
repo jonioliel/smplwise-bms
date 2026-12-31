@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import field_error
@@ -298,6 +299,7 @@ class PolicyBody(BaseModel):
 def put_policy(user_id: str, body: PolicyBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Set one person's interface policy (default interface, switch, home only, wall panel, rooms, categories). rbac.assign; audited."""
     require(conn, principal, ADMIN, INSTALLATION)
+    inside_only.refuse_about(conn, principal, request, user_id, "home_interface.policy.set")
     data = body.model_dump(exclude_none=True)
     if data.pop("all_rooms", False):
         data["rooms"] = None

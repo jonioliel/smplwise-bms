@@ -41,9 +41,9 @@ from ..db import new_id, now_iso
 from ..rbac import Principal
 from . import notify
 from . import notify_settings as nsettings
-from . import notify_morning, notify_reach, push, user_events
+from . import notify_morning, notify_parting, notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
-from .notify_policy import get_policy
+from .notify_policy import LOCKED_SOURCES, get_policy, passes_quiet
 from .notify_visibility import Reach, principal_of, principals_of
 from .timeutil import iso_utc, parse_utc, zone
 
@@ -110,7 +110,7 @@ class Dispatch:
 
     def held(self, channel: str) -> bool:
         """Quiet hours hold this channel back for this severity (the pass-through matrix); an escalation always passes."""
-        if self.mode == "escalate":
+        if self.mode == "escalate" or passes_quiet(self.n):
             return False
         if self.window_holds(channel):  # CR-QUIET103: set only for a non-critical, non-safety notification in the window's place (services/quiet_windows.suppresses)
             return True
@@ -125,6 +125,13 @@ class Dispatch:
             if mode != "matrix":
                 return mode == "hold"
         return not bool(self.settings["pass_through"][self.severity].get(channel))
+
+    def over_allowance(self, user_id: str, lane: str = "alert") -> bool:
+        """The user's push allowance is used up; when it is not, this push counts. Critical notifications, escalations and the locked notices
+        (PASSWORD-CHANGE-2860) neither count nor stop: what makes a locked notice has a limit of its own."""
+        if self.severity == "critical" or self.mode == "escalate" or self.n.get("source") in LOCKED_SOURCES:
+            return False
+        return not push.take_token(user_id, lane)
 
     def reach(self, user_id: str) -> Reach | None:
         """The user's visibility, evaluated NOW on the planning connection; None for an inactive or unknown user."""
@@ -350,7 +357,8 @@ class WebPushChannel(Channel):
         d.scratch["webpush_key"] = key
         by_user = _webpush_subscriptions(conn, d.users)
         for uid in d.users:
-            subs = by_user.get(uid, [])
+            left = notify_parting.webpush(conn, d.item, uid)  # PASSWORD-CHANGE-2860: the browsers the change itself signed out
+            subs = [*by_user.get(uid, []), *left]
             reach = d.reach(uid)
             if reach is None or not subs:
                 continue
@@ -369,7 +377,7 @@ class WebPushChannel(Channel):
             if key is None:
                 out.append(Target(self.name, uid, host, "skipped", "no_key"))
                 continue
-            if d.severity != "critical" and d.mode != "escalate" and not push.take_token(uid):
+            if d.over_allowance(uid):
                 push.STATS["rate_limited"] += 1
                 out.append(Target(self.name, uid, host, "skipped", "rate_limited"))
                 continue
@@ -378,7 +386,9 @@ class WebPushChannel(Channel):
             door = reach.door(d.n) if (d.mode != "resolved" and not generic) else None
             lang, own = d.lang(uid), d.own(uid)  # NOTIFY-RECIPIENT-LANG-2520: the push speaks this recipient's language
             for s in subs:
-                out.append(Target(self.name, uid, push.endpoint_host(s["endpoint"]), "queued", None, {"sub": s, "actions": actions, "door": door, "lang": lang, "own": own}))
+                gone = s in left  # signed out: nothing to press on it
+                out.append(Target(self.name, uid, push.endpoint_host(s["endpoint"]), "queued", None,
+                                  {"sub": s, "actions": [] if gone else actions, "door": None if gone else door, "lang": lang, "own": own, "parting": gone}))
         return out
 
     def prepare(self, d: Dispatch, targets: list[Target], conn: Any) -> None:
@@ -395,7 +405,7 @@ class WebPushChannel(Channel):
             lang = t.data.get("lang") or "he"
             payload = payload_v2(d.note(lang, t.data.get("own")), d.settings["lockscreen"], tokens=t.data.get("tokens"), door=t.data["door"], tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
             job = push.Job(s["id"], t.user_id, s["endpoint"], s["p256dh"], s["auth"], push.encode_payload(payload), "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
-                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode, in_care=d.in_care)  # type: ignore[arg-type]
+                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode, in_care=d.in_care, parting=t.data["parting"])  # type: ignore[arg-type]
             notifier.attempt(job, key)
 
 
@@ -489,6 +499,11 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
                     t.status, t.reason = "skipped", "deduped"
             by_channel.append((ch, dd, planned))
             targets.extend(planned)
+        if (item.get("parting") or {}).get("mail"):  # PASSWORD-CHANGE-2860: also the mail of the user it is about, whatever the policy's e-mail column says
+            own_mail = notify_email.OwnMailChannel()
+            own = own_mail.plan(d, conn)
+            by_channel.append((own_mail, d, own))
+            targets.extend(own)
         if shift is None and mode != "resolved" and notify_reach.nobody(n, d.users, channels, targets):
             targets.append(Target("inbox", None, "", "skipped", "no_reach"))
     if not targets:

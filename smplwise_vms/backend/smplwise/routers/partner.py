@@ -13,6 +13,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..db import database_of, set_setting
@@ -80,17 +81,17 @@ def _run(fn, *a, **k):
 @router.get("/partners/settings")
 def get_settings(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _gate(conn, request, principal, "partner.settings.read", need_feature=False)
-    return _view(conn)
+    return _view(conn, request, principal)
 
 
-def _view(conn: sqlite3.Connection) -> dict[str, Any]:
+def _view(conn: sqlite3.Connection, request: Request, principal: Principal) -> dict[str, Any]:
     view = core.settings_view(conn)
     view["counts"] = {
         "clients": store.live_client_count(conn),
         "tokens": store.live_token_count(conn, core.iso(core.utcnow())),
         "endpoints": store.enabled_endpoint_count(conn),
     }
-    view["remote"] = is_remote(conn)
+    view["remote"] = inside_only.refuses(request, conn, principal, "partner_api")  # the switches go on from inside only, for this person
     view["allowed_ports"] = sorted(webhooks.ssrf.ALLOWED_PORTS)
     view["event_types"] = [e for e in webhooks.EVENT_TYPES if e != "endpoint.ping"]
     return view
@@ -118,14 +119,14 @@ def put_settings(body: SettingsBody, request: Request, principal: Principal = De
                 audit(conn, actor=principal, action="partner.feature_enabled", decision="denied", resource_type="installation", resource_id="*",
                       reason="go_live_not_permitted", request_id=rid, details={"key": key})
                 raise ApiError(409, "go_live_not_permitted", MESSAGES["go_live_not_permitted"])
-            if is_remote(conn):
+            if inside_only.refuses(request, conn, principal, "partner_api"):
                 audit(conn, actor=principal, action="partner.feature_enabled", decision="denied", resource_type="installation", resource_id="*",
                       reason="local_only", request_id=rid, details={"key": key})
                 raise ApiError(409, "local_only", MESSAGES["local_only"])
         if after != before:
             set_setting(conn, key, after)
             audit(conn, actor=principal, action="partner.feature_enabled" if after == "on" else "partner.feature_disabled", decision="allowed",
-                  resource_type="installation", resource_id="*", request_id=rid, details={"key": key, "channel": "remote" if is_remote(conn) else "local"})
+                  resource_type="installation", resource_id="*", request_id=rid, details={"key": key, "channel": "remote" if is_remote(request) else "local"})
             if key == core.API_KEY:
                 try:
                     from ..services.tickets.public_runtime import RUNTIME
@@ -138,7 +139,7 @@ def put_settings(body: SettingsBody, request: Request, principal: Principal = De
         if changed:
             audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id="*", request_id=rid,
                   details={"key": f"partner.{short}", "before": changed[0], "after": changed[1]})
-    return _view(conn)
+    return _view(conn, request, principal)
 
 
 @router.get("/partners/options")

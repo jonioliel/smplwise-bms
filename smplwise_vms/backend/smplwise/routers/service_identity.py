@@ -95,7 +95,7 @@ def post_extended_kill(body: KillBody, request: Request, principal: Principal = 
     channel = "remote" if is_remote(request) else "local"
     if not body.turn_off and not body.clear_runnable:
         raise ApiError(422, "validation", "יש לבחור לפחות פעולה אחת: כיבוי המצב המורחב או ריקון רשימת ההרצה.", details={"fields": ["turn_off", "clear_runnable"]})
-    if si.is_local(principal) or not is_system_admin(conn, principal.user_id):  # a local identity is never a system administrator; said twice
+    if si.is_local(principal) or not is_system_admin(conn, principal.user_id):  # an Arx-only administrator neither: the service user stays closed to him (inside_only.py)
         audit(conn, actor=principal, action="identity.service_identity.kill_switch", decision="denied", resource_type="installation", resource_id="service_identity",
               reason="not_system_admin", request_id=request_id, details={"channel": channel})
         raise ApiError(403, "forbidden", "רק מנהל מערכת יכול לכבות את המצב המורחב של משתמשי Arx.")

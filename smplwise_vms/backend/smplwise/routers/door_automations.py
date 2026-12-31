@@ -138,7 +138,7 @@ def settings(body: SettingsBody, request: Request, principal: Principal = Depend
 @router.put("/door-automations/users/{user_id}")
 def user_removed(body: UserBody, request: Request, user_id: str = Path(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@-]+$"),
                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    return da.set_user_removed(conn, principal, user_id, body.removed, body.confirmed, _rid(request))
+    return da.set_user_removed(conn, principal, user_id, body.removed, body.confirmed, _rid(request), request=request)
 
 
 @router.get("/door-automations/{block_id}")

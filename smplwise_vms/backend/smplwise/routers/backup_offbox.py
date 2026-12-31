@@ -97,10 +97,11 @@ LOCAL_ONLY_HE = "את הפעולה הזו של הגיבוי החיצוני (יי
 
 
 def _local_only(conn: sqlite3.Connection, request: Request, principal: Principal, action: str, resource_id: str) -> None:
-    """403 `offbox_local_only` (audited) when the request came through the remote channel."""
-    from ..remote_channel import is_remote
+    """403 `offbox_local_only` (audited) when the request came through the remote channel. ARX-SYSTEM-ADMIN-2860: inside_only.py says who
+    else may work on the targets; the key is moved from the local network only."""
+    from .. import inside_only
 
-    if not is_remote(request):
+    if not inside_only.refuses(request, conn, principal, "backup_key" if action in ("backup.offbox.key_export", "backup.offbox.key_import") else "backup_targets"):
         return
     audit(conn, actor=principal, action=action, decision="denied", resource_type="backup_offbox_key" if action in ("backup.offbox.key_export", "backup.offbox.key_import") else "backup_offbox_target",
           resource_id=resource_id, request_id=_rid(request), reason="local_only")
@@ -649,6 +650,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                    **({"settings_invalid": result["settings_invalid"]} if result.get("settings_invalid") else {}),  # CORE-04
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
+                   **({"held_admins": result["held_admins"]} if result["held_admins"] else {}),  # ARX-SYSTEM-ADMIN-2860
                    **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    **({"access_rules_taken": taken} if taken else {}),  # REVIEW-FIXES-2850: names of settings, never values
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {})})  # CUSTOMERS-2790

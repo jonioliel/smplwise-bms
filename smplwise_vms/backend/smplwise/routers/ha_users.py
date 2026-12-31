@@ -21,11 +21,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from .. import inside_only
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, new_id, now_iso, set_setting, unlocked
 from ..errors import ApiError
-from ..i18n import lang_of, localize, localize_for
+from ..i18n import lang_of, localize, localize_for, t
 from ..rbac import INSTALLATION, Principal, all_roles, require, role_name, scope_name
 from ..services import ha_user_admin as hua
 from ..services import ha_users_store as store, revocation, secrets_store
@@ -304,6 +305,8 @@ def _set_active(ha_user_id: str, active: bool, body: ConfirmBody, request: Reque
         raise _refuse(conn, principal, request, action, ha_user_id, 409, "needs_repair", "המשתמש דורש תיקון; אפשר רק למחוק אותו.")
     if ha_user_id == principal.user_id:
         raise _refuse(conn, principal, request, action, ha_user_id, 409, "self_target", "אי אפשר לשנות את המשתמש שלך מכאן.")
+    if not active:
+        _system_admin_inside_only(conn, principal, request, action, ha_user_id)
     if _directory_admin(conn, ha_user_id):
         raise _refuse(conn, principal, request, action, ha_user_id, 409, "target_not_safe", "המשתמש הפך למנהל במערכת הבית ולכן אינו מנוהל מכאן.")
     if not active and would_strand_admins(conn, ha_user_id):
@@ -328,6 +331,12 @@ def _set_active(ha_user_id: str, active: bool, body: ConfirmBody, request: Reque
         # FE-SAFETY-FIX-2520 (review FC-02): a deactivated user's browsers stop being push targets (re-registered on a later sign-in)
         push_svc.end_for_user(conn, ha_user_id, "user_deactivated", actor=principal, request_id=_rid(request))
     return {"user": _row(conn, store.managed_row(conn, row["id"]), principal)}
+
+
+def _system_admin_inside_only(conn: sqlite3.Connection, principal: Principal, request: Request, action: str, ha_user_id: str) -> None:
+    """ARX-SYSTEM-ADMIN-2860: a system administrator is disabled or deleted from inside only (`system_admin_target` of inside_only.py)."""
+    if inside_only.refuses_about(request, conn, principal, ha_user_id):
+        raise _refuse(conn, principal, request, action, ha_user_id, 403, "system_admin_inside_only", t("rbac.system_admin_inside_only"))
 
 
 def _directory_admin(conn: sqlite3.Connection, ha_user_id: str) -> bool:
@@ -363,6 +372,7 @@ def delete(ha_user_id: str, body: DeleteBody, request: Request, principal: Princ
         raise ApiError(422, "confirm_mismatch", "יש להקליד את שם המשתמש בדיוק כדי לאשר את המחיקה.")
     if ha_user_id == principal.user_id:
         raise _refuse(conn, principal, request, action, ha_user_id, 409, "self_target", "אי אפשר למחוק את המשתמש שלך.")
+    _system_admin_inside_only(conn, principal, request, action, ha_user_id)
     if _directory_admin(conn, ha_user_id):
         raise _refuse(conn, principal, request, action, ha_user_id, 409, "target_not_safe", "המשתמש הפך למנהל במערכת הבית ולכן אינו נמחק מכאן.")
     if would_strand_admins(conn, ha_user_id):
