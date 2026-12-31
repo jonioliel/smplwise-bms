@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-31T21:45:52.526169+00:00
+Generated: 2026-12-31T22:46:45.191421+00:00
 
-Tasks: 1551 | Requirements: 1667 | Tests: 1684 | Screens: 32
+Tasks: 1564 | Requirements: 1680 | Tests: 1697 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 571
 - IN_PROGRESS: 3
-- REVIEW: 904
+- REVIEW: 917
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 582
+- V2: 595
 - V3: 3
 
 ## Blockers
@@ -1606,3 +1606,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FLAKY-ARX-DEFAULT-2880](tasks/FLAKY-ARX-DEFAULT-2880.md) | V2 | BACKLOG | The spec of the administrators' default says which step was slow | — |
 | [ME-SNAPSHOT-WAIT-2880](tasks/ME-SNAPSHOT-WAIT-2880.md) | V2 | BACKLOG | A page answers while a slow recorder is asked for many pictures | — |
 | [SPECS-SKIP-SILENT-2880](tasks/SPECS-SKIP-SILENT-2880.md) | V2 | BACKLOG | No page spec skips itself in the gate without a written reason | — |
+| [RELEASE-2871-TRAIN](tasks/RELEASE-2871-TRAIN.md) | V2 | REVIEW | Release 2.87.1: the train, its full gate and its publish | RELEASE-2870-TRAIN |
+| [MAP-NEW-PLAN-2871](tasks/MAP-NEW-PLAN-2871.md) | V2 | REVIEW | A plan that is published while the map is being read is not missed | — |
+| [METER-PAGE-SPECS-2871](tasks/METER-PAGE-SPECS-2871.md) | V2 | REVIEW | The test of the page of a meter presses the tab of the chart | — |
+| [PAGE-FIT-SETTLES-2871](tasks/PAGE-FIT-SETTLES-2871.md) | V2 | REVIEW | The measured pages always come to rest | — |
+| [PAGE-KEEPS-ROW-2880](tasks/PAGE-KEEPS-ROW-2880.md) | V2 | REVIEW | The shared lists keep the row a person turned to | — |
+| [PLACE-NAME-FLOORS-2880](tasks/PLACE-NAME-FLOORS-2880.md) | V2 | REVIEW | Who names a floor that is linked to no floor of the map | — |
+| [ROW-UNDER-FINGER-2880](tasks/ROW-UNDER-FINGER-2880.md) | V2 | REVIEW | A press never acknowledges an alert that just came under the finger | — |
+| [SCREEN-FIXES-2880](tasks/SCREEN-FIXES-2880.md) | V2 | REVIEW | Rows that stay when a screen is turned, a save without an answer, a sentence that was not true | — |
+| [SMALL-LEFTOVERS-2880](tasks/SMALL-LEFTOVERS-2880.md) | V2 | REVIEW | The last row of the meter overview is whole on a wide touch screen | — |
+| [STEADY-SPECS-2880](tasks/STEADY-SPECS-2880.md) | V2 | REVIEW | Specs that failed now and then beside other work | — |
+| [TABLE-MARK-2880](tasks/TABLE-MARK-2880.md) | V2 | REVIEW | The mark of the keyboard in the shared table belongs to an item | — |
+| [BOARD-CLOCK-TEST-2871](tasks/BOARD-CLOCK-TEST-2871.md) | V2 | REVIEW | A test that compared two readings of the board fell when a second passed between them; a test only | — |
+| [LANDING-KEEPS-CHOICE-2871](tasks/LANDING-KEEPS-CHOICE-2871.md) | V2 | REVIEW | A screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880; its document is `LANDING-KEEPS-CHOICE-2880.md` | — |

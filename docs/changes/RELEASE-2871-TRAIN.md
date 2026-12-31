@@ -19,9 +19,12 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 9 | ROW-UNDER-FINGER-2880 | `d1a12458b6` | merge 2efbe98c08 |
 | 10 | METER-PAGE-SPECS-2871 | `f796901eb3` | merge 509fdd5ecd |
 | 11 | MAP-NEW-PLAN-2871 | `36703d6f28` | merge f2c3877802 |
+| 12 | PAGE-FIT-SETTLES-2871 | `c90ad5cd83`, `dee5dbe9fa` | merge 8ab9c7b6ac, merge 76347a8d12 |
 <!-- end of the rows in the train -->
 
-The list is closed (the lead, 2026-12-31, 21:50): nothing more joins 2.87.1.
+`v2.87.0` was merged on 2027-01-01, before row 12 (929a560998): no conflict, and no file of the product, of a script or of a test came with it.
+
+The list was closed on 2026-12-31, 21:50. Row 12 joined after that, with the word of the lead (2027-01-01): it corrects a failure that the round found, and that row 5 brought. Nothing more joins 2.87.1.
 
 ## 1. What each one is
 
@@ -31,11 +34,12 @@ The list is closed (the lead, 2026-12-31, 21:50): nothing more joins 2.87.1.
 - PLACE-NAME-FLOORS-2880: a floor of the home system that is linked to no floor of the map is named by the floors its rooms stand on; server code, no migration, no new text, no change of the API
 - PAGE-KEEPS-ROW-2880: the shared lists with pages keep the row a person turned to when the window changes its size or rows come and go; the marked ticket stays the same ticket
 - TABLE-MARK-2880: the mark of the keyboard in the shared table stays on its item when a row comes in above it
-- LANDING-KEEPS-CHOICE-2871 (its document is `LANDING-KEEPS-CHOICE-2880.md`): a screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880
+- LANDING-KEEPS-CHOICE-2871: a screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880; its document is `LANDING-KEEPS-CHOICE-2880.md`
 - SMALL-LEFTOVERS-2880: the last row of the meter overview is whole on a wide touch screen; a name of a floor or a room that holds only signs nobody can see is no name; the link of the electricity diagram keeps its width; the installation pages give the address with `#addon` and say that the recorder is set inside Arx (`DOCS-INSTALL-SOURCE-2880.md`)
 - ROW-UNDER-FINGER-2880: in the water alerts, the generator alerts and the notification centre, a press right after the rows moved does not reach the alert that took the place of another one; the alert of a shift had this rule since 2.82 and now uses the shared one
 - METER-PAGE-SPECS-2871: the test of the page of a meter presses the tabs that a tablet and a phone have; a test only
 - MAP-NEW-PLAN-2871: a plan that is published while the map reads its floor is not missed; the map reads its floor one reading at a time; it answers FLAKY-WALL-PLAN-2880
+- PAGE-FIT-SETTLES-2871: a list with pages whose height follows its own rows always comes to rest; since row 5 the external access screen, with technicians who wait and more than one page of grants, could go on measuring without an end. It was never in a published version, so the release message does not tell of it
 
 ## 2. Migrations
 
@@ -62,7 +66,7 @@ Not decided.
 
 ## 5. Before the cut
 
-- [ ] 2.87.0 is published, and this branch holds `v2.87.0`
+- [x] 2.87.0 is published, and this branch holds `v2.87.0`
 - [x] every approved row is merged; the train is closed
 - [ ] the rows are registered in `management/tasks.json` (after `v2.87.0` is in, so that the views of the registry are written once)
 - [ ] FLAKY-HOUSE-OFF-2880 is closed in the registry (STEADY-SPECS-2880, section 3); the row comes with `v2.87.0`
