@@ -111,6 +111,7 @@ for (const [width, height] of SIZES)
         await shot(page, `17-favourites-${width}-${lang}`);
         expect(await fits(page, 'sw-home .wdg [data-act="doorAsk"]')).toEqual(FITS);
         expect(await fits(page, 'sw-home .wg-btn.scene')).toEqual(FITS);
+        // lint-wait: ok - the clock of the page stands still (a wait for a frame would never end), and it was run past the drawing above
         expect(await scene.evaluate((b) => b.scrollHeight <= b.clientHeight + 1), 'no word is cut below').toBe(true);
         go();
         await expect.poll(async () => { await page.clock.runFor(200); return page.locator('sw-home .turning').count(); }).toBe(0);
