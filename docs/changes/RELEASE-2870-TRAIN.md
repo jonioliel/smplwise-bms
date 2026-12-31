@@ -36,7 +36,7 @@ the first one and by the wall, in different lines.
 - EMERGENCY-SENDING-FIX-2870: a lock that is on its way stays "sending" when the question of the open is cancelled, and its failure is always told
 - WALL-ALARM-STATE-2870: a wall screen can show the state of the alarm, as a small tag or as a large bar; off by default
 - SCHEDULE-AREA-CLIMATE: a schedule on a whole floor, sub-area or room; it also turns air conditioners on, with a mode, a temperature and a fan speed
-- SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns, in a limited time
+- SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
 
@@ -51,7 +51,7 @@ the first one and by the wall, in different lines.
 
 ## 3. Not in the train yet
 
-PLATFORM-PASSWORD-2870 (migration 0288) and the dimming of the alarm on a wall screen. Neither has a final head.
+PLATFORM-PASSWORD-2870 (migration 0288) and the dimming of the alarm on a wall screen. Neither was handed over yet.
 
 ## 4. The scope of the gate
 
@@ -82,7 +82,7 @@ On 70ba4d423e (all that is in the table above):
 
 | Check | Where | Result |
 |---|---|---|
-| types of the application and of the tests, the style of the files changed since 2.85, exports that nobody uses | PC | PASS |
+| types of the application and of the tests, the style of the changed files, exports that nobody uses | PC | PASS |
 | `unit-i18n-arru-completeness-2550`, `unit-lows-frontend-2550-doors` | PC and server | PASS |
 | `unit-whatsapp-who-gets-2870`, the two dark cases | PC | PASS |
 | `test_migration_numbers_2860`, `test_backup_left_out_2820`, `test_wall_alarm_state_2870`, `test_schedule_area_target_numbers_2870`, `test_notify_sources` | server | 90 passed |
