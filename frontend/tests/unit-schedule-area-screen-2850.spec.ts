@@ -365,6 +365,7 @@ test('from devices to a floor and back: each slot keeps turning on or off', asyn
   await ed.locator('[data-editor-save]').click();
   await expect.poll(() => sent(page)).toHaveLength(1);
   expect((await sent(page))[0]).toMatchObject({ target: { slots: ['on', 'off'] }, slots: [{ actions: [] }, { actions: [] }] });
+  await expect(ed.locator('[data-editor-save]'), 'the save has ended').toHaveText('שמירה');
   await expect(ed.locator('[data-editor-save]').getByRole('button')).toBeDisabled();
   await ed.locator('[data-open-picker]').click();
   p = ed.locator('schedule-entity-picker');

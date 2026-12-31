@@ -169,8 +169,8 @@ test.describe('settings drafts', () => {
     const groups = matrixGroups(pols, SOURCE_CATALOG);
     expect(groups.map((g) => g.category)).toEqual(['safety', 'device_faults', 'system', 'doors', 'automations', 'security', 'alerts']);
     expect(groups.flatMap((g) => g.rows).length).toBe(SOURCE_CATALOG.length);
-    expect(new Set(groups.flatMap((g) => g.rows.map((r) => r.info.key))).size).toBe(28);
-    expect(enabledCount(pols)).toBe(24); // the rule-only camera events and alarm.state are off by default
+    expect(new Set(groups.flatMap((g) => g.rows.map((r) => r.info.key))).size).toBe(29);
+    expect(enabledCount(pols)).toBe(25); // the rule-only camera events and alarm.state are off by default
     expect(matrixGroups(pols.slice(0, 3), SOURCE_CATALOG).flatMap((g) => g.rows.map((r) => r.info.key))).toHaveLength(3);
     expect(matrixGroups([{ ...pols[0], source: 'unknown.source' }], SOURCE_CATALOG)).toEqual([]);
   });
