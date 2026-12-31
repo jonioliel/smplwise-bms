@@ -9,8 +9,8 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | # | Row | Branch heads | Commits |
 |---|---|---|---|
 <!-- in the train -->
-| 1 | OWNER-ANSWERS-SMALL-2870: BILL-YEAR-2870, HOME-SENDING-2870, WHATSAPP-WHO-GETS-2870, MAIN-UNAVAILABLE-2870 over MAIN-REFUSED-SUB-2840 | `a63a22413b` | merge 641d3c6f88 |
-| 2 | SAFETY-SHIFT-RESTORE-2870: RESTORE-SIGNIN-NOTICE-2870, SAFETY-LINK-SHIFT-2870 | `7b3cfe131c` | merge 839dbcc6b4 |
+| 1 | BILL-YEAR-2870, HOME-SENDING-2870, WHATSAPP-WHO-GETS-2870, MAIN-UNAVAILABLE-2870 over MAIN-REFUSED-SUB-2840 | `a63a22413b` (the small answers of the owner) | merge 641d3c6f88 |
+| 2 | RESTORE-SIGNIN-NOTICE-2870, SAFETY-LINK-SHIFT-2870 | `7b3cfe131c` | merge 839dbcc6b4 |
 | 3 | EMERGENCY-UNLOCK-FIRST-2870 | `1d1ffc36d9` | merge 5cfd9076ea |
 | 4 | WALL-ALARM-STATE-2870 | `2ab3f0cee5` | merge 3f57967909 |
 | 5 | BILL-CARD-LOW-2870 | made on the train | 830ba61ba8 |
@@ -29,14 +29,15 @@ the first one and by the wall, in different lines.
 - BILL-YEAR-2870: the dates of a bill in the home interface always say the year
 - HOME-SENDING-2870: from the press until the answer, the button of a door or a scene says "sending" and turns
 - WHATSAPP-WHO-GETS-2870: who receives alerts in WhatsApp is chosen by name, or everyone who confirmed, as before
-- MAIN-REFUSED-SUB-2840, MAIN-UNAVAILABLE-2870: a camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it
-  listed a main stream for that camera
+- MAIN-REFUSED-SUB-2840, MAIN-UNAVAILABLE-2870: a camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it had listed a main stream for that camera
 - RESTORE-SIGNIN-NOTICE-2870: after a restore on another installation, the page says that sign-in settings are to be chosen again
 - SAFETY-LINK-SHIFT-2870: "no connection to the safety detectors" is an alert of its own and reaches whoever is on shift
 - EMERGENCY-UNLOCK-FIRST-2870: an emergency open that cancels an active emergency lock leaves at once, with no wait and no limit
 - EMERGENCY-SENDING-FIX-2870: a lock that is on its way stays "sending" when the question of the open is cancelled, and its failure is always told
 - WALL-ALARM-STATE-2870: a wall screen can show the state of the alarm, as a small tag or as a large bar; off by default
-- SCHEDULE-AREA-CLIMATE: a schedule on a whole floor, sub-area or room; it also turns air conditioners on, with a mode, a temperature and a fan speed
+- SCHEDULE-AREA-TARGET-2850: a schedule names a place and kinds of devices; who it acts for is worked out when the hour comes, with the rights of whoever saved it
+- SCHEDULE-AREA-SCREEN-2850: the choice of a whole area in the schedule editor, who is in it, and what each run did
+- SCHEDULE-AREA-CLIMATE: such a schedule also turns air conditioners on, with a mode, a temperature and a fan speed
 - SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes
 - WALL-ALARM-DIM-2870: a wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
@@ -63,9 +64,9 @@ Full.
 
 - [ ] 2.86.0 is published, and this branch holds `v2.86.0`
 - [x] every row is merged; the train is closed
-- [ ] the rows are registered in `management/tasks.json`
-- [ ] the section of 2.87.0 in the changelog
-- [ ] `GUIDE_ALL_HE.html` is generated again
+- [x] the rows are registered in `management/tasks.json`
+- [x] the section of 2.87.0 in the changelog, a draft without a date until the version commit
+- [x] the chapters of the guide, its known limits, and `GUIDE_ALL_HE.html` generated again
 - [ ] the generated files (`contracts/API_INVENTORY.md`, the completeness of Arabic and Russian) are written again on the merged tree
 
 ## 6. The checks after each merge

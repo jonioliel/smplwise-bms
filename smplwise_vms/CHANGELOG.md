@@ -1,5 +1,58 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.87.0 (pilot) - DRAFT - A schedule on a whole floor, sub-area or room, the state of the alarm on a wall screen, and who receives in WhatsApp
+
+תקציר: תזמון אחד מפעיל קומה, תת אזור או חדר שלם, כולל הדלקת מזגנים. מסך קיר מראה אם האזעקה דרוכה. בוחרים מי מקבל התראות בוואטסאפ. ההתראה על ניתוק של גלאי הבטיחות מגיעה גם למי שבמשמרת. אחרי העדכון מפעילים מחדש את מערכת הבית פעם אחת.
+
+Summary: One schedule operates a whole floor, sub-area or room, and also turns air conditioners on. A wall screen shows whether the alarm is armed. You choose who receives alerts in WhatsApp. The alert about safety detectors that are not connected also reaches whoever is on shift. After the update the home system is restarted once.
+
+### חדש ומשופר - New and improved
+- תזמון על אזור שלם: במקום לבחור התקנים אחד אחד, בוחרים קומה, תת אזור או חדר, ואילו סוגי התקנים להפעיל. למשל: כל המזגנים בקומה 2 נכבים ב־22:00. התקן חדש שמתווסף לאזור מצטרף לתזמון לבד, והתקן שעבר לחדר אחר יוצא ממנו. אפשר להחריג התקן. - A schedule on a whole area: instead of choosing devices one by one, choose a floor, a sub-area or a room, and which types of devices to operate. For example: all the air conditioners on floor 2 turn off at 22:00. A new device that is added to the area joins the schedule by itself, and one that moved to another room leaves it. A device can be left out.
+- מה מפעילים באזור: תאורה, מזגנים, שקעים ומתגים. מאווררים, חימום, טלוויזיות ונגנים רק נכבים. מנעולים, דלתות, אזעקה, צופרים והתקנים מוגנים לא מצטרפים אף פעם. - What is operated in an area: lights, air conditioners, outlets and switches. Fans, heating, televisions and players are only turned off. Locks, doors, the alarm, sirens and protected devices never join.
+- הדלקת מזגנים באזור: קובעים מצב, ואם רוצים גם טמפרטורה ומהירות מאוורר. מזגן שאין לו המצב הזה לא נדלק, ומזגן שלא מקבל את הטמפרטורה המדויקת מקבל את הקרובה ביותר. התזמון כותב את השמות שלהם. - Turning on air conditioners in an area: set a mode, and if you want also a temperature and a fan speed. An air conditioner that does not have the mode is not turned on, and one that cannot take the exact temperature gets the nearest one. The schedule writes their names.
+- לפני השמירה ואחרי ההרצה: העורך אומר על כמה התקנים התזמון חל ומה היה משתנה עכשיו. אחרי ההרצה כתוב למה משהו לא בוצע, למשל כי המקום נמחק. - Before the save and after the run: the editor says how many devices the schedule applies to and what would change now. After the run it says why something was not done, for example because the place was deleted.
+- מצב האזעקה במסך קיר: אפשר להציג אם האזעקה דרוכה, דרוכה חלקית או מנוטרלת, כתג קטן בשורה העליונה או כפס גדול למטה. כשאין קשר זה כתוב, ולא נראה כמו "מנוטרלת". קובעים לכל מסך בנפרד. - The state of the alarm on a wall screen: it can show whether the alarm is armed, partly armed or disarmed, as a small tag in the top row or as a large bar at the bottom. When there is no connection it says so, and does not look like "disarmed". Each screen has its own setting.
+- מי מקבל בוואטסאפ: בהגדרות ההתראות בוחרים בין "כל מי שאישר" לבין "רק אנשים שבחרתי". לפני השמירה כתוב כמה אנשים יפסיקו לקבל, וכמה מהם במשמרת בשבוע הקרוב. - Who receives in WhatsApp: in the notification settings choose between "everyone who confirmed" and "only people I chose". Before the save it says how many people will stop receiving, and how many of them are on a shift in the coming week.
+- אין קשר לגלאי הבטיחות: ההתראה הזאת היא שורה בפני עצמה בהגדרות ההתראות, ומגיעה גם למי שבמשמרת. אפשר להוסיף אנשים לפי שם. - No connection to the safety detectors: this alert has a row of its own in the notification settings, and also reaches whoever is on shift. People can be added by name.
+- שולח: בממשק הביתי, מהלחיצה על דלת, מנעול או סצנה ועד התשובה, הכפתור כותב "שולח…". - Sending: in the home interface, from the press on a door, a lock or a scene until the answer, the button says "Sending…".
+- מצלמה באיכות רגילה: כשהמקליט לא נותן איכות גבוהה, המצלמה מוצגת באיכות רגילה במקום הודעת שגיאה, והמסך אומר למה. - A camera in regular quality: when the recorder does not give high quality, the camera is shown in regular quality in place of an error, and the screen says why.
+- תאריכים בחשבון: בממשק הביתי תקופת החשבון ומועד התשלום כוללים תמיד את השנה. - Dates of a bill: in the home interface the period of a bill and the day to pay by always include the year.
+- אחרי שחזור על מחשב אחר: מסך הגיבויים אומר שחלק מהגדרות הכניסה חזרו לברירת המחדל, ומוביל להגדרות האבטחה. - After a restore on another computer: the backups page says that some of the sign-in settings went back to their defaults, and leads to the security settings.
+
+### תוקן - Fixed
+- כרטיס החשבון בטלפון נמוך: הכרטיס "עד עכשיו בתקופה הזו" נחתך, ובטלפון הנמוך ביותר לא ראו את הסכום. עכשיו הוא נראה שלם. - The bill card on a low phone: the card "so far in this period" was cut, and on the lowest phone the sum was not seen. Now it is seen whole.
+- מסך קיר מעומעם: המסך לא מתעמעם כל עוד האזעקה מצלצלת, או כשמוצגת בו התראה קריטית או הכרזת חירום. - A dimmed wall screen: the screen is not dimmed while the alarm rings, or while it shows a critical alert or an emergency announcement.
+- עורך התזמונים: מה שהשתנה בזמן שהשמירה בדרך כבר לא הולך לאיבוד. בטלפון, לחיצה על שעה מביאה למסך את הפרטים שלה. - The schedule editor: what is changed while a save is on its way is no longer lost. On a phone, a press on an hour brings its details to the screen.
+- חירום בדלתות: פתיחת חירום שמבטלת נעילת חירום פעילה יוצאת מיד, בלי המתנה ובלי תקרה. אם נעילת חירום נכשלה בזמן שנשאלה שאלה על פתיחה, המסך אומר זאת. - Emergency of the doors: an emergency open that cancels an active emergency lock leaves at once, with no wait and no limit. If an emergency lock failed while an open was being asked about, the screen says so.
+
+### מה משתנה לבד אחרי השדרוג - What changes by itself after the upgrade
+- ההתראה "אין קשר לגלאי הבטיחות" מגיעה למנהלי המערכת וגם למי שבמשמרת. אפשר לשנות בהגדרות ההתראות. מה שנקבע בשורה של תקלות המערכת (פעיל או כבוי, ערוצים ואנשים לפי שם) עובר אליה. - The alert "No connection to the safety detectors" reaches the system administrators and also whoever is on shift. It can be changed in the notification settings. What was set in the row of system faults (on or off, channels and people by name) is carried over to it.
+- התזמונים הקיימים לא משתנים. - The existing schedules do not change.
+- מצב האזעקה במסכי הקיר כבוי עד שמדליקים אותו. - The state of the alarm on wall screens is off until it is turned on.
+- בוואטסאפ ממשיך לקבל כל מי שאישר, עד שבוחרים אחרת. - In WhatsApp everyone who confirmed goes on receiving, until you choose otherwise.
+
+### מגבלות ידועות - Known limits
+- תזמון על אזור מכיל עד 500 התקנים. תריסים מתזמנים כמו קודם, אחד אחד. - A schedule on an area holds up to 500 devices. Shutters are scheduled as before, one by one.
+- מזגן איטי: מזגן שמדווח על שינוי רק אחרי יותר מ־8 שניות מקבל את מהירות המאוורר מיד אחרי הטמפרטורה. מזגן שלא מדווח בכלל נספר כמי שלא אישר. הרצה אחת נמשכת עד שתי דקות. באזור עם מאות מזגנים איטיים ייתכן שחלקם לא יקבלו פקודה, והמנהלים מקבלים הודעה עם המספר. - A slow air conditioner: one that reports a change only after more than 8 seconds gets its fan speed right after its temperature. One that never reports is counted as not confirmed. One run lasts up to two minutes. In an area with hundreds of slow air conditioners some may not get a command, and the managers get a notice with the number.
+- תזמון של "ימי עבודה" שנוצר מחוץ ל־Arx: רק רכיב התזמונים יודע מהם הימים האלה. אם מפעילים מחדש את מערכת הבית כדקה אחרי השעה ביום חופש, ייתכן שהאזור יופעל באותו יום. - A schedule on "work days" that was made outside Arx: only the schedule component knows which days these are. If the home system is restarted about a minute after the hour on a day off, the area may be operated on that day.
+- תזמון חד־פעמי על אזור שהשעה שלו הגיעה בזמן ניתוק: מתבצע אם הקשר חזר בתוך עשר דקות. אחר כך הוא לא מתבצע, והמנהלים מקבלים הודעה. אם מישהו מחק או כיבה אותו במערכת הבית בזמן הניתוק, Arx לא יודע זאת, והוא עדיין יתבצע בתוך עשר הדקות. - A one-time schedule on an area whose hour came during a disconnection: it is done if the connection returned within ten minutes. Later it is not done, and the managers get a notice. If somebody deleted it or turned it off in the home system during the disconnection, Arx does not know that, and it is still done within the ten minutes.
+- נעילת חירום אמיתית עדיין לא זמינה, ולכן השינויים בחירום נבדקו מול מנוע בדיקה בלבד. - A real emergency lock is not available yet, so the changes in the emergency were tested against a test engine only.
+- ההודעות של השרת בתזמונים כתובות בעברית ובאנגלית בלבד. התרגום לערבית ולרוסית של המשפטים החדשים ראשוני, ועוד לא נבדק בידי דובר שפת אם. - The messages of the server about schedules are in Hebrew and English only. The Arabic and Russian of the new sentences is a first translation, not yet checked by a native speaker.
+- שאר המגבלות של 2.86.0 נשארו. - The other limits of 2.86.0 remain.
+- הבדיקות לפני הפרסום נעשות על נתונים מומצאים, ולא באתר אמיתי. - The tests before the release are made on invented data, and not at a real site.
+
+### התקנה - Install
+- המערכת מגבה את עצמה לפני העדכון. לפני העדכון מורידים גם גיבוי ידני ובודקים שיש מקום פנוי. - The system makes a backup before the update. Before the update also download a manual backup and check that there is free space.
+- מי שכבר ב־2.86.0: רכיב החיבור מתעדכן, וצריך להפעיל מחדש את מערכת הבית פעם אחת. עד אז הכול עובד כמו קודם, ורק הבחירה "אזור שלם" לא זמינה. מבנה הנתונים מתעדכן לבד, והנתונים הקיימים לא משתנים. - From 2.86.0: the connection component is updated, and the home system has to be restarted once. Until then everything works as before, and only the choice "A whole area" is not available. The structure of the data is updated by itself, and the existing data does not change.
+- חזרה לגרסה קודמת אפשרית רק בשחזור הגיבוי שנוצר לפני השדרוג. מורידים אותו למחשב. - Going back to an earlier version is possible only by restoring the backup that was made before the upgrade. Download it to a computer.
+- מי שמשדרג מגרסה קודמת מקבל גם את כל מה שבגרסאות שבדרך. קוראים קודם את ההודעות של 2.85.0 ושל 2.86.0, ובמיוחד את "מה משתנה לבד". - Whoever upgrades from an earlier version also gets everything in the versions between. First read the notes of 2.85.0 and 2.86.0, and especially "What changes by itself".
+- מרעננים כל דף של המערכת שנשאר פתוח, גם במסכים קבועים ובטלפונים. - Refresh every page of the system that was left open, also on fixed screens and phones.
+- יוצרים גיבוי חדש ומורידים אותו. - Make a new backup and download it.
+- אחרי ההפעלה מחדש של מערכת הבית יוצרים תזמון על חדר אחד, ובודקים ב"מי נכלל" שהרשימה נכונה. - After the restart of the home system make a schedule on one room, and check in "What is included" that the list is right.
+- מריצים אותו פעם אחת עם "הרצה עכשיו", כשיש מישהו בחדר, ובודקים שההתקנים הגיבו. - Run it once with "Run now", when somebody is in the room, and check that the devices responded.
+- פותחים את הגדרות ההתראות ובודקים מי מקבל את "אין קשר לגלאי הבטיחות". - Open the notification settings and check who receives "No connection to the safety detectors".
+- אם רוצים: מדליקים את מצב האזעקה במסך קיר אחד. - If you want: turn on the state of the alarm on one wall screen.
+
 ## 2.86.0 (pilot) - 2026-12-31 - Arx users as system administrators, changing a password, names of your own for floors and rooms, and a smaller opening file
 
 תקציר: משתמש Arx יכול להיות מנהל מערכת, עם אימות דו־שלבי בכל כניסה. משתמש Arx מחליף את הסיסמה שלו בעצמו, ומנהל מחליף סיסמה למשתמש אחר. מי שעובד מחוץ לבניין לא משנה מנהל מערכת אחר. הקובץ שנטען לפני המסך הראשון קטן בכ־10 אחוז. אפשר לתת שם משלכם לקומה, לחדר ולתת אזור.

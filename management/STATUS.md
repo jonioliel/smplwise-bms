@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-30T16:39:43.775256+00:00
+Generated: 2026-12-31T03:25:46.677627+00:00
 
-Tasks: 1523 | Requirements: 1639 | Tests: 1656 | Screens: 32
+Tasks: 1541 | Requirements: 1657 | Tests: 1674 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 569
 - IN_PROGRESS: 3
-- REVIEW: 884
+- REVIEW: 902
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 554
+- V2: 572
 - V3: 3
 
 ## Blockers
@@ -1578,3 +1578,21 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PASSWORD-CHANGE-2860](tasks/PASSWORD-CHANGE-2860.md) | V2 | REVIEW | Changing a password on request | — |
 | [RENAME-PLACES-2860](tasks/RENAME-PLACES-2860.md) | V2 | REVIEW | A name of our own for a floor or a room of the home system | — |
 | [SUBAREA-STATE-2860](tasks/SUBAREA-STATE-2860.md) | V2 | REVIEW | The row of a sub-area says whether something in it is on | — |
+| [RELEASE-2870-TRAIN](tasks/RELEASE-2870-TRAIN.md) | V2 | REVIEW | Release 2.87.0: the train, its full gate and its publish | RELEASE-2860-TRAIN |
+| [BILL-CARD-LOW-2870](tasks/BILL-CARD-LOW-2870.md) | V2 | REVIEW | The card of the running bill on a low phone | — |
+| [BILL-YEAR-2870](tasks/BILL-YEAR-2870.md) | V2 | REVIEW | The dates of a bill in the home interface always say the year | — |
+| [EMERGENCY-SENDING-FIX-2870](tasks/EMERGENCY-SENDING-FIX-2870.md) | V2 | REVIEW | A lock that is on its way is not forgotten | EMERGENCY-UNLOCK-FIRST-2870 |
+| [EMERGENCY-UNLOCK-FIRST-2870](tasks/EMERGENCY-UNLOCK-FIRST-2870.md) | V2 | REVIEW | The open that cancels an emergency lock leaves at once | — |
+| [HOME-SENDING-2870](tasks/HOME-SENDING-2870.md) | V2 | REVIEW | A button that was pressed says "sending" | — |
+| [MAIN-REFUSED-SUB-2840](tasks/MAIN-REFUSED-SUB-2840.md) | V2 | REVIEW | A main stream the recorder refuses is shown in the regular quality | — |
+| [MAIN-UNAVAILABLE-2870](tasks/MAIN-UNAVAILABLE-2870.md) | V2 | REVIEW | Two sentences for a high quality stream that the recorder does not give | MAIN-REFUSED-SUB-2840 |
+| [RESTORE-SIGNIN-NOTICE-2870](tasks/RESTORE-SIGNIN-NOTICE-2870.md) | V2 | REVIEW | After a restore on a new installation, say that sign-in settings are to be chosen again | — |
+| [SAFETY-LINK-SHIFT-2870](tasks/SAFETY-LINK-SHIFT-2870.md) | V2 | REVIEW | "no connection to the safety detectors" reaches the shift | — |
+| [SCHEDULE-AREA-CLIMATE](tasks/SCHEDULE-AREA-CLIMATE.md) | V2 | REVIEW | A schedule on a whole floor, sub-area or room turns air conditioners on | SCHEDULE-AREA-TARGET-2850, SCHEDULE-AREA-SCREEN-2850 |
+| [SCHEDULE-AREA-SCREEN-2850](tasks/SCHEDULE-AREA-SCREEN-2850.md) | V2 | REVIEW | A schedule on a whole floor, sub-area or room (the screens) | SCHEDULE-AREA-TARGET-2850 |
+| [SCHEDULE-AREA-TARGET-2850](tasks/SCHEDULE-AREA-TARGET-2850.md) | V2 | REVIEW | A schedule on a whole floor, sub-area or room | — |
+| [SCHEDULE-ONCE-MISSED-2870](tasks/SCHEDULE-ONCE-MISSED-2870.md) | V2 | REVIEW | A schedule on a place that runs once, and an hour that Arx missed | SCHEDULE-AREA-TARGET-2850 |
+| [WALL-ALARM-STATE-2870](tasks/WALL-ALARM-STATE-2870.md) | V2 | REVIEW | The state of the alarm on a wall screen | — |
+| [WHATSAPP-WHO-GETS-2870](tasks/WHATSAPP-WHO-GETS-2870.md) | V2 | REVIEW | Who receives alerts in WhatsApp, chosen by name | — |
+| [LIMIT-TAG-ENDS-2870](tasks/LIMIT-TAG-ENDS-2870.md) | V2 | REVIEW | A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal | MAIN-UNAVAILABLE-2870 |
+| [WALL-ALARM-DIM-2870](tasks/WALL-ALARM-DIM-2870.md) | V2 | REVIEW | A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it | WALL-ALARM-STATE-2870 |

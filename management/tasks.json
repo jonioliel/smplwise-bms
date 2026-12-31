@@ -63613,5 +63613,706 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2870-TRAIN",
+    "title": "Release 2.87.0: the train, its full gate and its publish",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [
+      "RELEASE-2860-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2870-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2870-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2870-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-CARD-LOW-2870",
+    "title": "The card of the running bill on a low phone",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a low phone the card of the running bill is seen whole, with its sum"
+    ],
+    "requirement_ids": [
+      "R-BILL-CARD-LOW-2870-1"
+    ],
+    "test_ids": [
+      "AT-BILL-CARD-LOW-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILL-CARD-LOW-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-YEAR-2870",
+    "title": "The dates of a bill in the home interface always say the year",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The dates of a bill in the home interface always say the year"
+    ],
+    "requirement_ids": [
+      "R-BILL-YEAR-2870-1"
+    ],
+    "test_ids": [
+      "AT-BILL-YEAR-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILL-YEAR-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "EMERGENCY-SENDING-FIX-2870",
+    "title": "A lock that is on its way is not forgotten",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "EMERGENCY-UNLOCK-FIRST-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A lock that is on its way stays \"sending\" when the question of the open is cancelled, and its failure is always told"
+    ],
+    "requirement_ids": [
+      "R-EMERGENCY-SENDING-FIX-2870-1"
+    ],
+    "test_ids": [
+      "AT-EMERGENCY-SENDING-FIX-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/EMERGENCY-SENDING-FIX-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "EMERGENCY-UNLOCK-FIRST-2870",
+    "title": "The open that cancels an emergency lock leaves at once",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An emergency open that cancels an active emergency lock leaves at once, with no wait and no limit"
+    ],
+    "requirement_ids": [
+      "R-EMERGENCY-UNLOCK-FIRST-2870-1"
+    ],
+    "test_ids": [
+      "AT-EMERGENCY-UNLOCK-FIRST-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/EMERGENCY-UNLOCK-FIRST-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HOME-SENDING-2870",
+    "title": "A button that was pressed says \"sending\"",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "From the press until the answer, the button of a door or a scene says \"sending\" and turns"
+    ],
+    "requirement_ids": [
+      "R-HOME-SENDING-2870-1"
+    ],
+    "test_ids": [
+      "AT-HOME-SENDING-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/HOME-SENDING-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MAIN-REFUSED-SUB-2840",
+    "title": "A main stream the recorder refuses is shown in the regular quality",
+    "epic": "LIVE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it had listed a main stream for that camera"
+    ],
+    "requirement_ids": [
+      "R-MAIN-REFUSED-SUB-2840-1"
+    ],
+    "test_ids": [
+      "AT-MAIN-REFUSED-SUB-2840-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/MAIN-REFUSED-SUB-2840.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MAIN-UNAVAILABLE-2870",
+    "title": "Two sentences for a high quality stream that the recorder does not give",
+    "epic": "LIVE",
+    "phase": "V2",
+    "dependencies": [
+      "MAIN-REFUSED-SUB-2840"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it had listed a main stream for that camera"
+    ],
+    "requirement_ids": [
+      "R-MAIN-UNAVAILABLE-2870-1"
+    ],
+    "test_ids": [
+      "AT-MAIN-UNAVAILABLE-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/MAIN-UNAVAILABLE-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESTORE-SIGNIN-NOTICE-2870",
+    "title": "After a restore on a new installation, say that sign-in settings are to be chosen again",
+    "epic": "BACKUP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After a restore on another installation, the page says that sign-in settings are to be chosen again"
+    ],
+    "requirement_ids": [
+      "R-RESTORE-SIGNIN-NOTICE-2870-1"
+    ],
+    "test_ids": [
+      "AT-RESTORE-SIGNIN-NOTICE-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RESTORE-SIGNIN-NOTICE-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SAFETY-LINK-SHIFT-2870",
+    "title": "\"no connection to the safety detectors\" reaches the shift",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "\"no connection to the safety detectors\" is an alert of its own and reaches whoever is on shift"
+    ],
+    "requirement_ids": [
+      "R-SAFETY-LINK-SHIFT-2870-1"
+    ],
+    "test_ids": [
+      "AT-SAFETY-LINK-SHIFT-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SAFETY-LINK-SHIFT-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHEDULE-AREA-CLIMATE",
+    "title": "A schedule on a whole floor, sub-area or room turns air conditioners on",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [
+      "SCHEDULE-AREA-TARGET-2850",
+      "SCHEDULE-AREA-SCREEN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Such a schedule also turns air conditioners on, with a mode, a temperature and a fan speed"
+    ],
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-CLIMATE-1"
+    ],
+    "test_ids": [
+      "AT-SCHEDULE-AREA-CLIMATE-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SCHEDULE-AREA-CLIMATE.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHEDULE-AREA-SCREEN-2850",
+    "title": "A schedule on a whole floor, sub-area or room (the screens)",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [
+      "SCHEDULE-AREA-TARGET-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The choice of a whole area in the schedule editor, who is in it, and what each run did"
+    ],
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-SCREEN-2850-1"
+    ],
+    "test_ids": [
+      "AT-SCHEDULE-AREA-SCREEN-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SCHEDULE-AREA-SCREEN-2850.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHEDULE-AREA-TARGET-2850",
+    "title": "A schedule on a whole floor, sub-area or room",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A schedule names a place and kinds of devices; who it acts for is worked out when the hour comes, with the rights of whoever saved it"
+    ],
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-TARGET-2850-1"
+    ],
+    "test_ids": [
+      "AT-SCHEDULE-AREA-TARGET-2850-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SCHEDULE-AREA-TARGET-2850.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHEDULE-ONCE-MISSED-2870",
+    "title": "A schedule on a place that runs once, and an hour that Arx missed",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [
+      "SCHEDULE-AREA-TARGET-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes"
+    ],
+    "requirement_ids": [
+      "R-SCHEDULE-ONCE-MISSED-2870-1"
+    ],
+    "test_ids": [
+      "AT-SCHEDULE-ONCE-MISSED-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SCHEDULE-ONCE-MISSED-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-ALARM-STATE-2870",
+    "title": "The state of the alarm on a wall screen",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A wall screen can show the state of the alarm, as a small tag or as a large bar; off by default"
+    ],
+    "requirement_ids": [
+      "R-WALL-ALARM-STATE-2870-1"
+    ],
+    "test_ids": [
+      "AT-WALL-ALARM-STATE-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/WALL-ALARM-STATE-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WHATSAPP-WHO-GETS-2870",
+    "title": "Who receives alerts in WhatsApp, chosen by name",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Who receives alerts in WhatsApp is chosen by name, or everyone who confirmed, as before"
+    ],
+    "requirement_ids": [
+      "R-WHATSAPP-WHO-GETS-2870-1"
+    ],
+    "test_ids": [
+      "AT-WHATSAPP-WHO-GETS-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/WHATSAPP-WHO-GETS-2870.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "LIMIT-TAG-ENDS-2870",
+    "title": "A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal",
+    "epic": "LIVE",
+    "phase": "V2",
+    "dependencies": [
+      "MAIN-UNAVAILABLE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal"
+    ],
+    "requirement_ids": [
+      "R-LIMIT-TAG-ENDS-2870-1"
+    ],
+    "test_ids": [
+      "AT-LIMIT-TAG-ENDS-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2870-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-ALARM-DIM-2870",
+    "title": "A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "WALL-ALARM-STATE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it"
+    ],
+    "requirement_ids": [
+      "R-WALL-ALARM-DIM-2870-1"
+    ],
+    "test_ids": [
+      "AT-WALL-ALARM-DIM-2870-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2870-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-31: Registered for 2.87.0; in the train pilot/TRAIN-2870. It was not in 2.86.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

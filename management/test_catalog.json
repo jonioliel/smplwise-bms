@@ -43037,5 +43037,448 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-30 for 2.86.0."
+  },
+  {
+    "id": "AT-RELEASE-2870-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2870-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2870-TRAIN"
+    ],
+    "title": "The full release gate of 2.87.0 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2870 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-BILL-CARD-LOW-2870-1",
+    "requirement_ids": [
+      "R-BILL-CARD-LOW-2870-1"
+    ],
+    "task_ids": [
+      "BILL-CARD-LOW-2870"
+    ],
+    "title": "The card of the running bill on a low phone",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-bill-card-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-BILL-YEAR-2870-1",
+    "requirement_ids": [
+      "R-BILL-YEAR-2870-1"
+    ],
+    "task_ids": [
+      "BILL-YEAR-2870"
+    ],
+    "title": "The dates of a bill in the home interface always say the year",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-bill-year-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-EMERGENCY-SENDING-FIX-2870-1",
+    "requirement_ids": [
+      "R-EMERGENCY-SENDING-FIX-2870-1"
+    ],
+    "task_ids": [
+      "EMERGENCY-SENDING-FIX-2870"
+    ],
+    "title": "A lock that is on its way is not forgotten",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-emergency-sending-fix-2870.spec.ts tests/unit-emergency-unlock-first-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-EMERGENCY-UNLOCK-FIRST-2870-1",
+    "requirement_ids": [
+      "R-EMERGENCY-UNLOCK-FIRST-2870-1"
+    ],
+    "task_ids": [
+      "EMERGENCY-UNLOCK-FIRST-2870"
+    ],
+    "title": "The open that cancels an emergency lock leaves at once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_emergency_unlock_first_2870.py smplwise_vms/backend/tests/test_gate_always_run.py smplwise_vms/backend/tests/test_mfa_stepup_gates_2490.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-emergency-unlock-first-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-HOME-SENDING-2870-1",
+    "requirement_ids": [
+      "R-HOME-SENDING-2870-1"
+    ],
+    "task_ids": [
+      "HOME-SENDING-2870"
+    ],
+    "title": "A button that was pressed says \"sending\"",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-home-sending-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-MAIN-REFUSED-SUB-2840-1",
+    "requirement_ids": [
+      "R-MAIN-REFUSED-SUB-2840-1"
+    ],
+    "task_ids": [
+      "MAIN-REFUSED-SUB-2840"
+    ],
+    "title": "A main stream the recorder refuses is shown in the regular quality",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_main_refused_sub_2840.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-main-refused-sub-2840.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-main-refused-sub-2840.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-MAIN-UNAVAILABLE-2870-1",
+    "requirement_ids": [
+      "R-MAIN-UNAVAILABLE-2870-1"
+    ],
+    "task_ids": [
+      "MAIN-UNAVAILABLE-2870"
+    ],
+    "title": "Two sentences for a high quality stream that the recorder does not give",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_main_refused_sub_2840.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-main-refused-sub-2840.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-main-refused-sub-2840.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-RESTORE-SIGNIN-NOTICE-2870-1",
+    "requirement_ids": [
+      "R-RESTORE-SIGNIN-NOTICE-2870-1"
+    ],
+    "task_ids": [
+      "RESTORE-SIGNIN-NOTICE-2870"
+    ],
+    "title": "After a restore on a new installation, say that sign-in settings are to be chosen again",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_restore_signin_notice_2870.py",
+      "cd frontend && npx playwright test tests/restore-signin-notice-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-SAFETY-LINK-SHIFT-2870-1",
+    "requirement_ids": [
+      "R-SAFETY-LINK-SHIFT-2870-1"
+    ],
+    "task_ids": [
+      "SAFETY-LINK-SHIFT-2870"
+    ],
+    "title": "\"no connection to the safety detectors\" reaches the shift",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_safety_link_2870.py smplwise_vms/backend/tests/test_alerts_night_2820.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-safety-link-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-SCHEDULE-AREA-CLIMATE-1",
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-CLIMATE-1"
+    ],
+    "task_ids": [
+      "SCHEDULE-AREA-CLIMATE"
+    ],
+    "title": "A schedule on a whole floor, sub-area or room turns air conditioners on",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_schedule_area_climate_once_2870.py smplwise_vms/backend/tests/test_schedule_area_target_numbers_2870.py smplwise_vms/backend/tests/test_schedule_area_climate_api.py smplwise_vms/backend/tests/test_schedule_area_climate_on.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-schedule-area-climate.spec.ts tests/unit-schedule-area-screen-2850.spec.ts tests/unit-schedule-target-logic-2850.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-SCHEDULE-AREA-SCREEN-2850-1",
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-SCREEN-2850-1"
+    ],
+    "task_ids": [
+      "SCHEDULE-AREA-SCREEN-2850"
+    ],
+    "title": "A schedule on a whole floor, sub-area or room (the screens)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-schedule-target-langs-2870.spec.ts tests/unit-notifications.spec.ts tests/unit-schedule-area-screen-2850.spec.ts tests/unit-schedule-editor-logic.spec.ts tests/unit-schedule-target-logic-2850.spec.ts tests/unit-schedules-off-hint-2790.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-notifications.spec.ts tests/evidence-notify-live.spec.ts tests/evidence-schedules-editor.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-SCHEDULE-AREA-TARGET-2850-1",
+    "requirement_ids": [
+      "R-SCHEDULE-AREA-TARGET-2850-1"
+    ],
+    "task_ids": [
+      "SCHEDULE-AREA-TARGET-2850"
+    ],
+    "title": "A schedule on a whole floor, sub-area or room",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_schedule_area_target_numbers_2870.py smplwise_vms/backend/tests/test_schedule_area_target_2850.py smplwise_vms/backend/tests/test_schedule_area_target_api_2850.py smplwise_vms/backend/tests/test_schedule_area_target_bridge_2850.py smplwise_vms/backend/tests/test_schedule_area_target_edges_2850.py smplwise_vms/backend/tests/test_schedule_area_target_events_2850.py smplwise_vms/backend/tests/test_schedule_area_target_media_2850.py smplwise_vms/backend/tests/test_schedule_area_target_order_2850.py smplwise_vms/backend/tests/test_schedule_area_target_parts_2850.py smplwise_vms/backend/tests/test_schedule_area_target_sub_areas_2850.py smplwise_vms/backend/tests/test_schedule_area_target_writes_2850.py smplwise_vms/backend/tests/test_switch_protection_reach_guard.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-SCHEDULE-ONCE-MISSED-2870-1",
+    "requirement_ids": [
+      "R-SCHEDULE-ONCE-MISSED-2870-1"
+    ],
+    "task_ids": [
+      "SCHEDULE-ONCE-MISSED-2870"
+    ],
+    "title": "A schedule on a place that runs once, and an hour that Arx missed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_schedule_area_target_order_2850.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-WALL-ALARM-STATE-2870-1",
+    "requirement_ids": [
+      "R-WALL-ALARM-STATE-2870-1"
+    ],
+    "task_ids": [
+      "WALL-ALARM-STATE-2870"
+    ],
+    "title": "The state of the alarm on a wall screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_wall_alarm_state_2870.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-wall-alarm-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-WHATSAPP-WHO-GETS-2870-1",
+    "requirement_ids": [
+      "R-WHATSAPP-WHO-GETS-2870-1"
+    ],
+    "task_ids": [
+      "WHATSAPP-WHO-GETS-2870"
+    ],
+    "title": "Who receives alerts in WhatsApp, chosen by name",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_whatsapp_who_gets_2870.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-shift-not-chosen-2870.spec.ts tests/unit-whatsapp-who-gets-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-LIMIT-TAG-ENDS-2870-1",
+    "requirement_ids": [
+      "R-LIMIT-TAG-ENDS-2870-1"
+    ],
+    "task_ids": [
+      "LIMIT-TAG-ENDS-2870"
+    ],
+    "title": "A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-main-refused-sub-2840.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-WALL-ALARM-DIM-2870-1",
+    "requirement_ids": [
+      "R-WALL-ALARM-DIM-2870-1"
+    ],
+    "task_ids": [
+      "WALL-ALARM-DIM-2870"
+    ],
+    "title": "A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-wall-alarm-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
   }
 ]
