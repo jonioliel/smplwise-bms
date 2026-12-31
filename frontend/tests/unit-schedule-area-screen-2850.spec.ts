@@ -284,6 +284,29 @@ test('the open details show a run right after "run now", and after an update of 
   await expect(runs).toHaveCount(2);
 });
 
+test('REVIEW-FIXES-2870: the runs that are on the window stay when a later reading of them fails', async ({ page }) => {
+  await boot(page, DESKTOP);
+  await page.evaluate(async () => {
+    const w = window as unknown as { bad: boolean; asked: number; id: string; store: { items: { id: string; target?: unknown }[]; get: (id: string) => Promise<unknown>; status: () => Promise<unknown>; runs: (q: unknown) => Promise<unknown> } };
+    w.id = w.store.items.find((s) => !s.target)!.id;
+    w.asked = 0;
+    w.store.runs = async () => { w.asked += 1; if (w.bad) throw new Error('offline'); return { items: [{ schedule_id: w.id, started_at: new Date().toISOString(), via: 'run_now', result: 'executed', detail: {} }] }; };
+    document.body.append(Object.assign(document.createElement('schedule-drawer'), { schedule: await w.store.get(w.id), status: await w.store.status(), open: true }));
+  });
+  const runs = page.locator('schedule-drawer [data-drawer-runs]');
+  await expect(runs).toContainText('הרצה ידנית');
+  const before = await page.evaluate(() => (window as unknown as { asked: number }).asked);
+  await page.evaluate(async () => {
+    const w = window as unknown as { bad: boolean; id: string; store: { get: (id: string) => Promise<unknown> } };
+    w.bad = true;
+    Object.assign(document.querySelector('schedule-drawer')!, { schedule: await w.store.get(w.id) }); // the same version, read again
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked: number }).asked)).toBeGreaterThan(before);
+  await page.waitForTimeout(200);
+  await expect(runs).toContainText('הרצה ידנית');
+  await expect(runs).not.toContainText('אין הרצות');
+});
+
 test('a bridge that cannot do it yet: the key waits and the reason is written', async ({ page }) => {
   await boot(page, DESKTOP);
   await page.evaluate(() => { const { store } = window as unknown as { store: { status: () => Promise<{ capabilities: object }> } }; const was = store.status.bind(store); store.status = async () => { const s = await was(); return { ...s, capabilities: { ...s.capabilities, area_target: false } }; }; });

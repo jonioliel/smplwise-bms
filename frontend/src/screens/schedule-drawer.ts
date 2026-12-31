@@ -568,7 +568,7 @@ export class ScheduleDrawer extends LitElement {
       const r = await listScheduleRuns({ schedule_id: id, limit: 10 });
       if (this.runsFor === id) this.runs = r.items;
     } catch {
-      if (this.runsFor === id) this.runs = [];
+      if (this.runsFor === id) this.runs ??= []; // a later reading that fails takes nothing off the window
     }
   }
 
