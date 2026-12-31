@@ -679,6 +679,8 @@ export class SwIncomingCall extends LitElement {
     const any = shown.length > 0;
     if (any && !this.clockTimer) this.clockTimer = window.setInterval(() => (this.tick += 1), 1000);
     if (!any && this.clockTimer) (window.clearInterval(this.clockTimer), (this.clockTimer = 0));
+    // CALL-CARD-STALE-2870: a call of a screen becomes old by itself, with nothing that changes: the card that is still drawn goes now, no beat follows
+    if (!any && this.frontId !== null) this.requestUpdate();
     if (any && !this.pictureTimer) this.pictureTimer = window.setInterval(() => (document.hidden ? undefined : (this.picture = Date.now())), PICTURE_MS);
     if (!any && this.pictureTimer) (window.clearInterval(this.pictureTimer), (this.pictureTimer = 0));
   }
@@ -714,6 +716,7 @@ export class SwIncomingCall extends LitElement {
     this.lift();
     this.ringer.set(shouldRing(this.active, this.shown(), this.muted));
     setCallScreenUp(!!this.renderRoot.querySelector('[data-incoming-call]')); // ALARM-PROCEDURE-2660 RM3: the incident jump waits for it
+    if (this.screen && this.frontId !== null && !this.clockTimer) this.sync(); // drawn again (an alert went) after its clock had stopped
   }
 
   // ------------------------------------------------------------------ actions
