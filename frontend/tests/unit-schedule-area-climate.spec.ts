@@ -29,7 +29,7 @@ async function boot(page: Page, size: Size) {
   await page.setViewportSize(size);
   await page.route(`${ORIGIN}/**`, async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^\/app\//, '');
-    if (!p) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><script type="module" src="app.js"></script></head><body></body></html>' });
+    if (!p) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="app.js"></script></head><body></body></html>' });
     if (p === 'app.js') return r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: js });
     return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
   });
