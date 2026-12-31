@@ -574,9 +574,8 @@ export const homeWidgetsStyles = [css`
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
     }
-    /* RELEASE-2540-TRAIN (2.54 gate, layout-worstcase-screens-297 tablet): a state longer than a narrow card ends in an ellipsis inside
-       the card (the full state is the element's title) instead of spilling out of it - measured: "דרוכה (חוץ)" 86 px in an 81 px box on
-       the squeezed band at 1024x768. One line always: wrapping made the card taller and the shared building's page scrolled again. */
+    /* ALARM-STATE-FULL-2870: the state is read whole (home-alarm-fit.ts): in a narrow card (the squeezed band at 1024x768) the shield gives
+       its room, then the words shrink, and only then two lines, in place of the line under them - a taller card would make the page scroll */
     .al-s {
       font-size: var(--als, var(--sw-fs-xl));
       font-weight: var(--sw-fw-bold);
@@ -585,7 +584,18 @@ export const homeWidgetsStyles = [css`
       white-space: nowrap;
       min-inline-size: 0;
       overflow: hidden;
-      text-overflow: ellipsis;
+    }
+    .al-s[data-fit='wrap'] {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+    }
+    .al-s[data-fit='wrap'] ~ .al-x {
+      display: none;
+    }
+    .wg-alarm[data-tight] {
+      --ali: 28px !important;
+      gap: var(--sw-s-2);
     }
     .al-x {
       font-size: var(--sw-fs-xs);
