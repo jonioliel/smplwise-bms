@@ -984,7 +984,8 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
     applied as "leave, then join, then volumes"): the batches are sent IN ORDER, each one settled (confirmed, or its window passed) before the next starts;
     without it every target is one batch, as before. `settle_s`: the longest wait between two phases. A target with `after` (another target of an earlier
     phase) is not sent when that one was refused, nor when `stop` names its device: asked before each of the later phases. A phase that holds only such
-    targets waits for the ones they come after, and not for the rest of the batch: a device that has no further call holds nobody."""
+    targets waits for the ones they come after, and not for the rest of the batch: a device that has no further call holds nobody, and one that
+    did not report after a call is not waited for again."""
     try:
         buffer: list[tuple] = []
         answers: queue.Queue = queue.Queue()
@@ -1036,8 +1037,9 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
             drain()
             _flush(db, buffer)
 
-        def settle(batch: list[dict[str, Any]]) -> None:
-            """Between two phases: wait until every record of these is confirmed or its window passed (its own window: 8 s for a membership)."""
+        def settle(batch: list[dict[str, Any]]) -> set[str]:
+            """Between two phases: wait until every record of these is confirmed or its window passed (its own window: 8 s for a membership). Returns the
+            devices that did not confirm."""
             ids = [t["id"] for t in batch]
             deadline = time.monotonic() + (ha_actions.CONFIRM_WINDOW_S + 2.0 if settle_s is None else settle_s)
 
@@ -1050,13 +1052,19 @@ def run(db: Database, settings: Settings, principal: Principal, bulk_id: str, ta
 
             while retry_locked(_poll_batch, what=f"device bulk {bulk_id} phase") and time.monotonic() < deadline:
                 time.sleep(POLL_S)
+            with db.connection(mode="read") as conn:
+                return {r["entity_id"] for r in conn.execute("SELECT id, entity_id FROM ha_actions WHERE bulk_id = ? AND status != 'confirmed'", (bulk_id,)).fetchall() if r["id"] in ids}
 
         batches = phases if phases else [targets]
+        silent: set[str] = set()
         for n, batch in enumerate(batches):
             send(batch, stop([t["entity_id"] for t in batch]) if stop and n else set())
             if n < len(batches) - 1:
                 before = [t.get("after") for t in batches[n + 1]]
-                settle(before if all(before) else batch)
+                if all(before):
+                    silent |= settle([t for t in before if t["entity_id"] not in silent])
+                else:
+                    settle(batch)
         with db.write_aside() as w:
             w.execute("UPDATE device_bulk_actions SET status = 'waiting', sent_at = ? WHERE id = ?", (now_iso(), bulk_id))
         deadline = time.monotonic() + ha_actions.CONFIRM_WINDOW_S + 5.0

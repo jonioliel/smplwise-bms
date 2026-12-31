@@ -51,6 +51,14 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
 | 500 air conditioners, the same | 0.3 s | 2 s | all complete, 114 s |
 | 500 air conditioners, the same | 1 s | 5 s | 200 got a call within the two minutes of a run and 160 got all of theirs; the notices say 300 without a call and 40 not confirmed |
 
+Silent devices (31.12, on a PC; 497 devices, 248 of them air conditioners that get a mode, a temperature and a speed, and in every part of 40 one device that takes its calls and never reports):
+
+| Silent in every part | The wait was for all of the part | Only for the units with a next call | And once for a silent unit |
+|---|---|---|---|
+| none | 497 got a call, the last one after 16 s | 497, 15 s | 497, 16 s |
+| an air conditioner | 280, 118 s | 280, 116 s | 497, 75 s |
+| a light, and an air conditioner in the parts that hold no light | 376, 120 s | 493, 120 s | 497, 68 s |
+
 ## Joined with 2.86 and with SCHEDULE-ONCE-MISSED-2870 (30.12)
 
 - The migration follows 0284 and 0285 without a gap and is guarded with them. It is `IF NOT EXISTS`, so a database that ran it under another number starts and keeps its schedules
@@ -76,7 +84,9 @@ An hour that turns on asks the air conditioners of the place for a mode and, if 
   with the few minutes that its computation moves. One that a person turned off and on again before the hour acts, and is made up for within ten minutes, as before. Not known, and then neither
   done nor said: Arx saw it off, and the person turned it on again while Arx was disconnected, in a disconnection that also covers the hour.
 - A device that takes its call and never reports held the next call of every air conditioner in its part of 40. The wait between two calls is now only for the units that have a next call
-  (`device_bulk.run`); the phases of a group of players wait for all of the batch, as before.
+  (`device_bulk.run`); the phases of a group of players wait for all of the batch, as before. That alone was not enough: a silent air conditioner costs 16 seconds in its part, and with one
+  in every part the end of a large place was not sent within the two minutes of a run (the table above). A unit that did not report after a call gets its other calls without a second wait.
+  It is still counted and said as one that did not confirm. A slow unit, one that reports after more than 8 seconds, gets its fan speed right after its temperature.
 - A missed start was acted on for the place that was found at the look, also when the schedule was given another place, was made one of devices, or was turned off outside Arx while the missed
   starts before it were sent. It is asked again right before the act whether the schedule still holds that place (`schedule_target_events._held`). One that runs once and removed itself after
   its hour is still made up for.
@@ -85,7 +95,7 @@ Open, found by a review and put off (31.12): a schedule on work days that anothe
 the switch look as if the hour had started, and Arx cannot resolve "work day" by itself (`schedule_target_order.started`), so the place may be acted on that day.
 
 Tests: `test_one_that_does_not_answer_is_counted_by_itself`, `test_a_screen_that_did_not_report_since_its_last_command_is_not_called_off`, `test_once_that_ran_yesterday_...`,
-`test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, `test_the_next_call_waits_only_for_the_units_that_have_one`,
+`test_once_that_a_person_turned_off_and_on_again_...`, `test_once_at_a_sunset_...`, `test_the_next_call_waits_only_for_the_units_that_have_one`, `test_a_unit_that_does_not_report_is_waited_for_once`,
 `test_a_missed_start_acts_only_for_the_place_that_its_schedule_still_holds`, and new ones in `unit-schedule-area-climate.spec.ts`,
 `unit-schedule-area-screen-2850.spec.ts` and `unit-schedule-target-logic-2850.spec.ts`.
 

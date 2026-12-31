@@ -11,7 +11,7 @@ from test_schedule_area_target_2850 import START, House, house, person, service 
 from test_schedule_area_target_parts_2850 import notices, press, row
 
 from smplwise.errors import ApiError
-from smplwise.services import ha_actions, ha_sync, schedule_target_send
+from smplwise.services import device_bulk, ha_actions, ha_sync, schedule_target_send
 from smplwise.services import schedule_target_climate as air
 
 FULL = {"hvac_modes": ["off", "heat", "cool", "dry", "fan_only"], "min_temp": 16, "max_temp": 30, "target_temp_step": 1, "temperature": 26, "fan_modes": ["auto", "low", "high"], "fan_mode": "auto", "supported_features": 9}
@@ -128,6 +128,31 @@ def test_the_next_call_waits_only_for_the_units_that_have_one(rooms, monkeypatch
     assert go(rooms, save(rooms, kinds=("climate", "lighting"))) == "sent"
     assert waiting == (["unknown"] if waits else ["pending"])
     assert [s for s, _d in calls(rooms, "climate.small")] == ["set_hvac_mode", "set_temperature"] and len(calls(rooms, "climate.full")) == 3
+
+
+def test_a_unit_that_does_not_report_is_waited_for_once(rooms, monkeypatch):
+    """Two waits for one silent unit in every part would take the time of the devices at the end of a large place."""
+    monkeypatch.setattr(schedule_target_send, "SETTLE_S", 30.0)
+    monkeypatch.setattr(ha_actions, "CONFIRM_WINDOW_S", 3.0)
+    rooms.add("r1", "climate.other", state="off", **FULL)
+    rooms.fake.stuck = {"climate.full"}
+    apply, seen = rooms.fake.on_call, []
+
+    def look(p: dict[str, Any]) -> None:
+        if (p["service"], p["data"]["entity_id"]) == ("set_fan_mode", "climate.other"):
+            with rooms.app.state.db.connection(mode="read") as conn:
+                seen.extend(r["status"] for r in conn.execute("SELECT status FROM ha_actions WHERE entity_id = 'climate.full' AND action_id != 'climate.set_fan_mode' ORDER BY rowid"))
+        apply(p)
+
+    rooms.fake.on_call = look
+    assert go(rooms, save(rooms)) == "sent"
+    assert seen == ["unknown", "pending"], "the mode was waited for, the temperature was not"
+    assert [s for s, _d in calls(rooms, "climate.full")] == ["set_hvac_mode", "set_temperature", "set_fan_mode"], "it still gets all of its calls"
+    _result, d = row(rooms)
+    with rooms.app.state.db.connection(mode="read") as conn:
+        said = {(i["entity_id"], i["outcome"]) for b in d["bulks"] for i in device_bulk.load(conn, b)["items"]}
+    assert said == {("climate.full", "not_confirmed"), ("climate.other", "confirmed"), ("climate.small", "confirmed")}
+    assert ["1 מתוך 3" in n for n in notices(rooms, "bulk.partial")] == [True], "it is said as one that did not confirm"
 
 
 def test_a_fan_heating_and_a_television_are_never_turned_on(rooms):
