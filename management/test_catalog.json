@@ -42908,12 +42908,14 @@
       "bash scripts/gate/release_gate2.sh pilot/TRAIN-2860 --full"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-ARX-SYSTEM-ADMIN-2860-1",
@@ -42933,12 +42935,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-arx-system-admin-2860.spec.ts tests/unit-own-blocks-2860.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-ENTRY-SLIM-2860-1",
@@ -42957,12 +42961,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-diag-tabs-2440.spec.ts tests/unit-i18n-api-2442.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-PASSWORD-CHANGE-2860-1",
@@ -42982,12 +42988,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-notify-locked-2860.spec.ts tests/unit-password-change-2860.spec.ts tests/unit-local-user-create-2438.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-RENAME-PLACES-2860-1",
@@ -43007,12 +43015,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-place-rename-2860.spec.ts tests/unit-rooms-by-id-2860.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-SUBAREA-STATE-2860-1",
@@ -43031,12 +43041,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-subarea-state-2860.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-30 for 2.86.0."
+    "status": "PASS",
+    "commit": "c64fae804",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2860-TRAIN.md section 8; tag v2.86.0"
+    ],
+    "executed_at": "2026-12-31",
+    "notes": "Registered 2026-12-30 for 2.86.0. | 2026-12-31: PASS recorded from the release gate at c64fae804."
   },
   {
     "id": "AT-RELEASE-2870-TRAIN-1",

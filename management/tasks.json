@@ -63403,7 +63403,7 @@
     "test_ids": [
       "AT-RELEASE-2860-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -63416,10 +63416,11 @@
       "docs/changes/RELEASE-2860-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
@@ -63456,10 +63457,11 @@
       "docs/changes/ARX-SYSTEM-ADMIN-2860.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
@@ -63494,10 +63496,11 @@
       "docs/changes/ENTRY-SLIM-2860.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
@@ -63532,10 +63535,11 @@
       "docs/changes/PASSWORD-CHANGE-2860.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
@@ -63570,10 +63574,11 @@
       "docs/changes/RENAME-PLACES-2860.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
@@ -63608,10 +63613,11 @@
       "docs/changes/SUBAREA-STATE-2860.md"
     ],
     "evidence": [
-      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0"
+      "2026-12-30: Registered for 2.86.0; in the train pilot/TRAIN-2860. It was not in 2.85.0",
+      "2026-12-31: Released in 2.86.0 (tag v2.86.0). The full gate (tr2860r1) at 7806222ec3 had 4 failures in 2 places, corrected in 7b25666590; the targeted gate after it (tr2860r2) at c64fae8048 passed with no failure (server 12,070, screens 1,286). (docs/changes/RELEASE-2860-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c64fae804",
     "actual_cost_usd": null
   },
   {
