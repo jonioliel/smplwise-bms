@@ -1,6 +1,7 @@
 # PAGE-FIT-SETTLES-2871 - the measured pages always come to rest
 
-Status: development, not merged. A fix on top of the train of 2.87.1 (39797b1652) for a fault that PAGE-KEEPS-ROW-2880 brought in; 2.87 is not affected.
+Status: development, not merged. A fix on top of the train of 2.87.1 (39797b1652). The weakness is older: in 2.87 a list built this way does not come to rest either, but no screen was seen to
+hang there. PAGE-KEEPS-ROW-2880 brought it to a real screen, the external access.
 
 ## What was wrong
 On the external access screen, with technicians that wait for a decision and more than one page of grants, the list went on drawing itself for ever.
@@ -15,15 +16,15 @@ On the external access screen, with technicians that wait for a decision and mor
 
 ## Known limit, not touched here
 In a low window the panel of the technicians that wait leaves the list of external access less room than one row: on a tablet on its side (1024x768) with eight of them the list is 6 pixels high and no row is
-seen, and on a laptop (1366x768) no row is whole. The layout of that screen is the same as before this fix. The tests here check only that the list comes to rest; they do not cover this, and the cases of
+seen, and on a laptop (1366x768) no row is whole. It is the same in 2.87, to the pixel, and this fix does not change it. The tests here check only that the list comes to rest; they do not cover this, and the cases of
 those two windows say so in their name. Follow-up: EXTERNAL-LIST-ROOM-2880.
 
 ## Tests
-On the workstation. "Before" is the page-fit code of 2.87.1.
-| What | This code | Before |
-|---|---|---|
-| `unit-page-settles-2871`, external access, five windows, 2 or 8 waiting (10) | 10 passed | the desktop with 2 waiting never came to rest; the run was stopped by its time limit at the upright tablet, the last three cases did not run |
-| `unit-page-settles-2871`, a bare list (3) and a bar that opens and closes (2) | NOT_RUN on the final commit | 4 of the 5 failed |
-| `evidence-secfix2-295` | NOT_RUN (the local server did not come up in time) | failed, reported by the release train |
-| `unit-page-keeps-row-2880`, desktop, tablet, phone | NOT_RUN | |
-| types, eslint | NOT_RUN | |
+"Now" is e6b03cffbf, the code and the test of this branch; what came after it is only this document.
+| What | Now | 2.87.1 (39797b1652) | 2.87 |
+|---|---|---|---|
+| `unit-page-settles-2871` (15), test server | 15 passed | on the workstation, stopped by its time limit after 11 cases: 5 failed, among them the external access on a desktop with 2 waiting | on the workstation: 11 passed, 4 failed (the lists built for the test; every external access case passed) |
+| types with the tests | NOT_RUN: it ran out of memory on the test server | | |
+| eslint of the two files | NOT_RUN: it ran out of memory on the test server | | |
+| waits in the test, workstation | 0 findings | | |
+| `evidence-secfix2-295`, `unit-page-keeps-row-2880` on three sizes | not run when this was written; they run on the merged train | | |
