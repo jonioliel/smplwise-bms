@@ -53,7 +53,7 @@ export class NotifyWhatsappWho extends LitElement {
         align-items: center;
         gap: 14px;
         min-block-size: 52px;
-        padding: 4px 0;
+        padding: var(--sw-s-1) 0;
         border-block-start: 1px solid var(--sw-border);
         flex-wrap: wrap;
       }
@@ -89,13 +89,13 @@ export class NotifyWhatsappWho extends LitElement {
       .box {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--sw-s-3);
         color: var(--sw-text);
       }
       .top {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--sw-s-3);
         flex-wrap: wrap;
       }
       .top sw-field {
@@ -107,7 +107,7 @@ export class NotifyWhatsappWho extends LitElement {
         padding: 0;
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        column-gap: 24px;
+        column-gap: var(--sw-s-6);
       }
       li label {
         display: flex;

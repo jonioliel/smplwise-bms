@@ -439,7 +439,7 @@ export class SystemNotifications extends LitElement {
         display: flex;
         align-items: center;
         gap: var(--sw-s-2);
-        min-block-size: 32px;
+        min-block-size: var(--sw-s-8);
         padding: 0;
         border: 0;
         background: none;
@@ -454,8 +454,8 @@ export class SystemNotifications extends LitElement {
         border-color: transparent;
       }
       .targets .chk {
-        inline-size: 20px;
-        block-size: 20px;
+        inline-size: var(--sw-s-5);
+        block-size: var(--sw-s-5);
         border-radius: calc(var(--sw-r-sm) / 2);
       }
       .targets .chk .ic {
