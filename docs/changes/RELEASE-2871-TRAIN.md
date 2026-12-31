@@ -12,6 +12,8 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 | 2 | STEADY-SPECS-2880 | `aec53e5451` | merge 3bb9f27fde |
 | 3 | BOARD-CLOCK-TEST-2871 | `53dca1a74d` | merge db833a458e |
 | 4 | PLACE-NAME-FLOORS-2880 | `41dc59d1fb` | merge dcbd7d66c7 |
+| 5 | PAGE-KEEPS-ROW-2880 | `b487fc0102` | merge fd0fc0e8af |
+| 6 | TABLE-MARK-2880 | `9884454ea7` | merge 463b4b51c0 |
 <!-- end of the rows in the train -->
 
 ## 1. What each one is
@@ -20,6 +22,8 @@ The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2
 - STEADY-SPECS-2880: three specs that failed now and then beside other work wait for what they press or measure; tests only
 - BOARD-CLOCK-TEST-2871: a test that compared two readings of the board fell when a second passed between them; a test only
 - PLACE-NAME-FLOORS-2880: a floor of the home system that is linked to no floor of the map is named by the floors its rooms stand on; server code, no migration, no new text, no change of the API
+- PAGE-KEEPS-ROW-2880: the shared lists with pages keep the row a person turned to when the window changes its size or rows come and go; the marked ticket stays the same ticket
+- TABLE-MARK-2880: the mark of the keyboard in the shared table stays on its item when a row comes in above it
 
 ## 2. Migrations
 
@@ -35,9 +39,7 @@ Each waits for its own approval; none was merged. The all-buildings screen is no
 
 | Row | Head when this was written | Note |
 |---|---|---|
-| PAGE-KEEPS-ROW-2880 | | can come alone; its wider round runs |
-| ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to |
-| TABLE-MARK-2880 | | holds PAGE-KEEPS-ROW-2880; its wider round runs |
+| ROW-UNDER-FINGER-2880 | `9e79961da2` | holds PAGE-KEEPS-ROW-2880; only after the wider change it belongs to; PAGE-KEEPS-ROW-2880 is in already |
 | STALE-SCREEN-2880 | | does not come in; two branches take its place, for the other two FLAKY of the gate of 2.87.0 |
 | LANDING-KEEPS-CHOICE-2871 | `c87878eeba` | FLAKY-ARX-DEFAULT-2880; when it is green |
 | MAP-NEW-PLAN-2871 | | FLAKY-WALL-PLAN-2880; not green yet |
@@ -71,5 +73,7 @@ The checks of SCREEN-FIXES-2880 on its own branch are in its document. On the me
 | what the merge holds | after the merge of SCREEN-FIXES-2880: against `30d18c2e4a` only three specs and one server test differ, and they are those of `592578b589`; no file differs from both sides. STEADY-SPECS-2880 changes three specs that no other row touches. So every file is one that ran on one of the two heads |
 | spec lint of 21 specs, the design ratchet, the wire types, the viewport line, the marks of the unit specs; on a PC | PASS |
 | `test_schedule_unknown_2830.py`, on a PC | 40 passed |
+| 316 specs on the desktop and tablet sizes, on the server, on the heads of rows 5 and 6 together with the first part of row 1 (not on the merged tree) | 6 failed tests, the same as on the code before; the table is in `PAGE-KEEPS-ROW-2880.md` |
+| rows 5 and 6 against the train | no file was changed on both sides |
 
 NOT_RUN on the merged tree: the types, the style and the unit specs of this row. They passed on the head of the row; the specs of STEADY-SPECS-2880 ran on a PC only; the round before the gate runs them here.
