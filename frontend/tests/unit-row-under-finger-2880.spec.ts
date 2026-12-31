@@ -39,6 +39,10 @@ const CENTER: Place = {
   done: () => ({ state: 'acked', acked_at: at(30), can_ack: false }),
 };
 
+const PERMS = ['water.view', 'water.ack', 'generator.view'];
+const ME = { user: { id: 'u1', username: 'dana', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, active: true,
+  bindings: [{ id: 'b1', role_id: 'operator', role_name: 'מפעיל', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }], permissions_installation: PERMS, permissions_any: PERMS,
+  has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full', modules: {} };
 let script = '';
 async function boot(page: Page, width: number, answer: (path: string) => unknown) {
   script ||= (await build({
@@ -48,26 +52,29 @@ import './generator/gen-alerts-page';
 import './components/notify-center';
 import './shift/shift-alert';
 import { notifyStore } from './components/notify-store';
+import { loadSession } from './api/session';
 import { refreshWaterVisibility } from './water/access';
-window.ready = refreshWaterVisibility;
-window.again = () => { const el = document.body.lastElementChild; return el.tagName === 'NOTIFY-CENTER' ? notifyStore.reloadQuiet() : el.load(el.tagName === 'GEN-ALERTS-PAGE'); };`, resolveDir: path.join(TESTS, '../src'), loader: 'js' },
+window.ready = async () => { await loadSession(); await refreshWaterVisibility(); };
+window.again = () => { const el = window.placed; return el.tagName === 'NOTIFY-CENTER' ? notifyStore.reloadQuiet() : el.load(el.tagName === 'GEN-ALERTS-PAGE'); };`, resolveDir: path.join(TESTS, '../src'), loader: 'js' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(TESTS, '../tsconfig.json'), logLevel: 'error',
     loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/arx/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
   })).outputFiles[0].text;
   const css = readFileSync(path.join(TESTS, '../src/styles/base.css'), 'utf8');
   await page.setViewportSize({ width, height: 900 });
+  await page.routeWebSocket(/.*/, () => undefined);
   await page.route(`${ORIGIN}/**`, (r) => {
     const p = new URL(r.request().url()).pathname;
     if (p === '/arx/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body style="margin:0"></body></html>` });
-    const body = answer(p);
+    const body = p.endsWith('/v1/me') ? ME : answer(p);
     return r.fulfill({ status: body ? 200 : 404, contentType: 'application/json', body: JSON.stringify(body ?? { code: 'not_found' }) });
   });
   await page.goto(`${ORIGIN}/arx/`);
   await page.addScriptTag({ content: script, type: 'module' });
+  await page.waitForFunction(() => 'again' in window);
 }
 const put = (page: Page, tag: string, props: Record<string, unknown>) =>
-  page.evaluate(([t, x]) => { document.body.append(Object.assign(document.createElement(t), x)); }, [tag, props] as const);
+  page.evaluate(([t, x]) => { const el = Object.assign(document.createElement(t), x); Object.assign(window, { placed: el }); document.body.append(el); }, [tag, props] as const);
 
 /** The list with alerts 5..1; `come(n)` lets alert n in at the head and `gone(n)` takes one away, each read by the list's own next read. */
 async function open(page: Page, place: Place, width: number) {
@@ -159,7 +166,7 @@ for (const [name, place, width] of LISTS) {
 
   test(`${name}: the key that has the focus stays the key of its alert`, async ({ page }) => {
     const { acked, key, come } = await open(page, place, width);
-    await key(3).focus();
+    await key(3).locator('button').focus();
     await come(6);
     await page.keyboard.press('Enter');
     await expect.poll(() => acked).toEqual(['e3']);
