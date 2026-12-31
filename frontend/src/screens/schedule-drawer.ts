@@ -40,7 +40,11 @@ import {
   type LoweringSummary,
   scheduleErrorText,
 } from './schedules-logic';
+import { getScheduleTarget, isMine, previewTarget, type SavedTargetNow } from '../api/schedule-targets';
+import './schedule-target-section';
+import { copyTexts, membersIn, notDoneText, placeUnknown, rightsText, runText } from './schedule-target-logic';
 import { toneColor } from '../components/sw-schedule-bar';
+import { SingleFlight } from './editor-guards';
 import { tr } from '../i18n/msg/automation';
 import { switchPress, toggled } from '../components/sw-toggle';
 
@@ -67,6 +71,11 @@ type Dialog =
 @customElement('schedule-actions')
 export class ScheduleActions extends LitElement {
   @state() private dialog: Dialog | null = null;
+  /** What a copy of a schedule on a place changes, when another person saved it. */
+  @state() private copyNote: string[] = [];
+  /** Until it is known whose schedule is copied, the copy waits: the line about the rights comes before the press. */
+  @state() private copyWait = false;
+  private copyToken = 0;
 
   static styles = [...automationsStyles, css`
     :host {
@@ -169,6 +178,26 @@ export class ScheduleActions extends LitElement {
 
   copy(s: Schedule): void {
     this.dialog = { kind: 'copy', s, name: tr('העתק של {name}', { name: s.display_name }), error: '', busy: false };
+    void this.readCopy(s);
+  }
+
+  /** A copy of a schedule on a place acts by the rights of whoever makes it, and an active one is active at once. */
+  private async readCopy(s: Schedule): Promise<void> {
+    const token = ++this.copyToken, t = s.target;
+    const say = (lines: string[]) => { if (token === this.copyToken) { this.copyNote = lines; this.copyWait = false; } };
+    say([]);
+    if (!t) return;
+    this.copyWait = true;
+    try {
+      const now = await getScheduleTarget(s.id);
+      if (isMine(now.saved_by)) return say([]);
+      say(copyTexts(null, null));
+      // asked as a new schedule, the way the server judges a copy
+      const next = await previewTarget({ places: t.places.map((p) => ({ kind: p.kind, id: p.id })), kinds: t.kinds.map((k) => k.value), excluded: t.excluded, slots: t.slots, climate: t.climate });
+      say(copyTexts(membersIn(now).length, membersIn(next).length));
+    } catch {
+      say(copyTexts(null, null)); // true for whoever saved it; without a number
+    }
   }
 
   // ---------------------------------------------------------------------------- calls
@@ -283,7 +312,7 @@ export class ScheduleActions extends LitElement {
             (sl) => html`<label class="opt"><input type="radio" name="slot" .checked=${d.slot === sl.index} @change=${() => (this.dialog = { ...d, slot: sl.index })} data-run-slot=${sl.index} /><span><span class="n">${windowText(sl)}</span><small>${slotChips(sl, s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}</small></span></label>`,
           )}</div>`
         : html`<p>${s.slots[0] ? `${windowText(s.slots[0])} · ${slotChips(s.slots[0], s).map((c) => `${c.label} · ${c.devices.join(', ')}`).join(' | ')}` : ''}</p>`}
-      ${runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
+      ${s.target || runNeedsConfirm(d.slot === null ? undefined : s.slots[d.slot]) ? html`<p>${tr('הפעולה תפעיל התקנים פיזיים מיד.')}</p>` : nothing}
       ${s.conditions.items.length ? html`<label class="check"><sw-toggle size="sm" labelHidden in-label label=${tr('להריץ גם אם התנאים אינם מתקיימים')} .checked=${d.skip} @change=${(e: Event) => (this.dialog = { ...d, skip: toggled(e) })} data-run-skip></sw-toggle>${tr('להריץ גם אם התנאים אינם מתקיימים')}</label>` : nothing}
       ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
       ${this.buttons('run', tr('הרץ'), tr('מריץ…'), d, () => (lowering ? this.askLoweringForRun(d) : void this.submit()), { disabled: !can })}
@@ -308,8 +337,9 @@ export class ScheduleActions extends LitElement {
     if (d.kind === 'copy')
       return html`<sw-dialog open heading=${tr('שכפול')} data-dialog="copy" @close=${this.close}><div class="dlgform">
         <label class="fld">${tr('שם העותק')}<input class="inp" type="text" maxlength="80" .value=${live(d.name)} data-copy-name @input=${(e: Event) => (this.dialog = { ...d, name: (e.target as HTMLInputElement).value })} /></label>
+        ${this.copyNote.length ? html`<div role="status" data-copy-rights>${this.copyNote.map((x) => html`<p>${x}</p>`)}</div>` : nothing}
         ${d.error ? html`<div class="err" role="alert" data-actions-error>${d.error}</div>` : nothing}
-        ${this.buttons('copy', tr('שכפול'), tr('משכפל…'), d, () => void this.submit(), { disabled: !d.name.trim() })}
+        ${this.buttons('copy', tr('שכפול'), tr('משכפל…'), d, () => void this.submit(), { disabled: !d.name.trim() || this.copyWait })}
       </div></sw-dialog>`;
     // lowering: S4's dialog, by tag (the summary sentence, the checkbox and - when the panel needs it - the code field)
     return html`<schedule-lowering-dialog .open=${true} .summary=${d.summary} .needsCode=${d.needsCode} @confirm=${(e: CustomEvent<{ alarm_code: string | null }>) => void this.confirmLowering(e)} @close=${this.close}></schedule-lowering-dialog>`;
@@ -341,7 +371,14 @@ export class ScheduleDrawer extends LitElement {
   @state() private runs: RunItem[] | null = null;
   @state() private note: ActionResult | null = null;
   @state() private conflict = false;
+  @state() private targetNow: SavedTargetNow | null = null;
+  @state() private targetFailed = false;
+  private targetFor = '';
+  private targetTimer = 0;
+  private targetRead = 0;
   private runsFor = '';
+  /** What changes without a new version of the schedule: the runs, and who is in the place. */
+  private readonly rereads = new SingleFlight(async () => { await Promise.all([this.runsFor ? this.loadRuns(this.runsFor) : null, this.loadTarget(true)]); });
 
 
   static styles = [...automationsStyles, css`
@@ -448,6 +485,15 @@ export class ScheduleDrawer extends LitElement {
       font-variant-numeric: tabular-nums;
       flex: none;
     }
+    /* a run of a schedule on a place says why in a sentence */
+    .li .when {
+      flex: none;
+    }
+    .li span.what:last-child {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
     .muted {
       color: var(--dv-text-3);
     }
@@ -476,10 +522,47 @@ export class ScheduleDrawer extends LitElement {
       this.conflict = false;
       if (this.runsFor) void this.loadRuns(this.runsFor);
     }
+    if (changed.has('schedule')) {
+      const was = changed.get('schedule') as Schedule | null | undefined;
+      // the list screen reads the schedule again at each update of the schedules: the same version may have a new run
+      if (this.schedule && was?.id === this.schedule.id && was.revision === this.schedule.revision) void this.rereads.run();
+      else {
+        void this.loadTarget();
+        if (this.runsFor && was?.id === this.runsFor) void this.loadRuns(this.runsFor);
+      }
+    }
     if (changed.has('open') && !this.open) {
       this.note = null;
       this.conflict = false;
     }
+  }
+
+  /** SCHEDULE-AREA-SCREEN-2850: who is in the place now and its last runs. `again`: also for a version that was read, and what is shown stays until the answer. */
+  private async loadTarget(again = false) {
+    const s = this.schedule;
+    const key = s?.target ? `${s.id}|${s.revision}` : '';
+    if (key === this.targetFor && !again) return;
+    if (key !== this.targetFor) this.targetNow = null;
+    this.targetFor = key;
+    const read = ++this.targetRead;
+    window.clearTimeout(this.targetTimer);
+    this.targetFailed = false;
+    if (!s?.target) return;
+    try {
+      const now = await getScheduleTarget(s.id);
+      if (this.targetRead !== read) return;
+      this.targetNow = now;
+    } catch {
+      if (this.targetRead !== read) return;
+      this.targetFailed = true;
+    }
+    // a large place goes out in parts: read again until the run has ended, also after a reading that failed
+    if (this.targetNow?.runs[0]?.detail?.open) this.targetTimer = window.setTimeout(() => { if (this.targetRead === read && this.isConnected && this.open) void this.loadTarget(true); }, 10_000);
+  }
+
+  /** The last runs of a schedule on a place say what was sent and why one was not. */
+  private targetRuns(now: SavedTargetNow) {
+    return now.runs.length ? now.runs.slice(0, 10).map((r) => html`<div class="li" data-target-run><span class="when">${whenLabel(r.started_at)}${r.detail?.manual ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${runText(r)}</span></div>`) : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`;
   }
 
   private async loadRuns(id: string) {
@@ -487,7 +570,7 @@ export class ScheduleDrawer extends LitElement {
       const r = await listScheduleRuns({ schedule_id: id, limit: 10 });
       if (this.runsFor === id) this.runs = r.items;
     } catch {
-      if (this.runsFor === id) this.runs = [];
+      if (this.runsFor === id) this.runs ??= []; // a later reading that fails takes nothing off the window
     }
   }
 
@@ -514,7 +597,7 @@ export class ScheduleDrawer extends LitElement {
         this.emit('changed', { schedule: null });
       }
     }
-    if (id) void this.loadRuns(id);
+    if (id) void this.rereads.run();
   };
 
   private onDeleted = (e: CustomEvent) => {
@@ -551,7 +634,7 @@ export class ScheduleDrawer extends LitElement {
         : html`<span class=${`chip ${s.enabled ? 'ok' : ''}`} data-drawer-toggle-state title=${this.disabledWhy(s, 'toggle')}>${s.enabled ? tr('פעיל') : tr('מושבת')}</span>`}</div>
       <section class="sect" data-section="when">
         <h4>${aIcon('clock')}${tr('מתי')}</h4>
-        <sw-schedule-bar .slots=${s.slots} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
+        <sw-schedule-bar .slots=${s.slots} .target=${s.target ?? null} .sun=${isApi() ? null : DEMO_SUN}></sw-schedule-bar>
         <div class="chips">
           <sw-day-chips .days=${s.days}></sw-day-chips>
           ${period ? html`<span class="chip info" data-period>${aIcon('calendar')}${period}</span>` : nothing}
@@ -559,6 +642,11 @@ export class ScheduleDrawer extends LitElement {
           <sw-schedule-markers .sensitive=${s.sensitive} .lowering=${s.lowering}></sw-schedule-markers>
         </div>
       </section>
+      ${s.target
+        ? html`<section class="sect" data-section="target"><h4>${aIcon('layers')}${tr('התקנים')}</h4>
+            <schedule-target-section readonly .places=${s.target.places} .kinds=${s.target.kinds} .now=${this.targetNow} ?failed=${this.targetFailed} .by=${this.targetNow ? rightsText(this.targetNow.saved_by, isMine(this.targetNow.saved_by)) : ''}
+              @retry=${() => { this.targetFor = ''; void this.loadTarget(); }}></schedule-target-section></section>`
+        : nothing}
       <section class="sect" data-section="slots">
         <h4>${aIcon('play')}${tr('משבצות')} <span class="num">${s.slots.length}</span></h4>
         <div class="stack" style="gap:8px" data-drawer-slots>
@@ -567,7 +655,7 @@ export class ScheduleDrawer extends LitElement {
               <span class="w">${windowText(sl)}</span>
               <span class="acts">${slotChips(sl, s).map(
                 (c) => html`<span class="act"><i style=${`--c:${toneColor(c.tone)}`}></i><span>${c.label}<small>${c.devices.join(', ')}</small></span></span>`,
-              )}${sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
+              )}${placeUnknown(s) ? nothing : sl.unsupported.map((u) => html`<small class="bad-note">${u.message}</small>`)}</span>
             </div>`,
           )}
         </div>
@@ -587,10 +675,10 @@ export class ScheduleDrawer extends LitElement {
       <section class="sect" data-section="runs">
         <h4>${aIcon('history')}${tr('הרצות אחרונות')}</h4>
         <div class="stack" style="gap:6px" data-drawer-runs>
-          ${this.runs === null
+          ${s.target && this.targetNow ? this.targetRuns(this.targetNow) : this.runs === null
             ? html`<div class="li"><span class="muted">${tr('טוען…')}</span></div>`
             : this.runs.length
-              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span>${RESULT_LABEL[r.result]}</span></div>`)
+              ? this.runs.map((r) => html`<div class="li"><span>${whenLabel(r.started_at)}${r.via === 'run_now' ? ` · ${tr('הרצה ידנית')}` : ''}</span><span class="what">${r.detail.not_done ? notDoneText(r.detail.not_done) : RESULT_LABEL[r.result]}</span></div>`)
               : html`<div class="li"><span class="muted">${tr('אין הרצות')}</span></div>`}
         </div>
       </section>

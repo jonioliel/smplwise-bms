@@ -221,7 +221,7 @@ def profile_dict(conn: sqlite3.Connection, row: sqlite3.Row, names: dict[str, st
     return {
         "user_id": row["user_id"], "username": username, "display_name": display, "title": row["title"],
         "area_id": row["area_id"], "floor_id": row["floor_id"], "enabled": bool(row["enabled"]), "remote_allowed": bool(row["remote_allowed"]),
-        "desktop": desktop_of(row), "version": int(row["version"]), "config": cfg, "status": status_of(row), "connections": connected_count(row["user_id"]),
+        "desktop": desktop_of(row), "alarm_show": row["alarm_show"], "alarm_panel_id": row["alarm_panel_id"], "version": int(row["version"]), "config": cfg, "status": status_of(row), "connections": connected_count(row["user_id"]),
         "last_seen_at": row["last_seen_at"], "last_channel": row["last_channel"], "created_at": row["created_at"], "updated_at": row["updated_at"],
         "camera_names": [(names or {}).get(c, c) for c in cfg.get("cameras", [])],
     }

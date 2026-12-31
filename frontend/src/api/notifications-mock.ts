@@ -92,6 +92,7 @@ const LINK: Record<SubjectKind, (id: string | null) => string> = {
   temperature: () => '#/infra/temperature', // CR-INFRA-TEMPERATURE 2.9.1
   maintenance: (id) => `#/tickets/maintenance?task=${id}`, // CR-MAINT215
   notice: () => '#/devices/notices', // NOTICEPUSH-295
+  safety_link: () => '#/system/diagnostics', // SAFETY-LINK-SHIFT-2870
 };
 /** The mockup's notifications plus one row for each remaining v1 source (the sources that are off by default - alarm.state and the rule-only camera events - have none). */
 const SEEDS: Seed[] = [
@@ -120,6 +121,7 @@ const SEEDS: Seed[] = [
   { source: 'automation.notify', kind: 'automation', subject: 'auto-night', area: null, title: 'הודעה מאוטומציה', body: 'אורות הלילה הופעלו בקומה 1.', day: 3, h: 18, m: 0 },
   { source: 'backup.stale', kind: 'system', subject: 'sys-backup', area: null, title: 'גיבוי ישן', body: 'הגיבוי האחרון בן יותר מיומיים.', day: 3, h: 4, m: 0, audience: 'managers', deliv: [['email', 'sent', null, 4, 1]] },
   { source: 'security.lockout', kind: 'session', subject: 'sess-lock', area: null, title: 'נעילת כניסה', body: 'חשבון נעל את הכניסה אחרי נסיונות כושלים.', day: 4, h: 22, m: 0, audience: 'managers' },
+  { source: 'schedule.partial', kind: 'schedule', subject: 'sch-floor2', area: null, title: 'תזמון ממשיך על חלק מהמקום', body: 'כיבוי ערב: מי שבחר את המקום כבר לא יכול להפעיל חלק מההתקנים בו. התזמון ממשיך על השאר.', day: 7, h: 1, m: 5, audience: 'managers', res: { h: 1, m: 40 } },
 ];
 
 /** The ids of the fixture rows: 'ntf-001' ... in the seed order. */

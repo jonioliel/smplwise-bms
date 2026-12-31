@@ -175,6 +175,8 @@ STEPS: tuple[Step, ...] = (
     Step("incidents", "services.incidents:prune_db", ("db",), "incidents janitor failed"),
     # CR-014: expired schedule trash, runs past their retention, settled ops, due derived runs (no Home Assistant call)
     Step("schedules", "services.schedules:janitor", ("db", "values"), "schedules janitor failed"),
+    # SCHEDULE-AREA-TARGET-2850: the schedules on a place whose hour came without a message (the calls are sent on a worker thread)
+    Step("schedule targets", "services.schedule_target_events:janitor", ("db", "settings"), "schedule targets janitor failed"),
     # CR-017: expired automation trash, runs and ops past their retention (no Home Assistant call)
     Step("automations", "services.automations:janitor", ("db", "values"), "automations janitor failed"),
     # CR-015: media devices deleted for 30 days, their layout keys, old command rows (no Home Assistant call)

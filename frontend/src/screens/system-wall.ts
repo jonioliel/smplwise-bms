@@ -19,6 +19,7 @@ import { listCameras } from '../api/maps';
 import {
   WALL_STATUS_LABEL,
   createWallProfile,
+  getWallAlarmChoices,
   listPhotoSets,
   listWallProfiles,
   patchWallProfile,
@@ -26,6 +27,7 @@ import {
   removeWallProfile,
   wallCandidates,
   type PhotoSet,
+  type WallAlarmPanel,
   type WallConfig,
   type WallFoldableOpen,
   type WallProfile,
@@ -42,6 +44,7 @@ import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/time'; // CR-I18N-DATES-2442: the relative-time and weekday words
 import { srOnlyStyles } from '../styles/fragments';
 import { tr as trMsg } from '../i18n/msg/system-b';
+import { wax } from '../i18n/wall-alarm';
 
 type CamLite = { id: string; name: string };
 type FloorLite = { id: string; name: string };
@@ -82,7 +85,9 @@ export class SystemWall extends LitElement {
    * `saveStale` = the 409 `stale_version` - the drawer offers to load the current version instead of failing every retry. */
   @state() private saveError = '';
   @state() private saveStale = false;
-  @state() private draft: { title: string; enabled: boolean; remote: boolean; desktop: boolean; config: WallConfig } | null = null;
+  @state() private draft: { title: string; enabled: boolean; remote: boolean; desktop: boolean; alarm: WallProfile['alarm_show']; panel: string | null; config: WallConfig } | null = null;
+  /** WALL-ALARM-STATE-2870: the alarms that can be chosen for the display in the drawer; null until they are read */
+  @state() private alarms: WallAlarmPanel[] | null = null;
   /** WALL-ANSWERS-2400: how an unfolded foldable is classified, for every wall display of the installation (admin only, audited). */
   @state() private foldable: WallFoldableOpen = 'tablet';
   @state() private foldableBusy = false;
@@ -230,12 +235,23 @@ export class SystemWall extends LitElement {
       }
     }
     void this.loadPhotoSets();
+    void this.loadAlarms(p.user_id);
     this.saveError = '';
     this.saveStale = false;
     this.editing = p;
     const config = structuredClone(p.config);
     config.plan = { ...FOLLOW_PLAN, ...(config.plan ?? {}) }; // an answer from before the plan block reads as follow
-    this.draft = { title: p.title, enabled: p.enabled, remote: p.remote_allowed, desktop: p.desktop === true, config };
+    this.draft = { title: p.title, enabled: p.enabled, remote: p.remote_allowed, desktop: p.desktop === true, alarm: p.alarm_show ?? 'off', panel: p.alarm_panel_id ?? null, config };
+  }
+
+  private async loadAlarms(userId: string): Promise<void> {
+    this.alarms = null;
+    try {
+      const { panels } = await getWallAlarmChoices(userId);
+      if (this.editing?.user_id === userId) this.alarms = panels;
+    } catch (e) {
+      if (this.editing?.user_id === userId) this.saveError = describeError(e);
+    }
   }
 
   private async loadPhotoSets(): Promise<void> {
@@ -251,7 +267,7 @@ export class SystemWall extends LitElement {
     this.busy = true;
     try {
       // FIX-MAPS2-2570 (MH2-05): the version the dialog loaded - another administrator's save in between is a 409, never undone silently
-      await patchWallProfile(this.editing.user_id, { title: this.draft.title.trim() || this.editing.title, enabled: this.draft.enabled, remote_allowed: this.draft.remote, desktop: this.draft.desktop, config: this.draft.config as unknown as Record<string, unknown>, version: this.editing.version });
+      await patchWallProfile(this.editing.user_id, { title: this.draft.title.trim() || this.editing.title, enabled: this.draft.enabled, remote_allowed: this.draft.remote, desktop: this.draft.desktop, alarm_show: this.draft.alarm, alarm_panel_id: this.draft.panel, config: this.draft.config as unknown as Record<string, unknown>, version: this.editing.version });
       this.editing = null;
       this.draft = null;
       this.saveError = '';
@@ -460,6 +476,25 @@ export class SystemWall extends LitElement {
     <span><sw-button size="sm" icon="plus" data-wall-add-window @click=${() => { this.cfg().schedule.windows = [...w, { days: [0, 1, 2, 3, 4], from: '07:00', to: '20:00' }]; this.requestUpdate(); }}>${trMsg('הוספת חלון ערות')}</sw-button></span>`;
   }
 
+  /** WALL-ALARM-STATE-2870: off, a small tag or a large bar. The display's own user needs the permission to see the alarm as well. */
+  private renderAlarmSection(d: NonNullable<SystemWall['draft']>, sel: (label: string, value: string | number, opts: [string | number, string][], on: (v: string) => void, attr?: string) => unknown) {
+    const list = this.alarms;
+    const on = d.alarm !== 'off';
+    const chosen = list?.find((x) => x.id === d.panel);
+    // the first line stays after a choice: a shorter list would move the browser's own choice to the next alarm
+    const options: [string, string][] = [['', d.panel && !chosen ? wax('gone') : wax('choose')], ...(list ?? []).map((x): [string, string] => [x.id, x.name])];
+    return html`<div class="sec" data-wall-section="alarm"><h3>${wax('title')}</h3>
+        ${sel(wax('show'), d.alarm, [['off', wax('off')], ['chip', wax('chip')], ['bar', wax('bar')]], (v) => {
+          d.alarm = v as WallProfile['alarm_show'];
+          if (v !== 'off' && !d.panel && list?.length === 1) d.panel = list[0].id;
+        }, 'alarm-show')}
+        ${on ? html`<div class="muted" data-wall-alarm-seen>${wax('seen')}</div>` : nothing}
+        ${on && list && (list.length > 1 || (list.length === 1 && !chosen)) ? sel(wax('which'), chosen ? chosen.id : '', options, (v) => (d.panel = v || null), 'alarm-panel') : nothing}
+        ${on && list && !list.length ? html`<div class="warn" data-wall-alarm-none><sw-icon name="warning" size=${14}></sw-icon>${wax('none')}</div>` : nothing}
+        ${on && chosen && !chosen.display_may_view ? html`<div class="warn" data-wall-alarm-not-allowed><sw-icon name="warning" size=${14}></sw-icon>${wax('notAllowed')}</div>` : nothing}
+      </div>`;
+  }
+
   private renderDrawer() {
     const p = this.editing;
     const d = this.draft;
@@ -511,6 +546,7 @@ export class SystemWall extends LitElement {
         <sw-field label=${trMsg('ישויות בשורת המצב (עד 8, מופרדות בפסיק)')}><input type="text" dir="ltr" data-wall-field="entities" .value=${c.state_entities.join(', ')} @change=${(e: Event) => { c.state_entities = (e.target as HTMLInputElement).value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 8); this.requestUpdate(); }} /></sw-field>
       </div>
       ${mapSection}
+      ${this.renderAlarmSection(d, sel)}
       <div class="sec" data-wall-section="alerts"><h3>${trMsg('התראות במסך')}</h3>
         ${tog(trMsg('להציג התראות'), c.alerts.enabled, (v) => (c.alerts.enabled = v), 'alerts-enabled')}
         <div class="sub">${trMsg('קטגוריות')}</div>

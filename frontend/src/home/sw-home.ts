@@ -31,6 +31,7 @@ import { stillIntervalMs } from '../api/frigate';
 import { callResult, securityChip } from './home-v3-words';
 import { sendAlarm } from './home-alarm-follow';
 import { SendOnce } from './home-once';
+import { sendingWord, turning } from './home-sending';
 import { doorUnknownText } from '../api/door-result';
 import { diffWords, fixedTariffPrice, kwhText, num1 } from './home-p3-logic';
 import type { EnergyTariffList } from '../api/generated/wire-consumption';
@@ -1429,7 +1430,7 @@ export class SwHome extends LitElement implements P3Host {
     let body: unknown = nothing;
     if (f.t === 'scene') {
       const s = this.d.scenes.find((x) => x.id === f.id) as HScene;
-      body = html`<button class="wg-btn scene${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)}>${hi(s.icon)}<span class="sn clamp2">${s.name}</span></button>`;
+      body = html`<button class="wg-btn scene${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)}>${this.once.busy(`scene ${s.id}`) ? html`${turning}<span class="sn clamp1">${s.name}</span><span class="going clamp1">${tr('שולח…')}</span>` : html`${hi(s.icon)}<span class="sn clamp2">${s.name}</span>`}</button>`;
     } else if (f.t === 'light') {
       const l = this.findLight(f.id ?? '') as HLight;
       const far = this.room !== l.room;
@@ -1467,12 +1468,17 @@ export class SwHome extends LitElement implements P3Host {
   private doorBody(d: HDoor, withStar: boolean) {
     // HONEST-STATES-2540 (SCR-10): an offline / unknown lock draws neutral with the door icon and says so (doorState), never "פתוחה"
     const tone = doorTone(d);
-    return html`<span class="di" data-tone=${tone}>${hi(!d.known ? 'door' : d.locked ? 'lock' : 'unlock')}</span><span class="dn"><b class="clamp2">${d.name}</b><span class="dst" data-tone=${tone} data-door-known=${d.known ? 'yes' : 'no'}><i class="dot"></i>${doorState(d)}</span></span>${(d.locked || d.wiskey) && d.noOpen ? html`<span class="dno clamp2" data-door-reason=${d.noOpen}>${doorNoOpenText(d.noOpen)}</span>` : d.locked || d.wiskey ? html`<button class="hbtn" data-act="doorAsk" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} open`)}>${tr('פתח')}</button>` : html`<button class="hbtn" data-act="doorLock" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} lock`)}>${tr('נעל')}</button>`}${withStar ? this.star({ t: 'door', id: d.id }) : nothing}`;
+    return html`<span class="di" data-tone=${tone}>${hi(!d.known ? 'door' : d.locked ? 'lock' : 'unlock')}</span><span class="dn"><b class="clamp2">${d.name}</b><span class="dst" data-tone=${tone} data-door-known=${d.known ? 'yes' : 'no'}><i class="dot"></i>${doorState(d)}</span></span>${(d.locked || d.wiskey) && d.noOpen ? html`<span class="dno clamp2" data-door-reason=${d.noOpen}>${doorNoOpenText(d.noOpen)}</span>` : d.locked || d.wiskey ? html`<button class="hbtn" data-act="doorAsk" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} open`)}>${this.wordOr(`${d.id} open`, tr('פתח'))}</button>` : html`<button class="hbtn" data-act="doorLock" data-door=${d.id} ?disabled=${!d.can} aria-disabled=${this.waits(`${d.id} lock`)}>${this.wordOr(`${d.id} lock`, tr('נעל'))}</button>`}${withStar ? this.star({ t: 'door', id: d.id }) : nothing}`;
   }
 
-  /** HOME-ONCE-2850: said to a screen reader while this action is on its way; the look does not change. */
+  /** HOME-ONCE-2850: said to a screen reader while this action is on its way. */
   private waits(key: string) {
     return this.once.busy(key) ? 'true' : nothing;
+  }
+
+  /** HOME-SENDING-2870: the button that was pressed says that the command is on its way; what is known about the door stays in its own line. */
+  private wordOr(key: string, word: string) {
+    return this.once.busy(key) ? sendingWord() : word;
   }
 
   private loadIcon(x: HLoad): string {
@@ -1581,7 +1587,8 @@ export class SwHome extends LitElement implements P3Host {
   }
 
   private sceneCard(s: HScene, big: boolean) {
-    return html`<div class="tile lcard sc${big ? ' big' : ''}" data-ft="scene" data-fid=${s.id}><button class="lamp go${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)} aria-label=${tr('הפעל: ') + s.name}>${hi(s.icon)}</button><span class="ln"><b class="clamp1">${s.name}</b><span class="muted clamp1">${s.does || (s.rooms.length === 1 ? tr('רק ב') + (this.roomById(s.rooms[0])?.name ?? tr('חדר אחד')) : tr('סצנה של הבית'))}</span></span>${this.star({ t: 'scene', id: s.id })}</div>`;
+    const going = this.once.busy(`scene ${s.id}`);
+    return html`<div class="tile lcard sc${big ? ' big' : ''}" data-ft="scene" data-fid=${s.id}><button class="lamp go${this.sceneRun === s.id ? ' run' : ''}" data-act="scene" data-scene=${s.id} aria-disabled=${this.waits(`scene ${s.id}`)} aria-pressed=${String(this.activeScene() === s.id)} aria-label=${tr('הפעל: ') + s.name}>${going ? turning : hi(s.icon)}</button><span class="ln"><b class="clamp1">${s.name}</b><span class="muted clamp1">${going ? tr('שולח…') : s.does || (s.rooms.length === 1 ? tr('רק ב') + (this.roomById(s.rooms[0])?.name ?? tr('חדר אחד')) : tr('סצנה של הבית'))}</span></span>${this.star({ t: 'scene', id: s.id })}</div>`;
   }
 
   private dial(z: HZone) {

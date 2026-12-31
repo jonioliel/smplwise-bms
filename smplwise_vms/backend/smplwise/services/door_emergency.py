@@ -16,7 +16,8 @@ incident, and need `confirmed: true` too. The screen adds a 1.5-s hold before it
 
 Rate limits (T18): per person one start per 10 s and five per hour; twelve per hour installation-wide; drills ten per hour per person;
 `prepare` ten per minute per person. Counted from the incidents table (survive a restart); `prepare` both in memory (every attempt) and
-from the confirmations table (every minted token, survives a restart - review 2 E-08).
+from the confirmations table (every minted token, survives a restart - review 2 E-08). EMERGENCY-UNLOCK-FIRST-2870 (owner, 2026-12-30): the
+OPEN that cancels an active LOCK is not held back by the start limits (`_cancels_active_lock`); it still counts for the starts after it.
 
 Scope (CR-039 7.4): an incident covers the doors of the stations in the chosen scope (installation / a site / a building) on which the
 presser holds the kind's permission (deny wins, per station); the presser must hold it at the scope itself too.
@@ -274,7 +275,8 @@ def scopes_for(conn: sqlite3.Connection, principal: Principal, kind: str) -> lis
 # ---------------------------------------------------------------- incidents
 
 def active_incident(conn: sqlite3.Connection, *, drill: bool = False) -> sqlite3.Row | None:
-    return conn.execute(f"SELECT * FROM door_emergency_incidents WHERE drill = ? AND state IN ({','.join('?' * len(ACTIVE))}) ORDER BY requested_at DESC LIMIT 1",
+    # `rowid` decides between two of the same second (a LOCK and the OPEN that cancelled it): the newer one is the incident in effect
+    return conn.execute(f"SELECT * FROM door_emergency_incidents WHERE drill = ? AND state IN ({','.join('?' * len(ACTIVE))}) ORDER BY requested_at DESC, rowid DESC LIMIT 1",
                         (1 if drill else 0, *ACTIVE)).fetchone()
 
 
@@ -348,6 +350,19 @@ def _start_rate(conn: sqlite3.Connection, user_id: str, drill: bool, now: dt.dat
     if conn.execute("SELECT COUNT(*) FROM door_emergency_incidents WHERE drill = 0 AND requested_at > ?", (hour,)).fetchone()[0] >= LIMITS["installation_hour"]:
         return "installation_hour"
     return None
+
+
+def _cancels_active_lock(conn: sqlite3.Connection, doors_: list[dw.Door]) -> bool:
+    """EMERGENCY-UNLOCK-FIRST-2870: whether a real OPEN of `doors_` (the doors this person may open in the chosen scope) cancels an active LOCK
+    that holds at least one of them. Read from the incidents in the transaction that writes the OPEN - never from the request or the
+    confirmation. Active = the newest real incident in effect is a LOCK (also a partial one, one still being sent, one whose release did not
+    settle yet) that no OPEN has cancelled: a LOCK is cancelled once, so it frees one OPEN and never a second one in a row."""
+    current = active_incident(conn)
+    if current is None or current["kind"] != "lock_secure" or current["superseded_by"]:
+        return False
+    held = {(r["station_id"], r["relay"]) for r in conn.execute(
+        "SELECT station_id, relay FROM door_emergency_doors WHERE incident_id = ? AND phase = 'apply' AND state <> 'skipped'", (current["id"],))}
+    return any((d.station_id, d.relay) in held for d in doors_)
 
 
 # ---------------------------------------------------------------- the two steps
@@ -465,10 +480,11 @@ def start(conn: sqlite3.Connection, settings: Any, principal: Principal, *, toke
             raise _refuse(conn, principal, audit_action, 409, "open_unavailable", "פתיחת חירום אינה זמינה.")
         if kind == "lock_secure" and not lock_available(settings, conn):  # DOORLIVE-2310
             raise _refuse(conn, principal, audit_action, 409, "lock_unavailable", "נעילת חירום אינה זמינה: אין פקודה מתאימה במערכת הכניסה.")
-    limited = _start_rate(conn, principal.user_id, drill, now)
-    if limited:
-        raise _refuse(conn, principal, "door.emergency.rate_limited", 429, "rate_limited", "יותר מדי הפעלות חירום בזמן קצר.", limit=limited)
     target = scope_target(conf["scope_type"], conf["scope_id"])
+    limited = _start_rate(conn, principal.user_id, drill, now)
+    if limited and not (kind == "open" and not drill and _cancels_active_lock(conn, doors_in_scope(conn, principal, kind, target))):
+        raise _refuse(conn, principal, "door.emergency.rate_limited", 429, "rate_limited", "יותר מדי הפעלות חירום בזמן קצר.", limit=limited)
+    # the permission at the scope and at every door is judged below for every start, also for one the limits did not hold back
     if not authorize(conn, principal, PERMISSION[kind], target).allowed:
         raise _refuse(conn, principal, audit_action, 403, "forbidden", "אין הרשאה לפעולת חירום בהיקף זה.")
     doors_ = doors_in_scope(conn, principal, kind, target)
@@ -1047,6 +1063,9 @@ def pause_windows_for_lock(db: Database, settings: Any, incident_id: str) -> Non
             return
         doors_ = conn.execute("SELECT station_id, relay FROM door_emergency_doors WHERE incident_id = ? AND phase = 'apply'", (incident_id,)).fetchall()
     for d in doors_:
+        with db.connection(mode="read") as conn:  # EMERGENCY-UNLOCK-FIRST-2870: an OPEN may come in the middle; a cancelled LOCK pauses no further door
+            if incident_row(conn, incident_id)["state"] not in PHASE_STATES["apply"]:
+                return
         # the one exception to "a program a person made is never touched" (CR-039 8.2 / 19.3): a LOCK pauses a foreign program too, audited with
         # the incident, and never re-activates it - the door is listed until the person who made it enables it again in the intercom window
         dw.pause_door(db, settings, d["station_id"], d["relay"], None, why="emergency_lock", allow_foreign=True, incident_id=incident_id)

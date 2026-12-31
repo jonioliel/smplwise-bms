@@ -127,6 +127,7 @@ export class NotifyWhatsappMine extends LitElement {
     const m = this.mine as WaMine;
     const status = st === 'on' ? html`<span class="tag ok" data-wa-mine-status="on">${nIcon('check')}${nwt('mine_on')}</span>`
       : st === 'changed' ? html`<span class="tag bad" data-wa-mine-status="changed">${nIcon('warning')}${nwt('mine_changed')}</span>`
+      : st === 'not_chosen' ? html`<span class="tag" data-wa-mine-status="not_chosen">${nwt('mine_not_chosen')}</span>`
       : st === 'declined' ? html`<span class="tag" data-wa-mine-status="declined">${nwt('mine_declined')}</span>`
       : st === 'none' ? html`<span class="tag" data-wa-mine-status="none">${nwt('mine_none')}</span>`
       : html`<span class="tag" data-wa-mine-status="off">${nwt('mine_off')}</span>`;

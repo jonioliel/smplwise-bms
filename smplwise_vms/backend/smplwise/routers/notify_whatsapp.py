@@ -2,7 +2,7 @@
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET  | /notify/whatsapp       | notify.manage | the master switch, the per-user hourly cap, the de-duplication window, the mapped account (label with the last four digits, state), how many users can be reached (a COUNT), whether the caller has a number of their own for the test |
+| GET  | /notify/whatsapp       | notify.manage | the master switch, the per-user hourly cap, the de-duplication window, the mapped account (label with the last four digits, state), the users by name with whether their number is confirmed (never a digit of it), whether the caller has a number of their own for the test |
 | PUT  | /notify/whatsapp       | notify.manage | change the switch / cap / window (revisioned; audited `notify.whatsapp.update` with the changed field names) |
 | POST | /notify/whatsapp/test  | notify.manage | one fixed test text to the CALLER's own number only (no number is ever typed); 3 / hour per user + the account's 5 / hour; audited `notify.whatsapp.test` |
 | GET  | /me/notify-whatsapp    | any signed-in user | the caller's own masked number (`····NN`), its source, the own opt-in and `number_changed` |
@@ -45,14 +45,18 @@ def get_whatsapp(principal: Principal = Depends(current_principal_ro), conn: sql
 @router.put("/notify/whatsapp")
 def put_whatsapp(request: Request, body: dict[str, Any] = Body(...), if_match: str | None = Header(None), principal: Principal = Depends(current_principal),
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """`{enabled?, per_user_hour? (1-30), dedupe_min? (0-1440), revision | base_revision}`; a stale revision is 412 `settings_conflict`."""
+    """`{enabled?, per_user_hour? (1-30), dedupe_min? (0-1440), revision | base_revision}`; a stale revision is 412 `settings_conflict`.
+    WHATSAPP-WHO-GETS-2870: `{people: null | [user id], people_was}` = who receives here. With `people_was` it is put over what is stored now: the additions
+    and the removals of two administrators both hold; 409 `changed_meanwhile` when they cannot."""
     require(conn, principal, MANAGE, INSTALLATION)
+    before = wa.receives(conn) if "people" in body else set()
     try:
         _cfg, changed = wa.update_config(conn, body, _expected_revision(if_match, body.get("base_revision", body.get("revision"))))
     except wa.ConfigInvalid as exc:
         raise _err(exc) from None
     audit(conn, actor=principal, action="notify.whatsapp.update", decision="allowed", resource_type="installation", resource_id="notify.whatsapp", request_id=_rid(request),
-          details={"changed": changed})
+          details={"changed": changed, **({"people": "all" if _cfg["people"] is None else "chosen", "added": len((now := wa.receives(conn)) - before), "removed": len(before - now)}
+                                          if "people" in changed else {})})
     return wa.admin_view(conn, principal.user_id)
 
 

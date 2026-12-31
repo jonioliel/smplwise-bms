@@ -1,5 +1,5 @@
 {
- "note": "I18N-ARRU-2550: the Arabic / Russian completeness list, read by frontend/tests/unit-i18n-arru-completeness-2550.spec.ts. Edit by hand: a catalogue that offers Arabic and Russian is listed under fourLanguage; every Hebrew key of such a catalogue needs its Arabic and Russian text with the same {placeholders}, except the listed keys (each with its reason under why). A catalogue not listed is Hebrew / English only on purpose (the main catalogue and the modules that have no ar / ru table; the language switch offers Hebrew and English only).",
+ "note": "I18N-ARRU-2550: the Arabic / Russian completeness list, read by frontend/tests/unit-i18n-arru-completeness-2550.spec.ts. Edit by hand: a catalogue that offers Arabic and Russian is listed under fourLanguage; every Hebrew key of such a catalogue needs its Arabic and Russian text with the same {placeholders}, except the listed keys (each with its reason under why). A catalogue not listed is Hebrew / English only on purpose (the main catalogue and the modules that have no ar / ru table, almost every source-text table msg/* among them; the language switch offers Hebrew and English only).",
  "why": {
   "i18n/access-external: del_word": "a confirmation word the user types; the check compares it in Hebrew (stays Hebrew by design, as in EN_RATCHET.json)",
   "i18n/access-external: gone_word": "a confirmation word the user types; the check compares it in Hebrew (stays Hebrew by design, as in EN_RATCHET.json)",
@@ -44,9 +44,11 @@
   "i18n/urgent-types",
   "i18n/vendor-reports",
   "i18n/wa-installed",
+  "i18n/wall-alarm",
   "i18n/wiskey-embed",
   "i18n/wiskey-managed",
-  "i18n/wiskey-switches"
+  "i18n/wiskey-switches",
+  "msg/schedule-targets"
  ],
  "gapKeys": {
   "ar": ["i18n/access-external: del_word", "i18n/access-external: gone_word", "i18n/announce: langName.he"],

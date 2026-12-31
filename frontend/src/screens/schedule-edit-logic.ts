@@ -32,6 +32,8 @@ import {
   type SunTimes,
   type UpcomingRun,
 } from '../api/schedules';
+import { normalTarget, type ClimateWish, type Turn } from '../api/schedule-targets';
+import { wishWords } from './schedule-target-climate';
 import { tokensOf } from './schedule-grid-logic';
 import { tr } from '../i18n/msg/automation';
 
@@ -547,7 +549,7 @@ export function validateDraft(draft: ScheduleDraft, ctx: ValidationCtx): { error
     if (!start) err(`slots[${i}].start`, 'time', tr('שעת התחלה לא תקינה.'));
     if (sl.stop && !stop) err(`slots[${i}].stop`, 'time', tr('שעת סיום לא תקינה.'));
     if (start && stop && sl.stop !== '00:00:00' && timeMinutes(stop, ctx.sun) <= timeMinutes(start, ctx.sun)) err(`slots[${i}].stop`, 'order', tr('שעת הסיום לפני שעת ההתחלה.'));
-    if (!sl.actions.length) err(`slots[${i}].actions`, 'required', tr('לכל משבצת נדרשת פעולה.'));
+    if (!sl.actions.length && !draft.target) err(`slots[${i}].actions`, 'required', tr('לכל משבצת נדרשת פעולה.'));
     if (sl.actions.length > MAX_SLOT_ACTIONS) err(`slots[${i}].actions`, 'too_many', tr('יותר מדי פעולות במשבצת אחת.'));
     sl.actions.forEach((a, j) => actionProblems(a, `slots[${i}].actions[${j}]`, ctx, err, warn));
   });
@@ -583,7 +585,7 @@ export function sameDraft(a: ScheduleDraft, b: ScheduleDraft): boolean {
 }
 
 function normalDraft(d: ScheduleDraft) {
-  return { ...d, name: (d.name ?? '').trim(), tags: [...d.tags], slots: d.slots.map((s) => ({ start: s.start, stop: s.stop, actions: s.actions })) };
+  return { ...d, target: normalTarget(d.target), name: (d.name ?? '').trim(), tags: [...d.tags], slots: d.slots.map((s) => ({ start: s.start, stop: s.stop, actions: s.actions })) };
 }
 
 // ------------------------------------------------------------------------------------------------ the day split (decision 6a)
@@ -592,6 +594,9 @@ interface SplitOverride {
   /** The days that differ from the rest (a strict subset of the schedule's days). */
   days: DayId[];
   slots: DraftSlot[];
+  /** What these slots do in a schedule on a place. */
+  turns?: Turn[];
+  climate?: (ClimateWish | null)[];
 }
 
 type SplitPlan =
@@ -622,7 +627,7 @@ export function planSplit(draft: ScheduleDraft, original: ScheduleDraft, overrid
   if (!days.length || !remaining.length) return { ok: false, error: tr('בחרו חלק מהימים בלבד (לא את כולם ולא אף יום).') };
   const afterSplit: ScheduleDraft = { ...original, weekdays: tokensOf(remaining) };
   const linked: ScheduleDraft = { ...draft, weekdays: tokensOf(remaining) };
-  const created: ScheduleDraft = { ...draft, weekdays: tokensOf(days), slots: override.slots };
+  const created: ScheduleDraft = { ...draft, weekdays: tokensOf(days), slots: override.slots, ...(draft.target ? { target: { ...draft.target, slots: override.turns ?? draft.target.slots, climate: override.turns ? override.climate : draft.target.climate } } : {}) };
   return { ok: true, days, remaining, afterSplit, originalUpdate: sameDraft(linked, afterSplit) ? null : linked, created };
 }
 
@@ -793,6 +798,10 @@ export function serviceWord(service: string, catalogLabel?: string): string {
 /** A slot in the editor: the draft slot plus an identity that survives re-sorting (selection, focus). */
 export interface EditSlot extends IntentSlot {
   uid: string;
+  /** SCHEDULE-AREA-SCREEN-2850: what the slot does in a schedule on a place; it then has no actions. */
+  turn?: Turn;
+  /** ... and what it then asks of the air conditioners there. */
+  climate?: ClimateWish | null;
 }
 
 let uidSeq = 0;
@@ -898,7 +907,7 @@ export function compareDrafts(mine: ScheduleDraft, theirs: ScheduleDraft, names:
   const slots = (d: ScheduleDraft) =>
     d.slots.length
       ? d.slots
-          .map((s) => `${formatTime(parseTime(s.start))}${s.stop ? `–${formatTime(parseTime(s.stop))}` : ''}: ${s.actions.map((a) => `${actionLabel(a)} · ${names(a.entity_id)}`).join(', ') || '—'}`)
+          .map((s, i) => `${formatTime(parseTime(s.start))}${s.stop ? `–${formatTime(parseTime(s.stop))}` : ''}: ${d.target ? `${d.target.slots[i] === 'on' ? tr('הדלקה') : tr('כיבוי')}${d.target.climate?.[i] ? ` · ${wishWords(d.target.climate[i]!)}` : ''}` : s.actions.map((a) => `${actionLabel(a)} · ${names(a.entity_id)}`).join(', ') || '—'}`)
           .join('\n')
       : tr('ללא משבצות');
   push(tr('משבצות'), slots(mine), slots(theirs));

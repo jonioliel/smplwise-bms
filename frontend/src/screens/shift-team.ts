@@ -273,6 +273,7 @@ export class ShiftTeamScreen extends ControlScreen {
     if (!p.whatsapp) return nothing; // not told: not even that nothing is connected
     if (p.whatsapp === 'connected') return html`<span class="tag" data-tone="ok"><sw-icon name="check" size="14"></sw-icon><span class="cut">${wide ? tr('וואטסאפ מחובר') : tr('מחובר')}</span></span>${wide && p.whatsapp_masked && this.layout === 'wide' ? html`<span class="num">${p.whatsapp_masked}</span>` : nothing}`;
     if (p.whatsapp === 'off') return html`<span class="tag">${tr('וואטסאפ כבוי')}</span>`;
+    if (p.whatsapp === 'not_chosen') return html`<span class="tag" data-tone="warn" data-not-chosen><span class="cut">${tr('לא נבחר לקבל')}</span></span>`; // chosen in the alert settings, not here
     const waiting = p.whatsapp === 'waiting' ? html`<span class="tag" data-tone="warn"><span class="cut">${tr('מחכה לאישור')}</span></span>` : nothing;
     if (!p.manage) return waiting === nothing ? html`<span class="tag">${tr('לא מחובר')}</span>` : waiting;
     return html`${wide ? waiting : nothing}<sw-button size="sm" icon="link" data-connect=${p.user_id} @click=${() => { this.who = p.user_id; this.action = 'whatsapp'; }}>${p.whatsapp === 'waiting' ? tr('שליחה חוזרת') : wide ? tr('חיבור וואטסאפ') : tr('חיבור')}</sw-button>`;
@@ -300,7 +301,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const more = this.detail?.user_id === p.user_id ? this.detail : null;
     const next = (more?.next_shifts ?? (p.next ? [p.next] : [])).slice(0, 4);
     const absences = (more?.absences ?? (p.absence ? [p.absence] : [])).slice(0, 2);
-    const wa = p.whatsapp && { connected: tr('וואטסאפ {n}', { n: p.whatsapp_masked ?? '' }), waiting: tr('וואטסאפ, מחכה לאישור'), none: tr('וואטסאפ, אין מספר'), off: tr('וואטסאפ כבוי במערכת') }[p.whatsapp];
+    const wa = p.whatsapp && { connected: tr('וואטסאפ {n}', { n: p.whatsapp_masked ?? '' }), waiting: tr('וואטסאפ, מחכה לאישור'), none: tr('וואטסאפ, אין מספר'), off: tr('וואטסאפ כבוי במערכת'), not_chosen: tr('וואטסאפ, לא נבחר לקבל') }[p.whatsapp];
     const team = this.team || (p.teams.length === 1 ? p.teams[0] : '');
     return html`<section class="card side" data-one-person=${p.user_id}>
       <div class="head"><sw-avatar name=${p.name} size="48" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${p.teams.map((id) => d.teams.find((t) => t.id === id)?.name ?? '').join(', ')}</small></span>${p.can_call && !p.me ? html`<sw-button iconOnly icon="phone" label=${tr('חיוג אל {n}', { n: p.name })} @click=${() => void this.call(p)}></sw-button>` : nothing}</div>

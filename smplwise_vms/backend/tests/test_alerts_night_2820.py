@@ -57,14 +57,14 @@ def test_a_platform_that_is_away_rings_only_where_detectors_report_through_it(w,
     _health(w, clock, ha="warn")
     _health(w, clock, ha="warn")
     w.flush()
-    n = w.one("system.health")
-    assert n["severity"] == severity and ("גלאי" in n["body"]) == (severity == "critical")
+    n = w.one("sensor.link_lost" if severity == "critical" else "system.health")  # an alert of its own since SAFETY-LINK-SHIFT-2870
+    assert n["severity"] == severity and ("גלאי" in n["title"]) == (severity == "critical")
     assert _sent(fake_push, w, "joni") == (severity == "critical")
     _health(w, clock)
     clock.advance(minutes=6)
     _health(w, clock)
     w.flush()
-    assert w.one("system.health")["state"] == "resolved"
+    assert w.one(n["source"])["state"] == "resolved"
     assert _sent(fake_push, w, "joni") == 2 * (severity == "critical"), "whom it woke hears that they are connected again"
 
 
@@ -85,7 +85,7 @@ def test_a_critical_one_ends_only_when_the_platform_stays(w, clock, fake_push, r
         clock.advance(minutes=1)
         _health(w, clock)
     w.flush()
-    assert w.one("system.health")["state"] == "open" and _sent(fake_push, w, "joni") == 1
+    assert w.one("sensor.link_lost")["state"] == "open" and _sent(fake_push, w, "joni") == 1
 
 
 def _minutes(w: World, clock, *parts: int) -> None:  # noqa: F811
@@ -109,7 +109,7 @@ def test_a_connection_of_a_moment_does_not_begin_the_count_again(w, clock, fake_
     _at(clock, 1)
     _minutes(w, clock, *parts)
     w.flush()
-    assert len([r for r in w.rows("system.health") if r["severity"] == "critical"]) == rings and _sent(fake_push, w, "joni") == rings
+    assert len(w.rows("sensor.link_lost")) == rings and _sent(fake_push, w, "joni") == rings
 
 
 def test_a_restart_of_the_system_does_not_begin_the_count(w, clock):  # noqa: F811

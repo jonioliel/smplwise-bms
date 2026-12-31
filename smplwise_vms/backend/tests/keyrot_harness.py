@@ -109,7 +109,7 @@ class _StubModule(types.ModuleType):
 
 
 def _vol_module() -> types.ModuleType:
-    """A functional mini-voluptuous: Schema / Required / Optional / All / Any / Coerce / Length, enough to APPLY the bridge's schemas."""
+    """A functional mini-voluptuous: Schema / Required / Optional / All / Any / Coerce / Length / Match, enough to APPLY the bridge's schemas."""
     vol = _StubModule("voluptuous")
     PREVENT, ALLOW, REMOVE = 0, 1, 2
     UNDEFINED = object()
@@ -225,9 +225,16 @@ def _vol_module() -> types.ModuleType:
             return v
         return f
 
+    def Match(pattern: Any) -> Callable[[Any], Any]:
+        def f(v: Any) -> Any:
+            if not pattern.match(v):
+                raise Invalid("does not match")
+            return v
+        return f
+
     for name, value in {"PREVENT_EXTRA": PREVENT, "ALLOW_EXTRA": ALLOW, "REMOVE_EXTRA": REMOVE, "Invalid": Invalid, "MultipleInvalid": Invalid,
                         "Marker": Marker, "Required": Required, "Optional": Optional, "Schema": Schema, "Coerce": Coerce, "All": All,
-                        "Any": Any_, "Length": Length, "In": In}.items():
+                        "Any": Any_, "Length": Length, "Match": Match, "In": In}.items():
         setattr(vol, name, value)
     return vol
 
@@ -481,6 +488,8 @@ class FakeHass:
         self.auth = FakeAuth()
         self.http = SimpleNamespace(async_register_static_paths=self._static, register_static_path=lambda *a, **k: None)
         self.session = FakeSession(side)
+        self.fired: list[tuple[str, dict[str, Any], Any]] = []  # SCHEDULE-AREA-TARGET-2850: the bus events the bridge fires
+        self.bus = SimpleNamespace(async_fire=lambda name, data=None, context=None: self.fired.append((name, data, context)))
         self.intervals: list[tuple[Any, Any]] = []
         self.tasks: list[Any] = []
         self.loop = asyncio.new_event_loop()
@@ -592,7 +601,7 @@ class BridgeSide:
         return None if raw is None else json.loads(raw)
 
     # ------------------------------------------------------------ calls
-    def call_service(self, domain: str, service: str, data: dict[str, Any]) -> Any:
+    def call_service(self, domain: str, service: str, data: dict[str, Any], context: Any = None) -> Any:
         """Home Assistant's service call: schema first (vol.Invalid -> ServiceValidationError), then the handler."""
         assert self.hass is not None, "Home Assistant is down"
         entry = self.hass.services.registry.get((domain, service))
@@ -604,7 +613,7 @@ class BridgeSide:
                 data = schema(dict(data))
             except Exception as exc:  # noqa: BLE001 - the stub's (or the real) vol.Invalid
                 raise ServiceValidationError(type(exc).__name__) from None
-        return self.hass.run(handler(SimpleNamespace(data=data)))
+        return self.hass.run(handler(SimpleNamespace(data=data, context=context)))
 
     def sync(self) -> int:
         """The add-on's 'sync users' button: the bridge pushes its signed directory now (with the rotation announcement)."""

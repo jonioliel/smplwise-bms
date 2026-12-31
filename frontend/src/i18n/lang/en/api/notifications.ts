@@ -14,5 +14,6 @@ export const RECIPIENT_LABEL_EN = {
   calendar_attendee: 'The attendee of the calendar entry',
   scenario: 'The recipients chosen on the scenario',
   intake_managers: 'The department managers who may approve the request',
+  safety_link: 'The chosen targets',
   bridge_key_owner: 'The owner contacts and every system administrator',
 };

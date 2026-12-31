@@ -30,6 +30,8 @@ export interface World {
   calls: string[];
   lang: 'he' | 'en';
   settings?: Record<string, unknown>;
+  /** Permissions beside those of every test here. */
+  perms?: string[];
 }
 
 export async function open(page: Page, over: Partial<World> = {}): Promise<World> {
@@ -46,7 +48,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     if (w.more && (await w.more(route, p, method))) return undefined;
     if (p === 'me') {
       return json(route, { user: { id: 'u-admin', username: 'admin', display_name: 'מנהל', source: 'ingress' }, channel: 'local', remote: null, active: true,
-        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }], permissions_installation: PERMS, permissions_any: PERMS,
+        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }], permissions_installation: [...PERMS, ...(w.perms ?? [])], permissions_any: [...PERMS, ...(w.perms ?? [])],
         has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' });
     }
     if (p === 'me/prefs') return json(route, { prefs: w.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: w.lang === 'en' ? ['ui.lang'] : [], updated_at: null });

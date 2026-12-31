@@ -63,6 +63,7 @@ import {
   type ScheduleStatus,
   type TrashItem,
 } from '../api/schedules';
+import { placeUnknown, placeUnknownMark, targetFloor } from './schedule-target-logic';
 import {
   NO_FILTERS,
   STATE_SEGMENTS,
@@ -130,6 +131,7 @@ const NO_LAYOUT_STATE: ReadonlySet<string> = new Set(['menuFor', 'note', 'busy']
 
 /** The floor of a schedule's devices when they share one ("קומת קרקע"), else '' (the card's bold "where" word). */
 function floorOf(s: Schedule): string {
+  if (s.target) return targetFloor(s.target);
   const floors = [...new Set(s.entities.map((e) => e.floor_name).filter((x): x is string => !!x))];
   return floors.length === 1 ? floors[0] : '';
 }
@@ -915,7 +917,7 @@ export class DevicesSchedules extends LitElement {
         </div>
         ${open ? this.menu(s) : nothing}
       </header>
-      <div class="bar"><sw-schedule-bar .slots=${s.slots} .sun=${sun}></sw-schedule-bar></div>
+      <div class="bar"><sw-schedule-bar .slots=${s.slots} .target=${s.target ?? null} .sun=${sun}></sw-schedule-bar></div>
       <div class="meta">
         <sw-day-chips .days=${s.days} compact></sw-day-chips>
         ${period ? html`<span class="chip info" data-period>${aIcon('calendar')}${period}</span>` : nothing}
@@ -923,6 +925,7 @@ export class DevicesSchedules extends LitElement {
         <sw-schedule-markers .sensitive=${s.sensitive} .lowering=${s.lowering}></sw-schedule-markers>
         ${s.slots.some((sl) => sl.actions.some((a) => a.invalid)) ? html`<span class="chip warn" data-invalid title=${s.slots.flatMap((sl) => sl.actions).find((a) => a.invalid)?.invalid?.message ?? ''}>${aIcon('warning')}${tr('פעולה לא תקפה')}</span>` : nothing}
         ${s.slots.some((sl) => sl.actions.some((a) => a.blocked)) ? html`<span class="chip warn" data-script-blocked title=${s.slots.flatMap((sl) => sl.actions).find((a) => a.blocked)?.blocked?.message ?? ''}>${aIcon('lock')}${tr('סקריפט לא מאושר')}</span>` : nothing}
+        ${placeUnknown(s) ? html`<span class="chip warn" data-place-unknown title=${placeUnknown(s)!.message}>${aIcon('warning')}${placeUnknownMark()}</span>` : nothing}
         ${this.stateChip(s)}
       </div>
       <footer>
@@ -959,6 +962,7 @@ export class DevicesSchedules extends LitElement {
 
   /** Why a row's next run is amber: a device that is not there, an action no longer valid, a script not approved. */
   private rowIssue(s: Schedule): string {
+    if (placeUnknown(s)) return placeUnknownMark();
     if (s.enabled && s.state === 'unavailable') return STATE_LABEL.unavailable;
     if (s.slots.some((sl) => sl.actions.some((a) => a.invalid))) return tr('פעולה לא תקפה');
     if (s.slots.some((sl) => sl.actions.some((a) => a.blocked))) return tr('סקריפט לא מאושר');
@@ -978,8 +982,8 @@ export class DevicesSchedules extends LitElement {
       <span class="ltog" role="cell">${this.switchOf(s)}</span>
       <span class="lname" role="cell"><a class="name" href=${this.href(s.id)} data-row-open>${bidi(s.display_name)}</a><span class="sub">${floor ? html`<b>${bidi(floor)}</b> · ` : nothing}${bidi(devicesLine(s))}${this.alsoTag(s)}</span></span>
       <span class="ldays" role="cell"><sw-day-chips .days=${s.days} compact></sw-day-chips></span>
-      <span class="lbar" role="cell"><sw-schedule-bar compact .slots=${s.slots} .sun=${sun}></sw-schedule-bar></span>
-      <span class=${`lnext${issue ? ' warn' : ''}`} role="cell" data-row-next title=${issue}>${issue ? html`${aIcon('warning')}${issue}` : html`<i class=${`dot ${s.enabled && s.next_run ? 'ok' : ''}`}></i><b data-next-run>${nextRunText(s)}</b>`}</span>
+      <span class="lbar" role="cell"><sw-schedule-bar compact .slots=${s.slots} .target=${s.target ?? null} .sun=${sun}></sw-schedule-bar></span>
+      <span class=${`lnext${issue ? ' warn' : ''}`} role="cell" data-row-next ?data-place-unknown=${!!placeUnknown(s)} title=${placeUnknown(s)?.message ?? issue}>${issue ? html`${aIcon('warning')}${issue}` : html`<i class=${`dot ${s.enabled && s.next_run ? 'ok' : ''}`}></i><b data-next-run>${nextRunText(s)}</b>`}</span>
       <span class="lops" role="cell">${hasMenu ? html`<button type="button" class="more-btn" aria-haspopup="menu" aria-expanded=${String(open)} aria-label=${`${tr('עוד')} · ${s.display_name}`} data-card-menu @click=${() => (this.menuFor = open ? '' : s.id)}>${aIcon('dots')}</button>` : nothing}${open ? this.menu(s) : nothing}</span>
     </div>`;
   }
@@ -1026,7 +1030,7 @@ export class DevicesSchedules extends LitElement {
     const canPurge = !!this.status?.can.configure && !!this.status?.can.manage;
     return html`<div class="rows" data-sched-trash>${this.trash.map(
       (t) => html`<div class="li glass" data-trash-item=${t.trash_id}>
-        <div><div class="t">${bidi(t.name || tr('תזמון ללא שם'))}</div><div class="d">${t.entities.map((e) => e.name).join(' · ')}</div><div class="d">${deletedText(t.deleted_at)}${t.deleted_by ? ` · ${t.deleted_by.display_name}` : ''} · ${keptText(t.expires_at)}</div></div>
+        <div><div class="t">${bidi(t.name || tr('תזמון ללא שם'))}</div><div class="d">${t.target ? devicesLine(t) : t.entities.map((e) => e.name).join(' · ')}</div><div class="d">${deletedText(t.deleted_at)}${t.deleted_by ? ` · ${t.deleted_by.display_name}` : ''} · ${keptText(t.expires_at)}</div></div>
         <div class="lops">${t.sensitive ? html`<sw-schedule-markers .sensitive=${true}></sw-schedule-markers>` : nothing}
           <button type="button" class="btn sm primary" data-restore=${t.trash_id} ?disabled=${!t.can_restore} title=${t.can_restore ? '' : tr('אין הרשאה לשחזר תזמון זה')} @click=${() => void this.restore(t.trash_id, t)}>${aIcon('restore')}${tr('שחזור')}</button>
           ${canPurge ? html`<button type="button" class="rb sm" aria-label=${tr('מחיקה לצמיתות')} title=${tr('מחיקה לצמיתות')} data-purge=${t.trash_id} @click=${() => (this.purging = t)}>${aIcon('trash')}</button>` : nothing}</div>

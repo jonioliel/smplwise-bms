@@ -23,6 +23,8 @@ import {
   type ScheduleStatus,
   type SunTimes,
 } from '../api/schedules';
+import type { ScheduleTarget } from '../api/schedule-targets';
+import { isPlaceAction, placeUnknown, placeUnknownText, scheduleTargetLine, targetPlaceNames, targetTouches, turnWords } from './schedule-target-logic';
 import { tr } from '../i18n/msg/automation';
 
 // ------------------------------------------------------------------------------------------------ filters (§3.2, §10.2)
@@ -129,7 +131,7 @@ export function activeFilterCount(f: ListFilters): number {
 
 /** What a free-text search looks through: the name, the devices, their areas and floors, the conditions and the tags. */
 function searchText(s: Schedule): string {
-  return [s.display_name, ...s.entities.flatMap((e) => [e.name, e.entity_id, e.area_name ?? '', e.floor_name ?? '']), ...s.conditions.items.map((c) => c.name), s.conditions.summary ?? '', ...s.tags]
+  return [s.display_name, ...s.entities.flatMap((e) => [e.name, e.entity_id, e.area_name ?? '', e.floor_name ?? '']), ...s.conditions.items.map((c) => c.name), s.conditions.summary ?? '', ...s.tags, ...(s.target?.places.flatMap((p) => [p.name, p.floor_name ?? '']) ?? [])]
     .join(' \n ')
     .toLowerCase();
 }
@@ -140,8 +142,8 @@ function matchesFilters(s: Schedule, f: ListFilters): boolean {
     const hay = searchText(s);
     if (!words.every((w) => hay.includes(w))) return false;
   }
-  if (f.floor && !s.entities.some((e) => e.floor_id === f.floor)) return false;
-  if (f.area && !s.entities.some((e) => e.area_id === f.area)) return false;
+  if (f.floor && !s.entities.some((e) => e.floor_id === f.floor) && !targetTouches(s, f.floor, '')) return false;
+  if (f.area && !s.entities.some((e) => e.area_id === f.area) && !targetTouches(s, '', f.area)) return false;
   // "workday" / "weekend" have no resolved days: they are kept (the filter cannot rule them out)
   if (f.day && s.days.days && !s.days.days.includes(f.day)) return false;
   if (f.state === 'enabled' && !s.enabled) return false;
@@ -184,14 +186,20 @@ const roomsOf = (s: Pick<Schedule, 'entities'>): string[] => [...new Set(s.entit
 const MANY = tr('כמה אזורים');
 const NONE = tr('ללא אזור');
 
+/** The rooms that the schedules touch: of their devices, and the ones that are the place of a schedule. */
+const roomRows = (items: readonly Pick<Schedule, 'entities' | 'target'>[]) =>
+  items.flatMap((s) => [...s.entities, ...(s.target?.places ?? []).filter((p) => p.kind === 'area' && p.state !== 'gone').map((p) => ({ area_id: p.id, area_name: p.name, floor_name: p.floor_name }))]);
+
 /** `rooms`: the rooms of the whole list, told apart (roomLabels). */
 function groupLabel(s: Schedule, group: ListGroup, rooms: ReadonlyMap<string, string>): string {
   if (group === 'area') {
+    const [place, ...more] = s.target?.places ?? [];
+    if (place) return more.length ? MANY : (place.kind === 'area' ? rooms.get(place.id) : null) ?? place.name;
     const ids = roomsOf(s);
     return ids.length === 1 ? rooms.get(ids[0]) ?? NONE : ids.length ? MANY : NONE;
   }
   if (group === 'floor') {
-    const names = [...new Set(s.entities.map((e) => e.floor_name).filter((x): x is string => !!x))];
+    const names = [...new Set((s.target?.places ?? s.entities).map((x) => x.floor_name).filter((x): x is string => !!x))];
     return names.length === 1 ? names[0] : names.length ? tr('כמה קומות') : tr('ללא קומה');
   }
   if (group === 'tag') return s.tags[0] ?? tr('ללא תג');
@@ -202,7 +210,7 @@ function groupLabel(s: Schedule, group: ListGroup, rooms: ReadonlyMap<string, st
  * ("כמה אזורים", "ללא ...") go last, and with the state grouping "פעילים" comes first. */
 export function groupSchedules(items: Schedule[], group: ListGroup): ScheduleGroup[] {
   if (!group) return [{ key: '', label: '', items }];
-  const rooms = roomLabels(items.flatMap((s) => s.entities));
+  const rooms = roomLabels(roomRows(items));
   const map = new Map<string, Schedule[]>();
   for (const s of items) {
     const label = groupLabel(s, group, rooms);
@@ -221,9 +229,8 @@ interface FilterOption {
 
 /** The areas / floors the visible schedules touch (their devices' own), for the toolbar's selects. */
 export function placeOptions(items: Schedule[], kind: 'area' | 'floor'): FilterOption[] {
-  const all = items.flatMap((s) => s.entities);
-  const seen = kind === 'area' ? roomLabels(all) : new Map<string, string>();
-  if (kind === 'floor') for (const e of all) if (e.floor_id && e.floor_name) seen.set(e.floor_id, e.floor_name);
+  const seen = kind === 'area' ? roomLabels(roomRows(items)) : new Map<string, string>();
+  if (kind === 'floor') for (const x of items.flatMap((s) => [...s.entities, ...(s.target?.places ?? [])])) if (x.floor_id && x.floor_name) seen.set(x.floor_id, x.floor_name);
   return [...seen.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'he'));
 }
 
@@ -259,6 +266,13 @@ export function actionTone(a: Pick<ScheduleAction, 'service' | 'class' | 'suppor
   return a.class as ScheduleClass;
 }
 
+const turnAt = (t: ScheduleTarget, slot: Pick<ScheduleSlot, 'index'>) => t.slots[slot.index] ?? 'off';
+
+/** SCHEDULE-AREA-SCREEN-2850: the colour of a slot of a schedule on a place: that of the lights when they are in it. */
+function targetTone(t: ScheduleTarget, slot: Pick<ScheduleSlot, 'index'>): Tone {
+  return turnAt(t, slot) === 'off' ? 'off' : t.kinds.some((k) => k.value === 'lighting') ? 'light' : 'switch';
+}
+
 /** A slot's colour: its first action's; grey when every action switches something off. */
 export function slotTone(slot: Pick<ScheduleSlot, 'actions'>): Tone {
   const tones = slot.actions.map(actionTone);
@@ -280,7 +294,7 @@ interface BarSegment {
 
 /** The slots of a schedule on a 24 h axis. Sun times come from today's values (a marker, "משוער"); a slot crossing the day's
  * end is cut at 24:00, like the component's own `00:00` stop. */
-export function slotSegments(slots: ScheduleSlot[], sun: SunTimes | null = null): BarSegment[] {
+export function slotSegments(slots: ScheduleSlot[], sun: SunTimes | null = null, target: ScheduleTarget | null = null): BarSegment[] {
   return slots.map((s) => {
     const span = slotSpan(s, sun);
     const window = s.stop ? `${formatTime(s.start)}–${formatTime(s.stop.kind === 'fixed' && s.stop.time === '00:00' ? { ...s.stop, time: '24:00' } : s.stop)}` : formatTime(s.start);
@@ -288,9 +302,9 @@ export function slotSegments(slots: ScheduleSlot[], sun: SunTimes | null = null)
       index: s.index,
       from: (span.start / 1440) * 100,
       to: (span.end / 1440) * 100,
-      tone: slotTone(s),
+      tone: target ? targetTone(target, s) : slotTone(s),
       point: !s.stop,
-      title: `${window} · ${slotActionText(s, (id) => id ?? '')}`,
+      title: `${window} · ${slotActionText(s, (id) => id ?? '', target)}`,
     };
   });
 }
@@ -310,13 +324,14 @@ interface ActionChip {
 }
 
 /** A slot's actions grouped by wording ("כיבוי מיזוג" on four devices is one chip, not four). */
-export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities'>): ActionChip[] {
+export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities' | 'target'>): ActionChip[] {
+  if (s.target) return [{ label: turnWords(turnAt(s.target, slot), s.target.climate?.[slot.index]), tone: targetTone(s.target, slot), devices: [targetPlaceNames(s.target)], lowering: false }];
   const map = new Map<string, ActionChip>();
   for (const a of slot.actions) {
     const label = actionLabel(a);
     const key = `${label}|${actionTone(a)}`;
     const chip = map.get(key) ?? { label, tone: actionTone(a), devices: [], lowering: false };
-    chip.devices.push(entityNameOf(s, a.entity_id));
+    chip.devices.push(isPlaceAction(a) ? placeUnknownText() : entityNameOf(s, a.entity_id));
     chip.lowering = chip.lowering || a.lowering;
     map.set(key, chip);
   }
@@ -324,11 +339,12 @@ export function slotChips(slot: ScheduleSlot, s: Pick<Schedule, 'entities'>): Ac
 }
 
 /** "כיבוי מיזוג · מזגן סלון", "קירור 25° · מזגן משרדים ועוד 2" - one slot in one line. */
-function slotActionText(slot: ScheduleSlot, nameOf: (id: string | null) => string): string {
+function slotActionText(slot: ScheduleSlot, nameOf: (id: string | null) => string, target?: ScheduleTarget | null): string {
+  if (target) return `${turnWords(turnAt(target, slot), target.climate?.[slot.index])} · ${targetPlaceNames(target)}`;
   if (!slot.actions.length) return '';
   const first = slot.actions[0];
   const more = slot.actions.length - 1;
-  return `${actionLabel(first)} · ${nameOf(first.entity_id)}${more > 0 ? ` ${tr('ועוד {n}', { n: more })}` : ''}`;
+  return `${actionLabel(first)} · ${isPlaceAction(first) ? placeUnknownText() : nameOf(first.entity_id)}${more > 0 ? ` ${tr('ועוד {n}', { n: more })}` : ''}`;
 }
 
 // ------------------------------------------------------------------------------------------------ days
@@ -386,7 +402,7 @@ export function upcomingToday(items: Schedule[], now: Date = new Date(), limit =
       const at = new Date(u.at);
       if (Number.isNaN(at.getTime()) || at.getTime() < now.getTime() || !sameLocalDay(at, now)) continue;
       const slot = s.slots[u.slot_index];
-      out.push({ scheduleId: s.id, name: s.display_name, at: u.at, time: hhmm(at), what: slot ? slotActionText(slot, (id) => entityNameOf(s, id)) : '', tone: slot ? slotTone(slot) : 'other', conditional: s.conditions.items.length > 0 });
+      out.push({ scheduleId: s.id, name: s.display_name, at: u.at, time: hhmm(at), what: slot ? slotActionText(slot, (id) => entityNameOf(s, id), s.target) : '', tone: slot ? (s.target ? targetTone(s.target, slot) : slotTone(slot)) : 'other', conditional: s.conditions.items.length > 0 });
     }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, limit);
@@ -508,7 +524,9 @@ export function nextRunText(s: Pick<Schedule, 'enabled' | 'state' | 'next_run'>,
 }
 
 /** "מזגן סלון · סלון", "3 התקנים · כמה אזורים": the devices line under a card's title. */
-export function devicesLine(s: Pick<Schedule, 'entities'>): string {
+export function devicesLine(s: Pick<Schedule, 'entities' | 'target'> & Partial<Pick<Schedule, 'warnings'>>): string {
+  if (s.target) return scheduleTargetLine(s.target);
+  if (placeUnknown(s)) return placeUnknownText();
   const names = s.entities.map((e) => e.name);
   const [room, ...more] = roomsOf(s);
   const head = names.length <= 2 ? names.join(' · ') : tr('{names} ועוד {n}', { names: names[0], n: names.length - 1 });

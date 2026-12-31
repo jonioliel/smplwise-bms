@@ -231,7 +231,7 @@ export class SystemDiagnostics extends LitElement {
   @state() restoreStopped: StoppedRestore | null = null;
   /** BACKUP-NOT-INCLUDED-2820: what a backup made now leaves out, and what the restore that `backupMsg` tells of did not bring. */
   @state() backupLeftOut: string[] | undefined;
-  restoredWithout: { msg: string; codes: string[] | null | undefined } | null = null;
+  restoredWithout: { msg: string; codes: string[] | null | undefined; signIn: string[] | null | undefined } | null = null;
   @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
   @state() sizeHelp: string | null = null;
   @state() backupBusy = false;

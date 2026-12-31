@@ -28,20 +28,21 @@ for (const [lang, october] of [['he', 'אוקטובר 2026'], ['en', 'October 20
   test(`${lang}: half a month is said by its days, and a whole one by its name`, async ({ page }) => {
     await open(page, lang, ['2026-11-01', '2026-11-25'], [billed('2026-10-01', '2026-10-31', 1), billed('2026-11-01', '2026-11-15', 2)]);
     const names = home(page).locator('.blr b.clamp1');
-    await expect(names).toHaveText(['1.11 - 15.11', october]);
-    await expect(home(page).locator('#main')).toContainText('1.11 - 25.11');
-    for (const name of await names.all()) expect(await name.evaluate((e) => e.scrollWidth - e.clientWidth), 'nothing of it is cut').toBeLessThanOrEqual(1);
+    await expect(names).toHaveText(['1.11.2026 - 15.11.2026', october]);
+    await expect(home(page).locator('#main')).toContainText('1.11.2026 - 25.11.2026');
+    for (const name of await names.all()) expect(await name.evaluate((e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight - 1)), 'nothing of it is cut, not at the side and not below').toBeLessThanOrEqual(1);
     // read in the direction of the page, as in the heading: the first day comes first, and the line begins where the one under it does
     const at = await names.evaluateAll((all) => all.map((e) => {
       const text = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())!;
       const spot = (from: number, to: number) => { const r = document.createRange(); r.setStart(text, from); r.setEnd(text, to); return r.getBoundingClientRect(); };
       const whole = text.textContent!;
       const last = whole.lastIndexOf(' ') + 1;
-      return { left: spot(0, whole.length).left, right: spot(0, whole.length).right, first: spot(0, 4).left, last: spot(last, whole.length).left };
+      return { left: spot(0, whole.length).left, right: spot(0, whole.length).right, first: spot(0, 4).left, last: spot(last, whole.length).left, under: spot(last, whole.length).top - spot(0, 4).top };
     }));
     const [part, month] = at as [(typeof at)[number], (typeof at)[number]];
     expect(Math.abs(lang === 'he' ? part.right - month.right : part.left - month.left), 'both begin at the same place').toBeLessThanOrEqual(2);
-    expect(lang === 'he' ? part.first > part.last : part.first < part.last, 'the first day comes first').toBe(true);
+    // BILL-YEAR-2870: with the year in both dates a narrow list writes them on two lines, and then the last day stands under the first
+    expect(part.under > 10 || (lang === 'he' ? part.first > part.last : part.first < part.last), 'the first day comes first').toBe(true);
     const out = process.env.SW_BILLS_OUT;
     if (out) await page.screenshot({ path: `${out}/home-period-${lang}-${test.info().project.name}.png` });
   });

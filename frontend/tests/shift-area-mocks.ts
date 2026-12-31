@@ -34,6 +34,8 @@ export interface AreaOpts {
   /** `operator`: a role with `shift.view`, on no team; `reader`: an operator who also has the summary of a shift */
   as?: 'admin' | 'manager' | 'worker' | 'operator' | 'reader';
   teams?: number; en?: boolean; dark?: boolean; names?: 'long'; events?: 'none'; alert?: 'waiting' | 'taken' | 'backup' | 'passed' | 'mine';
+  /** a worker who confirmed the number and is not among the people chosen to receive alerts in WhatsApp */
+  notChosen?: string;
   /** two more alerts wait behind the first */
   moreAlerts?: boolean;
   /** the moment of the page, instead of NOW */
@@ -185,9 +187,10 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   /** How alerts reach a person: told to who manages one of their teams, and to themselves. */
   const people = (): TeamPerson[] => everybody().map((p) => (manage || p.me ? p : { ...p, app: null, whatsapp: null, whatsapp_masked: null, reach: null }));
   const everybody = (): TeamPerson[] => [...new Set(teams.flatMap((t) => [...t.order, t.backup]))].filter((x): x is string => !!x).map((id): TeamPerson => {
-    const reach = REACH[id] ?? 'app_whatsapp';
+    const left = id === o.notChosen;
+    const reach = left ? 'app' : REACH[id] ?? 'app_whatsapp';
     const slot = teams.flatMap((t) => [today, add(today, 1), add(today, 2)].flatMap((d) => t.parts.map((p) => slotOf(t, d, p)))).find((s) => s.state !== 'past' && s.people.some((p) => p.user_id === id));
-    return { ...person(id), teams: teams.filter((t) => t.order.includes(id) || t.manager === id).map((t) => t.id), roles: id === 'u-lior' ? ['manager', 'backup'] : ['member'], app: reach !== 'none', whatsapp: reach === 'app_whatsapp' ? 'connected' : id === 'u-tamar' ? 'waiting' : 'none', whatsapp_masked: manage && reach === 'app_whatsapp' ? '····54' : null,
+    return { ...person(id), teams: teams.filter((t) => t.order.includes(id) || t.manager === id).map((t) => t.id), roles: id === 'u-lior' ? ['manager', 'backup'] : ['member'], app: reach !== 'none', whatsapp: left ? 'not_chosen' : reach === 'app_whatsapp' ? 'connected' : id === 'u-tamar' ? 'waiting' : 'none', whatsapp_masked: manage && reach === 'app_whatsapp' ? '····54' : null,
       reach, shifts_14_days: 8, next: slot ? { team_id: slot.team_id, day: slot.day, part: slot.part, part_name: slot.part_name, start: slot.start, end: slot.end, from: slot.from, to: slot.to, now: slot.state === 'now' } : null,
       absence: id === 'u-rotem' ? { id: 'a1', from_day: '2026-12-31', to_day: '2027-01-01', reason: manage ? 'vacation' : null } : null, manage, can_call: true };
   });

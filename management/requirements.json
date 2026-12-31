@@ -27255,5 +27255,453 @@
     "test_ids": [
       "AT-SUBAREA-STATE-2860-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2870-TRAIN-1",
+    "title": "Release 2.87.0: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2870-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2870-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CARD-LOW-2870-1",
+    "title": "The card of the running bill on a low phone",
+    "statement": "On a low phone the card of the running bill is seen whole, with its sum",
+    "task_ids": [
+      "BILL-CARD-LOW-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CARD-LOW-2870-1"
+    ]
+  },
+  {
+    "id": "R-BILL-YEAR-2870-1",
+    "title": "The dates of a bill in the home interface always say the year",
+    "statement": "The dates of a bill in the home interface always say the year",
+    "task_ids": [
+      "BILL-YEAR-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-YEAR-2870-1"
+    ]
+  },
+  {
+    "id": "R-EMERGENCY-SENDING-FIX-2870-1",
+    "title": "A lock that is on its way is not forgotten",
+    "statement": "A lock that is on its way stays \"sending\" when the question of the open is cancelled, and its failure is always told",
+    "task_ids": [
+      "EMERGENCY-SENDING-FIX-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EMERGENCY-SENDING-FIX-2870-1"
+    ]
+  },
+  {
+    "id": "R-EMERGENCY-UNLOCK-FIRST-2870-1",
+    "title": "The open that cancels an emergency lock leaves at once",
+    "statement": "An emergency open that cancels an active emergency lock leaves at once, with no wait and no limit",
+    "task_ids": [
+      "EMERGENCY-UNLOCK-FIRST-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EMERGENCY-UNLOCK-FIRST-2870-1"
+    ]
+  },
+  {
+    "id": "R-HOME-SENDING-2870-1",
+    "title": "A button that was pressed says \"sending\"",
+    "statement": "From the press until the answer, the button of a door or a scene says \"sending\" and turns",
+    "task_ids": [
+      "HOME-SENDING-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HOME-SENDING-2870-1"
+    ]
+  },
+  {
+    "id": "R-MAIN-REFUSED-SUB-2840-1",
+    "title": "A main stream the recorder refuses is shown in the regular quality",
+    "statement": "A camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it had listed a main stream for that camera",
+    "task_ids": [
+      "MAIN-REFUSED-SUB-2840"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MAIN-REFUSED-SUB-2840-1"
+    ]
+  },
+  {
+    "id": "R-MAIN-UNAVAILABLE-2870-1",
+    "title": "Two sentences for a high quality stream that the recorder does not give",
+    "statement": "A camera whose high quality stream the recorder refuses plays in regular quality and says so; the limit of the recorder is named only when it had listed a main stream for that camera",
+    "task_ids": [
+      "MAIN-UNAVAILABLE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MAIN-UNAVAILABLE-2870-1"
+    ]
+  },
+  {
+    "id": "R-RESTORE-SIGNIN-NOTICE-2870-1",
+    "title": "After a restore on a new installation, say that sign-in settings are to be chosen again",
+    "statement": "After a restore on another installation, the page says that sign-in settings are to be chosen again",
+    "task_ids": [
+      "RESTORE-SIGNIN-NOTICE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESTORE-SIGNIN-NOTICE-2870-1"
+    ]
+  },
+  {
+    "id": "R-SAFETY-LINK-SHIFT-2870-1",
+    "title": "\"no connection to the safety detectors\" reaches the shift",
+    "statement": "\"no connection to the safety detectors\" is an alert of its own and reaches whoever is on shift",
+    "task_ids": [
+      "SAFETY-LINK-SHIFT-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SAFETY-LINK-SHIFT-2870-1"
+    ]
+  },
+  {
+    "id": "R-SCHEDULE-AREA-CLIMATE-1",
+    "title": "A schedule on a whole floor, sub-area or room turns air conditioners on",
+    "statement": "Such a schedule also turns air conditioners on, with a mode, a temperature and a fan speed",
+    "task_ids": [
+      "SCHEDULE-AREA-CLIMATE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULE-AREA-CLIMATE-1"
+    ]
+  },
+  {
+    "id": "R-SCHEDULE-AREA-SCREEN-2850-1",
+    "title": "A schedule on a whole floor, sub-area or room (the screens)",
+    "statement": "The choice of a whole area in the schedule editor, who is in it, and what each run did",
+    "task_ids": [
+      "SCHEDULE-AREA-SCREEN-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULE-AREA-SCREEN-2850-1"
+    ]
+  },
+  {
+    "id": "R-SCHEDULE-AREA-TARGET-2850-1",
+    "title": "A schedule on a whole floor, sub-area or room",
+    "statement": "A schedule names a place and kinds of devices; who it acts for is worked out when the hour comes, with the rights of whoever saved it",
+    "task_ids": [
+      "SCHEDULE-AREA-TARGET-2850"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULE-AREA-TARGET-2850-1"
+    ]
+  },
+  {
+    "id": "R-SCHEDULE-ONCE-MISSED-2870-1",
+    "title": "A schedule on a place that runs once, and an hour that Arx missed",
+    "statement": "A one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes",
+    "task_ids": [
+      "SCHEDULE-ONCE-MISSED-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULE-ONCE-MISSED-2870-1"
+    ]
+  },
+  {
+    "id": "R-WALL-ALARM-STATE-2870-1",
+    "title": "The state of the alarm on a wall screen",
+    "statement": "A wall screen can show the state of the alarm, as a small tag or as a large bar; off by default",
+    "task_ids": [
+      "WALL-ALARM-STATE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WALL-ALARM-STATE-2870-1"
+    ]
+  },
+  {
+    "id": "R-WHATSAPP-WHO-GETS-2870-1",
+    "title": "Who receives alerts in WhatsApp, chosen by name",
+    "statement": "Who receives alerts in WhatsApp is chosen by name, or everyone who confirmed, as before",
+    "task_ids": [
+      "WHATSAPP-WHO-GETS-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WHATSAPP-WHO-GETS-2870-1"
+    ]
+  },
+  {
+    "id": "R-LIMIT-TAG-ENDS-2870-1",
+    "title": "A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal",
+    "statement": "A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal",
+    "task_ids": [
+      "LIMIT-TAG-ENDS-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LIMIT-TAG-ENDS-2870-1"
+    ]
+  },
+  {
+    "id": "R-WALL-ALARM-DIM-2870-1",
+    "title": "A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it",
+    "statement": "A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it",
+    "task_ids": [
+      "WALL-ALARM-DIM-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WALL-ALARM-DIM-2870-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-STATE-FULL-2870-1",
+    "title": "The state of the alarm is read whole on the home screen",
+    "statement": "On the home screen the state of the alarm is read whole in its card, in every size",
+    "task_ids": [
+      "ALARM-STATE-FULL-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-STATE-FULL-2870-1"
+    ]
+  },
+  {
+    "id": "R-PLACES-TREE-READER-2870-1",
+    "title": "The tree of places is read with one evaluator",
+    "statement": "The tree of places, the platform links and the places of the event search are read with one evaluator; server only",
+    "task_ids": [
+      "PLACES-TREE-READER-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACES-TREE-READER-2870-1"
+    ]
+  },
+  {
+    "id": "R-CALL-CARD-STALE-2870-1",
+    "title": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "statement": "An old call leaves a wall display and a kiosk page when the server is lost",
+    "task_ids": [
+      "CALL-CARD-STALE-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CALL-CARD-STALE-2870-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-FIXES-2870-1",
+    "title": "Three findings of the review of the 2.87 screens",
+    "statement": "An emergency lock that was done is always told, its window waits for the answer, and the last runs of a schedule stay when one reading fails",
+    "task_ids": [
+      "REVIEW-FIXES-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-FIXES-2870-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-HOUSE-OFF-2880-1",
+    "title": "The spec of \"turn everything off\" in a building presses the button when it is on the screen",
+    "statement": "The test waits for the button itself, passes 30 times in a row also when the reading of the devices is held back, and still fails when the press sends another building or none",
+    "task_ids": [
+      "FLAKY-HOUSE-OFF-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-HOUSE-OFF-2880-1"
+    ]
+  },
+  {
+    "id": "R-TIMING-LANE-GATE2-2880-1",
+    "title": "The tests of wall-clock time run by themselves after every gate",
+    "statement": "A gate on a branch that is only in the private mirror is followed by the run of these tests without a hand, and their result, or NOT_RUN with the reason, is in the report of that gate",
+    "task_ids": [
+      "TIMING-LANE-GATE2-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TIMING-LANE-GATE2-2880-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-WALL-PLAN-2880-1",
+    "title": "A wall display takes a new plan by itself, also when the machine is busy",
+    "statement": "The cause is found, an older reading of a floor never replaces a later one on the screen, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-WALL-PLAN-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WALL-PLAN-2880-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-ARX-DEFAULT-2880-1",
+    "title": "The spec of the administrators' default says which step was slow",
+    "statement": "A step that is held back is the one that the failure names, the setting is put back also after a failure, and the test passes 30 times in a row",
+    "task_ids": [
+      "FLAKY-ARX-DEFAULT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-ARX-DEFAULT-2880-1"
+    ]
+  },
+  {
+    "id": "R-ME-SNAPSHOT-WAIT-2880-1",
+    "title": "A page answers while a slow recorder is asked for many pictures",
+    "statement": "The place of the wait is found, and /me answers within a second while 128 pictures of a slow recorder are asked for, ten times in a row on the quiet test server",
+    "task_ids": [
+      "ME-SNAPSHOT-WAIT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ME-SNAPSHOT-WAIT-2880-1"
+    ]
+  },
+  {
+    "id": "R-SPECS-SKIP-SILENT-2880-1",
+    "title": "No page spec skips itself in the gate without a written reason",
+    "statement": "The specs of the permissions and of the alarm that need a server with data run in the gate, the seven specs of the invented building run in a gate on the sizes they name, a spec that needs it without the words of the gate is stopped, and every file that skips all its tests is in a group or has a written reason",
+    "task_ids": [
+      "SPECS-SKIP-SILENT-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SPECS-SKIP-SILENT-2880-1"
+    ]
   }
 ]

@@ -457,6 +457,8 @@ export const en = {
   'משתמשים נבחרים': 'Selected users',
   'חומרה': 'Severity',
   'מי מקבל': 'Who receives',
+  'צריך לבחור לפחות יעד אחד.': 'Choose at least one target.',
+  'מצלצלת גם בלילה, אחרי {n} דקות בלי קשר.': 'Rings at night too, after {n} minutes without a connection.',
   'הדוא"ל לא מוגדר': 'Email is not configured',
   'וואטסאפ כבוי': 'WhatsApp is off',
   'תמיד': 'Always',

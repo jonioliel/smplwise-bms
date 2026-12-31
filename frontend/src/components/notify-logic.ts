@@ -17,7 +17,7 @@ export { placeText };
 // ------------------------------------------------------------------------------------------------ keyboard
 
 const KIND_LABEL: Record<SubjectKind, string> = {
-  camera: tr('מצלמה'), entity: tr('התקן'), area: tr('אזור'), alarm_panel: tr('לוח אזעקה'), door: tr('עמדת כניסה'), schedule: tr('תזמון'), automation: tr('אוטומציה'), bulk_job: tr('פעולה קבוצתית'), system: tr('מערכת'), session: tr('כניסות'), generator: tr('גנרטור'), elevator: tr('מעלית'), temperature: tr('יחידת טמפרטורה'), maintenance: tr('משימת תחזוקה'), notice: tr('הודעה בלוח ההודעות'),
+  camera: tr('מצלמה'), entity: tr('התקן'), area: tr('אזור'), alarm_panel: tr('לוח אזעקה'), door: tr('עמדת כניסה'), schedule: tr('תזמון'), automation: tr('אוטומציה'), bulk_job: tr('פעולה קבוצתית'), system: tr('מערכת'), session: tr('כניסות'), generator: tr('גנרטור'), elevator: tr('מעלית'), temperature: tr('יחידת טמפרטורה'), maintenance: tr('משימת תחזוקה'), notice: tr('הודעה בלוח ההודעות'), safety_link: tr('מערכת'),
   get ticket() { return boardText('kindTicket'); }, // CR-038 D33: the configured name
   get rfq() { return rnt('kind'); }, // TKRFQ5
 };

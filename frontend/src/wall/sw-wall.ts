@@ -21,6 +21,7 @@ import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/misc';
 import { closeLabel, closeWaitMs, dirOf, headingOf, machineMark, pollMs, sizeOf, visibleNow, type ScreenAnnouncement } from '../announce/screen-overlay';
 import { PageLookController } from '../design/page-look';
+import { WallAlarm, alarmBar, alarmChip, alarmStyles } from './alarm-state';
 
 type Phase = 'loading' | 'ready' | 'removed' | 'remote-refused' | 'no-connection';
 /** Seconds between two attempts at a camera without video. While its tile still shows the last frame the wait stays at 15 s; once it is lost
@@ -45,6 +46,8 @@ const BACK_S = 30;
 @customElement('sw-wall')
 export class SwWall extends LitElement {
   protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
+  /** WALL-ALARM-STATE-2870: the alarm this display shows; an active one takes the photos away and wakes the screen */
+  private readonly alarm = new WallAlarm(this);
   @state() private phase: Phase = 'loading';
   @state() private data: WallDisplayConfig | null = null;
   @state() private states: WallState[] = [];
@@ -137,7 +140,7 @@ export class SwWall extends LitElement {
    * clock becomes an outline when dimmed (no static bright pixels), the sleep clock drifts. State changes land with a short
    * fade / rise; every transition and animation is off under prefers-reduced-motion.
    */
-  static styles = css`
+  static styles = [alarmStyles, css`
     :host {
       position: fixed;
       inset: 0;
@@ -206,6 +209,19 @@ export class SwWall extends LitElement {
     .wall[data-preset='single'] {
       grid-template-rows: minmax(0, 1fr);
     }
+    /* WALL-ALARM-STATE-2870: the bar of the alarm is the last row; the cameras give it its height */
+    .wall[data-alarm-bar] {
+      grid-template-rows: var(--strip-h) minmax(0, 1fr) auto;
+    }
+    .wall[data-alarm-bar][data-preset='tablet-portrait'] {
+      grid-template-rows: var(--strip-h) minmax(0, 1fr) auto auto;
+    }
+    .wall[data-alarm-bar][data-preset='tablet-portrait'][data-map] {
+      grid-template-rows: var(--strip-h) minmax(0, 1fr) minmax(0, 0.55fr) auto auto;
+    }
+    .wall[data-alarm-bar][data-preset='single'] {
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
     /* the wall's own strip only: a critical alert over a one-camera wall has a strip of its own, and out of its grid the alert's picture was
        laid in the strip's 64 px row (WALL-FOLLOWUPS-2660) */
     .wall[data-preset='single'] > .strip {
@@ -269,6 +285,7 @@ export class SwWall extends LitElement {
       background-color: transparent;
     }
     .dim .chip,
+    .dim [data-al]:not([data-al='alarm']),
     .dim .place,
     .dim .dots {
       opacity: 0.7;
@@ -956,7 +973,7 @@ export class SwWall extends LitElement {
     :host([data-cursor-idle]) * {
       cursor: none !important;
     }
-  `;
+  `];
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -1036,7 +1053,10 @@ export class SwWall extends LitElement {
       void this.loadFrame();
       this.phase = 'ready';
       this.serverBack();
-      if (!first) this.flashUpdated();
+      if (!first) {
+        this.flashUpdated();
+        void this.alarm.refresh();
+      }
       this.openSocket();
       void this.refreshStates(true);
     } catch (err) {
@@ -1178,7 +1198,7 @@ export class SwWall extends LitElement {
   private frameOn(): boolean {
     const d = this.data;
     if (!d) return false;
-    return frameActive({ enabled: d.config.frame.enabled, photos: this.photos.length, idleMin: d.config.frame.idle_min, lastActivityMs: this.activityAt, nowMs: this.now, asleep: !this.awake(), attention: needsAttention(this.alertsOn()) });
+    return frameActive({ enabled: d.config.frame.enabled, photos: this.photos.length, idleMin: d.config.frame.idle_min, lastActivityMs: this.activityAt, nowMs: this.now, asleep: !this.awake(), attention: needsAttention(this.alertsOn()) || this.alarm.ringing });
   }
 
   private async refreshStates(force = false): Promise<void> {
@@ -1266,7 +1286,7 @@ export class SwWall extends LitElement {
       }
     }
     void this.refreshStates();
-    if (needsAttention(this.alertsOn())) this.activityAt = this.now; // an open item keeps the frame away and restarts the idle timer when it ends
+    if (needsAttention(this.alertsOn()) || this.alarm.ringing) this.activityAt = this.now; // an open item keeps the frame away and restarts the idle timer when it ends
     if (this.resolved.length) this.resolved = this.resolved.filter((r) => r.until > this.now);
     if (this.photos.length && this.frameOn() && this.now - this.frameSwitchAt >= cfg.frame.interval_s * 1000) {
       this.frameSwitchAt = this.now;
@@ -1294,7 +1314,7 @@ export class SwWall extends LitElement {
 
   private awake(): boolean {
     if (!this.data) return true;
-    if (this.now < this.wakeUntil) return true;
+    if (this.now < this.wakeUntil || this.alarm.ringing) return true;
     if (wakesDisplay(this.alertsOn(), this.data.config.schedule.wake_on_alert_severity as 'alert' | 'critical')) return true;
     return isAwake(this.data.config.schedule.windows, this.data.zone, new Date(this.now));
   }
@@ -1353,6 +1373,11 @@ export class SwWall extends LitElement {
   /** CALL-ON-WALL-KIOSK-2830: the display that was drawn last is taken by what matters more than somebody at the door. */
   private taken = false;
 
+  /** Dimmed after the idle time, but never while the alarm rings or something critical holds the screen; the last touch is left as it was, so the dim is back when that ends. */
+  private dimmed({ burn_in: b }: WallDisplayConfig['config']): boolean {
+    return !this.taken && !this.alarm.ringing && b.dim_after_min > 0 && this.now - this.touchedAt >= b.dim_after_min * 60_000;
+  }
+
   private renderDisplay() {
     const scale = wallScaleFor(classifyDevice(this.env), this.env.screenWidth, this.env.screenHeight, this.vw, this.vh);
     const s = `--s:${scale}`;
@@ -1375,8 +1400,6 @@ export class SwWall extends LitElement {
     const shuffle = cfg.burn_in.shuffle_h > 0 && data.cameras.length > 1 && layout.preset !== 'single' ? Math.floor(this.now / (cfg.burn_in.shuffle_h * 3_600_000)) : 0;
     const cams = pageCameras(data.cameras, page, layout.perPage, shuffle);
     const [dx, dy] = pixelShift(this.now, cfg.burn_in.shift);
-    const idleMin = (this.now - this.touchedAt) / 60_000;
-    const dim = cfg.burn_in.dim_after_min > 0 && idleMin >= cfg.burn_in.dim_after_min;
     const down = serverHealth(this.downSince, this.now);
     if (down === 'clock') {
       const [x, y] = [20 + ((this.now / 60000) % 60) * 0.6, 20 + ((this.now / 90000) % 60) * 0.7];
@@ -1385,6 +1408,7 @@ export class SwWall extends LitElement {
     const transport = effectiveTransport(this.settings);
     const view = alertView(this.alertsOn(), this.shownAt, this.seenUntil, this.now, cfg.alerts.takeover_timeout_s, this.tap);
     this.taken = view.takeover.length > 0 || (!!this.announcement?.critical && visibleNow(this.announcement, this.now, this.annClosed));
+    const dim = this.dimmed(cfg);
     const folded = view.chips.filter((a) => a.severity !== 'info');
     const alertChips = [
       ...this.resolved.map((r) => html`<span class="chip" data-wall-resolved>${r.text}</span>`),
@@ -1405,20 +1429,22 @@ export class SwWall extends LitElement {
     // WALL-ANSWERS-2400: one home for the chips - the strip, or the portrait preset's state band - never both (chipHome)
     const home = chipHome(layout.preset);
     const chipsEl = down === 'banner' ? html`<span class="banner" data-wall-banner>${tr('אין חיבור למערכת · מנסה שוב')}</span>` : chips;
+    const alarm = this.alarm.now;
     const stripEl = html`<div class="strip" data-wall-strip>
       <span class="place" data-wall-title>${data.title}</span>
       ${cfg.strip.includes('clock')
         ? html`<span class="clock" data-wall-clock @pointerdown=${this.pressStart} @pointerup=${this.pressEnd} @pointerleave=${this.pressEnd} @pointercancel=${this.pressEnd}>${clock.time}${cfg.strip.includes('date') && clock.date ? html`<span class="date">${clock.date}</span>` : nothing}</span>`
         : html`<span style="margin-inline:auto"></span>`}
-      ${home === 'strip' ? html`<span class="chips">${chipsEl}</span>` : nothing}
+      ${home === 'strip' ? html`<span class="chips">${alarmChip(alarm)}${chipsEl}</span>` : nothing}
     </div>`;
-    return html`<div class=${`wall ${dim ? 'dim' : ''}`} data-wall-state="base" data-preset=${layout.preset} ?data-map=${layout.map} ?data-lean=${this.shed.state.lean} data-decode=${decode || nothing} data-wall-class=${classifyDevice(this.env)} style=${`${s};--cols:${layout.cols};--rows:${layout.rows};transform:translate(${dx}px,${dy}px);opacity:${dim ? cfg.burn_in.dim_to : 1}`}>
+    return html`<div class=${`wall ${dim ? 'dim' : ''}`} data-wall-state="base" ?data-alarm-bar=${alarm?.show === 'bar'} data-preset=${layout.preset} ?data-map=${layout.map} ?data-lean=${this.shed.state.lean} data-decode=${decode || nothing} data-wall-class=${classifyDevice(this.env)} style=${`${s};--cols:${layout.cols};--rows:${layout.rows};transform:translate(${dx}px,${dy}px);opacity:${dim ? cfg.burn_in.dim_to : 1}`}>
       ${stripEl}
       ${cams.length || view.tile
         ? html`<div class="grid" data-wall-grid>${view.tile ? this.renderAlertTile(view.tile, view.more, cfg, transport) : nothing}${pageCams.map((c) => (live.has(c.id) || lost(c.id) ? this.renderTile(c, transport, cfg.offline.show_last_frame_s) : this.renderStill(c)))}${layout.pages > 1 ? html`<div class="dots" data-wall-dots>${Array.from({ length: layout.pages }, (_, i) => html`<i ?data-on=${i === page}></i>`)}</div>` : nothing}</div>`
         : html`<div class="empty" data-wall-state="no-cameras">${tr('לא הוגדרו מצלמות למסך הזה')}</div>`}
       ${layout.map ? this.renderMapPane() : nothing}
-      ${home === 'band' ? html`<div class="band" data-wall-band>${chipsEl}</div>` : nothing}
+      ${home === 'band' ? html`<div class="band" data-wall-band>${alarmChip(alarm)}${chipsEl}</div>` : nothing}
+      ${alarmBar(alarm)}
       ${view.takeover.length ? this.renderTakeover(view.takeover, data, clock, transport) : nothing}
       ${this.renderAnnouncement()}
       ${this.panel ? this.renderPanel(data, decode, live.size, keep.length + order.length) : nothing}
@@ -1482,8 +1508,7 @@ export class SwWall extends LitElement {
     const fr = data.config.frame;
     const [dx, dy] = pixelShift(this.now, data.config.burn_in.shift);
     const id = this.photos[this.order[this.frameIdx] ?? 0]?.id ?? this.photos[0].id;
-    const idleMin = (this.now - this.touchedAt) / 60_000;
-    const dim = data.config.burn_in.dim_after_min > 0 && idleMin >= data.config.burn_in.dim_after_min;
+    const dim = this.dimmed(data.config);
     return html`<div class="frame" data-wall-state="frame" data-motion=${fr.motion} style=${`--s:${scale};opacity:${dim ? data.config.burn_in.dim_to : 1};transform:translate(${dx}px,${dy}px)`}>
       <img data-wall-photo=${id} alt="" src=${frameUrl(id)} style=${`object-fit:${fr.fit}`} />
       ${alertChips.length ? html`<span class="chips" data-wall-frame-chips>${alertChips}</span>` : nothing}

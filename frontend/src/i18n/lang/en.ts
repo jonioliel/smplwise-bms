@@ -88,6 +88,7 @@ import * as t83 from './en/i18n/msg/plan-editor';
 import * as t84 from './en/i18n/msg/plan-studio';
 import * as t85 from './en/i18n/msg/plan-view-card';
 import * as t86 from './en/i18n/msg/plan-wizard';
+import * as t2850s from './en/i18n/msg/schedule-targets'; // SCHEDULE-AREA-SCREEN-2850
 import * as t87 from './en/i18n/msg/screens';
 import * as t88 from './en/i18n/msg/shell';
 import * as t2830s from './en/i18n/msg/stickers';
@@ -150,6 +151,7 @@ import * as t133 from './en/i18n/transit';
 import * as t134 from './en/i18n/tts-default';
 import * as t135 from './en/i18n/unmapped';
 import * as t2820u from './en/i18n/urgent-types';
+import * as t2870w from './en/i18n/wall-alarm';
 import * as t136 from './en/i18n/vendor-reports';
 import * as t137 from './en/i18n/viewing-report';
 import * as t138 from './en/i18n/wa-installed';
@@ -285,6 +287,7 @@ export const PACK: LangPack = {
   'i18n/msg/plan-studio': t84,
   'i18n/msg/plan-view-card': t85,
   'i18n/msg/plan-wizard': t86,
+  'i18n/msg/schedule-targets': t2850s,
   'i18n/msg/screens': t87,
   'i18n/msg/shift-area': t2820s,
   'i18n/msg/sub-areas': t2850a,
@@ -347,6 +350,7 @@ export const PACK: LangPack = {
   'i18n/tts-default': t134,
   'i18n/unmapped': t135,
   'i18n/urgent-types': t2820u,
+  'i18n/wall-alarm': t2870w,
   'i18n/vendor-reports': t136,
   'i18n/viewing-report': t137,
   'i18n/wa-installed': t138,

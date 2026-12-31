@@ -209,11 +209,18 @@ export function splitSlot<S extends DraftSlot>(slots: S[], i: number, at: number
   const m = snap(at, o.step);
   if (m <= span.start || m >= span.end) return null;
   const first: S = { ...s, stop: retime(s.start, m, o.sun, o.allowNegativeSun, true) };
-  const second: S = make({ start: retime(s.start, m, o.sun, o.allowNegativeSun), stop: s.stop, actions: s.actions.map((a) => ({ ...a, data: { ...a.data } })) });
+  const second: S = make({ ...heldBy(s), start: retime(s.start, m, o.sun, o.allowNegativeSun), stop: s.stop, actions: s.actions.map((a) => ({ ...a, data: { ...a.data } })) });
   const next = slots.slice();
   next.splice(i, 1, first, second);
   const r = sorted(next, o.sun, i + 1);
   return { slots: r.slots, index: r.index };
+}
+
+/** What a slot holds beside its times and its actions (on a place: whether it turns on or off, and what it asks of the air conditioners), for a new slot with its own identity. */
+function heldBy<S extends DraftSlot>(s: S): object {
+  const held: Partial<S> & { uid?: unknown } = { ...s };
+  delete held.uid;
+  return held;
 }
 
 /** Remove slot `i`. */
@@ -229,7 +236,7 @@ export function duplicateSlot<S extends DraftSlot>(slots: S[], i: number, o: OpO
   const len = Math.max(o.step, span.end - span.start);
   const gap = freeGaps(spansOf(slots, o.sun), o.step).find((g) => g.end - g.start >= len && g.start >= span.end) ?? freeGaps(spansOf(slots, o.sun), o.step).find((g) => g.end - g.start >= len);
   if (!gap) return null;
-  const copy = make({ start: minutesToRaw(gap.start), stop: s.stop ? stopRaw(gap.start + len) : null, actions: s.actions.map((a) => ({ ...a, data: { ...a.data } })) });
+  const copy = make({ ...heldBy(s), start: minutesToRaw(gap.start), stop: s.stop ? stopRaw(gap.start + len) : null, actions: s.actions.map((a) => ({ ...a, data: { ...a.data } })) });
   const r = sorted([...slots, copy], o.sun, slots.length);
   return { slots: r.slots, index: r.index };
 }

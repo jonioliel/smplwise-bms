@@ -112,6 +112,8 @@ export const en = {
   'וואטסאפ, מחכה לאישור': 'WhatsApp, waiting for confirmation',
   'וואטסאפ, אין מספר': 'WhatsApp, no number',
   'וואטסאפ כבוי במערכת': 'WhatsApp is off in the system',
+  'לא נבחר לקבל': 'Not chosen',
+  'וואטסאפ, לא נבחר לקבל': 'WhatsApp, not chosen to receive',
   'איך ההתראה מגיעה': 'How an alert arrives',
   'אפליקציה': 'App',
   'אפליקציה, עוד לא הופעלה': 'App, not set up yet',

@@ -36,7 +36,7 @@ LOST: dict[str, tuple[str, ...]] = {
     "rules": ("rules", "rule_alerts", "scenario_rules", "scenario_versions", "scenario_runs", "scenario_flags"),
     # the schedules and the automations are kept by the home system; Arx keeps who made them, the folders, the earlier versions and the removed ones
     "schedules": (
-        "schedule_meta", "schedule_folders", "schedule_trash", "schedule_runs", "automation_meta", "automation_prefs", "automation_runs", "automation_trash",
+        "schedule_meta", "schedule_folders", "schedule_trash", "schedule_runs", "schedule_target_runs", "automation_meta", "automation_prefs", "automation_runs", "automation_trash",
         "automation_versions"),
     "elevators": ("infra_elevators", "infra_elevator_sensors", "infra_elevator_states", "infra_elevator_alerts", "infra_elevator_alert_settings"),
     "generator": (

@@ -23,7 +23,7 @@ test.describe('SCR-41 the emergency sheet scope', () => {
     const em = src('door-windows/emergency.ts');
     expect(em).toMatch(/return scopeForKind\(this\.scopes\(kind\), this\.scopeKey\);/);
     expect(em).not.toMatch(/\?\? this\.scopes\(kind\)\[0\]/);
-    expect(em).toMatch(/data-em-kind="lock_secure"[^>]*\?disabled=\$\{!lock\}/);
+    expect(em).toMatch(/data-em-kind="lock_secure"[^>]*\?disabled=\$\{!lock \|\| sending\}/);
     expect(em).toMatch(/\?disabled=\$\{!openUsable \|\| !open\}/);
     for (const lang of ['he', 'en', 'ar', 'ru'] as const) expect(DWT_TABLES[lang].emScopeOtherKind, lang).toBeTruthy();
     expect(DWT_TABLES.en.emScopeOtherKind).toBe('Not available for the chosen scope');

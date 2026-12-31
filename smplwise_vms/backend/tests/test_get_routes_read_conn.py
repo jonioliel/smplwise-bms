@@ -146,6 +146,7 @@ WRITES_ASIDE_HERE = {
     # GATE-RUN1-FIX-2571: SA2-04 (FIX-SECURITY2-2570) audits the wall's refusal (routers/wall._wall_user -> rbac.audited_refusal -> audit.audit,
     # which on the read connection writes through db.write_aside); the bootstrap administrator of this fixture holds no `wall.view`, so
     # every route behind _wall_user writes that one denied row aside - still no write request connection (checked below)
+    f"GET {API}/wall/alarm",
     f"GET {API}/wall/alerts",
     f"GET {API}/wall/announcement",
     f"GET {API}/wall/frame/list",

@@ -24,7 +24,7 @@ from ..mode import is_ha_only
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import correlation, events_cache, events_derive, events_ingest, events_store as store, page_sources, revocation, spotlights, thumbnails
 from ..services.access import RowScope, camera_allowed, event_entity, require_camera
-from ..services.ha_scope import event_hidden, event_scope, events_hidden, out_of_reach
+from ..services.ha_scope import event_hidden, event_scope, events_hidden, out_of_reach, visible_floors
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from .media import _principal_for_ws
 from ..services.settings_store import setting_value
@@ -311,8 +311,8 @@ def event_facets(principal: Principal = Depends(current_principal_ro), conn: sql
     days = days if isinstance(days, int) else 90
     # the facets count rows, not repeats: a burst that only bumps `count` leaves them cached (counter events_rows)
     # T055 nit: the places are limited to the caller's reach - floors they hold events.read on (per request, part of the key)
-    floors_held = None if wide or ids.camera_less else tuple(sorted(f[0] for f in store.live_floor_ids(conn)
-                                                                  if authorize(conn, principal, "events.read", ("floor", f[0])).allowed))
+    everywhere, held = visible_floors(conn, principal, "events.read")
+    floors_held = None if everywhere else tuple(sorted(held))
     facets = _cached(conn, ("events.facets", days, _scope_key(wide, ids), floors_held), ("events_rows", "structure"), lambda: _facets(conn, wide, ids, days, floors_held))
     return localize_for(conn, principal, facets)  # I18N-SYSNOTES-2631: the notes and reasons in the reader's language (the cache is not changed)
 

@@ -113,14 +113,14 @@ RESOLVE_TEXT_EN: dict[str, str] = {
 
 def resolve_text_in(source: str | None, text: str | None, lang: str) -> str | None:
     """The resolve notice's text in `lang`: the source's English resolve text when the notice carries the source's own Hebrew resolve text
-    (or none); a known text of its own in English (RESOLVE_TEXT_EN); any other text stays as given."""
+    (or none); a known text of its own in English (RESOLVE_TEXT_EN), and the general "ended"; any other text stays as given."""
     if lang == DEFAULT_LANG or not source:
         return text
     if text in RESOLVE_TEXT_EN:
         return RESOLVE_TEXT_EN[text]
     s = policies.BY_KEY.get(source)
     if s is None or (text is not None and text != s.resolve_text):
-        return text
+        return word(text, lang) if text == policies.ENDED else text
     from .notify_policy_en import TEMPLATES_EN
 
     en = TEMPLATES_EN.get(policies.base_key(source))

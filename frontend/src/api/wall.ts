@@ -50,6 +50,12 @@ export interface WallProfile extends Omit<Wire.WallProfile, 'config' | 'last_cha
 
 export const getWallConfig = () => get<WallDisplayConfig>('wall/config');
 export const getWallStates = (ids: string[]) => get<Wire.WallStates>(`wall/states?ids=${encodeURIComponent(ids.join(','))}`);
+/** WALL-ALARM-STATE-2870: the alarm this display shows (its name and one word), and how often to ask (0 = none). */
+export type WallAlarmShown = Wire.WallAlarmShown;
+export const getWallAlarm = () => get<Wire.WallAlarm>('wall/alarm');
+/** The alarms an administrator may choose for a display, and whether the display's own user may see each. */
+export type WallAlarmPanel = Wire.WallAlarmPanel;
+export const getWallAlarmChoices = (userId: string) => get<Wire.WallAlarmChoices>(`wall/profiles/${encodeURIComponent(userId)}/alarm`);
 export const wallSocketUrl = (): string => {
   const u = new URL(apiUrl('wall/ws'));
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -63,7 +69,7 @@ export const patchWallSettings = (body: { foldable_open: WallFoldableOpen }) => 
 export const wallCandidates = () => get<Wire.WallCandidates>('wall/candidates');
 export const createWallProfile = (body: { user_id: string; title: string; floor_id?: string | null; area_id?: string | null; cameras?: string[] }) => post<WallProfile>('wall/profiles', body);
 /** `version` (FIX-MAPS2-2570, MH2-05): the profile version the dialog loaded - a profile saved meanwhile answers 409 `stale_version`. */
-export const patchWallProfile = (userId: string, body: { title?: string; area_id?: string | null; enabled?: boolean; remote_allowed?: boolean; desktop?: boolean; config?: Partial<Record<keyof WallConfig, unknown>>; version?: number }) =>
+export const patchWallProfile = (userId: string, body: { title?: string; area_id?: string | null; enabled?: boolean; remote_allowed?: boolean; desktop?: boolean; alarm_show?: WallProfile['alarm_show']; alarm_panel_id?: string | null; config?: Partial<Record<keyof WallConfig, unknown>>; version?: number }) =>
   patch<WallProfile>(`wall/profiles/${encodeURIComponent(userId)}`, body);
 export const removeWallProfile = (userId: string) => del(`wall/profiles/${encodeURIComponent(userId)}`);
 
