@@ -36,7 +36,7 @@ for (const [name, status] of [['read', 200], ['not read', 500]] as const) {
     const settings = await held(page, {}, status);
     await page.goto('/?design=a&skin=classic');
     await expect.poll(() => settings.seen.asked).toBeGreaterThan(0);
-    await expect(page.locator('sw-app nav a').first()).toBeVisible();
+    await expect(page.locator('sw-app nav a').first()).toBeAttached(); // the shell is drawn; on a phone its rail is a closed drawer
     await page.evaluate(() => (window.location.hash = '#/system/readiness')); // what a link of the rail does
     settings.go();
     expect(await landed(page)).toBe('#/system/readiness');
