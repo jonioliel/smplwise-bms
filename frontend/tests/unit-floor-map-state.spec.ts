@@ -155,8 +155,8 @@ function method(header: string): string {
   return SCREEN.slice(at, end);
 }
 
-test('the screen: load() asks its generation after every await and in the catch; the defaults are guarded by it', () => {
-  const load = method('  private async load(ready?: MapBundle, heard?: Heard) {');
+test('the screen: loadFloor() asks its generation after every await and in the catch; the defaults are guarded by it', () => {
+  const load = method('  private async loadFloor(ready?: MapBundle, heard?: Heard): Promise<void> {');
   expect(load).toContain('const stale = this.loads.begin();');
   const lines = load.split('\n');
   const awaits = lines.map((l, i) => ({ l, i })).filter((x) => /\bawait\b/.test(x.l) && !x.l.trim().startsWith('//'));
