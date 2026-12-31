@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { MapBundle } from '../src/api/maps';
 import { GET_DEADLINE_MS, get, setGetDeadline } from '../src/api/client';
 import { GRACE_MS, LiveLine, OneReading, samePlan, withCameraStatus, withHeard, withLiveState } from '../src/screens/floor-map-live';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // MAP-LIVE-STATE-2820: the live values of an open floor map (screens/floor-map-live.ts), without a browser.
 
@@ -63,7 +64,7 @@ test('another floor waits for nothing, and what was asked before it asks for not
 });
 
 test('a reading that is never answered ends at its deadline, and the next one goes out', async () => {
-  const [fetchWas, documentWas] = [globalThis.fetch, (globalThis as { document?: unknown }).document];
+  const back = keepGlobals('fetch', 'document');
   const sent: AbortSignal[] = [];
   (globalThis as { document?: unknown }).document = { baseURI: 'http://arx.test/' };
   globalThis.fetch = ((_url: string, init?: RequestInit) => {
@@ -83,21 +84,19 @@ test('a reading that is never answered ends at its deadline, and the next one go
     expect([sent.length, sent[0].aborted]).toEqual([2, true]);
   } finally {
     setGetDeadline(GET_DEADLINE_MS);
-    globalThis.fetch = fetchWas;
-    (globalThis as { document?: unknown }).document = documentWas;
+    back();
   }
 });
 
 test('a reading of its own does not join one that is on its way', async () => {
-  const [fetchWas, documentWas] = [globalThis.fetch, (globalThis as { document?: unknown }).document];
+  const back = keepGlobals('fetch', 'document');
   let sent = 0;
   (globalThis as { document?: unknown }).document = { baseURI: 'http://arx.test/' };
   globalThis.fetch = (() => Promise.resolve(new Response(JSON.stringify({ n: ++sent }), { status: 200 }))) as typeof fetch;
   try {
     expect(await Promise.all([get('floors/f/map'), get('floors/f/map'), get('floors/f/map', { own: true })])).toEqual([{ n: 1 }, { n: 1 }, { n: 2 }]);
   } finally {
-    globalThis.fetch = fetchWas;
-    (globalThis as { document?: unknown }).document = documentWas;
+    back();
   }
 });
 
@@ -172,3 +171,5 @@ test('the connection counts as lost after the grace, once, and returns at once',
   line.stop();
   expect(waits[2].off).toBe(true);
 });
+
+leavesNoGlobals();
