@@ -1662,3 +1662,4 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-LIMIT-TAG-ENDS-2870-1 | V2 | LIMIT-TAG-ENDS-2870 | AT-LIMIT-TAG-ENDS-2870-1 | A camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal |
 | R-WALL-ALARM-DIM-2870-1 | V2 | WALL-ALARM-DIM-2870 | AT-WALL-ALARM-DIM-2870-1 | A wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it |
 | R-ALARM-STATE-FULL-2870-1 | V2 | ALARM-STATE-FULL-2870 | AT-ALARM-STATE-FULL-2870-1 | On the home screen the state of the alarm is read whole in its card, in every size |
+| R-PLACES-TREE-READER-2870-1 | V2 | PLACES-TREE-READER-2870 | AT-PLACES-TREE-READER-2870-1 | The tree of places, the platform links and the places of the event search are read with one evaluator; server only |

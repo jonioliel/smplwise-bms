@@ -27559,5 +27559,21 @@
     "test_ids": [
       "AT-ALARM-STATE-FULL-2870-1"
     ]
+  },
+  {
+    "id": "R-PLACES-TREE-READER-2870-1",
+    "title": "The tree of places is read with one evaluator",
+    "statement": "The tree of places, the platform links and the places of the event search are read with one evaluator; server only",
+    "task_ids": [
+      "PLACES-TREE-READER-2870"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACES-TREE-READER-2870-1"
+    ]
   }
 ]

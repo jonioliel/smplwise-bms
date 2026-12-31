@@ -43504,5 +43504,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.0."
+  },
+  {
+    "id": "AT-PLACES-TREE-READER-2870-1",
+    "requirement_ids": [
+      "R-PLACES-TREE-READER-2870-1"
+    ],
+    "task_ids": [
+      "PLACES-TREE-READER-2870"
+    ],
+    "title": "The tree of places is read with one evaluator",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_places_tree_reader_2870.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.0."
   }
 ]
