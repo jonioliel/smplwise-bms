@@ -120,7 +120,8 @@ the load went up to 60 on 16 cores.
 | the same on the tablet and on the phone | 73 passed; 100 passed, 1 failed |
 | `unit-operate-once-2850` and what waits for real seconds | 303 passed |
 | the specs with a server of data; the permissions and the server part of the alarm | PASS; PASS |
-| the pages that only show something of the change, tablet, the first half | 1,374 passed, 1 failed |
+| the pages that only show something of the change, the first half: tablet; phone | 1,374 passed, 1 failed; 1,585 passed, 2 failed |
+| the big window, a browser with 400 MB | 42 passed |
 
 What fell, and what it was:
 
@@ -129,7 +130,7 @@ What fell, and what it was:
 | `evidence-pwa-push` (tablet, phone), `evidence-fix-mh3-2571` (desktop, 2) | the tree of the round had no `frontend/dist`. With it, alone: no failure |
 | `evidence-secfix2-295` (desktop) | the product: a list that never came to rest, brought by row 5. Alone, five times each test: 10 of 10 passed on 2.87.0, 3 of 10 failed on 39797b1652. Corrected by row 12 |
 | `evidence-mobile-scroll` (phone), `evidence-alarm-procedure-2660` (tablet) | time ran out under the load. Alone, twice, on 8ab9c7b6ac: passed |
-| `evidence-recorder-push-apply-2620`, `evidence-shift-nav-2820` (phone, the first half of the pages that only show something of the change; that half was still running) | fell under the load. Alone, twice, on 8ab9c7b6ac: passed |
+| `evidence-recorder-push-apply-2620`, `evidence-shift-nav-2820` (phone) | fell under the load. Alone, twice, on 8ab9c7b6ac: passed |
 
 On 8ab9c7b6ac, the merged train with 2.87.0 and row 12, in a tree of its own:
 
@@ -140,7 +141,7 @@ On 8ab9c7b6ac, the merged train with 2.87.0 and row 12, in a tree of its own:
 | `evidence-secfix2-295` | 6 passed on the built interface; three times on the development server: 18 passed |
 | `evidence-mb-home-2500`, desktop, alone, five times | 30 passed |
 | the specs of the development server that open such a screen | 239 passed, 30 skipped |
-| the 92 specs that open a screen with pages of this kind, tablet | 830 passed |
+| the 92 specs that open a screen with pages of this kind, tablet; phone | 830 passed; 844 passed |
 | the same, desktop | 1,024 passed, 2 failed: `evidence-system-multimedia` and `evidence-nn1-p2`, time ran out under the load. Alone, twice: passed |
 
 What ended after this was written, and what did not run, is in section 8.
