@@ -16,9 +16,11 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 5 | BILL-CARD-LOW-2870 | made on the train | 830ba61ba8 |
 | 6 | After the review of the draft: LIMIT-TAG-ENDS-2870 (in `MAIN-UNAVAILABLE-2870.md`), a sentence of the safety row, a long name in the WhatsApp window | made on the train | fe88d4af71, 806256c2b7, 79b1318182 |
 | 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13`, then `6cd3248abb` (a test only) | merges 432074cad1, e3e878b817 |
+| 8 | SCHEDULE-AREA-CLIMATE, with SCHEDULE-AREA-TARGET-2850, SCHEDULE-AREA-SCREEN-2850 and SCHEDULE-ONCE-MISSED-2870 | `6e5ba31228` | merge 70ba4d423e |
 <!-- end of the rows in the train -->
 
-One conflict, in WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes). Changed by the first two and merged by git: `frontend/src/api/notifications.ts` and `frontend/src/i18n/lang/en/i18n/msg/api-notify.ts`. `error_text_en.json` was changed by
+Conflicts. In WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes then, 2368 with the schedule on a place). In SCHEDULE-AREA-CLIMATE: `i18n/lang/ar.ts` and `ru.ts` (both sides stay), `db.py` (the comments of the numbers; its migration is 0287 here) and the
+imports of `services/notify_sources.py`. The documents of EMERGENCY-SENDING-FIX-2870 (`249da4c89e`) and of STEADY-SPECS-2870 (`fa691011bc`) are in too. Changed by the first two and merged by git: `frontend/src/api/notifications.ts` and `frontend/src/i18n/lang/en/i18n/msg/api-notify.ts`. `error_text_en.json` was changed by
 the first one and by the wall, in different lines.
 
 ## 1. What each one is
@@ -33,6 +35,8 @@ the first one and by the wall, in different lines.
 - EMERGENCY-UNLOCK-FIRST-2870: an emergency open that cancels an active emergency lock leaves at once, with no wait and no limit
 - EMERGENCY-SENDING-FIX-2870: a lock that is on its way stays "sending" when the question of the open is cancelled, and its failure is always told
 - WALL-ALARM-STATE-2870: a wall screen can show the state of the alarm, as a small tag or as a large bar; off by default
+- SCHEDULE-AREA-CLIMATE: a schedule on a whole floor, sub-area or room; it also turns air conditioners on, with a mode, a temperature and a fan speed
+- SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns, in a limited time
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
 
@@ -42,16 +46,12 @@ the first one and by the wall, in different lines.
 |---|---|---|
 | 0285 | RENAME-PLACES-2860 | the last one of 2.86.0 |
 | 0286 | WALL-ALARM-STATE-2870 | in; two columns in `wall_profiles`; guarded in `db.py` |
-| 0287 | the schedule on a place itself | not merged yet; 0284 on its branch, changed when it boards |
+| 0287 | SCHEDULE-AREA-TARGET-2850 | in; 0284 and then 0286 on its branches; guarded in `db.py`, and `IF NOT EXISTS` |
 | 0288 | PLATFORM-PASSWORD-2870 | not merged yet |
 
-## 3. Trial merges, not in the train
+## 3. Not in the train yet
 
-On 839dbcc6b4, before the later merges.
-
-| Row | Head | Conflicts |
-|---|---|---|
-| the schedule on a place itself, with SCHEDULE-ONCE-MISSED-2870 | `59683d8270` | `smplwise/db.py`, `services/notify_sources.py` and `frontend/src/screens/schedules-logic.ts`; its migration becomes 0287; it boards last |
+PLATFORM-PASSWORD-2870 (migration 0288) and the dimming of the alarm on a wall screen. Neither has a final head.
 
 ## 4. The scope of the gate
 
@@ -67,27 +67,28 @@ Full.
 - [ ] the generated files (`contracts/API_INVENTORY.md`, the completeness of Arabic and Russian) are written again on the merged tree
 
 ## 6. The checks after each merge
-On a PC, one job at a time, up to e284938b5a.
+Nothing here is the gate. Rounds of their own on the server and single runs on a PC, in the night of 31.12.2026.
 
-| Check | Result |
-|---|---|
-| types of the application and of the tests, the style of the changed files | PASS |
-| the wire types and the refusal texts of the server | PASS |
-| exports that nobody uses | FAIL on three names of WALL-ALARM-STATE-2870; fixed in e284938b5a, not run again |
-| `unit-home-bill-card-2870` | 15 of 15 |
-| the interface files that two branches touched, with `unit-whatsapp-who-gets-2870`, `unit-shift-not-chosen-2870` and `unit-safety-link-2870` | PASS but one: "in English" of the last one made the page before its words arrived; fixed in 5dd99037e0, not run again |
-| server: `test_mfa_stepup_gates_2490`, `test_gate_always_run`, `test_backup_left_out_2820`, `test_restore_keeps_removed_2810`, `test_wall_alarm_state_2870`, `test_page_routes_2770`, `test_safety_link_2870`, `test_whatsapp_who_gets_2870`, `test_emergency_unlock_first_2870`, `test_main_refused_sub_2840` | PASS |
-| server: `test_get_routes_read_conn`, `test_restore_signin_notice_2870` | stopped after 10 minutes on a busy PC, no result |
-
-On the server, a round of its own (not the gate) on 3e0098e2c0, in the night of 31.12.2026. It still runs; the parts that ended:
+On 3e0098e2c0 (before the schedule on a place), on the server: 22 parts, 20 PASS, 6616 tests passed.
 
 | Part | Result |
 |---|---|
-| emergency: `unit-emergency-sending-fix-2870`, `unit-emergency-unlock-first-2870`, `unit-emergency-never-waits-2850`, `unit-emergency`, `unit-door-emergency-roles-emrole-295`, `unit-i18n-arru-completeness-2550` | 108 passed, 1 failed: `i18n/wall-alarm` was not in the list of the catalogues of four languages; listed in df8ebf09c4 |
-| `unit-wall-alarm-2870` | 43 passed |
-| server: the 28 most important files, the two that stopped on the PC among them | 1362 passed |
-| `unit-safety-link-2870` ("in English" too), `unit-notifications`, `unit-alerts-reach-2820` | 62 passed |
-| `unit-whatsapp-who-gets-2870`, `unit-shift-not-chosen-2870`, `unit-notify-whatsapp` | 26 passed |
-| `unit-home-sending-2870`, `unit-home-bill-year-2870`, `unit-home-bill-card-2870` | 49 passed |
+| the emergency (5 files), the wall, the alerts, WhatsApp, the home interface and its bills, the build, the live player, the restore, the off-site backup on a tablet, two sets of pictures, the shifts, the words | PASS |
+| server: 165 files that the train touches | PASS |
+| `unit-i18n-arru-completeness-2550` | 1 of its tests FAILED: `i18n/wall-alarm` was not listed; listed in df8ebf09c4; PASS on 70ba4d423e |
+| `bill-catch-up-setting-2820`, desktop and mobile | RUN ERROR, 12 failures, no result about the product: it needs the Vite DEV server and was run on the build, where its harness page does not exist. Not PASS here |
 
-No result yet: the build, the specs that need it (the end of the sentence about the limit is one of them), the pictures of the interface, the other 137 files of the server's tests. NOT_RUN: the full gate, a real device.
+On 70ba4d423e (all that is in the table above):
+
+| Check | Where | Result |
+|---|---|---|
+| types of the application and of the tests, the style of the files changed since 2.85, exports that nobody uses | PC | PASS |
+| `unit-i18n-arru-completeness-2550`, `unit-lows-frontend-2550-doors` | PC and server | PASS |
+| `unit-whatsapp-who-gets-2870`, the two dark cases | PC | PASS |
+| `test_migration_numbers_2860`, `test_backup_left_out_2820`, `test_wall_alarm_state_2870`, `test_schedule_area_target_numbers_2870`, `test_notify_sources` | server | 90 passed |
+| `unit-schedule-target-langs-2870` | server | PASS |
+| the build | server | PASS |
+| 22 files of the bridge and of what the schedule changed outside itself | server | 879 passed |
+
+NOT_RUN on 70ba4d423e: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, `bill-catch-up-setting-2820` on a DEV server, and the parts of the first
+round again. NOT_RUN at all: the full gate, a real device.
