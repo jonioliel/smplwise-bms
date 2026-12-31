@@ -27,11 +27,11 @@ async function bundle(): Promise<string> {
   return bundled;
 }
 
-async function open(page: Page, lang: 'he' | 'en' = 'he', enabled = true) {
+async function open(page: Page, lang: 'he' | 'en' = 'he', enabled = true, channels: Partial<NotifyPolicy['channels']> = {}) {
   const saved: NotifyPolicy['recipients'][] = [];
   const first = defaultPolicies();
   const lockout = first.find((p) => p.source === 'security.lockout') as NotifyPolicy;
-  const row = { ...lockout, source: KEY, category: 'safety', severity: 'critical', enabled, after_s: 900, revision: 1, recipients: { rule: 'safety_link', targets: ['managers', 'shift'], user_ids: [] } } as NotifyPolicy;
+  const row = { ...lockout, source: KEY, category: 'safety', severity: 'critical', enabled, after_s: 900, revision: 1, channels: { ...lockout.channels, ...channels }, recipients: { rule: 'safety_link', targets: ['managers', 'shift'], user_ids: [] } } as NotifyPolicy;
   await page.route(`${ORIGIN}/**`, async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -107,6 +107,14 @@ test('a row that is off does not say that it rings at night', async ({ page }) =
   for (const [enabled, notes] of [[true, 1], [false, 0]] as const) {
     await open(page, 'he', enabled);
     await expect(page.locator('[data-link-note]')).toHaveCount(notes);
+  }
+});
+
+test('SCREEN-FIXES-2880: a row without a channel that sends does not say that it rings at night', async ({ page }) => {
+  const off = { webpush: false, email: false, app: false, whatsapp: false, announce: false };
+  for (const [channels, notes, why] of [[off, 0, 'every channel is off'], [{ ...off, email: true }, 0, 'mail alone, and no mail server is set'], [{ ...off, app: true }, 1, 'the phone app alone']] as const) {
+    await open(page, 'he', true, channels);
+    await expect(page.locator('[data-link-note]'), why).toHaveCount(notes);
   }
 });
 
