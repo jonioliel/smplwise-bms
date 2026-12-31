@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { MapBundle } from '../src/api/maps';
-import { GRACE_MS, LiveLine, samePlan, withCameraStatus, withHeard, withLiveState } from '../src/screens/floor-map-live';
+import { GET_DEADLINE_MS, get, setGetDeadline } from '../src/api/client';
+import { GRACE_MS, LiveLine, OneReading, samePlan, withCameraStatus, withHeard, withLiveState } from '../src/screens/floor-map-live';
 
 // MAP-LIVE-STATE-2820: the live values of an open floor map (screens/floor-map-live.ts), without a browser.
 
@@ -19,6 +20,86 @@ const bundle = (over: Record<string, unknown> = {}): MapBundle =>
     ...over,
   }) as unknown as MapBundle;
 const statuses = (b: MapBundle) => b.anchors.map((x) => x.camera?.status ?? null);
+
+/** Readings that end when the test says so. */
+function readings() {
+  const out: ((came: boolean) => void)[] = [];
+  return { out, read: () => new Promise<boolean>((done) => out.push(done)) };
+}
+
+test('one reading of the floor at a time, and one more for all who asked meanwhile', async () => {
+  const reads = new OneReading();
+  const { out, read } = readings();
+  const first = reads.ask(read);
+  const more = [reads.ask(read), reads.ask(read), reads.ask(read)];
+  expect(out).toHaveLength(1);
+  out[0](false);
+  expect(await first).toBe(false);
+  await expect.poll(() => out.length).toBe(2);
+  const later = reads.ask(read); // asked while the second is on its way: that one may be of before what this one was asked for
+  out[1](true);
+  expect(await Promise.all(more)).toEqual([true, true, true]);
+  await expect.poll(() => out.length).toBe(3);
+  out[2](true);
+  expect(await later).toBe(true);
+});
+
+test('another floor waits for nothing, and what was asked before it asks for nothing more', async () => {
+  const reads = new OneReading();
+  const { out, read } = readings();
+  const old = reads.ask(read);
+  const oldNext = reads.ask(read);
+  const other = reads.first(read);
+  const waits = reads.ask(read);
+  expect(out).toHaveLength(2);
+  out[1](true);
+  await other;
+  await expect.poll(() => out.length).toBe(3); // the one that asked on the new floor, while the old floor has still not answered
+  out[0](true);
+  await Promise.all([old, oldNext]);
+  out[2](true);
+  expect(await waits).toBe(true);
+  expect(out).toHaveLength(3);
+});
+
+test('a reading that is never answered ends at its deadline, and the next one goes out', async () => {
+  const [fetchWas, documentWas] = [globalThis.fetch, (globalThis as { document?: unknown }).document];
+  const sent: AbortSignal[] = [];
+  (globalThis as { document?: unknown }).document = { baseURI: 'http://arx.test/' };
+  globalThis.fetch = ((_url: string, init?: RequestInit) => {
+    sent.push(init!.signal!);
+    if (sent.length > 1) return Promise.resolve(new Response('{}', { status: 200 }));
+    return new Promise<Response>((_, no) => init!.signal!.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))));
+  }) as typeof fetch;
+  setGetDeadline(60);
+  try {
+    const reads = new OneReading();
+    const read = () => get('floors/f/map', { own: true }).then(() => true, () => false);
+    const first = reads.ask(read);
+    const next = [reads.ask(read), reads.ask(read)];
+    expect(sent).toHaveLength(1);
+    expect(await first).toBe(false);
+    expect(await Promise.all(next)).toEqual([true, true]);
+    expect([sent.length, sent[0].aborted]).toEqual([2, true]);
+  } finally {
+    setGetDeadline(GET_DEADLINE_MS);
+    globalThis.fetch = fetchWas;
+    (globalThis as { document?: unknown }).document = documentWas;
+  }
+});
+
+test('a reading of its own does not join one that is on its way', async () => {
+  const [fetchWas, documentWas] = [globalThis.fetch, (globalThis as { document?: unknown }).document];
+  let sent = 0;
+  (globalThis as { document?: unknown }).document = { baseURI: 'http://arx.test/' };
+  globalThis.fetch = (() => Promise.resolve(new Response(JSON.stringify({ n: ++sent }), { status: 200 }))) as typeof fetch;
+  try {
+    expect(await Promise.all([get('floors/f/map'), get('floors/f/map'), get('floors/f/map', { own: true })])).toEqual([{ n: 1 }, { n: 1 }, { n: 2 }]);
+  } finally {
+    globalThis.fetch = fetchWas;
+    (globalThis as { document?: unknown }).document = documentWas;
+  }
+});
 
 test('a camera that fell and came back', () => {
   const b = bundle();

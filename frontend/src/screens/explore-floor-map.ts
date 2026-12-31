@@ -43,7 +43,7 @@ import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, domainLabel, enti
 import { geometryFor } from '../api/geometry';
 import { circuitToken, type AnchorPosition, type CatalogLookup, type GeometryDoc } from '../map/geometry';
 import { stateEntitiesOf } from '../map/state-facts';
-import { LiveLine, samePlan, withCameraStatus, withHeard, withLiveState, type Heard } from './floor-map-live';
+import { LiveLine, OneReading, samePlan, withCameraStatus, withHeard, withLiveState, type Heard } from './floor-map-live';
 import { FLOOR_LAYER_IDS, LATE_FLOOR_LAYERS, LoadGeneration, RefMemo, restoredLayers, stateFactsMemo, type FloorLayer, type StateFactsMemo } from './floor-map-state';
 import { DEFAULT_PRESENCE_FADE_MIN, isLightEntity, isOpeningEntity, isPresenceEntity, layerSignature, parsePresenceFade, presenceStepMs, roomStates, type PresenceFade, type RoomStateLayer } from '../map/room-state';
 import { loadLibrary } from '../api/plan-catalog';
@@ -292,6 +292,7 @@ export class ExploreFloorMap extends LitElement {
   private rereadDue = false;
   /** What was told while a reading of the floor is on its way: newer than its answer. One for each reading. */
   private hearing = new Set<Heard>();
+  private reads = new OneReading();
   /** DOOR-RESULT-2630: `door` - a door opening's result (api/door-result.ts), shown on the entity card and the room card instead of the
    * generic action status (a WisKey door's row is "confirmed" by the door path, which is not "the state updated"). */
   @state() private action: { entityId: string; spec: HaActionSpec; record: HaActionRecord | null; error: string; busy: boolean; door?: DoorResult } | null = null;
@@ -1688,25 +1689,32 @@ export class ExploreFloorMap extends LitElement {
 
   /** MAP-LIVE-STATE-2820: read the floor again behind the map. The live values go in as they are; another plan does not replace the one on
    * the screen under the viewer's hands - it is offered - except where nobody stands at the screen, or there was no plan to replace. */
-  private async rereadLive(): Promise<void> {
+  private rereadLive(): Promise<boolean> {
+    return this.reads.ask(() => this.readAgain());
+  }
+
+  /** False: the floor was not read; the map that is there stays. */
+  private async readAgain(): Promise<boolean> {
     const floor = this.floorId;
     this.rereadDue = false;
     const heard = this.listen();
     try {
-      const read = await loadMap(floor).catch(() => null);
-      if (!read) {
-        this.rereadDue = true;
-        return;
-      }
+      const read = await loadMap(floor, false, undefined, true).catch(() => null);
+      if (!this.isConnected || floor !== this.floorId) return true;
       const b = this.bundle;
-      if (!this.isConnected || floor !== this.floorId || b?.floorId !== floor || b.source !== 'api') return;
-      const same = samePlan(b, read);
-      if (!same && (b.planStatus === 'none' || this.unattended)) {
-        await this.load(read, heard);
-        return;
+      if (!read || b?.floorId !== floor) {
+        this.rereadDue = this.newPlan !== 'loading' && !this.loadError;
+        return false;
       }
-      this.newPlan = same ? '' : 'ready';
+      if (b.source !== 'api') return true;
+      const same = samePlan(b, read);
+      if (!same && (b.planStatus === 'none' || this.unattended || this.newPlan === 'loading')) {
+        await this.loadFloor(read, heard);
+        return true;
+      }
+      if (this.newPlan !== 'loading') this.newPlan = same ? '' : 'ready';
       this.bundle = withLiveState(b, withCameraStatus(read, [...heard.cameras.values()]), heard.entities);
+      return true;
     } finally {
       this.hearing.delete(heard);
     }
@@ -1728,15 +1736,8 @@ export class ExploreFloorMap extends LitElement {
   private async takeNewPlan(): Promise<void> {
     const floor = this.floorId;
     this.newPlan = 'loading';
-    const heard = this.listen();
-    try {
-      const read = await loadMap(floor);
-      if (floor === this.floorId) await this.load(read, heard);
-    } catch {
-      if (floor === this.floorId) this.newPlan = 'failed';
-    } finally {
-      this.hearing.delete(heard);
-    }
+    const came = await this.rereadLive();
+    if (floor === this.floorId && this.newPlan === 'loading') this.newPlan = came ? '' : 'failed';
   }
 
   /** A camera as the map may draw it now: without the live connection nothing is shown as live. */
@@ -1924,8 +1925,12 @@ export class ExploreFloorMap extends LitElement {
     }
   }
 
+  private load(): Promise<boolean> {
+    return this.reads.first(() => this.loadFloor().then(() => true));
+  }
+
   /** `ready`: the floor as it was just read (a new plan that is taken in), instead of reading it here; `heard`: what was told since. */
-  private async load(ready?: MapBundle, heard?: Heard) {
+  private async loadFloor(ready?: MapBundle, heard?: Heard): Promise<void> {
     // 06:RACE-1: `stale()` turns true when a newer load started (another floor in the same element). It is asked after every
     // await: an old answer writes nothing, and an old failure cannot blank the newer floor.
     const stale = this.loads.begin();

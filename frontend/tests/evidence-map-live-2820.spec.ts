@@ -12,16 +12,24 @@ import { settle } from './helpers/settle';
 
 const SHOTS = process.env.SW_SHOTS ?? '';
 const NEXT = 'v-next';
+const UP = 'floor-up';
+const UP_PLAN = 'v-up';
 
-async function open(page: Page, { wall = false, lang = 'he', scheme = 'light' } = {}) {
-  const site = { version: VERSION, down: new Set<string>(), reads: 0, fail: false, slow: null as Promise<void> | null };
+async function open(page: Page, { wall = false, lang = 'he', scheme = 'light', second = false } = {}) {
+  const site = { version: VERSION, down: new Set<string>(), reads: 0, up: 0, fail: false, slow: null as Promise<void> | null };
   await page.addInitScript((l) => {
     localStorage.setItem('sw.map.sidelist', '1');
     localStorage.setItem('sw.ui.lang', l);
   }, lang);
   const mock = await installPerfMock(page, {
     settings: { 'ui.scheme': scheme, 'ui.lang': lang },
-    map: (b: PerfBundle) => {
+    second: second ? UP : undefined,
+    map: (b: PerfBundle, floor) => {
+      if (floor === UP) {
+        site.up += 1;
+        b.plan.id = UP_PLAN;
+        return null;
+      }
       site.reads += 1;
       b.plan.id = site.version;
       b.geometry.doc_hash = site.version === VERSION ? 'h-perf' : 'h-next';
@@ -29,8 +37,10 @@ async function open(page: Page, { wall = false, lang = 'he', scheme = 'light' } 
       return site.slow; // the answer, made now, on its way
     },
   });
-  await page.route('**/plan-versions/v-next/image.png', (r) => r.fallback({ url: r.request().url().replace(NEXT, VERSION) }));
-  await page.route('**/plan-versions/v-next/geometry*', (r) => r.fallback({ url: r.request().url().replace(NEXT, VERSION) }));
+  for (const plan of [NEXT, UP_PLAN]) {
+    await page.route(`**/plan-versions/${plan}/image.png`, (r) => r.fallback({ url: r.request().url().replace(plan, VERSION) }));
+    await page.route(`**/plan-versions/${plan}/geometry*`, (r) => r.fallback({ url: r.request().url().replace(plan, VERSION) }));
+  }
   await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang, 'ui.scheme': scheme }, stored: ['ui.lang', 'ui.scheme'] } }));
   await page.route(`**/api/v1/floors/${FLOOR}/map`, (r) => (site.fail ? r.abort() : r.fallback()));
   await page.goto(`/?design=a#/explore/floors/${FLOOR}${wall ? '?display=wall' : ''}`);
@@ -40,8 +50,8 @@ async function open(page: Page, { wall = false, lang = 'he', scheme = 'light' } 
   await expect(cameras.first()).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => site.reads).toBeGreaterThan(1); // the read behind the map once the connection opened
   const shown = () => map.evaluate((el) => {
-    const m = el as unknown as { bundle: { planVersionId: string } | null; markers: { kind: string; state: string }[] };
-    return { plan: m.bundle?.planVersionId, cameras: [...new Set(m.markers.filter((x) => x.kind === 'camera').map((x) => x.state))].sort() };
+    const m = el as unknown as { bundle: { floorId: string; planVersionId: string } | null; markers: { kind: string; state: string }[] };
+    return { floor: m.bundle?.floorId, plan: m.bundle?.planVersionId, cameras: [...new Set(m.markers.filter((x) => x.kind === 'camera').map((x) => x.state))].sort() };
   });
   return { site, mock, map, cameras, shown };
 }
@@ -129,6 +139,101 @@ test('a wall display takes the new plan by itself', async ({ page }) => {
   mock.say('plan_published', { floor_ids: [FLOOR] });
   await expect.poll(async () => (await shown()).plan).toBe(NEXT);
   await expect(map.locator('[data-new-plan]')).toHaveCount(0);
+});
+
+// MAP-NEW-PLAN-2871: a plan is published while an earlier reading of the floor, made before it, is still on its way
+for (const wall of [true, false]) {
+  test(`a plan that is published while the floor is read is not missed, ${wall ? 'a wall display' : 'a viewer'}`, async ({ page }) => {
+    const { site, mock, map, shown } = await open(page, { wall });
+    await settle(page);
+    let answer: () => void = () => {};
+    site.slow = new Promise<void>((done) => (answer = done));
+    const before = site.reads;
+    mock.say('structure_changed', { reason: 'resync' });
+    await expect.poll(() => site.reads).toBe(before + 1); // made with the plan of before, and on its way
+    site.slow = null;
+    site.version = NEXT;
+    for (let i = 0; i < 5; i++) mock.say('plan_published', { floor_ids: [FLOOR] });
+    await settle(page);
+    expect(site.reads).toBe(before + 1); // the others wait for it
+    answer();
+    const note = map.locator('[data-new-plan]');
+    if (wall) await expect.poll(async () => (await shown()).plan).toBe(NEXT);
+    else await expect(note).toContainText('יש תוכנית חדשה');
+    await settle(page);
+    expect((await shown()).plan).toBe(wall ? NEXT : VERSION);
+    await expect(note).toHaveCount(wall ? 0 : 1);
+    expect(site.reads).toBe(before + 2); // one more for the five messages
+  });
+
+  test(`a reading that fails leaves the map, and the next heartbeat brings the new plan, ${wall ? 'a wall display' : 'a viewer'}`, async ({ page }) => {
+    const { site, mock, map, cameras, shown } = await open(page, { wall });
+    await settle(page);
+    const drawn = await cameras.count();
+    site.version = NEXT;
+    site.fail = true;
+    const failed = page.waitForEvent('requestfailed', (r) => r.url().includes(`/floors/${FLOOR}/map`));
+    mock.say('plan_published', { floor_ids: [FLOOR] });
+    await failed;
+    await settle(page);
+    expect((await shown()).plan).toBe(VERSION);
+    await expect(cameras).toHaveCount(drawn);
+    await expect(map.locator('sw-state-panel[state="error"]')).toHaveCount(0);
+    site.fail = false;
+    mock.say('heartbeat', { sync: { connected: true } });
+    if (wall) await expect.poll(async () => (await shown()).plan).toBe(NEXT);
+    else await expect(map.locator('[data-new-plan]')).toContainText('יש תוכנית חדשה');
+  });
+}
+
+test('the new plan is asked for while the floor is read: the press is kept', async ({ page }) => {
+  const { site, mock, map, shown } = await open(page);
+  await settle(page);
+  site.version = NEXT;
+  mock.say('plan_published', { floor_ids: [FLOOR] });
+  const note = map.locator('[data-new-plan]');
+  await expect(note).toContainText('יש תוכנית חדשה');
+  let answer: () => void = () => {};
+  site.slow = new Promise<void>((done) => (answer = done));
+  const before = site.reads;
+  mock.say('structure_changed', { reason: 'resync' });
+  await expect.poll(() => site.reads).toBe(before + 1);
+  await note.getByRole('button').click();
+  await expect(note).toContainText('טוען…');
+  site.slow = null;
+  answer();
+  await expect(note).toHaveCount(0);
+  expect((await shown()).plan).toBe(NEXT);
+});
+
+test('another floor is opened while this one is read: it waits for nothing and gets its own plan', async ({ page }) => {
+  const { site, mock, shown } = await open(page, { wall: true, second: true });
+  await settle(page);
+  let answer: () => void = () => {};
+  site.slow = new Promise<void>((done) => (answer = done));
+  const before = site.reads;
+  mock.say('structure_changed', { reason: 'resync' });
+  await expect.poll(() => site.reads).toBe(before + 1);
+  site.version = NEXT;
+  mock.say('plan_published', { floor_ids: [FLOOR] }); // waits for the reading that is on its way
+  await page.evaluate((id) => (window.location.hash = `#/explore/floors/${id}?display=wall`), UP);
+  await expect.poll(async () => (await shown()).floor).toBe(UP); // the first floor has still not answered
+  expect((await shown()).plan).toBe(UP_PLAN);
+  expect(site.reads).toBe(before + 1);
+  const read = site.up;
+  mock.say('plan_published', { floor_ids: [UP] }); // nor do its own messages wait for the first floor
+  await expect.poll(() => site.up).toBe(read + 1);
+  answer();
+  await page.waitForLoadState('networkidle');
+  await settle(page);
+  expect(await shown()).toMatchObject({ floor: UP, plan: UP_PLAN });
+  expect([site.reads, site.up]).toEqual([before + 1, read + 1]); // and nothing more is asked for the floor that was left
+});
+
+test('a map that is opened reads its floor twice: to draw it, and once the live connection is there', async ({ page }) => {
+  const { site } = await open(page);
+  await page.waitForLoadState('networkidle');
+  expect(site.reads).toBe(2);
 });
 
 test('without the live connection nothing stays green', async ({ page }) => {
