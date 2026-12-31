@@ -15,7 +15,10 @@ notification centre (as events come). An alert that comes in, or leaves, moves t
 - Nothing is held back: a new alert is shown at once. No text was added and no key looks different.
 - Water alerts, generator alerts, notification centre: the rows are drawn by key, and the keys that act use the rule. In water the snooze key as well; a choice in its open menu is always sent, because the menu
   stands still and belongs to one alert.
-- Notification centre: an open menu stays with its notification and closes with it. A press in the menu that came too early leaves the menu open.
+- Notification centre: an open menu stays with its notification and closes with it. The menu moves with its row (measured on a desktop and on a phone width), so a press in it that came too early does nothing and
+  leaves the menu open.
+- While alerts come faster than one in 0.7 seconds, a key in the list does nothing for as long as this goes on. Opening the alert and acknowledging it there works all that time, in the water alerts, the generator
+  and the notification centre.
 - The alert of a shift had this rule for itself (its keys are disabled for 0.7 seconds when another alert takes its place). It now uses the shared one and behaves as before.
 - The rows have no long press and no swipe of their own.
 
@@ -24,10 +27,11 @@ The same pattern in maintenance (`maintenance/list-page.ts`), shift events (`scr
 switch of the alarm (`screens/security-alarm.ts`, behind a question): a separate branch after this one.
 
 ## Tests
-| What | Result |
-|---|---|
-| `unit-row-under-finger-2880.spec.ts` on the code before | NOT_RUN |
-| `unit-row-under-finger-2880.spec.ts` | NOT_RUN |
-| the tests beside it (shift, notifications, generator, shared table) | NOT_RUN |
-| types with the tests, eslint, spec waits | NOT_RUN |
-| a real phone or tablet, a real server | NOT_RUN |
+| What | This code | Before |
+|---|---|---|
+| `unit-row-under-finger-2880.spec.ts`: a press right after the rows moved, a mouse and a finger apart (right after, and lifted 50 and 1000 ms after), an alert that left, the focus, the open menu, a stream of alerts | 54 passed on each of the desktop, tablet and phone sizes | The finger and the stream: 18 of 18 failed, another alert than the one pressed or opened was acknowledged. The first version of the file, with the mouse and the finger in one test: 27 of 32 failed |
+| 79 specs, desktop, tablet and phone, on the test server: notifications, water, generator, shift, the shared table, the shell, the phone layouts | 9 failed, all in `unit-meters-width-pages-2820` on the phone project, where a key is 2 or 3 pixels wider than its box. All the others that ran passed. 3 of the files run nothing without pictures on request or a live server: NOT_RUN | the same 9 failed, with the same sizes |
+| `unit-meters-width-pages-2820` on desktop and tablet | 14 of 42 ran on the desktop and passed; the rest NOT_RUN on this head | 42 and 42 passed, on SCREEN-FIXES-2880 and TABLE-MARK-2880 together |
+| tsc of all the specs and the sources they import (`tsconfig.tests.json`) | passed | |
+| eslint of the changed files, spec waits | passed | |
+| A real phone or tablet, a real server | NOT_RUN | |
