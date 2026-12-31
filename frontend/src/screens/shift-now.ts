@@ -75,7 +75,7 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   /** SCREEN-FIXES-2880: the list of who is on shift always shows a person. What the cards under it gave up for that: 0 nothing, 1 they are short, 2 only a handover that
-   * waits for this reader is left, in one line, 3 none. `gaveFor`: the drawing it was measured for; in another one they start whole again. */
+   * waits for this reader is left, in one line, 3 none (one that waits is then a sign in the list's head). `gaveFor`: the drawing it was measured for; in another one they start whole again. */
   @state() private gave = 0;
   private gaveFor = '';
   private readonly toaster = new ToastController(this, { ms: 3200 });
@@ -136,6 +136,8 @@ export class ShiftNowScreen extends ControlScreen {
     :host([data-layout='mid']) .hand { --hv-lines: 2; }
     :host .hand[data-short] { --hv-lines: 1; }
     .hand > p { margin: 0; }
+    [data-hand-waits] { min-block-size: 1.75rem; box-sizing: border-box; text-decoration: none; }
+    [data-hand-waits]:focus-visible { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: 0.125rem; }
   `];
 
   connectedCallback() {
@@ -289,10 +291,15 @@ export class ShiftNowScreen extends ControlScreen {
     const mates = this.mates(d);
     const next = d.teams.find((t) => t.team.id === d.mine?.team_id && t.next) ?? d.teams.find((t) => t.next);
     const short = d.teams.reduce((n, t) => n + (t.slot?.missing ?? 0) + t.also.reduce((k, s) => k + s.missing, 0), 0);
-    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}</h2>
+    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}${this.gave > 2 && this.due ? this.waits(!!short) : nothing}</h2>
       ${mates.length ? this.fitList('mates', mates, (m) => html`<div class="mate" role="listitem"><sw-avatar name=${m.name} size="36" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto">${m.me ? tr('אני') : m.name}</strong><small class="cut">${tr('{t}, עד {h}', { t: m.team, h: m.until })}</small></span>
         ${m.me ? nothing : html`<sw-button iconOnly size="sm" icon="phone" label=${tr('חיוג אל {n}', { n: m.name })} @click=${() => void this.call(m)}></sw-button>`}</div>`) : html`<p class="note">${tr('אין עכשיו אף אחד במשמרת.')}</p>`}
       ${next?.next && this.gave < 3 ? html`<p class="next cut" title=${this.nextOf(next)}>${tr('הבאים ב{t}, {h}: {n}', { t: next.team.name, h: this.until(d, next.next.from), n: this.nextOf(next) || tr('עוד לא שובץ') })}</p>` : nothing}</section>`;
+  }
+  /** A handover that waits for this reader and has no room of its own: a sign that leads to the page where it is read and acknowledged. `tight`: beside another sign, its picture alone. */
+  private waits(tight: boolean) {
+    const said = `${sh('handoverTitle')}: ${sh('stWaiting')}`;
+    return html`<a class="tag" data-tone="warn" data-hand-waits href="#/shift/now?view=full" title=${said} aria-label=${said}><sw-icon name="clock" size="16"></sw-icon>${tight ? nothing : sh('handoverTitle')}</a>`;
   }
   /** An event opens on a press; who may close it closes it on its own line. */
   private eventRow(d: ShiftNow, e: ShiftEvent, todo = false) {

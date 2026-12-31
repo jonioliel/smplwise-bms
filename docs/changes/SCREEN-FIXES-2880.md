@@ -57,7 +57,7 @@ From reading the code, not run. Not changed here; order as decided on 2026-12-31
 **Before.** In a window of 1440x560 with 47 people on shift, the card showed its title and the pager and no name. The card of the last handover under it took the room.
 
 **Now.** At least one person is always seen, and nothing scrolls. The cards under the list give their room up in steps, each only when the one before was not enough: the handover is short (one line of
-the notes, and how many items were left open); then only a handover that this reader has to acknowledge stays, in one line with its button; then none. The handovers of the team go in the same way.
+the notes, and how many items were left open); then only a handover that this reader has to acknowledge stays, in one line with its button; then none, and a handover that waits is a sign in the head of the list that leads to the page where it is read and acknowledged. The handovers of the team go in the same way.
 A handover that is not on the screen is still in "history" and in the whole summary; for a reader without the reports, the handovers of the team are seen again in a higher window. No new text.
 
 ## Found on the way, not changed

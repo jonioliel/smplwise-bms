@@ -50,6 +50,26 @@ for (const [name, o] of CASES)
       if (o.due) await expect(page.locator('[data-shift-ack]'), 'it can still be acknowledged here').toBeInViewport({ ratio: 1 });
     });
 
+for (const [people, o] of [['nobody is missing', {}], ['workers are missing', { worst: true }]] as const)
+  test(`no room for the handover that waits for this reader (${people}): a sign leads to where it is acknowledged`, async ({ page }) => {
+    await open(page, 1440, 480, { due: true, ...o });
+    const now = await column(page);
+    expect(now.people).toBeGreaterThan(0);
+    expect(now.cut).toEqual([]);
+    await expect(page.locator('[data-hand]'), 'the card has no room here').toHaveCount(0);
+    const sign = page.getByRole('link', { name: 'מסירה אחרונה: ממתינה לקריאה' });
+    await expect(sign).toBeInViewport({ ratio: 1 });
+    await sign.click();
+    await page.locator('[data-shift-ack]').click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('view=full');
+  });
+
+test('a handover that was read leaves without a sign', async ({ page }) => {
+  await open(page, 1440, 480, {});
+  expect((await column(page)).people).toBeGreaterThan(0);
+  await expect(page.locator('[data-hand], [data-hand-waits]')).toHaveCount(0);
+});
+
 test('a window that is high again shows the whole handover again', async ({ page }) => {
   await open(page, 1440, 900, { worst: true });
   const items = page.locator('[data-hand] [data-items]');
