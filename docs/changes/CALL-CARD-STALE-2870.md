@@ -23,3 +23,14 @@ A second way to the same fault: the clock is also stopped while the call waits b
 - English: a wall display and a kiosk page stop showing a door station's call when the connection to the server is lost. Before the fix the card could stay on the screen.
 
 ## Tests
+`frontend/tests/call-card-stale-2870.spec.ts`: the time of the page and the answers of the server are in the hands of the test, so nothing in it waits for real time. On a built site, 2026-12-31:
+
+| | tablet | desktop | phone |
+|---|---|---|---|
+| before the fix | 8 failed, 10 passed | 8 failed, 10 passed | NOT_RUN |
+| after | 18 passed | 18 passed | 9 passed, 9 skipped (a phone has no wall display) |
+
+The 8 are the card that stays: a read that fails at once, between two beats and just before the next beat, and the call that waited behind an alert, each on the wall and on the kiosk page. A line that hangs, a line that is
+cut before a second answer, a page that slept, and an element that left the page and came back were right before the fix and are after it. When the server is back and somebody still rings, the card is back and its clock runs.
+
+The specs that were there, `evidence-call-on-wall-kiosk-2830` and `evidence-ring-during-read-2820`, with the fix on a dev server: tablet 16 passed, 32 skipped; desktop 48 passed; phone 8 passed, 40 skipped.
