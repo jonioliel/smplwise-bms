@@ -76,13 +76,15 @@ def area_places(conn: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
 
 
 class PlaceScopes:
-    """`place_scopes` of many places in one request: the rows are read once."""
+    """Every scope of ours a place is in, for many places in one request (the rows are read once): the floor of the map its floor is linked to; of a room
+    also the floors it is drawn on, and where the mapping puts it. Empty: linked to nothing of ours."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self._live = _live_floors(conn)
         self._links = {r[0]: r[1] for r in _rows(conn, "SELECT ha_floor_id, floor_id FROM home_floor_links") if r[1] in self._live}
         self._rooms: dict[str, set[tuple[str, str]]] | None = None
+        self._on: dict[str, list[str]] = {}  # the rooms of every platform floor, read with them
 
     def of(self, kind: str, place_id: str) -> list[tuple[str, str]]:
         if kind == "floor":
@@ -91,10 +93,21 @@ class PlaceScopes:
             self._rooms = self._read()
         return sorted(self._rooms.get(place_id, ()))
 
+    def of_name(self, kind: str, place_id: str) -> list[tuple[str, str]]:
+        """The scopes that a new name of the place concerns: `of`, and for a floor that is linked to no floor of ours the ones of its rooms."""
+        out = self.of(kind, place_id)
+        if out or kind != "floor":
+            return out
+        if self._rooms is None:
+            self._rooms = self._read()
+        return sorted({s for a in self._on.get(place_id, ()) for s in self._rooms.get(a, ())})
+
     def _read(self) -> dict[str, set[tuple[str, str]]]:
         out: dict[str, set[tuple[str, str]]] = {}
         areas = _light(self.conn)[0]
         for a in areas:
+            if a["floor_id"]:
+                self._on.setdefault(a["floor_id"], []).append(a["area_id"])
             if a["floor_id"] in self._links:
                 out.setdefault(a["area_id"], set()).add(("floor", self._links[a["floor_id"]]))
         for r in self.conn.execute("SELECT ha_area_id, floor_id FROM spatial_zones WHERE ha_area_id IS NOT NULL AND deleted_at IS NULL").fetchall():
@@ -112,10 +125,10 @@ class PlaceScopes:
         return out
 
 
-def place_scopes(conn: sqlite3.Connection, kind: str, place_id: str) -> list[tuple[str, str]]:
-    """Every scope of ours the place is in: the floor of the map its floor is linked to; of a room also the floors it is drawn on, and where the
-    mapping puts it. Empty: linked to nothing of ours."""
-    return PlaceScopes(conn).of(kind, place_id)
+def name_scopes(conn: sqlite3.Connection, kind: str, place_id: str) -> list[tuple[str, str]]:
+    """Every scope of ours that a new name of the place concerns: the floor of the map its floor is linked to; of a room also the floors it is drawn on,
+    and where the mapping puts it; of a floor that is linked to none, the ones of its rooms. Empty: nothing of ours."""
+    return PlaceScopes(conn).of_name(kind, place_id)
 
 
 def area_buildings(conn: sqlite3.Connection, areas: list[dict[str, Any]] | None = None) -> dict[str, str]:

@@ -47,9 +47,9 @@ class PlaceNameIn(BaseModel):
 
 
 def _require_place(conn: sqlite3.Connection, principal: Principal, kind: svc.Kind, place_id: str) -> None:
-    """Every site, and every floor of ours the place stands on. Asked before anything of the place is read."""
+    """Every site, and every floor of ours the place, or a room of an unlinked floor, stands on. Asked before anything of the place is read."""
     _require_edit(conn, principal)
-    for scope in building_scope.place_scopes(conn, kind, place_id):
+    for scope in building_scope.name_scopes(conn, kind, place_id):
         require(conn, principal, P_CONTENT, scope)
 
 

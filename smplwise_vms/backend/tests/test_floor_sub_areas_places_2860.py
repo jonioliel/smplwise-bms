@@ -1,5 +1,5 @@
 """FLOOR-SUBAREAS-2850, continued in 2.86: the division goes by the floors of the map a place stands on, as the names of the places do
-(building_scope.place_scopes). The list holds what the person manages the content of, and every write asks for each place it touches."""
+(building_scope.PlaceScopes). The list holds what the person manages the content of, and every write asks for each place it touches."""
 from __future__ import annotations
 
 from typing import Any

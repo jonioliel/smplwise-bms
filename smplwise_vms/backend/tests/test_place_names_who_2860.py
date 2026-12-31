@@ -91,6 +91,30 @@ def test_a_place_on_a_floor_that_is_not_his_is_not_offered(settings, app, c, wor
     assert taken(c, him, [world["sub"]]) == {("floor", "f1"), ("floor", "f2"), ("area", "r12"), ("area", "hall1"), ("area", "yard")}
 
 
+def test_a_floor_that_is_linked_to_none_is_named_by_who_manages_the_floors_of_its_rooms(settings, app, c, world):  # noqa: F811
+    """f1 is linked to no floor of the map; one of its rooms is drawn on the third floor. What is offered is what is taken, and one answer to every question."""
+    zone(app, world["floor3"], "מסדרון", "hall1")
+    r = c.post(f"{API}/access/roles", json={"name": "תוכן", "permissions": ["site.content.configure"], "sensitive": []})
+    for name in ("part", "full"):
+        bind(c, settings, name, "system_admin", "installation", "*")
+    with app.state.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES ('d1', 'user', 'dev-part', ?, 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (r.json()["id"], world["floor3"]))
+    part, full, before = as_user("part"), as_user("full"), shown(app)
+    answers = [c.get(url("floor", "f1"), headers=part)] + [c.put(url("floor", "f1"), json={"name": n, "with_map": m}, headers=part) for n in ("שם אחר", "קומה 2", None) for m in (False, True)]
+    assert {(a.status_code, a.json()["code"]) for a in answers} == {(403, answers[0].json()["code"])}
+    assert shown(app) == before
+    everything = {*PLACES, ("area", "tech"), ("area", "hall2"), ("sub_area", world["sub"])}
+    assert offered(c, part) == everything - {("floor", "f1"), ("area", "hall1")}
+    assert taken(c, part, [world["sub"]]) == {*PLACES, ("sub_area", world["sub"])} - {("floor", "f1"), ("area", "hall1")}
+    assert offered(c, full) == everything, "who manages everything is offered everything"
+    assert taken(c, full, [world["sub"]]) == {*PLACES, ("sub_area", world["sub"])}
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE spatial_zones SET deleted_at = 'now' WHERE ha_area_id = 'hall1'")
+    assert ("floor", "f1") in offered(c, part), "a room that is drawn nowhere asks for nothing"
+    assert c.put(url("floor", "f1"), json={"name": "קומת קרקע"}, headers=part).status_code == 200
+
+
 def test_only_what_can_take_a_name_is_offered(app, c, world):  # noqa: F811
     """A room that only a device names, and the group of the rooms without a floor."""
     with app.state.db.connection() as conn:
