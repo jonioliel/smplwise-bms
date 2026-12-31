@@ -134,5 +134,65 @@ for (const size of SIZES) {
       w.go();
       await refusalTold(page);
     });
+
+    // REVIEW-FIXES-2870: a lock that is done after the question of the open ran out, or could not be asked
+    const LOCK_DONE = `${S} [data-em-lock-done]`;
+    const DONE_WORDS = /^נעילת כל הדלתות: .*אושרו 1 מתוך 1 דלתות$/;
+    const doneTold = async (page: Page) => {
+      await expect(page.locator(LOCK_DONE)).toHaveText(DONE_WORDS);
+      await expect(page.locator(SENDING)).toHaveCount(0);
+      await expect(page.locator(HEAD), 'it is not shown as the result of the open').toHaveCount(0);
+      await expect(page.locator(OPEN), 'the open can be started again').toBeEnabled();
+    };
+
+    test('the question of the open runs out, then the lock is done: it is told by name, and so is the open', async ({ page }) => {
+      const w = await asked(page, 'held', 1_000);
+      await page.clock.runFor(1_600);
+      await stillGoing(page);
+      w.go();
+      await doneTold(page);
+      await expect(page.locator(`${S} [data-em-error]`)).toHaveText('פג תוקף האישור. יש להתחיל שוב.');
+      await hold(page, OPEN);
+      await expect(page.locator(LOCK_DONE)).toHaveCount(0);
+    });
+
+    test('the question runs out, the lock is told as not known, and then its answer comes', async ({ page }) => {
+      const w = await asked(page, 'held', 1_000);
+      await page.clock.runFor(5_000);
+      await expect(page.locator(LOCK_FAILED)).toHaveText(UNKNOWN_WORDS);
+      w.go();
+      await doneTold(page);
+      await expect(page.locator(LOCK_FAILED)).toHaveCount(0);
+    });
+
+    test('the way to the open fails, then the lock is done: both are told', async ({ page }) => {
+      const w = await openScreen(page, sheet, LOCK, 'held');
+      await hold(page, LOCK);
+      await page.locator(YES).click();
+      await expect.poll(() => w.sent.length).toBe(1);
+      await page.route('**/doors/emergency/prepare', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'x', user_message: 'x', retryable: false, correlation_id: 'c', details: {} }) }));
+      await hold(page, OPEN);
+      await expect(page.locator(`${S} [data-em-error]`)).toBeVisible();
+      w.go();
+      await doneTold(page);
+      await expect(page.locator(`${S} [data-em-error]`), 'what went wrong with the open is not taken away').toBeVisible();
+    });
+
+    for (const [name, how, words] of [['is refused', REFUSED, REFUSED_WORDS], ['gets no answer', 'never', UNKNOWN_WORDS]] as const)
+      test(`the open is done while the lock is on its way: the sheet is closed only after the lock ${name}`, async ({ page }) => {
+        const w = await asked(page, how);
+        w.how('now');
+        await page.locator(YES).click();
+        await expect(page.locator(HEAD)).toBeVisible();
+        const close = page.locator(`${S} [data-em-step="result"] .actions button`);
+        await expect(close).toBeDisabled();
+        if (how === 'never') await page.clock.runFor(5_000);
+        else w.go();
+        await expect(page.locator(LOCK_FAILED)).toHaveText(words);
+        await expect(close, 'the sheet is never held shut for good').toBeEnabled();
+        const closed = page.evaluate((s) => new Promise<boolean>((done) => document.querySelector(s)!.addEventListener('close', () => done(true), { once: true })), S);
+        await close.click();
+        expect(await closed).toBe(true);
+      });
   });
 }
