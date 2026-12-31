@@ -15,11 +15,16 @@ opened it, and a button in the row acted on it.
 
 What can look different: a row keeps its element when the list is sorted or filtered, so an open control or a transition inside a cell moves with its item.
 
+## Found on the way, not changed
+The first page of a paged table can be one row short until the list changes. `PageFit` measures the rows while the table still rises into its place (`sw-enter`, 6px in 220 to 240 ms), so a last row that fits by
+less than 6px is not counted; the next reading measures again and counts it. The reader of the second page may then find that row on the first page. Measured on maintenance, 30 window heights on each of five
+screen densities: 2 or 3 of 30. The measuring and the rise are the same in the code before this branch. Also: a row that fits by a pixel can come and go on a phone's density while a task is open; the cause is not known.
+
 ## Tests
 | What | Result |
 |---|---|
-| `tests/unit-table-mark-2880.spec.ts`: a row above the marked one, a button in a row, a row that moves, a row that is gone, equal keys, the second page of maintenance with a task open | NOT_RUN |
-| The table's own specs: `unit-sw-table`, `unit-a11y-rows-2443`, `unit-audit30b-shared`, `unit-polish4-shared`, `unit-uxfix-rtl` | NOT_RUN |
+| `tests/unit-table-mark-2880.spec.ts`: a row above the marked one, a button in a row, a row that moves, a row that is gone, equal keys, the second page of maintenance with a task open | 6 passed on each of the desktop, tablet and phone sizes, four times each. On the code before 5 of the 6 failed, on the marked row (equal keys passed, they were right before too) |
+| The table's own specs: `unit-sw-table`, `unit-a11y-rows-2443`, `unit-audit30b-shared`, `unit-polish4-shared`, `unit-uxfix-rtl` | passed, together with SCREEN-FIXES-2880 and PAGE-KEEPS-ROW-2880 |
 | 198 specs that open the screens of the 69 files, desktop and tablet | NOT_RUN; planned on the test server after the gate of 2.87 |
 
 How the 198 were chosen: the specs that name a hook of the table itself (44 files), and for the other 25 files the specs that name the screen; these can open the screen without drawing the table. Every file

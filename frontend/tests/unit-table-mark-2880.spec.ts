@@ -24,7 +24,8 @@ async function open(page: Page) {
     define: { 'import.meta.env.BASE_URL': '"/arx/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
   })).outputFiles[0].text;
   const css = readFileSync(path.join(TESTS, '../src/styles/base.css'), 'utf8');
-  await page.setViewportSize({ width: 1440, height: 700 });
+  // about half a row to spare on every screen density: at 700 a tenth row fits by one pixel, and is counted or not by the moment (docs/changes/TABLE-MARK-2880.md)
+  await page.setViewportSize({ width: 1440, height: 720 });
   await page.route(`${ORIGIN}/**`, (r) => {
     const p = new URL(r.request().url()).pathname;
     if (p === '/arx/') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body style="margin:0;display:flex;flex-direction:column;block-size:100vh"></body></html>` });
