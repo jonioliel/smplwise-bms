@@ -17,6 +17,7 @@ The built interface under `smplwise_vms/www/` is the one of 2.86.0. The one of 2
 | 6 | After the review of the draft: LIMIT-TAG-ENDS-2870 (in `MAIN-UNAVAILABLE-2870.md`), a sentence of the safety row, a long name in the WhatsApp window | made on the train | fe88d4af71, 806256c2b7, 79b1318182 |
 | 7 | EMERGENCY-SENDING-FIX-2870 | `5d548efe13`, then `6cd3248abb` (a test only) | merges 432074cad1, e3e878b817 |
 | 8 | SCHEDULE-AREA-CLIMATE, with SCHEDULE-AREA-TARGET-2850, SCHEDULE-AREA-SCREEN-2850 and SCHEDULE-ONCE-MISSED-2870 | `6e5ba31228` | merge 70ba4d423e |
+| 9 | WALL-ALARM-DIM-2870 (in `WALL-ALARM-STATE-2870.md`) | `d517d27373` | merge db73f3c6ce |
 <!-- end of the rows in the train -->
 
 Conflicts. In WALL-ALARM-STATE-2870: `contracts/API_INVENTORY.md`, which is generated again on the merged tree (2365 routes then, 2368 with the schedule on a place). In SCHEDULE-AREA-CLIMATE: `i18n/lang/ar.ts` and `ru.ts` (both sides stay), `db.py` (the comments of the numbers; its migration is 0287 here) and the
@@ -37,6 +38,7 @@ the first one and by the wall, in different lines.
 - WALL-ALARM-STATE-2870: a wall screen can show the state of the alarm, as a small tag or as a large bar; off by default
 - SCHEDULE-AREA-CLIMATE: a schedule on a whole floor, sub-area or room; it also turns air conditioners on, with a mode, a temperature and a fan speed
 - SCHEDULE-ONCE-MISSED-2870: a one-time schedule that was missed while there was no connection runs when the connection returns within ten minutes
+- WALL-ALARM-DIM-2870: a wall screen is not dimmed while the alarm rings, or while a critical alert or an emergency announcement holds it
 - BILL-CARD-LOW-2870: on a low phone the card of the running bill is seen whole, with its sum
 - LIMIT-TAG-ENDS-2870: a camera in regular quality stops saying that the recorder is at its limit five minutes after the refusal
 
@@ -47,11 +49,11 @@ the first one and by the wall, in different lines.
 | 0285 | RENAME-PLACES-2860 | the last one of 2.86.0 |
 | 0286 | WALL-ALARM-STATE-2870 | in; two columns in `wall_profiles`; guarded in `db.py` |
 | 0287 | SCHEDULE-AREA-TARGET-2850 | in; 0284 and then 0286 on its branches; guarded in `db.py`, and `IF NOT EXISTS` |
-| 0288 | PLATFORM-PASSWORD-2870 | not merged yet |
+| 0288 | PLATFORM-PASSWORD-2870 | kept for it; not in this train |
 
 ## 3. Not in the train yet
 
-PLATFORM-PASSWORD-2870 (migration 0288) and the dimming of the alarm on a wall screen. Neither was handed over yet.
+The train is closed for new rows. PLATFORM-PASSWORD-2870 keeps the number 0288 and is not in it.
 
 ## 4. The scope of the gate
 
@@ -60,7 +62,7 @@ Full.
 ## 5. Before the cut
 
 - [ ] 2.86.0 is published, and this branch holds `v2.86.0`
-- [ ] the rows of section 3 are final and merged
+- [x] every row is merged; the train is closed
 - [ ] the rows are registered in `management/tasks.json`
 - [ ] the section of 2.87.0 in the changelog
 - [ ] `GUIDE_ALL_HE.html` is generated again
@@ -90,5 +92,13 @@ On 70ba4d423e (all that is in the table above):
 | the build | server | PASS |
 | 22 files of the bridge and of what the schedule changed outside itself | server | 879 passed |
 
-NOT_RUN on 70ba4d423e: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, `bill-catch-up-setting-2820` on a DEV server, and the parts of the first
-round again. NOT_RUN at all: the full gate, a real device.
+On db73f3c6ce, the closed train, on a PC:
+
+| Check | Result |
+|---|---|
+| types of the application and of the tests, the style of the changed files, exports that nobody uses | PASS |
+| `unit-wall-alarm-2870`, with the four cases of the dimming | 47 passed |
+| `bill-catch-up-setting-2820` on a DEV server, desktop, tablet and mobile | 30 passed |
+
+NOT_RUN on the merged tree: the other files of the schedules and of the air conditioners (they passed on their own branch), `evidence-schedules-editor`, the build with the dimming, and the parts of the first round again.
+NOT_RUN at all: the full gate, a real device.
