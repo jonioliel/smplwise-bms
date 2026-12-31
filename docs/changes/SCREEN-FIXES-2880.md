@@ -94,11 +94,14 @@ Seen in a picture; the cause is from reading `ControlScreen.fitList`.
 | `tests/unit-schedule-save-unanswered-2880.spec.ts`: also the save that was done, its answer lost, and saved again with a change: one schedule, with the change | 9 passed | 8 failed; the ninth tests a class that was not there |
 | `tests/unit-shift-keep-rows-2880.spec.ts` | 9 passed | 8 failed; "a tablet is turned" passed, its first row stayed before too |
 | `tests/unit-safety-link-2870.spec.ts` | 9 passed | the new case failed, 8 passed |
-| `tests/unit-shift-now-low-2880.spec.ts`, on the merged 2.87 base | 13 passed | the ten cases without the sign: 9 failed, 1 passed (a few people, 1024x600); the three about the sign were written after it and not run on the old code |
+| `tests/unit-shift-now-low-2880.spec.ts`, on the merged 2.87 base | all passed, on the desktop, tablet and phone sizes | the ten cases without the sign: 9 failed, 1 passed (a few people, 1024x600). "A tablet with an open alert and a plan": the people are whole there too, and it fails at the missing sign alone (34506c0e6b). The other cases about the sign: not run on the old code |
 | The other `unit-shift*`, `unit-schedule*` and `unit-control*` specs, on the merged base | 284 passed, 8 skipped | |
 | `tests/schedule-unknown-2830.spec.ts`, desktop | 10 passed | |
 | `tests/test_schedule_unknown_2830.py` (server), with the new case, on the PC | 40 passed | |
 | eslint of the changed files, on the merged base | passed | |
 | `scripts/gate/lint_spec_waits.py` on the three specs | 0 findings | |
 | tsc of all the specs and the sources they import (`tsconfig.tests.json`), on the merged base | passed | |
-| `tests/schedule-unknown-2830.spec.ts` on the phone size, a real device, a real slow server | NOT_RUN | |
+| The four new specs together, once on each of the desktop, tablet and phone sizes, with the sign in every state | 74 passed on each | |
+| The other `unit-shift*` specs of the shift screens, with the sign in every state: 6 specs | 62 passed | |
+| `tests/schedule-unknown-2830.spec.ts` on the phone size, on the PC, before the sign in every state | passed | |
+| A real device, a real slow server | NOT_RUN | |
