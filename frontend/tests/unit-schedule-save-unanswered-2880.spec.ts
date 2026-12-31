@@ -84,6 +84,8 @@ async function editor(page: Page, id = ''): Promise<Locator> {
     await picker.locator('[data-picker-ok]').click();
     await expect(ed.locator('[data-validation-status]')).toContainText('תקין');
   }
+  const settings = ed.locator('[data-phone-tab="settings"]'); // on a phone the name is on a tab of its own
+  if (await settings.isVisible()) await settings.click();
   return ed;
 }
 const name = (ed: Locator) => ed.locator('[data-editor-name]');

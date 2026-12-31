@@ -60,6 +60,22 @@ From reading the code, not run. Not changed here; order as decided on 2026-12-31
 the notes, and how many items were left open); then only a handover that this reader has to acknowledge stays, in one line with its button; then none, and a handover that waits is a sign in the head of the list that leads to the page where it is read and acknowledged. The handovers of the team go in the same way.
 A handover that is not on the screen is still in "history" and in the whole summary; for a reader without the reports, the handovers of the team are seen again in a higher window. No new text.
 
+### Where a handover that waits for this reader is said
+Read on 2026-12-31 from every branch of `screens/shift-now.ts`. "Card": the card with its button to acknowledge. "Sign": the tag that leads to the whole summary, where it is acknowledged.
+
+| State | On the screen | Test in `unit-shift-now-low-2880.spec.ts` |
+|---|---|---|
+| Wide or tablet, there is room | Card | "a handover that waits is said, ..." |
+| Wide or tablet, a low window without room for the card | Sign in the head of "now on shift" | "no room for the handover ...", "a handover that waits is said, ..." |
+| Tablet, an open alert and planned tasks: the plan takes the place of the card. **Said nothing before** | Sign in the head of "now on shift" | "a tablet with an open alert and a plan ..." |
+| Phone, the parts "my shift" and "events", which have no list "now on shift". **Said nothing before** | Sign in a line of its own, above the parts | "a handover that waits is said, 390x844 / 360x640 ..." |
+| Phone, the part "shift summary" | Card | the same |
+| The shift could not be read: only a message is drawn. **Said nothing before** | Sign in a line of its own, above the message | "a shift that could not be read ..." |
+| The server gives no shift to this reader | The screen follows the answer of the server about the handovers: the same sign when one waits, else nothing | "the page follows the answer of the server ..." |
+| No team yet, and the page offers to make one | Nothing: that page is drawn only where the shift summary is switched off, so there is no handover | From reading |
+| The first reading is still on its way | Nothing yet: not known | From reading |
+| The handover itself could not be read | On a phone the part "shift summary" says that the summary was not loaded. Elsewhere nothing: not known whether one waits. It is asked for again at the next refresh. **Next branch:** the existing message there too | From reading |
+
 ## Found on the way, not changed
 A list that would fit whole without its pager can stay on two pages when the pager was drawn first (the events at 1440x560: three rows and a pager, or four rows, by the order in which the data came).
 Seen in a picture; the cause is from reading `ControlScreen.fitList`.
