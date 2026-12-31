@@ -47,6 +47,12 @@ Frozen: `evidence-bubble-foundation`, `evidence-bubble-lists`, `evidence-bubble-
 4. The nightly has 45 minutes for this set and uses 16. The important ones run every night. The rest is split in three parts, one a night in turn.
 5. No real recorder, home system or door is ever reached: the fake servers refuse to run inside the add-on and use `.test` hosts.
 
+### Decided on 2026-12-31
+- For 2.87.1 the five specs of the permissions and the server part of `evidence-alarm` run as a step of their own between the green gate and the publish, on the commit that was gated, and once in the round before the gate. The publish
+  script stops without their result. The gate itself is not changed: moving `evidence-alarm` to the fixture lane would end its runs on the other sizes, and the placeholder of point 2 is missing in the engine.
+- After 2.87.1: doors, alerts and alarm rules, once it is known that their screens are still in use; and the widening of the rule together with the repair of the seven specs of section 2.
+- After that: the rest, in three nights.
+
 ### How much time it adds
 An estimate, except the seconds in the first line, which are of the night of 31.12. One size, one worker, 4 to 11 seconds a test as in the runs of 31.12.
 
