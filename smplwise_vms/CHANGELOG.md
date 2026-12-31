@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.87.1 (pilot) - DRAFT - Corrections: the shift screens and the schedule editor
+## 2.87.1 (pilot) - 2027-01-01 - Corrections: the shift screens and the schedule editor
 
 תקציר: גרסת תיקון קטנה. במסכי המשמרת השורות נשארות על המסך כשמסובבים את המכשיר, ותמיד רואים מי במשמרת. עורך התזמונים לא נשאר נעול כשהשרת לא עונה. מי שכבר ב־2.87.0 לא צריך להפעיל מחדש את מערכת הבית.
 
