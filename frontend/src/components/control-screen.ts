@@ -2,7 +2,7 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
 import './sw-pager';
 import './sw-tabs';
-import { fitRows, type FitCap } from './fit-rows';
+import { fitRows, pageAfter, type FitCap } from './fit-rows';
 import type { TabItem } from './sw-tabs';
 import { parseRoute } from '../router';
 import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
@@ -37,7 +37,9 @@ export abstract class ControlScreen extends LitElement {
   @state() protected params = parseRoute().params;
   @state() private rooms: Readonly<Record<string, number>> = {};
   private caps: Record<string, FitCap | undefined> = {};
-  @state() private pages: Readonly<Record<string, number>> = {};
+  /** The row a person turned each list to. SCREEN-FIXES-2880: kept as a row and not as a page, so a screen that is turned, or is another height, still
+   * shows it, and turning it back shows the page that was there. */
+  @state() private firsts: Readonly<Record<string, number>> = {};
   protected abstract readonly tabGroup: TabGroup;
   private rowMode?: RowController;
   private ro?: ResizeObserver;
@@ -88,9 +90,9 @@ export abstract class ControlScreen extends LitElement {
   protected fitList<T>(id: string, rows: readonly T[], draw: (row: T) => TemplateResult): TemplateResult {
     const per = this.rooms[id] ?? 3;
     const count = Math.max(1, Math.ceil(rows.length / per));
-    const page = Math.min(this.pages[id] ?? 1, count);
+    const page = Math.min(pageAfter(this.firsts[id] ?? 0, 1, per) + 1, count);
     return html`<div class="fit" data-fit=${id} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
-      ${count > 1 ? html`<sw-pager .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => { this.pages = { ...this.pages, [id]: e.detail.page }; }}></sw-pager>` : nothing}`;
+      ${count > 1 ? html`<sw-pager .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => { this.firsts = { ...this.firsts, [id]: (e.detail.page - 1) * per }; }}></sw-pager>` : nothing}`;
   }
 
   /** The configured entries of a row; the one on the screen stays in it even when it is hidden. */
