@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.87.0 (pilot) - 2027-01-01 - A schedule on a whole floor, sub-area or room, the state of the alarm on a wall screen, and who receives in WhatsApp
+## 2.87.0 (pilot) - 2026-12-31 - A schedule on a whole floor, sub-area or room, the state of the alarm on a wall screen, and who receives in WhatsApp
 
 תקציר: תזמון אחד מפעיל קומה, תת אזור או חדר שלם, כולל הדלקת מזגנים. מסך קיר מראה אם האזעקה דרוכה. בוחרים מי מקבל התראות בוואטסאפ. ההתראה על ניתוק של גלאי הבטיחות מגיעה גם למי שבמשמרת. אחרי העדכון מפעילים מחדש את מערכת הבית פעם אחת.
 
