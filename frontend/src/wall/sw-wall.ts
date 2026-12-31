@@ -1373,6 +1373,11 @@ export class SwWall extends LitElement {
   /** CALL-ON-WALL-KIOSK-2830: the display that was drawn last is taken by what matters more than somebody at the door. */
   private taken = false;
 
+  /** Dimmed after the idle time, but never while the alarm rings or something critical holds the screen; the last touch is left as it was, so the dim is back when that ends. */
+  private dimmed({ burn_in: b }: WallDisplayConfig['config']): boolean {
+    return !this.taken && !this.alarm.ringing && b.dim_after_min > 0 && this.now - this.touchedAt >= b.dim_after_min * 60_000;
+  }
+
   private renderDisplay() {
     const scale = wallScaleFor(classifyDevice(this.env), this.env.screenWidth, this.env.screenHeight, this.vw, this.vh);
     const s = `--s:${scale}`;
@@ -1395,8 +1400,6 @@ export class SwWall extends LitElement {
     const shuffle = cfg.burn_in.shuffle_h > 0 && data.cameras.length > 1 && layout.preset !== 'single' ? Math.floor(this.now / (cfg.burn_in.shuffle_h * 3_600_000)) : 0;
     const cams = pageCameras(data.cameras, page, layout.perPage, shuffle);
     const [dx, dy] = pixelShift(this.now, cfg.burn_in.shift);
-    const idleMin = (this.now - this.touchedAt) / 60_000;
-    const dim = cfg.burn_in.dim_after_min > 0 && idleMin >= cfg.burn_in.dim_after_min;
     const down = serverHealth(this.downSince, this.now);
     if (down === 'clock') {
       const [x, y] = [20 + ((this.now / 60000) % 60) * 0.6, 20 + ((this.now / 90000) % 60) * 0.7];
@@ -1405,6 +1408,7 @@ export class SwWall extends LitElement {
     const transport = effectiveTransport(this.settings);
     const view = alertView(this.alertsOn(), this.shownAt, this.seenUntil, this.now, cfg.alerts.takeover_timeout_s, this.tap);
     this.taken = view.takeover.length > 0 || (!!this.announcement?.critical && visibleNow(this.announcement, this.now, this.annClosed));
+    const dim = this.dimmed(cfg);
     const folded = view.chips.filter((a) => a.severity !== 'info');
     const alertChips = [
       ...this.resolved.map((r) => html`<span class="chip" data-wall-resolved>${r.text}</span>`),
@@ -1504,8 +1508,7 @@ export class SwWall extends LitElement {
     const fr = data.config.frame;
     const [dx, dy] = pixelShift(this.now, data.config.burn_in.shift);
     const id = this.photos[this.order[this.frameIdx] ?? 0]?.id ?? this.photos[0].id;
-    const idleMin = (this.now - this.touchedAt) / 60_000;
-    const dim = data.config.burn_in.dim_after_min > 0 && idleMin >= data.config.burn_in.dim_after_min;
+    const dim = this.dimmed(data.config);
     return html`<div class="frame" data-wall-state="frame" data-motion=${fr.motion} style=${`--s:${scale};opacity:${dim ? data.config.burn_in.dim_to : 1};transform:translate(${dx}px,${dy}px)`}>
       <img data-wall-photo=${id} alt="" src=${frameUrl(id)} style=${`object-fit:${fr.fit}`} />
       ${alertChips.length ? html`<span class="chips" data-wall-frame-chips>${alertChips}</span>` : nothing}

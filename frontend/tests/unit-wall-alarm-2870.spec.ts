@@ -26,7 +26,7 @@ const CONFIG = {
 };
 
 /** A screen of a wall display; `server.alarm` is what the server answers now, 'down' = no answer. */
-async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly [number, number], first: Shown, more: { config?: object; display?: boolean; lang?: 'en' | 'ar' | 'ru' } = {}) {
+async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly [number, number], first: Shown, more: { config?: object; alerts?: object[]; announcement?: object; display?: boolean; lang?: 'en' | 'ar' | 'ru' } = {}) {
   const server: { alarm: Shown | 'down'; asked: number } = { alarm: first, asked: 0 };
   await page.setViewportSize({ width: w, height: h });
   await page.addInitScript(([sw, sh]) => {
@@ -42,10 +42,10 @@ async function open(page: Page, tag: (typeof SCREENS)[number], [w, h]: readonly 
       return server.alarm === 'down' ? { status: 503, body: { code: 'busy', user_message: 'x', retryable: true, correlation_id: 'c', details: {} } } : { body: { poll_s: server.alarm ? 5 : 0, alarm: server.alarm } };
     }
     if (s.path === 'health/summary') return { body: { status: 'ok', items: [], checked_at: NOW, version: 'x' } };
-    if (s.path === 'wall/config') return { body: { title: 'עמדת קבלה', area_id: null, floor_id: null, version: 1, config: { ...CONFIG, ...more.config }, cameras, server_time: NOW, zone: 'Asia/Jerusalem', alerts: [] } };
+    if (s.path === 'wall/config') return { body: { title: 'עמדת קבלה', area_id: null, floor_id: null, version: 1, config: { ...CONFIG, ...more.config }, cameras, server_time: NOW, zone: 'Asia/Jerusalem', alerts: more.alerts ?? [] } };
     if (s.path === 'cameras') return { body: { cameras, floors: [], rooms: [], recorder: null } };
     if (s.path === 'settings') return { body: { settings: {} } };
-    if (s.path === 'wall/announcement') return { body: { announcement: null, poll_s: 0 } };
+    if (s.path === 'wall/announcement') return { body: { announcement: more.announcement ?? null, poll_s: 0 } };
     return undefined;
   });
   await page.addStyleTag({ content: 'html,body{margin:0;block-size:100%} kiosk-wall{block-size:100dvh;box-sizing:border-box} *{animation-duration:0s!important;transition-duration:0s!important}' });
@@ -235,6 +235,52 @@ test('an active alarm wakes a sleeping display; an armed one does not', async ({
   server.alarm = { show: 'chip', name: NAME, state: 'alarm' };
   await page.clock.runFor(7_000);
   await expect(page.locator('[data-wall-alarm]')).toHaveAttribute('data-al', 'alarm');
+});
+
+// ---- a display that dims after a minute without a touch
+const DIM = { ...CONFIG.burn_in, dim_after_min: 1, dim_to: 0.2 };
+/** The opacity fades for 3 s of real time, which the page's clock does not move; the class changes at once. */
+const strength = (page: Page, want: [string, boolean]) => expect.poll(() => page.locator('.wall').evaluate((x) => [getComputedStyle(x).opacity, x.classList.contains('dim')]), { timeout: 15_000 }).toEqual(want);
+
+for (const show of ['bar', 'chip'] as const) {
+  test(`a ringing alarm is never dimmed (${show}), and the dim is back when it ends`, async ({ page }) => {
+    const server = await open(page, 'sw-wall', [1920, 1080], { show, name: NAME, state: 'armed' }, { config: { burn_in: DIM } });
+    await strength(page, ['1', false]);
+    await page.clock.runFor(70_000);
+    await strength(page, ['0.2', true]); // armed: dimmed like everything else
+    server.alarm = { show, name: NAME, state: 'alarm' };
+    await page.clock.runFor(7_000);
+    await expect(page.locator(show === 'bar' ? '.albar' : '[data-wall-alarm]')).toHaveAttribute('data-al', 'alarm');
+    await strength(page, ['1', false]);
+    await page.clock.runFor(130_000);
+    await strength(page, ['1', false]);
+    server.alarm = { show, name: NAME, state: 'disarmed' };
+    await page.clock.runFor(7_000);
+    await strength(page, ['0.2', true]);
+  });
+}
+
+test('a critical alert is not dimmed while it holds the screen', async ({ page }) => {
+  const alert = { id: 'c1', source: 's', category: 'safety', severity: 'critical', title: 'עשן בחדר חשמל', place: null, body: '', count: 1, first_at: NOW, last_at: NOW, camera_id: null };
+  await open(page, 'sw-wall', [1920, 1080], null, { config: { burn_in: DIM, alerts: { ...CONFIG.alerts, enabled: true, categories: ['safety'] } }, alerts: [alert] });
+  await page.clock.runFor(90_000);
+  await expect(page.locator('[data-wall-takeover]')).toHaveCount(1);
+  await strength(page, ['1', false]);
+  await page.locator('sw-wall').evaluate((x) => { (x as unknown as { alerts: object[] }).alerts = []; }); // it was closed in the system
+  await page.clock.runFor(1_000);
+  await expect(page.locator('[data-wall-takeover]')).toHaveCount(0);
+  await strength(page, ['0.2', true]);
+});
+
+test('an emergency announcement is not dimmed while it holds the screen', async ({ page }) => {
+  const said = { id: 'a1', critical: true, until: new Date(Date.parse(NOW) + 90_000).toISOString(), texts: [{ language: 'he', text: 'נא לצאת מהבניין' }] };
+  await open(page, 'sw-wall', [1920, 1080], null, { config: { burn_in: DIM }, announcement: said });
+  await page.clock.runFor(70_000);
+  await expect(page.locator('[data-wall-announcement]')).toHaveCount(1);
+  await strength(page, ['1', false]);
+  await page.clock.runFor(30_000);
+  await expect(page.locator('[data-wall-announcement]')).toHaveCount(0);
+  await strength(page, ['0.2', true]);
 });
 
 // ---- the setting
