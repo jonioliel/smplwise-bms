@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-31T14:41:44.514352+00:00
+Generated: 2026-12-31T14:48:33.053574+00:00
 
-Tasks: 1546 | Requirements: 1662 | Tests: 1679 | Screens: 32
+Tasks: 1547 | Requirements: 1663 | Tests: 1680 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 41
+- BACKLOG: 42
 - BLOCKED: 27
 - DONE: 570
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 577
+- V2: 578
 - V3: 3
 
 ## Blockers
@@ -1601,3 +1601,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CALL-CARD-STALE-2870](tasks/CALL-CARD-STALE-2870.md) | V2 | REVIEW | An old call leaves a wall display and a kiosk page when the server is lost | — |
 | [REVIEW-FIXES-2870](tasks/REVIEW-FIXES-2870.md) | V2 | REVIEW | Three findings of the review of the 2.87 screens | — |
 | [FLAKY-HOUSE-OFF-2880](tasks/FLAKY-HOUSE-OFF-2880.md) | V2 | BACKLOG | The spec of "turn everything off" in a building presses the button when it is on the screen | — |
+| [TIMING-LANE-GATE2-2880](tasks/TIMING-LANE-GATE2-2880.md) | V2 | BACKLOG | The tests of wall-clock time run by themselves after every gate | — |

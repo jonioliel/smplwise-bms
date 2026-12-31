@@ -43612,5 +43612,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for 2.87.1."
+  },
+  {
+    "id": "AT-TIMING-LANE-GATE2-2880-1",
+    "requirement_ids": [
+      "R-TIMING-LANE-GATE2-2880-1"
+    ],
+    "task_ids": [
+      "TIMING-LANE-GATE2-2880"
+    ],
+    "title": "The tests of wall-clock time run by themselves after every gate",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The self tests of the gate, and one gate on a commit that is only in the mirror"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-31 for 2.87.1."
   }
 ]

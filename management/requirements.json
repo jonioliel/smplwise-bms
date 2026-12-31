@@ -27623,5 +27623,21 @@
     "test_ids": [
       "AT-FLAKY-HOUSE-OFF-2880-1"
     ]
+  },
+  {
+    "id": "R-TIMING-LANE-GATE2-2880-1",
+    "title": "The tests of wall-clock time run by themselves after every gate",
+    "statement": "A gate on a branch that is only in the private mirror is followed by the run of these tests without a hand, and their result, or NOT_RUN with the reason, is in the report of that gate",
+    "task_ids": [
+      "TIMING-LANE-GATE2-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TIMING-LANE-GATE2-2880-1"
+    ]
   }
 ]
