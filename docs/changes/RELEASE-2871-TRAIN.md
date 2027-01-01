@@ -159,3 +159,20 @@ The nightly of 2027-01-01 on 2.87.0 fell in one place, `evidence-wiskey-people`:
 On ff99140565: the group of the simulated access system that the gate runs, 22 passed and 15 skipped, and the one without a home system, 5 passed; then again the static checks, the types, the style, the ratchets, the registry, the water tests (140 passed, 1 skipped), the unit specs on the phone (185 passed) and the three scans: PASS.
 
 The full gate, and what did not run, is in section 8.
+
+## 8. The release gate and the publish (2027-01-01)
+
+* **Run 1, full (`tr2871r1`):** at `ff99140565`, 2027-01-01 08:07 to 13:02 UTC, 295 min: **PASS**.
+  Server 64,612 passed, 0 failed, 41 skipped. Screens on the build 43,145 passed, on the development server 2,221, on the fixture server 324; pictures 542 compared by pixels and 72 more; the types, the static checks, the build of the application and of the residents' page and the release check passed.
+  No failure.
+  Six tests fell once in the full run and passed when they ran again alone. None of them is one of the three of 2.87.0, and none is on a file that 2.87.1 changed:
+  * `unit-floor-sub-areas-filters-2850:156`, desktop and phone: the test counts the rows of the tree once, without waiting until they are drawn.
+  * `offbox-backup-ui:324`, desktop: the line about the payments did not appear within five seconds. The cause is not known.
+  * `test_templink_2320`, a link over the daily limit: the test takes its time from the next day when it runs after 10:00 UTC, so between 10:00 and 11:00 UTC the links it prepared are more than a day old and are not counted. It fell the same way in a trial with that time; the limit itself is right.
+  * `test_schedule_area_target_writes_2850`, a schedule that is run now: right after the start, the run said that it had sent to no device. The cause is not established.
+  * `test_akuvox_unlock_2621`, one of the answers: the simulated feed was not ready within five seconds, in the third minute of the gate, when everything starts together.
+  The phase of the early unit tests took 1,584 seconds where 1,315 were planned. The plan is from 2.85.0, when it took 1,052; it took 1,339 in the full gate of 2.86.0 and 1,815 in the one of 2.87.0. The gate blames low memory (1,961 MB free at the lowest), but 2.85.0 was faster with 819 MB and 2.87.0 slower with 2,571; the cause was not measured.
+* **After the gate, on the same commit:** the five specs of the permissions against a server, 7 passed; the server part of `evidence-alarm`, 4 passed, 11 skipped (they run on demo data only).
+* **NOT_RUN:** what needs a live system or a backend of its own: the tests that skip themselves without one, in the skipped counts above.
+* **Not measured:** no real site and no real device; what a real system would answer was simulated.
+* Nothing was installed at a site.

@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-31T22:50:30.982417+00:00
+Generated: 2027-01-01T13:12:52.046825+00:00
 
 Tasks: 1564 | Requirements: 1680 | Tests: 1697 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 46
 - BLOCKED: 27
-- DONE: 571
+- DONE: 572
 - IN_PROGRESS: 3
-- REVIEW: 917
+- REVIEW: 916
 
 ## Release scope counts
 - BETA: 20
@@ -1606,7 +1606,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FLAKY-ARX-DEFAULT-2880](tasks/FLAKY-ARX-DEFAULT-2880.md) | V2 | BACKLOG | The spec of the administrators' default says which step was slow | — |
 | [ME-SNAPSHOT-WAIT-2880](tasks/ME-SNAPSHOT-WAIT-2880.md) | V2 | BACKLOG | A page answers while a slow recorder is asked for many pictures | — |
 | [SPECS-SKIP-SILENT-2880](tasks/SPECS-SKIP-SILENT-2880.md) | V2 | BACKLOG | No page spec skips itself in the gate without a written reason | — |
-| [RELEASE-2871-TRAIN](tasks/RELEASE-2871-TRAIN.md) | V2 | REVIEW | Release 2.87.1: the train, its full gate and its publish | RELEASE-2870-TRAIN |
+| [RELEASE-2871-TRAIN](tasks/RELEASE-2871-TRAIN.md) | V2 | DONE | Release 2.87.1: the train, its full gate and its publish | RELEASE-2870-TRAIN |
 | [MAP-NEW-PLAN-2871](tasks/MAP-NEW-PLAN-2871.md) | V2 | REVIEW | A plan that is published while the map is being read is not missed | — |
 | [METER-PAGE-SPECS-2871](tasks/METER-PAGE-SPECS-2871.md) | V2 | REVIEW | The test of the page of a meter presses the tab of the chart | — |
 | [PAGE-FIT-SETTLES-2871](tasks/PAGE-FIT-SETTLES-2871.md) | V2 | REVIEW | The measured pages always come to rest | — |

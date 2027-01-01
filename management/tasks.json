@@ -64744,7 +64744,7 @@
     "test_ids": [
       "AT-RELEASE-2871-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -64757,10 +64757,11 @@
       "docs/changes/RELEASE-2871-TRAIN.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64795,10 +64796,11 @@
       "docs/changes/MAP-NEW-PLAN-2871.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64833,10 +64835,11 @@
       "docs/changes/METER-PAGE-SPECS-2871.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64871,10 +64874,11 @@
       "docs/changes/PAGE-FIT-SETTLES-2871.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64909,10 +64913,11 @@
       "docs/changes/PAGE-KEEPS-ROW-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64947,10 +64952,11 @@
       "docs/changes/PLACE-NAME-FLOORS-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -64985,10 +64991,11 @@
       "docs/changes/ROW-UNDER-FINGER-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65023,10 +65030,11 @@
       "docs/changes/SCREEN-FIXES-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65061,10 +65069,11 @@
       "docs/changes/SMALL-LEFTOVERS-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65099,10 +65108,11 @@
       "docs/changes/STEADY-SPECS-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65137,10 +65147,11 @@
       "docs/changes/TABLE-MARK-2880.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65175,10 +65186,11 @@
       "docs/changes/RELEASE-2871-TRAIN.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   },
   {
@@ -65213,10 +65225,11 @@
       "docs/changes/RELEASE-2871-TRAIN.md"
     ],
     "evidence": [
-      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0"
+      "2027-01-01: Registered for 2.87.1; in the train pilot/TRAIN-2871. It was not in 2.87.0",
+      "2027-01-01: Released in 2.87.1 (tag v2.87.1). the full gate (tr2871r1) at ff99140565 passed with no failure (server 64,612, screens 45,690); six tests fell once in the full run and passed alone (docs/changes/RELEASE-2871-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ff9914056",
     "actual_cost_usd": null
   }
 ]
