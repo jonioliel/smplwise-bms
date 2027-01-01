@@ -412,12 +412,12 @@ def test_a_place_is_named_by_who_manages_the_content_of_every_floor_it_stands_on
         conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
                      "VALUES ('d1', 'user', 'dev-manager', ?, 'floor', ?, 'deny', 1, 'test', '2026-01-01T00:00:00Z')", (r.json()["id"], ids["floor2"]))
     him, before = as_user("manager"), shown(app)
-    for kind, pid in (("floor", "f2"), ("area", "r12"), ("area", "r9"), ("area", "hall1")):
+    for kind, pid in (("floor", "f2"), ("floor", "f1"), ("area", "r12"), ("area", "r9"), ("area", "hall1")):  # f1 is linked to none, and hall1 is its room
         answers = [c.get(url(kind, pid), headers=him)] + [c.put(url(kind, pid), json={"name": n, "with_map": m}, headers=him) for n in ("שם אחר", "חדר 9", "קומה 1", None) for m in (False, True)]
         assert {a.status_code for a in answers} == {403}, (pid, [a.text for a in answers])
         assert len({(a.json()["code"], a.json()["user_message"]) for a in answers}) == 1, "one answer, whatever was asked"
     assert shown(app) == before
-    for kind, pid in (("floor", "f1"), ("area", "tech"), ("area", "yard")):
+    for kind, pid in (("area", "tech"), ("area", "yard")):
         assert c.get(url(kind, pid), headers=him).status_code == 200
         assert c.put(url(kind, pid), json={"name": f"שם {pid}"}, headers=him).status_code == 200
 
@@ -437,10 +437,44 @@ def test_the_room_of_the_map_takes_the_name_from_who_places_rooms_there(settings
     assert c.put(url("area", "r12"), json={"name": "שם אחר"}, headers=him).status_code == 200
 
 
-@pytest.mark.parametrize("name", ["\u200f", "\u200b", " \u200e\u200f ", "\x00", "\ufeff"])
+UNSEEN = ["\u200f", "\u200b", " \u200e\u200f ", "\x00", "\ufeff", "\u2067\u2069", "\u3164", "\u2800 \u2800", "\ufe0f"]
+
+
+@pytest.mark.parametrize("name", UNSEEN)
 def test_a_name_that_nobody_can_see_is_refused(app, c, name):
     assert c.put(url("area", "r9"), json={"name": name}).status_code == 422
     assert shown(app)["r9"] == "חדר 9"
+
+
+def _answer(r) -> tuple[int, str, str]:
+    return r.status_code, r.json()["code"], r.json()["user_message"]
+
+
+@pytest.mark.parametrize("name", UNSEEN)
+def test_the_map_takes_no_name_that_nobody_can_see(app, c, name):
+    """The answer is the one of an empty name. A room of the map may have none, so there it is an empty name."""
+    ids = seed_tree(c)
+    link_floor(app, "f2", ids["floor2"])
+    z = zone(app, ids["floor2"], "חדר 12", "r12")
+    was, before = rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"]), shown(app)
+    empty, unseen = (c.put(url("floor", "f2"), json={"name": "קומת הנהלה", "with_map": True, "map_name": n}) for n in ("", name))
+    assert _answer(unseen) == _answer(empty) and unseen.status_code == 422
+    assert _answer(c.put(url("floor", "f2"), json={"name": name})) == _answer(c.put(url("floor", "f2"), json={"name": ""}))
+    assert (rows(app, "SELECT name FROM floors WHERE id = ?", ids["floor2"]), shown(app)) == (was, before)
+    give(c, "area", "r12", "משרד", with_map=True, map_name=name)
+    assert rows(app, "SELECT name FROM spatial_zones WHERE id = ?", z) == [("",)]
+
+
+@pytest.mark.parametrize("name", ["\u200fבניין A\u200e", "קומה \u2066B-2\u2069", "\u202bמשרד 12\u202c", "לב ❤\ufe0f"])
+def test_a_real_name_with_direction_signs_is_taken(app, c, name):
+    """The map keeps it as it was written; our own name is kept without the signs."""
+    ids = seed_tree(c)
+    link_floor(app, "f2", ids["floor2"])
+    z = zone(app, ids["floor2"], "חדר 12", "r12")
+    seen = "".join(ch for ch in name if ch not in "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+    for kind, pid, table, i in (("floor", "f2", "floors", ids["floor2"]), ("area", "r12", "spatial_zones", z)):
+        assert give(c, kind, pid, name, with_map=True, map_name=name)["name"] == seen
+        assert rows(app, f"SELECT name FROM {table} WHERE id = ?", i) == [(name,)]
 
 
 def test_signs_that_nobody_can_see_are_not_kept_and_hide_no_pair(app, c):

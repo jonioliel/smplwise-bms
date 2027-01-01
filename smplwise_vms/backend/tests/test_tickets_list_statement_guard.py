@@ -15,10 +15,14 @@ Every name and number here is invented."""
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
+import re
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from smplwise.routers import tickets_board
 from smplwise.services.tickets import access, export, rfq as rfq_mod
 from test_tickets_mgrdash_batch_visibility import USERS, _viewer, world  # noqa: F401 - `world` is the shared mixed-permission seed
 from tickets_s4_world import API
@@ -71,10 +75,11 @@ def per_row(monkeypatch):
 
 
 def _answer(s4, user: str, route: str) -> tuple[int, Any]:
-    """The status and the body: a 200 byte for byte; a refusal by its code and details (its request id differs per request)."""
+    """The status and the body: a 200 byte for byte, but for the clock the board carries (`now`, in seconds: one may pass between two readings);
+    a refusal by its code and details (its request id differs per request)."""
     r = s4.c.get(f"{API}{route}", headers=s4.h(user))
     if r.status_code == 200:
-        return 200, r.content
+        return 200, re.sub(rb'"now":"[^"]*"', b'"now":""', r.content)
     body = r.json()
     return r.status_code, (body.get("code"), body.get("details"))
 
@@ -84,6 +89,21 @@ def _rfqs(s4, n: int) -> None:
 
     for _ in range(n):
         make(s4)
+
+
+def test_a_second_that_passes_between_two_readings_is_not_a_difference(world, monkeypatch):
+    s4, _ids = world
+    at, asked = dt.datetime.now(dt.timezone.utc).replace(microsecond=0), []
+
+    def now(_tz: Any) -> dt.datetime:
+        asked.append(at + dt.timedelta(seconds=len(asked)))
+        return asked[-1]
+
+    monkeypatch.setattr(tickets_board, "dt", SimpleNamespace(datetime=SimpleNamespace(now=now), timezone=dt.timezone, timedelta=dt.timedelta))
+    user = next(u for u in USERS if s4.c.get(f"{API}/tickets/board", headers=s4.h(u)).status_code == 200)
+    first, second = _answer(s4, user, "/tickets/board"), _answer(s4, user, "/tickets/board")
+    assert len(asked) >= 3 and asked[-1] - asked[-2] == dt.timedelta(seconds=1), "each reading was a second after the one before it"
+    assert first == second
 
 
 def test_every_list_route_answers_the_same_through_the_old_and_the_new_path(world, monkeypatch):

@@ -1,0 +1,1 @@
+import{d2 as n,d3 as a,d4 as u,d6 as o,d7 as d}from"./index-BnthiMMC.js";class i extends a{constructor(e){if(super(e),this.of=null,e.type!==u.PROPERTY)throw new Error("savedValue() works on a property only")}render(e,r,s=""){return r}update(e,[r,s,t=""]){return r&&this.of===t?o:(this.of=t,e.element[e.name]===s?o:(d(e),s))}}const p=n(i);export{p as s};

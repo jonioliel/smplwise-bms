@@ -160,6 +160,27 @@ def test_a_second_press_does_not_make_a_second_schedule(sched_app, monkeypatch):
     assert len(_sent(fake, "add")) == 1
 
 
+@pytest.mark.parametrize("known", [True, False])
+def test_an_answer_that_never_came_then_a_changed_save_leaves_one_schedule_with_the_change(sched_app, monkeypatch, known):
+    """SCREEN-FIXES-2880, the calls of the editor: the same create again (the same key while the server knows it, a new one after `unknown`), then the change over what it answers."""
+    app, s, c, fake, tr = sched_app
+    back = (lambda: None) if known else _no_reads(monkeypatch, tr)
+    if not known:
+        _lose(monkeypatch, tr, "add", made=True)
+    key, before = rid(), len(fake.items)
+    _create(c, "Morning", key=key)  # its answer does not reach the editor
+    if not known:
+        assert _create(c, "Morning", key=key).json()["status"] == "unknown"
+        back()
+        key = rid()
+    r = _create(c, "Morning", key=key)
+    assert r.status_code == 201, r.text
+    made = r.json()["schedule"]
+    assert put_draft(c, made["id"], draft_of("Evening"), made["revision"]).status_code == 200
+    assert len(fake.items) == before + 1 and not _named(fake, "Morning")
+    assert [i["schedule_id"] for i in _named(fake, "Evening")] == [made["id"]] and len(_sent(fake, "add")) == 1
+
+
 def test_a_deliberate_retry_is_made_once_a_read_shows_it_is_not_there(sched_app, monkeypatch):
     app, s, c, fake, tr = sched_app
     _lose(monkeypatch, tr, "add", made=False)
